@@ -61,6 +61,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -109,64 +116,83 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
+        ScreenHeader("Chat", Modifier.padding(horizontal = 20.dp)) {
+            RoundIcon(Icons.Default.Refresh, "New conversation", vm::newConversation)
+            RoundIcon(Icons.Default.SwapHoriz, "Switch mode", vm::switchMode)
+        }
         ScopePill(vm.scopeLabel(), vm.scope) { choosingScope = true }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = listState) {
             if (vm.chat.isEmpty()) item { EmptyChat(vm) }
             itemsIndexed(vm.chat) { _, turn -> TurnView(turn, onOpenSource, onSpeak = { speaker.speak(it) }) }
             item { Spacer(Modifier.height(8.dp)) }
         }
-        voiceNote?.let { Text(it, Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodySmall, color = Color(0xFFB26A00)) }
+        voiceNote?.let { Text(it, Modifier.padding(horizontal = 24.dp), fontSize = 12.sp, color = Yellow) }
         // Floating input bar: one rounded surface with the speak toggle, the text field, the mic and send.
-        Surface(
-            shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 6.dp,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        // It sits just above the floating navigation.
+        Row(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = NAV_SPACE - 8.dp)
+                .navigationBarsPadding().shadow(12.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(Card)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { speakAnswers = !speakAnswers }) {
-                    Icon(Icons.Default.RecordVoiceOver, if (speakAnswers) "Stop speaking answers" else "Speak answers aloud", tint = if (speakAnswers) Indigo else Muted)
-                }
-                TextField(
-                    value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
-                    placeholder = { Text("Ask a question") }, maxLines = 4,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                    ),
-                )
-                IconButton(onClick = {
-                    if (listening) { speech.stop(); listening = false }
-                    else if (!speech.available) voiceNote = "Speech recognition isn't available on this phone. You can type your question."
-                    else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
-                    else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                }) { Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, if (listening) "Stop listening" else "Ask by voice", tint = if (listening) Danger else Muted) }
-                FilledIconButton(
-                    onClick = { vm.ask(input); input = ""; voiceNote = null }, enabled = input.isNotBlank(),
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Indigo),
-                ) { Icon(Icons.AutoMirrored.Filled.Send, "Send question", Modifier.size(20.dp)) }
+            IconButton(onClick = { speakAnswers = !speakAnswers }) {
+                Icon(Icons.Default.RecordVoiceOver, if (speakAnswers) "Stop speaking answers" else "Speak answers aloud", tint = if (speakAnswers) Green else Muted)
             }
+            TextField(
+                value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
+                placeholder = { Text("Ask anything", color = Muted) }, maxLines = 4,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent, cursorColor = TextHi,
+                ),
+            )
+            IconButton(onClick = {
+                if (listening) { speech.stop(); listening = false }
+                else if (!speech.available) voiceNote = "Speech recognition isn't available on this phone. You can type your question."
+                else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
+                else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            }) { Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, if (listening) "Stop listening" else "Ask by voice", tint = if (listening) Danger else Muted) }
+            FilledIconButton(
+                onClick = { vm.ask(input); input = ""; voiceNote = null }, enabled = input.isNotBlank(),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Pill, contentColor = OnPill, disabledContainerColor = Card2, disabledContentColor = Muted),
+            ) { Icon(Icons.AutoMirrored.Filled.Send, "Send question", Modifier.size(20.dp)) }
         }
     }
     if (choosingScope) {
-        ModalBottomSheet(onDismissRequest = { choosingScope = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        ModalBottomSheet(
+            onDismissRequest = { choosingScope = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Card, shape = SHEET_SHAPE,
+        ) {
             ScopeSheet(vm) { vm.chooseScope(it); choosingScope = false }
         }
     }
 }
 
-/** "Asking in: Office papers ▾" at the top of the chat; opens the scope selector sheet. */
+/** "Office papers ▾" under the title; opens the scope selector sheet. */
 @Composable
 private fun ScopePill(label: String, scope: Scope, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-            Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(scopeIcon(scope), null, Modifier.size(18.dp), tint = Indigo)
-                Spacer(Modifier.width(8.dp))
-                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
-                Icon(Icons.Default.ExpandMore, "Choose what to ask in", Modifier.size(20.dp), tint = Muted)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Row(
+            Modifier.clip(CircleShape).background(Card).clickable(onClick = onClick)
+                .semantics(mergeDescendants = true) { contentDescription = "Choose what to ask in" }
+                .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(26.dp).clip(CircleShape).background(scopeAccent(scope)), contentAlignment = Alignment.Center) {
+                Icon(scopeIcon(scope), null, Modifier.size(15.dp), tint = OnPill)
             }
+            Spacer(Modifier.width(10.dp))
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+            Icon(Icons.Default.ExpandMore, null, Modifier.size(20.dp), tint = Muted)
         }
     }
+}
+
+private fun scopeAccent(s: Scope): Color = when (s) {
+    Scope.All -> Yellow
+    is Scope.InFolder -> Green
+    is Scope.OneDocument -> Blue
 }
 
 private fun scopeIcon(s: Scope): ImageVector = when (s) {
@@ -181,7 +207,7 @@ fun ScopeSheet(vm: AppViewModel, onChoose: (Scope) -> Unit) {
     LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
         item {
             Column(Modifier.padding(horizontal = 24.dp)) {
-                Text("Ask in", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text("Ask in", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -215,9 +241,9 @@ private fun ScopeRow(icon: ImageVector, title: String, subtitle: String, selecte
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (selected) Indigo else MaterialTheme.colorScheme.surfaceVariant),
+            Modifier.size(40.dp).clip(CircleShape).background(if (selected) Pill else Card2),
             contentAlignment = Alignment.Center,
-        ) { Icon(if (selected) Icons.Default.Check else icon, null, Modifier.size(20.dp), tint = if (selected) Color.White else Muted) }
+        ) { Icon(if (selected) Icons.Default.Check else icon, null, Modifier.size(20.dp), tint = if (selected) OnPill else Muted) }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -231,11 +257,12 @@ internal fun countLabel(n: Int) = if (n == 1) "1 document" else "$n documents"
 @Composable
 private fun EmptyChat(vm: AppViewModel) {
     Column(Modifier.fillMaxWidth().padding(top = 56.dp, start = 16.dp, end = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Forum, null, Modifier.size(30.dp), tint = Indigo)
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(if (vm.documents.isEmpty()) "Add a document to begin" else "What would you like to know?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Avatar(Modifier.riseIn(0), size = 64.dp)
+        Spacer(Modifier.height(18.dp))
+        Text(
+            if (vm.documents.isEmpty()) "Add a document to begin" else "What would you like to know?",
+            fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.riseIn(1),
+        )
     }
 }
 
@@ -244,19 +271,18 @@ fun TurnView(turn: ChatTurn, onOpenSource: (AnswerRecord) -> Unit, onSpeak: (Str
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Surface(shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp), color = Indigo, modifier = Modifier.widthIn(max = 300.dp)) {
-                Text(turn.question, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = Color.White)
+            Surface(shape = RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp), color = Pill, modifier = Modifier.widthIn(max = 300.dp)) {
+                Text(turn.question, Modifier.padding(horizontal = 16.dp, vertical = 11.dp), color = OnPill, fontSize = 15.sp)
             }
         }
         Spacer(Modifier.height(8.dp))
         val a = turn.answer
-        if (a == null) { LinearProgressIndicator(Modifier.width(64.dp).padding(start = 4.dp)); return@Column }
+        if (a == null) { LinearProgressIndicator(Modifier.width(64.dp).padding(start = 4.dp), color = Pill, trackColor = Card2); return@Column }
         Surface(
-            shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            shadowElevation = 1.dp, modifier = Modifier.widthIn(max = 330.dp),
+            shape = RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp), color = Card, modifier = Modifier.widthIn(max = 330.dp),
         ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                Text(a.display, style = MaterialTheme.typography.bodyLarge)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text(a.display, fontSize = 15.sp, lineHeight = 22.sp)
                 if (a.isIdentifier && a.rawValue != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(a.rawValue!!, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
@@ -292,4 +318,4 @@ internal fun sourceHint(a: AnswerRecord): String {
 }
 
 @Composable
-internal fun Divider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+internal fun Divider() = HorizontalDivider(color = Card2)
