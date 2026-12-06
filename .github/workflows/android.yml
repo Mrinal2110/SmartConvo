@@ -33,8 +33,8 @@ jobs:
         run: |
           pip install --quiet tokenizers onnxruntime numpy
           python scripts/minilm_reference.py models/minilm
-      - name: Engine unit tests (including real MiniLM paraphrase tests)
-        run: ./gradlew :engine:test --console=plain -Psmartconvo.requireModel=true -Psmartconvo.showTestOutput
+      - name: Engine (including real MiniLM paraphrase tests) and companion unit tests
+        run: ./gradlew :engine:test :companion:test --console=plain -Psmartconvo.requireModel=true -Psmartconvo.showTestOutput
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --console=plain
       - name: Check the APK is offline-only and bundles MiniLM
