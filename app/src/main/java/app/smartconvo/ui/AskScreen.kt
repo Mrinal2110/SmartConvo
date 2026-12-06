@@ -69,6 +69,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -111,15 +120,20 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
     var speakAnswers by rememberSaveable { mutableStateOf(false) }
     var choosingScope by remember { mutableStateOf(false) }
     val speech = remember { SpeechInput(context) }
-    val speaker = remember { Speaker(context) }
+    var speaking by remember { mutableStateOf(false) }
+    val speaker = remember { Speaker(context) { speaking = it } }
+    // Answers that already played their reveal; older turns show plainly when scrolled back.
+    val revealed = remember { mutableSetOf<Int>() }
     DisposableEffect(Unit) { onDispose { speech.stop(); speaker.shutdown() } }
     val listState = rememberLazyListState()
     LaunchedEffect(vm.chat.size, vm.chat.lastOrNull()?.answer) {
         if (vm.chat.isNotEmpty()) listState.animateScrollToItem(vm.chat.size - 1)
         val last = vm.chat.lastOrNull()?.answer
-        if (speakAnswers && last != null) speaker.speak(last.speech)
+        // Spoken replies start as the answer appears: the same short sentence, IDs letter by letter.
+        if (speakAnswers && last != null) speaker.speak(last.spokenText())
     }
     fun startListening() {
+        speaker.stop() // never listen to our own voice
         listening = true; voiceNote = null
         speech.start(
             onPartial = { input = it },
@@ -138,10 +152,18 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
 
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
         ScopeCard(vm, inScope, onChoose = { choosingScope = true }, modifier = Modifier.padding(top = 8.dp))
-        ModeSwitch(speakAnswers, { speakAnswers = it; if (!it) speaker.stop() }, Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp))
+        ModeSwitch(speakAnswers, { on ->
+            speakAnswers = on
+            if (!on) speaker.stop()
+            else if (!speaker.ready) voiceNote = "No voice is installed for reading answers. Add one in Settings › Text-to-speech."
+            else if (!speaker.offlineVoice) voiceNote = "Your phone's voice needs the internet. Download an offline English voice in Settings › Text-to-speech."
+        }, Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp))
         LazyColumn(Modifier.weight(1f).padding(horizontal = 6.dp), state = listState, contentPadding = PaddingValues(vertical = 12.dp)) {
             if (vm.chat.isEmpty()) item { EmptyChat(vm) }
-            itemsIndexed(vm.chat) { _, turn -> TurnView(turn, onOpenSource, onSpeak = { speaker.speak(it) }) }
+            itemsIndexed(vm.chat) { i, turn ->
+                val reveal = i == vm.chat.lastIndex && i !in revealed && turn.answer != null
+                TurnView(turn, onOpenSource, onSpeak = { speaker.speak(it) }, reveal = reveal, onRevealed = { revealed += i })
+            }
         }
         if (inScope.size > 1) DocumentStrip(inScope) { d -> vm.chooseScope(Scope.OneDocument(d.docId)) }
         voiceNote?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 12.sp, color = Yellow) }
@@ -151,9 +173,15 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                 .clip(RoundedCornerShape(22.dp)).background(Card).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(18.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Pink, Blue))))
+            // While an answer is being read aloud, the small mark becomes a stop button.
+            if (speaking) Box(
+                Modifier.size(28.dp).clip(CircleShape).background(Pill).clickable { speaker.stop() }
+                    .semantics { contentDescription = "Stop speaking"; role = Role.Button },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Default.Stop, null, Modifier.size(15.dp), tint = OnPill) }
+            else Box(Modifier.size(18.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Pink, Blue))))
             TextField(
-                value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
+                value = input, onValueChange = { if (speaking) speaker.stop(); input = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text(if (listening) "Listening…" else "Ask anything", color = Muted) }, maxLines = 4,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
@@ -397,7 +425,7 @@ private fun EmptyChat(vm: AppViewModel) {
 
 /** One question and its answer: the question in a bubble on the right, the answer beside a small mark. */
 @Composable
-fun TurnView(turn: ChatTurn, onOpenSource: (AnswerRecord) -> Unit, onSpeak: (String) -> Unit) {
+fun TurnView(turn: ChatTurn, onOpenSource: (AnswerRecord) -> Unit, onSpeak: (String) -> Unit, reveal: Boolean = false, onRevealed: () -> Unit = {}) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -412,7 +440,7 @@ fun TurnView(turn: ChatTurn, onOpenSource: (AnswerRecord) -> Unit, onSpeak: (Str
             Column(Modifier.weight(1f)) {
                 val a = turn.answer
                 if (a == null) { LinearProgressIndicator(Modifier.width(64.dp).padding(top = 10.dp), color = Pill, trackColor = Card2); return@Column }
-                Text(a.display, fontSize = 15.sp, lineHeight = 22.sp)
+                RevealText(a.display, reveal, onRevealed)
                 if (a.isIdentifier && a.rawValue != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(a.rawValue!!, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
@@ -449,3 +477,48 @@ internal fun sourceHint(a: AnswerRecord): String {
 
 @Composable
 internal fun Divider() = HorizontalDivider(color = Card2)
+
+/**
+ * Answer text that "prints" in: words arrive one after another, each popping in a little larger
+ * or smaller and settling to normal size. Words with digits (IDs, numbers, dates, amounts) only
+ * fade in, never resized. About one to one and a half seconds; plain text when motion is off.
+ * The finished text is ordinary, selectable-size text.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RevealText(text: String, animate: Boolean, onDone: () -> Unit) {
+    val reduce = LocalReduceMotion.current
+    var playing by remember(text) { mutableStateOf(animate && !reduce) }
+    if (!playing) {
+        Text(text, fontSize = 15.sp, lineHeight = 22.sp)
+        return
+    }
+    val words = remember(text) { text.split(' ').filter { it.isNotEmpty() } }
+    val step = (1100L / words.size.coerceAtLeast(1)).coerceIn(18L, 60L)
+    val progress = remember(text) { Animatable(0f) }
+    LaunchedEffect(text) {
+        progress.animateTo(words.size + 6f, tween(((words.size + 6) * step).toInt(), easing = LinearEasing))
+        playing = false
+        onDone()
+    }
+    // Each word gets its own fixed starting size so the line looks playful, not random each frame.
+    val starts = remember(text) { words.mapIndexed { i, w -> if (w.any(Char::isDigit)) 1f else listOf(1.35f, 0.75f, 1.2f, 0.85f, 1.45f, 0.7f)[i % 6] } }
+    FlowRow(
+        Modifier.clearAndSetSemantics { this.text = AnnotatedString(text) },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        words.forEachIndexed { i, w ->
+            val t = ((progress.value - i) / 6f).coerceIn(0f, 1f) // 0 = not yet, 1 = settled
+            val eased = 1f - (1f - t) * (1f - t)
+            Text(
+                w, fontSize = 15.sp, lineHeight = 22.sp,
+                modifier = Modifier.graphicsLayer {
+                    alpha = if (t == 0f) 0f else 0.25f + 0.75f * eased
+                    val sc = starts[i] + (1f - starts[i]) * eased
+                    scaleX = sc; scaleY = sc
+                },
+            )
+        }
+    }
+}
+
