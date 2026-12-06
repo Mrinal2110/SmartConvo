@@ -1,3 +1,6 @@
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,7 +17,14 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 64-bit ARM phones and the x86_64 emulator. On other ABIs ONNX Runtime is absent and the
+        // app falls back to keyword search (MeaningSearch catches the load failure).
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
+
+    // The MiniLM model is opened by path after a one-time copy; keep it uncompressed in the APK.
+    androidResources { noCompress += listOf("onnx") }
 
     buildTypes {
         release {
@@ -52,4 +62,35 @@ dependencies {
 
     // Text-PDF extraction on device (Apache 2.0). No OCR in V1.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+
+    // MiniLM meaning search on device (MIT). Same version as the engine's JVM tests.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:${providers.gradleProperty("onnxruntime.version").get()}")
+
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+}
+
+/**
+ * Bundles the MiniLM files fetched by scripts/fetch-minilm.sh as assets/minilm/. Without them
+ * the APK still builds and the app uses keyword search only.
+ */
+abstract class BundleMiniLm : DefaultTask() {
+    @get:InputFiles @get:Optional abstract val modelFiles: ConfigurableFileCollection
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction fun copy() {
+        val out = outputDir.get().asFile.resolve("minilm")
+        out.deleteRecursively(); out.mkdirs()
+        val present = modelFiles.files.filter { it.exists() }
+        if (present.size < 2) logger.warn("MiniLM files not fetched (scripts/fetch-minilm.sh): this APK will use keyword search only.")
+        else present.forEach { it.copyTo(out.resolve(it.name), overwrite = true) }
+    }
+}
+
+val bundleMiniLm = tasks.register<BundleMiniLm>("bundleMiniLm") {
+    modelFiles.from(rootProject.file("models/minilm/model.onnx"), rootProject.file("models/minilm/vocab.txt"))
+}
+
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(bundleMiniLm, BundleMiniLm::outputDir) }
 }
