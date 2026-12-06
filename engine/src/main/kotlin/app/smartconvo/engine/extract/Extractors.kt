@@ -1,0 +1,303 @@
+package app.smartconvo.engine.extract
+
+import app.smartconvo.engine.Block
+import app.smartconvo.engine.BlockKind
+import app.smartconvo.engine.DocFormat
+import app.smartconvo.engine.ExtractedDocument
+import app.smartconvo.engine.ExtractionNotes
+import app.smartconvo.engine.SourceLocator
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
+import java.util.zip.ZipEntry
+import java.util.zip.ZipException
+import java.util.zip.ZipInputStream
+
+/** A specific, user-facing reason an import failed. */
+class ImportException(val reason: String) : Exception(reason)
+
+object Limits {
+    /** Largest original file accepted for extraction. */
+    const val MAX_FILE_BYTES = 50L * 1024 * 1024
+    /** Largest uncompressed XML part read from a DOCX (guards against archive bombs). */
+    const val MAX_DOCX_XML_BYTES = 40L * 1024 * 1024
+}
+
+object FormatDetector {
+    fun detect(bytes: ByteArray, fileName: String): DocFormat {
+        if (bytes.size >= 4 && bytes[0] == '%'.code.toByte() && bytes[1] == 'P'.code.toByte() &&
+            bytes[2] == 'D'.code.toByte() && bytes[3] == 'F'.code.toByte()
+        ) return DocFormat.PDF
+        if (bytes.size >= 4 && bytes[0] == 0xD0.toByte() && bytes[1] == 0xCF.toByte() &&
+            bytes[2] == 0x11.toByte() && bytes[3] == 0xE0.toByte()
+        ) throw ImportException(
+            "This looks like a password-protected Word file or an old .doc file. Save it as an unprotected .docx and import again."
+        )
+        if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
+            val lower = fileName.lowercase()
+            if (lower.endsWith(".docx") || lower.endsWith(".docm") || DocxExtractor.looksLikeDocx(bytes)) return DocFormat.DOCX
+            throw ImportException("This is a compressed archive, not a Word document. Supported imports are PDF, DOCX and TXT.")
+        }
+        val lower = fileName.lowercase()
+        if (lower.endsWith(".pdf")) throw ImportException("This file is named .pdf but is not a valid PDF. It may be corrupt.")
+        if (lower.endsWith(".docx")) throw ImportException("This file is named .docx but is not a valid Word document. It may be corrupt.")
+        if (looksBinary(bytes)) throw ImportException("Unsupported file type. Supported imports are text-bearing PDF, DOCX and TXT.")
+        return DocFormat.TXT
+    }
+
+    private fun looksBinary(bytes: ByteArray): Boolean {
+        if (bytes.size >= 2 && ((bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) ||
+                (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()))
+        ) return false // UTF-16 BOM
+        val sample = bytes.take(4096)
+        val nul = sample.count { it == 0.toByte() }
+        return nul > 0
+    }
+}
+
+object TxtExtractor {
+    fun extract(name: String, bytes: ByteArray): ExtractedDocument {
+        val text = decode(bytes)
+        val blocks = mutableListOf<Block>()
+        val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+        // Group consecutive non-blank lines into paragraphs, keeping 1-based line ranges.
+        var start = -1
+        val buf = StringBuilder()
+        fun flush(endLine: Int) {
+            if (start >= 0) {
+                val t = buf.toString().trim()
+                if (t.isNotEmpty()) {
+                    val kind = if (start == endLine && isHeadingLike(t)) BlockKind.HEADING else BlockKind.LINE
+                    blocks += Block(blocks.size, kind, t, SourceLocator(lineStart = start, lineEnd = endLine))
+                }
+            }
+            start = -1
+            buf.clear()
+        }
+        lines.forEachIndexed { i, raw ->
+            val line = raw.trimEnd()
+            val lineNo = i + 1
+            if (line.isBlank()) {
+                flush(lineNo - 1)
+            } else {
+                // A "Label: value" line stands alone so field matching can cite exactly one line.
+                val standalone = FieldPatterns.LABEL_VALUE.containsMatchIn(line) || isHeadingLike(line.trim())
+                if (standalone) {
+                    flush(lineNo - 1)
+                    start = lineNo; buf.append(line); flush(lineNo)
+                } else {
+                    if (start < 0) start = lineNo else buf.append('\n')
+                    buf.append(line)
+                }
+            }
+        }
+        flush(lines.size)
+        if (blocks.isEmpty()) throw ImportException("The text file is empty.")
+        return ExtractedDocument(name, DocFormat.TXT, blocks)
+    }
+
+    private fun isHeadingLike(t: String): Boolean =
+        t.length in 2..60 && !t.endsWith('.') && !t.contains(':') &&
+            (t.startsWith("#") || (t == t.uppercase() && t.any { it.isLetter() }))
+
+    fun decode(bytes: ByteArray): String {
+        if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte())
+            return strict(bytes.copyOfRange(3, bytes.size), Charsets.UTF_8)
+        if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte())
+            return strict(bytes.copyOfRange(2, bytes.size), Charsets.UTF_16LE)
+        if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte())
+            return strict(bytes.copyOfRange(2, bytes.size), Charsets.UTF_16BE)
+        return strict(bytes, Charsets.UTF_8)
+    }
+
+    private fun strict(bytes: ByteArray, cs: Charset): String = try {
+        cs.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes)).toString().trimStart('﻿')
+    } catch (e: CharacterCodingException) {
+        throw ImportException("The text file uses an encoding SmartConvo cannot read. Save a UTF-8 copy and import that.")
+    }
+}
+
+/**
+ * Minimal, dependency-free DOCX reader. Parses word/document.xml, keeping paragraphs,
+ * headings and table cells. Macros and embedded objects are never executed or read.
+ */
+object DocxExtractor {
+    fun looksLikeDocx(bytes: ByteArray): Boolean = try {
+        ZipInputStream(ByteArrayInputStream(bytes)).use { z ->
+            generateSequence { z.nextEntry }.any { it.name == "word/document.xml" }
+        }
+    } catch (e: Exception) { false }
+
+    fun extract(name: String, bytes: ByteArray): ExtractedDocument {
+        val xml = readPart(bytes, "word/document.xml")
+            ?: throw ImportException("This Word file has no document body. It may be corrupt or not a real .docx.")
+        val blocks = parse(xml)
+        if (blocks.isEmpty()) throw ImportException("This Word document contains no readable text.")
+        return ExtractedDocument(name, DocFormat.DOCX, blocks)
+    }
+
+    private fun readPart(bytes: ByteArray, part: String): String? {
+        try {
+            ZipInputStream(ByteArrayInputStream(bytes)).use { z ->
+                var e: ZipEntry? = z.nextEntry
+                while (e != null) {
+                    if (e.name == part) return String(readBounded(z, Limits.MAX_DOCX_XML_BYTES), Charsets.UTF_8)
+                    e = z.nextEntry
+                }
+            }
+        } catch (e: ZipException) {
+            throw ImportException("This Word file is damaged and cannot be opened.")
+        }
+        return null
+    }
+
+    private fun readBounded(input: InputStream, max: Long): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > max) throw ImportException("This Word document is too large to process safely.")
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    private val TAG = Regex("<(/?)([A-Za-z0-9_:.-]+)([^>]*?)(/?)>|([^<]+)")
+    private val VAL_ATTR = Regex("w:val=\"([^\"]*)\"")
+
+    internal fun parse(xml: String): List<Block> {
+        val blocks = mutableListOf<Block>()
+        var currentHeading: String? = null
+        var paraIndex = 0
+        var tableIndex = -1
+        var tableDepth = 0
+        var row = -1
+        var col = -1
+        val cellText = StringBuilder()
+        val para = StringBuilder()
+        var inPara = false
+        var inText = false
+        var paraStyle: String? = null
+        var outlineLevel = false
+
+        fun endParagraph() {
+            val t = para.toString().replace(Regex("[ \\t]+"), " ").trim()
+            if (tableDepth > 0) {
+                if (t.isNotEmpty()) { if (cellText.isNotEmpty()) cellText.append('\n'); cellText.append(t) }
+            } else if (t.isNotEmpty()) {
+                val style = paraStyle?.lowercase() ?: ""
+                val isHeading = outlineLevel || style.startsWith("heading") || style == "title" || style.startsWith("berschrift")
+                if (isHeading) {
+                    currentHeading = t
+                    blocks += Block(blocks.size, BlockKind.HEADING, t, SourceLocator(heading = t, paragraph = paraIndex))
+                } else {
+                    blocks += Block(blocks.size, BlockKind.PARAGRAPH, t, SourceLocator(heading = currentHeading, paragraph = paraIndex))
+                }
+                paraIndex++
+            }
+            para.clear(); paraStyle = null; outlineLevel = false
+        }
+
+        for (m in TAG.findAll(xml)) {
+            val text = m.groups[5]?.value
+            if (text != null) {
+                if (inText) para.append(unescape(text))
+                continue
+            }
+            val closing = m.groupValues[1] == "/"
+            val tag = m.groupValues[2]
+            val attrs = m.groupValues[3]
+            val selfClosing = m.groupValues[4] == "/"
+            when (tag) {
+                "w:p" -> if (!closing && !selfClosing) { inPara = true; para.clear() } else if (closing) { inPara = false; endParagraph() }
+                "w:t" -> inText = !closing && !selfClosing
+                "w:tab" -> if (inPara && !closing) para.append('\t')
+                "w:br", "w:cr" -> if (inPara && !closing) para.append('\n')
+                "w:pStyle" -> VAL_ATTR.find(attrs)?.let { paraStyle = it.groupValues[1] }
+                "w:outlineLvl" -> outlineLevel = true
+                "w:tbl" -> if (!closing) { tableDepth++; if (tableDepth == 1) { tableIndex++; row = -1 } } else tableDepth--
+                "w:tr" -> if (!closing && tableDepth == 1) { row++; col = -1 }
+                "w:tc" -> if (tableDepth == 1) {
+                    if (!closing) { col++; cellText.clear() } else {
+                        val t = cellText.toString().trim()
+                        if (t.isNotEmpty()) blocks += Block(
+                            blocks.size, BlockKind.CELL, t,
+                            SourceLocator(heading = currentHeading, table = tableIndex, row = row, column = col),
+                        )
+                        cellText.clear()
+                    }
+                }
+            }
+        }
+        return blocks
+    }
+
+    private fun unescape(s: String): String = s
+        .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
+        .replace(Regex("&#x([0-9A-Fa-f]+);")) { String(Character.toChars(it.groupValues[1].toInt(16))) }
+        .replace(Regex("&#([0-9]+);")) { String(Character.toChars(it.groupValues[1].toInt())) }
+        .replace("&amp;", "&")
+}
+
+/** Builds a PDF document from per-page text produced by a platform PDF library. */
+object PdfPages {
+    /** Pages with fewer usable characters than this are treated as skipped (likely scanned). */
+    const val MIN_PAGE_CHARS = 16
+
+    fun build(name: String, pages: List<String>, uncertainOrderPages: List<Int> = emptyList()): ExtractedDocument {
+        val blocks = mutableListOf<Block>()
+        val skipped = mutableListOf<Int>()
+        pages.forEachIndexed { i, raw ->
+            val pageNo = i + 1
+            val usable = raw.count { it.isLetterOrDigit() }
+            if (usable < MIN_PAGE_CHARS) { skipped += pageNo; return@forEachIndexed }
+            var heading: String? = null
+            var paraIdx = 0
+            raw.replace("\r\n", "\n").split(Regex("\n\\s*\n")).forEach { chunk ->
+                // Keep "Label: value" lines separate inside a chunk so they cite cleanly.
+                val lines = chunk.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+                val buf = mutableListOf<String>()
+                fun flush() {
+                    if (buf.isNotEmpty()) {
+                        blocks += Block(blocks.size, BlockKind.PARAGRAPH, buf.joinToString(" "), SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++))
+                        buf.clear()
+                    }
+                }
+                for (l in lines) {
+                    if (FieldPatterns.LABEL_VALUE.containsMatchIn(l)) {
+                        flush()
+                        blocks += Block(blocks.size, BlockKind.PARAGRAPH, l, SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++))
+                    } else if (lines.size > 1 && l.length in 2..60 && !l.endsWith('.') && l.first().isUpperCase() && buf.isEmpty() && l.split(' ').size <= 6) {
+                        flush()
+                        heading = l
+                        blocks += Block(blocks.size, BlockKind.HEADING, l, SourceLocator(page = pageNo, heading = l, paragraph = paraIdx++))
+                    } else buf += l
+                }
+                flush()
+            }
+        }
+        if (blocks.isEmpty()) throw ImportException(
+            "No usable text was found in this PDF. It may be a scanned document; scanned pages are not supported in V1."
+        )
+        val warnings = buildList {
+            if (skipped.isNotEmpty()) add("Skipped ${skipped.size} page(s) with no usable text: ${skipped.joinToString()}.")
+            if (uncertainOrderPages.isNotEmpty()) add("Reading order may be uncertain on page(s) ${uncertainOrderPages.joinToString()}.")
+        }
+        return ExtractedDocument(name, DocFormat.PDF, blocks, ExtractionNotes(skipped, uncertainOrderPages, warnings), pages.size)
+    }
+}
+
+/** Shared pattern for "Label: value" lines. */
+object FieldPatterns {
+    val LABEL_VALUE = Regex("^\\s*([\\p{L}][\\p{L}\\p{N} ./()&'’-]{0,48}?)\\s*[:：]\\s*(\\S.*)$")
+}

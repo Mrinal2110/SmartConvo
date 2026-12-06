@@ -1,0 +1,196 @@
+package app.smartconvo.engine.index
+
+import app.smartconvo.engine.Block
+import app.smartconvo.engine.BlockKind
+import app.smartconvo.engine.Citation
+import app.smartconvo.engine.DocumentRevision
+import app.smartconvo.engine.extract.FieldPatterns
+import kotlin.math.ln
+
+/** A named record or section that answers can be about: a person, product, policy section… */
+data class Subject(
+    val key: String,
+    val name: String,
+    val docId: String,
+    val aliases: Set<String>,
+)
+
+/** A labeled value found in a document, with the exact source span of the value. */
+data class Field(
+    val subjectKey: String?,
+    val label: String,
+    val labelTokens: List<String>,
+    val citation: Citation,
+) {
+    val value: String get() = citation.spanText
+}
+
+/** A retrievable passage: one block plus its section heading for context. */
+data class Passage(val doc: DocumentRevision, val block: Block, val subjectKey: String?, val tokens: List<String>)
+
+/** Immutable search structures over one library snapshot (exact fields, subjects and BM25). */
+class LibraryIndex(val docs: List<DocumentRevision>) {
+    val subjects = mutableListOf<Subject>()
+    val fields = mutableListOf<Field>()
+    val passages = mutableListOf<Passage>()
+    private val df = HashMap<String, Int>()
+    private var avgLen = 1.0
+    val docById: Map<String, DocumentRevision> = docs.associateBy { it.docId }
+
+    init {
+        for (doc in docs) indexDoc(doc)
+        passages.forEach { p -> p.tokens.toSet().forEach { df[it] = (df[it] ?: 0) + 1 } }
+        avgLen = if (passages.isEmpty()) 1.0 else passages.sumOf { it.tokens.size }.toDouble() / passages.size
+    }
+
+    fun subject(key: String?): Subject? = key?.let { k -> subjects.firstOrNull { it.key == k } }
+
+    private fun indexDoc(doc: DocumentRevision) {
+        // 1. Split into sections at headings.
+        val sections = mutableListOf<Pair<Block?, MutableList<Block>>>()
+        var current: Pair<Block?, MutableList<Block>> = null to mutableListOf()
+        sections += current
+        for (b in doc.blocks) {
+            if (b.kind == BlockKind.HEADING) { current = b to mutableListOf(); sections += current }
+            else current.second += b
+        }
+        // 2. Tables by (heading, table) for header-style tables whose rows are records.
+        for ((si, section) in sections.withIndex()) {
+            val (heading, blocks) = section
+            val sectionFields = mutableListOf<Triple<String, Block, IntRange>>()
+            for (b in blocks.filter { it.kind != BlockKind.CELL }) {
+                var offset = 0
+                for (line in b.text.split('\n')) {
+                    val m = FieldPatterns.LABEL_VALUE.find(line)
+                    if (m != null) {
+                        val v = m.groups[2]!!.range
+                        val valueEnd = trimValueEnd(line, v.first, v.last + 1)
+                        sectionFields += Triple(m.groupValues[1].trim(), b, (offset + v.first) until (offset + valueEnd))
+                    }
+                    offset += line.length + 1
+                }
+            }
+            val nameField = sectionFields.firstOrNull { (label, _, _) -> Text.normalize(label) in NAME_LABELS }
+            val subjectName = when {
+                nameField != null -> nameField.second.text.substring(nameField.third.first, nameField.third.last + 1)
+                heading != null -> heading.text.trimStart('#', ' ')
+                else -> null
+            }
+            val subjectKey = subjectName?.let { "${doc.docId}#$si" }
+            if (subjectKey != null && subjectName != null) {
+                subjects += Subject(subjectKey, subjectName, doc.docId, aliasesFor(subjectName))
+            }
+            for ((label, b, r) in sectionFields) {
+                fields += Field(subjectKey, label, Text.contentTokens(label), cite(doc, b, r.first, r.last + 1))
+            }
+            indexTables(doc, blocks.filter { it.kind == BlockKind.CELL }, subjectKey)
+            for (b in blocks) {
+                passages += Passage(doc, b, subjectKey, Text.tokens((heading?.text ?: "") + " " + b.text))
+            }
+            if (heading != null) passages += Passage(doc, heading, subjectKey, Text.tokens(heading.text))
+        }
+    }
+
+    private fun indexTables(doc: DocumentRevision, cells: List<Block>, sectionSubject: String?) {
+        for ((_, tcells) in cells.groupBy { it.locator.table }) {
+            val rows = tcells.groupBy { it.locator.row!! }.toSortedMap()
+            val width = tcells.maxOf { it.locator.column!! } + 1
+            if (width == 2) {
+                // Label | value pairs about the section subject.
+                for ((_, r) in rows) {
+                    val label = r.firstOrNull { it.locator.column == 0 } ?: continue
+                    val value = r.firstOrNull { it.locator.column == 1 } ?: continue
+                    fields += Field(sectionSubject, label.text.trimEnd(':', ' '), Text.contentTokens(label.text), cite(doc, value, 0, value.text.length))
+                }
+            } else if (width >= 3 && rows.size >= 2) {
+                // Header row + one record per row; first column names the record.
+                val header = rows.values.first().associate { it.locator.column!! to it.text }
+                for ((ri, r) in rows) {
+                    if (ri == rows.firstKey()) continue
+                    val key = r.firstOrNull { it.locator.column == 0 } ?: continue
+                    val subjectKey = "${doc.docId}#t${key.locator.table}r$ri"
+                    subjects += Subject(subjectKey, key.text, doc.docId, aliasesFor(key.text))
+                    for (c in r) {
+                        val label = header[c.locator.column!!] ?: continue
+                        fields += Field(subjectKey, label, Text.contentTokens(label), cite(doc, c, 0, c.text.length))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun trimValueEnd(line: String, start: Int, end: Int): Int {
+        var e = end
+        while (e > start && line[e - 1].isWhitespace()) e--
+        if (e - 1 > start && line[e - 1] == '.') e--
+        while (e > start && line[e - 1].isWhitespace()) e--
+        return e
+    }
+
+    private fun cite(doc: DocumentRevision, b: Block, start: Int, end: Int) =
+        Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, start, end, b.text)
+
+    /** BM25 over passages, optionally restricted to subjects or documents. */
+    fun search(query: Collection<String>, limit: Int = 12, filter: (Passage) -> Boolean = { true }): List<Pair<Passage, Double>> {
+        if (query.isEmpty() || passages.isEmpty()) return emptyList()
+        val n = passages.size.toDouble()
+        val k1 = 1.2; val b = 0.75
+        val q = query.toSet()
+        return passages.asSequence().filter(filter).mapNotNull { p ->
+            var s = 0.0
+            val len = p.tokens.size.toDouble()
+            for (t in q) {
+                val tf = p.tokens.count { it == t }
+                if (tf == 0) continue
+                val d = df[t] ?: 0
+                val idf = ln(1 + (n - d + 0.5) / (d + 0.5))
+                s += idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * len / avgLen))
+            }
+            if (s > 0) p to s else null
+        }.sortedByDescending { it.second }.take(limit).toList()
+    }
+
+    fun idf(t: String): Double {
+        val n = passages.size.toDouble().coerceAtLeast(1.0)
+        val d = df[t] ?: 0
+        return ln(1 + (n - d + 0.5) / (d + 0.5))
+    }
+
+    /** Exact occurrences of an identifier string, case-sensitive and character-exact. */
+    fun exactOccurrences(raw: String): List<Citation> = docs.flatMap { doc ->
+        doc.blocks.flatMap { b ->
+            generateSequence(b.text.indexOf(raw)) { i -> b.text.indexOf(raw, i + 1).takeIf { it >= 0 } }
+                .takeWhile { it >= 0 }
+                .filter { i -> boundary(b.text, i - 1) && boundary(b.text, i + raw.length) }
+                .map { i -> cite(doc, b, i, i + raw.length) }.toList()
+        }
+    }
+
+    /** Near matches that differ only by case or dash style; shown as candidates, never silently used. */
+    fun nearOccurrences(raw: String): List<Citation> {
+        val key = Text.normalize(raw)
+        return docs.flatMap { doc ->
+            doc.blocks.flatMap { b ->
+                val norm = Text.normalize(b.text)
+                generateSequence(norm.indexOf(key)) { i -> norm.indexOf(key, i + 1).takeIf { it >= 0 } }
+                    .takeWhile { it >= 0 }
+                    .filter { i -> norm.length == b.text.length && boundary(b.text, i - 1) && boundary(b.text, i + raw.length) }
+                    .map { i -> cite(doc, b, i, i + raw.length) }
+                    .filter { it.spanText != raw }.toList()
+            }
+        }
+    }
+
+    private fun boundary(s: String, i: Int) = i < 0 || i >= s.length || !(s[i].isLetterOrDigit())
+
+    companion object {
+        val NAME_LABELS = setOf("name", "full name", "employee name", "customer name", "product", "product name", "item", "model", "device")
+
+        private val NON_ALIAS = Text.STOPWORDS + setOf("policy", "section", "manual", "chapter", "part", "general", "overview", "introduction", "details", "information", "record", "notes", "appendix", "table", "summary", "terms", "conditions")
+
+        fun aliasesFor(name: String): Set<String> {
+            val toks = Text.tokens(name).filter { it.length >= 2 && it !in NON_ALIAS && !Synonyms.isFieldWord(it) }
+            return (toks + Text.normalize(name).trim()).toSet()
+        }
+    }
+}

@@ -1,0 +1,118 @@
+package app.smartconvo.engine.index
+
+import java.text.Normalizer
+
+/** Normalization used only for *locating* candidates. Displayed values always come from the original span. */
+object Text {
+    private val SPLIT = Regex("[^\\p{L}\\p{N}]+")
+
+    val STOPWORDS = setOf(
+        "a", "an", "the", "is", "are", "was", "were", "be", "been", "of", "for", "to", "in", "on", "at", "by",
+        "and", "or", "what", "whats", "what's", "which", "who", "whom", "when", "where", "how", "does", "do", "did",
+        "can", "could", "should", "would", "will", "i", "me", "my", "we", "our", "you", "your", "it", "its", "this",
+        "that", "these", "those", "he", "she", "his", "her", "him", "they", "their", "them", "about", "with", "from",
+        "as", "tell", "please", "there", "any", "has", "have", "had", "get", "gets", "much", "many", "s", "much",
+        "also", "then", "than", "if", "into", "per", "use", "say", "says", "find", "give", "show", "know", "much",
+        "mean", "meant", "no", "not", "yes", "ok", "okay", "hey", "hi", "assistant", "number", "value", "listed",
+    )
+
+    fun normalize(s: String): String =
+        Normalizer.normalize(s, Normalizer.Form.NFKC).lowercase()
+            .replace('’', '\'').replace('–', '-').replace('—', '-')
+
+    fun tokens(s: String): List<String> =
+        normalize(s).split(SPLIT).filter { it.isNotEmpty() }.map(::stem)
+
+    fun contentTokens(s: String): List<String> = tokens(s).filter { it !in STOPWORDS && it.length > 1 || it.any(Char::isDigit) }
+
+    fun stem(t: String): String = when {
+        t.length > 4 && t.endsWith("ies") -> t.dropLast(3) + "y"
+        t.length > 3 && t.endsWith("es") && (t.endsWith("sses") || t.endsWith("ches") || t.endsWith("shes") || t.endsWith("xes")) -> t.dropLast(2)
+        t.length > 3 && t.endsWith("s") && !t.endsWith("ss") && !t.endsWith("us") && !t.endsWith("is") -> t.dropLast(1)
+        else -> t
+    }
+
+    /** True when [phrase] appears in [text] as whole normalized words. */
+    fun containsPhrase(text: String, phrase: String): Boolean {
+        val tt = tokens(text)
+        val pt = tokens(phrase)
+        if (pt.isEmpty() || pt.size > tt.size) return false
+        for (i in 0..tt.size - pt.size) if (tt.subList(i, i + pt.size) == pt) return true
+        return false
+    }
+
+    /** Splits a block into sentences, returning [start, end) character offsets into the original text. */
+    fun sentences(text: String): List<IntRange> {
+        val out = mutableListOf<IntRange>()
+        var start = 0
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            val boundary = (c == '.' || c == '?' || c == '!' || c == '\n' || c == ';') &&
+                (i + 1 >= text.length || text[i + 1].isWhitespace()) &&
+                !(c == '.' && i > 0 && text[i - 1].isDigit() && i + 1 < text.length && text[i + 1].isDigit())
+            if (boundary) {
+                addTrimmed(text, start, i + (if (c == '\n') 0 else 1), out)
+                start = i + 1
+            }
+            i++
+        }
+        addTrimmed(text, start, text.length, out)
+        return out
+    }
+
+    private fun addTrimmed(text: String, s0: Int, e0: Int, out: MutableList<IntRange>) {
+        var s = s0; var e = e0
+        while (s < e && text[s].isWhitespace()) s++
+        while (e > s && text[e - 1].isWhitespace()) e--
+        if (e - s >= 2) out += s until e
+    }
+}
+
+/** Synonym groups that connect everyday question words to document field labels. */
+object Synonyms {
+    private val groups: List<Pair<String, Set<String>>> = listOf(
+        "date of birth" to setOf("born", "birth", "birthday", "dob", "birthdate"),
+        "employee ID" to setOf("id", "identifier", "emp", "empid", "employee", "staff"),
+        "serial number" to setOf("serial", "sn", "s/n"),
+        "address" to setOf("address", "live", "lives", "residence", "resides", "location"),
+        "phone number" to setOf("phone", "mobile", "telephone", "tel", "contact", "cell"),
+        "email" to setOf("email", "mail", "e-mail"),
+        "leave" to setOf("leave", "holiday", "vacation", "off", "pto"),
+        "salary" to setOf("salary", "pay", "wage", "ctc", "compensation"),
+        "warranty" to setOf("warranty", "guarantee", "coverage", "covered"),
+        "temperature" to setOf("temperature", "temp", "hot", "cold", "heat"),
+        "price" to setOf("price", "cost", "mrp", "rate", "costs"),
+        "date of joining" to setOf("joined", "joining", "join", "hired", "hire", "start", "started", "tenure"),
+        "expiry" to setOf("expiry", "expire", "expires", "expiration", "valid", "until", "end", "ends"),
+        "department" to setOf("department", "dept", "team", "division"),
+        "designation" to setOf("designation", "role", "title", "position", "job"),
+        "model" to setOf("model", "variant"),
+        "voltage" to setOf("voltage", "volt", "volts", "v"),
+        "weight" to setOf("weight", "weigh", "weighs", "heavy"),
+        "purchase date" to setOf("purchase", "purchased", "bought", "buy"),
+        "manager" to setOf("manager", "supervisor", "boss", "report", "reports"),
+        "capacity" to setOf("capacity", "load", "max", "maximum", "limit"),
+        "sku" to setOf("sku", "code"),
+    )
+
+    private val index: Map<String, Set<String>> = buildMap {
+        for ((_, words) in groups) {
+            val stems = words.map { Text.stem(Text.normalize(it)) }.toSet()
+            for (w in stems) put(w, (get(w) ?: emptySet()) + stems)
+        }
+    }
+
+    fun expand(token: String): Set<String> = (index[token] ?: emptySet()) + token
+
+    /** A readable name for a field the user asked about, used when the field is missing. */
+    fun canonicalFor(tokens: Collection<String>): String? {
+        for ((name, words) in groups) {
+            val stems = words.map { Text.stem(Text.normalize(it)) }
+            if (tokens.any { it in stems }) return name
+        }
+        return null
+    }
+
+    val isFieldWord: (String) -> Boolean = { t -> index.containsKey(t) }
+}
