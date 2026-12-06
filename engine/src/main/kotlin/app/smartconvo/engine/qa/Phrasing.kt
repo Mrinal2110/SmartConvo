@@ -50,6 +50,11 @@ object Phrasing {
             FROM_MONEY.find(f)?.let { return it.value.replaceFirstChar { c -> c.lowercase() } }
             return MONEY_RE.find(f)?.value
         }
+        // "When will it open?" over a slide row: the time phrase only ("~28 weeks after funding").
+        if (Regex("^(and |so )?when\\b").containsMatchIn(q) && !isCleanSentence(f)) {
+            Regex("(?:~\\s?|about |around |within |in )?\\d+\\s+(?:days?|weeks?|months?|years?)(?:\\s+(?:after|from|of)\\s+[a-z]+)?", RegexOption.IGNORE_CASE)
+                .find(f)?.let { return it.value.trim() }
+        }
         if (Regex("^(and |so )?who\\b").containsMatchIn(q) && '·' in fragment) {
             val first = clean(fragment).split('·').first().trim()
             if (first.split(' ').size in 1..3 && first.first().isUpperCase() && first.none(Char::isDigit)) return first

@@ -48,6 +48,13 @@ class PhrasingTest {
         assertTrue(say("is it free?").startsWith("No, it isn't free. Prices start at ₹"))
     }
 
+    @Test fun `a slide row answering when becomes a sentence`() {
+        val row = "₹2 Cr to open site one Structure Offer Opens [Equity / debt / landowner [__% for ₹__] ~28 weeks after funding revenue share]"
+        val answer = Phrasing.answerIn("when will it open?", row)
+        assertEquals("~28 weeks after funding", answer)
+        assertEquals("It opens in about 28 weeks after funding.", Phrasing.sentence("when will it open?", answer!!))
+    }
+
     @Test fun `placeholders are cleaned`() {
         assertEquals("Abhi · Founder, Business Guild", Phrasing.clean("Abhi · Founder, Business Guild · [email] · [phone]"))
         assertEquals("Equity / debt / landowner revenue share", Phrasing.clean("Equity / debt / landowner [__% for ₹__] revenue share"))
