@@ -44,7 +44,12 @@ android {
     buildFeatures { compose = true }
     // The sample documents and question list shared with the engine's JVM suite (testdata/).
     sourceSets["androidTest"].assets.srcDir(rootProject.file("testdata"))
-    packaging { resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") }
+    packaging {
+        // Post-quantum key tables from Bouncy Castle (pulled in by PDFBox) are never used to read PDFs: ~4 MB.
+        resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "org/bouncycastle/pqc/**")
+        // Store ONNX Runtime compressed in the APK (about half the download); Android unpacks it once at install.
+        jniLibs.useLegacyPackaging = true
+    }
 }
 
 kotlin {
