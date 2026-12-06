@@ -96,7 +96,8 @@ class ScreenshotTourTest {
         rule.onAllNodesWithText("Show working").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         rule.waitUntilAtLeastOneExists(hasText("Calculation"), 5_000)
         shot("evidence-calculation")
-        androidx.test.espresso.Espresso.pressBack()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        Thread.sleep(800)
         rule.waitForIdle()
 
         ask("How often should I clean the inlet filter?", "every 3 months")
