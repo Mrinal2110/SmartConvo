@@ -189,6 +189,19 @@ class EngineTest {
         assertEquals(2, a.citations.single().locator.row)
     }
 
+    @Test fun `topic change after a person conversation`() {
+        val manual = "OPERATING CONDITIONS\nOperate the unit between 5–45 °C inclusive.\n".toByteArray()
+        val card = "Warranty: 36 calendar months after purchase\nPurchase date: 15 January 2024\n".toByteArray()
+        val e = AnswerEngine(lib("Staff.docx" to staff, "Manual.txt" to manual, "Warranty.txt" to card), { today })
+        e.ask("When was Ravi born?")
+        assertEquals("His employee ID is EMP-00281.", e.ask("What's his ID?").display)
+        assertTrue(e.ask("Can I use it at 40 °C?").display.startsWith("Yes."))
+        assertEquals("15 January 2027", e.ask("When does the warranty expire?").rawValue)
+        val m2 = "PUMP P-200 MANUAL\n\nSerial number: AB-00924\n\nMAINTENANCE\nClean the inlet filter every 3 months. Replace the seal kit once a year.\n".toByteArray()
+        val e2 = AnswerEngine(lib("Pump-Manual.txt" to m2), { today })
+        assertTrue("every 3 months" in e2.ask("How often should I clean the inlet filter?").display)
+    }
+
     @Test fun `library change resets context`() {
         val l = lib("Staff.docx" to staff)
         val e = AnswerEngine(l, { today })
