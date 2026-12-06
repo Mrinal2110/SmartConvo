@@ -9,7 +9,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.test.espresso.Espresso
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.smartconvo.ui.MainActivity
@@ -49,9 +52,15 @@ class ConversationTourTest {
         }
     }
 
+    private fun dismissSystemDialogs() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        repeat(3) { device.findObject(By.text("Wait"))?.click() ?: return; Thread.sleep(500) }
+    }
+
     private fun shot(name: String) {
         rule.waitForIdle()
         Thread.sleep(500)
+        dismissSystemDialogs()
         val full = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         // Two-thirds size keeps the text readable and the CI log small.
         val bmp = Bitmap.createScaledBitmap(full, full.width * 2 / 3, full.height * 2 / 3, true)
@@ -91,7 +100,13 @@ class ConversationTourTest {
             rule.onNodeWithContentDescription("Send question").performClick()
             rule.waitUntil(30_000) { vm.chat.size > before && vm.chat.last().answer != null }
             val ms = (System.nanoTime() - started) / 1_000_000
-            Espresso.closeSoftKeyboard() // so the screenshot shows the conversation, not the keyboard
+            // Hide the keyboard so the screenshot shows the conversation. This works without window focus,
+            // which the slow CI emulator can lose to a system "isn't responding" dialog (dismissed first).
+            dismissSystemDialogs()
+            rule.runOnUiThread {
+                val w = rule.activity.window
+                WindowCompat.getInsetsController(w, w.decorView).hide(WindowInsetsCompat.Type.ime())
+            }
             val turn = vm.chat.last()
             assertEquals(q.question, turn.question)
             val answer = turn.answer!!.display.replace('\n', ' ')
