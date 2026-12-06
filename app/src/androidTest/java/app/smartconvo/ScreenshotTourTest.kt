@@ -187,6 +187,12 @@ class ScreenshotTourTest {
         rule.onNodeWithContentDescription("Documents").performClick()
         rule.waitForIdle()
         shot("library-dark")
+        // Voice device status in the header: not connected until the device link is built.
+        rule.onNodeWithContentDescription("Device not connected").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Device not connected"), 5_000)
+        shot("device-status")
+        device.pressBack()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Device not connected").fetchSemanticsNodes().isEmpty() }
         // Search and the segmented filter.
         rule.onNodeWithContentDescription("Search").performClick()
         rule.waitUntilAtLeastOneExists(hasContentDescription("Search documents"), 5_000)

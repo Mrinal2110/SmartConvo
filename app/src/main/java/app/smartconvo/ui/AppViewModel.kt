@@ -57,6 +57,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var documents by mutableStateOf<List<DocumentRevision>>(emptyList()); private set
     var textBytes by mutableStateOf(0L); private set
     var busy by mutableStateOf(false); private set
+    /** Voice device link. Not connected until the device integration is wired in; no Bluetooth code yet. */
+    var deviceConnected by mutableStateOf(false); private set
     var fts5Available by mutableStateOf<Boolean?>(null); private set
     /** How questions are searched on this phone, e.g. "keyword + meaning (MiniLM)". */
     var searchStatus by mutableStateOf<String?>(null); private set
