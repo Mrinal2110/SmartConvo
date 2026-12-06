@@ -9,11 +9,11 @@ object Text {
     val STOPWORDS = setOf(
         "a", "an", "the", "is", "are", "was", "were", "be", "been", "of", "for", "to", "in", "on", "at", "by",
         "and", "or", "what", "whats", "what's", "which", "who", "whom", "when", "where", "how", "does", "do", "did",
-        "can", "could", "should", "would", "will", "i", "me", "my", "we", "our", "you", "your", "it", "its", "this",
+        "can", "could", "should", "would", "will", "doe", "i", "me", "my", "we", "our", "you", "your", "it", "its", "this",
         "that", "these", "those", "he", "she", "his", "her", "him", "they", "their", "them", "about", "with", "from",
         "as", "tell", "please", "there", "any", "has", "have", "had", "get", "gets", "much", "many", "s",
         "also", "then", "than", "if", "into", "per", "use", "say", "says", "find", "give", "show", "know",
-        "mean", "meant", "no", "not", "yes", "ok", "okay", "hey", "hi", "assistant", "number", "value", "listed",
+        "mean", "meant", "asked", "ask", "said", "told", "no", "not", "yes", "ok", "okay", "hey", "hi", "assistant", "number", "value", "listed",
     )
 
     fun normalize(s: String): String =
@@ -94,6 +94,8 @@ object Synonyms {
         "manager" to setOf("manager", "supervisor", "boss", "report", "reports"),
         "capacity" to setOf("capacity", "load", "max", "maximum", "limit"),
         "sku" to setOf("sku", "code"),
+        "skills" to setOf("skill", "skills", "skillset", "expertise", "tools", "technologies", "tech", "stack"),
+        "education" to setOf("education", "study", "studied", "degree", "degrees", "university", "college", "school", "qualification", "qualifications", "graduate", "graduated"),
     )
 
     private val index: Map<String, Set<String>> = buildMap {
