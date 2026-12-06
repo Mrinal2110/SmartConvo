@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -124,7 +125,7 @@ class ScreenshotTourTest {
         shot("select-documents")
         rule.onNodeWithText("Group").performClick()
         rule.waitUntilAtLeastOneExists(hasText("Create folder"), 5_000)
-        rule.onNode(hasSetTextAction()).performTextReplacement("Pump papers")
+        rule.onNode(hasSetTextAction() and hasText("New folder")).performTextReplacement("Pump papers")
         shot("name-folder")
         rule.onNodeWithText("Create folder").performClick()
         rule.waitUntil(10_000) { rule.activity.vm.folders.any { it.name == "Pump papers" && it.docIds.size == 2 } }
@@ -176,7 +177,23 @@ class ScreenshotTourTest {
         closeEvidence()
 
         // Paste text: saved as a TXT document and asked about like any file.
-        rule.onNodeWithText("Documents").performClick()
+        rule.onNodeWithContentDescription("Documents").performClick()
+        rule.waitForIdle()
+        shot("library-dark")
+        // Search and the segmented filter.
+        rule.onNode(hasContentDescription("Search documents")).performTextInput("pump")
+        rule.waitForIdle()
+        shot("library-search")
+        rule.onNodeWithContentDescription("Clear search").performClick()
+        rule.onAllNodesWithText("Folders")[0].performClick() // the segment; the section title comes after it
+        rule.waitForIdle()
+        shot("library-folders-only")
+        rule.onNodeWithText("All").performClick()
+        rule.waitForIdle()
+        // The round "+" opens the add sheet: import files or paste text.
+        rule.onNodeWithContentDescription("Add documents").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Paste text"), 5_000)
+        shot("add-sheet")
         rule.onNodeWithText("Paste text").performClick()
         rule.waitUntilAtLeastOneExists(hasText("Save as document"), 5_000)
         rule.onNode(hasText("Pasted text.txt") and hasSetTextAction()).performTextReplacement("Shop-Notice.txt")
@@ -188,7 +205,7 @@ class ScreenshotTourTest {
         rule.onNodeWithText("Save as document").performClick()
         rule.waitUntil(10_000) { rule.activity.vm.documents.size == 4 }
         shot("documents-with-pasted-text")
-        rule.onNodeWithText("Ask").performClick()
+        rule.onNodeWithContentDescription("Ask").performClick()
         rule.waitForIdle()
         ask("What is the weekly holiday?", "Tuesday")
         ask("What is the refund window?", "7 days from the bill date")

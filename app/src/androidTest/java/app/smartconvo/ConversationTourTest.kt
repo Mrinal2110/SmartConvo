@@ -94,7 +94,7 @@ class ConversationTourTest {
         assertTrue("Status: ${vm.searchStatus}", vm.searchStatus!!.startsWith("Keyword + meaning"))
         shot("00-documents")
 
-        rule.onNodeWithText("Ask").performClick()
+        rule.onNodeWithContentDescription("Ask").performClick()
         rule.waitForIdle()
         val rows = mutableListOf("n\tconversation\tcategory\tquestion\tresult\tms\tanswer")
         var conversation: String? = null

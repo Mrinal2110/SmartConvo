@@ -6,48 +6,61 @@ import android.content.Context
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,16 +71,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.smartconvo.engine.AnswerRecord
 import app.smartconvo.engine.Citation
+
+internal val SHEET_SHAPE = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+internal val MIMES = arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain")
+
+/** Space the floating navigation takes at the bottom of each screen. */
+internal val NAV_SPACE = 96.dp
 
 class MainActivity : ComponentActivity() {
     internal val vm: AppViewModel by viewModels()
@@ -77,106 +107,204 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SmartConvoTheme {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Surface(Modifier.fillMaxSize(), color = Bg) {
                     val mode = vm.mode
-                    if (mode == null) ModeScreen(vm::chooseMode) else MainScreen(vm, mode)
+                    if (mode == null) ModeScreen(vm::chooseMode) else MainScreen(vm)
                 }
             }
         }
     }
 }
 
+// ------------------------------------------------------------------------------------------ mode
+
 @Composable
 fun ModeScreen(onChoose: (Mode) -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 48.dp),
+        Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp, vertical = 40.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Forum, null, tint = Indigo)
-        }
-        Spacer(Modifier.height(20.dp))
-        Text("SmartConvo", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Text("Talk to your documents. Private, on this phone.", style = MaterialTheme.typography.bodyLarge, color = Muted)
+        Avatar(Modifier.riseIn(0), size = 52.dp)
+        Text("SmartConvo", fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, modifier = Modifier.padding(top = 22.dp).riseIn(1))
+        Text("Talk to your documents. Private, on this phone.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp).riseIn(2))
         Spacer(Modifier.height(32.dp))
-        ModeCard(Icons.Default.Person, "Use for Personal documents", "Résumés, policies, bills and notes") { onChoose(Mode.PERSONAL) }
+        ModeCard(Icons.Default.Person, "Use for Personal documents", "Résumés, policies, bills", Yellow, Modifier.riseIn(3)) { onChoose(Mode.PERSONAL) }
         Spacer(Modifier.height(12.dp))
-        ModeCard(Icons.Default.Storefront, "Use as Merchant", "Manuals, invoices and shop documents") { onChoose(Mode.MERCHANT) }
+        ModeCard(Icons.Default.Storefront, "Use as Merchant", "Manuals, invoices, shop papers", Green, Modifier.riseIn(4)) { onChoose(Mode.MERCHANT) }
     }
 }
 
 @Composable
-private fun ModeCard(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth(),
-    ) {
+private fun ModeCard(icon: ImageVector, title: String, subtitle: String, accent: Color, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = Card, modifier = modifier.fillMaxWidth()) {
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = Indigo)
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(accent), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = OnPill)
             }
             Spacer(Modifier.width(16.dp))
             Column {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, fontSize = 13.sp, color = Muted)
             }
         }
     }
 }
 
+/** The round gradient mark at the top of each screen. */
+@Composable
+internal fun Avatar(modifier: Modifier = Modifier, size: Dp = 38.dp) {
+    Box(modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(Pink, Blue))))
+}
+
+/** Small round dark button for screen headers and sheets. */
+@Composable
+internal fun RoundIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(Card)
+            .clickable(onClick = onClick).semantics { contentDescription = description; role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(19.dp), tint = TextHi) }
+}
+
+/** Avatar and round buttons on one line, then a bold large title. */
+@Composable
+internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+    Column(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Avatar()
+            Spacer(Modifier.weight(1f))
+            actions()
+        }
+        Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, modifier = Modifier.padding(top = 14.dp))
+    }
+}
+
+// ------------------------------------------------------------------------------------------ main
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(vm: AppViewModel, mode: Mode) {
+fun MainScreen(vm: AppViewModel) {
     var tab by rememberSaveable { mutableStateOf(if (vm.documents.isEmpty()) 0 else 1) }
     var source by remember { mutableStateOf<AnswerRecord?>(null) }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(if (tab == 0) "Library" else "SmartConvo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                },
-                actions = {
-                    if (tab == 1) IconButton(onClick = vm::newConversation) { Icon(Icons.Default.Refresh, "New conversation", tint = Muted) }
-                    IconButton(onClick = vm::switchMode) { Icon(Icons.Default.SwapHoriz, "Switch mode", tint = Muted) }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, tonalElevation = 0.dp) {
-                val itemColors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = Indigo, selectedTextColor = Indigo)
-                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(if (tab == 0) Icons.Default.Description else Icons.Outlined.Description, null) }, label = { Text("Documents") }, colors = itemColors)
-                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(if (tab == 1) Icons.Default.Forum else Icons.Outlined.Forum, null) }, label = { Text("Ask") }, colors = itemColors)
-            }
-        },
-    ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            if (vm.busy) CircularProgressIndicator(Modifier.align(Alignment.Center))
-            else if (tab == 0) DocumentsScreen(vm, onAsk = { scope -> vm.chooseScope(scope); tab = 1 })
+    var adding by remember { mutableStateOf(false) }
+    var pasting by remember { mutableStateOf(false) }
+    val reduce = LocalReduceMotion.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
+
+    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+        if (vm.busy) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Pill)
+        else AnimatedContent(
+            targetState = tab,
+            transitionSpec = {
+                // Direction-aware: the new screen comes in from the side of the tab that was tapped.
+                val dir = if (targetState > initialState) 1 else -1
+                if (reduce) fadeIn(snap()) togetherWith fadeOut(snap())
+                else (slideInHorizontally(tween(460, easing = Smooth)) { dir * it / 6 } + fadeIn(tween(280))) togetherWith
+                    (slideOutHorizontally(tween(460, easing = Smooth)) { -dir * it / 6 } + fadeOut(tween(200)))
+            },
+            label = "tab",
+        ) { t ->
+            if (t == 0) DocumentsScreen(vm, onAsk = { scope -> vm.chooseScope(scope); tab = 1 })
             else AskScreen(vm) { source = it }
         }
+        FloatingNav(
+            selected = tab, adding = adding,
+            onSelect = { tab = it }, onAdd = { adding = true },
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
+        )
     }
     source?.let { a ->
-        ModalBottomSheet(onDismissRequest = { source = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            EvidenceSheet(vm, a)
+        ModalBottomSheet(
+            onDismissRequest = { source = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Card, shape = SHEET_SHAPE,
+        ) { EvidenceSheet(vm, a) }
+    }
+    if (adding) {
+        ModalBottomSheet(
+            onDismissRequest = { adding = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Card, shape = SHEET_SHAPE,
+        ) {
+            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+                Text("Add", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(14.dp))
+                AddChoice(Icons.Default.UploadFile, "Import files", "PDF, DOCX or TXT", Yellow) { adding = false; picker.launch(MIMES) }
+                Spacer(Modifier.height(10.dp))
+                AddChoice(Icons.Default.ContentPaste, "Paste text", "Keep copied text as a document", Green) { adding = false; pasting = true }
+            }
+        }
+    }
+    if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; tab = 0 }
+}
+
+@Composable
+private fun AddChoice(icon: ImageVector, title: String, subtitle: String, accent: Color, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card2).clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(accent), contentAlignment = Alignment.Center) { Icon(icon, null, tint = OnPill) }
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, fontSize = 12.sp, color = Muted)
         }
     }
 }
+
+/**
+ * Floating pill navigation: Documents, Ask and a round "+". A light pill glides under the selected
+ * tab on a spring, with a light haptic tick. Everything snaps when the phone's animations are off.
+ */
+@Composable
+private fun FloatingNav(selected: Int, adding: Boolean, onSelect: (Int) -> Unit, onAdd: () -> Unit, modifier: Modifier) {
+    val haptics = LocalHapticFeedback.current
+    val reduce = LocalReduceMotion.current
+    val tabW = 64.dp
+    val gap = 6.dp
+    val pad = 6.dp
+    val x by animateDpAsState(
+        (tabW + gap) * selected,
+        if (reduce) snap<Dp>() else spring<Dp>(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "pill",
+    )
+    val turn by animateFloatAsState(if (adding) 45f else 0f, if (reduce) snap<Float>() else spring<Float>(dampingRatio = 0.55f), label = "plus")
+    Box(modifier.shadow(18.dp, CircleShape).clip(CircleShape).background(Bar).padding(pad)) {
+        Box(Modifier.offset(x = x).size(tabW, 46.dp).clip(CircleShape).background(Pill))
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            listOf(Icons.Default.Folder to "Documents", Icons.Default.ChatBubble to "Ask").forEachIndexed { i, (icon, label) ->
+                val on = i == selected
+                Box(
+                    Modifier.size(tabW, 46.dp).clip(CircleShape)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            if (!on) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) }
+                        }
+                        .semantics { contentDescription = label; role = Role.Tab },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(icon, null, Modifier.size(22.dp), tint = if (on) OnPill else Muted) }
+            }
+            Box(
+                Modifier.size(tabW, 46.dp).clip(CircleShape).background(Card2)
+                    .clickable { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onAdd() }
+                    .semantics { contentDescription = "Add documents"; role = Role.Button },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Default.Add, null, Modifier.size(24.dp).rotate(turn), tint = TextHi) }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------ evidence
 
 /** Slide-up sheet with the exact source passages (highlighted) and any calculation. */
 @Composable
 fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-        Text("Evidence", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        a.citations.forEach { c -> SourcePassage(vm, c) }
+        Text("Evidence", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        a.citations.forEachIndexed { i, c -> SourcePassage(vm, c, Accents[i % Accents.size]) }
         if (a.calculation.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            Text("Calculation", style = MaterialTheme.typography.titleSmall)
-            a.calculation.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+            Text("Calculation", fontWeight = FontWeight.SemiBold)
+            a.calculation.forEach { Text("• $it", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp)) }
         }
         if (a.isIdentifier && a.rawValue != null) {
             OutlinedButton(onClick = { copy(context, a.rawValue!!) }, modifier = Modifier.padding(top = 12.dp)) { Text("Copy ${a.rawValue}") }
@@ -185,22 +313,26 @@ fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord) {
 }
 
 @Composable
-private fun SourcePassage(vm: AppViewModel, c: Citation) {
+private fun SourcePassage(vm: AppViewModel, c: Citation, accent: Color) {
     // Revalidate: a citation whose revision was replaced or deleted is shown as stale.
     val current = vm.blockText(c.docId, c.revision, c.blockOrdinal)
     Column(Modifier.padding(vertical = 8.dp)) {
-        Text(c.label(), style = MaterialTheme.typography.labelMedium, color = Muted)
-        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+            Spacer(Modifier.width(8.dp))
+            Text(c.label(), fontSize = 12.sp, color = Muted)
+        }
+        Spacer(Modifier.height(8.dp))
         if (current == null) {
             Text("This source was replaced or removed. Ask again to use the current documents.", color = Danger)
         } else {
             val text = buildAnnotatedString {
                 append(current.substring(0, c.start))
-                withStyle(SpanStyle(background = Color(0xFFFFF1A8), fontWeight = FontWeight.SemiBold)) { append(current.substring(c.start, c.end)) }
+                withStyle(SpanStyle(background = Yellow, color = OnPill, fontWeight = FontWeight.SemiBold)) { append(current.substring(c.start, c.end)) }
                 append(current.substring(c.end))
             }
-            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Text(text, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card2).padding(14.dp)) {
+                Text(text, fontSize = 15.sp, lineHeight = 22.sp)
             }
         }
     }
