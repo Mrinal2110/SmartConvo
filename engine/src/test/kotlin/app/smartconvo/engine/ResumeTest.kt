@@ -50,7 +50,15 @@ class ResumeTest {
         assertFalse(a.display.contains("Analytics Tools"))
         assertHas(e.say("when did arvind work at Amazon"), "Feb 2017 to May 2018")
         assertHas(e.say("how long did arvind work at google?"), "3 years and 7 months")
-        assertHas(e.say("when did arvind work at Microsoft"), "None of the dated entries", "Microsoft")
+        assertHas(e.say("when did arvind work at Microsoft"), "I don't see Microsoft", "Google (2019 to 2023)")
+    }
+
+    @Test fun `list questions get a short list, details only when asked`() {
+        val e = engine()
+        val a = e.say("where has he worked?").let { e.newConversation(); e.say("where has arvind worked?") }
+        assertHas(a, "Google (2019 to 2023)", "Amazon (2017 to 2018)", "Lotus Lane Solutions (2015 to 2016)", "(2025 to now)")
+        assertFalse(a.contains("Senior Analytics Lead"), a) // job titles only when asked
+        assertTrue(a.length <= 260, "too long (${a.length}): $a")
     }
 
     @Test fun `follow ups restate or challenge the previous question`() {
@@ -64,7 +72,7 @@ class ResumeTest {
 
     @Test fun `current role and what is he doing now`() {
         val e = engine()
-        assertHas(e.say("what's is ARVIND role?"), "Senior Data & Analytics | Udaya Foundation (USA)", "Jul 2025")
+        assertHas(e.say("what's is ARVIND role?"), "Senior Data & Analytics at Udaya Foundation (USA)", "Jul 2025")
         assertHas(e.say("currently what is he doing?"), "Udaya Foundation", "currently")
         assertHas(e.say("where is he working now?"), "Udaya Foundation")
         val role = e.ask("what's is ARVIND role?")
@@ -75,7 +83,7 @@ class ResumeTest {
         val e = engine()
         val a = e.ask("tell me about arvind")
         assertEquals(Outcome.ANSWERED, a.outcome)
-        assertHas(a.display, "Data & Analytics professional with 10+ years", "Current role: Senior Data & Analytics | Udaya Foundation (USA)")
+        assertHas(a.display, "Data & Analytics professional with 10+ years", "Current role: Senior Data & Analytics at Udaya Foundation (USA)")
         assertTrue(a.display.length < 500, a.display)
     }
 
@@ -111,10 +119,10 @@ class ResumeTest {
 
     @Test fun `documents imported before the extractor change still answer`() {
         val e = legacyEngine()
-        assertHas(e.say("where did arvind work in 2020"), "Senior Analytics Lead (Product & Data Analytics) | Google")
+        assertHas(e.say("where did arvind work in 2020"), "Senior Analytics Lead (Product & Data Analytics) at Google")
         assertHas(e.say("when did arvind work in google"), "Aug 2019 to Mar 2023")
         assertHas(e.say("where did he work in 2015"), "E-Commerce Development Intern", "Lotus Lane Solutions")
-        assertHas(e.say("currently what is he doing?"), "Senior Data & Analytics | Udaya Foundation (USA)")
+        assertHas(e.say("currently what is he doing?"), "Senior Data & Analytics at Udaya Foundation (USA)")
         assertHas(e.say("tell me about arvind"), "Data & Analytics professional with 10+ years")
     }
 }

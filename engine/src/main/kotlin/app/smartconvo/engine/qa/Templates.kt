@@ -27,6 +27,7 @@ object Templates {
 
     fun empty() = rec(Outcome.CLARIFICATION, "Ask me something about your documents.")
     fun noDocuments() = rec(Outcome.MISSING, "Your library is empty. Import a PDF, DOCX or TXT file first.")
+    fun emptyScope() = rec(Outcome.MISSING, "There are no documents here yet. Add some to this folder, or ask across all documents.")
     fun reset() = rec(Outcome.ANSWERED, "Okay, starting a new conversation.")
 
     fun unsupported() = rec(
@@ -71,7 +72,7 @@ object Templates {
     }
 
     fun identifierOwner(raw: String, f: Field, subject: String?): AnswerRecord {
-        val text = if (subject != null) "$raw is the ${labelPhrase(f.label)} of $subject." else "$raw is listed as the ${labelPhrase(f.label)} in ${f.citation.docName}."
+        val text = if (subject != null) "$raw is the ${labelPhrase(f.label)} of $subject." else "$raw is the ${labelPhrase(f.label)}."
         return rec(Outcome.ANSWERED, text) {
             copy(subject = subject, field = f.label, rawValue = raw, citations = listOf(f.citation), isIdentifier = true, spelledValue = Spelling.spell(raw))
         }
@@ -83,38 +84,51 @@ object Templates {
             val answer = a.spanText.trim()
             // The exact answer first (it is what gets spoken), then the source sentence as evidence.
             if (answer.isNotEmpty() && answer != sentence) {
-                return rec(Outcome.ANSWERED, "$answer. From ${span.citation.docName}: “$sentence”", answer) {
+                return rec(Outcome.ANSWERED, "${sentenceCase(answer)}.\n“$sentence”", answer) {
                     copy(rawValue = answer, citations = listOf(span.citation))
                 }
             }
         }
-        return rec(Outcome.ANSWERED, "According to ${span.citation.docName}: “$sentence”", sentence) {
+        return rec(Outcome.ANSWERED, sentenceCase(sentence), sentence) {
             copy(rawValue = sentence, citations = listOf(span.citation))
         }
     }
 
+    /** Documents disagree: show every value with where it came from, and let the user choose. */
     fun conflicting(fields: List<Field>): AnswerRecord {
-        val parts = fields.map { "${it.citation.docName} lists ${it.value}" }
-        val text = "${joinAnd(parts).replaceFirstChar { it.uppercase() }}. Which document should I use?"
+        val parts = fields.map { "${where(it.citation)} it's ${it.value}" }
+        val text = "Your documents don't agree on this. ${joinAnd(parts).replaceFirstChar { it.uppercase() }}. Which one should I go with?"
         return rec(Outcome.CONFLICTING, text) {
             copy(field = fields.first().label, citations = fields.map { it.citation }, options = fields.map { it.citation.docName })
         }
     }
 
+    fun conflictingPassages(spans: List<ReaderSpan>): AnswerRecord {
+        val parts = spans.map { s -> "${where(s.citation)} it's ${(s.answer ?: s.citation).spanText.trim().trimEnd('.')}" }
+        val cits = spans.map { it.citation }
+        return rec(Outcome.CONFLICTING, "Your documents don't agree on this. ${joinAnd(parts).replaceFirstChar { it.uppercase() }}. Which one should I go with?") {
+            copy(citations = cits, options = cits.map { it.docName })
+        }
+    }
+
     fun conflictingRanges(cits: List<Citation>): AnswerRecord {
-        val parts = cits.map { "${it.docName} gives ${it.spanText}" }
-        return rec(Outcome.CONFLICTING, "${joinAnd(parts)}. Which one should I use?") {
+        val parts = cits.map { "${where(it)} it's ${it.spanText}" }
+        return rec(Outcome.CONFLICTING, "Your documents give different limits. ${joinAnd(parts).replaceFirstChar { it.uppercase() }}. Which one should I use?") {
             copy(citations = cits, options = cits.map { it.docName })
         }
     }
 
     fun missing(subject: String?, field: String?, docs: List<DocumentRevision>): AnswerRecord {
-        val where = docNames(docs)
-        val what = field?.let { "${article(it)} $it" } ?: "an answer to that"
-        val forWho = subject?.let { " for $it" } ?: ""
+        val where = "your documents"
+        val what = when {
+            field != null && subject != null -> "${possessiveOf(subject)} $field"
+            field != null -> "anything about $field"
+            else -> "that"
+        }
+        val forWho = ""
         val skipped = docs.filter { it.notes.skippedPages.isNotEmpty() }
         val note = if (skipped.isEmpty()) "" else " Note: " + skipped.joinToString(" ") {
-            "${it.notes.skippedPages.size} page(s) of ${it.name} had no readable text, so the answer may be on a page I couldn't read."
+            "${it.notes.skippedPages.size} page(s) of ${friendlyName(it.name)} had no readable text, so the answer may be on a page I couldn't read."
         }
         return rec(Outcome.MISSING, "I couldn't find $what$forWho in $where.$note", "I couldn't find $what$forWho in $where.") {
             copy(subject = subject, field = field)
@@ -122,7 +136,7 @@ object Templates {
     }
 
     fun missingIdentifier(raw: String, docs: List<DocumentRevision>) =
-        rec(Outcome.MISSING, "I couldn't find $raw in ${docNames(docs)}.") { copy(rawValue = raw) }
+        rec(Outcome.MISSING, "I couldn't find $raw in your documents.") { copy(rawValue = raw) }
 
     fun confirmIdentifier(raw: String, candidates: List<Citation>): AnswerRecord {
         val names = candidates.map { it.spanText }
@@ -211,8 +225,8 @@ object Templates {
             r.max != null -> "${if (r.inclusive) "up to" else "below"} ${q.display(r.max)}"
             else -> "${if (r.inclusive) "at least" else "above"} ${q.display(r.min!!)}"
         }
-        val text = if (ok) "Yes. ${cite.docName} allows $allowed, and ${q.display()} is within that range."
-        else "No. ${cite.docName} allows $allowed, and ${q.display()} is outside that range."
+        val text = if (ok) "Yes, ${q.display()} is fine. The allowed range is $allowed."
+        else "No, ${q.display()} is outside the allowed range of $allowed."
         return rec(Outcome.CALCULATED, text) {
             copy(
                 rawValue = if (ok) "yes" else "no", citations = listOf(cite),
@@ -225,22 +239,35 @@ object Templates {
 
     fun needQuestion() = rec(Outcome.CLARIFICATION, "Which question should I answer? Please ask it again in full.")
 
-    private fun entry(e: TimelineEntry) = "${e.title} (${e.rangeText})"
-    private fun who(subject: String?) = subject ?: "The document"
+    private fun entry(e: TimelineEntry) = "${role(e)} (${e.rangeText})"
+
+    /** "Senior Analyst | Google" reads as "Senior Analyst at Google". */
+    private fun role(e: TimelineEntry) = e.title.trim().replace(Regex("\\s*\\|\\s*"), " at ")
+
+    /** "Google (2019 to 2023)": the organisation after "Role | Organisation", or the title, with years only. */
+    fun shortEntry(e: TimelineEntry): String {
+        val name = e.title.substringAfterLast('|').trim().ifEmpty { e.title.trim() }
+        val years = when {
+            e.end == null -> "${e.start.year} to now"
+            e.end.year == e.start.year -> "${e.start.year}"
+            else -> "${e.start.year} to ${e.end.year}"
+        }
+        return "$name ($years)"
+    }
 
     fun timelineList(subject: String?, shown: List<TimelineEntry>, total: Int, year: Int?): AnswerRecord {
-        val lead = if (subject != null) "$subject's dated entries" else "The dated entries"
-        val more = if (total > shown.size) " There are ${total - shown.size} more." else ""
-        val text = "$lead, newest first: ${shown.joinToString("; ") { entry(it) }}.$more"
+        // A short list only; the user can ask about any entry for details.
+        val more = if (total > shown.size) " Plus ${total - shown.size} more." else ""
+        val text = "Newest first: ${joinAnd(shown.map(::shortEntry))}.$more"
         return rec(Outcome.ANSWERED, text) { copy(subject = subject, citations = shown.map { it.citation }, rawValue = shown.joinToString("; ") { entry(it) }) }
     }
 
     fun timelineForYear(subject: String?, year: Int, covering: List<TimelineEntry>): AnswerRecord {
         val text = if (covering.size == 1) {
             val e = covering.single()
-            "In $year, ${subject ?: "the document's entry"} ${if (subject != null) "was" else "is"} ${e.title}, ${e.rangeText}."
+            if (subject != null) "In $year, $subject was ${role(e)}, ${e.rangeText}." else "In $year: ${role(e)}, ${e.rangeText}."
         } else {
-            "In $year, ${subject ?: "the document"} had ${covering.size} entries: ${covering.joinToString("; ") { entry(it) }}."
+            "In $year, ${subject?.let { "$it had" } ?: "there were"} ${covering.size} entries: ${covering.joinToString("; ") { entry(it) }}."
         }
         return rec(Outcome.ANSWERED, text) { copy(subject = subject, rawValue = covering.joinToString("; ") { entry(it) }, citations = covering.map { it.citation }) }
     }
@@ -263,8 +290,8 @@ object Templates {
         val text = if (matched.size == 1) {
             val e = matched.single()
             val range = e.rangeText.replace(Regex("\\s*[–—-]\\s*"), " to ")
-            if (subject != null) "$subject was ${e.title} from $range." else "${e.title}: from $range."
-        } else "${who(subject)} has ${matched.size} matching entries: ${matched.joinToString("; ") { entry(it) }}."
+            if (subject != null) "$subject was ${role(e)} from $range." else "${role(e)}: from $range."
+        } else "${if (subject != null) "$subject has" else "There are"} ${matched.size} matching entries: ${matched.joinToString("; ") { entry(it) }}."
         return rec(Outcome.ANSWERED, text) { copy(subject = subject, rawValue = matched.joinToString("; ") { it.rangeText }, citations = matched.map { it.citation }) }
     }
 
@@ -272,7 +299,7 @@ object Templates {
         val months = ChronoUnit.MONTHS.between(e.start, e.endOr(now))
         val y = months / 12; val m = months % 12
         val span = listOfNotNull(if (y > 0) "$y ${plural(y, "year")}" else null, if (m > 0 || y == 0L) "$m ${plural(m, "month")}" else null).joinToString(" and ")
-        val text = "About $span${if (e.ongoing) " so far" else ""} (${e.rangeText}): ${e.title}."
+        val text = "About $span${if (e.ongoing) " so far" else ""} (${e.rangeText}): ${role(e)}."
         return rec(Outcome.CALCULATED, text) {
             copy(
                 subject = subject, rawValue = e.rangeText, citations = listOf(e.citation),
@@ -283,15 +310,15 @@ object Templates {
 
     fun noEntryFor(subject: String?, name: String, all: List<TimelineEntry>): AnswerRecord {
         val forWho = subject?.let { " for $it" } ?: ""
-        val text = "None of the dated entries$forWho mention $name. The entries are: ${all.take(8).joinToString("; ") { entry(it) }}."
+        val text = "I don't see $name in the history$forWho. It covers ${joinAnd(all.take(8).map(::shortEntry))}."
         return rec(Outcome.MISSING, text) { copy(subject = subject, citations = all.take(8).map { it.citation }) }
     }
 
     fun currentEntry(subject: String?, e: TimelineEntry, ongoing: Boolean): AnswerRecord {
         val since = e.rangeText.split(Regex("\\s*[–—-]\\s*|\\s+to\\s+")).first().trim()
         val text = when {
-            ongoing && subject != null -> "$subject is currently ${e.title}, since $since."
-            ongoing -> "The current entry is ${e.title}, since $since."
+            ongoing && subject != null -> "$subject is currently ${role(e)}, since $since."
+            ongoing -> "The current entry is ${role(e)}, since $since."
             subject != null -> "No entry is marked as current. $subject's most recent entry is ${entry(e)}."
             else -> "No entry is marked as current. The most recent is ${entry(e)}."
         }
@@ -300,9 +327,8 @@ object Templates {
 
     fun summary(subject: String?, span: Citation, latest: TimelineEntry?): AnswerRecord {
         val body = span.spanText.trim()
-        val now = latest?.let { if (it.ongoing) " Current role: ${it.title}, since ${it.rangeText.split(Regex("\\s*[–—-]\\s*")).first().trim()}." else " Most recent: ${entry(it)}." } ?: ""
-        val lead = subject?.let { "About $it, from ${span.docName}: " } ?: "From ${span.docName}: "
-        return rec(Outcome.ANSWERED, "$lead“$body”$now", "$body$now") {
+        val now = latest?.let { if (it.ongoing) " Current role: ${role(it)}, since ${it.rangeText.split(Regex("\\s*[–—-]\\s*")).first().trim()}." else " Most recent: ${entry(it)}." } ?: ""
+        return rec(Outcome.ANSWERED, "$body$now", "$body$now") {
             copy(subject = subject, rawValue = body, citations = listOfNotNull(span, latest?.citation))
         }
     }
@@ -312,45 +338,45 @@ object Templates {
     fun docOverview(title: String, span: Citation, extra: Citation?, latest: TimelineEntry?): AnswerRecord {
         val body = span.spanText.trim()
         val more = extra?.spanText?.trim()?.let { " $it" } ?: ""
-        val now = latest?.let { if (it.ongoing) " Current: ${it.title}, since ${since(it)}." else " Most recent: ${entry(it)}." } ?: ""
-        return rec(Outcome.ANSWERED, "This document is about $title: “$body$more”$now", "It's about $title. $body$more$now") {
+        val now = latest?.let { if (it.ongoing) " Current: ${role(it)}, since ${since(it)}." else " Most recent: ${entry(it)}." } ?: ""
+        return rec(Outcome.ANSWERED, "It's about $title. $body$more$now", "It's about $title. $body$more$now") {
             copy(subject = title, rawValue = body, citations = listOfNotNull(span, extra, latest?.citation))
         }
     }
 
     fun docPurpose(title: String, span: Citation): AnswerRecord {
         val body = span.spanText.trim()
-        return rec(Outcome.ANSWERED, "$title, in the document's words: “$body”", body) { copy(subject = title, rawValue = body, citations = listOf(span)) }
+        return rec(Outcome.ANSWERED, sentenceCase(body), body) { copy(subject = title, rawValue = body, citations = listOf(span)) }
     }
 
     fun docFields(title: String, fields: List<Field>): AnswerRecord {
         val list = fields.joinToString("; ") { "${it.label}: ${it.value}" }
-        return rec(Outcome.ANSWERED, "This is $title (${fields.first().citation.docName}). It says: $list.", "This is $title. $list.") {
+        return rec(Outcome.ANSWERED, "It's $title. $list.", "It's $title. $list.") {
             copy(subject = title, rawValue = list, citations = fields.map { it.citation })
         }
     }
 
     fun docAudience(title: String, who: String?, span: Citation): AnswerRecord {
         val body = span.spanText.trim()
-        val text = if (who != null) "$title is for $who. The document says: “$body”" else "According to ${span.docName}: “$body”"
+        val text = if (who == null) sentenceCase(body) else if (body.length <= who.length + 15) "It's for $who." else "It's for $who.\n“$body”"
         return rec(Outcome.ANSWERED, text, if (who != null) "It's for $who." else body) { copy(subject = title, rawValue = who ?: body, citations = listOf(span)) }
     }
 
     fun docLocation(title: String, place: String?, span: Citation): AnswerRecord {
         val body = span.spanText.trim()
-        val text = if (place != null) "$title is in $place. The document says: “$body”. It doesn't give a street address." else "According to ${span.docName}: “$body”"
+        val text = if (place != null) "It's in $place. There's no street address given.\n“$body”" else sentenceCase(body)
         return rec(Outcome.ANSWERED, text, if (place != null) "It's in $place." else body) { copy(subject = title, rawValue = place ?: body, citations = listOf(span)) }
     }
 
     fun notFree(title: String, span: Citation, section: Boolean): AnswerRecord {
         val body = span.spanText.trim() + if (span.end < span.blockText.trimEnd().length) " …" else ""
-        val text = if (section) "No, the document doesn't describe $title as free. Its pricing section lists: “$body”"
-        else "The document doesn't describe $title as free. It mentions prices, for example: “$body”"
+        val text = if (section) "No, it isn't free. The pricing is: “$body”"
+        else "It isn't described as free. Prices mentioned include: “$body”"
         return rec(Outcome.ANSWERED, text, "It isn't described as free. $body") { copy(subject = title, rawValue = body, citations = listOf(span)) }
     }
 
     fun docSaysNothing(what: String, doc: DocumentRevision) =
-        rec(Outcome.MISSING, "${doc.name} doesn't say $what.")
+        rec(Outcome.MISSING, "It doesn't say $what.")
 
     private fun since(e: TimelineEntry) = e.rangeText.split(Regex("\\s*[–—-]\\s*|\\s+to\\s+")).first().trim()
 
@@ -362,7 +388,7 @@ object Templates {
             out
         }
         val heading = title.lowercase().replaceFirstChar { it.uppercase() }
-        return rec(Outcome.ANSWERED, "$heading, from ${body.first().docName}: ${lines.joinToString("; ")}", lines.joinToString(". ")) {
+        return rec(Outcome.ANSWERED, "$heading: ${lines.joinToString("; ")}", lines.joinToString(". ")) {
             copy(rawValue = lines.joinToString("\n"), citations = body)
         }
     }
@@ -372,33 +398,32 @@ object Templates {
     fun verdict(check: Check): AnswerRecord {
         val e = check.evidence
         return when (check.verdict) {
-            Verdict.SUPPORTED -> rec(Outcome.ANSWERED, "Yes, that matches ${e!!.docName}: “${e.spanText.trim()}”", "Yes. ${e.spanText.trim()}") {
+            Verdict.SUPPORTED -> rec(Outcome.ANSWERED, "${pick(e!!.spanText, "Yes, that's right.", "Yes, that's correct.", "Yes, it does say that.")}\n“${e.spanText.trim()}”", "Yes. ${e.spanText.trim()}") {
                 copy(rawValue = "yes", citations = listOf(e))
             }
-            Verdict.CONTRADICTED -> rec(Outcome.ANSWERED, "No, ${e!!.docName} says otherwise: “${e.spanText.trim()}”", "No. The document says: ${e.spanText.trim()}") {
+            Verdict.CONTRADICTED -> rec(Outcome.ANSWERED, "${pick(e!!.spanText, "No, not quite. It actually says:", "No, that's not what it says. It says:", "No. The actual line is:")}\n“${e.spanText.trim()}”", "No. It actually says: ${e.spanText.trim()}") {
                 copy(rawValue = "no", citations = listOf(e))
             }
-            Verdict.NOT_MENTIONED -> rec(Outcome.MISSING, "I can't confirm that: the documents don't mention it.")
+            Verdict.NOT_MENTIONED -> rec(Outcome.MISSING, "I can't confirm that. Your documents don't mention it.")
         }
     }
 
     fun timelineVerdict(subject: String?, supported: Boolean, e: TimelineEntry): AnswerRecord {
         val range = e.rangeText.replace(Regex("\\s*[–—-]\\s*"), " to ")
-        val fact = "${subject ?: "The document"} was ${e.title} from $range"
+        val fact = if (subject != null) "$subject was ${role(e)} from $range" else "${role(e)} ran from $range"
         val text = if (supported) "Yes. $fact." else "No. $fact."
         return rec(Outcome.ANSWERED, text) { copy(subject = subject, rawValue = if (supported) "yes" else "no", citations = listOf(e.citation)) }
     }
 
     fun notInTimeline(subject: String?, name: String, all: List<TimelineEntry>): AnswerRecord {
-        val text = "No, the documents don't mention $name${subject?.let { " for $it" } ?: ""}. The dated entries are: ${all.take(8).joinToString("; ") { entry(it) }}."
+        val text = "No, your documents don't mention $name${subject?.let { " for $it" } ?: ""}."
         return rec(Outcome.MISSING, text) { copy(subject = subject, citations = all.take(8).map { it.citation }) }
     }
 
     /** "Explain the pricing": the section point by point, quoted as written. */
     fun explainSection(title: String, body: List<Citation>): AnswerRecord {
         val lines = body.map { it.spanText.trim() }.filter { it.isNotEmpty() }
-        val heading = title.lowercase().replaceFirstChar { it.uppercase() }
-        val text = "$heading, from ${body.first().docName}, point by point:\n" + lines.joinToString("\n") { "• $it" }
+        val text = "Here's ${title.trim().lowercase().let { if (it.startsWith("the ")) it else "the $it" }}, point by point:\n" + lines.joinToString("\n") { "• $it" }
         return rec(Outcome.ANSWERED, text, lines.joinToString(". ")) { copy(rawValue = lines.joinToString("\n"), citations = body) }
     }
 
@@ -410,8 +435,7 @@ object Templates {
         }
         val p = passage ?: return rec(Outcome.CLARIFICATION, "Which part should I explain? Ask about a word or a section of the document.")
         val full = p.blockText.trim()
-        val where = p.locator.page?.let { "page $it of ${p.docName}" } ?: p.docName
-        return rec(Outcome.ANSWERED, "Here is the full passage from $where:\n“$full”", full) {
+        return rec(Outcome.ANSWERED, "Here's the full passage:\n“$full”", full) {
             copy(rawValue = full, citations = listOf(p.copy(start = 0, end = p.blockText.length)))
         }
     }
@@ -433,10 +457,22 @@ object Templates {
     private fun possessiveOf(name: String) = if (name.endsWith("s")) "$name'" else "$name's"
     private fun article(w: String) = if (w.first().lowercaseChar() in "aeiou") "an" else "a"
     private fun plural(n: Long, w: String) = if (n == 1L) w else "${w}s"
-    private fun docNames(docs: List<DocumentRevision>) = when {
-        docs.size == 1 -> docs.first().name
-        else -> "the selected documents"
+    /** "Leave-Policy.txt" → “Leave Policy”: a file name as a person would say it. */
+    fun friendlyName(fileName: String): String {
+        val stem = fileName.substringBeforeLast('.').replace(Regex("\\(\\d+\\)"), " ").replace(Regex("[-_]+"), " ").replace(Regex("\\s+"), " ").trim()
+        return "“${stem.ifEmpty { fileName }}”"
     }
+
+    /** "In “Leave Policy” (line 4),": used only when the answer depends on which document. */
+    private fun where(c: Citation): String {
+        val at = c.locator.describe()
+        return "in ${friendlyName(c.docName)}" + (if (at.isBlank()) "," else " ($at),")
+    }
+
+    private fun sentenceCase(s: String) = s.trim().replaceFirstChar { it.uppercase() }
+
+    /** A little variety in fixed phrases, chosen by the evidence so the same answer always reads the same. */
+    private fun pick(key: String, vararg options: String) = options[Math.floorMod(key.hashCode(), options.size)]
     private fun orList(xs: List<String>) = when (xs.size) {
         0 -> ""; 1 -> xs[0]; else -> xs.dropLast(1).joinToString(", ") + " or " + xs.last()
     }
