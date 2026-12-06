@@ -102,6 +102,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -123,7 +124,7 @@ private sealed interface DocSheet {
     data class FolderMenu(val folderId: String) : DocSheet
 }
 
-private val FILTERS = listOf("All", "Folders", "Documents")
+private val FILTERS = listOf("Folders", "Documents")
 
 /**
  * Documents tab: a counts card, search, a segmented filter, a colourful folder grid and the recent
@@ -139,7 +140,8 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
     var confirmDelete by remember { mutableStateOf<DocumentRevision?>(null) }
     var confirmFolderDelete by remember { mutableStateOf<Folder?>(null) }
     var replaceTarget by remember { mutableStateOf<String?>(null) }
-    var filter by rememberSaveable { mutableIntStateOf(0) }
+    // Folders and loose documents are kept apart: one tab each.
+    var filter by rememberSaveable { mutableIntStateOf(if (vm.folders.isEmpty()) 1 else 0) }
     val reduce = LocalReduceMotion.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
     val replacer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -169,11 +171,11 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
             label = "folder",
         ) { folderId ->
             val folder = vm.folders.firstOrNull { it.id == folderId }
-            val docs = (if (folder == null) vm.documents else vm.documents.filter { it.docId in folder.docIds })
+            val docs = (if (folder == null) vm.documents.filter { vm.folderOf(it.docId) == null } else vm.documents.filter { it.docId in folder.docIds })
                 .sortedByDescending { it.importedAtMillis }
             val folders = vm.folders
-            val showFolders = folder == null && filter != 2
-            val showDocs = folder != null || filter != 1
+            val showFolders = folder == null && filter == 0
+            val showDocs = folder != null || filter == 1
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = NAV_SPACE + 40.dp)) {
                 if (folder == null) {
                     item {
@@ -187,8 +189,10 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                     if (vm.documents.isNotEmpty()) {
                         item { Segmented(FILTERS, filter, { filter = it }, Modifier.padding(top = 16.dp).riseIn(2)) }
                     }
+                    if (showFolders && folders.isEmpty() && vm.documents.isNotEmpty()) item { QuietNote("No folders yet") }
+                    if (showDocs && docs.isEmpty() && vm.documents.isNotEmpty()) item { QuietNote("Every document is in a folder") }
                     if (showFolders && folders.isNotEmpty()) {
-                        item { SectionTitle("Folders") }
+                        item { Spacer(Modifier.height(10.dp)) }
                         itemsIndexed(folders.chunked(2), key = { _, row -> "f" + row.first().id }) { r, row ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).riseIn(4 + r), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 row.forEachIndexed { i, f ->
@@ -199,7 +203,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                             }
                         }
                     }
-                    if (showDocs && vm.documents.isNotEmpty()) item { SectionTitle("Recent") }
+                    if (showDocs && docs.isNotEmpty()) item { Spacer(Modifier.height(10.dp)) }
                     if (vm.documents.isEmpty()) item { EmptyLibrary { picker.launch(MIMES) } }
                 } else {
                     item {
@@ -269,7 +273,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                     initial = s.folderId?.let { id -> vm.folders.firstOrNull { it.id == id }?.name } ?: vm.suggestFolderName(),
                     action = if (s.folderId == null) "Create folder" else "Save name",
                 ) { name ->
-                    if (s.folderId == null) vm.createFolder(name, s.docIds) else vm.renameFolder(s.folderId, name)
+                    if (s.folderId == null) { vm.createFolder(name, s.docIds); filter = 0 } else vm.renameFolder(s.folderId, name)
                     selected = emptySet(); sheet = null
                 }
                 is DocSheet.MoveTo -> MoveToSheet(
@@ -374,6 +378,11 @@ private fun ImportList(vm: AppViewModel) {
             s.detail?.let { Text(it, fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 16.dp)) }
         }
     }
+}
+
+@Composable
+private fun QuietNote(text: String) {
+    Text(text, color = Muted, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), textAlign = TextAlign.Center)
 }
 
 @Composable
