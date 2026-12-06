@@ -220,6 +220,14 @@ class EngineTest {
         assertTrue("without a stated rule" in a.display, a.display)
     }
 
+    @Test fun `pasted shop notice`() {
+        val notice = "SHOP NOTICE\nOpening hours: 9 AM to 8 PM\nWeekly holiday: Tuesday\nRefund window: 7 days from the bill date\n".toByteArray()
+        val e = AnswerEngine(lib("Shop-Notice.txt" to notice), { today })
+        assertEquals("Tuesday", e.ask("What is the weekly holiday?").rawValue)
+        assertEquals("7 days from the bill date", e.ask("What is the refund window?").rawValue)
+        assertEquals("9 AM to 8 PM", e.ask("What are the opening hours?").rawValue)
+    }
+
     @Test fun `library change resets context`() {
         val l = lib("Staff.docx" to staff)
         val e = AnswerEngine(l, { today })
