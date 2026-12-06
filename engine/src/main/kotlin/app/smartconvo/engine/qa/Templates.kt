@@ -178,7 +178,7 @@ object Templates {
     }
 
     fun percent(pct: BigDecimal, f: Field, q: Quantity, result: BigDecimal): AnswerRecord {
-        val text = "${Numbers.plain(pct)}% of ${q.display()} is ${q.display(result)}."
+        val text = "${Numbers.plain(pct)}% of ${asWritten(f.value, q, q.amount)} is ${asWritten(f.value, q, result)}."
         return rec(Outcome.CALCULATED, text) {
             copy(
                 field = f.label, rawValue = Numbers.plain(result), citations = listOf(f.citation),
@@ -323,6 +323,13 @@ object Templates {
         return rec(Outcome.ANSWERED, "$title, in the document's words: “$body”", body) { copy(subject = title, rawValue = body, citations = listOf(span)) }
     }
 
+    fun docFields(title: String, fields: List<Field>): AnswerRecord {
+        val list = fields.joinToString("; ") { "${it.label}: ${it.value}" }
+        return rec(Outcome.ANSWERED, "This is $title (${fields.first().citation.docName}). It says: $list.", "This is $title. $list.") {
+            copy(subject = title, rawValue = list, citations = fields.map { it.citation })
+        }
+    }
+
     fun docAudience(title: String, who: String?, span: Citation): AnswerRecord {
         val body = span.spanText.trim()
         val text = if (who != null) "$title is for $who. The document says: “$body”" else "According to ${span.docName}: “$body”"
@@ -360,7 +367,64 @@ object Templates {
         }
     }
 
+    // ---------------------------------------------------------------- verify and explain
+
+    fun verdict(check: Check): AnswerRecord {
+        val e = check.evidence
+        return when (check.verdict) {
+            Verdict.SUPPORTED -> rec(Outcome.ANSWERED, "Yes, that matches ${e!!.docName}: “${e.spanText.trim()}”", "Yes. ${e.spanText.trim()}") {
+                copy(rawValue = "yes", citations = listOf(e))
+            }
+            Verdict.CONTRADICTED -> rec(Outcome.ANSWERED, "No, ${e!!.docName} says otherwise: “${e.spanText.trim()}”", "No. The document says: ${e.spanText.trim()}") {
+                copy(rawValue = "no", citations = listOf(e))
+            }
+            Verdict.NOT_MENTIONED -> rec(Outcome.MISSING, "I can't confirm that: the documents don't mention it.")
+        }
+    }
+
+    fun timelineVerdict(subject: String?, supported: Boolean, e: TimelineEntry): AnswerRecord {
+        val range = e.rangeText.replace(Regex("\\s*[–—-]\\s*"), " to ")
+        val fact = "${subject ?: "The document"} was ${e.title} from $range"
+        val text = if (supported) "Yes. $fact." else "No. $fact."
+        return rec(Outcome.ANSWERED, text) { copy(subject = subject, rawValue = if (supported) "yes" else "no", citations = listOf(e.citation)) }
+    }
+
+    fun notInTimeline(subject: String?, name: String, all: List<TimelineEntry>): AnswerRecord {
+        val text = "No, the documents don't mention $name${subject?.let { " for $it" } ?: ""}. The dated entries are: ${all.take(8).joinToString("; ") { entry(it) }}."
+        return rec(Outcome.MISSING, text) { copy(subject = subject, citations = all.take(8).map { it.citation }) }
+    }
+
+    /** "Explain the pricing": the section point by point, quoted as written. */
+    fun explainSection(title: String, body: List<Citation>): AnswerRecord {
+        val lines = body.map { it.spanText.trim() }.filter { it.isNotEmpty() }
+        val heading = title.lowercase().replaceFirstChar { it.uppercase() }
+        val text = "$heading, from ${body.first().docName}, point by point:\n" + lines.joinToString("\n") { "• $it" }
+        return rec(Outcome.ANSWERED, text, lines.joinToString(". ")) { copy(rawValue = lines.joinToString("\n"), citations = body) }
+    }
+
+    /** "What does that mean?" after an answer: the whole passage it came from, or the working of a calculation. */
+    fun explainLast(last: AnswerRecord, passage: Citation?): AnswerRecord {
+        if (last.calculation.isNotEmpty()) {
+            val text = "Here is how I worked it out:\n" + last.calculation.joinToString("\n") { "• $it" }
+            return rec(Outcome.CALCULATED, text) { copy(calculation = last.calculation, citations = last.citations) }
+        }
+        val p = passage ?: return rec(Outcome.CLARIFICATION, "Which part should I explain? Ask about a word or a section of the document.")
+        val full = p.blockText.trim()
+        val where = p.locator.page?.let { "page $it of ${p.docName}" } ?: p.docName
+        return rec(Outcome.ANSWERED, "Here is the full passage from $where:\n“$full”", full) {
+            copy(rawValue = full, citations = listOf(p.copy(start = 0, end = p.blockText.length)))
+        }
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    /** A computed amount written like the source value: "₹49,560" stays "₹4,956", not "4956". */
+    private fun asWritten(source: String, q: Quantity, v: BigDecimal): String {
+        val currency = Regex("^\\s*(₹|\\$|€|£|Rs\\.?\\s?|INR\\s?)").find(source)?.groupValues?.get(1)
+        if (currency == null && q.unit != null) return q.display(v)
+        val number = if (source.contains(',')) java.text.DecimalFormat("#,##0.##").format(v) else Numbers.plain(v)
+        return (currency ?: "") + number
+    }
 
     fun labelPhrase(label: String): String = label.trim().trimEnd(':').split(' ').joinToString(" ") { w ->
         if (w.length > 1 && w.all { !it.isLetter() || it.isUpperCase() }) w else w.lowercase()

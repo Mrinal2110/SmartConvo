@@ -218,6 +218,9 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
 
         fun aliasesFor(name: String): Set<String> {
             val toks = Text.tokens(name).filter { it.length >= 2 && it !in NON_ALIAS && !Synonyms.isFieldWord(it) }
+            // A tagline heading ("Priced for regulars, not one-time visitors") is not a name: its single words
+            // ("time") must not pull questions into that section.
+            if (Text.contentTokens(name).size > 4) return setOf(Text.normalize(name).trim())
             return (toks + Text.normalize(name).trim()).toSet()
         }
     }

@@ -190,6 +190,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 if (pos < imports.size) imports[pos] = status
                 refresh()
+                indexMeanings()
             }
         }
     }

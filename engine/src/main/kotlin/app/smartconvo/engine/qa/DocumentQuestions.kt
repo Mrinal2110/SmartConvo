@@ -16,11 +16,11 @@ enum class DocQuestion { OVERVIEW, AUDIENCE, PURPOSE, LOCATION, FREE }
  * section headings such as "The solution" or "Pricing"). Every answer is a quoted source span.
  */
 object DocumentQuestions {
-    private val SELF = "(?:it|this|that|they|the (?:document|doc|file|deck|pdf|report|place|product|business|company|project|idea|venue|app))"
+    private val SELF = "(?:it|this|that|they|the (?:document|doc|file|deck|pdf|report|place|product|business|company|project|idea|venue|app|invoice|bill|policy|contract|agreement|letter|manual|form|receipt|statement|quote|quotation|proposal|resume|cv))"
 
     private val OVERVIEW = Regex(
         "^(?:(?:so|ok(?:ay)?|hey|and)[, ]+)?(?:" +
-            "what(?:'?s| is| are)? $SELF(?: all)? about|what(?:'?s| is) $SELF|what(?:'?s| is) (?:in|inside) $SELF|" +
+            "what(?:'?s| is| are)? $SELF(?: all)? about|what(?:'?s| is) (?:the |this |that )?[\\p{L}’'&. -]{2,40} (?:all )?about|what(?:'?s| is) $SELF|what(?:'?s| is) (?:in|inside) $SELF|" +
             "what (?:do|did|can) you know(?: about $SELF)?|what (?:does|do) $SELF (?:say|cover|contain|talk about)|" +
             "(?:can|could|would) you (?:please )?(?:tell me|give me|share)\\b.*\\b(?:about|summary|overview|gist)\\b.*|" +
             "tell me (?:something|anything|everything|more)?\\s*about $SELF|" +
@@ -59,13 +59,8 @@ object DocumentQuestions {
 
     // ---------------------------------------------------------------- structure
 
-    fun isSectionTitle(t: String): Boolean {
-        val s = t.trim().trimEnd(':')
-        val letters = s.filter { it.isLetter() }
-        return letters.length >= 3 && s.length <= 40 && letters.all { it.isUpperCase() } && s.none { it.isDigit() } && s.split(' ').size <= 5
-    }
 
-    private fun isHeading(b: Block) = b.kind == BlockKind.HEADING || isSectionTitle(b.text)
+    private fun isHeading(b: Block) = b.kind == BlockKind.HEADING || Text.isSectionTitle(b.text)
 
     /** The document's name as it calls itself: the heading that best matches the file name, else the first heading. */
     fun title(doc: DocumentRevision): String {
@@ -83,7 +78,7 @@ object DocumentQuestions {
         if (i < 0) return null
         // Slides put a subtitle heading under the title ("The solution" / "One garden. Work by day…"): skip up to two.
         val rest = doc.blocks.drop(i + 1)
-        val skip = rest.take(2).takeWhile { it.kind == BlockKind.HEADING && !isSectionTitle(it.text) }.size
+        val skip = rest.take(2).takeWhile { it.kind == BlockKind.HEADING && !Text.isSectionTitle(it.text) }.size
         return rest.drop(skip).takeWhile { !isHeading(it) }.ifEmpty { null }
     }
 
@@ -125,8 +120,10 @@ object DocumentQuestions {
     fun purposeSpan(doc: DocumentRevision, sentences: Int = 2): Citation? =
         section(doc, PURPOSE_HEAD)?.firstNotNullOfOrNull { sentences(doc, it, 0, 8, take = sentences) }
 
-    /** Who it is for: an audience section, else the "… for X" end of the document's tagline. */
-    fun audience(doc: DocumentRevision): Pair<String?, Citation>? {
+    /** Who it is for: a "Bill to" style field, an audience section, else the "… for X" end of the document's tagline. */
+    fun audience(doc: DocumentRevision, idx: LibraryIndex): Pair<String?, Citation>? {
+        idx.fields.firstOrNull { f -> f.citation.docId == doc.docId && Text.normalize(f.label).trim() in AUDIENCE_LABELS }
+            ?.let { return it.value to it.citation }
         section(doc, AUDIENCE_HEAD)?.firstNotNullOfOrNull { sentences(doc, it, 0, 4) }?.let { return null to it }
         val span = overviewSpan(doc) ?: return null
         val text = span.spanText
@@ -175,11 +172,12 @@ object DocumentQuestions {
     }
 
     private val CURRENCY = Regex("(?:₹|\\$|€|£|Rs\\.?\\s?|INR\\s?|USD\\s?)\\s?\\d|\\d[\\d,.]*\\s?(?:rupees|dollars|euros)\\b", RegexOption.IGNORE_CASE)
+    private val AUDIENCE_LABELS = setOf("bill to", "billed to", "customer", "client", "buyer", "recipient", "issued to", "prepared for", "audience", "target audience")
     private val LOCATION_LABELS = setOf("address", "location", "venue", "city", "based", "located", "office")
     private val PLACE_AFTER = Regex("\\b(?:in|at|near|based in|from)\\s+(\\p{Lu}[\\p{L}]{2,}(?:\\s+City)?)(?![\\p{L}])")
     private val NOT_PLACES = setOf(
         "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "the", "this", "our", "an", "my", "his", "her",
-        "weeks", "week", "year", "phase", "google", "excel", "python", "power", "sql",
+        "weeks", "week", "year", "phase",
     )
 }

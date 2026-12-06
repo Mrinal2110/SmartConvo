@@ -16,8 +16,11 @@ object Text {
         "mean", "meant", "asked", "ask", "said", "told", "no", "not", "yes", "ok", "okay", "hey", "hi", "assistant", "number", "value", "listed",
     )
 
+    private val MARKS = Regex("\\p{Mn}+")
+
+    /** Lowercase, compatibility forms folded and accents dropped, so "Café" and "cafe" are the same word. */
     fun normalize(s: String): String =
-        Normalizer.normalize(s, Normalizer.Form.NFKC).lowercase()
+        Normalizer.normalize(MARKS.replace(Normalizer.normalize(s, Normalizer.Form.NFKD), ""), Normalizer.Form.NFC).lowercase()
             .replace('’', '\'').replace('–', '-').replace('—', '-')
 
     fun tokens(s: String): List<String> =
@@ -26,10 +29,19 @@ object Text {
     fun contentTokens(s: String): List<String> = tokens(s).filter { (it !in STOPWORDS && it.length > 1) || it.any(Char::isDigit) }
 
     fun stem(t: String): String = when {
-        t.length > 4 && t.endsWith("ies") -> t.dropLast(3) + "y"
+        t.length > 4 && (t.endsWith("ies") || t.endsWith("ied")) -> t.dropLast(3) + "y"
+        // "encashed" → "encash", "carried" → "carry" (above); short words such as "based" or "speed" stay as they are.
+        t.length > 5 && t.endsWith("ed") && !t.endsWith("eed") -> t.dropLast(2)
         t.length > 3 && t.endsWith("es") && (t.endsWith("sses") || t.endsWith("ches") || t.endsWith("shes") || t.endsWith("xes")) -> t.dropLast(2)
         t.length > 3 && t.endsWith("s") && !t.endsWith("ss") && !t.endsWith("us") && !t.endsWith("is") -> t.dropLast(1)
         else -> t
+    }
+
+    /** "PROFESSIONAL EXPERIENCE", "CORE SKILLS": a short all-caps line without digits. */
+    fun isSectionTitle(t: String): Boolean {
+        val s = t.trim().trimEnd(':')
+        val letters = s.filter { it.isLetter() }
+        return letters.length >= 3 && s.length <= 40 && letters.all { it.isUpperCase() } && s.none { it.isDigit() } && s.split(' ').size <= 5
     }
 
     /** True when [phrase] appears in [text] as whole normalized words. */
@@ -83,6 +95,7 @@ object Synonyms {
         "warranty" to setOf("warranty", "guarantee", "coverage", "covered"),
         "temperature" to setOf("temperature", "temp", "hot", "cold", "heat"),
         "price" to setOf("price", "cost", "mrp", "rate", "costs"),
+        "effective date" to setOf("effective", "effect", "commence", "commences", "commencement"),
         "date of joining" to setOf("joined", "joining", "join", "hired", "hire", "start", "started", "tenure"),
         "expiry" to setOf("expiry", "expire", "expires", "expiration", "valid", "until", "end", "ends"),
         "department" to setOf("department", "dept", "team", "division"),
