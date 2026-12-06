@@ -39,6 +39,8 @@ enum class Mode(val libraryId: String, val title: String) {
 /** What the Ask screen answers from. Folder names are labels only; a scope is always a set of documents. */
 sealed interface Scope {
     data object All : Scope
+    /** The Library: documents that are not in any folder. */
+    data object Loose : Scope
     data class InFolder(val folderId: String) : Scope
     data class OneDocument(val docId: String) : Scope
 }
@@ -64,7 +66,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var searchStatus by mutableStateOf<String?>(null); private set
     val imports = mutableStateListOf<ImportStatus>()
     var folders by mutableStateOf<List<Folder>>(emptyList()); private set
-    var scope by mutableStateOf<Scope>(Scope.All); private set
+    var scope by mutableStateOf<Scope>(Scope.Loose); private set
     val chat = mutableStateListOf<ChatTurn>()
 
     private var library: Library? = null
@@ -94,7 +96,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().remove("mode").apply()
         mode = null
         library = null; engine = null; folderBook = null
-        folders = emptyList(); scope = Scope.All
+        folders = emptyList(); scope = Scope.Loose
         chat.clear(); imports.clear()
     }
 
@@ -107,7 +109,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val sem = (meaning as? MeaningSearch.Availability.Ready)?.let { SemanticIndex(it.embedder, m.libraryId, vectorStore) }
             val eng = AnswerEngine(lib, semantic = sem, qa = sem?.let { answerReader })
             withContext(Dispatchers.Main) {
-                library = lib; engine = eng; semantic = sem; folderBook = book; scope = Scope.All
+                library = lib; engine = eng; semantic = sem; folderBook = book; scope = Scope.Loose
                 refresh(); busy = false
                 indexMeanings()
             }
@@ -153,13 +155,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The documents the current scope covers, or null for all. A removed folder or document falls back to all. */
     private fun scopeDocIds(): Set<String>? = when (val s = scope) {
         Scope.All -> null
+        Scope.Loose -> documents.map { it.docId }.filter { id -> folders.none { id in it.docIds } }.toSet()
         is Scope.InFolder -> folders.firstOrNull { it.id == s.folderId }?.docIds?.toSet()
         is Scope.OneDocument -> setOf(s.docId).takeIf { documents.any { d -> d.docId == s.docId } }
     }
 
     private fun applyScope() {
         val ids = scopeDocIds()
-        if (ids == null && scope != Scope.All) scope = Scope.All
+        if (ids == null && scope != Scope.All) scope = Scope.Loose
         val eng = engine ?: return
         viewModelScope.launch(Dispatchers.Default) { eng.setScope(ids) }
     }
@@ -172,8 +175,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** "All documents", the folder's name or the document's name, for the scope selector. */
+    /** Documents the current scope covers, newest first. */
+    fun scopeDocuments(): List<DocumentRevision> {
+        val ids = scopeDocIds()
+        return documents.filter { ids == null || it.docId in ids }.sortedByDescending { it.importedAtMillis }
+    }
+
     fun scopeLabel(s: Scope = scope): String = when (s) {
         Scope.All -> "All documents"
+        Scope.Loose -> "Library"
         is Scope.InFolder -> folders.firstOrNull { it.id == s.folderId }?.name ?: "All documents"
         is Scope.OneDocument -> documents.firstOrNull { it.docId == s.docId }?.name?.let(::displayTitle) ?: "All documents"
     }

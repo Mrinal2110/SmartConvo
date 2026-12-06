@@ -149,6 +149,11 @@ class ScreenshotTourTest {
         ask("How often should I clean the inlet filter?", "every 3 months")
         ask("When was Ravi born?", "couldn't find")
         shot("ask-in-folder")
+        // Chat and speech in the same screen: switch to spoken replies and back.
+        rule.onNodeWithContentDescription("Spoken replies").performClick()
+        rule.waitForIdle()
+        shot("ask-speech-mode")
+        rule.onNodeWithContentDescription("Chat replies").performClick()
         rule.onNodeWithContentDescription("Choose what to ask in").performClick()
         rule.waitUntilAtLeastOneExists(hasText("Ask in"), 5_000)
         shot("scope-selector")
@@ -180,7 +185,7 @@ class ScreenshotTourTest {
         ask("Forecast next month's sales", "outside this assistant's scope")
         shot("ask-prose-and-unsupported")
 
-        rule.onAllNodesWithText("Pump Manual", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+        rule.onAllNodesWithText("Pump Manual ·", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         rule.waitUntilAtLeastOneExists(hasText("Evidence"), 5_000)
         shot("evidence-source-passage")
         closeEvidence()
@@ -188,7 +193,7 @@ class ScreenshotTourTest {
         // Paste text: saved as a TXT document and asked about like any file.
         rule.onNodeWithContentDescription("Documents").performClick()
         rule.waitForIdle()
-        assertTrue("Library should ask in all documents", rule.activity.vm.scope == app.smartconvo.ui.Scope.All)
+        assertTrue("Library should ask in the documents outside folders", rule.activity.vm.scope == app.smartconvo.ui.Scope.Loose)
         shot("library-dark")
         // Voice device status in the header: not connected until the device link is built.
         rule.onNodeWithContentDescription("Device not connected").performClick()
