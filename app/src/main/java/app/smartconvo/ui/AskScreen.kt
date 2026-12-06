@@ -243,7 +243,7 @@ private fun ScopeCard(vm: AppViewModel, onChoose: () -> Unit, modifier: Modifier
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f, fill = false).clip(RoundedCornerShape(12.dp)).clickable(onClick = onChoose)
+            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onChoose)
                 .semantics(mergeDescendants = true) { contentDescription = "Choose what to ask in" },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -255,7 +255,7 @@ private fun ScopeCard(vm: AppViewModel, onChoose: () -> Unit, modifier: Modifier
             Icon(Icons.Default.ExpandMore, null, Modifier.size(22.dp), tint = Muted)
         }
         if (vm.scope is Scope.OneDocument || vm.scope is Scope.InFolder) {
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
             Box(
                 Modifier.size(30.dp).clip(CircleShape).background(Card2).clickable { vm.chooseScope(Scope.Loose) }
                     .semantics { contentDescription = "Back to library" },
