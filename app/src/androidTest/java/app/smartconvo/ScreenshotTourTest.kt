@@ -41,7 +41,12 @@ class ScreenshotTourTest {
     private val ctx get() = InstrumentationRegistry.getInstrumentation().targetContext
     private var n = 0
 
-    private fun shot(name: String) {
+    private fun shot(name: String, keepKeyboard: Boolean = false) {
+        if (!keepKeyboard) rule.runOnUiThread {
+            // Hide the keyboard so the screenshot shows the screen, not the keys.
+            val w = rule.activity.window
+            androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+        }
         rule.waitForIdle()
         Thread.sleep(600)
         dismissSystemDialogs()
@@ -179,7 +184,7 @@ class ScreenshotTourTest {
             "SHOP NOTICE\nOpening hours: 9 AM to 8 PM\nWeekly holiday: Tuesday\nRefund window: 7 days from the bill date\n",
         )
         rule.waitForIdle()
-        shot("paste-text-dialog")
+        shot("paste-text-dialog", keepKeyboard = true)
         rule.onNodeWithText("Save as document").performClick()
         rule.waitUntil(10_000) { rule.activity.vm.documents.size == 4 }
         shot("documents-with-pasted-text")
