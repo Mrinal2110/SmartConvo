@@ -20,6 +20,7 @@ import app.smartconvo.engine.math.Spelling
 import app.smartconvo.engine.semantic.HybridRetrieval
 import app.smartconvo.engine.semantic.SemanticIndex
 import app.smartconvo.engine.semantic.SemanticSentenceReader
+import app.smartconvo.engine.semantic.ExtractiveQa
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
@@ -37,6 +38,8 @@ class AnswerEngine(
     private val today: () -> LocalDate = { LocalDate.now() },
     private val reader: SpanReader = LexicalSentenceReader(),
     private val semantic: SemanticIndex? = null,
+    /** MobileBERT answer reader: picks the exact answer words inside the best passages (null = off). */
+    private val qa: ExtractiveQa? = null,
 ) {
     private val semanticReader = semantic?.let { SemanticSentenceReader(it) }
 
@@ -322,20 +325,56 @@ class AnswerEngine(
      * semantic reader may pick a sentence, subject to its similarity and margin thresholds.
      */
     private fun readProse(c: Ctx, asked: List<String>, keyword: List<Pair<Passage, Double>>, restrict: (Passage) -> Boolean): ReaderSpan? {
-        val keywordOnly = { readPreferring(c.q, asked, keyword.map { it.first }, c.idx) }
+        val keywordOnly = { extract(c, keyword.map { it.first }) ?: readPreferring(c.q, asked, keyword.map { it.first }, c.idx) }
         val sem = semantic ?: return keywordOnly()
         return try {
             // While background indexing runs, this searches the vectors that are ready; keyword search covers the rest.
             sem.tryIndex(c.idx)
             val qVec = sem.embedQuery(semanticQuery(c))
             val shortlist = HybridRetrieval.fuse(keyword, sem.search(qVec, c.idx, 12, restrict), 8, SemanticSentenceReader.DEFAULT_MIN_PASSAGE)
-            readPreferring(c.q, asked, shortlist.map { it.passage }, c.idx)
+            extract(c, shortlist.map { it.passage })
+                ?: readPreferring(c.q, asked, shortlist.map { it.passage }, c.idx)
                 ?: semanticReader?.read(qVec, shortlist.filter { it.cosine != null })
         } catch (e: Exception) {
             keywordOnly() // a model failure must never block an answer that keyword search can give
         } catch (e: OutOfMemoryError) {
             keywordOnly()
         }
+    }
+
+    /**
+     * MobileBERT over the top passages: the exact answer words plus the sentence around them. The model
+     * abstains (SQuAD 2.0 "no answer") when no passage answers; then the sentence readers may still try.
+     */
+    private fun extract(c: Ctx, passages: List<Passage>): ReaderSpan? {
+        val model = qa ?: return null
+        val question = c.q.trim().let { if (it.endsWith("?")) it else "$it?" }
+        var best: Pair<Passage, app.smartconvo.engine.semantic.QaSpan>? = null
+        try {
+            for (p in passages.filter { it.block.text.length >= 12 }.distinctBy { it.block.ordinal to it.doc.docId }.take(QA_PASSAGES)) {
+                val s = model.answer(question, p.block.text) ?: continue
+                if (best == null || s.probability > best.second.probability) best = p to s
+            }
+        } catch (e: Exception) {
+            return null // a model failure must never block the other readers
+        } catch (e: OutOfMemoryError) {
+            return null
+        }
+        val (p, s) = best ?: return null
+        val text = p.block.text
+        val sentence = Text.sentences(text).firstOrNull { s.start in it } ?: (s.start until s.end)
+        // Keep the shown sentence short: run-on slide text is cut to about 120 characters each side of the answer.
+        val from = if (s.start - sentence.first > 140) text.indexOf(' ', s.start - 120).let { if (it in sentence.first..s.start) it + 1 else sentence.first } else sentence.first
+        val to = if (sentence.last + 1 - s.end > 140) text.lastIndexOf(' ', s.end + 120).let { if (it >= s.end) it else sentence.last + 1 } else sentence.last + 1
+        fun cite(a: Int, b: Int) = Citation(p.doc.docId, p.doc.revision, p.doc.name, p.block.ordinal, p.block.locator, a, b, text)
+        return ReaderSpan(cite(from, to).trimmed(), s.probability, answer = cite(s.start, s.end))
+    }
+
+    private fun Citation.trimmed(): Citation {
+        var a = start; var b = end
+        while (a < b && blockText[a].isWhitespace()) a++
+        while (b > a && blockText[b - 1].isWhitespace()) b--
+        return copy(start = a, end = b)
     }
 
     /** The question with its resolved subject, so "how long is it covered?" is about the product in focus. */
@@ -645,6 +684,7 @@ class AnswerEngine(
 
     companion object {
         private const val MAX_LISTED = 8
+        private const val QA_PASSAGES = 4
         private val WHEN_ASKED = Regex("\\b(when|what time|what date|how soon|which (day|month|year))\\b", RegexOption.IGNORE_CASE)
         private val FIGURE = Regex("(?:₹|\\$|€|£|Rs\\.?|INR)\\s?\\d|\\d")
         private val TIME_EXPR = Regex("\\b\\d+\\s*(?:weeks?|months?|days?|years?|hours?|hrs?|am|pm)\\b|\\b(?:19|20)\\d{2}\\b|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d", RegexOption.IGNORE_CASE)
@@ -707,8 +747,11 @@ class AnswerEngine(
     }
 }
 
-/** A span chosen by a reader, always inside an original block. */
-data class ReaderSpan(val citation: Citation, val confidence: Double)
+/**
+ * A span chosen by a reader, always inside an original block. [answer] is the exact answer words
+ * inside [citation] when the extractive QA model found them.
+ */
+data class ReaderSpan(val citation: Citation, val confidence: Double, val answer: Citation? = null)
 
 /**
  * The reader selects an answer span from candidate passages or abstains (returns null).

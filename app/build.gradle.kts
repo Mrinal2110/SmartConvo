@@ -96,6 +96,26 @@ val bundleMiniLm = tasks.register<BundleMiniLm>("bundleMiniLm") {
     modelFiles.from(rootProject.file("models/minilm/model.onnx"), rootProject.file("models/minilm/vocab.txt"))
 }
 
+/** Bundles the MobileBERT answer reader fetched by scripts/fetch-mobilebert.sh as assets/mobilebert/. */
+abstract class BundleMobileBert : DefaultTask() {
+    @get:InputFiles @get:Optional abstract val modelFiles: ConfigurableFileCollection
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction fun copy() {
+        val out = outputDir.get().asFile.resolve("mobilebert")
+        out.deleteRecursively(); out.mkdirs()
+        val present = modelFiles.files.filter { it.exists() }
+        if (present.size < 2) logger.warn("MobileBERT files not fetched (scripts/fetch-mobilebert.sh): this APK answers with sentence readers only.")
+        else present.forEach { it.copyTo(out.resolve(it.name), overwrite = true) }
+    }
+}
+
+val bundleMobileBert = tasks.register<BundleMobileBert>("bundleMobileBert") {
+    modelFiles.from(rootProject.file("models/mobilebert/model.onnx"), rootProject.file("models/mobilebert/vocab.txt"))
+}
+
 androidComponents {
-    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(bundleMiniLm, BundleMiniLm::outputDir) }
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(bundleMiniLm, BundleMiniLm::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(bundleMobileBert, BundleMobileBert::outputDir)
+    }
 }

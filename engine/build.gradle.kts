@@ -30,6 +30,7 @@ tasks.withType<Test>().configureEach {
     // MiniLM files fetched by scripts/fetch-minilm.sh. Model tests are skipped when absent,
     // unless -Psmartconvo.requireModel=true (CI), where a missing model fails the build.
     systemProperty("smartconvo.minilm.dir", rootProject.layout.projectDirectory.dir("models/minilm").asFile.absolutePath)
+    systemProperty("smartconvo.mobilebert.dir", rootProject.layout.projectDirectory.dir("models/mobilebert").asFile.absolutePath)
     systemProperty("smartconvo.requireModel", providers.gradleProperty("smartconvo.requireModel").getOrElse("false"))
     inputs.files(rootProject.fileTree("models")).withPropertyName("minilm").withPathSensitivity(PathSensitivity.RELATIVE)
     testLogging.showStandardStreams = providers.gradleProperty("smartconvo.showTestOutput").isPresent
