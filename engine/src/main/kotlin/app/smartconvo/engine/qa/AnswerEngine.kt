@@ -271,10 +271,18 @@ class AnswerEngine(
         state.lastQuestion = c.q
         sectionAnswer(c)?.let { return it }
         // Prose: retrieve passages (restricted to the entity when known) and read a span.
-        val restrict: (Passage) -> Boolean = if (c.entity != null) { p -> p.subjectKey in c.entity.keys } else { _ -> true }
         // "When does it open?" where "open" was also a heading word: search with the question's own words.
         val asked = c.fieldTokens.ifEmpty { Text.contentTokens(c.q).filter { it !in INTENT_WORDS } }
         val queryTokens = (asked.flatMap { Synonyms.expand(it) } + asked).distinct()
+        // Without a named subject, stay in the document the conversation is about when it has the words asked
+        // ("who do I contact for questions?" while talking about the leave policy), else search the library.
+        val focusDoc = if (c.entity != null) null else state.turns.lastOrNull()?.second?.citations?.firstOrNull()?.docId
+            ?.takeIf { id -> asked.isNotEmpty() && asked.all { t -> c.idx.passages.any { p -> p.doc.docId == id && Synonyms.expand(t).any { it in p.tokens } } } }
+        val restrict: (Passage) -> Boolean = when {
+            c.entity != null -> { p -> p.subjectKey in c.entity.keys }
+            focusDoc != null -> { p -> p.doc.docId == focusDoc }
+            else -> { _ -> true }
+        }
         val passages = c.idx.search(queryTokens + (c.entity?.subjects?.flatMap { it.aliases }?.filter { !it.contains(' ') } ?: emptyList()), 12, restrict)
         val span = if (asked.isEmpty()) null else readProse(c, asked, passages, restrict)
         if (span != null) {
@@ -397,11 +405,17 @@ class AnswerEngine(
         val model = qa ?: return null
         val question = c.q.trim().let { if (it.endsWith("?")) it else "$it?" }
         var best: Pair<Passage, app.smartconvo.engine.semantic.QaSpan>? = null
+        var bestCover = -1
+        // "How many seats does the café have?": the café's row (café + seats) over the meeting room's (seats).
+        val asked = c.fieldTokens.ifEmpty { Text.contentTokens(c.q) }.filter { it !in INTENT_WORDS }
         try {
             for (p in passages.filter { it.block.text.length >= 12 }.distinctBy { it.block.ordinal to it.doc.docId }.take(QA_PASSAGES)) {
                 val s = model.answer(question, p.block.text) ?: continue
                 if (!answerTypeFits(c.q, p.block.text.substring(s.start, s.end))) continue
-                if (best == null || s.probability > best.second.probability) best = p to s
+                val sentence = Text.sentences(p.block.text).firstOrNull { s.start in it }?.let { p.block.text.substring(it.first, it.last + 1) } ?: p.block.text
+                val toks = Text.tokens(sentence).toSet()
+                val cover = asked.count { t -> Synonyms.expand(t).any { it in toks } }
+                if (best == null || cover > bestCover || (cover == bestCover && s.probability > best.second.probability)) { best = p to s; bestCover = cover }
             }
         } catch (e: Exception) {
             return null // a model failure must never block the other readers
@@ -425,6 +439,7 @@ class AnswerEngine(
     private fun answerTypeFits(q: String, answer: String): Boolean = when {
         AMOUNT.containsMatchIn(q) -> answer.any(Char::isDigit) || NUMBER_WORDS.containsMatchIn(answer)
         WHEN_ASKED.containsMatchIn(q) -> TIME_EXPR.containsMatchIn(answer) || answer.any(Char::isDigit) || TIME_WORDS.containsMatchIn(answer)
+        WHO_ASKED.containsMatchIn(q) -> answer.any { it.isUpperCase() || it == '@' } // a name or contact, not "teams"
         else -> true
     }
 
