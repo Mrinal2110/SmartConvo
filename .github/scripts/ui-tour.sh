@@ -14,4 +14,11 @@ for f in $(adb shell run-as app.smartconvo ls files/shots 2>/dev/null | tr -d '\
   adb exec-out run-as app.smartconvo cat "files/shots/$f" > "screenshots/$f"
 done
 ls -la screenshots
+# Also print each screenshot as base64 so they can be read from the job log.
+for f in screenshots/*.png; do
+  [ -e "$f" ] || continue
+  echo "=====BEGIN $(basename "$f")====="
+  base64 -w 0 "$f"; echo
+  echo "=====END $(basename "$f")====="
+done
 echo "$out" | grep -q "^OK (" || { echo "Screenshot tour failed"; exit 1; }
