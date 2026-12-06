@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.smartconvo.ui.MainActivity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,8 +46,16 @@ class ScreenshotTourTest {
     }
 
     private fun ask(q: String, expect: String) {
+        val vm = rule.activity.vm
+        val before = vm.chat.size
         rule.onNode(hasSetTextAction()).performTextInput(q)
         rule.onNodeWithContentDescription("Send question").performClick()
+        // Wait on the app's own state, then check the answer text so a mismatch shows what was said.
+        rule.waitUntil(15_000) { vm.chat.size > before && vm.chat.last().answer != null }
+        val turn = vm.chat.last()
+        assertEquals(q, turn.question)
+        val shown = turn.answer!!.display
+        assertTrue("Expected \"$expect\" in answer to \"$q\" but got \"$shown\"", expect in shown)
         rule.waitUntilAtLeastOneExists(hasText(expect, substring = true), 10_000)
     }
 
