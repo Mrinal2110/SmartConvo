@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.smartconvo.ui.MainActivity
@@ -90,6 +91,7 @@ class ConversationTourTest {
             rule.onNodeWithContentDescription("Send question").performClick()
             rule.waitUntil(30_000) { vm.chat.size > before && vm.chat.last().answer != null }
             val ms = (System.nanoTime() - started) / 1_000_000
+            Espresso.closeSoftKeyboard() // so the screenshot shows the conversation, not the keyboard
             val turn = vm.chat.last()
             assertEquals(q.question, turn.question)
             val answer = turn.answer!!.display.replace('\n', ' ')
