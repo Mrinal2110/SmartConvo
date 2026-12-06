@@ -20,14 +20,21 @@ import app.smartconvo.engine.extract.TxtExtractor
 import app.smartconvo.engine.library.CommitResult
 import app.smartconvo.engine.library.Library
 import app.smartconvo.engine.qa.AnswerEngine
+import app.smartconvo.engine.rephrase.Rephraser
 import app.smartconvo.engine.semantic.SemanticIndex
+import app.smartconvo.rephrase.RephraserPack
 import app.smartconvo.semantic.AnswerReader
 import app.smartconvo.semantic.MeaningSearch
 import app.smartconvo.semantic.SqliteVectorStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+
+/** Extra wait for a reworded answer before the plain one is shown instead. */
+const val REPHRASE_BUDGET_MS = 4_000L
 
 enum class Mode(val libraryId: String, val title: String) {
     MERCHANT("merchant", "Merchant"),
@@ -62,8 +69,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** MobileBERT answer reader, only with meaning search on (it reads the passages MiniLM finds). */
     private val answerReader by lazy { if (meaning is MeaningSearch.Availability.Ready) AnswerReader.load(app) else null }
 
+    /** Optional rephraser pack: installed or not, and whether this phone can run it at all. */
+    var rephraseState by mutableStateOf<RephraserPack.State>(RephraserPack.State.NotInstalled); private set
+    /** The person's toggle. Only matters with a pack installed on a supported phone. */
+    var rephraseOn by mutableStateOf(prefs.getBoolean("rephrase_on", true)); private set
+    var rephraseNote by mutableStateOf<String?>(null); private set
+    private var rephraser: Rephraser? = null
+    private val rephraseLock = Mutex()
+
     init {
         mode?.let { open(it) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val st = RephraserPack.state(app)
+            withContext(Dispatchers.Main) { rephraseState = st }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val ok = store.fts5Available
             withContext(Dispatchers.Main) { fts5Available = ok }
@@ -213,10 +232,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val pos = chat.size
         chat += ChatTurn(question.trim(), null)
         viewModelScope.launch(Dispatchers.Default) {
-            val a = eng.ask(question)
+            val a = reword(question, eng.ask(question))
             withContext(Dispatchers.Main) { if (pos < chat.size) chat[pos] = ChatTurn(question.trim(), a) }
         }
     }
+
+    /**
+     * Rewords a verified answer when the person turned it on and the phone has room right now.
+     * The answer is shown once, after at most [REPHRASE_BUDGET_MS] more; otherwise the plain answer stays.
+     */
+    private suspend fun reword(question: String, plain: AnswerRecord): AnswerRecord {
+        val st = rephraseState as? RephraserPack.State.Installed ?: return plain
+        if (!rephraseOn || Rephraser.inputOf(plain) == null) return plain
+        if (!RephraserPack.enoughFreeMemory(getApplication(), st.bytes)) return plain
+        return rephraseLock.withLock {
+            val r = rephraser ?: RephraserPack.load(getApplication(), st.pack)?.also { rephraser = it } ?: return@withLock plain
+            r.rephrase(question, plain, REPHRASE_BUDGET_MS).record
+        }
+    }
+
+    fun setRephrase(on: Boolean) {
+        rephraseOn = on
+        prefs.edit().putBoolean("rephrase_on", on).apply()
+        if (!on) releaseRephraser()
+    }
+
+    fun importRephraserPack(uri: Uri) {
+        rephraseNote = "Checking the pack…"
+        viewModelScope.launch(Dispatchers.IO) {
+            releaseRephraser()
+            val error = RephraserPack.import(getApplication(), uri)
+            val st = RephraserPack.state(getApplication())
+            withContext(Dispatchers.Main) { rephraseState = st; rephraseNote = error ?: "Rephraser installed." }
+        }
+    }
+
+    fun removeRephraserPack() {
+        viewModelScope.launch(Dispatchers.IO) {
+            releaseRephraser()
+            RephraserPack.remove(getApplication())
+            val st = RephraserPack.state(getApplication())
+            withContext(Dispatchers.Main) { rephraseState = st; rephraseNote = "Rephraser removed." }
+        }
+    }
+
+    private fun releaseRephraser() {
+        viewModelScope.launch(Dispatchers.Default) { rephraseLock.withLock { rephraser?.close(); rephraser = null } }
+    }
+
+    override fun onCleared() { rephraser?.close(); rephraser = null }
 
     fun newConversation() {
         engine?.newConversation()

@@ -61,6 +61,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -90,6 +91,7 @@ import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.Outcome
 import app.smartconvo.engine.library.Library
 import app.smartconvo.engine.library.Quota
+import app.smartconvo.rephrase.RephraserPack
 import app.smartconvo.voice.SpeechInput
 import app.smartconvo.voice.Speaker
 
@@ -209,6 +211,8 @@ fun DocumentsScreen(vm: AppViewModel) {
                 style = MaterialTheme.typography.labelSmall, color = Color.Gray,
             )
             Spacer(Modifier.height(8.dp))
+            RephraserCard(vm)
+            Spacer(Modifier.height(8.dp))
         }
         if (vm.imports.isNotEmpty()) {
             item { Text("Recent imports", style = MaterialTheme.typography.titleSmall) }
@@ -251,6 +255,40 @@ fun DocumentsScreen(vm: AppViewModel) {
             confirmButton = { TextButton(onClick = { vm.delete(d.docId); confirmDelete = null }) { Text("Remove ${d.name}") } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Keep") } },
         )
+    }
+}
+
+/**
+ * Optional friendlier wording. The pack is never downloaded by the app: the person imports a file
+ * they got themselves, and the app checks it before use.
+ */
+@Composable
+fun RephraserCard(vm: AppViewModel) {
+    val packPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.importRephraserPack(uri) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Friendlier answers (optional)", fontWeight = FontWeight.SemiBold)
+            Text(
+                "A small model on this phone rewords answers in a friendly sentence. Facts are checked against your document; if anything differs, you get the exact answer instead.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            when (val st = vm.rephraseState) {
+                is RephraserPack.State.Unsupported -> Text("Not available: ${st.reason}. Answers stay exact.", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                RephraserPack.State.NotInstalled -> {
+                    Text("Needs the rephraser pack (a one-time file of about 150 MB; get it on Wi-Fi). SmartConvo never downloads it itself.", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    OutlinedButton(onClick = { packPicker.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("Import rephraser pack") }
+                }
+                is RephraserPack.State.Installed -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Reword answers", Modifier.weight(1f))
+                        Switch(checked = vm.rephraseOn, onCheckedChange = vm::setRephrase)
+                    }
+                    Text("${st.pack.title}, ${Library.fmtBytes(st.bytes)}. Turns itself off for a question when the phone is low on memory.", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    TextButton(onClick = vm::removeRephraserPack) { Text("Remove rephraser") }
+                }
+            }
+            vm.rephraseNote?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+        }
     }
 }
 
@@ -360,7 +398,13 @@ fun TurnView(turn: ChatTurn, onOpenSource: (AnswerRecord) -> Unit, onSpeak: (Str
         if (a == null) { LinearProgressIndicator(Modifier.width(80.dp)); return@Column }
         Card(Modifier.fillMaxWidth(0.95f)) {
             Column(Modifier.padding(10.dp)) {
-                Text(a.display)
+                var exact by remember(a) { mutableStateOf(false) }
+                Text(if (exact) a.plainDisplay ?: a.display else a.display)
+                if (a.plainDisplay != null) {
+                    TextButton(onClick = { exact = !exact }) {
+                        Text(if (exact) "Show reworded answer" else "Reworded on this phone · Show exact answer", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 if (a.isIdentifier && a.rawValue != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(a.rawValue!!, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)

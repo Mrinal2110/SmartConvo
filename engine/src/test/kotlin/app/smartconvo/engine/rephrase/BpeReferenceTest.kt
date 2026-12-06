@@ -14,10 +14,7 @@ class BpeReferenceTest {
         val ref = File(dir, "tokenizer_reference.tsv")
         assumeTrue(name.isNotEmpty() && ref.exists(), "no reference encodings")
         val style = if (name.startsWith("qwen")) ByteBpeTokenizer.Style.QWEN2 else ByteBpeTokenizer.Style.SMOLLM2
-        val tok = ByteBpeTokenizer(
-            ByteBpeTokenizer.readVocabJson(File(dir, "vocab.json").readText()), File(dir, "merges.txt").readLines(),
-            style, listOf("<|im_start|>", "<|im_end|>", "<|endoftext|>"),
-        )
+        val tok = ByteBpeTokenizer.load(dir, style)
         for (line in ref.readLines().filter { it.isNotBlank() }) {
             val (escaped, ids) = line.split('\t')
             val text = unescape(escaped)

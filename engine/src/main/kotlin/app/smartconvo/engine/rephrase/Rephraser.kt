@@ -57,8 +57,6 @@ class Rephraser(private val tokenizer: ByteBpeTokenizer, private val lm: OrtCaus
 
         fun prompt(question: String, input: Input): String = buildString {
             append("<|im_start|>system\n").append(SYSTEM).append("<|im_end|>\n")
-            append("<|im_start|>user\n").append(user(EXAMPLE_Q, EXAMPLE_A, EXAMPLE_S)).append("<|im_end|>\n")
-            append("<|im_start|>assistant\n").append(EXAMPLE_OUT).append("<|im_end|>\n")
             append("<|im_start|>user\n").append(user(question.trim(), input.answer, input.source)).append("<|im_end|>\n")
             append("<|im_start|>assistant\n")
         }
@@ -68,20 +66,12 @@ class Rephraser(private val tokenizer: ByteBpeTokenizer, private val lm: OrtCaus
         private const val SYSTEM = "You reword answers found in the user's own document. Write one to three short, " +
             "friendly sentences that answer the question. Use only facts from the answer and the source. Copy every " +
             "number, date, name and amount exactly. Do not add anything else."
-        private const val EXAMPLE_Q = "how much is the day pass"
-        private const val EXAMPLE_A = "Rs 250 per day"
-        private const val EXAMPLE_S = "Day pass: Rs 250 per day, includes Wi-Fi and one coffee."
-        private const val EXAMPLE_OUT = "A day pass costs Rs 250 per day, and it includes Wi-Fi and one coffee."
 
         private fun clean(s: String): String = s.trim().removeSurrounding("\"").trim()
 
         /** Loads a model folder with model.onnx, vocab.json and merges.txt. */
         fun load(dir: File, style: ByteBpeTokenizer.Style, threads: Int): Rephraser {
-            val specials = listOf("<|im_start|>", "<|im_end|>", "<|endoftext|>")
-            val tok = ByteBpeTokenizer(
-                ByteBpeTokenizer.readVocabJson(File(dir, "vocab.json").readText()),
-                File(dir, "merges.txt").readLines(), style, specials,
-            )
+            val tok = ByteBpeTokenizer.load(dir, style)
             val stops = setOf(tok.id("<|im_end|>"), tok.id("<|endoftext|>"))
             return Rephraser(tok, OrtCausalLm.load(File(dir, "model.onnx").absolutePath, stops, threads))
         }

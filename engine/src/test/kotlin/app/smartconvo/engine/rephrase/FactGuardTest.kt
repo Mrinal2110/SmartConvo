@@ -39,6 +39,11 @@ class FactGuardTest {
         )
     }
 
+    @Test fun `spelled-out months and sentence openers are not new names`() {
+        assertEquals(Verdict.Ok, FactGuard.check("He has worked at Nirmaan since July 2025.", "where does he work", "Nirmaan, since Jul 2025", listOf("Nirmaan Organization (USA), Jul 2025 – Present")))
+        assertEquals(Verdict.Ok, FactGuard.check("If the item is damaged, report it within 24 hours.", "what if the item is damaged", "report damage within 24 hours", listOf("Damaged items: report damage within 24 hours of delivery.")))
+    }
+
     @Test fun `negations cannot be added or dropped`() {
         assertEquals("adds a negation", reason("A day pass does not cost ₹500."))
         assertIs<Verdict.Rejected>(FactGuard.check("Yes, it is free for ₹0.", "is it free", "It isn't described as free.", listOf("It isn't described as free.")))

@@ -132,6 +132,21 @@ class ByteBpeTokenizer(
         }
         private val CHAR_TO_BYTE: Map<Char, Int> = BYTE_TO_CHAR.withIndex().associate { (b, c) -> c to b }
 
+        val CONTROL = listOf("<|im_start|>", "<|im_end|>", "<|endoftext|>")
+
+        /** vocab.json + merges.txt; Qwen keeps its control tokens in tokenizer.json's added tokens instead. */
+        fun load(dir: java.io.File, style: Style): ByteBpeTokenizer {
+            val vocab = HashMap(readVocabJson(java.io.File(dir, "vocab.json").readText()))
+            if (CONTROL.any { it !in vocab }) {
+                val added = java.io.File(dir, "tokenizer.json").takeIf { it.exists() }?.readText()?.let { t ->
+                    Regex("\\{\\s*\"id\"\\s*:\\s*(\\d+)\\s*,\\s*\"content\"\\s*:\\s*\"([^\"]+)\"").findAll(t.substringBefore("\"normalizer\""))
+                        .associate { it.groupValues[2] to it.groupValues[1].toInt() }
+                } ?: emptyMap()
+                for (c in CONTROL) added[c]?.let { vocab[c] = it }
+            }
+            return ByteBpeTokenizer(vocab, java.io.File(dir, "merges.txt").readLines(), style, CONTROL)
+        }
+
         /** Reads a flat JSON object of string keys to integer values (vocab.json). */
         fun readVocabJson(json: String): Map<String, Int> {
             val out = HashMap<String, Int>(1 shl 16)

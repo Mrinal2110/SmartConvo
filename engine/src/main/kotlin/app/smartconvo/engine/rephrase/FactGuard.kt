@@ -32,7 +32,8 @@ object FactGuard {
 
         val evidenceWords = words(evidence).toSet()
         for (t in idLike(text)) if (t.lowercase() !in evidence.lowercase()) return Verdict.Rejected("new identifier $t")
-        for (w in properWords(text)) if (stem(w) !in evidenceWords.map(::stem)) return Verdict.Rejected("new name $w")
+        val evidenceStems = evidenceWords.map(::stem).toSet()
+        for (w in properWords(text)) if (stem(w) !in evidenceStems) return Verdict.Rejected("new name $w")
 
         val evNeg = hasNegation(evidence); val outNeg = hasNegation(text)
         if (outNeg && !evNeg) return Verdict.Rejected("adds a negation")
@@ -76,9 +77,14 @@ object FactGuard {
     /** Light suffix stripping so "worked"/"works"/"working" match; enough for a "did it add a word" check. */
     private fun stem(w: String): String {
         var x = w.lowercase()
+        MONTHS[x]?.let { return it } // "July" and "Jul" are the same month
+
         for (suf in listOf("ing", "ed", "es", "s", "ly")) if (x.length > suf.length + 3 && x.endsWith(suf)) { x = x.dropLast(suf.length); break }
         return x
     }
+
+    private val MONTHS = listOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+        .flatMap { m -> listOf(m to m.take(3), m.take(3) to m.take(3)) }.toMap() + ("sept" to "sep")
 
     private val NUMBER_WORDS = mapOf(
         "zero" to "0", "one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5", "six" to "6",
@@ -91,7 +97,8 @@ object FactGuard {
         "the", "a", "an", "it", "its", "it's", "he", "she", "they", "his", "her", "their", "this", "that", "these", "those",
         "yes", "no", "sure", "you", "your", "i", "we", "our", "there", "here", "according", "from", "in", "on", "at",
         "as", "for", "to", "of", "and", "but", "so", "also", "according", "based", "great", "good", "well", "okay", "ok",
-        "currently", "today", "each", "every", "both", "all", "only", "just",
+        "currently", "today", "each", "every", "both", "all", "only", "just", "if", "when", "what", "where", "how",
+        "why", "who", "please", "however", "then", "after", "before", "with", "by", "unfortunately", "do", "don't", "can",
     )
 
     /** Function words and friendly filler a rewording may add without adding a fact. */

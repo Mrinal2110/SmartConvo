@@ -109,6 +109,10 @@ class OrtCausalLm private constructor(
             val opts = OrtSession.SessionOptions().apply {
                 setIntraOpNumThreads(threads)
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                // Phones first: no arena that keeps peak buffers, no pre-packed weight copies.
+                setCPUArenaAllocator(false)
+                setMemoryPatternOptimization(false)
+                addConfigEntry("session.disable_prepacking", "1")
             }
             return OrtCausalLm(env, env.createSession(modelPath, opts), stopIds)
         }

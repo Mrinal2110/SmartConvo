@@ -74,15 +74,17 @@ jobs:
       - name: Download llama.cpp release (CPU, x64)
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          rel=$(gh api repos/ggml-org/llama.cpp/releases/latest)
-          echo "llama.cpp $(echo "$rel" | jq -r .tag_name)"
-          url=$(echo "$rel" | jq -r '.assets[] | select(.name | test("bin-ubuntu-x64.zip$")) | .browser_download_url' | head -1)
-          curl -fsSL -o llama.zip "$url" && unzip -q llama.zip -d llama
+          # Newest release that has a CPU build for x64 Linux (zip or tar.gz).
+          pick=$(gh api "repos/ggml-org/llama.cpp/releases?per_page=20" | jq -r '[.[] | {tag: .tag_name, a: [.assets[] | select(.name | test("bin-ubuntu-x64\\.(zip|tar\\.gz)$"))][0]} | select(.a != null)][0] | "\(.tag) \(.a.browser_download_url)"')
+          echo "llama.cpp: $pick"
+          url="${pick#* }"
+          mkdir llama
+          case "$url" in *.zip) curl -fsSL -o llama.zip "$url" && unzip -q llama.zip -d llama ;; *) curl -fsSL "$url" | tar -xz -C llama ;; esac
           echo "BENCH=$(find llama -name llama-bench -type f | head -1)" >> "$GITHUB_ENV"
       - name: Benchmark GGUF models (prompt 256 tokens, 48 new tokens, 4 threads)
         run: |
           [ -x /usr/bin/time ] || sudo apt-get install -y -q time
-          chmod +x "$BENCH"; export LD_LIBRARY_PATH="$(dirname "$BENCH"):${LD_LIBRARY_PATH:-}"
+          chmod +x "$BENCH"; export LD_LIBRARY_PATH="$(find llama -name "*.so*" -exec dirname {} \; | sort -u | paste -sd:)"
           get() { curl -fsSL --retry 4 -o "$2" "https://huggingface.co/$1/resolve/main/$2"; echo "$2 $(stat -c %s "$2") bytes"; }
           get bartowski/SmolLM2-135M-Instruct-GGUF SmolLM2-135M-Instruct-Q4_K_M.gguf
           get bartowski/SmolLM2-360M-Instruct-GGUF SmolLM2-360M-Instruct-Q4_K_M.gguf
