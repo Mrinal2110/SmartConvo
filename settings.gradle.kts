@@ -26,6 +26,7 @@ rootProject.name = "SmartConvo"
 // without the Android SDK. The Android app is included whenever an SDK is
 // available (local.properties sdk.dir, ANDROID_HOME or ANDROID_SDK_ROOT).
 include(":engine")
+include(":companion")
 
 val localProps = file("local.properties")
 val hasSdk = System.getenv("ANDROID_HOME") != null ||
