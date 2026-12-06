@@ -72,7 +72,7 @@ class DocumentQuestionsTest {
     @Test fun `ordinary questions answer with a short sentence`() {
         val e = engine()
         assertHas(e.say("when does it open?"), "Open in about 28 weeks")
-        assertHas(e.say("what is the rent?"), "₹2.4 L/month rent")
+        assertHas(e.say("what is the rent?"), "The rent is ₹2.4 L/month")
         assertHas(e.say("who is the founder?"), "Abhi")
         assertHas(e.say("what are the risks?"), "Footfall below break-even")
         val missing = e.ask("what is the meaning of life")

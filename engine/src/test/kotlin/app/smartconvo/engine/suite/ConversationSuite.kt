@@ -23,7 +23,7 @@ data class SuiteQuestion(
 }
 
 data class SuiteResult(val q: SuiteQuestion, val answer: String, val ms: Long) {
-    val conversational get() = ConversationSuite.soundsConversational(answer)
+    val conversational get() = ConversationSuite.soundsConversational(answer) && !ConversationSuite.repeatsItself(answer)
     val pass get() = q.accepts(answer) && conversational
 }
 
@@ -38,6 +38,13 @@ object ConversationSuite {
         val a = answer.trim()
         if (OPENERS.containsMatchIn(a)) return false
         return documents.none { a.contains(it, ignoreCase = true) || a.startsWith(it.substringBeforeLast('.'), ignoreCase = true) }
+    }
+
+    /** True when the reply says the same thing twice (an answer, then a quote with the same words). */
+    fun repeatsItself(answer: String): Boolean {
+        val parts = answer.split(Regex("[.!?\n•;“”\"]+")).map { p -> p.lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim() }
+            .filter { it.split(' ').size >= 3 }
+        return parts.indices.any { i -> parts.indices.any { j -> i != j && parts[j].contains(parts[i]) } }
     }
 
     private val OPENERS = Regex("^(according to|from |as per|this (file|document|pdf)|the (file|document|pdf)|in the (file|document))", RegexOption.IGNORE_CASE)

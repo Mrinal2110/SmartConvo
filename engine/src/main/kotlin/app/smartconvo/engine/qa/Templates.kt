@@ -78,20 +78,25 @@ object Templates {
         }
     }
 
-    fun prose(span: ReaderSpan): AnswerRecord {
-        val sentence = span.citation.spanText.trim()
-        span.answer?.let { a ->
-            val answer = a.spanText.trim()
-            // The exact answer first (it is what gets spoken), then the source sentence as evidence.
-            if (answer.isNotEmpty() && answer != sentence) {
-                return rec(Outcome.ANSWERED, "${sentenceCase(answer)}.\n“$sentence”", answer) {
-                    copy(rawValue = answer, citations = listOf(span.citation))
-                }
-            }
+    /**
+     * An answer read from prose or a slide. A whole sentence from the document is shown as it is;
+     * a table row or slide fragment is never pasted: the answer words are put into a short sentence
+     * built from the question, and the source line stays in the evidence view.
+     */
+    fun prose(span: ReaderSpan, question: String = ""): AnswerRecord {
+        val sentence = Phrasing.clean(span.citation.spanText)
+        val answer = span.answer?.spanText?.let(Phrasing::clean)?.takeIf { it.isNotEmpty() && it != sentence }
+            ?: Phrasing.answerIn(question, sentence)
+        val cite = listOf(span.citation)
+        // "Is there parking?": the whole short row ("6 cars and 30 bikes"), not only the span the model picked.
+        Phrasing.thereIs(question, sentence)?.let { t -> return rec(Outcome.ANSWERED, t, t) { copy(rawValue = sentence, citations = cite) } }
+        if (answer != null) {
+            val text = Phrasing.sentence(question, answer)
+                ?: if (Phrasing.isCleanSentence(sentence)) sentenceCase(sentence) else "${sentenceCase(answer)}."
+            return rec(Outcome.ANSWERED, text, text) { copy(rawValue = answer, citations = cite) }
         }
-        return rec(Outcome.ANSWERED, sentenceCase(sentence), sentence) {
-            copy(rawValue = sentence, citations = listOf(span.citation))
-        }
+        val text = sentenceCase(sentence)
+        return rec(Outcome.ANSWERED, text, text) { copy(rawValue = sentence, citations = cite) }
     }
 
     /** Documents disagree: show every value with where it came from, and let the user choose. */
@@ -358,20 +363,21 @@ object Templates {
 
     fun docAudience(title: String, who: String?, span: Citation): AnswerRecord {
         val body = span.spanText.trim()
-        val text = if (who == null) sentenceCase(body) else if (body.length <= who.length + 15) "It's for $who." else "It's for $who.\n“$body”"
+        val text = if (who == null) sentenceCase(Phrasing.clean(body)) else "It's for $who."
         return rec(Outcome.ANSWERED, text, if (who != null) "It's for $who." else body) { copy(subject = title, rawValue = who ?: body, citations = listOf(span)) }
     }
 
     fun docLocation(title: String, place: String?, span: Citation): AnswerRecord {
         val body = span.spanText.trim()
-        val text = if (place != null) "It's in $place. There's no street address given.\n“$body”" else sentenceCase(body)
+        val text = if (place != null) "It's in $place. There's no street address given." else sentenceCase(Phrasing.clean(body))
         return rec(Outcome.ANSWERED, text, if (place != null) "It's in $place." else body) { copy(subject = title, rawValue = place ?: body, citations = listOf(span)) }
     }
 
     fun notFree(title: String, span: Citation, section: Boolean): AnswerRecord {
         val body = span.spanText.trim() + if (span.end < span.blockText.trimEnd().length) " …" else ""
-        val text = if (section) "No, it isn't free. The pricing is: “$body”"
-        else "It isn't described as free. Prices mentioned include: “$body”"
+        val prices = Phrasing.prices(span.blockText.ifBlank { body })
+        val examples = if (prices.isEmpty()) "" else " Prices start at ${prices.first()}" + (if (prices.size > 1) ", for example ${joinAnd(prices.drop(1))}." else ".")
+        val text = (if (section) "No, it isn't free." else "It isn't described as free.") + examples
         return rec(Outcome.ANSWERED, text, "It isn't described as free. $body") { copy(subject = title, rawValue = body, citations = listOf(span)) }
     }
 
@@ -382,7 +388,7 @@ object Templates {
 
     fun section(title: String, body: List<Citation>): AnswerRecord {
         // Keep a spoken-length answer; the evidence sheet shows the full source blocks.
-        val lines = body.map { it.spanText.trim() }.let { ls ->
+        val lines = body.map { Phrasing.clean(it.spanText).replace(Regex(":\\s+"), ": ") }.filter { it.isNotEmpty() }.let { ls ->
             val out = mutableListOf<String>(); var n = 0
             for (l in ls) { if (n >= 320) break; val cut = if (n + l.length > 320) l.take(320 - n).substringBeforeLast(' ') + " …" else l; out += cut; n += cut.length }
             out
@@ -398,10 +404,10 @@ object Templates {
     fun verdict(check: Check): AnswerRecord {
         val e = check.evidence
         return when (check.verdict) {
-            Verdict.SUPPORTED -> rec(Outcome.ANSWERED, "${pick(e!!.spanText, "Yes, that's right.", "Yes, that's correct.", "Yes, it does say that.")}\n“${e.spanText.trim()}”", "Yes. ${e.spanText.trim()}") {
+            Verdict.SUPPORTED -> rec(Outcome.ANSWERED, "${pick(e!!.spanText, "Yes, that's right.", "Yes, that's correct.", "Yes, it does say that.")} ${evidence(e)}", "Yes. ${evidence(e)}") {
                 copy(rawValue = "yes", citations = listOf(e))
             }
-            Verdict.CONTRADICTED -> rec(Outcome.ANSWERED, "${pick(e!!.spanText, "No, not quite. It actually says:", "No, that's not what it says. It says:", "No. The actual line is:")}\n“${e.spanText.trim()}”", "No. It actually says: ${e.spanText.trim()}") {
+            Verdict.CONTRADICTED -> rec(Outcome.ANSWERED, "${pick(e!!.spanText, "No, not quite. It actually says:", "No, that's not what it says. It says:", "No. It actually says:")} ${evidence(e)}", "No. It says: ${evidence(e)}") {
                 copy(rawValue = "no", citations = listOf(e))
             }
             Verdict.NOT_MENTIONED -> rec(Outcome.MISSING, "I can't confirm that. Your documents don't mention it.")
@@ -422,7 +428,9 @@ object Templates {
 
     /** "Explain the pricing": the section point by point, quoted as written. */
     fun explainSection(title: String, body: List<Citation>): AnswerRecord {
-        val lines = body.map { it.spanText.trim() }.filter { it.isNotEmpty() }
+        // Table rows become "Item: price (what's included)"; header rows and page footers are left out.
+        val lines = body.map { Phrasing.clean(it.spanText) }.filter { it.isNotEmpty() && !Phrasing.isTableChrome(it) }
+            .map { Phrasing.priceLine(it) ?: it }
         val text = "Here's ${title.trim().lowercase().let { if (it.startsWith("the ")) it else "the $it" }}, point by point:\n" + lines.joinToString("\n") { "• $it" }
         return rec(Outcome.ANSWERED, text, lines.joinToString(". ")) { copy(rawValue = lines.joinToString("\n"), citations = body) }
     }
@@ -467,6 +475,13 @@ object Templates {
     private fun where(c: Citation): String {
         val at = c.locator.describe()
         return "in ${friendlyName(c.docName)}" + (if (at.isBlank()) "," else " ($at),")
+    }
+
+    /** The evidence for a yes/no, as a tidy line: a sentence as written, a table row as "Item: price (…)". */
+    private fun evidence(c: Citation): String {
+        val t = Phrasing.clean(c.spanText).trimStart('•', '-', '*', ' ').trimEnd(':', ' ')
+        val line = if (Phrasing.isCleanSentence(t)) t else (Phrasing.priceLine(t) ?: t.replace(Regex(":\\s+"), ": ")).trimEnd('.') + "."
+        return line.replaceFirstChar { it.uppercase() }
     }
 
     private fun sentenceCase(s: String) = s.trim().replaceFirstChar { it.uppercase() }

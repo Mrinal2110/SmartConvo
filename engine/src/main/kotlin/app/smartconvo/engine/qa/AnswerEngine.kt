@@ -313,7 +313,7 @@ class AnswerEngine(
         if (span != null) {
             state.lastField = null
             crossDocConflict(c, asked, queryTokens, span, restrict)?.let { return it }
-            return Templates.prose(span)
+            return Templates.prose(span, c.q)
         }
         val fieldName = describeField(c.fieldTokens, null)
         val docs = c.entity?.subjects?.map { it.docId }?.distinct()?.mapNotNull { c.idx.docById[it] } ?: c.idx.docs
@@ -544,7 +544,7 @@ class AnswerEngine(
         }
         val cit = exact.first()
         val sentence = Text.sentences(cit.blockText).firstOrNull { cit.start in it } ?: (0 until cit.blockText.length)
-        return Templates.prose(ReaderSpan(cit.copy(start = sentence.first, end = sentence.last + 1), 1.0))
+        return Templates.prose(ReaderSpan(cit.copy(start = sentence.first, end = sentence.last + 1), 1.0), c.q)
     }
 
     private fun confusableVariants(raw: String): List<String> {
@@ -661,7 +661,7 @@ class AnswerEngine(
             DocQuestion.LOCATION -> DocumentQuestions.location(doc, c.idx)?.let { (place, cite) -> Templates.docLocation(title, place, cite) }
                 ?: Templates.docSaysNothing("where it is", doc)
             DocQuestion.FREE -> when (val p = DocumentQuestions.price(doc)) {
-                is DocumentQuestions.Price.SaysFree -> Templates.prose(ReaderSpan(p.cite, 1.0))
+                is DocumentQuestions.Price.SaysFree -> Templates.prose(ReaderSpan(p.cite, 1.0), c.q)
                 is DocumentQuestions.Price.PricingSection -> Templates.notFree(title, p.cite, section = true)
                 is DocumentQuestions.Price.MentionsPrice -> Templates.notFree(title, p.cite, section = false)
                 null -> Templates.docSaysNothing("whether it is free", doc)
