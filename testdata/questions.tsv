@@ -1,0 +1,64 @@
+# Conversation suite: all four documents are in one library, like a phone with several uploads.
+# "== Name" starts a new conversation. Columns: category <TAB> question <TAB> expected text.
+# Expected: "a && b" = answer contains both; "a || b" = contains either.
+== Résumé
+overview	tell me about mrinal	Data & Analytics professional
+role	what is mrinal's current role?	Nirmaan
+when	when did mrinal work at google?	Aug 2019 && Mar 2023
+follow-up	i asked when?	Aug 2019
+where	where did he work in 2020?	Google
+follow-up	and in 2018?	Cognizant && Amazon
+calculation	how long was he at google?	3 years && 7 months
+how many	how many people did he train on GA4?	200
+how many	how big was his team at google?	23
+list	what are his skills?	GA4
+where	where did he study?	University of West Florida
+list	where has he worked?	Google && Amazon
+verify	is it true that he worked at google until 2023?	Yes && Mar 2023
+verify	did he work at amazon in 2020?	No && Feb 2017
+verify	is it true that he led a team of 50 people?	No && 23
+verify	did he ever work at microsoft?	don't mention && Microsoft
+not in document	what is his salary?	couldn't find
+== Pitch deck
+overview	what is the forest café about?	Forest Café
+who	who is it for?	Hyderabad’s builders
+where	where is it?	Hyderabad
+price	how much is a day pass?	₹500
+price	how much is the monthly hot desk?	6,500
+yes/no	is it free?	No
+explain	explain the pricing in simple words	day pass && ₹500 && ₹6,500
+when	when will it open?	28 weeks
+who	who is the founder?	Abhi
+how many	how many seats does the café have?	110
+yes/no	is there parking?	6 cars
+when	what time do the evening events run?	5 to 10 pm
+verify	is it true that the day pass costs ₹500?	Yes && ₹500
+verify	is it true that the day pass costs ₹300?	No && ₹500
+not in document	does it have a swimming pool?	don't mention || couldn't find || doesn't say
+unsupported	should I invest in this café?	outside this assistant's scope
+== Leave policy
+overview	what is the leave policy about?	annual leave
+how many	how many days of annual leave do I get?	24 days
+how many	how much sick leave is there?	12 days
+when	when does the policy take effect?	1 April 2025
+calculation	what's the annual leave per month?	2 days
+yes/no	can I carry forward unused leave?	10
+yes/no	do I need a medical certificate for 3 days of sick leave?	medical certificate
+yes/no	can I encash my leave?	resignation
+explain	what does that mean?	resignation
+verify	is it true that sick leave is 15 days?	No && 12 days
+verify	is it true that I must apply 7 days in advance?	Yes && 7 days
+who	who do I contact for questions?	hr@acme.example
+how	how do I apply for leave?	HR portal
+== Invoice
+ID	INV-2026-0417	Invoice number
+price	what is the total due?	₹49,560
+when	when is the payment due?	11 April 2026
+who	who is the invoice for?	Sharma Traders
+price	how much is the GST?	₹7,560
+calculation	what is 10% of the total due?	4,956
+how many	how many steel brackets?	200
+verify	is the total ₹49,560?	Yes
+verify	is it true that the GST is 12%?	No && 18%
+explain	explain this invoice	Tax Invoice && ₹49,560
+not in document	what is the bank account number?	couldn't find

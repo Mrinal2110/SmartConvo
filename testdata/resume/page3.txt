@@ -1,0 +1,29 @@
+Founder & Analytics Lead | Sri Mani Solutions [Jul 2015 – Nov 2016] 
+•  Startup Analytics: 
+o  Handled all data and product decisions for a startup — user research, defining what metrics matter, marketing 
+analytics, and tracking performance 
+o  Learned that data only matters when you test your assumptions honestly — a lesson carried into every role 
+since 
+E-Commerce Development Intern [Jan 2015 – Jun 2015] 
+•  Web Development: 
+o  Built and improved an e-commerce website (frontend and backend) — first hands-on experience seeing how 
+user behavior data connects to business decisions 
+SIDE PROJECT 
+AI Conversation Assistant | Personal Project [In Development] 
+•  Analytics Design: 
+o  Designing how to measure success for a conversation assistant app (speech-to-text + AI): tracking suggestion 
+quality, response speed, error rates, and user opt-out behavior 
+o  Writing the product requirements, success metrics, and rollout plan — starting simple and adding features 
+based on what the data shows works 
+CORE SKILLS 
+Analytics Tools:  GA4, BigQuery, Looker Studio, Power BI, Google Tag Manager, Google Analytics 
+Data & Coding:  SQL (advanced), Python (pandas, automation), Excel / Google Sheets (modeling & reporting) 
+Analysis Methods:  A/B testing, attribution modeling, funnel analysis, cohort analysis, customer journey mapping 
+Data Quality:  Tracking setup & governance, UTM naming standards, cross-system data matching, Zoho CRM 
+Communication:  Executive dashboards, data storytelling, KPI design, training programs, cross-team alignment 
+Leadership:  Team of 23 (hiring, mentoring, reviews), Agile/Scrum, building analytics culture, training at scale 
+EDUCATION 
+Master of Science | Data Science 
+University of West Florida 
+Bachelor of Science | Computer Science 
+Vignan's University, India 

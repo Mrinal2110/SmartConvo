@@ -197,6 +197,7 @@ fun DocumentsScreen(vm: AppViewModel) {
                     style = MaterialTheme.typography.labelSmall, color = Color.Gray,
                 )
             }
+            vm.searchStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Color.Gray) }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { picker.launch(mimes) }, modifier = Modifier.weight(1f)) { Text("Import PDF, DOCX or TXT") }

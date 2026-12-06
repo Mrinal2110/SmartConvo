@@ -1,3 +1,6 @@
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -15,7 +18,13 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 64-bit ARM phones and the x86_64 emulator. On other ABIs ONNX Runtime is absent and the
+        // app falls back to keyword search (MeaningSearch catches the load failure).
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
+
+    // The MiniLM model is opened by path after a one-time copy; keep it uncompressed in the APK.
+    androidResources { noCompress += listOf("onnx") }
 
     buildTypes {
         release {
@@ -28,6 +37,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    // The sample documents and question list shared with the engine's JVM suite (testdata/).
+    sourceSets["androidTest"].assets.srcDir(rootProject.file("testdata"))
     packaging { resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") }
 }
 
@@ -54,6 +65,9 @@ dependencies {
     // Text-PDF extraction on device (Apache 2.0). No OCR in V1.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 
+    // MiniLM meaning search on device (MIT). Same version as the engine's JVM tests.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:${providers.gradleProperty("onnxruntime.version").get()}")
+
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
@@ -61,4 +75,49 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+}
+
+/**
+ * Bundles the MiniLM files fetched by scripts/fetch-minilm.sh as assets/minilm/. Without them
+ * the APK still builds and the app uses keyword search only.
+ */
+abstract class BundleMiniLm : DefaultTask() {
+    @get:InputFiles @get:Optional abstract val modelFiles: ConfigurableFileCollection
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction fun copy() {
+        val out = outputDir.get().asFile.resolve("minilm")
+        out.deleteRecursively(); out.mkdirs()
+        val present = modelFiles.files.filter { it.exists() }
+        if (present.size < 2) logger.warn("MiniLM files not fetched (scripts/fetch-minilm.sh): this APK will use keyword search only.")
+        else present.forEach { it.copyTo(out.resolve(it.name), overwrite = true) }
+    }
+}
+
+val bundleMiniLm = tasks.register<BundleMiniLm>("bundleMiniLm") {
+    modelFiles.from(rootProject.file("models/minilm/model.onnx"), rootProject.file("models/minilm/vocab.txt"))
+}
+
+/** Bundles the MobileBERT answer reader fetched by scripts/fetch-mobilebert.sh as assets/mobilebert/. */
+abstract class BundleMobileBert : DefaultTask() {
+    @get:InputFiles @get:Optional abstract val modelFiles: ConfigurableFileCollection
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction fun copy() {
+        val out = outputDir.get().asFile.resolve("mobilebert")
+        out.deleteRecursively(); out.mkdirs()
+        val present = modelFiles.files.filter { it.exists() }
+        if (present.size < 2) logger.warn("MobileBERT files not fetched (scripts/fetch-mobilebert.sh): this APK answers with sentence readers only.")
+        else present.forEach { it.copyTo(out.resolve(it.name), overwrite = true) }
+    }
+}
+
+val bundleMobileBert = tasks.register<BundleMobileBert>("bundleMobileBert") {
+    modelFiles.from(rootProject.file("models/mobilebert/model.onnx"), rootProject.file("models/mobilebert/vocab.txt"))
+}
+
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(bundleMiniLm, BundleMiniLm::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(bundleMobileBert, BundleMobileBert::outputDir)
+    }
 }

@@ -17,10 +17,48 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Engine unit tests
-        run: ./gradlew :engine:test --console=plain
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache MiniLM files
+        uses: actions/cache@v4
+        with:
+          path: models/minilm
+          key: minilm-${{ hashFiles('scripts/minilm.sha256') }}-ref
+      - name: Fetch MiniLM (pinned, checksummed; build time only)
+        run: |
+          echo "Hugging Face main is at: $(curl -fsSL https://huggingface.co/api/models/sentence-transformers/all-MiniLM-L6-v2 | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
+          scripts/fetch-minilm.sh --reference
+      - name: Cache MobileBERT files
+        uses: actions/cache@v4
+        with:
+          path: models/mobilebert
+          key: mobilebert-${{ hashFiles('scripts/mobilebert.sha256') }}-ref
+      - name: Fetch MobileBERT answer reader (pinned, checksummed; build time only)
+        run: |
+          echo "Hugging Face main is at: $(curl -fsSL https://huggingface.co/api/models/onnx-community/mobilebert-uncased-squad-v2-ONNX | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
+          scripts/fetch-mobilebert.sh --reference
+      - name: Reference outputs (Hugging Face tokenizer + Python ONNX Runtime)
+        run: |
+          pip install --quiet tokenizers onnxruntime numpy
+          python scripts/minilm_reference.py models/minilm
+          python scripts/mobilebert_reference.py models/mobilebert
+      - name: Engine (including real MiniLM paraphrase tests) and companion unit tests
+        run: ./gradlew :engine:test :companion:test --console=plain -Psmartconvo.requireModel=true -Psmartconvo.showTestOutput
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --console=plain
+      - name: Check the APK is offline-only and bundles MiniLM
+        run: |
+          apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          perms=$("$aapt2" dump permissions "$apk")
+          echo "$perms"
+          if echo "$perms" | grep -qE "android.permission.(INTERNET|ACCESS_NETWORK_STATE)"; then echo "::error::APK requests network access"; exit 1; fi
+          if "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -qi telemetry; then echo "::error::ONNX Runtime telemetry provider is in the APK"; exit 1; fi
+          unzip -l "$apk" | grep -E "assets/minilm/(model.onnx|vocab.txt)"
+          unzip -l "$apk" | grep -E "assets/mobilebert/(model.onnx|vocab.txt)"
+          unzip -l "$apk" | grep -E "lib/.*/libonnxruntime.so"
+          ls -l "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: smartconvo-debug-apk
