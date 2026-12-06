@@ -37,6 +37,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    // The sample documents and question list shared with the engine's JVM suite (testdata/).
+    sourceSets["androidTest"].assets.srcDir(rootProject.file("testdata"))
     packaging { resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") }
 }
 

@@ -120,6 +120,14 @@ class AnswerEngine(
         val labelOwnsIntent = bestFields(idx, entity, rawFieldTokens).any { (f, _) -> f.labelTokens.any { it in INTENT_WORDS && it in rawFieldTokens } }
         val fieldTokens = if (labelOwnsIntent) rawFieldTokens else rawFieldTokens.filter { it !in INTENT_WORDS }
         val ctx = Ctx(q, idx, entity, alias, pronoun, fieldTokens, resolution.fromContext)
+
+        // "What does that mean?", "Explain the pricing", "Is it true that …?"
+        if (forced == null && EXPLAIN_LAST.containsMatchIn(q)) state.turns.lastOrNull()?.second?.let { last ->
+            return Templates.explainLast(last, last.citations.firstOrNull())
+        }
+        EXPLAIN.find(q)?.let { m -> explain(ctx, m.groupValues[1])?.let { return it } }
+        val rangeQuestion = CONDITION.containsMatchIn(q) && Numbers.quantities(q).any { it.unit != null }
+        if (!rangeQuestion) Claims.statement(q)?.let { return verify(ctx, it) }
         if (labelOwnsIntent) return fieldOrProse(ctx)
 
         // 3. Identifiers typed in the question go to exact lookup.
@@ -159,6 +167,11 @@ class AnswerEngine(
             val score = hits.size + if (full) 2 else 0
             if (score > 0) Triple(s, score, if (full) s.name else hits.firstOrNull()) else null
         }
+        // "How big was his team?" is about the person in focus, not a "Team" slide in another document.
+        val cur0 = state.entity
+        if (cur0 != null && PERSONAL.containsMatchIn(q) && scored.none { (s, _, _) -> s.key !in cur0.keys && Text.tokens(s.name).size >= 2 && Text.containsPhrase(q, s.name) }) {
+            return Resolution(listOf(cur0), null, true)
+        }
         if (scored.isNotEmpty()) {
             val best = scored.maxOf { it.second }
             val top = scored.filter { it.second == best }
@@ -180,10 +193,16 @@ class AnswerEngine(
         }
         val cur = state.entity
         if (cur != null && (PRONOUN.containsMatchIn(q) || FOLLOW_UP.containsMatchIn(q))) {
+            // "When will it open?" after "explain the pricing": "it" is the café, not the Pricing slide.
+            if (!PERSONAL.containsMatchIn(q) && !isMainSubject(cur, idx)) return Resolution(emptyList(), null, false)
             return Resolution(listOf(cur), null, true)
         }
         return Resolution(emptyList(), null, false)
     }
+
+    /** The subject a document is about (its first subject), as opposed to one of its sections. */
+    private fun isMainSubject(e: Entity, idx: LibraryIndex): Boolean =
+        e.subjects.any { s -> idx.subjects.firstOrNull { it.docId == s.docId }?.key == s.key }
 
     private fun spreadOutside(token: String, subjectKey: String, idx: LibraryIndex): Int =
         idx.passages.count { p -> p.subjectKey != subjectKey && token in p.tokens }
@@ -200,15 +219,18 @@ class AnswerEngine(
     // ---------------------------------------------------------------- fields
 
     /** Fields for [entity] (or the whole library) that match the requested tokens, best first. */
-    private fun bestFields(idx: LibraryIndex, entity: Entity?, req: List<String>): List<Pair<Field, Double>> {
-        if (req.isEmpty()) return emptyList()
-        val expanded = req.flatMap { Synonyms.expand(it) }.toSet()
+    private fun bestFields(idx: LibraryIndex, entity: Entity?, req: List<String>, implied: Set<String> = emptySet()): List<Pair<Field, Double>> {
+        if (req.isEmpty() && (implied.isEmpty() || entity == null)) return emptyList()
+        val asked = req.flatMap { Synonyms.expand(it) }.toSet()
+        val expanded = asked + implied
         val pool = if (entity != null) idx.fields.filter { it.subjectKey in entity.keys } else idx.fields
         val scored = pool.mapNotNull { f ->
             val lt = f.labelTokens
             if (lt.isEmpty()) return@mapNotNull null
             val matched = lt.count { it in expanded }
-            if (matched == 0) return@mapNotNull null
+            // Words implied by the question ("when" → date) only help a label that matches something asked,
+            // except for a record named in the question ("how many steel brackets" → its Quantity).
+            if (matched == 0 || (req.isNotEmpty() && lt.none { it in asked })) return@mapNotNull null
             val unmatched = lt.count { it !in expanded && it !in GENERIC_LABEL_WORDS }
             val score = matched.toDouble() / lt.size + (if (lt.last() in expanded) 0.5 else 0.0) - 0.6 * unmatched
             if (score >= 0.75) f to score else null
@@ -219,7 +241,8 @@ class AnswerEngine(
     }
 
     private fun fieldOrProse(c: Ctx): AnswerRecord {
-        val matches = bestFields(c.idx, c.entity, c.fieldTokens)
+        val matches = bestFields(c.idx, c.entity, c.fieldTokens, impliedLabelWords(c.q)).takeUnless { m -> m.isNotEmpty() && proseSaysMore(c, m.first().first) }
+            ?: emptyList()
         if (matches.isNotEmpty()) {
             val bySubject = matches.groupBy { m -> c.idx.subject(m.first.subjectKey)?.let { Text.normalize(it.name).trim() } }
             if (c.entity == null && bySubject.size > 1) {
@@ -263,28 +286,54 @@ class AnswerEngine(
         return Templates.missing(c.alias, fieldName, docs)
     }
 
+    private fun isHeading(c: Citation, idx: LibraryIndex): Boolean =
+        idx.docById[c.docId]?.blocks?.getOrNull(c.blockOrdinal)?.kind == app.smartconvo.engine.BlockKind.HEADING
+
+    /** "When" asks for a date, "how many" for a quantity: label words a question implies without saying them. */
+    private fun impliedLabelWords(q: String): Set<String> = when {
+        WHEN_ASKED.containsMatchIn(q) -> setOf("date")
+        HOW_MANY.containsMatchIn(q) -> setOf("quantity", "qty", "count")
+        else -> emptySet()
+    }
+
+    /**
+     * "Can I carry forward unused leave?" matches the field "Annual leave" by one word, but a sentence
+     * holds every word asked: that sentence is the answer, not the field.
+     */
+    private fun proseSaysMore(c: Ctx, f: Field): Boolean {
+        val asked = c.fieldTokens.distinct().filter { t -> !t.any(Char::isDigit) }
+        val inLabel = asked.count { t -> Synonyms.expand(t).any { it in f.labelTokens } }
+        if (asked.size < 2 || inLabel * 3 >= asked.size * 2) return false
+        return c.idx.passages.any { p -> p.block.kind != app.smartconvo.engine.BlockKind.HEADING && asked.all { t -> Synonyms.expand(t).any { it in p.tokens } } }
+    }
+
     /**
      * The reader's best span, but among equally good spans prefer one that has the kind of answer asked for:
      * a figure for "how much", a time for "when" ("Open in about 28 weeks" over "₹2 Cr opens the first site").
      */
     private fun readPreferring(q: String, asked: List<String>, passages: List<Passage>, idx: LibraryIndex): ReaderSpan? {
-        val wants: Regex? = when {
-            AMOUNT.containsMatchIn(q) -> FIGURE
-            WHEN_ASKED.containsMatchIn(q) -> TIME_EXPR
+        val who = WHO_ASKED.containsMatchIn(q)
+        val wants: ((String) -> Boolean)? = when {
+            AMOUNT.containsMatchIn(q) -> { s -> FIGURE.containsMatchIn(s) }
+            WHEN_ASKED.containsMatchIn(q) -> { s -> TIME_EXPR.containsMatchIn(s) }
+            who -> { s -> !FIGURE.containsMatchIn(s) } // a person, not "Founder Program ₹0.7 L"
             else -> null
         }
         if (wants != null) {
             val each = passages.mapNotNull { p -> reader.read(asked, listOf(p), idx) }
             val top = each.maxOfOrNull { it.confidence }
-            if (top != null) each.filter { it.confidence >= top - 1e-9 && wants.containsMatchIn(it.citation.spanText) }
-                .minByOrNull { it.citation.spanText.length }?.let { return it }
+            if (top != null) each.filter { it.confidence >= top - 1e-9 && wants(it.citation.spanText) }
+                .minWithOrNull(compareBy({ who && isHeading(it.citation, idx) }, { it.citation.spanText.length }))?.let { return it }
         }
         return reader.read(asked, passages, idx)
     }
 
     /** "What are his skills?" → the lines under a SECTION TITLE such as "CORE SKILLS" or "EDUCATION". */
-    private fun sectionAnswer(c: Ctx): AnswerRecord? {
-        val asked = c.fieldTokens.ifEmpty { Text.contentTokens(c.q).filter { it !in INTENT_WORDS } }
+    private fun sectionAnswer(
+        c: Ctx,
+        asked: List<String> = c.fieldTokens.ifEmpty { Text.contentTokens(c.q).filter { it !in INTENT_WORDS } },
+        explain: Boolean = false,
+    ): AnswerRecord? {
         if (asked.isEmpty() || asked.size > 3) return null
         val docIds = c.entity?.subjects?.map { it.docId }?.toSet()
         for (doc in c.idx.docs.filter { docIds == null || it.docId in docIds }) {
@@ -292,32 +341,30 @@ class AnswerEngine(
             // Only short section names ("Risks", "Pricing", "CORE SKILLS"); a longer slide heading such as
             // "Open in about 28 weeks" is itself an answer sentence, which the reader finds.
             val i = blocks.indexOfFirst { b ->
-                (isSectionTitle(b.text) || (b.kind == app.smartconvo.engine.BlockKind.HEADING && b.text.trim().split(' ').size <= 3)) && Text.tokens(b.text).let { tt -> asked.any { t -> t !in GENERIC_SECTION_WORDS && Synonyms.expand(t).any { it in tt } } }
+                (Text.isSectionTitle(b.text) || (b.kind == app.smartconvo.engine.BlockKind.HEADING && b.text.trim().split(' ').size <= 3)) && Text.tokens(b.text).let { tt ->
+                    // Most of what was asked must be in the title: "encash leave" is not the "LEAVE POLICY" section.
+                    val specific = asked.filter { it !in GENERIC_SECTION_WORDS }
+                    specific.count { t -> Synonyms.expand(t).any { it in tt } } * 2 > specific.size
+                }
             }
             if (i < 0) continue
             // Short headings inside a section (degree lines under EDUCATION, a slide subtitle) belong to it;
             // the section ends at the next SECTION TITLE, a dated entry, or a heading after some body text.
             val body = mutableListOf<app.smartconvo.engine.Block>()
             for (b in blocks.drop(i + 1)) {
-                if (isSectionTitle(b.text) || Timeline.isEntryLine(b.text) || body.size >= 8) break
+                if (Text.isSectionTitle(b.text) || Timeline.isEntryLine(b.text) || body.size >= (if (explain) 12 else 8)) break
                 val heading = b.kind == app.smartconvo.engine.BlockKind.HEADING
                 if (heading && body.any { it.kind != app.smartconvo.engine.BlockKind.HEADING }) break
                 body += b
             }
             if (body.isEmpty()) continue
             state.lastField = null
-            return Templates.section(blocks[i].text.trim(), body.map { b ->
-                Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, 0, b.text.length, b.text)
-            })
+            val cites = body.map { b -> Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, 0, b.text.length, b.text) }
+            return if (explain) Templates.explainSection(blocks[i].text.trim(), cites) else Templates.section(blocks[i].text.trim(), cites)
         }
         return null
     }
 
-    private fun isSectionTitle(t: String): Boolean {
-        val s = t.trim().trimEnd(':')
-        val letters = s.filter { it.isLetter() }
-        return letters.length >= 3 && s.length <= 40 && letters.all { it.isUpperCase() } && s.none { it.isDigit() } && s.split(' ').size <= 5
-    }
 
     /**
      * Lexical reader over the keyword shortlist, or over the hybrid shortlist when MiniLM is on.
@@ -493,7 +540,7 @@ class AnswerEngine(
                 return if (howLong) Templates.timelineDuration(c.alias, matched.first(), now) else Templates.timelineDates(c.alias, matched)
             }
             // Asked about an employer/role that no dated entry names: say so instead of quoting an unrelated line.
-            if (workish || whenQ) {
+            if (workish || (whenQ && c.entity != null)) {
                 val name = topic.joinToString(" ") { t -> originalCase(q, t) }
                 return Templates.noEntryFor(c.alias, name, entries)
             }
@@ -507,6 +554,10 @@ class AnswerEngine(
 
     /** Documents a question about "it" / "this" refers to: the entity's, else the last answer's, else the newest import. */
     private fun docsInFocus(c: Ctx): List<DocumentRevision> {
+        // "Explain this invoice", "what is the leave policy about?": a document whose name or title the question uses.
+        val asked = Text.contentTokens(c.q).filter { it.length > 2 && it !in FILE_WORDS }.toSet()
+        c.idx.docs.filter { d -> (Text.tokens(d.name) + Text.tokens(DocumentQuestions.title(d))).any { it in asked } }
+            .takeIf { it.size == 1 }?.let { return it }
         c.entity?.let { e -> return e.subjects.map { it.docId }.distinct().mapNotNull { c.idx.docById[it] } }
         state.turns.reversed().firstNotNullOfOrNull { (_, a) -> a.citations.firstOrNull()?.docId?.let { c.idx.docById[it] } }?.let { return listOf(it) }
         return listOfNotNull(c.idx.docs.maxByOrNull { it.importedAtMillis })
@@ -519,8 +570,7 @@ class AnswerEngine(
         if (rest.isNotEmpty()) return null
         if (c.entity == null || c.fromContext) return documentAnswer(c, DocQuestion.OVERVIEW)
         // "Who is the founder" names a section, not the document's subject: let the reader find the sentence.
-        val isMain = c.entity.subjects.any { s -> c.idx.subjects.firstOrNull { it.docId == s.docId }?.key == s.key }
-        if (!isMain) return null
+        if (!isMainSubject(c.entity, c.idx)) return null
         val docs = docsInFocus(c)
         val span = docs.firstNotNullOfOrNull { DocumentQuestions.overviewSpan(it) } ?: return null
         val entries = timelineScope(c.entity, c.idx)
@@ -537,7 +587,10 @@ class AnswerEngine(
         state.lastField = null
         return when (kind) {
             DocQuestion.OVERVIEW -> {
-                val span = DocumentQuestions.overviewSpan(doc) ?: return Templates.docSaysNothing("what it is about", doc)
+                // A form-like document (an invoice) has no summary sentence: its labeled fields say what it is.
+                val span = DocumentQuestions.overviewSpan(doc)
+                    ?: return c.idx.fields.filter { it.citation.docId == doc.docId }.take(6).takeIf { it.isNotEmpty() }?.let { Templates.docFields(title, it) }
+                    ?: Templates.docSaysNothing("what it is about", doc)
                 val entries = timelineScope(null, c.idx).filter { it.citation.docId == doc.docId }
                 val latest = entries.firstOrNull { it.ongoing } ?: entries.firstOrNull()
                 val extra = DocumentQuestions.purposeSpan(doc, sentences = 1)?.takeIf { it.spanText != span.spanText }
@@ -546,7 +599,7 @@ class AnswerEngine(
             DocQuestion.PURPOSE -> DocumentQuestions.purposeSpan(doc)?.let { Templates.docPurpose(title, it) }
                 ?: DocumentQuestions.overviewSpan(doc)?.let { Templates.docPurpose(title, it) }
                 ?: Templates.docSaysNothing("what it does", doc)
-            DocQuestion.AUDIENCE -> DocumentQuestions.audience(doc)?.let { (who, cite) -> Templates.docAudience(title, who, cite) }
+            DocQuestion.AUDIENCE -> DocumentQuestions.audience(doc, c.idx)?.let { (who, cite) -> Templates.docAudience(title, who, cite) }
                 ?: Templates.docSaysNothing("who it is for", doc)
             DocQuestion.LOCATION -> DocumentQuestions.location(doc, c.idx)?.let { (place, cite) -> Templates.docLocation(title, place, cite) }
                 ?: Templates.docSaysNothing("where it is", doc)
@@ -557,6 +610,45 @@ class AnswerEngine(
                 null -> Templates.docSaysNothing("whether it is free", doc)
             }
         }
+    }
+
+    /**
+     * "Explain the pricing in simple words": the section point by point. "Explain this invoice": the document
+     * as a whole. Anything else is answered like a question about the topic.
+     */
+    private fun explain(c: Ctx, topicText: String): AnswerRecord? {
+        val topic = Text.contentTokens(topicText).filter { it !in FILE_WORDS }
+        val namesDoc = topic.isNotEmpty() && c.idx.docs.any { d -> (Text.tokens(d.name) + Text.tokens(DocumentQuestions.title(d))).toSet().containsAll(topic) }
+        if (topic.isEmpty() || namesDoc) return documentAnswer(c, DocQuestion.OVERVIEW)
+        state.lastQuestion = c.q
+        return sectionAnswer(c, topic, explain = true) ?: fieldOrProse(c.copy(q = topicText, fieldTokens = topic))
+    }
+
+    /** "Is it true that he worked at Google until 2023?" — yes, no, or not mentioned, with the evidence. */
+    private fun verify(c: Ctx, statement: String): AnswerRecord {
+        state.lastQuestion = c.q
+        state.lastField = null
+        val subjectWords = c.entity?.subjects?.flatMap { it.aliases }?.toSet() ?: emptySet()
+        val entries = timelineScope(c.entity, c.idx)
+        if (entries.isNotEmpty() && Claims.WORKED.containsMatchIn(statement)) {
+            val topic = Text.contentTokens(statement).filter { it !in TIMELINE_WORDS && it !in subjectWords && it !in INTENT_WORDS && !it.any(Char::isDigit) }
+            val scored = entries.map { e -> e to topic.count { it in e.titleTokens } }
+            val best = scored.maxOf { it.second }
+            if (best == 0) return Templates.notInTimeline(c.alias, topic.joinToString(" ") { originalCase(statement, it) }, entries)
+            val e = scored.first { it.second == best }.first
+            val y = YEAR.find(statement)?.value?.toInt()
+            val holds = when {
+                y == null -> !CURRENT.containsMatchIn(statement) || e.ongoing
+                UNTIL.containsMatchIn(statement) -> e.end?.year == y
+                SINCE.containsMatchIn(statement) -> e.start.year == y
+                else -> e.covers(y, YearMonth.from(today()))
+            }
+            return Templates.timelineVerdict(c.alias, holds, e)
+        }
+        val topic = Claims.topic(statement, subjectWords)
+        val docs = c.entity?.subjects?.map { it.docId }?.toSet()
+        val passages = c.idx.search((topic.flatMap { Synonyms.expand(it) } + topic).distinct(), 20) { p -> docs == null || p.doc.docId in docs }
+        return Templates.verdict(Claims.check(statement, topic, passages.map { it.first }))
     }
 
     private fun stripMeta(q: String): String = META.find(q)?.groupValues?.get(2)?.trim() ?: q
@@ -702,13 +794,11 @@ class AnswerEngine(
         private val WHEN_ASKED = Regex("\\b(when|what time|what date|how soon|which (day|month|year))\\b", RegexOption.IGNORE_CASE)
         private val FIGURE = Regex("(?:₹|\\$|€|£|Rs\\.?|INR)\\s?\\d|\\d")
         private val TIME_EXPR = Regex("\\b\\d+\\s*(?:weeks?|months?|days?|years?|hours?|hrs?|am|pm)\\b|\\b(?:19|20)\\d{2}\\b|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d", RegexOption.IGNORE_CASE)
-        private val AMOUNT = Regex("\\b(how much|how many|price|prices|cost|costs|fee|fees|rent|charge|charges|amount|budget|salary|revenue)\\b", RegexOption.IGNORE_CASE)
+        private val AMOUNT = Regex("\\b(how much|how many|how big|how large|price|prices|cost|costs|fee|fees|rent|charge|charges|amount|budget|salary|revenue)\\b", RegexOption.IGNORE_CASE)
         private val META = Regex("^(?:no[,.]?\\s+)?(i asked|i was asking|i am asking|i'm asking|my question was|i said|i wanted to know|i want to know)\\b[\\s,:]*(.*?)[?.!]*$", RegexOption.IGNORE_CASE)
         private val DATES_CHALLENGE = Regex("^(?:but\\s+|so\\s+)?(?:there (?:are|is) no|no|where are the|what about the|are there no|any|without|missing)\\s+(?:the\\s+)?(dates?|years?|timeline)\\b", RegexOption.IGNORE_CASE)
         private val ABOUT = Regex("^(?:(?:can|could|would) you\\s+)?(tell me (?:about|more about|something about|anything about|everything about)|who is|who's|describe|summari[sz]e|give me (?:a |an )?(?:summary|overview|profile) of|(?:a )?(?:summary|overview|profile) of|about)\\b", RegexOption.IGNORE_CASE)
         private val ABOUT_WORDS = setOf("tell", "more", "anything", "something", "everything", "document", "doc", "file", "deck", "pdf", "know", "can", "you", "describe", "summary", "summarize", "summarise", "overview", "profile", "background", "bio", "person", "quick", "short", "brief", "briefly")
-        private val SUMMARY_TITLES = setOf("summary", "professional summary", "career summary", "profile", "professional profile", "about", "about me", "objective", "career objective", "overview", "executive summary")
-        private val SUMMARY_INLINE = Regex("\\b(PROFESSIONAL SUMMARY|CAREER SUMMARY|EXECUTIVE SUMMARY|SUMMARY|PROFESSIONAL PROFILE|PROFILE|ABOUT ME|CAREER OBJECTIVE|OBJECTIVE)\\b:?")
         private val YEAR = Regex("(?<![\\p{L}\\p{N}])(19[5-9]\\d|20\\d{2})(?![\\p{L}\\p{N}])")
         private val WORK = Regex("\\b(work\\w*|job\\w*|employ\\w*|compan(y|ies)|organi[sz]ations?|firms?|role|roles|position|designation|career|experience|intern\\w*|doing|occupation|profession)\\b", RegexOption.IGNORE_CASE)
         private val ROLE = Regex("\\b(role|position|designation|job( title)?|title|doing|occupation|profession|working|work|employer|company)\\b", RegexOption.IGNORE_CASE)
@@ -724,6 +814,23 @@ class AnswerEngine(
             "history", "all", "list", "every", "past", "earlier", "former", "time", "first", "last", "start", "started", "end", "ended",
             "join", "joined", "leave", "left", "still", "ever", "kind", "type", "sort", "do", "doe", "done", "go", "went", "place",
         )
+        private val EXPLAIN_LAST = Regex(
+            "^(?:(?:so|and|ok(?:ay)?|sorry)[, ]+)?(?:what (?:does|do|did) (?:that|this|it) (?:mean|imply|say)|what do you mean|meaning|" +
+                "(?:(?:can|could) you |please )?(?:explain|elaborate(?: on)?|clarify|expand on) (?:that|this|it|more|further)(?: (?:in simple words|simply|please))?|" +
+                "tell me more|more details?)\\s*[?.!]*$",
+            RegexOption.IGNORE_CASE,
+        )
+        private val EXPLAIN = Regex(
+            "^(?:(?:so|ok(?:ay)?|and|now)[, ]+)?(?:(?:can|could|would) you (?:please )?|please )?(?:explain|describe|walk me through|break down|help me understand|simplify)" +
+                "(?: to me)?\\s+(.+?)(?:\\s+(?:in (?:simple|plain|easy|short) (?:words|terms|english|language)|simply|briefly|in detail|for me|to me|please))?\\s*[?.!]*$",
+            RegexOption.IGNORE_CASE,
+        )
+        private val UNTIL = Regex("\\b(until|till|up to|upto|through|to)\\s+(?:\\p{L}+\\s+)?(?:19|20)\\d{2}\\b", RegexOption.IGNORE_CASE)
+        private val SINCE = Regex("\\b(since|from|starting|started|joined)\\s+(?:in\\s+)?(?:\\p{L}+\\s+)?(?:19|20)\\d{2}\\b", RegexOption.IGNORE_CASE)
+        private val PERSONAL = Regex("\\b(he|she|his|her|him|hers|they|their|them)\\b", RegexOption.IGNORE_CASE)
+        private val HOW_MANY = Regex("\\bhow many\\b", RegexOption.IGNORE_CASE)
+        private val WHO_ASKED = Regex("^(?:and |so )?who\\b", RegexOption.IGNORE_CASE)
+        private val FILE_WORDS = setOf("document", "doc", "file", "pdf", "docx", "txt", "thing", "whole", "simple", "word", "term")
         private val RESET = Regex("^(new conversation|start over|reset( the)? conversation|clear (the )?chat)\\b", RegexOption.IGNORE_CASE)
         private val UNSUPPORTED = Regex(
             "\\b(forecast|predict(ion)?s?|projection|project(ed)? (sales|revenue|profit)|should i (buy|sell|invest)|invest(ment)? advice|stock price|share price|" +
@@ -744,7 +851,7 @@ class AnswerEngine(
         private val CONDITION = Regex("\\b(can (i|we|you)|is it (ok|okay|safe|allowed|fine)|may i|safe|allowed|within|okay|ok to|permitted|exceed|over the limit|too (hot|cold|heavy|much))\\b", RegexOption.IGNORE_CASE)
         private val DURATION_FROM = Regex("(\\d+)\\s*(?:calendar\\s+)?(days?|weeks?|months?|years?)\\s+(?:after|from|following|since)\\s+(?:the\\s+)?(?:date\\s+of\\s+)?([\\p{L}]+)", RegexOption.IGNORE_CASE)
         private val EXPIRY_LABELS = setOf("warranty", "expiry", "validity", "guarantee", "coverage", "expire")
-        private val INTENT_WORDS = setOf("old", "age", "average", "month", "week", "day", "year", "quarter", "monthly", "weekly", "daily", "percent", "expire", "expiry", "until", "when", "long", "use", "other", "one", "mean", "meant", "actually", "work", "worked", "safe", "allowed", "ok", "okay", "within")
+        private val INTENT_WORDS = setOf("big", "large", "old", "age", "average", "month", "week", "day", "year", "quarter", "monthly", "weekly", "daily", "percent", "expire", "expiry", "until", "when", "long", "use", "other", "one", "mean", "meant", "actually", "work", "worked", "safe", "allowed", "ok", "okay", "within")
         private val GENERIC_LABEL_WORDS = setOf("date", "no", "details", "detail", "name", "total", "amount", "period", "info", "current", "official", "full", "registered", "primary", "annual", "yearly")
 
         /** (from, to) -> (factor, divide?). Only exact calendar ratios; weeks/days per year are not exact, so those are refused. */
@@ -795,7 +902,7 @@ class LexicalSentenceReader(private val minCoverage: Double = 0.6, private val m
             val text = p.block.text
             for (r in Text.sentences(text)) {
                 val sentence = text.substring(r.first, r.last + 1)
-                if (DocumentQuestions.isSectionTitle(sentence)) continue // a bare "EDUCATION" is not an answer
+                if (Text.isSectionTitle(sentence)) continue // a bare "EDUCATION" is not an answer
                 val toks = Text.tokens(sentence).toSet()
                 val got = req.filter { t -> Synonyms.expand(t).any { it in toks } }
                 if (got.isEmpty()) continue
