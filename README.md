@@ -25,7 +25,6 @@ Everything runs on the phone: the app has no INTERNET permission and is excluded
 
 ## Not yet in this build
 
-- The neural QA reader (MobileBERT / MiniLM-SQuAD2). MiniLM *embeddings* for retrieval are in.
 - SQLite FTS5 search path: FTS5 availability is probed and shown, search currently uses the built-in BM25 index.
 - Encryption at rest with Android Keystore.
 - ESP32-S3 companion (BLE pairing, Wi-Fi audio), sherpa-onnx speech packs, non-English language packs.
@@ -72,6 +71,28 @@ cloth") are matched by meaning, fully on the phone:
 ```
 scripts/fetch-minilm.sh                      # model + vocab into models/minilm (git-ignored)
 ./gradlew :engine:test                       # model tests run when the files are present
+```
+
+## Answer reader (MobileBERT)
+
+For prose questions ("how much is a day pass?", "how big was his team?") the app picks the exact
+answer words inside the best passages, fully on the phone and without generating text:
+
+- **Model:** `csarron/mobilebert-uncased-squad-v2` (MIT), int8 ONNX export by `onnx-community`
+  (`onnx/model_int8.onnx`, 26.9 MB). Bundled at build time by `scripts/fetch-mobilebert.sh`
+  (pinned revision + SHA-256 in `scripts/mobilebert.sha256`); nothing is downloaded at runtime.
+- **Path:** exact identifiers, labeled fields, calculations, dated entries and whole-document
+  questions are answered first, as before. Prose questions go to keyword + MiniLM search; MobileBERT
+  reads the top 4 passages (320-token windows) and returns a span of the source with the sentence around
+  it. SQuAD 2.0 lets it abstain; below its confidence thresholds the sentence readers answer or the app
+  says it couldn't find an answer.
+- **Phones:** loaded only with meaning search on and at least ~3 GB RAM; otherwise the sentence readers answer.
+- **Checks:** `MobileBertReaderTest` compares answers with the Hugging Face tokenizer + Python ONNX
+  Runtime, calibrates the abstain thresholds and prints size, load time, latency and memory;
+  `ScreenshotQuestionsWithModelsTest` runs every question from the phone screenshots with all models on.
+
+```
+scripts/fetch-mobilebert.sh                  # model + vocab into models/mobilebert (git-ignored)
 ```
 
 ## Layout

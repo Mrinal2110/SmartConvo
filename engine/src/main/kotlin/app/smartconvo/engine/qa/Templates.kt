@@ -79,6 +79,15 @@ object Templates {
 
     fun prose(span: ReaderSpan): AnswerRecord {
         val sentence = span.citation.spanText.trim()
+        span.answer?.let { a ->
+            val answer = a.spanText.trim()
+            // The exact answer first (it is what gets spoken), then the source sentence as evidence.
+            if (answer.isNotEmpty() && answer != sentence) {
+                return rec(Outcome.ANSWERED, "$answer. From ${span.citation.docName}: “$sentence”", answer) {
+                    copy(rawValue = answer, citations = listOf(span.citation))
+                }
+            }
+        }
         return rec(Outcome.ANSWERED, "According to ${span.citation.docName}: “$sentence”", sentence) {
             copy(rawValue = sentence, citations = listOf(span.citation))
         }

@@ -37,6 +37,46 @@ class WordPieceTokenizer(vocab: List<String>, private val maxCharsPerWord: Int =
         return out
     }
 
+    /** A WordPiece id with the original-text range of the word it came from. */
+    data class Piece(val id: Int, val start: Int, val end: Int)
+
+    /**
+     * WordPiece ids with character offsets into [text], for extractive question answering: an answer
+     * between two pieces maps back to an exact range of the original text (word granularity).
+     * Splits words exactly like [basicTokens].
+     */
+    fun piecesWithOffsets(text: String): List<Piece> {
+        val out = ArrayList<Piece>()
+        val word = StringBuilder()
+        var wordStart = -1
+        fun flush(end: Int) {
+            if (word.isEmpty()) return
+            val ids = ArrayList<Int>()
+            wordPiece(stripAccents(word.toString().lowercase()), ids)
+            for (id in ids) out += Piece(id, wordStart, end)
+            word.clear(); wordStart = -1
+        }
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val n = Character.charCount(cp)
+            when {
+                cp == 0 || cp == 0xFFFD || isControl(cp) -> flush(i)
+                isWhitespace(cp) -> flush(i)
+                isCjk(cp) || isPunctuation(cp) -> {
+                    flush(i)
+                    val ids = ArrayList<Int>()
+                    wordPiece(stripAccents(String(Character.toChars(cp)).lowercase()), ids)
+                    for (id in ids) out += Piece(id, i, i + n)
+                }
+                else -> { if (wordStart < 0) wordStart = i; word.appendCodePoint(cp) }
+            }
+            i += n
+        }
+        flush(text.length)
+        return out
+    }
+
     /** Readable tokens, for tests and debugging. */
     fun tokenize(text: String): List<String> {
         val inv = ids.entries.associate { (k, v) -> v to k }

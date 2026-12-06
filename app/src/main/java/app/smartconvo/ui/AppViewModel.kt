@@ -21,6 +21,7 @@ import app.smartconvo.engine.library.CommitResult
 import app.smartconvo.engine.library.Library
 import app.smartconvo.engine.qa.AnswerEngine
 import app.smartconvo.engine.semantic.SemanticIndex
+import app.smartconvo.semantic.AnswerReader
 import app.smartconvo.semantic.MeaningSearch
 import app.smartconvo.semantic.SqliteVectorStore
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var semantic: SemanticIndex? = null
     private val vectorStore by lazy { SqliteVectorStore(app) }
     private val meaning by lazy { MeaningSearch.load(app) }
+    /** MobileBERT answer reader, only with meaning search on (it reads the passages MiniLM finds). */
+    private val answerReader by lazy { if (meaning is MeaningSearch.Availability.Ready) AnswerReader.load(app) else null }
 
     init {
         mode?.let { open(it) }
@@ -86,7 +89,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val lib = Library(m.libraryId, store)
             val sem = (meaning as? MeaningSearch.Availability.Ready)?.let { SemanticIndex(it.embedder, m.libraryId, vectorStore) }
-            val eng = AnswerEngine(lib, semantic = sem)
+            val eng = AnswerEngine(lib, semantic = sem, qa = sem?.let { answerReader })
             withContext(Dispatchers.Main) {
                 library = lib; engine = eng; semantic = sem
                 refresh(); busy = false
@@ -108,7 +111,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 sem.index(lib.index) { done, total ->
                     if (done < total) viewModelScope.launch(Dispatchers.Main) { searchStatus = "Preparing meaning search: $done of $total passages" }
                 }
-                "Keyword + meaning search (MiniLM, on this phone)"
+                "Keyword + meaning search (MiniLM" + (if (answerReader != null) " + MobileBERT answers" else "") + ", on this phone)"
             } catch (e: Throwable) {
                 // Out of memory or a model error: fall back to exact + keyword search with the same checks.
                 withContext(Dispatchers.Main) { semantic = null; engine = AnswerEngine(lib) }
