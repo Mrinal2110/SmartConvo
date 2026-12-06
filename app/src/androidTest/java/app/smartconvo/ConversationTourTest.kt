@@ -67,8 +67,10 @@ class ConversationTourTest {
         rule.onNodeWithText("Use for Personal documents").performClick()
         rule.waitForIdle()
         val vm = rule.activity.vm
+        rule.waitUntil(30_000) { !vm.busy } // the library opens in the background
         rule.runOnUiThread { vm.import(documents.map(::sample)) }
-        rule.waitUntil(60_000) { vm.documents.size == documents.size }
+        rule.waitUntil(60_000) { vm.imports.size == documents.size && vm.imports.all { it.ok != null } }
+        assertEquals("Imports: ${vm.imports.toList()}", documents.size, vm.documents.size)
         Thread.sleep(2_000)
         // Ask only once MiniLM has embedded every passage and MobileBERT is loaded: the full on-device stack.
         rule.waitUntil(180_000) { vm.searchStatus?.contains("MobileBERT") == true }
