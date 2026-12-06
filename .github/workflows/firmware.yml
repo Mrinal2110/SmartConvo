@@ -1,0 +1,48 @@
+name: ESP32 companion firmware
+
+on:
+  push:
+    branches: [ main, "claude/**" ]
+    paths: [ "firmware/**", "companion/**", ".github/workflows/firmware.yml" ]
+  pull_request:
+    paths: [ "firmware/**", "companion/**", ".github/workflows/firmware.yml" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ADPCM codec matches the phone's golden vectors
+        run: |
+          gcc -O2 -Wall -Wextra -Werror -Ifirmware/esp32-companion/main \
+            firmware/esp32-companion/test/adpcm_golden.c firmware/esp32-companion/main/adpcm.c -o /tmp/adpcm_golden
+          /tmp/adpcm_golden > /tmp/golden.txt
+          diff -u companion/src/test/resources/adpcm_golden.txt /tmp/golden.txt
+
+      - name: Build with ESP-IDF v5.5
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5
+          target: esp32s3
+          path: firmware/esp32-companion
+          command: >-
+            idf.py build &&
+            cd build &&
+            python -m esptool --chip esp32s3 merge_bin -o smartconvo-companion-full.bin @flash_args
+
+      - name: Collect binaries
+        run: |
+          mkdir -p out
+          b=firmware/esp32-companion/build
+          sudo chown -R "$(id -u)" "$b"
+          cp "$b/smartconvo-companion-full.bin" out/
+          cp "$b/smartconvo_companion.bin" "$b/bootloader/bootloader.bin" "$b/partition_table/partition-table.bin" "$b/flash_args" out/
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smartconvo-companion-firmware
+          path: out/
