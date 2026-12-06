@@ -101,4 +101,8 @@ data class AnswerRecord(
     /** True when rawValue is an identifier the UI should offer copy/spell actions for. */
     val isIdentifier: Boolean = false,
     val spelledValue: String? = null,
+    /** A yes/no judgement ("isn't described as free"): its wording is the answer, so it is never reworded. */
+    val isVerdict: Boolean = false,
+    /** Set when the rephraser reworded this answer: the engine's own wording, shown on request. */
+    val plainDisplay: String? = null,
 )

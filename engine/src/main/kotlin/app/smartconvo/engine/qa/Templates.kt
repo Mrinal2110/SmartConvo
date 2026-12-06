@@ -339,7 +339,7 @@ object Templates {
         val body = span.spanText.trim() + if (span.end < span.blockText.trimEnd().length) " …" else ""
         val text = if (section) "No, the document doesn't describe $title as free. Its pricing section lists: “$body”"
         else "The document doesn't describe $title as free. It mentions prices, for example: “$body”"
-        return rec(Outcome.ANSWERED, text, "It isn't described as free. $body") { copy(subject = title, rawValue = body, citations = listOf(span)) }
+        return rec(Outcome.ANSWERED, text, "It isn't described as free. $body") { copy(subject = title, rawValue = body, citations = listOf(span), isVerdict = true) }
     }
 
     fun docSaysNothing(what: String, doc: DocumentRevision) =

@@ -1,0 +1,94 @@
+name: Rephraser evaluation
+
+# Evaluates the optional answer rephraser: before/after answers, fallback rate, speed and memory per
+# candidate model, on the GitHub runner (x86, 4 vCPU; a budget phone is several times slower).
+# Nothing here goes into the APK.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "claude/**" ]
+    paths:
+      - "engine/src/main/kotlin/app/smartconvo/engine/rephrase/**"
+      - "engine/src/test/kotlin/app/smartconvo/engine/rephrase/**"
+      - "scripts/*rephraser*"
+      - ".github/workflows/rephraser-eval.yml"
+
+jobs:
+  onnx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [ smollm2-135m-int8, smollm2-360m-int8, qwen2.5-0.5b-int8 ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with: { path: models/minilm, key: "minilm-${{ hashFiles('scripts/minilm.sha256') }}-ref" }
+      - uses: actions/cache@v4
+        with: { path: models/mobilebert, key: "mobilebert-${{ hashFiles('scripts/mobilebert.sha256') }}-ref" }
+      - name: Fetch engine models and the candidate rephraser (pinned, checksummed)
+        run: |
+          scripts/fetch-minilm.sh
+          scripts/fetch-mobilebert.sh
+          scripts/fetch-rephraser.sh ${{ matrix.model }}
+          ls -l models/rephraser/${{ matrix.model }}
+      - name: Tokenizer reference (Hugging Face tokenizers)
+        run: |
+          pip install --quiet tokenizers
+          python scripts/rephraser_reference.py models/rephraser/${{ matrix.model }}
+      - name: Guard unit tests, tokenizer check, before/after evaluation
+        run: >
+          ./gradlew :engine:test --console=plain -Psmartconvo.requireModel=true -Psmartconvo.showTestOutput
+          -Psmartconvo.rephraser=${{ matrix.model }}
+          --tests 'app.smartconvo.engine.rephrase.*'
+      - name: T5 rewriters on the same cases (fp32 upper bound), same guard
+        if: matrix.model == 'smollm2-135m-int8'
+        run: |
+          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet transformers sentencepiece
+          for m in flan-t5-small flan-t5-base; do
+            python scripts/rephraser_t5_screen.py google/$m engine/build/rephrase/cases.tsv "$PWD/engine/build/rephrase/$m.tsv"
+            ./gradlew :engine:test --console=plain -Psmartconvo.showTestOutput -Psmartconvo.rephraser.external="$PWD/engine/build/rephrase/$m.tsv" \
+              --tests 'app.smartconvo.engine.rephrase.RephraseGuardExternalTest'
+          done
+      - name: Report
+        if: always()
+        run: cat engine/build/rephrase/*.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rephrase-${{ matrix.model }}
+          path: engine/build/rephrase
+
+  llamacpp:
+    # Speed and memory of the same model sizes with llama.cpp (GGUF), to compare runtimes.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download llama.cpp release (CPU, x64)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          rel=$(gh api repos/ggml-org/llama.cpp/releases/latest)
+          echo "llama.cpp $(echo "$rel" | jq -r .tag_name)"
+          url=$(echo "$rel" | jq -r '.assets[] | select(.name | test("bin-ubuntu-x64.zip$")) | .browser_download_url' | head -1)
+          curl -fsSL -o llama.zip "$url" && unzip -q llama.zip -d llama
+          echo "BENCH=$(find llama -name llama-bench -type f | head -1)" >> "$GITHUB_ENV"
+      - name: Benchmark GGUF models (prompt 256 tokens, 48 new tokens, 4 threads)
+        run: |
+          [ -x /usr/bin/time ] || sudo apt-get install -y -q time
+          chmod +x "$BENCH"; export LD_LIBRARY_PATH="$(dirname "$BENCH"):${LD_LIBRARY_PATH:-}"
+          get() { curl -fsSL --retry 4 -o "$2" "https://huggingface.co/$1/resolve/main/$2"; echo "$2 $(stat -c %s "$2") bytes"; }
+          get bartowski/SmolLM2-135M-Instruct-GGUF SmolLM2-135M-Instruct-Q4_K_M.gguf
+          get bartowski/SmolLM2-360M-Instruct-GGUF SmolLM2-360M-Instruct-Q4_K_M.gguf
+          get Qwen/Qwen2.5-0.5B-Instruct-GGUF qwen2.5-0.5b-instruct-q4_k_m.gguf
+          for m in *.gguf; do
+            /usr/bin/time -v "$BENCH" -m "$m" -p 256 -n 48 -t 4 -r 3 -o md 2> time.txt | tee -a bench.md
+            echo "$m peak RSS: $(grep 'Maximum resident' time.txt | awk '{print $NF}') KB" | tee -a bench.md
+          done
+          cat bench.md >> "$GITHUB_STEP_SUMMARY"

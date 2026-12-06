@@ -31,6 +31,13 @@ tasks.withType<Test>().configureEach {
     // unless -Psmartconvo.requireModel=true (CI), where a missing model fails the build.
     systemProperty("smartconvo.minilm.dir", rootProject.layout.projectDirectory.dir("models/minilm").asFile.absolutePath)
     systemProperty("smartconvo.mobilebert.dir", rootProject.layout.projectDirectory.dir("models/mobilebert").asFile.absolutePath)
+    // Rephraser evaluation (scripts/fetch-rephraser.sh <name>; -Psmartconvo.rephraser=<name>).
+    val rephraser = providers.gradleProperty("smartconvo.rephraser").getOrElse("")
+    systemProperty("smartconvo.rephraser.name", rephraser)
+    systemProperty("smartconvo.rephraser.dir", rootProject.layout.projectDirectory.dir("models/rephraser/$rephraser").asFile.absolutePath)
+    systemProperty("smartconvo.rephraser.out", layout.buildDirectory.dir("rephrase").get().asFile.absolutePath)
+    systemProperty("smartconvo.rephraser.external", providers.gradleProperty("smartconvo.rephraser.external").getOrElse(""))
+    if (rephraser.isNotEmpty()) maxHeapSize = "2g"
     systemProperty("smartconvo.requireModel", providers.gradleProperty("smartconvo.requireModel").getOrElse("false"))
     inputs.files(rootProject.fileTree("models")).withPropertyName("minilm").withPathSensitivity(PathSensitivity.RELATIVE)
     testLogging.showStandardStreams = providers.gradleProperty("smartconvo.showTestOutput").isPresent
