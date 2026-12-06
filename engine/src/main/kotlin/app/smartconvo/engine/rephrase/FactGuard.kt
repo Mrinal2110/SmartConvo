@@ -10,7 +10,7 @@ object FactGuard {
     const val MAX_CHARS = 320
     const val MAX_SENTENCES = 3
     /** Content words that are in neither the question nor the sources. Above this, it is adding things. */
-    const val MAX_NEW_WORDS = 2
+    const val MAX_NEW_WORDS = 1
 
     sealed interface Verdict {
         data object Ok : Verdict
