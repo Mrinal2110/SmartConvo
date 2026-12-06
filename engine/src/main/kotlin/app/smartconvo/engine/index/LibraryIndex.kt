@@ -26,7 +26,17 @@ data class Field(
 }
 
 /** A retrievable passage: one block plus its section heading for context. */
-data class Passage(val doc: DocumentRevision, val block: Block, val subjectKey: String?, val tokens: List<String>)
+data class Passage(
+    val doc: DocumentRevision,
+    val block: Block,
+    val subjectKey: String?,
+    val tokens: List<String>,
+    /** Section heading the block sits under (null for the heading passage itself). */
+    val heading: String? = null,
+) {
+    /** Stable id of this passage's source text; MiniLM vectors are stored under it, apart from the text. */
+    val vectorKey: String get() = "${doc.key}#${block.ordinal}"
+}
 
 /** Immutable search structures over one library snapshot (exact fields, subjects and BM25). */
 class LibraryIndex(val docs: List<DocumentRevision>) {
@@ -91,7 +101,7 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
             }
             indexTables(doc, blocks.filter { it.kind == BlockKind.CELL }, subjectKey)
             for (b in blocks) {
-                passages += Passage(doc, b, subjectKey, Text.tokens((heading?.text ?: "") + " " + b.text))
+                passages += Passage(doc, b, subjectKey, Text.tokens((heading?.text ?: "") + " " + b.text), heading?.text)
             }
             if (heading != null) passages += Passage(doc, heading, subjectKey, Text.tokens(heading.text))
         }
