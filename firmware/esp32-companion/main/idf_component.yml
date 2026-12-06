@@ -1,0 +1,6 @@
+dependencies:
+  idf: ">=5.5,<6.0"
+  # Board support from Waveshare: display (CO5300), touch (CST820/FT3168),
+  # ES8311 codec wiring, I2C bus and the TCA9554 IO expander.
+  waveshare/esp32_s3_touch_amoled_1_8: "^2.0.3"
+  lvgl/lvgl: "^9.2"
