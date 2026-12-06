@@ -51,7 +51,7 @@ cloth") are matched by meaning, fully on the phone:
 - **Vectors:** stored per passage revision in their own database (`vectors.db`), apart from the
   text; only new revisions are embedded on import, and vectors of deleted or replaced revisions are
   dropped. Indexing runs in the background; keyword search answers meanwhile.
-- **Low-memory fallback:** phones flagged low-RAM or with under 3 GB RAM, builds without the model,
+- **Low-memory fallback:** phones flagged low-RAM or with 2 GB RAM or less, 32-bit-only phones (ONNX Runtime is bundled for arm64 and x86_64 only), builds without the model,
   or any model error use exact + keyword search only, with the same evidence checks. The Documents
   screen shows which mode is active.
 

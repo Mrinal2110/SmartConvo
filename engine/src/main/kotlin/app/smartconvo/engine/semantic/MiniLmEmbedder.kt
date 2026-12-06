@@ -24,20 +24,13 @@ class MiniLmEmbedder private constructor(
     private val hasTokenTypes = "token_type_ids" in session.inputNames
     private val pooledOutput = session.outputNames.firstOrNull { it == "sentence_embedding" }
 
-    override fun embed(texts: List<String>): List<FloatArray> {
-        if (texts.isEmpty()) return emptyList()
-        val out = ArrayList<FloatArray>(texts.size)
-        // Sort by length so each batch pads little, then restore the caller's order.
-        val order = texts.indices.sortedBy { texts[it].length }
-        val result = arrayOfNulls<FloatArray>(texts.size)
-        for (chunk in order.chunked(BATCH)) {
-            val encoded = chunk.map { tokenizer.encode(texts[it], maxTokens) }
-            val vecs = run(encoded)
-            chunk.forEachIndexed { i, original -> result[original] = vecs[i] }
-        }
-        result.forEach { out += it!! }
-        return out
-    }
+    /**
+     * One text per run. The int8 model quantizes activations per tensor at run time, so padding
+     * and batch neighbours would change a text's vector; unbatched runs keep vectors reproducible
+     * (a passage gets the same vector whenever and with whatever it is indexed).
+     */
+    override fun embed(texts: List<String>): List<FloatArray> =
+        texts.map { run(listOf(tokenizer.encode(it, maxTokens))).single() }
 
     private fun run(batch: List<IntArray>): List<FloatArray> {
         val n = batch.size
@@ -82,12 +75,13 @@ class MiniLmEmbedder private constructor(
     override fun close() = session.close()
 
     companion object {
-        private const val BATCH = 16
         const val MODEL_ID = "all-MiniLM-L6-v2/qint8_arm64/v1"
 
         /** Loads the model from a file path (memory-mapped by the native runtime, so the Java heap stays small). */
         fun load(modelPath: String, vocab: List<String>, threads: Int = 2, maxTokens: Int = 256, modelId: String = MODEL_ID): MiniLmEmbedder {
             val env = OrtEnvironment.getEnvironment()
+            // Offline app: never send ONNX Runtime usage telemetry (the Android app also strips its uploader).
+            runCatching { env.setTelemetry(false) }
             val opts = OrtSession.SessionOptions().apply {
                 setIntraOpNumThreads(threads)
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
