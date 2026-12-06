@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.and
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.smartconvo.ui.MainActivity
@@ -117,6 +119,27 @@ class ScreenshotTourTest {
         rule.onAllNodesWithText("Pump-Manual.txt", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         rule.waitUntilAtLeastOneExists(hasText("Evidence"), 5_000)
         shot("evidence-source-passage")
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        Thread.sleep(800)
+
+        // Paste text: saved as a TXT document and asked about like any file.
+        rule.onNodeWithText("Documents").performClick()
+        rule.onNodeWithText("Paste text").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Save as document"), 5_000)
+        rule.onNode(hasText("Pasted text.txt") and hasSetTextAction()).performTextReplacement("Shop-Notice.txt")
+        rule.onNode(hasText("Text") and hasSetTextAction()).performTextInput(
+            "SHOP NOTICE\nOpening hours: 9 AM to 8 PM\nWeekly holiday: Tuesday\nRefund window: 7 days from the bill date\n",
+        )
+        rule.waitForIdle()
+        shot("paste-text-dialog")
+        rule.onNodeWithText("Save as document").performClick()
+        rule.waitUntil(10_000) { rule.activity.vm.documents.size == 4 }
+        shot("documents-with-pasted-text")
+        rule.onNodeWithText("Ask").performClick()
+        rule.waitForIdle()
+        ask("What is the weekly holiday?", "Tuesday")
+        ask("What is the refund window?", "7 days from the bill date")
+        shot("ask-pasted-text")
     }
 
     private fun sampleFile(name: String, bytes: ByteArray): Uri {

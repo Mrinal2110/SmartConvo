@@ -78,8 +78,12 @@ class AnswerEngine(
         val alias = if (entity != null) state.alias ?: entity.name else null
         val pronoun = PRONOUN.find(q)?.value?.lowercase()
         val subjectWords = entity?.subjects?.flatMap { it.aliases }?.toSet() ?: emptySet()
-        val fieldTokens = qTokens.filter { it !in subjectWords && it !in INTENT_WORDS }
+        val rawFieldTokens = qTokens.filter { it !in subjectWords }
+        // A label such as "Weekly holiday" or "Annual leave" owns its period word: it is a lookup, not a calculation.
+        val labelOwnsIntent = bestFields(idx, entity, rawFieldTokens).any { (f, _) -> f.labelTokens.any { it in INTENT_WORDS && it in rawFieldTokens } }
+        val fieldTokens = if (labelOwnsIntent) rawFieldTokens else rawFieldTokens.filter { it !in INTENT_WORDS }
         val ctx = Ctx(q, idx, entity, alias, pronoun, fieldTokens, resolution.fromContext)
+        if (labelOwnsIntent) return fieldOrProse(ctx)
 
         // 3. Identifiers typed in the question go to exact lookup.
         IDENT.findAll(q).map { it.value }.firstOrNull { isLookupIdentifier(it, idx) }?.let { return exactLookup(it, ctx) }

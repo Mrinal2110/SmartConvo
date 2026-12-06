@@ -16,6 +16,7 @@ import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.extract.ImportException
 import app.smartconvo.engine.extract.Importer
 import app.smartconvo.engine.extract.Limits
+import app.smartconvo.engine.extract.TxtExtractor
 import app.smartconvo.engine.library.CommitResult
 import app.smartconvo.engine.library.Library
 import app.smartconvo.engine.qa.AnswerEngine
@@ -130,6 +131,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (pos < imports.size) imports[pos] = status
                     refresh()
                 }
+            }
+        }
+    }
+
+    /** Saves pasted text as a TXT document in the active library, with the same checks as a file import. */
+    fun importText(name: String, text: String) {
+        val lib = library ?: return
+        val fileName = name.trim().ifEmpty { "Pasted text" }.let { if (it.lowercase().endsWith(".txt")) it else "$it.txt" }
+        val pos = imports.size
+        imports += ImportStatus(fileName, "Saving…", null)
+        viewModelScope.launch(Dispatchers.IO) {
+            val status = try {
+                when (val r = lib.add(TxtExtractor.extract(fileName, text.toByteArray(Charsets.UTF_8)))) {
+                    is CommitResult.Committed -> ImportStatus(fileName, "Imported", true)
+                    is CommitResult.Rejected -> ImportStatus(fileName, "Not imported", false, r.reason)
+                }
+            } catch (e: ImportException) {
+                ImportStatus(fileName, "Not imported", false, e.reason)
+            }
+            withContext(Dispatchers.Main) {
+                if (pos < imports.size) imports[pos] = status
+                refresh()
             }
         }
     }
