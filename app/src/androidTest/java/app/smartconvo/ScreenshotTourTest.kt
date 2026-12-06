@@ -140,6 +140,8 @@ class ScreenshotTourTest {
         shot("folders")
         rule.onNodeWithText("Pump papers").performClick()
         rule.waitUntilAtLeastOneExists(hasText("Ask in this folder"), 5_000)
+        // Opening a folder points Chat at that folder; the Library itself means all documents.
+        rule.waitUntil(5_000) { rule.activity.vm.scope is app.smartconvo.ui.Scope.InFolder }
         shot("folder-view")
         rule.onNodeWithText("Ask in this folder").performClick()
         rule.waitForIdle()
@@ -186,6 +188,7 @@ class ScreenshotTourTest {
         // Paste text: saved as a TXT document and asked about like any file.
         rule.onNodeWithContentDescription("Documents").performClick()
         rule.waitForIdle()
+        assertTrue("Library should ask in all documents", rule.activity.vm.scope == app.smartconvo.ui.Scope.All)
         shot("library-dark")
         // Voice device status in the header: not connected until the device link is built.
         rule.onNodeWithContentDescription("Device not connected").performClick()

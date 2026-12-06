@@ -153,6 +153,8 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
         if (selected.isNotEmpty()) selected = emptySet() else openFolderId = null
     }
     fun toggle(id: String) { selected = if (id in selected) selected - id else selected + id }
+    // Chat follows where you are: inside a folder it asks only that folder, elsewhere all documents.
+    LaunchedEffect(openFolder?.id) { vm.chooseScope(openFolder?.let { Scope.InFolder(it.id) } ?: Scope.All) }
 
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
