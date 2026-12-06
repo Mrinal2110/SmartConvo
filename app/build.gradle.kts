@@ -18,9 +18,11 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // 64-bit ARM phones and the x86_64 emulator. On other ABIs ONNX Runtime is absent and the
-        // app falls back to keyword search (MeaningSearch catches the load failure).
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // Phones: 64-bit ARM only. The x86_64 emulator builds pass -Psmartconvo.abis=x86_64, so the
+        // 45 MB x86_64 ONNX Runtime library never ships to users. On other ABIs ONNX Runtime is absent
+        // and the app falls back to keyword search (MeaningSearch catches the load failure).
+        val abis = (findProperty("smartconvo.abis") as String?) ?: "arm64-v8a"
+        ndk { abiFilters += abis.split(',').map { it.trim() } }
     }
 
     // The MiniLM model is opened by path after a one-time copy; keep it uncompressed in the APK.
@@ -29,6 +31,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
+            // Installable test build: signed with the debug key until a release key exists.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -39,7 +44,12 @@ android {
     buildFeatures { compose = true }
     // The sample documents and question list shared with the engine's JVM suite (testdata/).
     sourceSets["androidTest"].assets.srcDir(rootProject.file("testdata"))
-    packaging { resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") }
+    packaging {
+        // Post-quantum key tables from Bouncy Castle (pulled in by PDFBox) are never used to read PDFs: ~4 MB.
+        resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "org/bouncycastle/pqc/**")
+        // Store ONNX Runtime compressed in the APK (about half the download); Android unpacks it once at install.
+        jniLibs.useLegacyPackaging = true
+    }
 }
 
 kotlin {
@@ -54,12 +64,10 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     // Text-PDF extraction on device (Apache 2.0). No OCR in V1.

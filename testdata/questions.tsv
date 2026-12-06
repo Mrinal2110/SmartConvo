@@ -1,5 +1,5 @@
 # Conversation suite: all four documents are in one library, like a phone with several uploads.
-# "== Name" starts a new conversation. Columns: category <TAB> question <TAB> expected text.
+# "== Name" starts a new conversation; "== Name @ a.txt, b.docx" limits it to those documents (a folder). Columns: category <TAB> question <TAB> expected text.
 # Expected: "a && b" = answer contains both; "a || b" = contains either.
 == Résumé
 overview	tell me about mrinal	Data & Analytics professional
@@ -13,7 +13,7 @@ how many	how many people did he train on GA4?	200
 how many	how big was his team at google?	23
 list	what are his skills?	GA4
 where	where did he study?	University of West Florida
-list	where has he worked?	Google && Amazon
+list	where has he worked?	Google (2019 to 2023) && Amazon (2017 to 2018)
 verify	is it true that he worked at google until 2023?	Yes && Mar 2023
 verify	did he work at amazon in 2020?	No && Feb 2017
 verify	is it true that he led a team of 50 people?	No && 23
@@ -62,3 +62,11 @@ verify	is the total ₹49,560?	Yes
 verify	is it true that the GST is 12%?	No && 18%
 explain	explain this invoice	Tax Invoice && ₹49,560
 not in document	what is the bank account number?	couldn't find
+== Leave policy and invoice folder @ Leave-Policy.txt, Invoice-INV-2026-0417.docx
+folder	how many days of annual leave do I get?	24 days
+folder	what is the total due?	₹49,560
+folder scope	who is the founder?	couldn't find
+folder scope	where did mrinal study?	couldn't find || don't mention
+== Invoice only @ Invoice-INV-2026-0417.docx
+one document	who is the invoice for?	Sharma Traders
+one document scope	how much is a day pass?	couldn't find

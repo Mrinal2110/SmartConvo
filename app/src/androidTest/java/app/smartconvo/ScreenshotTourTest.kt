@@ -7,11 +7,14 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.smartconvo.ui.MainActivity
@@ -39,7 +42,12 @@ class ScreenshotTourTest {
     private val ctx get() = InstrumentationRegistry.getInstrumentation().targetContext
     private var n = 0
 
-    private fun shot(name: String) {
+    private fun shot(name: String, keepKeyboard: Boolean = false) {
+        if (!keepKeyboard) rule.runOnUiThread {
+            // Hide the keyboard so the screenshot shows the screen, not the keys.
+            val w = rule.activity.window
+            androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+        }
         rule.waitForIdle()
         Thread.sleep(600)
         dismissSystemDialogs()
@@ -85,6 +93,13 @@ class ScreenshotTourTest {
     @Test fun tour() {
         rule.waitForIdle()
         shot("choose-mode")
+        // Merchant is a placeholder for now: an "Under construction" page with a way back.
+        rule.onNodeWithText("Use as Merchant").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Under construction"), 5_000)
+        shot("merchant-under-construction")
+        assertTrue("Merchant must not open a library", rule.activity.vm.mode == null)
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Use for Personal documents"), 5_000)
         rule.onNodeWithText("Use for Personal documents").performClick()
         rule.waitForIdle()
         shot("documents-empty")
@@ -110,23 +125,57 @@ class ScreenshotTourTest {
         rule.waitUntil(15_000) { rule.activity.vm.documents.size == 3 }
         shot("documents-imported")
 
-        rule.onNodeWithText("Ask").performClick()
+        // Folders: long-press one document, tick another, Group, name it, open it, ask inside it.
+        rule.onNodeWithText("Pump Manual").performTouchInput { longClick() }
+        rule.onNodeWithText("Warranty Card").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("2 selected"), 5_000)
+        shot("select-documents")
+        rule.onNodeWithText("Group").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Create folder"), 5_000)
+        rule.onNode(hasSetTextAction() and hasText("New folder")).performTextReplacement("Pump papers")
+        shot("name-folder")
+        rule.onNodeWithText("Create folder").performClick()
+        rule.waitUntil(10_000) { rule.activity.vm.folders.any { it.name == "Pump papers" && it.docIds.size == 2 } }
+        rule.waitUntilAtLeastOneExists(hasText("Pump papers"), 5_000)
+        shot("folders")
+        rule.onNodeWithText("Pump papers").performClick()
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Ask in this folder"), 5_000)
+        // Opening a folder points Chat at that folder; the Library itself means all documents.
+        rule.waitUntil(5_000) { rule.activity.vm.scope is app.smartconvo.ui.Scope.InFolder }
+        shot("folder-view")
+        rule.onNodeWithContentDescription("Ask in this folder").performClick()
         rule.waitForIdle()
+        ask("When does the warranty expire?", "15 January 2027")
+        ask("How often should I clean the inlet filter?", "every 3 months")
+        ask("When was Ravi born?", "couldn't find")
+        shot("ask-in-folder")
+        // Chat and speech in the same screen: switch to spoken replies and back.
+        rule.onNodeWithContentDescription("Spoken replies").performClick()
+        rule.waitForIdle()
+        shot("ask-speech-mode")
+        rule.onNodeWithContentDescription("Chat replies").performClick()
+        rule.onNodeWithContentDescription("Choose what to ask in").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Ask in"), 5_000)
+        shot("scope-selector")
+        rule.onNodeWithText("All documents").performClick()
+        rule.waitUntil(5_000) { rule.activity.vm.scope == app.smartconvo.ui.Scope.All }
+        rule.waitForIdle()
+
         ask("When was Ravi born?", "Ravi was born on 15 August 1995.")
         ask("How old is he?", "Ravi is 31")
         ask("What's his ID?", "His employee ID is EMP-00281.")
-        ask("And his address?", "I couldn't find an address for Ravi")
+        ask("And his address?", "I couldn't find Ravi's address")
         shot("ask-ravi-follow-ups")
 
         ask("What about his annual leave?", "His annual leave is 24 days.")
         ask("What's that per month on average?", "That averages 2 days per month")
         shot("ask-calculation")
 
-        ask("Can I use it at 40 °C?", "Yes. Pump-Manual.txt allows 5 to 45 °C")
+        ask("Can I use it at 40 °C?", "Yes, 40 °C is fine.")
         ask("When does the warranty expire?", "15 January 2027")
         shot("ask-range-and-warranty")
 
-        rule.onAllNodesWithText("Show working").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+        rule.onAllNodesWithText("working", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         rule.waitUntilAtLeastOneExists(hasText("Calculation"), 5_000)
         shot("evidence-calculation")
         closeEvidence()
@@ -136,13 +185,33 @@ class ScreenshotTourTest {
         ask("Forecast next month's sales", "outside this assistant's scope")
         shot("ask-prose-and-unsupported")
 
-        rule.onAllNodesWithText("Pump-Manual.txt", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+        rule.onAllNodesWithText("Pump Manual ·", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         rule.waitUntilAtLeastOneExists(hasText("Evidence"), 5_000)
         shot("evidence-source-passage")
         closeEvidence()
 
         // Paste text: saved as a TXT document and asked about like any file.
+        rule.onNodeWithContentDescription("Documents").performClick()
+        rule.waitForIdle()
+        assertTrue("Library should ask in the documents outside folders", rule.activity.vm.scope == app.smartconvo.ui.Scope.Loose)
+        shot("library-dark")
+        // Voice device status in the header: not connected until the device link is built.
+        rule.onNodeWithContentDescription("Device not connected").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Device not connected"), 5_000)
+        shot("device-status")
+        device.pressBack()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Device not connected").fetchSemanticsNodes().isEmpty() }
+        // The segmented filter.
+        rule.onNodeWithText("Folders").performClick()
+        rule.waitForIdle()
+        shot("library-folders")
         rule.onNodeWithText("Documents").performClick()
+        rule.waitForIdle()
+        shot("library-documents")
+        // The round "+" opens the add sheet: import files or paste text.
+        rule.onNodeWithContentDescription("Add documents").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Paste text"), 5_000)
+        shot("add-sheet")
         rule.onNodeWithText("Paste text").performClick()
         rule.waitUntilAtLeastOneExists(hasText("Save as document"), 5_000)
         rule.onNode(hasText("Pasted text.txt") and hasSetTextAction()).performTextReplacement("Shop-Notice.txt")
@@ -150,15 +219,24 @@ class ScreenshotTourTest {
             "SHOP NOTICE\nOpening hours: 9 AM to 8 PM\nWeekly holiday: Tuesday\nRefund window: 7 days from the bill date\n",
         )
         rule.waitForIdle()
-        shot("paste-text-dialog")
+        shot("paste-text-dialog", keepKeyboard = true)
         rule.onNodeWithText("Save as document").performClick()
         rule.waitUntil(10_000) { rule.activity.vm.documents.size == 4 }
+        rule.onNodeWithText("Documents").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Shop Notice"), 5_000)
         shot("documents-with-pasted-text")
-        rule.onNodeWithText("Ask").performClick()
+        rule.onNodeWithContentDescription("Ask").performClick()
         rule.waitForIdle()
         ask("What is the weekly holiday?", "Tuesday")
         ask("What is the refund window?", "7 days from the bill date")
         shot("ask-pasted-text")
+
+        // Two documents that disagree: both values are shown with where they came from.
+        rule.runOnUiThread { rule.activity.vm.importText("Old-Shop-Notice.txt", "OLD SHOP NOTICE\nRefund window: 14 days from the bill date\n") }
+        rule.waitUntil(10_000) { rule.activity.vm.documents.size == 5 }
+        rule.runOnUiThread { rule.activity.vm.newConversation() }
+        ask("What is the refund window?", "Your documents don't agree")
+        shot("ask-conflict")
     }
 
     private fun sampleFile(name: String, bytes: ByteArray): Uri {

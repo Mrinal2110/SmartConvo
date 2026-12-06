@@ -65,18 +65,18 @@ class DocumentQuestionsTest {
 
     @Test fun `is it free points at the prices`() {
         val a = engine().say("is it free?")
-        assertHas(a, "doesn't describe", "free", "₹")
+        assertHas(a, "isn't free", "₹")
         assertNoFakeField(a)
     }
 
     @Test fun `ordinary questions answer with a short sentence`() {
         val e = engine()
-        assertHas(e.say("when does it open?"), "Open in about 28 weeks")
-        assertHas(e.say("what is the rent?"), "₹2.4 L/month rent")
+        assertHas(e.say("when does it open?"), "It opens in about 28 weeks.")
+        assertHas(e.say("what is the rent?"), "The rent is ₹2.4 L/month")
         assertHas(e.say("who is the founder?"), "Abhi")
         assertHas(e.say("what are the risks?"), "Footfall below break-even")
         val missing = e.ask("what is the meaning of life")
         assertEquals(Outcome.MISSING, missing.outcome)
-        assertHas(missing.display, "couldn't find an answer to that")
+        assertHas(missing.display, "couldn't find that")
     }
 }

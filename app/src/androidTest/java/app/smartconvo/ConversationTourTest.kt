@@ -16,6 +16,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.smartconvo.ui.MainActivity
+import app.smartconvo.ui.Scope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,17 +38,23 @@ class ConversationTourTest {
     private val shots by lazy { File(ctx.filesDir, "shots").apply { deleteRecursively(); mkdirs() } }
     private val documents = listOf("Mrinal-Resume.pdf", "Forest-Cafe-Pitch-Deck.pdf", "Leave-Policy.txt", "Invoice-INV-2026-0417.docx")
 
-    private data class Q(val conversation: String, val category: String, val question: String, val expect: String) {
+    private data class Q(val conversation: String, val category: String, val question: String, val expect: String, val scope: List<String>) {
         fun accepts(a: String) = expect.split("||").any { alt -> alt.split("&&").all { a.contains(it.trim(), ignoreCase = true) } }
     }
 
     private fun questions(): List<Q> {
         var conversation = ""
+        var scope = emptyList<String>()
         return testAssets.open("questions.tsv").bufferedReader().readLines().mapNotNull { line ->
             when {
                 line.isBlank() || line.startsWith("#") -> null
-                line.startsWith("== ") -> { conversation = line.removePrefix("== ").trim(); null }
-                else -> line.split('\t').let { Q(conversation, it[0], it[1], it[2]) }
+                line.startsWith("== ") -> {
+                    val head = line.removePrefix("== ")
+                    conversation = head.substringBefore('@').trim()
+                    scope = head.substringAfter('@', "").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                    null
+                }
+                else -> line.split('\t').let { Q(conversation, it[0], it[1], it[2], scope) }
             }
         }
     }
@@ -87,13 +94,26 @@ class ConversationTourTest {
         assertTrue("Status: ${vm.searchStatus}", vm.searchStatus!!.startsWith("Keyword + meaning"))
         shot("00-documents")
 
-        rule.onNodeWithText("Ask").performClick()
+        rule.onNodeWithContentDescription("Ask").performClick()
         rule.waitForIdle()
         val rows = mutableListOf("n\tconversation\tcategory\tquestion\tresult\tms\tanswer")
         var conversation: String? = null
         var failed = 0
         for ((i, q) in questions().withIndex()) {
-            if (q.conversation != conversation) { rule.runOnUiThread { vm.newConversation() }; conversation = q.conversation }
+            if (q.conversation != conversation) {
+                conversation = q.conversation
+                // "== Name @ a.txt, b.docx": put those documents in a folder and ask inside it, like a user would.
+                val ids = vm.documents.filter { it.name in q.scope }.map { it.docId }
+                if (ids.isEmpty()) rule.runOnUiThread { vm.chooseScope(Scope.All) }
+                else if (ids.size == 1) rule.runOnUiThread { vm.chooseScope(Scope.OneDocument(ids.single())) }
+                else {
+                    rule.runOnUiThread { vm.createFolder(q.conversation, ids) }
+                    rule.waitUntil(10_000) { vm.folders.any { it.name == q.conversation } }
+                    rule.runOnUiThread { vm.chooseScope(Scope.InFolder(vm.folders.first { it.name == q.conversation }.id)) }
+                }
+                rule.runOnUiThread { vm.newConversation() }
+                rule.waitForIdle()
+            }
             val before = vm.chat.size
             val started = System.nanoTime()
             rule.onNode(hasSetTextAction()).performTextInput(q.question)
@@ -110,7 +130,9 @@ class ConversationTourTest {
             val turn = vm.chat.last()
             assertEquals(q.question, turn.question)
             val answer = turn.answer!!.display.replace('\n', ' ')
-            val pass = q.accepts(answer)
+            // Answers open with the answer: no file names, no "According to …", and nothing said twice.
+            val pass = q.accepts(answer) && documents.none { answer.contains(it, ignoreCase = true) } &&
+                !Regex("^(according to|from |this (file|document)|the (file|document))", RegexOption.IGNORE_CASE).containsMatchIn(answer)
             if (!pass) failed++
             rows += "${i + 1}\t${q.conversation}\t${q.category}\t${q.question}\t${if (pass) "PASS" else "FAIL"}\t$ms\t$answer"
             Log.i("ConversationTour", "${if (pass) "PASS" else "FAIL"} [$ms ms] ${q.question} -> $answer")

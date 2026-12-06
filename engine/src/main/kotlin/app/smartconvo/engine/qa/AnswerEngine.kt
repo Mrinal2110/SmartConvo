@@ -34,7 +34,7 @@ import java.time.YearMonth
  * (low-memory phones, model unavailable) search is exact + keyword only, with the same evidence checks.
  */
 class AnswerEngine(
-    private val library: Library,
+    val library: Library,
     private val today: () -> LocalDate = { LocalDate.now() },
     private val reader: SpanReader = LexicalSentenceReader(),
     private val semantic: SemanticIndex? = null,
@@ -45,18 +45,39 @@ class AnswerEngine(
 
     val state = ConversationState()
 
-    fun newConversation() = state.reset()
+    /** Documents that questions are answered from (a folder or one document); null means the whole library. */
+    var scope: Set<String>? = null
+        private set
+    private var scopedIndex: Triple<Long, Set<String>, LibraryIndex>? = null
 
-    fun ask(question: String): AnswerRecord {
+    @Synchronized fun newConversation() = state.reset()
+
+    /** Limits answers to [docIds] (null = all documents). A different scope starts a new conversation. */
+    @Synchronized fun setScope(docIds: Set<String>?) {
+        if (docIds == scope) return
+        scope = docIds
+        state.reset()
+    }
+
+    /** The search index for the current scope, rebuilt only when the scope or the library changes. */
+    private fun scopeIndex(): LibraryIndex {
+        val ids = scope ?: return library.index
+        val gen = library.generation
+        scopedIndex?.let { (g, s, i) -> if (g == gen && s == ids) return i }
+        return LibraryIndex(library.documents.filter { it.docId in ids }).also { scopedIndex = Triple(gen, ids, it) }
+    }
+
+    @Synchronized fun ask(question: String): AnswerRecord {
         val q = question.trim()
         if (state.libraryGeneration != library.generation) {
             // Library changed (import, replacement or deletion): earlier evidence may be stale.
             state.reset()
             state.libraryGeneration = library.generation
         }
-        val idx = library.index
+        val idx = scopeIndex()
         val answer = when {
             q.isEmpty() -> Templates.empty()
+            idx.docs.isEmpty() && scope != null && library.index.docs.isNotEmpty() -> Templates.emptyScope()
             idx.docs.isEmpty() -> Templates.noDocuments()
             RESET.containsMatchIn(q) -> { state.reset(); Templates.reset() }
             else -> answer(q, idx, forced = null)
@@ -245,7 +266,11 @@ class AnswerEngine(
             ?: emptyList()
         if (matches.isNotEmpty()) {
             val bySubject = matches.groupBy { m -> c.idx.subject(m.first.subjectKey)?.let { Text.normalize(it.name).trim() } }
-            if (c.entity == null && bySubject.size > 1) {
+            // Subjects that each live in a different document are not "which one?" but a possible disagreement
+            // between documents, handled below by showing every value with its source.
+            val oneSubjectPerDoc = bySubject.values.map { g -> g.map { it.first.citation.docId }.toSet() }
+                .let { sets -> sets.all { it.size == 1 } && sets.flatten().toSet().size == sets.size }
+            if (c.entity == null && bySubject.size > 1 && !oneSubjectPerDoc) {
                 val entities = bySubject.keys.filterNotNull().map { k ->
                     Entity(c.idx.subjects.first { Text.normalize(it.name).trim() == k }.name, c.idx.subjects.filter { Text.normalize(it.name).trim() == k })
                 }
@@ -284,14 +309,33 @@ class AnswerEngine(
             else -> { _ -> true }
         }
         val passages = c.idx.search(queryTokens + (c.entity?.subjects?.flatMap { it.aliases }?.filter { !it.contains(' ') } ?: emptyList()), 12, restrict)
-        val span = if (asked.isEmpty()) null else readProse(c, asked, passages, restrict)
+        val span = (if (asked.isEmpty()) null else readProse(c, asked, passages, restrict))
+            // A price question needs an answer with a price in it, from any reader.
+            ?.takeUnless { r -> PRICE_ASKED.containsMatchIn(c.q) && !CURRENCY.containsMatchIn((r.answer ?: r.citation).spanText) }
         if (span != null) {
             state.lastField = null
-            return Templates.prose(span)
+            crossDocConflict(c, asked, queryTokens, span, restrict)?.let { return it }
+            return Templates.prose(span, c.q)
         }
         val fieldName = describeField(c.fieldTokens, null)
         val docs = c.entity?.subjects?.map { it.docId }?.distinct()?.mapNotNull { c.idx.docById[it] } ?: c.idx.docs
         return Templates.missing(c.alias, fieldName, docs)
+    }
+
+    /**
+     * With several documents in scope, another one may give a different figure for the same thing
+     * ("24 days" in one policy, "18 days" in another). Then both are shown and none is picked silently.
+     * Only figures with the same unit are compared, so unrelated numbers never count as a disagreement.
+     */
+    private fun crossDocConflict(c: Ctx, asked: List<String>, queryTokens: List<String>, span: ReaderSpan, restrict: (Passage) -> Boolean): AnswerRecord? {
+        if (c.idx.docs.size < 2) return null
+        fun figures(r: ReaderSpan) = Numbers.quantities((r.answer ?: r.citation).spanText).filter { it.unit != null }
+        val mine = figures(span).ifEmpty { return null }
+        val elsewhere: (Passage) -> Boolean = { p -> p.doc.docId != span.citation.docId && restrict(p) }
+        val passages = c.idx.search(queryTokens, 12, elsewhere).ifEmpty { return null }
+        val other = readProse(c, asked, passages, elsewhere) ?: return null
+        val differs = figures(other).any { t -> mine.any { it.unit == t.unit } && mine.none { it.unit == t.unit && it.amount.compareTo(t.amount) == 0 } }
+        return if (differs) Templates.conflictingPassages(listOf(span, other)) else null
     }
 
     private fun isHeading(c: Citation, idx: LibraryIndex): Boolean =
@@ -384,7 +428,7 @@ class AnswerEngine(
         val sem = semantic ?: return keywordOnly()
         return try {
             // While background indexing runs, this searches the vectors that are ready; keyword search covers the rest.
-            sem.tryIndex(c.idx)
+            sem.tryIndex(library.index) // always the whole library: a scoped index would drop other documents' vectors
             val qVec = sem.embedQuery(semanticQuery(c))
             val shortlist = HybridRetrieval.fuse(keyword, sem.search(qVec, c.idx, 12, restrict), 8, SemanticSentenceReader.DEFAULT_MIN_PASSAGE)
             extract(c, shortlist.map { it.passage })
@@ -437,6 +481,8 @@ class AnswerEngine(
      * a time for "when" ("night" from "opening night" is not when it opens).
      */
     private fun answerTypeFits(q: String, answer: String): Boolean = when {
+        // "How much is a day pass?" asks for a price: "30" from "within 30 days" is not one.
+        PRICE_ASKED.containsMatchIn(q) -> CURRENCY.containsMatchIn(answer) || Regex("\\bfree\\b", RegexOption.IGNORE_CASE).containsMatchIn(answer)
         AMOUNT.containsMatchIn(q) -> answer.any(Char::isDigit) || NUMBER_WORDS.containsMatchIn(answer)
         WHEN_ASKED.containsMatchIn(q) -> TIME_EXPR.containsMatchIn(answer) || answer.any(Char::isDigit) || TIME_WORDS.containsMatchIn(answer)
         WHO_ASKED.containsMatchIn(q) -> answer.any { it.isUpperCase() || it == '@' } // a name or contact, not "teams"
@@ -502,7 +548,7 @@ class AnswerEngine(
         }
         val cit = exact.first()
         val sentence = Text.sentences(cit.blockText).firstOrNull { cit.start in it } ?: (0 until cit.blockText.length)
-        return Templates.prose(ReaderSpan(cit.copy(start = sentence.first, end = sentence.last + 1), 1.0))
+        return Templates.prose(ReaderSpan(cit.copy(start = sentence.first, end = sentence.last + 1), 1.0), c.q)
     }
 
     private fun confusableVariants(raw: String): List<String> {
@@ -619,7 +665,7 @@ class AnswerEngine(
             DocQuestion.LOCATION -> DocumentQuestions.location(doc, c.idx)?.let { (place, cite) -> Templates.docLocation(title, place, cite) }
                 ?: Templates.docSaysNothing("where it is", doc)
             DocQuestion.FREE -> when (val p = DocumentQuestions.price(doc)) {
-                is DocumentQuestions.Price.SaysFree -> Templates.prose(ReaderSpan(p.cite, 1.0))
+                is DocumentQuestions.Price.SaysFree -> Templates.prose(ReaderSpan(p.cite, 1.0), c.q)
                 is DocumentQuestions.Price.PricingSection -> Templates.notFree(title, p.cite, section = true)
                 is DocumentQuestions.Price.MentionsPrice -> Templates.notFree(title, p.cite, section = false)
                 null -> Templates.docSaysNothing("whether it is free", doc)
@@ -701,7 +747,7 @@ class AnswerEngine(
     private fun perPeriod(c: Ctx, target: String): AnswerRecord {
         val (f, qty) = sourceQuantity(c) ?: return Templates.needOperand("the amount to average")
         val from = qty.period ?: return Templates.cannotCalculate(
-            "The document gives ${f.value} for ${f.label.lowercase()} but doesn't say what period it covers.", f,
+            "It gives ${f.value} for ${f.label.lowercase()} but doesn't say what period it covers.", f,
         )
         val factor = PERIOD_FACTORS[from to target]
             ?: return Templates.cannotCalculate("I can't convert a per-$from amount into a per-$target average without a stated rule.", f)
@@ -809,6 +855,8 @@ class AnswerEngine(
         private val WHEN_ASKED = Regex("\\b(when|what time|what date|how soon|which (day|month|year))\\b", RegexOption.IGNORE_CASE)
         private val FIGURE = Regex("(?:₹|\\$|€|£|Rs\\.?|INR)\\s?\\d|\\d")
         private val TIME_EXPR = Regex("\\b\\d+\\s*(?:weeks?|months?|days?|years?|hours?|hrs?|am|pm)\\b|\\b(?:19|20)\\d{2}\\b|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d", RegexOption.IGNORE_CASE)
+        private val PRICE_ASKED = Regex("^(?:and |so )?how much (?:is|are|does|do|will)\\b|\\b(price|cost|costs|fee|fees|charge|rent)\\b", RegexOption.IGNORE_CASE)
+        private val CURRENCY = Regex("₹|\\$|€|£|\\bRs\\.?|\\bINR\\b")
         private val AMOUNT = Regex("\\b(how much|how many|how big|how large|price|prices|cost|costs|fee|fees|rent|charge|charges|amount|budget|salary|revenue)\\b", RegexOption.IGNORE_CASE)
         private val META = Regex("^(?:no[,.]?\\s+)?(i asked|i was asking|i am asking|i'm asking|my question was|i said|i wanted to know|i want to know)\\b[\\s,:]*(.*?)[?.!]*$", RegexOption.IGNORE_CASE)
         private val DATES_CHALLENGE = Regex("^(?:but\\s+|so\\s+)?(?:there (?:are|is) no|no|where are the|what about the|are there no|any|without|missing)\\s+(?:the\\s+)?(dates?|years?|timeline)\\b", RegexOption.IGNORE_CASE)
