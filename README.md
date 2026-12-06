@@ -26,10 +26,24 @@ Everything runs on the phone: the app has no INTERNET permission and is excluded
 ## Not yet in this build
 
 - MiniLM embeddings and the neural QA reader (needs model export, tokenizer verification and on-device benchmarks).
-- SQLite FTS5 search path: FTS5 availability is probed and shown, search currently uses the built-in BM25 index.
+- SQLite FTS5 search path: availability is probed and shown; the API 34 emulator has none, so search uses the built-in BM25 index.
 - Encryption at rest with Android Keystore.
 - ESP32-S3 companion (BLE pairing, Wi-Fi audio), sherpa-onnx speech packs, non-English language packs.
 - The 700-question benchmark and device measurements. Accuracy and latency figures are targets, not results.
+
+## Assumptions made in this build (please confirm)
+
+These are choices the handoff left open. Each one is a small, local change if you decide otherwise.
+
+- **Quota:** 10 MB means 10,000,000 UTF-8 bytes of extracted text, counted once per document (the handoff's proposed convention).
+- **Duplicates:** importing the same file twice creates two documents; only Replace creates a new revision.
+- **Subjects:** a heading, or a `Name:` field in a section, names the person or product the section is about.
+- **Tables:** a 2-column table is read as label | value pairs; a table with 3 or more columns is read as a header row plus one record per row, keyed by the first column.
+- **Age and tenure:** completed years between the source date and the phone's local date.
+- **Averages:** only exact calendar ratios (year to month or quarter, month to year or quarter, day to week). Per-week and per-day averages of yearly amounts are refused, because 52 weeks and 365 days per year are not exact.
+- **Dates:** numeric dates are read day-first or month-first only when one reading is impossible; otherwise the app asks.
+- **Follow-ups:** an earlier subject is carried only when the question has a pronoun ("he", "it", "his") or a follow-up cue ("and…", "what about…").
+- **Search:** the stock Android 14 emulator's SQLite has no FTS5, so the built-in BM25 index is the search path on every phone for now.
 
 ## Layout
 

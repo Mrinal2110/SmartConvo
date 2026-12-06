@@ -2,7 +2,6 @@ package app.smartconvo.engine.qa
 
 import app.smartconvo.engine.AnswerRecord
 import app.smartconvo.engine.Citation
-import app.smartconvo.engine.Outcome
 import app.smartconvo.engine.index.Field
 import app.smartconvo.engine.index.LibraryIndex
 import app.smartconvo.engine.index.Passage
@@ -13,7 +12,6 @@ import app.smartconvo.engine.math.Dates
 import app.smartconvo.engine.math.Numbers
 import app.smartconvo.engine.math.ParsedDate
 import app.smartconvo.engine.math.Quantity
-import app.smartconvo.engine.math.Spelling
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -401,18 +399,15 @@ class AnswerEngine(
         private val CONDITION = Regex("\\b(can (i|we|you)|is it (ok|okay|safe|allowed|fine)|may i|safe|allowed|within|okay|ok to|permitted|exceed|over the limit|too (hot|cold|heavy|much))\\b", RegexOption.IGNORE_CASE)
         private val DURATION_FROM = Regex("(\\d+)\\s*(?:calendar\\s+)?(days?|weeks?|months?|years?)\\s+(?:after|from|following|since)\\s+(?:the\\s+)?(?:date\\s+of\\s+)?([\\p{L}]+)", RegexOption.IGNORE_CASE)
         private val EXPIRY_LABELS = setOf("warranty", "expiry", "validity", "guarantee", "coverage", "expire")
-        private val INTENT_WORDS = setOf("old", "age", "average", "averag", "month", "week", "day", "year", "quarter", "monthly", "weekly", "daily", "percent", "expire", "expiry", "until", "when", "long", "use", "other", "one", "mean", "meant", "actually", "work", "worked", "safe", "allowed", "ok", "okay", "within")
+        private val INTENT_WORDS = setOf("old", "age", "average", "month", "week", "day", "year", "quarter", "monthly", "weekly", "daily", "percent", "expire", "expiry", "until", "when", "long", "use", "other", "one", "mean", "meant", "actually", "work", "worked", "safe", "allowed", "ok", "okay", "within")
         private val GENERIC_LABEL_WORDS = setOf("date", "no", "details", "detail", "name", "total", "amount", "period", "info", "current", "official", "full", "registered", "primary", "annual", "yearly")
 
-        /** (from, to) -> (factor, divide?) */
+        /** (from, to) -> (factor, divide?). Only exact calendar ratios; weeks/days per year are not exact, so those are refused. */
         private val PERIOD_FACTORS: Map<Pair<String, String>, Pair<BigDecimal, Boolean>> = mapOf(
             ("year" to "month") to (BigDecimal(12) to true),
             ("year" to "quarter") to (BigDecimal(4) to true),
-            ("year" to "week") to (BigDecimal(52) to true),
-            ("year" to "day") to (BigDecimal(365) to true),
             ("month" to "year") to (BigDecimal(12) to false),
             ("month" to "quarter") to (BigDecimal(3) to false),
-            ("week" to "year") to (BigDecimal(52) to false),
             ("day" to "week") to (BigDecimal(7) to false),
             ("quarter" to "year") to (BigDecimal(4) to false),
             ("year" to "year") to (BigDecimal.ONE to false),

@@ -11,8 +11,8 @@ object Text {
         "and", "or", "what", "whats", "what's", "which", "who", "whom", "when", "where", "how", "does", "do", "did",
         "can", "could", "should", "would", "will", "i", "me", "my", "we", "our", "you", "your", "it", "its", "this",
         "that", "these", "those", "he", "she", "his", "her", "him", "they", "their", "them", "about", "with", "from",
-        "as", "tell", "please", "there", "any", "has", "have", "had", "get", "gets", "much", "many", "s", "much",
-        "also", "then", "than", "if", "into", "per", "use", "say", "says", "find", "give", "show", "know", "much",
+        "as", "tell", "please", "there", "any", "has", "have", "had", "get", "gets", "much", "many", "s",
+        "also", "then", "than", "if", "into", "per", "use", "say", "says", "find", "give", "show", "know",
         "mean", "meant", "no", "not", "yes", "ok", "okay", "hey", "hi", "assistant", "number", "value", "listed",
     )
 
@@ -23,7 +23,7 @@ object Text {
     fun tokens(s: String): List<String> =
         normalize(s).split(SPLIT).filter { it.isNotEmpty() }.map(::stem)
 
-    fun contentTokens(s: String): List<String> = tokens(s).filter { it !in STOPWORDS && it.length > 1 || it.any(Char::isDigit) }
+    fun contentTokens(s: String): List<String> = tokens(s).filter { (it !in STOPWORDS && it.length > 1) || it.any(Char::isDigit) }
 
     fun stem(t: String): String = when {
         t.length > 4 && t.endsWith("ies") -> t.dropLast(3) + "y"

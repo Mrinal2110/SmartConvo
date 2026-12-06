@@ -202,6 +202,24 @@ class EngineTest {
         assertTrue("every 3 months" in e2.ask("How often should I clean the inlet filter?").display)
     }
 
+    @Test fun `ambiguous numeric date asks instead of guessing`() {
+        val doc = "ANITA DESAI\nDate of birth: 03/04/1995\nDate of joining: 25/06/2019\n".toByteArray()
+        val e = AnswerEngine(lib("Records.txt" to doc), { today })
+        val a = e.ask("How old is Anita?")
+        assertEquals(Outcome.CLARIFICATION, a.outcome)
+        assertEquals(listOf("3 April 1995", "4 March 1995"), a.options)
+        // 25/06/2019 can only be day-first, so tenure is calculated.
+        assertEquals("As of 5 December 2026, Anita has completed 7 years of service.", e.ask("How long has Anita worked here?").display)
+    }
+
+    @Test fun `averages with an inexact denominator are refused`() {
+        val e = AnswerEngine(lib("Staff.docx" to staff), { today })
+        e.ask("What is Ravi's annual leave?")
+        val a = e.ask("What's that per week on average?")
+        assertEquals(Outcome.MISSING, a.outcome)
+        assertTrue("without a stated rule" in a.display, a.display)
+    }
+
     @Test fun `library change resets context`() {
         val l = lib("Staff.docx" to staff)
         val e = AnswerEngine(l, { today })

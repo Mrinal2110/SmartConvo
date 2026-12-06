@@ -35,7 +35,7 @@ class ConversationState(private val maxTurns: Int = 10) {
 
     fun focus(e: Entity, aliasUsed: String?) {
         entity = e
-        alias = aliasUsed ?: alias?.takeIf { entity?.key == e.key } ?: shortName(e.name)
+        alias = aliasUsed ?: alias?.takeIf { entity?.key == e.key } ?: e.name
         recentEntities.removeAll { it.key == e.key }
         recentEntities.addLast(e)
         while (recentEntities.size > 3) recentEntities.removeFirst()
@@ -44,9 +44,5 @@ class ConversationState(private val maxTurns: Int = 10) {
     fun reset() {
         turns.clear(); entity = null; alias = null; lastField = null; lastQuestion = null; pending = null
         recentEntities.clear()
-    }
-
-    companion object {
-        fun shortName(name: String): String = name.trim()
     }
 }
