@@ -5,6 +5,14 @@
     <!-- Offline by design: no INTERNET permission. Microphone is requested only when voice is used. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- ESP32 companion over Bluetooth LE. Scanning is never used to find location. -->
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />

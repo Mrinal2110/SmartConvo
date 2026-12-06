@@ -22,10 +22,10 @@ jobs:
           /tmp/adpcm_golden > /tmp/golden.txt
           diff -u companion/src/test/resources/adpcm_golden.txt /tmp/golden.txt
 
-      - name: Build with ESP-IDF v5.5
+      - name: Build with ESP-IDF v5.5.6
         uses: espressif/esp-idf-ci-action@v1
         with:
-          esp_idf_version: v5.5
+          esp_idf_version: v5.5.6
           target: esp32s3
           path: firmware/esp32-companion
           command: >-

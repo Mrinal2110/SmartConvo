@@ -104,7 +104,7 @@ class CompanionProtocolTest {
         val b = TextFit.utf8(long, 240)
         assertTrue(b.size <= 240)
         val s = b.toString(Charsets.UTF_8)
-        assertTrue(s.endsWith("…"))
+        assertTrue(s.endsWith("..."))
         assertTrue(!s.contains("  "))
         val hindi = "वारंटी पाँच साल की है ".repeat(30)
         val h = TextFit.utf8(hindi, 240)

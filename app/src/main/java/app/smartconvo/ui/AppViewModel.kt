@@ -19,6 +19,8 @@ import app.smartconvo.engine.extract.Limits
 import app.smartconvo.engine.library.CommitResult
 import app.smartconvo.engine.library.Library
 import app.smartconvo.engine.qa.AnswerEngine
+import app.smartconvo.companion.CompanionAnswer
+import app.smartconvo.companion.CompanionController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -29,7 +31,7 @@ enum class Mode(val libraryId: String, val title: String) {
     PERSONAL("personal", "Personal"),
 }
 
-data class ChatTurn(val question: String, val answer: AnswerRecord?)
+data class ChatTurn(val question: String, val answer: AnswerRecord?, val fromCompanion: Boolean = false)
 
 data class ImportStatus(val name: String, val state: String, val ok: Boolean?, val detail: String? = null)
 
@@ -49,6 +51,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private var library: Library? = null
     private var engine: AnswerEngine? = null
+
+    /** The ESP32 voice companion. Its questions land in the same conversation, with sources on the phone. */
+    val companion = CompanionController(app, viewModelScope) { askFromCompanion(it) }
 
     init {
         mode?.let { open(it) }
@@ -155,6 +160,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val a = eng.ask(question)
             withContext(Dispatchers.Main) { if (pos < chat.size) chat[pos] = ChatTurn(question.trim(), a) }
         }
+    }
+
+    private suspend fun askFromCompanion(question: String): CompanionAnswer? {
+        val eng = withContext(Dispatchers.Main) { engine } ?: return null
+        val q = question.trim()
+        val pos = withContext(Dispatchers.Main) { chat.size.also { chat += ChatTurn(q, null, fromCompanion = true) } }
+        val a = withContext(Dispatchers.Default) { eng.ask(q) }
+        withContext(Dispatchers.Main) { if (pos < chat.size && chat[pos].question == q) chat[pos] = ChatTurn(q, a, fromCompanion = true) }
+        return CompanionAnswer(a.display, a.speech)
+    }
+
+    override fun onCleared() {
+        companion.close()
     }
 
     fun newConversation() {

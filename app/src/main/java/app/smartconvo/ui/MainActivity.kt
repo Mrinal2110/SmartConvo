@@ -144,12 +144,15 @@ fun ModeScreen(onChoose: (Mode) -> Unit) {
 fun MainScreen(vm: AppViewModel, mode: Mode) {
     var tab by rememberSaveable { mutableStateOf(if (vm.documents.isEmpty()) 0 else 1) }
     var source by remember { mutableStateOf<AnswerRecord?>(null) }
+    var showCompanion by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.companion.start() }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("SmartConvo · ${mode.title}") },
                 actions = {
                     if (tab == 1) IconButton(onClick = vm::newConversation) { Icon(Icons.Default.Refresh, "New conversation") }
+                    CompanionButton(vm) { showCompanion = true }
                     IconButton(onClick = vm::switchMode) { Icon(Icons.Default.SwapHoriz, "Switch mode") }
                 },
             )
@@ -167,6 +170,7 @@ fun MainScreen(vm: AppViewModel, mode: Mode) {
         }
     }
     source?.let { a -> ModalBottomSheet(onDismissRequest = { source = null }) { EvidenceSheet(vm, a) } }
+    if (showCompanion) ModalBottomSheet(onDismissRequest = { showCompanion = false }) { CompanionSheet(vm) }
 }
 
 @Composable
@@ -264,7 +268,8 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
     LaunchedEffect(vm.chat.size, vm.chat.lastOrNull()?.answer) {
         if (vm.chat.isNotEmpty()) listState.animateScrollToItem(vm.chat.size - 1)
         val last = vm.chat.lastOrNull()?.answer
-        if (speakAnswers && last != null) speaker.speak(last.speech)
+        // Companion questions are answered aloud on the companion, not twice.
+        if (speakAnswers && last != null && vm.chat.lastOrNull()?.fromCompanion != true) speaker.speak(last.speech)
     }
     fun startListening() {
         listening = true; voiceNote = null
@@ -293,6 +298,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
             }
             itemsIndexed(vm.chat) { _, turn -> TurnView(turn, onOpenSource, onSpeak = { speaker.speak(it) }) }
         }
+        CompanionLostBanner(vm)
         voiceNote?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = Color(0xFFB26A00)) }
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { speakAnswers = !speakAnswers }) {
