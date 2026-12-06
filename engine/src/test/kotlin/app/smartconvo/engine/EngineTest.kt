@@ -87,7 +87,7 @@ class EngineTest {
 
         val a4 = e.ask("And his address?")
         assertEquals(Outcome.MISSING, a4.outcome)
-        assertEquals("I couldn't find an address for Ravi in Staff.docx.", a4.display)
+        assertEquals("I couldn't find Ravi's address in your documents.", a4.display)
 
         val a5 = e.ask("What about his annual leave?")
         assertEquals("His annual leave is 24 days.", a5.display)
@@ -124,10 +124,10 @@ class EngineTest {
         val manual = "OPERATING CONDITIONS\nOperate the unit between 5–45 °C inclusive. Do not expose it to rain.\n".toByteArray()
         val e = AnswerEngine(lib("Manual.txt" to manual), { today })
         val yes = e.ask("Can I use it at 40 °C?")
-        assertEquals("Yes. Manual.txt allows 5 to 45 °C, and 40 °C is within that range.", yes.display)
+        assertEquals("Yes, 40 °C is fine. The allowed range is 5 to 45 °C.", yes.display)
         val no = e.ask("Is it ok to run it at 50°C?")
         assertEquals(Outcome.CALCULATED, no.outcome)
-        assertTrue(no.display.startsWith("No."), no.display)
+        assertTrue(no.display.startsWith("No,"), no.display)
     }
 
     @Test fun `warranty expiry from purchase date`() {
@@ -195,7 +195,7 @@ class EngineTest {
         val e = AnswerEngine(lib("Staff.docx" to staff, "Manual.txt" to manual, "Warranty.txt" to card), { today })
         e.ask("When was Ravi born?")
         assertEquals("His employee ID is EMP-00281.", e.ask("What's his ID?").display)
-        assertTrue(e.ask("Can I use it at 40 °C?").display.startsWith("Yes."))
+        assertTrue(e.ask("Can I use it at 40 °C?").display.startsWith("Yes,"))
         assertEquals("15 January 2027", e.ask("When does the warranty expire?").rawValue)
         val m2 = "PUMP P-200 MANUAL\n\nSerial number: AB-00924\n\nMAINTENANCE\nClean the inlet filter every 3 months. Replace the seal kit once a year.\n".toByteArray()
         val e2 = AnswerEngine(lib("Pump-Manual.txt" to m2), { today })

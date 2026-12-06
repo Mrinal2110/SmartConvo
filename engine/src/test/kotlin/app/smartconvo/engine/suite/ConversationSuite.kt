@@ -9,27 +9,52 @@ import app.smartconvo.engine.qa.AnswerEngine
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.text.PDFTextStripper
 
-/** One line of testdata/questions.tsv. */
-data class SuiteQuestion(val conversation: String, val category: String, val question: String, val expect: String) {
+/**
+ * One line of testdata/questions.tsv. [scope] lists the file names a conversation is limited to
+ * ("== Name @ a.txt, b.docx", like asking inside a folder); empty means all documents.
+ */
+data class SuiteQuestion(
+    val conversation: String, val category: String, val question: String, val expect: String,
+    val scope: List<String> = emptyList(),
+) {
     /** "a && b || c": any alternative whose parts all appear in the answer. */
     fun accepts(answer: String): Boolean =
         expect.split("||").any { alt -> alt.split("&&").all { answer.contains(it.trim(), ignoreCase = true) } }
 }
 
 data class SuiteResult(val q: SuiteQuestion, val answer: String, val ms: Long) {
-    val pass get() = q.accepts(answer)
+    val conversational get() = ConversationSuite.soundsConversational(answer)
+    val pass get() = q.accepts(answer) && conversational
 }
 
 object ConversationSuite {
     val documents = listOf("Mrinal-Resume.pdf", "Forest-Cafe-Pitch-Deck.pdf", "Leave-Policy.txt", "Invoice-INV-2026-0417.docx")
 
+    /**
+     * Answers open with the answer, like a colleague would: never with a file name or "According to …",
+     * "This file says …". A file name may appear only where documents disagree and the user must choose.
+     */
+    fun soundsConversational(answer: String): Boolean {
+        val a = answer.trim()
+        if (OPENERS.containsMatchIn(a)) return false
+        return documents.none { a.contains(it, ignoreCase = true) || a.startsWith(it.substringBeforeLast('.'), ignoreCase = true) }
+    }
+
+    private val OPENERS = Regex("^(according to|from |as per|this (file|document|pdf)|the (file|document|pdf)|in the (file|document))", RegexOption.IGNORE_CASE)
+
     fun questions(): List<SuiteQuestion> {
         var conversation = ""
+        var scope = emptyList<String>()
         return resource("/questions.tsv").decodeToString().lines().mapNotNull { line ->
             when {
                 line.isBlank() || line.startsWith("#") -> null
-                line.startsWith("== ") -> { conversation = line.removePrefix("== ").trim(); null }
-                else -> line.split('\t').let { SuiteQuestion(conversation, it[0], it[1], it[2]) }
+                line.startsWith("== ") -> {
+                    val head = line.removePrefix("== ")
+                    conversation = head.substringBefore('@').trim()
+                    scope = head.substringAfter('@', "").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                    null
+                }
+                else -> line.split('\t').let { SuiteQuestion(conversation, it[0], it[1], it[2], scope) }
             }
         }
     }
@@ -44,7 +69,12 @@ object ConversationSuite {
     fun run(engine: AnswerEngine): List<SuiteResult> {
         var conversation: String? = null
         return questions().map { q ->
-            if (q.conversation != conversation) { engine.newConversation(); conversation = q.conversation }
+            if (q.conversation != conversation) {
+                val ids = engine.library.documents.filter { it.name in q.scope }.map { it.docId }.toSet()
+                engine.setScope(ids.takeIf { q.scope.isNotEmpty() })
+                engine.newConversation()
+                conversation = q.conversation
+            }
             val t = System.nanoTime()
             val a = engine.ask(q.question).display
             SuiteResult(q, a, (System.nanoTime() - t) / 1_000_000)
