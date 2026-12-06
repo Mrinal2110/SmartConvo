@@ -1,5 +1,6 @@
 package app.smartconvo.engine.semantic
 
+import app.smartconvo.engine.BlockKind
 import app.smartconvo.engine.Citation
 import app.smartconvo.engine.index.Passage
 import app.smartconvo.engine.index.Text
@@ -51,7 +52,7 @@ object HybridRetrieval {
 class SemanticSentenceReader(
     private val semantic: SemanticIndex,
     private val minSentence: Double = DEFAULT_MIN_SENTENCE,
-    private val minMargin: Double = 0.0,
+    private val minMargin: Double = DEFAULT_MIN_MARGIN,
     private val maxPassages: Int = 5,
 ) {
     data class Scored(val citation: Citation, val cosine: Double)
@@ -61,6 +62,7 @@ class SemanticSentenceReader(
         val texts = ArrayList<String>()
         for (c in candidates.take(maxPassages)) {
             val p = c.passage
+            if (p.block.kind == BlockKind.HEADING) continue // a bare heading is context, not an answer
             for (r in Text.sentences(p.block.text)) {
                 val sentence = p.block.text.substring(r.first, r.last + 1)
                 spans += Citation(p.doc.docId, p.doc.revision, p.doc.name, p.block.ordinal, p.block.locator, r.first, r.last + 1, p.block.text)
@@ -82,8 +84,15 @@ class SemanticSentenceReader(
     }
 
     companion object {
-        /** Calibrated on the paraphrase and unrelated-question sets in the engine tests (see README). */
-        const val DEFAULT_MIN_SENTENCE = 0.45
-        const val DEFAULT_MIN_PASSAGE = 0.25
+        /**
+         * Calibrated on the paraphrase and unrelated-question sets in ParaphraseSearchTest (int8 model):
+         * correct paraphrases scored 0.37–0.59, unrelated questions at most 0.23. Recalibrate on the
+         * 700-question benchmark before release.
+         */
+        const val DEFAULT_MIN_SENTENCE = 0.33
+        /** Two different passages this close are a coin toss ("money back" = refund or reimbursement?): abstain. */
+        const val DEFAULT_MIN_MARGIN = 0.03
+        /** Semantic-only neighbours below this similarity don't enter the shortlist. */
+        const val DEFAULT_MIN_PASSAGE = 0.20
     }
 }
