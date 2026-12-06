@@ -90,8 +90,13 @@ class SemanticSentenceReader(
          * 700-question benchmark before release.
          */
         const val DEFAULT_MIN_SENTENCE = 0.33
-        /** Two different passages this close are a coin toss ("money back" = refund or reimbursement?): abstain. */
-        const val DEFAULT_MIN_MARGIN = 0.03
+        /**
+         * Two different passages this close are a coin toss ("money back" = refund or reimbursement?): abstain.
+         * int8 kernels differ by CPU (CI runners, arm64 phones) and move scores by up to ~0.03, so the margin
+         * must be about twice that for the decision not to flip between machines. Correct paraphrases in
+         * ParaphraseSearchTest lead their runner-up by 0.12 or more.
+         */
+        const val DEFAULT_MIN_MARGIN = 0.06
         /** Semantic-only neighbours below this similarity don't enter the shortlist. */
         const val DEFAULT_MIN_PASSAGE = 0.20
     }
