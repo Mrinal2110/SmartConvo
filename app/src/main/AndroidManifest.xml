@@ -5,6 +5,11 @@
     <!-- Offline by design: no INTERNET permission. Microphone is requested only when voice is used. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- onnxruntime-android (1.32) declares network permissions and starts a telemetry uploader.
+         Strip all of it: MiniLM runs fully offline. SemanticSearchDeviceTest and CI check the result. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -24,6 +29,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.SmartConvo"
         tools:targetApi="31">
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />
+
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"

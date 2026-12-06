@@ -6,6 +6,8 @@ import app.smartconvo.engine.DocFormat
 import app.smartconvo.engine.ExtractedDocument
 import app.smartconvo.engine.ExtractionNotes
 import app.smartconvo.engine.SourceLocator
+import app.smartconvo.engine.index.Text
+import app.smartconvo.engine.index.Timeline
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -274,14 +276,21 @@ object PdfPages {
                     }
                 }
                 for (l in lines) {
-                    if (FieldPatterns.LABEL_VALUE.containsMatchIn(l)) {
+                    // Label lines, dated entries ("Analyst | Acme [Jan 2020 – Present]") and SECTION TITLES
+                    // stand alone so they cite cleanly instead of merging a whole page into one paragraph.
+                    if (FieldPatterns.LABEL_VALUE.containsMatchIn(l) || Timeline.isEntryLine(l) || FOOTER.containsMatchIn(l) || (buf.isNotEmpty() && Text.isSectionTitle(l))) {
                         flush()
                         blocks += Block(blocks.size, BlockKind.PARAGRAPH, l, SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++))
                     } else if (lines.size > 1 && l.length in 2..60 && !l.endsWith('.') && l.first().isUpperCase() && buf.isEmpty() && l.split(' ').size <= 6) {
                         flush()
                         heading = l
                         blocks += Block(blocks.size, BlockKind.HEADING, l, SourceLocator(page = pageNo, heading = l, paragraph = paraIdx++))
-                    } else buf += l
+                    } else {
+                        // A bullet or a table row ("Co-working day pass ₹500 Seat, Wi-Fi…") starts a new paragraph;
+                        // wrapped continuation lines join it.
+                        if (BULLET.containsMatchIn(l) || (buf.isNotEmpty() && isTableRow(buf.last()) && isTableRow(l))) flush()
+                        buf += l
+                    }
                 }
                 flush()
             }
@@ -295,6 +304,19 @@ object PdfPages {
         }
         return ExtractedDocument(name, DocFormat.PDF, blocks, ExtractionNotes(skipped, uncertainOrderPages, warnings), pages.size)
     }
+
+    private val BULLET = Regex("^(?:[•▪●◦‣∙·*–-]|o(?=\\s)|\\d{1,2}[.)](?=\\s))\\s*")
+
+    /** A running footer with a page number: "Forest Café & Co-Working · 4 · Indicative layout". */
+    private val FOOTER = Regex("\\s[·|•]\\s\\d{1,3}(?:\\s[·|•]\\s|\\s*$)")
+
+    /** A short line that starts a new item and carries a figure: a row of a slide or price table. */
+    private fun isTableRow(l: String): Boolean =
+        l.split(' ').size <= 14 && (l.first().isUpperCase() || l.first() in "₹$€£") && l.any(Char::isDigit) &&
+            !l.endsWith(',') && l.substringAfterLast(' ').lowercase() !in CONNECTORS
+
+    private val CONNECTORS = setOf("and", "or", "of", "the", "a", "an", "to", "in", "for", "with", "by", "at", "from", "across", "–", "—", "-")
+
 }
 
 /** Shared pattern for "Label: value" lines. */

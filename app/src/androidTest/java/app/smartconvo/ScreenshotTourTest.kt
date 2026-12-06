@@ -77,7 +77,9 @@ class ScreenshotTourTest {
         assertEquals(q, turn.question)
         val shown = turn.answer!!.display
         assertTrue("Expected \"$expect\" in answer to \"$q\" but got \"$shown\"", expect in shown)
-        rule.waitUntilAtLeastOneExists(hasText(expect, substring = true), 10_000)
+        // The slow emulator sometimes covers the app with a system "isn't responding" dialog; clear it first.
+        dismissSystemDialogs()
+        rule.waitUntilAtLeastOneExists(hasText(expect, substring = true), 20_000)
     }
 
     @Test fun tour() {
