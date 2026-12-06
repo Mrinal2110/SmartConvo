@@ -139,9 +139,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
     var confirmDelete by remember { mutableStateOf<DocumentRevision?>(null) }
     var confirmFolderDelete by remember { mutableStateOf<Folder?>(null) }
     var replaceTarget by remember { mutableStateOf<String?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableIntStateOf(0) }
-    var searching by rememberSaveable { mutableStateOf(false) }
     val reduce = LocalReduceMotion.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
     val replacer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -169,19 +167,15 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
             label = "folder",
         ) { folderId ->
             val folder = vm.folders.firstOrNull { it.id == folderId }
-            val q = query.trim()
-            fun matches(name: String) = q.isEmpty() || name.contains(q, ignoreCase = true)
             val docs = (if (folder == null) vm.documents else vm.documents.filter { it.docId in folder.docIds })
                 .sortedByDescending { it.importedAtMillis }
-                .filter { folder != null || matches(displayTitle(it.name)) }
-            val folders = vm.folders.filter { matches(it.name) }
+            val folders = vm.folders
             val showFolders = folder == null && filter != 2
             val showDocs = folder != null || filter != 1
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = NAV_SPACE + 40.dp)) {
                 if (folder == null) {
                     item {
                         ScreenHeader("Library", Modifier.riseIn(0)) {
-                            if (vm.documents.isNotEmpty()) RoundIcon(Icons.Default.Search, "Search") { searching = true }
                             RoundIcon(Icons.Default.Add, "Add documents", LocalShell.current.onAdd)
                             RoundIcon(Icons.Default.SwapHoriz, "Switch mode", vm::switchMode)
                         }
@@ -189,16 +183,6 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                     item { CountsCard(vm, Modifier.padding(top = 16.dp).riseIn(1)) }
                     if (vm.imports.any { it.ok != true }) item { ImportList(vm) }
                     if (vm.documents.isNotEmpty()) {
-                        item {
-                            // Search stays a header icon until tapped; then the bar slides open, focused.
-                            AnimatedVisibility(
-                                visible = searching,
-                                enter = if (reduce) fadeIn(snap()) else expandVertically(tween(320, easing = Smooth)) + fadeIn(tween(220)),
-                                exit = if (reduce) fadeOut(snap()) else shrinkVertically(tween(260, easing = Smooth)) + fadeOut(tween(160)),
-                            ) {
-                                SearchField(query, { query = it }, onClose = { query = ""; searching = false }, Modifier.padding(top = 16.dp))
-                            }
-                        }
                         item { Segmented(FILTERS, filter, { filter = it }, Modifier.padding(top = 16.dp).riseIn(2)) }
                     }
                     if (showFolders && folders.isNotEmpty()) {
@@ -215,9 +199,6 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                     }
                     if (showDocs && vm.documents.isNotEmpty()) item { SectionTitle("Recent") }
                     if (vm.documents.isEmpty()) item { EmptyLibrary { picker.launch(MIMES) } }
-                    else if (q.isNotEmpty() && docs.isEmpty() && (folders.isEmpty() || !showFolders)) {
-                        item { Text("Nothing matches “$q”.", color = Muted, modifier = Modifier.padding(vertical = 24.dp)) }
-                    }
                 } else {
                     item {
                         FolderHeader(
@@ -350,31 +331,6 @@ private fun CountsCard(vm: AppViewModel, modifier: Modifier) {
         Spacer(Modifier.weight(1f))
         val m = vm.folders.size
         Text(if (m == 1) "1 folder" else "$m folders", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
-    }
-}
-
-@Composable
-private fun SearchField(value: String, onChange: (String) -> Unit, onClose: () -> Unit, modifier: Modifier) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    Row(
-        modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(Card).padding(start = 16.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Default.Search, null, Modifier.size(20.dp), tint = Muted)
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text("Search", color = Muted, fontSize = 15.sp)
-            BasicTextField(
-                value = value, onValueChange = onChange, singleLine = true,
-                textStyle = TextStyle(color = TextHi, fontSize = 15.sp), cursorBrush = SolidColor(TextHi),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search documents" },
-            )
-        }
-        Box(
-            Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClose).semantics { contentDescription = "Close search" },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Default.Close, null, Modifier.size(18.dp), tint = Muted) }
     }
 }
 
