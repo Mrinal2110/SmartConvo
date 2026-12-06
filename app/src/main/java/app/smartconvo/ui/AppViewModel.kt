@@ -18,6 +18,8 @@ import app.smartconvo.engine.extract.Importer
 import app.smartconvo.engine.extract.Limits
 import app.smartconvo.engine.extract.TxtExtractor
 import app.smartconvo.engine.library.CommitResult
+import app.smartconvo.engine.library.Folder
+import app.smartconvo.engine.library.Folders
 import app.smartconvo.engine.library.Library
 import app.smartconvo.engine.qa.AnswerEngine
 import app.smartconvo.engine.semantic.SemanticIndex
@@ -32,6 +34,13 @@ import java.io.ByteArrayOutputStream
 enum class Mode(val libraryId: String, val title: String) {
     MERCHANT("merchant", "Merchant"),
     PERSONAL("personal", "Personal"),
+}
+
+/** What the Ask screen answers from. Folder names are labels only; a scope is always a set of documents. */
+sealed interface Scope {
+    data object All : Scope
+    data class InFolder(val folderId: String) : Scope
+    data class OneDocument(val docId: String) : Scope
 }
 
 data class ChatTurn(val question: String, val answer: AnswerRecord?)
@@ -52,9 +61,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** How questions are searched on this phone, e.g. "keyword + meaning (MiniLM)". */
     var searchStatus by mutableStateOf<String?>(null); private set
     val imports = mutableStateListOf<ImportStatus>()
+    var folders by mutableStateOf<List<Folder>>(emptyList()); private set
+    var scope by mutableStateOf<Scope>(Scope.All); private set
     val chat = mutableStateListOf<ChatTurn>()
 
     private var library: Library? = null
+    private var folderBook: Folders? = null
     private var engine: AnswerEngine? = null
     private var semantic: SemanticIndex? = null
     private val vectorStore by lazy { SqliteVectorStore(app) }
@@ -79,7 +91,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun switchMode() {
         prefs.edit().remove("mode").apply()
         mode = null
-        library = null; engine = null
+        library = null; engine = null; folderBook = null
+        folders = emptyList(); scope = Scope.All
         chat.clear(); imports.clear()
     }
 
@@ -88,10 +101,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         chat.clear(); imports.clear()
         viewModelScope.launch(Dispatchers.IO) {
             val lib = Library(m.libraryId, store)
+            val book = Folders(m.libraryId, store)
             val sem = (meaning as? MeaningSearch.Availability.Ready)?.let { SemanticIndex(it.embedder, m.libraryId, vectorStore) }
             val eng = AnswerEngine(lib, semantic = sem, qa = sem?.let { answerReader })
             withContext(Dispatchers.Main) {
-                library = lib; engine = eng; semantic = sem
+                library = lib; engine = eng; semantic = sem; folderBook = book; scope = Scope.All
                 refresh(); busy = false
                 indexMeanings()
             }
@@ -114,7 +128,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 "Keyword + meaning search (MiniLM" + (if (answerReader != null) " + MobileBERT answers" else "") + ", on this phone)"
             } catch (e: Throwable) {
                 // Out of memory or a model error: fall back to exact + keyword search with the same checks.
-                withContext(Dispatchers.Main) { semantic = null; engine = AnswerEngine(lib) }
+                withContext(Dispatchers.Main) { semantic = null; engine = AnswerEngine(lib); applyScope() }
                 "Keyword search only. Meaning search stopped (${e.javaClass.simpleName})"
             }
             withContext(Dispatchers.Main) { searchStatus = status }
@@ -125,7 +139,60 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val lib = library ?: return
         documents = lib.documents
         textBytes = lib.textBytes
+        folderBook?.let { book ->
+            book.sync(documents.map { it.docId }.toSet())
+            folders = book.all
+        }
+        applyScope()
     }
+
+    // ------------------------------------------------------------------ folders and scope
+
+    /** The documents the current scope covers, or null for all. A removed folder or document falls back to all. */
+    private fun scopeDocIds(): Set<String>? = when (val s = scope) {
+        Scope.All -> null
+        is Scope.InFolder -> folders.firstOrNull { it.id == s.folderId }?.docIds?.toSet()
+        is Scope.OneDocument -> setOf(s.docId).takeIf { documents.any { d -> d.docId == s.docId } }
+    }
+
+    private fun applyScope() {
+        val ids = scopeDocIds()
+        if (ids == null && scope != Scope.All) scope = Scope.All
+        val eng = engine ?: return
+        viewModelScope.launch(Dispatchers.Default) { eng.setScope(ids) }
+    }
+
+    fun chooseScope(s: Scope) {
+        if (s == scope) return
+        scope = s
+        chat.clear()
+        applyScope()
+    }
+
+    /** "All documents", the folder's name or the document's name, for the scope selector. */
+    fun scopeLabel(s: Scope = scope): String = when (s) {
+        Scope.All -> "All documents"
+        is Scope.InFolder -> folders.firstOrNull { it.id == s.folderId }?.name ?: "All documents"
+        is Scope.OneDocument -> documents.firstOrNull { it.docId == s.docId }?.name?.let(::displayTitle) ?: "All documents"
+    }
+
+    fun folderOf(docId: String): Folder? = folders.firstOrNull { docId in it.docIds }
+
+    fun suggestFolderName(): String = folderBook?.suggestName() ?: "New folder"
+
+    private fun editFolders(change: (Folders) -> Unit) {
+        val book = folderBook ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            change(book)
+            withContext(Dispatchers.Main) { refresh() }
+        }
+    }
+
+    fun createFolder(name: String, docIds: Collection<String>) = editFolders { it.create(name, docIds) }
+    fun renameFolder(id: String, name: String) = editFolders { it.rename(id, name) }
+    fun addToFolder(id: String, docIds: Collection<String>) = editFolders { it.add(id, docIds) }
+    fun removeFromFolder(id: String, docIds: Collection<String>) = editFolders { it.remove(id, docIds) }
+    fun deleteFolder(id: String) = editFolders { it.delete(id) }
 
     fun import(uris: List<Uri>, replaceDocId: String? = null) {
         val lib = library ?: return
@@ -213,7 +280,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (question.isBlank()) return
         val pos = chat.size
         chat += ChatTurn(question.trim(), null)
+        val ids = scopeDocIds() // read on the main thread with the scope the user sees
         viewModelScope.launch(Dispatchers.Default) {
+            eng.setScope(ids)
             val a = eng.ask(question)
             withContext(Dispatchers.Main) { if (pos < chat.size) chat[pos] = ChatTurn(question.trim(), a) }
         }
@@ -235,3 +304,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return uri.lastPathSegment ?: "document"
     }
 }
+
+/** "Leave-Policy.txt" → "Leave Policy": a file name as a person would say it. */
+fun displayTitle(fileName: String): String =
+    fileName.substringBeforeLast('.').replace(Regex("\\(\\d+\\)"), " ").replace(Regex("[-_]+"), " ").replace(Regex("\\s+"), " ").trim()
+        .ifEmpty { fileName }
