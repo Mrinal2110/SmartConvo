@@ -195,8 +195,8 @@ class AnswerEngine(
             }
             state.lastField = f
             state.lastQuestion = c.q
-            val alias = c.alias ?: c.idx.subject(f.subjectKey)?.name
-            return Templates.fact(alias, c.pronoun, f)
+            // Name the subject only when the user did; otherwise "The refund window is …".
+            return Templates.fact(c.alias, c.pronoun, f)
         }
         state.lastQuestion = c.q
         // Prose: retrieve passages (restricted to the entity when known) and read a span.

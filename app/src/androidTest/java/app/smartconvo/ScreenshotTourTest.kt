@@ -18,6 +18,8 @@ import app.smartconvo.ui.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
@@ -40,10 +42,28 @@ class ScreenshotTourTest {
     private fun shot(name: String) {
         rule.waitForIdle()
         Thread.sleep(600)
+        dismissSystemDialogs()
         val bmp: Bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         val dir = File(ctx.filesDir, "shots").apply { mkdirs() }
         n++
         File(dir, "%02d-%s.png".format(n, name)).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private val device get() = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+
+    /** The slow CI emulator sometimes shows a system "isn't responding" dialog for the launcher; dismiss it. */
+    private fun dismissSystemDialogs() {
+        repeat(3) { device.findObject(By.text("Wait"))?.click() ?: return; Thread.sleep(500) }
+    }
+
+    private fun closeEvidence() {
+        repeat(3) {
+            if (rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty()) return
+            device.pressBack()
+            Thread.sleep(1000)
+            rule.waitForIdle()
+        }
+        assertTrue("Evidence sheet did not close", rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty())
     }
 
     private fun ask(q: String, expect: String) {
@@ -107,8 +127,7 @@ class ScreenshotTourTest {
         rule.onAllNodesWithText("Show working").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         rule.waitUntilAtLeastOneExists(hasText("Calculation"), 5_000)
         shot("evidence-calculation")
-        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
-        Thread.sleep(800)
+        closeEvidence()
         rule.waitForIdle()
 
         ask("How often should I clean the inlet filter?", "every 3 months")
@@ -118,8 +137,7 @@ class ScreenshotTourTest {
         rule.onAllNodesWithText("Pump-Manual.txt", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         rule.waitUntilAtLeastOneExists(hasText("Evidence"), 5_000)
         shot("evidence-source-passage")
-        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
-        Thread.sleep(800)
+        closeEvidence()
 
         // Paste text: saved as a TXT document and asked about like any file.
         rule.onNodeWithText("Documents").performClick()
