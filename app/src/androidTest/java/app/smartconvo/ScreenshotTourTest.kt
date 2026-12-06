@@ -134,8 +134,8 @@ class ScreenshotTourTest {
         ask("How often should I clean the inlet filter?", "every 3 months")
         ask("When was Ravi born?", "couldn't find")
         shot("ask-in-folder")
-        rule.onNodeWithText("Asking in", substring = true).performClick()
-        rule.waitUntilAtLeastOneExists(hasText("Answers come only from what you choose here."), 5_000)
+        rule.onNodeWithContentDescription("Choose what to ask in").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Ask in"), 5_000)
         shot("scope-selector")
         rule.onNodeWithText("All documents").performClick()
         rule.waitUntil(5_000) { rule.activity.vm.scope == app.smartconvo.ui.Scope.All }

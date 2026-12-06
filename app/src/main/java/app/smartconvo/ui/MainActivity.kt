@@ -98,19 +98,11 @@ fun ModeScreen(onChoose: (Mode) -> Unit) {
         Spacer(Modifier.height(20.dp))
         Text("SmartConvo", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        Text(
-            "Ask your documents anything, in your own words. Everything stays on this phone.",
-            style = MaterialTheme.typography.bodyLarge, color = Muted,
-        )
+        Text("Talk to your documents. Private, on this phone.", style = MaterialTheme.typography.bodyLarge, color = Muted)
         Spacer(Modifier.height(32.dp))
         ModeCard(Icons.Default.Person, "Use for Personal documents", "Résumés, policies, bills and notes") { onChoose(Mode.PERSONAL) }
         Spacer(Modifier.height(12.dp))
         ModeCard(Icons.Default.Storefront, "Use as Merchant", "Manuals, invoices and shop documents") { onChoose(Mode.MERCHANT) }
-        Spacer(Modifier.height(20.dp))
-        Text(
-            "Each mode keeps its own library. You can switch any time.",
-            style = MaterialTheme.typography.bodySmall, color = Muted,
-        )
     }
 }
 
@@ -143,10 +135,7 @@ fun MainScreen(vm: AppViewModel, mode: Mode) {
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(if (tab == 0) "Your documents" else "Ask your documents", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text("SmartConvo · ${mode.title}", style = MaterialTheme.typography.labelMedium, color = Muted)
-                    }
+                    Text(if (tab == 0) "Library" else "SmartConvo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 },
                 actions = {
                     if (tab == 1) IconButton(onClick = vm::newConversation) { Icon(Icons.Default.Refresh, "New conversation", tint = Muted) }
@@ -182,7 +171,6 @@ fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
         Text("Evidence", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Text("Where this answer comes from", style = MaterialTheme.typography.bodySmall, color = Muted)
         Spacer(Modifier.height(8.dp))
         a.citations.forEach { c -> SourcePassage(vm, c) }
         if (a.calculation.isNotEmpty()) {

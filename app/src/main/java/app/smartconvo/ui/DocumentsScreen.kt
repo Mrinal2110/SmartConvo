@@ -139,10 +139,9 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp)) {
                 if (folder == null) {
                     item { LibraryHeader(vm, onImport = { picker.launch(MIMES) }, onPaste = { pasting = true }) }
-                    if (vm.imports.isNotEmpty()) item { ImportList(vm) }
-                    item { SectionTitle("Folders", if (vm.folders.isEmpty()) null else vm.folders.size.toString()) }
-                    if (vm.folders.isEmpty()) item { FolderHint(hasDocs = vm.documents.size >= 2) }
-                    else items(vm.folders.chunked(2), key = { row -> row.first().id }) { row ->
+                    if (vm.imports.any { it.ok != true }) item { ImportList(vm) }
+                    if (vm.folders.isNotEmpty()) item { SectionTitle("Folders", vm.folders.size.toString()) }
+                    items(vm.folders.chunked(2), key = { row -> row.first().id }) { row ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { f -> FolderCard(f, Modifier.weight(1f)) { selected = emptySet(); openFolderId = f.id } }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -158,7 +157,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                         )
                     }
                     if (docs.isEmpty()) item {
-                        EmptyState(Icons.Default.Folder, "This folder is empty", "Add documents to it, then ask questions across all of them.") {
+                        EmptyState(Icons.Default.Folder, "This folder is empty") {
                             FilledTonalButton(onClick = { sheet = DocSheet.AddTo(folder.id) }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add documents") }
                         }
                     }
@@ -209,7 +208,6 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                     title = if (s.folderId == null) "New folder" else "Rename folder",
                     initial = s.folderId?.let { id -> vm.folders.firstOrNull { it.id == id }?.name } ?: vm.suggestFolderName(),
                     action = if (s.folderId == null) "Create folder" else "Save name",
-                    detail = if (s.folderId == null) "${countLabel(s.docIds.size)} will go in this folder." else null,
                 ) { name ->
                     if (s.folderId == null) vm.createFolder(name, s.docIds) else vm.renameFolder(s.folderId, name)
                     selected = emptySet(); sheet = null
@@ -242,7 +240,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("Remove ${displayTitle(d.name)}?") },
-            text = { Text("Its text and search entries are removed from SmartConvo. Your original file stays where it is.") },
+            text = { Text("Your original file is not affected.") },
             confirmButton = { TextButton(onClick = { vm.delete(d.docId); confirmDelete = null }) { Text("Remove", color = Danger) } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Keep") } },
         )
@@ -251,7 +249,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmFolderDelete = null },
             title = { Text("Delete folder ${f.name}?") },
-            text = { Text("Only the folder goes. Its ${countLabel(f.docIds.size)} stay in your library.") },
+            text = { Text("Its documents stay in your library.") },
             confirmButton = { TextButton(onClick = { vm.deleteFolder(f.id); confirmFolderDelete = null; openFolderId = null }) { Text("Delete folder", color = Danger) } },
             dismissButton = { TextButton(onClick = { confirmFolderDelete = null }) { Text("Keep") } },
         )
@@ -273,13 +271,11 @@ private fun LibraryHeader(vm: AppViewModel, onImport: () -> Unit, onPaste: () ->
                 progress = { (vm.textBytes.toFloat() / Quota.MAX_TEXT_BYTES).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
-            vm.searchStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.padding(top = 6.dp)) }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onImport, modifier = Modifier.weight(1f)) { Icon(Icons.Default.UploadFile, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Import files") }
                 FilledTonalButton(onClick = onPaste) { Icon(Icons.Default.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Paste text") }
             }
-            Text("PDF, DOCX or TXT. Removing a document here never deletes your original file.", style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
@@ -287,7 +283,8 @@ private fun LibraryHeader(vm: AppViewModel, onImport: () -> Unit, onPaste: () ->
 @Composable
 private fun ImportList(vm: AppViewModel) {
     Column(Modifier.padding(top = 12.dp)) {
-        vm.imports.reversed().take(4).forEach { s ->
+        // Only problems are listed; a successful import simply appears in the library.
+        vm.imports.reversed().filter { it.ok != true }.take(4).forEach { s ->
             Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(when (s.ok) { true -> Color(0xFF2E7D32); false -> Danger; null -> Muted }))
                 Spacer(Modifier.width(8.dp))
@@ -303,24 +300,6 @@ private fun SectionTitle(text: String, count: String?) {
     Row(Modifier.padding(top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         count?.let { Text("  $it", style = MaterialTheme.typography.titleMedium, color = Muted) }
-    }
-}
-
-@Composable
-private fun FolderHint(hasDocs: Boolean) {
-    Surface(
-        shape = MaterialTheme.shapes.large, color = Color.Transparent,
-        modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large),
-    ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.CreateNewFolder, null, tint = Indigo)
-            Spacer(Modifier.width(12.dp))
-            Text(
-                if (hasDocs) "Long-press a document, pick a few more, then tap Group to make a folder."
-                else "Folders keep related documents together. Import a few documents to start.",
-                style = MaterialTheme.typography.bodySmall, color = Muted,
-            )
-        }
     }
 }
 
@@ -377,9 +356,8 @@ private fun DocumentRow(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(displayTitle(d.name), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val meta = listOfNotNull(d.format.name, d.pageCount?.let { "$it pages" }, Library.fmtBytes(d.textBytes)).joinToString(" · ")
+                val meta = listOfNotNull(d.format.name, d.pageCount?.let { if (it == 1) "1 page" else "$it pages" }).joinToString(" · ")
                 Text(meta, style = MaterialTheme.typography.bodySmall, color = Muted)
-                if (d.notes.warnings.isNotEmpty()) Text(d.notes.warnings.first(), style = MaterialTheme.typography.labelSmall, color = Color(0xFFB26A00), maxLines = 2)
             }
             folderName?.let {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -483,22 +461,20 @@ private fun FolderMenu(f: Folder, onAdd: () -> Unit, onRename: () -> Unit, onDel
         Spacer(Modifier.height(8.dp))
         SheetAction(Icons.Default.Add, "Add documents", onClick = onAdd)
         SheetAction(Icons.Default.Edit, "Rename", onClick = onRename)
-        SheetAction(Icons.Default.Delete, "Delete folder (keeps documents)", Danger, onDelete)
+        SheetAction(Icons.Default.Delete, "Delete folder", Danger, onDelete)
     }
 }
 
 @Composable
-private fun NameFolderSheet(title: String, initial: String, action: String, detail: String?, onSave: (String) -> Unit) {
+private fun NameFolderSheet(title: String, initial: String, action: String, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Muted) }
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(
             value = name, onValueChange = { name = it.take(40) }, label = { Text("Folder name") }, singleLine = true,
             modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
         )
-        Text("Only for you to find it. It doesn't change any answers.", style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(16.dp))
         Button(onClick = { onSave(name) }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text(action) }
     }
@@ -541,18 +517,17 @@ private fun AddDocumentsSheet(candidates: List<DocumentRevision>, vm: AppViewMod
 }
 
 @Composable
-private fun EmptyLibrary() = EmptyState(Icons.Default.UploadFile, "No documents yet", "Import a manual, policy, bill or résumé to start asking questions.") {}
+private fun EmptyLibrary() = EmptyState(Icons.Default.UploadFile, "No documents yet") {}
 
 @Composable
-private fun EmptyState(icon: ImageVector, title: String, body: String, action: @Composable () -> Unit) {
+private fun EmptyState(icon: ImageVector, title: String, action: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = Indigo)
         }
         Spacer(Modifier.height(12.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text(body, style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
         action()
     }
 }
@@ -570,10 +545,6 @@ fun PasteTextDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Document name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Text") }, modifier = Modifier.fillMaxWidth().height(220.dp))
-                Text(
-                    "${Library.fmtBytes(text.toByteArray(Charsets.UTF_8).size.toLong())} of text. Saved on this phone as a TXT document.",
-                    style = MaterialTheme.typography.labelSmall, color = Muted,
-                )
             }
         },
         confirmButton = { TextButton(onClick = { onSave(name, text) }, enabled = text.isNotBlank()) { Text("Save as document") } },
