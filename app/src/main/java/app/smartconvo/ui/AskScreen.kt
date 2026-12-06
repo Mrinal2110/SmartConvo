@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandMore
@@ -120,7 +121,8 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
             RoundIcon(Icons.Default.Refresh, "New conversation", vm::newConversation)
             RoundIcon(Icons.Default.SwapHoriz, "Switch mode", vm::switchMode)
         }
-        ScopePill(vm.scopeLabel(), vm.scope) { choosingScope = true }
+        // The scope chip shows only when asking inside a folder or one document; ✕ goes back to everything.
+        if (vm.scope != Scope.All) ScopePill(vm.scopeLabel(), vm.scope, onClear = { vm.chooseScope(Scope.All) }) { choosingScope = true }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = listState) {
             if (vm.chat.isEmpty()) item { EmptyChat(vm) }
             itemsIndexed(vm.chat) { _, turn -> TurnView(turn, onOpenSource, onSpeak = { speaker.speak(it) }) }
@@ -171,8 +173,8 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
 
 /** "Office papers ▾" under the title; opens the scope selector sheet. */
 @Composable
-private fun ScopePill(label: String, scope: Scope, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+private fun ScopePill(label: String, scope: Scope, onClear: () -> Unit, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.clip(CircleShape).background(Card).clickable(onClick = onClick)
                 .semantics(mergeDescendants = true) { contentDescription = "Choose what to ask in" }
@@ -186,6 +188,12 @@ private fun ScopePill(label: String, scope: Scope, onClick: () -> Unit) {
             Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
             Icon(Icons.Default.ExpandMore, null, Modifier.size(20.dp), tint = Muted)
         }
+        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier.size(34.dp).clip(CircleShape).background(Card).clickable(onClick = onClear)
+                .semantics { contentDescription = "Ask in all documents" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Default.Close, null, Modifier.size(16.dp), tint = Muted) }
     }
 }
 
