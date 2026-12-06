@@ -184,7 +184,6 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                             RoundIcon(Icons.Default.SwapHoriz, "Switch mode", vm::switchMode)
                         }
                     }
-                    item { CountsCard(vm, Modifier.padding(top = 16.dp).riseIn(1)) }
                     if (vm.imports.any { it.ok != true }) item { ImportList(vm) }
                     if (vm.documents.isNotEmpty()) {
                         item { Segmented(FILTERS, filter, { filter = it }, Modifier.padding(top = 16.dp).riseIn(2)) }
@@ -419,17 +418,24 @@ private fun FolderHeader(f: Folder, accent: Color, onBack: () -> Unit, onAsk: ()
         }
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(accent), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Folder, null, tint = OnPill)
-            }
-            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(f.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(countLabel(f.docIds.size), color = Muted, fontSize = 14.sp)
             }
+            Spacer(Modifier.width(12.dp))
+            // Ask sits beside the name, in the folder's colour.
+            Row(
+                Modifier.height(44.dp).clip(CircleShape).background(if (f.docIds.isNotEmpty()) accent else Card2)
+                    .clickable(enabled = f.docIds.isNotEmpty(), onClick = onAsk)
+                    .semantics(mergeDescendants = true) { contentDescription = "Ask in this folder" }
+                    .padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.ChatBubble, null, Modifier.size(17.dp), tint = OnPill)
+                Spacer(Modifier.width(8.dp))
+                Text("Ask", color = OnPill, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            }
         }
-        Spacer(Modifier.height(18.dp))
-        PillButton("Ask in this folder", Icons.Default.ChatBubble, Modifier.fillMaxWidth(), enabled = f.docIds.isNotEmpty(), onClick = onAsk)
     }
 }
 

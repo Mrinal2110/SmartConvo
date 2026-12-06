@@ -139,11 +139,11 @@ class ScreenshotTourTest {
         rule.waitUntilAtLeastOneExists(hasText("Pump papers"), 5_000)
         shot("folders")
         rule.onNodeWithText("Pump papers").performClick()
-        rule.waitUntilAtLeastOneExists(hasText("Ask in this folder"), 5_000)
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Ask in this folder"), 5_000)
         // Opening a folder points Chat at that folder; the Library itself means all documents.
         rule.waitUntil(5_000) { rule.activity.vm.scope is app.smartconvo.ui.Scope.InFolder }
         shot("folder-view")
-        rule.onNodeWithText("Ask in this folder").performClick()
+        rule.onNodeWithContentDescription("Ask in this folder").performClick()
         rule.waitForIdle()
         ask("When does the warranty expire?", "15 January 2027")
         ask("How often should I clean the inlet filter?", "every 3 months")
