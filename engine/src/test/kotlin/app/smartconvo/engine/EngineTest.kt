@@ -224,7 +224,8 @@ class EngineTest {
         val notice = "SHOP NOTICE\nOpening hours: 9 AM to 8 PM\nWeekly holiday: Tuesday\nRefund window: 7 days from the bill date\n".toByteArray()
         val e = AnswerEngine(lib("Shop-Notice.txt" to notice), { today })
         assertEquals("Tuesday", e.ask("What is the weekly holiday?").rawValue)
-        assertEquals("7 days from the bill date", e.ask("What is the refund window?").rawValue)
+        // The user named no subject, so the answer doesn't put the document heading in the subject's place.
+        assertEquals("The refund window is 7 days from the bill date.", e.ask("What is the refund window?").display)
         assertEquals("9 AM to 8 PM", e.ask("What are the opening hours?").rawValue)
     }
 
