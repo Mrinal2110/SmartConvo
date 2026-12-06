@@ -101,4 +101,15 @@ data class AnswerRecord(
     /** True when rawValue is an identifier the UI should offer copy/spell actions for. */
     val isIdentifier: Boolean = false,
     val spelledValue: String? = null,
-)
+) {
+    /**
+     * What to say aloud: the answer as shown, with an identifier read letter by letter and
+     * location notes such as "(line 4)" left out. Sources are never part of it.
+     */
+    fun spokenText(): String {
+        var t = speech
+        if (isIdentifier && rawValue != null && spelledValue != null && rawValue in t) t = t.replace(rawValue, spelledValue)
+        t = t.replace(Regex("\\s*\\((?:line|lines|p\\.|page|pages)\\s[^)]*\\)"), "")
+        return t.replace('“', '"').replace('”', '"').replace(Regex("\\s+"), " ").trim()
+    }
+}

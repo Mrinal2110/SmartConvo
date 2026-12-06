@@ -7,6 +7,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 /**
@@ -67,19 +68,36 @@ class SpeechInput(private val context: Context) {
     }
 }
 
-/** Speaks answers with an installed Android TTS voice (verify it works offline before relying on it). */
-class Speaker(context: Context) : TextToSpeech.OnInitListener {
+/**
+ * Speaks answers with an installed Android voice, preferring one that works without the network.
+ * [onSpeaking] reports when speech starts and stops, so the screen can offer a stop button.
+ */
+class Speaker(context: Context, private val onSpeaking: (Boolean) -> Unit = {}) : TextToSpeech.OnInitListener {
     private val tts = TextToSpeech(context.applicationContext, this)
     @Volatile var ready = false; private set
+    /** False until checked, or when the only English voice needs the internet. */
+    @Volatile var offlineVoice = false; private set
 
     override fun onInit(status: Int) {
         ready = status == TextToSpeech.SUCCESS && tts.setLanguage(Locale.ENGLISH) >= TextToSpeech.LANG_AVAILABLE
+        if (!ready) return
+        val offline = runCatching {
+            tts.voices.orEmpty().filter { it.locale.language == "en" && !it.isNetworkConnectionRequired }.maxByOrNull { it.quality }
+        }.getOrNull()
+        if (offline != null) tts.voice = offline
+        offlineVoice = offline != null || tts.voice?.isNetworkConnectionRequired == false
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = onSpeaking(true)
+            override fun onDone(utteranceId: String?) = onSpeaking(false)
+            @Deprecated("Deprecated in Java") override fun onError(utteranceId: String?) = onSpeaking(false)
+            override fun onStop(utteranceId: String?, interrupted: Boolean) = onSpeaking(false)
+        })
     }
 
     fun speak(text: String) {
         if (ready) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "answer")
     }
 
-    fun stop() { if (ready) tts.stop() }
+    fun stop() { if (ready) tts.stop(); onSpeaking(false) }
     fun shutdown() = tts.shutdown()
 }

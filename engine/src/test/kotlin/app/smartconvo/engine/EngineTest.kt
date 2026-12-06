@@ -84,6 +84,9 @@ class EngineTest {
         assertEquals("His employee ID is EMP-00281.", a3.display)
         assertEquals("EMP-00281", a3.rawValue)
         assertTrue(a3.isIdentifier)
+        // Spoken: the ID letter by letter, same sentence otherwise.
+        assertEquals("His employee ID is E, M, P, hyphen, zero, zero, two, eight, one.", a3.spokenText())
+        assertEquals(a2.display, a2.spokenText())
 
         val a4 = e.ask("And his address?")
         assertEquals(Outcome.MISSING, a4.outcome)
@@ -295,5 +298,14 @@ class ImportAndQuotaTest {
         val l = Library("p", InMemoryStore()).also { it.add(d) }
         val a = AnswerEngine(l).ask("What is the voltage?")
         assertTrue("had no readable text" in a.display, a.display)
+    }
+
+    @Test fun `spoken conflict leaves out line notes and sources`() {
+        val r = AnswerRecord(
+            Outcome.CONFLICTING,
+            "Your documents don't agree on this. In “Shop Notice” (line 4), it's 7 days and in “Old Shop Notice” (line 2), it's 14 days.",
+            "Your documents don't agree on this. In “Shop Notice” (line 4), it's 7 days and in “Old Shop Notice” (line 2), it's 14 days.",
+        )
+        assertEquals("Your documents don't agree on this. In \"Shop Notice\", it's 7 days and in \"Old Shop Notice\", it's 14 days.", r.spokenText())
     }
 }
