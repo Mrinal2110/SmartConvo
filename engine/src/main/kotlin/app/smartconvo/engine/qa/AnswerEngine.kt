@@ -292,7 +292,7 @@ class AnswerEngine(
             // Only short section names ("Risks", "Pricing", "CORE SKILLS"); a longer slide heading such as
             // "Open in about 28 weeks" is itself an answer sentence, which the reader finds.
             val i = blocks.indexOfFirst { b ->
-                (isSectionTitle(b.text) || (b.kind == app.smartconvo.engine.BlockKind.HEADING && b.text.trim().split(' ').size <= 3)) && Text.tokens(b.text).let { tt -> asked.all { t -> Synonyms.expand(t).any { it in tt } } }
+                (isSectionTitle(b.text) || (b.kind == app.smartconvo.engine.BlockKind.HEADING && b.text.trim().split(' ').size <= 3)) && Text.tokens(b.text).let { tt -> asked.any { t -> t !in GENERIC_SECTION_WORDS && Synonyms.expand(t).any { it in tt } } }
             }
             if (i < 0) continue
             // Short headings inside a section (degree lines under EDUCATION, a slide subtitle) belong to it;
@@ -353,6 +353,7 @@ class AnswerEngine(
         try {
             for (p in passages.filter { it.block.text.length >= 12 }.distinctBy { it.block.ordinal to it.doc.docId }.take(QA_PASSAGES)) {
                 val s = model.answer(question, p.block.text) ?: continue
+                if (!answerTypeFits(c.q, p.block.text.substring(s.start, s.end))) continue
                 if (best == null || s.probability > best.second.probability) best = p to s
             }
         } catch (e: Exception) {
@@ -368,6 +369,16 @@ class AnswerEngine(
         val to = if (sentence.last + 1 - s.end > 140) text.lastIndexOf(' ', s.end + 120).let { if (it >= s.end) it else sentence.last + 1 } else sentence.last + 1
         fun cite(a: Int, b: Int) = Citation(p.doc.docId, p.doc.revision, p.doc.name, p.block.ordinal, p.block.locator, a, b, text)
         return ReaderSpan(cite(from, to).trimmed(), s.probability, answer = cite(s.start, s.end))
+    }
+
+    /**
+     * The model's span must be the kind of thing asked for: a figure for "how much / how many",
+     * a time for "when" ("night" from "opening night" is not when it opens).
+     */
+    private fun answerTypeFits(q: String, answer: String): Boolean = when {
+        AMOUNT.containsMatchIn(q) -> answer.any(Char::isDigit) || NUMBER_WORDS.containsMatchIn(answer)
+        WHEN_ASKED.containsMatchIn(q) -> TIME_EXPR.containsMatchIn(answer) || answer.any(Char::isDigit) || TIME_WORDS.containsMatchIn(answer)
+        else -> true
     }
 
     private fun Citation.trimmed(): Citation {
@@ -685,6 +696,9 @@ class AnswerEngine(
     companion object {
         private const val MAX_LISTED = 8
         private const val QA_PASSAGES = 4
+        private val GENERIC_SECTION_WORDS = setOf("core", "key", "main", "other", "personal", "professional")
+        private val NUMBER_WORDS = Regex("\\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|lakh|crore|million|billion|dozen|half|free)\\b", RegexOption.IGNORE_CASE)
+        private val TIME_WORDS = Regex("\\b(noon|midnight|morning|evening|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|weeks?|months?|years?|days?|hours?)\\b", RegexOption.IGNORE_CASE)
         private val WHEN_ASKED = Regex("\\b(when|what time|what date|how soon|which (day|month|year))\\b", RegexOption.IGNORE_CASE)
         private val FIGURE = Regex("(?:₹|\\$|€|£|Rs\\.?|INR)\\s?\\d|\\d")
         private val TIME_EXPR = Regex("\\b\\d+\\s*(?:weeks?|months?|days?|years?|hours?|hrs?|am|pm)\\b|\\b(?:19|20)\\d{2}\\b|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d", RegexOption.IGNORE_CASE)
@@ -725,7 +739,7 @@ class AnswerEngine(
         private val AGE = Regex("\\b(how old|what age|his age|her age|their age|age of|current age|years old)\\b", RegexOption.IGNORE_CASE)
         private val TENURE = Regex("\\b(how long has .* (worked|been (here|with|employed))|years of service|tenure|length of service)\\b", RegexOption.IGNORE_CASE)
         private val PERCENT_OF = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:%|percent)\\s+of\\b", RegexOption.IGNORE_CASE)
-        private val PER_PERIOD = Regex("\\b(per (month|week|day|quarter|year)|a (month|week|day)(?!\\s+\\p{L})|monthly|weekly|quarterly|daily|each (month|week|day))\\b", RegexOption.IGNORE_CASE)
+        private val PER_PERIOD = Regex("\\b(per (month|week|day|quarter|year)|a (month|week|day)(?!\\s+\\p{L})|(?:monthly|weekly|quarterly|daily)(?!\\s+\\p{L})|each (month|week|day))\\b", RegexOption.IGNORE_CASE)
         private val EXPIRY = Regex("\\b(expir\\w*|valid (until|till)|when does .* (end|run out|lapse)|last (covered )?day|end date|until when)\\b", RegexOption.IGNORE_CASE)
         private val CONDITION = Regex("\\b(can (i|we|you)|is it (ok|okay|safe|allowed|fine)|may i|safe|allowed|within|okay|ok to|permitted|exceed|over the limit|too (hot|cold|heavy|much))\\b", RegexOption.IGNORE_CASE)
         private val DURATION_FROM = Regex("(\\d+)\\s*(?:calendar\\s+)?(days?|weeks?|months?|years?)\\s+(?:after|from|following|since)\\s+(?:the\\s+)?(?:date\\s+of\\s+)?([\\p{L}]+)", RegexOption.IGNORE_CASE)
