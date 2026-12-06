@@ -53,8 +53,9 @@ class SemanticSearchDeviceTest {
         return l
     }
 
-    private fun embedder() = (MeaningSearch.load(ctx) as? MeaningSearch.Availability.Ready)?.embedder
-        ?: error("MiniLM did not load on this device: ${MeaningSearch.load(ctx)}")
+    private val loaded by lazy { MeaningSearch.load(ctx, checkMemory = false) }
+    private fun embedder() = (loaded as? MeaningSearch.Availability.Ready)?.embedder
+        ?: error("MiniLM did not load on this device: $loaded")
 
     @Test fun paraphrasedQuestionsFindTheRightPassage() {
         val lib = library()
@@ -95,8 +96,8 @@ class SemanticSearchDeviceTest {
 
     @Test fun lowMemoryPolicy() {
         assertNotNull(MeaningSearch.lowMemoryReason(isLowRamDevice = true, totalRamBytes = 8L shl 30))
-        assertNotNull(MeaningSearch.lowMemoryReason(isLowRamDevice = false, totalRamBytes = 2L shl 30))
-        assertEquals(null, MeaningSearch.lowMemoryReason(isLowRamDevice = false, totalRamBytes = 4L shl 30))
+        assertNotNull(MeaningSearch.lowMemoryReason(isLowRamDevice = false, totalRamBytes = 1900L shl 20)) // a "2 GB" phone
+        assertEquals(null, MeaningSearch.lowMemoryReason(isLowRamDevice = false, totalRamBytes = 2800L shl 20)) // a "3 GB" phone
         assertTrue(MeaningSearch.load(ctx, forceKeywordOnly = true) is MeaningSearch.Availability.KeywordOnly)
     }
 
@@ -118,6 +119,10 @@ class SemanticSearchDeviceTest {
         val perms = info.requestedPermissions?.toList() ?: emptyList()
         Log.i(TAG, "requested permissions: $perms")
         assertFalse(perms.contains("android.permission.INTERNET"))
+        assertFalse(perms.contains("android.permission.ACCESS_NETWORK_STATE"))
+        val providers = ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_PROVIDERS).providers?.map { it.name } ?: emptyList()
+        Log.i(TAG, "providers: $providers")
+        assertFalse(providers.any { it.contains("Telemetry") })
     }
 
     companion object { const val TAG = "SemanticDeviceTest" }

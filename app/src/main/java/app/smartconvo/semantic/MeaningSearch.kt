@@ -18,24 +18,27 @@ object MeaningSearch {
     }
 
     /**
-     * Phones below this total RAM use keyword search only. MiniLM int8 needs roughly 60–90 MB
-     * while running; 3 GB is a conservative starting point until reference-phone measurements.
+     * Phones below this total RAM (phones sold as 2 GB or less) use keyword search only. MiniLM int8
+     * needs on the order of 100 MB while running; revisit after reference-phone measurements.
      */
-    const val MIN_TOTAL_RAM_BYTES = 3L * 1024 * 1024 * 1024
+    const val MIN_TOTAL_RAM_BYTES = 2L * 1024 * 1024 * 1024
 
     private const val ASSET_DIR = "minilm"
 
     fun lowMemoryReason(isLowRamDevice: Boolean, totalRamBytes: Long): String? = when {
         isLowRamDevice -> "This phone is marked as a low-memory device"
-        totalRamBytes in 1 until MIN_TOTAL_RAM_BYTES -> "This phone has less than 3 GB of memory"
+        totalRamBytes in 1 until MIN_TOTAL_RAM_BYTES -> "This phone has 2 GB of memory or less"
         else -> null
     }
 
-    fun load(context: Context, forceKeywordOnly: Boolean = false): Availability {
+    /** [checkMemory] = false is for tests that must exercise the model on a small emulator. */
+    fun load(context: Context, forceKeywordOnly: Boolean = false, checkMemory: Boolean = true): Availability {
         if (forceKeywordOnly) return Availability.KeywordOnly("Meaning search is turned off")
-        val am = context.getSystemService(ActivityManager::class.java)
-        val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-        lowMemoryReason(am.isLowRamDevice, mem.totalMem)?.let { return Availability.KeywordOnly(it) }
+        if (checkMemory) {
+            val am = context.getSystemService(ActivityManager::class.java)
+            val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+            lowMemoryReason(am.isLowRamDevice, mem.totalMem)?.let { return Availability.KeywordOnly(it) }
+        }
         return try {
             val names = context.assets.list(ASSET_DIR)?.toSet() ?: emptySet()
             if ("model.onnx" !in names || "vocab.txt" !in names) {

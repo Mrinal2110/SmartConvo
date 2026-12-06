@@ -26,7 +26,9 @@ jobs:
           path: models/minilm
           key: minilm-${{ hashFiles('scripts/minilm.sha256') }}-ref
       - name: Fetch MiniLM (pinned, checksummed; build time only)
-        run: scripts/fetch-minilm.sh --reference
+        run: |
+          echo "Hugging Face main is at: $(curl -fsSL https://huggingface.co/api/models/sentence-transformers/all-MiniLM-L6-v2 | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
+          scripts/fetch-minilm.sh --reference
       - name: Reference outputs (Hugging Face tokenizer + Python ONNX Runtime)
         run: |
           pip install --quiet tokenizers onnxruntime numpy
@@ -41,7 +43,8 @@ jobs:
           aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           perms=$("$aapt2" dump permissions "$apk")
           echo "$perms"
-          if echo "$perms" | grep -q "android.permission.INTERNET"; then echo "::error::APK requests INTERNET"; exit 1; fi
+          if echo "$perms" | grep -qE "android.permission.(INTERNET|ACCESS_NETWORK_STATE)"; then echo "::error::APK requests network access"; exit 1; fi
+          if "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -qi telemetry; then echo "::error::ONNX Runtime telemetry provider is in the APK"; exit 1; fi
           unzip -l "$apk" | grep -E "assets/minilm/(model.onnx|vocab.txt)"
           unzip -l "$apk" | grep -E "lib/.*/libonnxruntime.so"
           ls -l "$apk"

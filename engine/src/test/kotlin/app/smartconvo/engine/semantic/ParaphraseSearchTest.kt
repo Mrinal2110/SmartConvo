@@ -133,15 +133,19 @@ class ParaphraseSearchTest {
         val sem = SemanticIndex(ModelFixture.require())
         sem.index(l.index)
         val reader = SemanticSentenceReader(sem)
-        fun best(q: String): SemanticSentenceReader.Scored? {
+        fun top(q: String): List<SemanticSentenceReader.Scored> {
             val v = sem.embedQuery(q)
             val shortlist = HybridRetrieval.fuse(emptyList(), sem.search(v, l.index, 12), 8, 0.0)
-            return reader.score(v, shortlist).firstOrNull()
+            return reader.score(v, shortlist)
         }
-        val pos = PARAPHRASES.map { (q, _) -> best(q)?.cosine ?: 0.0 }
-        val neg = UNANSWERABLE.map { q -> best(q)?.cosine ?: 0.0 }
-        PARAPHRASES.forEachIndexed { i, (q, _) -> println("calibration positive %.3f  %s  -> %s".format(pos[i], q, best(q)?.citation?.spanText?.take(50))) }
-        UNANSWERABLE.forEachIndexed { i, q -> println("calibration negative %.3f  %s  -> %s".format(neg[i], q, best(q)?.citation?.spanText?.take(50))) }
+        fun show(kind: String, q: String): Double {
+            val t = top(q)
+            println("calibration %s %.3f  %s".format(kind, t.firstOrNull()?.cosine ?: 0.0, q))
+            t.take(3).forEach { println("      %.3f  %s".format(it.cosine, it.citation.spanText.take(70))) }
+            return t.firstOrNull()?.cosine ?: 0.0
+        }
+        val pos = PARAPHRASES.map { (q, _) -> show("positive", q) }
+        val neg = UNANSWERABLE.map { q -> show("negative", q) }
         println("calibration threshold %.2f: lowest positive %.3f, highest negative %.3f".format(SemanticSentenceReader.DEFAULT_MIN_SENTENCE, pos.min(), neg.max()))
     }
 

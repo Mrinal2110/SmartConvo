@@ -18,6 +18,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 64-bit ARM phones and the x86_64 emulator. On other ABIs ONNX Runtime is absent and the
+        // app falls back to keyword search (MeaningSearch catches the load failure).
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     // The MiniLM model is opened by path after a one-time copy; keep it uncompressed in the APK.
