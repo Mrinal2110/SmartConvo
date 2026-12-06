@@ -1,0 +1,121 @@
+package app.smartconvo.engine
+
+import app.smartconvo.engine.extract.PdfPages
+import app.smartconvo.engine.library.CommitResult
+import app.smartconvo.engine.library.InMemoryStore
+import app.smartconvo.engine.library.Library
+import app.smartconvo.engine.qa.AnswerEngine
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/**
+ * Regression tests from a real phone session with a résumé PDF. The fixture is the page text
+ * PDFBox 2.0.27 produces with sortByPosition (as PdfBoxTextSource does), contact line redacted.
+ */
+class ResumeTest {
+    private val today = LocalDate.of(2026, 12, 6)
+    private val pages = (1..3).map { javaClass.getResource("/resume/page$it.txt")!!.readText() }
+
+    private fun engine(pageTexts: List<String> = pages): AnswerEngine {
+        val l = Library("personal", InMemoryStore())
+        assertIs<CommitResult.Committed>(l.add(PdfPages.build("MM - D&A 7.1 (1).pdf", pageTexts)))
+        return AnswerEngine(l, today = { today })
+    }
+
+    /** The same text as an earlier import stored it: each page one run-on paragraph. */
+    private fun legacyEngine(): AnswerEngine = engine(pages.map { p -> p.lines().joinToString(" ") { it.trim() } })
+
+    private fun AnswerEngine.say(q: String) = ask(q).display
+
+    private fun assertHas(answer: String, vararg parts: String) =
+        parts.forEach { assertTrue(answer.contains(it), "expected “$it” in: $answer") }
+
+    @Test fun `year inside a job's date range names the employer`() {
+        val e = engine()
+        assertHas(e.say("where did mrinal work in 2020"), "Google", "Aug 2019 – Mar 2023")
+        assertHas(e.say("where did mrinal work in 2018"), "Cognizant", "Amazon")
+        assertHas(e.say("what was he doing in 2016"), "Sri Mani Solutions")
+        assertHas(e.say("where did mrinal work in 2012"), "None of the dated entries", "2012", "Jan 2015")
+    }
+
+    @Test fun `when did X work at an employer gives the dates`() {
+        val e = engine()
+        val a = e.ask("when did mrinal work in google")
+        assertEquals(Outcome.ANSWERED, a.outcome)
+        assertHas(a.display, "Google", "Aug 2019 to Mar 2023")
+        assertFalse(a.display.contains("Analytics Tools"))
+        assertHas(e.say("when did mrinal work at Amazon"), "Feb 2017 to May 2018")
+        assertHas(e.say("how long did mrinal work at google?"), "3 years and 7 months")
+        assertHas(e.say("when did mrinal work at Microsoft"), "None of the dated entries", "Microsoft")
+    }
+
+    @Test fun `follow ups restate or challenge the previous question`() {
+        val e = engine()
+        e.ask("when did mrinal work in google")
+        val asked = e.say("i asked when?")
+        assertHas(asked, "Aug 2019 to Mar 2023")
+        assertFalse(asked.contains("couldn't find an asked"))
+        assertHas(e.say("there are no dates?"), "Aug 2019", "Mar 2023")
+    }
+
+    @Test fun `current role and what is he doing now`() {
+        val e = engine()
+        assertHas(e.say("what's is MRINAL role?"), "Senior Data & Analytics | Nirmaan Organization (USA)", "Jul 2025")
+        assertHas(e.say("currently what is he doing?"), "Nirmaan Organization", "currently")
+        assertHas(e.say("where is he working now?"), "Nirmaan Organization")
+        val role = e.ask("what's is MRINAL role?")
+        assertTrue(role.display.length < 160, "short answer expected: ${role.display}")
+    }
+
+    @Test fun `tell me about gives the profile summary`() {
+        val e = engine()
+        val a = e.ask("tell me about mrinal")
+        assertEquals(Outcome.ANSWERED, a.outcome)
+        assertHas(a.display, "Data & Analytics professional with 10+ years", "Current role: Senior Data & Analytics | Nirmaan Organization (USA)")
+        assertTrue(a.display.length < 500, a.display)
+    }
+
+    @Test fun `work history lists entries newest first`() {
+        val a = engine().say("where did mrinal work?")
+        assertHas(a, "Nirmaan", "Radiant", "Google", "Cognizant", "Amazon")
+        assertTrue(a.indexOf("Nirmaan") < a.indexOf("Google") && a.indexOf("Google") < a.indexOf("Amazon"))
+    }
+
+    @Test fun `pdf job lines are cited on their own`() {
+        val a = engine().ask("when did mrinal work in google")
+        assertEquals("Senior Analytics Lead (Product & Data Analytics) | Google [Aug 2019 – Mar 2023]", a.citations.single().blockText.trim())
+    }
+
+    @Test fun `section questions return the section, not its bare title`() {
+        val e = engine()
+        e.ask("tell me about mrinal")
+        assertHas(e.say("where did he study?"), "University of West Florida", "Vignan's University")
+        assertHas(e.say("what are his skills?"), "GA4", "SQL")
+        assertFalse(e.say("what is his education").contains("“EDUCATION”"))
+        // A section heading must not steal the conversation's subject.
+        assertHas(e.say("when did he work at Radiant"), "Mrinal was", "Mar 2023 to Oct 2023")
+    }
+
+    @Test fun `leftover words never become a fake field name`() {
+        val e = engine()
+        e.ask("tell me about mrinal")
+        for (q in listOf("blah blah?", "what about the zebra crossing", "i asked nothing")) {
+            val a = e.say(q)
+            assertFalse(Regex("couldn't find an? (blah|zebra|nothing|asked)").containsMatchIn(a), a)
+        }
+    }
+
+    @Test fun `documents imported before the extractor change still answer`() {
+        val e = legacyEngine()
+        assertHas(e.say("where did mrinal work in 2020"), "Senior Analytics Lead (Product & Data Analytics) | Google")
+        assertHas(e.say("when did mrinal work in google"), "Aug 2019 to Mar 2023")
+        assertHas(e.say("where did he work in 2015"), "E-Commerce Development Intern", "Sri Mani Solutions")
+        assertHas(e.say("currently what is he doing?"), "Senior Data & Analytics | Nirmaan Organization (USA)")
+        assertHas(e.say("tell me about mrinal"), "Data & Analytics professional with 10+ years")
+    }
+}
+

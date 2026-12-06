@@ -13,7 +13,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,7 +61,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -98,7 +96,7 @@ import app.smartconvo.voice.Speaker
 private val Navy = Color(0xFF1F4E79)
 
 class MainActivity : ComponentActivity() {
-    private val vm: AppViewModel by viewModels()
+    internal val vm: AppViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -173,6 +171,7 @@ fun MainScreen(vm: AppViewModel, mode: Mode) {
 fun DocumentsScreen(vm: AppViewModel) {
     var replaceTarget by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf<DocumentRevision?>(null) }
+    var pasting by remember { mutableStateOf(false) }
     val mimes = arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain")
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) vm.import(uris)
@@ -198,8 +197,12 @@ fun DocumentsScreen(vm: AppViewModel) {
                     style = MaterialTheme.typography.labelSmall, color = Color.Gray,
                 )
             }
+            vm.searchStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Color.Gray) }
             Spacer(Modifier.height(12.dp))
-            Button(onClick = { picker.launch(mimes) }, modifier = Modifier.fillMaxWidth()) { Text("Import PDF, DOCX or TXT") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { picker.launch(mimes) }, modifier = Modifier.weight(1f)) { Text("Import PDF, DOCX or TXT") }
+                OutlinedButton(onClick = { pasting = true }) { Text("Paste text") }
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 "Removing a document here does not delete your original file.",
@@ -239,6 +242,7 @@ fun DocumentsScreen(vm: AppViewModel) {
             Text("No documents yet. Import a manual, policy or record to start asking questions.", Modifier.padding(top = 24.dp))
         }
     }
+    if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false }
     confirmDelete?.let { d ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
@@ -248,6 +252,33 @@ fun DocumentsScreen(vm: AppViewModel) {
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Keep") } },
         )
     }
+}
+
+/** Paste copied text and keep it as a TXT document, like a file import. */
+@Composable
+fun PasteTextDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("Pasted text.txt") }
+    var text by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Paste text") },
+        text = {
+            Column {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Document name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = text, onValueChange = { text = it }, label = { Text("Text") },
+                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                )
+                Text(
+                    "${Library.fmtBytes(text.toByteArray(Charsets.UTF_8).size.toLong())} of text. Saved on this phone as a TXT document.",
+                    style = MaterialTheme.typography.labelSmall, color = Color.Gray,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(name, text) }, enabled = text.isNotBlank()) { Text("Save as document") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
