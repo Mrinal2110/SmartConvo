@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.smartconvo.ui.MainActivity
@@ -110,23 +112,50 @@ class ScreenshotTourTest {
         rule.waitUntil(15_000) { rule.activity.vm.documents.size == 3 }
         shot("documents-imported")
 
-        rule.onNodeWithText("Ask").performClick()
+        // Folders: long-press one document, tick another, Group, name it, open it, ask inside it.
+        rule.onNodeWithText("Pump Manual").performTouchInput { longClick() }
+        rule.onNodeWithText("Warranty Card").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("2 selected"), 5_000)
+        shot("select-documents")
+        rule.onNodeWithText("Group").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Create folder"), 5_000)
+        rule.onNode(hasSetTextAction()).performTextReplacement("Pump papers")
+        shot("name-folder")
+        rule.onNodeWithText("Create folder").performClick()
+        rule.waitUntil(10_000) { rule.activity.vm.folders.any { it.name == "Pump papers" && it.docIds.size == 2 } }
+        rule.waitUntilAtLeastOneExists(hasText("Pump papers"), 5_000)
+        shot("folders")
+        rule.onNodeWithText("Pump papers").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Ask in this folder"), 5_000)
+        shot("folder-view")
+        rule.onNodeWithText("Ask in this folder").performClick()
         rule.waitForIdle()
+        ask("When does the warranty expire?", "15 January 2027")
+        ask("How often should I clean the inlet filter?", "every 3 months")
+        ask("When was Ravi born?", "couldn't find")
+        shot("ask-in-folder")
+        rule.onNodeWithText("Asking in", substring = true).performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Answers come only from what you choose here."), 5_000)
+        shot("scope-selector")
+        rule.onNodeWithText("All documents").performClick()
+        rule.waitUntil(5_000) { rule.activity.vm.scope == app.smartconvo.ui.Scope.All }
+        rule.waitForIdle()
+
         ask("When was Ravi born?", "Ravi was born on 15 August 1995.")
         ask("How old is he?", "Ravi is 31")
         ask("What's his ID?", "His employee ID is EMP-00281.")
-        ask("And his address?", "I couldn't find an address for Ravi")
+        ask("And his address?", "I couldn't find Ravi's address")
         shot("ask-ravi-follow-ups")
 
         ask("What about his annual leave?", "His annual leave is 24 days.")
         ask("What's that per month on average?", "That averages 2 days per month")
         shot("ask-calculation")
 
-        ask("Can I use it at 40 °C?", "Yes. Pump-Manual.txt allows 5 to 45 °C")
+        ask("Can I use it at 40 °C?", "Yes, 40 °C is fine.")
         ask("When does the warranty expire?", "15 January 2027")
         shot("ask-range-and-warranty")
 
-        rule.onAllNodesWithText("Show working").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+        rule.onAllNodesWithText("working", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         rule.waitUntilAtLeastOneExists(hasText("Calculation"), 5_000)
         shot("evidence-calculation")
         closeEvidence()
@@ -136,7 +165,7 @@ class ScreenshotTourTest {
         ask("Forecast next month's sales", "outside this assistant's scope")
         shot("ask-prose-and-unsupported")
 
-        rule.onAllNodesWithText("Pump-Manual.txt", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+        rule.onAllNodesWithText("Pump Manual", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         rule.waitUntilAtLeastOneExists(hasText("Evidence"), 5_000)
         shot("evidence-source-passage")
         closeEvidence()
@@ -159,6 +188,13 @@ class ScreenshotTourTest {
         ask("What is the weekly holiday?", "Tuesday")
         ask("What is the refund window?", "7 days from the bill date")
         shot("ask-pasted-text")
+
+        // Two documents that disagree: both values are shown with where they came from.
+        rule.runOnUiThread { rule.activity.vm.importText("Old-Shop-Notice.txt", "OLD SHOP NOTICE\nRefund window: 14 days from the bill date\n") }
+        rule.waitUntil(10_000) { rule.activity.vm.documents.size == 5 }
+        rule.runOnUiThread { rule.activity.vm.newConversation() }
+        ask("What is the refund window?", "Your documents don't agree")
+        shot("ask-conflict")
     }
 
     private fun sampleFile(name: String, bytes: ByteArray): Uri {
