@@ -59,6 +59,20 @@ jobs:
           unzip -l "$apk" | grep -E "assets/mobilebert/(model.onnx|vocab.txt)"
           unzip -l "$apk" | grep -E "lib/.*/libonnxruntime.so"
           ls -l "$apk"
+      - name: Build the shrunk release APK (arm64, R8, signed with the debug key)
+        run: ./gradlew :app:assembleRelease --console=plain
+      - name: APK size breakdown
+        run: |
+          rel=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          if "$aapt2" dump permissions "$rel" | grep -qE "android.permission.(INTERNET|ACCESS_NETWORK_STATE)"; then echo "::error::Release APK requests network access"; exit 1; fi
+          unzip -l "$rel" | grep -E "assets/(minilm|mobilebert)/model.onnx"
+          python3 scripts/apk-size.py app/build/outputs/apk/debug/*.apk "$rel"
+          ls -l app/build/outputs/apk/*/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smartconvo-release-apk
+          path: app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v4
         with:
           name: smartconvo-debug-apk
