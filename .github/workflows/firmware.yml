@@ -28,7 +28,9 @@ jobs:
           esp_idf_version: v5.5
           target: esp32s3
           path: firmware/esp32-companion
+          # Newer component managers resolve LVGL's Kconfig-gated optional dependencies.
           command: >-
+            python -m pip install -q -U "idf-component-manager>=2.4" &&
             idf.py build &&
             cd build &&
             python -m esptool --chip esp32s3 merge_bin -o smartconvo-companion-full.bin @flash_args
