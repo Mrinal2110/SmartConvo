@@ -1,0 +1,29 @@
+package app.smartconvo.engine.extract
+
+import app.smartconvo.engine.DocFormat
+import app.smartconvo.engine.ExtractedDocument
+
+/** Per-page text from a platform PDF library (PDFBox-Android on the phone). */
+data class PdfText(val pages: List<String>, val uncertainOrderPages: List<Int> = emptyList())
+
+fun interface PdfTextSource {
+    /** Throws [ImportException] for encrypted or damaged files. */
+    fun read(bytes: ByteArray): PdfText
+}
+
+/** Identifies the format and extracts text locally. */
+object Importer {
+    fun extract(fileName: String, bytes: ByteArray, pdf: PdfTextSource?): ExtractedDocument {
+        if (bytes.isEmpty()) throw ImportException("The file is empty.")
+        if (bytes.size > Limits.MAX_FILE_BYTES) throw ImportException("The file is larger than 50 MB and cannot be imported.")
+        return when (FormatDetector.detect(bytes, fileName)) {
+            DocFormat.TXT -> TxtExtractor.extract(fileName, bytes)
+            DocFormat.DOCX -> DocxExtractor.extract(fileName, bytes)
+            DocFormat.PDF -> {
+                val source = pdf ?: throw ImportException("PDF support is not available in this build.")
+                val text = source.read(bytes)
+                PdfPages.build(fileName, text.pages, text.uncertainOrderPages)
+            }
+        }
+    }
+}
