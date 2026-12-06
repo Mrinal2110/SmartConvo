@@ -148,10 +148,9 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startListening() else voiceNote = "Microphone permission was declined. You can still type questions."
     }
-    val inScope = vm.scopeDocuments()
 
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
-        ScopeCard(vm, inScope, onChoose = { choosingScope = true }, modifier = Modifier.padding(top = 8.dp))
+        ScopeCard(vm, onChoose = { choosingScope = true }, modifier = Modifier.padding(top = 8.dp))
         ModeSwitch(speakAnswers, { on ->
             speakAnswers = on
             if (!on) speaker.stop()
@@ -165,7 +164,6 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                 TurnView(turn, onOpenSource, onSpeak = { speaker.speak(it) }, reveal = reveal, onRevealed = { revealed += i })
             }
         }
-        if (inScope.size > 1) DocumentStrip(inScope) { d -> vm.chooseScope(Scope.OneDocument(d.docId)) }
         voiceNote?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 12.sp, color = Yellow) }
         // One bar for both: type and send, or tap the microphone. It sits just above the floating navigation.
         Row(
@@ -229,7 +227,7 @@ private fun RoundAction(icon: ImageVector, description: String, background: Colo
  * change it), how many documents it covers with their small thumbnails.
  */
 @Composable
-private fun ScopeCard(vm: AppViewModel, docs: List<DocumentRevision>, onChoose: () -> Unit, modifier: Modifier) {
+private fun ScopeCard(vm: AppViewModel, onChoose: () -> Unit, modifier: Modifier) {
     val shell = LocalShell.current
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Card).padding(horizontal = 18.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -243,8 +241,9 @@ private fun ScopeCard(vm: AppViewModel, docs: List<DocumentRevision>, onChoose: 
             }
         }
         Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onChoose)
+            Modifier.weight(1f, fill = false).clip(RoundedCornerShape(12.dp)).clickable(onClick = onChoose)
                 .semantics(mergeDescendants = true) { contentDescription = "Choose what to ask in" },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -255,24 +254,14 @@ private fun ScopeCard(vm: AppViewModel, docs: List<DocumentRevision>, onChoose: 
             Text(vm.scopeLabel(), fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Icon(Icons.Default.ExpandMore, null, Modifier.size(22.dp), tint = Muted)
         }
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(scopeLine(vm.scope, docs.size), fontSize = 14.sp, color = Muted)
-            Spacer(Modifier.width(10.dp))
-            // Overlapping thumbnails of the documents in scope.
-            Box(Modifier.height(22.dp).width(22.dp + 16.dp * (docs.take(4).size - 1).coerceAtLeast(0))) {
-                docs.take(4).forEachIndexed { i, d ->
-                    Box(Modifier.offset(x = 16.dp * i).size(22.dp).clip(CircleShape).background(Card).padding(2.dp).clip(CircleShape).background(formatAccent(d.format)))
-                }
-            }
-            if (vm.scope is Scope.OneDocument || vm.scope is Scope.InFolder) {
-                Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier.size(30.dp).clip(CircleShape).background(Card2).clickable { vm.chooseScope(Scope.Loose) }
-                        .semantics { contentDescription = "Back to library" },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.Close, null, Modifier.size(15.dp), tint = Muted) }
-            }
+        if (vm.scope is Scope.OneDocument || vm.scope is Scope.InFolder) {
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(30.dp).clip(CircleShape).background(Card2).clickable { vm.chooseScope(Scope.Loose) }
+                    .semantics { contentDescription = "Back to library" },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Default.Close, null, Modifier.size(15.dp), tint = Muted) }
+        }
         }
     }
 }
@@ -284,13 +273,6 @@ private fun SmallRound(icon: ImageVector, description: String, onClick: () -> Un
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, Modifier.size(17.dp), tint = TextHi) }
-}
-
-private fun scopeLine(s: Scope, n: Int): String = when (s) {
-    Scope.Loose -> if (n == 0) "No documents outside folders" else "${countLabel(n)} outside folders"
-    Scope.All -> "Every document · ${countLabel(n)}"
-    is Scope.InFolder -> "Folder · ${countLabel(n)}"
-    is Scope.OneDocument -> "One document"
 }
 
 internal fun formatAccent(f: DocFormat): Color = when (f) { DocFormat.PDF -> Pink; DocFormat.DOCX -> Blue; DocFormat.TXT -> Green }
@@ -315,30 +297,6 @@ private fun ModeSwitch(speech: Boolean, onChange: (Boolean) -> Unit, modifier: M
                         .semantics { contentDescription = label; role = Role.Tab },
                     contentAlignment = Alignment.Center,
                 ) { Icon(icon, null, Modifier.size(17.dp), tint = if (on) OnPill else Muted) }
-            }
-        }
-    }
-}
-
-/** The documents in scope, side by side; tap one to ask only about it. */
-@Composable
-private fun DocumentStrip(docs: List<DocumentRevision>, onPick: (DocumentRevision) -> Unit) {
-    LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-        items(docs, key = { it.docId }) { d ->
-            Row(
-                Modifier.width(170.dp).height(52.dp).clip(RoundedCornerShape(16.dp)).background(Card).clickable { onPick(d) }
-                    .semantics(mergeDescendants = true) { contentDescription = "Ask only ${displayTitle(d.name)}" }
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(formatAccent(d.format)), contentAlignment = Alignment.Center) {
-                    Text(formatTag(d.format), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = OnPill)
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(displayTitle(d.name), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(formatTag(d.format) + (d.pageCount?.let { " · $it p." } ?: ""), fontSize = 11.sp, color = Muted, maxLines = 1)
-                }
             }
         }
     }
