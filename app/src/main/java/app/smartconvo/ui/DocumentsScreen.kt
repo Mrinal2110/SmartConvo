@@ -336,45 +336,19 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
 private fun accentOf(f: DocFormat) = when (f) { DocFormat.PDF -> Pink; DocFormat.DOCX -> Blue; DocFormat.TXT -> Green }
 private fun tagOf(f: DocFormat) = when (f) { DocFormat.PDF -> "PDF"; DocFormat.DOCX -> "DOC"; DocFormat.TXT -> "TXT" }
 
-/** Document and folder counts, with a bar split by file type that grows in on first show. */
+/** Document count against the limit, and the folder count. */
 @Composable
 private fun CountsCard(vm: AppViewModel, modifier: Modifier) {
-    val n = vm.documents.size
-    val byFormat = DocFormat.entries.map { f -> f to vm.documents.count { it.format == f } }.filter { it.second > 0 }
-    val reduce = LocalReduceMotion.current
-    val grow = remember { Animatable(if (reduce) 1f else 0f) }
-    LaunchedEffect(Unit) { if (!reduce) grow.animateTo(1f, tween(800, delayMillis = 200, easing = Smooth)) }
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).padding(18.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("$n", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text(if (n == 1) " document" else " documents", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
-            Spacer(Modifier.weight(1f))
-            val m = vm.folders.size
-            Text(if (m == 1) "1 folder" else "$m folders", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Card2)
-                .graphicsLayer { scaleX = grow.value; transformOrigin = TransformOrigin(0f, 0.5f) },
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            byFormat.forEach { (f, c) -> Box(Modifier.weight(c.toFloat()).fillMaxSize().clip(CircleShape).background(accentOf(f))) }
-            val free = (Quota.MAX_DOCUMENTS - n).coerceAtLeast(0)
-            if (free > 0) Spacer(Modifier.weight(free.toFloat()))
-        }
-        if (byFormat.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                byFormat.forEach { (f, c) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(accentOf(f)))
-                        Text("  ${tagOf(f)} $c", fontSize = 12.sp, color = Muted)
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                Text("${Quota.MAX_DOCUMENTS} max", fontSize = 12.sp, color = Muted)
-            }
-        }
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Text("${vm.documents.size}", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("/${Quota.MAX_DOCUMENTS}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.padding(bottom = 4.dp))
+        Text("  documents", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
+        Spacer(Modifier.weight(1f))
+        val m = vm.folders.size
+        Text(if (m == 1) "1 folder" else "$m folders", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
     }
 }
 

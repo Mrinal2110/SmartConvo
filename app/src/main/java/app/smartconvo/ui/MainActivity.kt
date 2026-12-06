@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.ContentPaste
@@ -110,8 +111,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             SmartConvoTheme {
                 Surface(Modifier.fillMaxSize(), color = Bg) {
+                    // The Merchant side gets its own interface later; for now it shows a placeholder.
+                    // Its code and data stay in place but are not opened.
+                    var merchantPreview by rememberSaveable { mutableStateOf(false) }
                     val mode = vm.mode
-                    if (mode == null) ModeScreen(vm::chooseMode) else MainScreen(vm)
+                    when {
+                        merchantPreview -> UnderConstructionScreen { merchantPreview = false }
+                        mode == Mode.MERCHANT -> UnderConstructionScreen(vm::switchMode)
+                        mode == null -> ModeScreen { m -> if (m == Mode.MERCHANT) merchantPreview = true else vm.chooseMode(m) }
+                        else -> MainScreen(vm)
+                    }
                 }
             }
         }
@@ -148,6 +157,22 @@ private fun ModeCard(icon: ImageVector, title: String, subtitle: String, accent:
                 Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text(subtitle, fontSize = 13.sp, color = Muted)
             }
+        }
+    }
+}
+
+/** Placeholder for the Merchant interface, which is being built separately. */
+@Composable
+fun UnderConstructionScreen(onBack: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
+        Box(Modifier.padding(top = 8.dp)) { RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack) }
+        Column(Modifier.fillMaxSize().padding(bottom = 80.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(Green).riseIn(0), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Storefront, null, Modifier.size(30.dp), tint = OnPill)
+            }
+            Text("Under construction", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp).riseIn(1))
+            Text("The Merchant side is coming soon.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp).riseIn(2))
         }
     }
 }

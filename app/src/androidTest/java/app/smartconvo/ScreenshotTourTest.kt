@@ -93,6 +93,13 @@ class ScreenshotTourTest {
     @Test fun tour() {
         rule.waitForIdle()
         shot("choose-mode")
+        // Merchant is a placeholder for now: an "Under construction" page with a way back.
+        rule.onNodeWithText("Use as Merchant").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Under construction"), 5_000)
+        shot("merchant-under-construction")
+        assertTrue("Merchant must not open a library", rule.activity.vm.mode == null)
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Use for Personal documents"), 5_000)
         rule.onNodeWithText("Use for Personal documents").performClick()
         rule.waitForIdle()
         shot("documents-empty")
