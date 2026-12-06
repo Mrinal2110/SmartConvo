@@ -77,9 +77,7 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
                 else -> null
             }
             val subjectKey = subjectName?.let { "${doc.docId}#$si" }
-            if (subjectKey != null && subjectName != null) {
-                subjects += Subject(subjectKey, subjectName, doc.docId, aliasesFor(subjectName))
-            }
+            if (subjectName != null) subjects += Subject(subjectKey!!, subjectName, doc.docId, aliasesFor(subjectName))
             for ((label, b, r) in sectionFields) {
                 fields += Field(subjectKey, label, Text.contentTokens(label), cite(doc, b, r.first, r.last + 1))
             }
