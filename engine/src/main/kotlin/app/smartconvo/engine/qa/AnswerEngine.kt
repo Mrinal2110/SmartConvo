@@ -14,6 +14,9 @@ import app.smartconvo.engine.math.Numbers
 import app.smartconvo.engine.math.ParsedDate
 import app.smartconvo.engine.math.Quantity
 import app.smartconvo.engine.math.Spelling
+import app.smartconvo.engine.semantic.HybridRetrieval
+import app.smartconvo.engine.semantic.SemanticIndex
+import app.smartconvo.engine.semantic.SemanticSentenceReader
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -21,12 +24,18 @@ import java.time.LocalDate
  * Deterministic question answering over one library: exact identifier lookup, labeled
  * field matching, document-grounded calculations and an extractive reader for prose.
  * Every value shown comes from an original source span or a recorded calculation.
+ *
+ * With [semantic] set, prose questions combine keyword hits with MiniLM similarity. Without it
+ * (low-memory phones, model unavailable) search is exact + keyword only, with the same evidence checks.
  */
 class AnswerEngine(
     private val library: Library,
     private val today: () -> LocalDate = { LocalDate.now() },
     private val reader: SpanReader = LexicalSentenceReader(),
+    private val semantic: SemanticIndex? = null,
 ) {
+    private val semanticReader = semantic?.let { SemanticSentenceReader(it) }
+
     val state = ConversationState()
 
     fun newConversation() = state.reset()
@@ -201,7 +210,7 @@ class AnswerEngine(
         val restrict: (Passage) -> Boolean = if (c.entity != null) { p -> p.subjectKey in c.entity.keys } else { _ -> true }
         val queryTokens = (c.fieldTokens.flatMap { Synonyms.expand(it) } + c.fieldTokens).distinct()
         val passages = c.idx.search(queryTokens + (c.entity?.subjects?.flatMap { it.aliases }?.filter { !it.contains(' ') } ?: emptyList()), 12, restrict)
-        val span = if (c.fieldTokens.isEmpty()) null else reader.read(c.fieldTokens, passages.map { it.first }, c.idx)
+        val span = if (c.fieldTokens.isEmpty()) null else readProse(c, passages, restrict)
         if (span != null) {
             state.lastField = null
             return Templates.prose(span)
@@ -209,6 +218,34 @@ class AnswerEngine(
         val fieldName = describeField(c.fieldTokens, null)
         val docs = c.entity?.subjects?.map { it.docId }?.distinct()?.mapNotNull { c.idx.docById[it] } ?: c.idx.docs
         return Templates.missing(c.alias, fieldName, docs)
+    }
+
+    /**
+     * Lexical reader over the keyword shortlist, or over the hybrid shortlist when MiniLM is on.
+     * If the lexical reader abstains (the question uses other words than the document), the
+     * semantic reader may pick a sentence, subject to its similarity and margin thresholds.
+     */
+    private fun readProse(c: Ctx, keyword: List<Pair<Passage, Double>>, restrict: (Passage) -> Boolean): ReaderSpan? {
+        val keywordOnly = { reader.read(c.fieldTokens, keyword.map { it.first }, c.idx) }
+        val sem = semantic ?: return keywordOnly()
+        return try {
+            // While background indexing runs, this searches the vectors that are ready; keyword search covers the rest.
+            sem.tryIndex(c.idx)
+            val qVec = sem.embedQuery(semanticQuery(c))
+            val shortlist = HybridRetrieval.fuse(keyword, sem.search(qVec, c.idx, 12, restrict), 8, SemanticSentenceReader.DEFAULT_MIN_PASSAGE)
+            reader.read(c.fieldTokens, shortlist.map { it.passage }, c.idx)
+                ?: semanticReader?.read(qVec, shortlist.filter { it.cosine != null })
+        } catch (e: Exception) {
+            keywordOnly() // a model failure must never block an answer that keyword search can give
+        } catch (e: OutOfMemoryError) {
+            keywordOnly()
+        }
+    }
+
+    /** The question with its resolved subject, so "how long is it covered?" is about the product in focus. */
+    private fun semanticQuery(c: Ctx): String {
+        val name = c.entity?.name ?: return c.q
+        return if (Text.containsPhrase(c.q, name)) c.q else "$name: ${c.q}"
     }
 
     private fun describeField(tokens: List<String>, r: Resolution?): String? {

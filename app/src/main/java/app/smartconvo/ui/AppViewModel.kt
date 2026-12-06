@@ -19,6 +19,9 @@ import app.smartconvo.engine.extract.Limits
 import app.smartconvo.engine.library.CommitResult
 import app.smartconvo.engine.library.Library
 import app.smartconvo.engine.qa.AnswerEngine
+import app.smartconvo.engine.semantic.SemanticIndex
+import app.smartconvo.semantic.MeaningSearch
+import app.smartconvo.semantic.SqliteVectorStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,11 +47,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var textBytes by mutableStateOf(0L); private set
     var busy by mutableStateOf(false); private set
     var fts5Available by mutableStateOf<Boolean?>(null); private set
+    /** How questions are searched on this phone, e.g. "keyword + meaning (MiniLM)". */
+    var searchStatus by mutableStateOf<String?>(null); private set
     val imports = mutableStateListOf<ImportStatus>()
     val chat = mutableStateListOf<ChatTurn>()
 
     private var library: Library? = null
     private var engine: AnswerEngine? = null
+    private var semantic: SemanticIndex? = null
+    private val vectorStore by lazy { SqliteVectorStore(app) }
+    private val meaning by lazy { MeaningSearch.load(app) }
 
     init {
         mode?.let { open(it) }
@@ -76,11 +84,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         chat.clear(); imports.clear()
         viewModelScope.launch(Dispatchers.IO) {
             val lib = Library(m.libraryId, store)
-            val eng = AnswerEngine(lib)
+            val sem = (meaning as? MeaningSearch.Availability.Ready)?.let { SemanticIndex(it.embedder, m.libraryId, vectorStore) }
+            val eng = AnswerEngine(lib, semantic = sem)
             withContext(Dispatchers.Main) {
-                library = lib; engine = eng
+                library = lib; engine = eng; semantic = sem
                 refresh(); busy = false
+                indexMeanings()
             }
+        }
+    }
+
+    /** Embeds new passages in the background after the library changes; keyword search works meanwhile. */
+    private fun indexMeanings() {
+        val lib = library ?: return
+        val sem = semantic
+        if (sem == null) {
+            searchStatus = "Keyword search only. " + ((meaning as? MeaningSearch.Availability.KeywordOnly)?.reason ?: "")
+            return
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            val status = try {
+                sem.index(lib.index) { done, total ->
+                    if (done < total) viewModelScope.launch(Dispatchers.Main) { searchStatus = "Preparing meaning search: $done of $total passages" }
+                }
+                "Keyword + meaning search (MiniLM, on this phone)"
+            } catch (e: Throwable) {
+                // Out of memory or a model error: fall back to exact + keyword search with the same checks.
+                withContext(Dispatchers.Main) { semantic = null; engine = AnswerEngine(lib) }
+                "Keyword search only. Meaning search stopped (${e.javaClass.simpleName})"
+            }
+            withContext(Dispatchers.Main) { searchStatus = status }
         }
     }
 
@@ -129,6 +162,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.Main) {
                     if (pos < imports.size) imports[pos] = status
                     refresh()
+                    indexMeanings()
                 }
             }
         }
@@ -142,6 +176,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 refresh()
                 // Deleting evidence invalidates citations in the visible conversation too.
                 chat.clear()
+                indexMeanings() // also drops the deleted document's vectors
             }
         }
     }

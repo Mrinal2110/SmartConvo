@@ -33,3 +33,6 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# MiniLM model files (fetched by scripts/fetch-minilm.sh, bundled into the APK at build time)
+models/
