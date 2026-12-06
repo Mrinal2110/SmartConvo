@@ -182,6 +182,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                     item {
                         ScreenHeader("Library", Modifier.riseIn(0)) {
                             if (vm.documents.isNotEmpty()) RoundIcon(Icons.Default.Search, "Search") { searching = true }
+                            RoundIcon(Icons.Default.Add, "Add documents", LocalShell.current.onAdd)
                             RoundIcon(Icons.Default.SwapHoriz, "Switch mode", vm::switchMode)
                         }
                     }

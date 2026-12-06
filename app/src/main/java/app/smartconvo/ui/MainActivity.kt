@@ -71,6 +71,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.filled.BluetoothDisabled
+import androidx.compose.material.icons.filled.BluetoothConnected
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -97,6 +102,10 @@ import app.smartconvo.engine.Citation
 
 internal val SHEET_SHAPE = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 internal val MIMES = arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain")
+
+/** Actions the screen headers share: the add sheet and the device sheet, plus the device state. */
+internal class Shell(val deviceConnected: Boolean, val onAdd: () -> Unit, val onDevice: () -> Unit)
+internal val LocalShell = staticCompositionLocalOf { Shell(false, {}, {}) }
 
 /** Space the floating navigation takes at the bottom of each screen. */
 internal val NAV_SPACE = 96.dp
@@ -193,12 +202,42 @@ internal fun RoundIcon(icon: ImageVector, description: String, onClick: () -> Un
     ) { Icon(icon, null, Modifier.size(19.dp), tint = TextHi) }
 }
 
-/** Avatar and round buttons on one line, then a bold large title. */
+/**
+ * Voice device status: a Bluetooth icon with a green dot when the device is connected and active,
+ * grey when not. Driven by one value so it can be wired to the real link later.
+ */
+@Composable
+internal fun DeviceChip(connected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.height(40.dp).clip(CircleShape).background(Card).clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = if (connected) "Device connected" else "Device not connected" }
+            .padding(start = 12.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (connected) Icons.Default.BluetoothConnected else Icons.Default.Bluetooth, null, Modifier.size(18.dp), tint = if (connected) TextHi else Muted)
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) Green else Muted.copy(alpha = 0.6f)))
+    }
+}
+
+@Composable
+private fun DeviceSheet(connected: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(56.dp).clip(CircleShape).background(if (connected) Green else Card2), contentAlignment = Alignment.Center) {
+            Icon(if (connected) Icons.Default.BluetoothConnected else Icons.Default.BluetoothDisabled, null, tint = if (connected) OnPill else Muted)
+        }
+        Text(if (connected) "Device connected" else "Device not connected", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+        Text(if (connected) "Ask out loud through your SmartConvo device." else "Your SmartConvo voice device will show here.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Device status and round buttons on one line, then a bold large title. */
 @Composable
 internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
     Column(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Avatar()
+            val shell = LocalShell.current
+            DeviceChip(shell.deviceConnected, shell.onDevice)
             Spacer(Modifier.weight(1f))
             actions()
         }
@@ -215,9 +254,11 @@ fun MainScreen(vm: AppViewModel) {
     var source by remember { mutableStateOf<AnswerRecord?>(null) }
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
+    var deviceSheet by remember { mutableStateOf(false) }
     val reduce = LocalReduceMotion.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
 
+    CompositionLocalProvider(LocalShell provides Shell(vm.deviceConnected, { adding = true }, { deviceSheet = true })) {
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         if (vm.busy) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Pill)
         else AnimatedContent(
@@ -235,10 +276,16 @@ fun MainScreen(vm: AppViewModel) {
             else AskScreen(vm) { source = it }
         }
         FloatingNav(
-            selected = tab, adding = adding,
-            onSelect = { tab = it }, onAdd = { adding = true },
+            selected = tab, onSelect = { tab = it },
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
         )
+    }
+    }
+    if (deviceSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { deviceSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Card, shape = SHEET_SHAPE,
+        ) { DeviceSheet(vm.deviceConnected) }
     }
     source?.let { a ->
         ModalBottomSheet(
@@ -279,21 +326,20 @@ private fun AddChoice(icon: ImageVector, title: String, subtitle: String, accent
 }
 
 /**
- * Floating pill navigation: Documents, Ask and a round "+". A light pill glides under the selected
- * tab on a spring, with a light haptic tick. Everything snaps when the phone's animations are off.
+ * Floating pill navigation: Library and Chat. A light pill glides under the selected tab on a
+ * spring, with a light haptic tick. Everything snaps when the phone's animations are off.
  */
 @Composable
-private fun FloatingNav(selected: Int, adding: Boolean, onSelect: (Int) -> Unit, onAdd: () -> Unit, modifier: Modifier) {
+private fun FloatingNav(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
     val reduce = LocalReduceMotion.current
-    val tabW = 64.dp
+    val tabW = 72.dp
     val gap = 6.dp
     val pad = 6.dp
     val x by animateDpAsState(
         (tabW + gap) * selected,
         if (reduce) snap<Dp>() else spring<Dp>(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "pill",
     )
-    val turn by animateFloatAsState(if (adding) 45f else 0f, if (reduce) snap<Float>() else spring<Float>(dampingRatio = 0.55f), label = "plus")
     Box(modifier.shadow(18.dp, CircleShape).clip(CircleShape).background(Bar).padding(pad)) {
         Box(Modifier.offset(x = x).size(tabW, 46.dp).clip(CircleShape).background(Pill))
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -308,12 +354,6 @@ private fun FloatingNav(selected: Int, adding: Boolean, onSelect: (Int) -> Unit,
                     contentAlignment = Alignment.Center,
                 ) { Icon(icon, null, Modifier.size(22.dp), tint = if (on) OnPill else Muted) }
             }
-            Box(
-                Modifier.size(tabW, 46.dp).clip(CircleShape).background(Card2)
-                    .clickable { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onAdd() }
-                    .semantics { contentDescription = "Add documents"; role = Role.Button },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.Add, null, Modifier.size(24.dp).rotate(turn), tint = TextHi) }
         }
     }
 }
