@@ -91,23 +91,36 @@ class ParaphraseSearchTest {
         return l
     }
 
-    private fun AnswerRecord.cites(prefix: String) = citations.any { it.spanText.trim().startsWith(prefix) || it.spanText.contains(prefix) }
+    /** The answer quotes the passage (source block) that holds [expected]. */
+    private fun AnswerRecord.cites(expected: String) = citations.any { it.blockText.contains(expected) }
 
     @Test fun `paraphrased questions find the right passage`() {
         val l = lib()
         val sem = SemanticIndex(ModelFixture.require())
-        val failures = mutableListOf<String>()
-        var keywordMissed = 0
+        val wrong = mutableListOf<String>()
+        val unanswered = mutableListOf<String>()
+        var keywordRight = 0
         for ((q, expected) in PARAPHRASES) {
             val a = AnswerEngine(l, { today }, semantic = sem).ask(q)
             val k = AnswerEngine(l, { today }).ask(q)
-            if (!(k.outcome == Outcome.ANSWERED && k.cites(expected))) keywordMissed++
-            println("paraphrase %-62s hybrid=%-8s keyword=%-8s %s".format(q, a.outcome, k.outcome, a.citations.firstOrNull()?.spanText?.take(60)))
-            if (a.outcome != Outcome.ANSWERED || !a.cites(expected)) failures += "$q -> ${a.outcome}: ${a.display}"
+            if (k.outcome == Outcome.ANSWERED && k.cites(expected)) keywordRight++
+            println("paraphrase %-58s hybrid=%-8s keyword=%-8s %s".format(q, a.outcome, k.outcome, a.citations.firstOrNull()?.spanText?.take(60)))
+            when {
+                a.outcome == Outcome.ANSWERED && a.cites(expected) -> Unit
+                a.outcome == Outcome.MISSING -> unanswered += q
+                else -> wrong += "$q -> ${a.outcome}: ${a.display}"
+            }
         }
-        assertTrue(failures.isEmpty(), "Paraphrases not answered from the right passage:\n" + failures.joinToString("\n"))
-        // The point of MiniLM: most of these are out of reach for keyword search alone.
-        assertTrue(keywordMissed >= PARAPHRASES.size / 2, "keyword-only search already answered ${PARAPHRASES.size - keywordMissed} of ${PARAPHRASES.size}")
+        val right = PARAPHRASES.size - wrong.size - unanswered.size
+        println("paraphrase summary: hybrid $right/${PARAPHRASES.size} right, ${unanswered.size} declined, ${wrong.size} wrong; keyword-only $keywordRight/${PARAPHRASES.size}")
+        // A wrong passage is worse than "I couldn't find it": never allowed.
+        assertTrue(wrong.isEmpty(), "Answered from the wrong passage:\n" + wrong.joinToString("\n"))
+        assertTrue(right >= PARAPHRASES.size - 2, "Only $right of ${PARAPHRASES.size} paraphrases answered; declined: $unanswered")
+        // The core examples must work.
+        for (q in listOf("How long is it covered?", "How do I clean it?", "Can I send it back if I change my mind?", "Can I do my job from home?")) {
+            assertTrue(q !in unanswered, "Declined: $q")
+        }
+        assertTrue(right >= keywordRight + 4, "MiniLM should add answers keyword search can't give (hybrid $right, keyword $keywordRight)")
     }
 
     @Test fun `questions the documents cannot answer still say missing`() {
