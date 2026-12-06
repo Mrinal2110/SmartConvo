@@ -197,11 +197,12 @@ class ScreenshotTourTest {
         device.pressBack()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Device not connected").fetchSemanticsNodes().isEmpty() }
         // The segmented filter.
-        rule.onAllNodesWithText("Folders")[0].performClick() // the segment; the section title comes after it
+        rule.onNodeWithText("Folders").performClick()
         rule.waitForIdle()
-        shot("library-folders-only")
-        rule.onNodeWithText("All").performClick()
+        shot("library-folders")
+        rule.onNodeWithText("Documents").performClick()
         rule.waitForIdle()
+        shot("library-documents")
         // The round "+" opens the add sheet: import files or paste text.
         rule.onNodeWithContentDescription("Add documents").performClick()
         rule.waitUntilAtLeastOneExists(hasText("Paste text"), 5_000)
@@ -216,6 +217,8 @@ class ScreenshotTourTest {
         shot("paste-text-dialog", keepKeyboard = true)
         rule.onNodeWithText("Save as document").performClick()
         rule.waitUntil(10_000) { rule.activity.vm.documents.size == 4 }
+        rule.onNodeWithText("Documents").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Shop Notice"), 5_000)
         shot("documents-with-pasted-text")
         rule.onNodeWithContentDescription("Ask").performClick()
         rule.waitForIdle()
