@@ -17,10 +17,34 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Engine unit tests
-        run: ./gradlew :engine:test --console=plain
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache MiniLM files
+        uses: actions/cache@v4
+        with:
+          path: models/minilm
+          key: minilm-${{ hashFiles('scripts/minilm.sha256') }}-ref
+      - name: Fetch MiniLM (pinned, checksummed; build time only)
+        run: scripts/fetch-minilm.sh --reference
+      - name: Reference outputs (Hugging Face tokenizer + Python ONNX Runtime)
+        run: |
+          pip install --quiet tokenizers onnxruntime numpy
+          python scripts/minilm_reference.py models/minilm
+      - name: Engine unit tests (including real MiniLM paraphrase tests)
+        run: ./gradlew :engine:test --console=plain -Psmartconvo.requireModel=true -Psmartconvo.showTestOutput
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --console=plain
+      - name: Check the APK is offline-only and bundles MiniLM
+        run: |
+          apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          perms=$("$aapt2" dump permissions "$apk")
+          echo "$perms"
+          if echo "$perms" | grep -q "android.permission.INTERNET"; then echo "::error::APK requests INTERNET"; exit 1; fi
+          unzip -l "$apk" | grep -E "assets/minilm/(model.onnx|vocab.txt)"
+          unzip -l "$apk" | grep -E "lib/.*/libonnxruntime.so"
+          ls -l "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: smartconvo-debug-apk

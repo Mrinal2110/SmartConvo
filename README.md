@@ -14,7 +14,7 @@ Everything runs on the phone: the app has no INTERNET permission and is excluded
 | Quota | 20 active documents, 10,000,000 UTF-8 bytes of extracted text, checked at commit under a lock |
 | Revisions | Immutable per revision; a failed replacement keeps the old revision searchable |
 | Scanned pages | Skipped pages are listed on the document and mentioned in "missing" answers |
-| Retrieval | Exact identifier lookup, labeled field index (`Label: value`, 2-column and header tables), BM25 passages |
+| Retrieval | Exact identifier lookup, labeled field index (`Label: value`, 2-column and header tables), BM25 passages, plus on-device MiniLM meaning search fused with BM25 (see below) |
 | Reader | Deterministic lexical sentence reader behind a `SpanReader` interface (MiniLM / MobileBERT plug in here) |
 | Evidence | Every value comes from an original span; citations open page / heading / cell / line range |
 | Conversation | Last 10 turns, pronoun and "what about…" follow-ups, "I meant the controller" corrections, clarification replies, reset on library change |
@@ -25,11 +25,40 @@ Everything runs on the phone: the app has no INTERNET permission and is excluded
 
 ## Not yet in this build
 
-- MiniLM embeddings and the neural QA reader (needs model export, tokenizer verification and on-device benchmarks).
+- The neural QA reader (MobileBERT / MiniLM-SQuAD2). MiniLM *embeddings* for retrieval are in.
 - SQLite FTS5 search path: FTS5 availability is probed and shown, search currently uses the built-in BM25 index.
 - Encryption at rest with Android Keystore.
 - ESP32-S3 companion (BLE pairing, Wi-Fi audio), sherpa-onnx speech packs, non-English language packs.
 - The 700-question benchmark and device measurements. Accuracy and latency figures are targets, not results.
+
+## Meaning search (MiniLM)
+
+Questions worded differently from the document ("how do I clean it?" for "Wipe the body with a damp
+cloth") are matched by meaning, fully on the phone:
+
+- **Model:** `sentence-transformers/all-MiniLM-L6-v2`, int8 ONNX (`model_qint8_arm64.onnx`, ~23 MB,
+  Apache 2.0), run with ONNX Runtime for Android (MIT). Bundled in the APK at build time by
+  `scripts/fetch-minilm.sh` (pinned revision + SHA-256). Nothing is downloaded at runtime and the app
+  still has no INTERNET permission (CI checks the APK).
+- **Tokenizer:** BERT uncased WordPiece in Kotlin, checked on CI against the Hugging Face tokenizer
+  (identical ids), and the Kotlin embeddings against Python ONNX Runtime and the fp32 model.
+- **Answer path:** exact identifiers and labeled fields first, as before. For prose, BM25 hits and
+  MiniLM neighbours are merged by reciprocal rank fusion, overlapping passages are removed and a
+  shortlist of 8 goes to the reader. The lexical reader runs first; only when it abstains does the
+  semantic reader pick the source sentence closest in meaning, and only above a similarity threshold
+  calibrated on paraphrase and unrelated-question sets (`ParaphraseSearchTest`). Answers are still
+  quoted from the original span with a citation.
+- **Vectors:** stored per passage revision in their own database (`vectors.db`), apart from the
+  text; only new revisions are embedded on import, and vectors of deleted or replaced revisions are
+  dropped. Indexing runs in the background; keyword search answers meanwhile.
+- **Low-memory fallback:** phones flagged low-RAM or with under 3 GB RAM, builds without the model,
+  or any model error use exact + keyword search only, with the same evidence checks. The Documents
+  screen shows which mode is active.
+
+```
+scripts/fetch-minilm.sh                      # model + vocab into models/minilm (git-ignored)
+./gradlew :engine:test                       # model tests run when the files are present
+```
 
 ## Layout
 
