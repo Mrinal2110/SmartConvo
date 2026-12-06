@@ -37,6 +37,9 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
     private var avgLen = 1.0
     val docById: Map<String, DocumentRevision> = docs.associateBy { it.docId }
 
+    /** Dated entries (résumé jobs, project periods), in document order. */
+    val timeline: List<TimelineEntry> by lazy { Timeline.extract(docs) }
+
     init {
         for (doc in docs) indexDoc(doc)
         passages.forEach { p -> p.tokens.toSet().forEach { df[it] = (df[it] ?: 0) + 1 } }
@@ -55,6 +58,7 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
             else current.second += b
         }
         // 2. Tables by (heading, table) for header-style tables whose rows are records.
+        var carried: String? = null
         for ((si, section) in sections.withIndex()) {
             val (heading, blocks) = section
             val sectionFields = mutableListOf<Triple<String, Block, IntRange>>()
@@ -71,13 +75,17 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
                 }
             }
             val nameField = sectionFields.firstOrNull { (label, _, _) -> Text.normalize(label) in NAME_LABELS }
+            // A generic section heading ("EDUCATION", "Core Skills") is not a new subject: it still belongs to
+            // the person or product the document is about, so "his education" keeps the conversation on them.
+            val genericSection = nameField == null && heading != null && isGenericSection(heading.text)
             val subjectName = when {
                 nameField != null -> nameField.second.text.substring(nameField.third.first, nameField.third.last + 1)
-                heading != null -> heading.text.trimStart('#', ' ')
+                heading != null && !genericSection -> heading.text.trimStart('#', ' ')
                 else -> null
             }
-            val subjectKey = subjectName?.let { "${doc.docId}#$si" }
+            val subjectKey = subjectName?.let { "${doc.docId}#$si" } ?: carried.takeIf { genericSection }
             if (subjectName != null) subjects += Subject(subjectKey!!, subjectName, doc.docId, aliasesFor(subjectName))
+            if (subjectKey != null) carried = subjectKey
             for ((label, b, r) in sectionFields) {
                 fields += Field(subjectKey, label, Text.contentTokens(label), cite(doc, b, r.first, r.last + 1))
             }
@@ -185,6 +193,18 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
         val NAME_LABELS = setOf("name", "full name", "employee name", "customer name", "product", "product name", "item", "model", "device")
 
         private val NON_ALIAS = Text.STOPWORDS + setOf("policy", "section", "manual", "chapter", "part", "general", "overview", "introduction", "details", "information", "record", "notes", "appendix", "table", "summary", "terms", "conditions")
+
+        private val SECTION_WORDS = setOf(
+            "education", "experience", "professional", "work", "employment", "history", "skill", "core", "technical", "key",
+            "summary", "profile", "objective", "career", "project", "side", "certification", "award", "achievement",
+            "language", "reference", "contact", "interest", "hobby", "publication", "volunteer", "training", "course",
+            "qualification", "academic", "personal", "competency", "strength", "accomplishment", "highlight", "about", "me", "and", "&",
+        )
+
+        fun isGenericSection(heading: String): Boolean {
+            val t = Text.tokens(heading.trimStart('#', ' '))
+            return t.isNotEmpty() && t.size <= 4 && t.all { it in SECTION_WORDS }
+        }
 
         fun aliasesFor(name: String): Set<String> {
             val toks = Text.tokens(name).filter { it.length >= 2 && it !in NON_ALIAS && !Synonyms.isFieldWord(it) }

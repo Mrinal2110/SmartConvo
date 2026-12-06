@@ -6,6 +6,7 @@ import app.smartconvo.engine.DocFormat
 import app.smartconvo.engine.ExtractedDocument
 import app.smartconvo.engine.ExtractionNotes
 import app.smartconvo.engine.SourceLocator
+import app.smartconvo.engine.index.Timeline
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -274,14 +275,20 @@ object PdfPages {
                     }
                 }
                 for (l in lines) {
-                    if (FieldPatterns.LABEL_VALUE.containsMatchIn(l)) {
+                    // Label lines, dated entries ("Analyst | Acme [Jan 2020 – Present]") and SECTION TITLES
+                    // stand alone so they cite cleanly instead of merging a whole page into one paragraph.
+                    if (FieldPatterns.LABEL_VALUE.containsMatchIn(l) || Timeline.isEntryLine(l) || (buf.isNotEmpty() && isSectionTitle(l))) {
                         flush()
                         blocks += Block(blocks.size, BlockKind.PARAGRAPH, l, SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++))
                     } else if (lines.size > 1 && l.length in 2..60 && !l.endsWith('.') && l.first().isUpperCase() && buf.isEmpty() && l.split(' ').size <= 6) {
                         flush()
                         heading = l
                         blocks += Block(blocks.size, BlockKind.HEADING, l, SourceLocator(page = pageNo, heading = l, paragraph = paraIdx++))
-                    } else buf += l
+                    } else {
+                        // A bullet starts a new paragraph; wrapped continuation lines join it.
+                        if (BULLET.containsMatchIn(l)) flush()
+                        buf += l
+                    }
                 }
                 flush()
             }
@@ -294,6 +301,14 @@ object PdfPages {
             if (uncertainOrderPages.isNotEmpty()) add("Reading order may be uncertain on page(s) ${uncertainOrderPages.joinToString()}.")
         }
         return ExtractedDocument(name, DocFormat.PDF, blocks, ExtractionNotes(skipped, uncertainOrderPages, warnings), pages.size)
+    }
+
+    private val BULLET = Regex("^(?:[•▪●◦‣∙·*–-]|o(?=\\s)|\\d{1,2}[.)](?=\\s))\\s*")
+
+    /** "PROFESSIONAL EXPERIENCE", "CORE SKILLS": short all-caps lines without digits. */
+    private fun isSectionTitle(l: String): Boolean {
+        val letters = l.filter { it.isLetter() }
+        return letters.length >= 3 && l.length <= 40 && letters.all { it.isUpperCase() } && l.none { it.isDigit() } && l.split(' ').size <= 5
     }
 }
 
