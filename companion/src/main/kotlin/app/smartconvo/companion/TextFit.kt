@@ -3,14 +3,14 @@ package app.smartconvo.companion
 object TextFit {
     /**
      * UTF-8 bytes of [text] cut to at most [maxBytes], on a word boundary when one is near,
-     * never inside a character, with an ellipsis when something was cut.
+     * never inside a character, with an ellipsis when something was cut. The companion's
+     * font has no "…" glyph, so the default ellipsis is three dots.
      */
-    fun utf8(text: String, maxBytes: Int): ByteArray {
+    fun utf8(text: String, maxBytes: Int, ellipsis: String = "..."): ByteArray {
         val clean = text.replace(Regex("\\s+"), " ").trim()
         val all = clean.toByteArray(Charsets.UTF_8)
         if (all.size <= maxBytes) return all
-        val ellipsis = "…".toByteArray(Charsets.UTF_8)
-        val budget = maxBytes - ellipsis.size
+        val budget = maxBytes - ellipsis.toByteArray(Charsets.UTF_8).size
         val sb = StringBuilder()
         var used = 0
         var i = 0
@@ -23,6 +23,6 @@ object TextFit {
         var cut = sb.toString()
         val space = cut.lastIndexOf(' ')
         if (space >= cut.length * 2 / 3) cut = cut.substring(0, space)
-        return (cut.trimEnd(' ', ',', ';', ':') + "…").toByteArray(Charsets.UTF_8)
+        return (cut.trimEnd(' ', ',', ';', ':') + ellipsis).toByteArray(Charsets.UTF_8)
     }
 }
