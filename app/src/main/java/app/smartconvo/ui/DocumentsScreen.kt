@@ -82,6 +82,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -137,6 +141,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
     var replaceTarget by remember { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableIntStateOf(0) }
+    var searching by rememberSaveable { mutableStateOf(false) }
     val reduce = LocalReduceMotion.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
     val replacer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -175,13 +180,25 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = NAV_SPACE + 40.dp)) {
                 if (folder == null) {
                     item {
-                        ScreenHeader("Library", Modifier.riseIn(0)) { RoundIcon(Icons.Default.SwapHoriz, "Switch mode", vm::switchMode) }
+                        ScreenHeader("Library", Modifier.riseIn(0)) {
+                            if (vm.documents.isNotEmpty()) RoundIcon(Icons.Default.Search, "Search") { searching = true }
+                            RoundIcon(Icons.Default.SwapHoriz, "Switch mode", vm::switchMode)
+                        }
                     }
                     item { CountsCard(vm, Modifier.padding(top = 16.dp).riseIn(1)) }
                     if (vm.imports.any { it.ok != true }) item { ImportList(vm) }
                     if (vm.documents.isNotEmpty()) {
-                        item { SearchField(query, { query = it }, Modifier.padding(top = 16.dp).riseIn(2)) }
-                        item { Segmented(FILTERS, filter, { filter = it }, Modifier.padding(top = 12.dp).riseIn(3)) }
+                        item {
+                            // Search stays a header icon until tapped; then the bar slides open, focused.
+                            AnimatedVisibility(
+                                visible = searching,
+                                enter = if (reduce) fadeIn(snap()) else expandVertically(tween(320, easing = Smooth)) + fadeIn(tween(220)),
+                                exit = if (reduce) fadeOut(snap()) else shrinkVertically(tween(260, easing = Smooth)) + fadeOut(tween(160)),
+                            ) {
+                                SearchField(query, { query = it }, onClose = { query = ""; searching = false }, Modifier.padding(top = 16.dp))
+                            }
+                        }
+                        item { Segmented(FILTERS, filter, { filter = it }, Modifier.padding(top = 16.dp).riseIn(2)) }
                     }
                     if (showFolders && folders.isNotEmpty()) {
                         item { SectionTitle("Folders") }
@@ -362,9 +379,11 @@ private fun CountsCard(vm: AppViewModel, modifier: Modifier) {
 }
 
 @Composable
-private fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier) {
+private fun SearchField(value: String, onChange: (String) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     Row(
-        modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(Card).padding(horizontal = 16.dp),
+        modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(Card).padding(start = 16.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Default.Search, null, Modifier.size(20.dp), tint = Muted)
@@ -374,10 +393,13 @@ private fun SearchField(value: String, onChange: (String) -> Unit, modifier: Mod
             BasicTextField(
                 value = value, onValueChange = onChange, singleLine = true,
                 textStyle = TextStyle(color = TextHi, fontSize = 15.sp), cursorBrush = SolidColor(TextHi),
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search documents" },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search documents" },
             )
         }
-        if (value.isNotEmpty()) Icon(Icons.Default.Close, "Clear search", Modifier.size(18.dp).clickable { onChange("") }, tint = Muted)
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClose).semantics { contentDescription = "Close search" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Default.Close, null, Modifier.size(18.dp), tint = Muted) }
     }
 }
 

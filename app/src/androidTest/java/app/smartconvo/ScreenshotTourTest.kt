@@ -181,10 +181,13 @@ class ScreenshotTourTest {
         rule.waitForIdle()
         shot("library-dark")
         // Search and the segmented filter.
+        rule.onNodeWithContentDescription("Search").performClick()
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Search documents"), 5_000)
         rule.onNode(hasContentDescription("Search documents")).performTextInput("pump")
         rule.waitForIdle()
         shot("library-search")
-        rule.onNodeWithContentDescription("Clear search").performClick()
+        rule.onNodeWithContentDescription("Close search").performClick()
+        rule.waitForIdle()
         rule.onAllNodesWithText("Folders")[0].performClick() // the segment; the section title comes after it
         rule.waitForIdle()
         shot("library-folders-only")
