@@ -162,9 +162,8 @@ private fun ScopePill(label: String, scope: Scope, onClick: () -> Unit) {
             Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(scopeIcon(scope), null, Modifier.size(18.dp), tint = Indigo)
                 Spacer(Modifier.width(8.dp))
-                Text("Asking in: ", style = MaterialTheme.typography.labelLarge, color = Muted)
                 Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
-                Icon(Icons.Default.ExpandMore, "Choose what to ask", Modifier.size(20.dp), tint = Muted)
+                Icon(Icons.Default.ExpandMore, "Choose what to ask in", Modifier.size(20.dp), tint = Muted)
             }
         }
     }
@@ -183,7 +182,6 @@ fun ScopeSheet(vm: AppViewModel, onChoose: (Scope) -> Unit) {
         item {
             Column(Modifier.padding(horizontal = 24.dp)) {
                 Text("Ask in", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("Answers come only from what you choose here.", style = MaterialTheme.typography.bodySmall, color = Muted)
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -237,13 +235,7 @@ private fun EmptyChat(vm: AppViewModel) {
             Icon(Icons.Default.Forum, null, Modifier.size(30.dp), tint = Indigo)
         }
         Spacer(Modifier.height(16.dp))
-        Text("What would you like to know?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            if (vm.documents.isEmpty()) "Add a document first from the Documents tab."
-            else "Ask in your own words, like “When does the warranty end?” or “How much is the total?”",
-            style = MaterialTheme.typography.bodyMedium, color = Muted,
-        )
+        Text(if (vm.documents.isEmpty()) "Add a document to begin" else "What would you like to know?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }
 

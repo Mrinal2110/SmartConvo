@@ -309,7 +309,9 @@ class AnswerEngine(
             else -> { _ -> true }
         }
         val passages = c.idx.search(queryTokens + (c.entity?.subjects?.flatMap { it.aliases }?.filter { !it.contains(' ') } ?: emptyList()), 12, restrict)
-        val span = if (asked.isEmpty()) null else readProse(c, asked, passages, restrict)
+        val span = (if (asked.isEmpty()) null else readProse(c, asked, passages, restrict))
+            // A price question needs an answer with a price in it, from any reader.
+            ?.takeUnless { r -> PRICE_ASKED.containsMatchIn(c.q) && !CURRENCY.containsMatchIn((r.answer ?: r.citation).spanText) }
         if (span != null) {
             state.lastField = null
             crossDocConflict(c, asked, queryTokens, span, restrict)?.let { return it }
@@ -479,6 +481,8 @@ class AnswerEngine(
      * a time for "when" ("night" from "opening night" is not when it opens).
      */
     private fun answerTypeFits(q: String, answer: String): Boolean = when {
+        // "How much is a day pass?" asks for a price: "30" from "within 30 days" is not one.
+        PRICE_ASKED.containsMatchIn(q) -> CURRENCY.containsMatchIn(answer) || Regex("\\bfree\\b", RegexOption.IGNORE_CASE).containsMatchIn(answer)
         AMOUNT.containsMatchIn(q) -> answer.any(Char::isDigit) || NUMBER_WORDS.containsMatchIn(answer)
         WHEN_ASKED.containsMatchIn(q) -> TIME_EXPR.containsMatchIn(answer) || answer.any(Char::isDigit) || TIME_WORDS.containsMatchIn(answer)
         WHO_ASKED.containsMatchIn(q) -> answer.any { it.isUpperCase() || it == '@' } // a name or contact, not "teams"
@@ -851,6 +855,8 @@ class AnswerEngine(
         private val WHEN_ASKED = Regex("\\b(when|what time|what date|how soon|which (day|month|year))\\b", RegexOption.IGNORE_CASE)
         private val FIGURE = Regex("(?:₹|\\$|€|£|Rs\\.?|INR)\\s?\\d|\\d")
         private val TIME_EXPR = Regex("\\b\\d+\\s*(?:weeks?|months?|days?|years?|hours?|hrs?|am|pm)\\b|\\b(?:19|20)\\d{2}\\b|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d", RegexOption.IGNORE_CASE)
+        private val PRICE_ASKED = Regex("^(?:and |so )?how much (?:is|are|does|do|will)\\b|\\b(price|cost|costs|fee|fees|charge|rent)\\b", RegexOption.IGNORE_CASE)
+        private val CURRENCY = Regex("₹|\\$|€|£|\\bRs\\.?|\\bINR\\b")
         private val AMOUNT = Regex("\\b(how much|how many|how big|how large|price|prices|cost|costs|fee|fees|rent|charge|charges|amount|budget|salary|revenue)\\b", RegexOption.IGNORE_CASE)
         private val META = Regex("^(?:no[,.]?\\s+)?(i asked|i was asking|i am asking|i'm asking|my question was|i said|i wanted to know|i want to know)\\b[\\s,:]*(.*?)[?.!]*$", RegexOption.IGNORE_CASE)
         private val DATES_CHALLENGE = Regex("^(?:but\\s+|so\\s+)?(?:there (?:are|is) no|no|where are the|what about the|are there no|any|without|missing)\\s+(?:the\\s+)?(dates?|years?|timeline)\\b", RegexOption.IGNORE_CASE)
