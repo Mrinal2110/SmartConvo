@@ -10,6 +10,9 @@ import app.smartconvo.engine.DocFormat
 import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.ExtractionNotes
 import app.smartconvo.engine.SourceLocator
+import app.smartconvo.engine.library.Folder
+import app.smartconvo.engine.library.FolderReport
+import app.smartconvo.engine.library.FolderStore
 import app.smartconvo.engine.library.LibraryStore
 
 /**
@@ -18,7 +21,7 @@ import app.smartconvo.engine.library.LibraryStore
  * previous revision intact. The database lives in app-private storage, excluded from backups.
  */
 class SqliteLibraryStore(context: Context) :
-    SQLiteOpenHelper(context, "smartconvo.db", null, 1), LibraryStore {
+    SQLiteOpenHelper(context, "smartconvo.db", null, 2), LibraryStore, FolderStore {
 
     /** Whether the packaged SQLite build supports FTS5 (verified at runtime, as the handoff asks). */
     val fts5Available: Boolean by lazy {
@@ -48,9 +51,55 @@ class SqliteLibraryStore(context: Context) :
                 line_start INTEGER, line_end INTEGER,
                 PRIMARY KEY(doc_id, revision, ordinal))""",
         )
+        createFolders(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createFolders(db)
+    }
+
+    /** Folders (version 2). The report columns stay empty until a folder report exists. */
+    private fun createFolders(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS folders(
+                library_id TEXT NOT NULL, folder_id TEXT NOT NULL, name TEXT NOT NULL,
+                doc_ids TEXT NOT NULL, created_at INTEGER NOT NULL,
+                report_text TEXT, report_sources TEXT, report_made_at INTEGER,
+                PRIMARY KEY(library_id, folder_id))""",
+        )
+    }
+
+    override fun loadFolders(libraryId: String): List<Folder> {
+        val out = mutableListOf<Folder>()
+        readableDatabase.rawQuery("SELECT * FROM folders WHERE library_id = ?", arrayOf(libraryId)).use { c ->
+            fun str(name: String): String? = c.getColumnIndexOrThrow(name).let { if (c.isNull(it)) null else c.getString(it) }
+            while (c.moveToNext()) {
+                val reportText = str("report_text")
+                out += Folder(
+                    id = str("folder_id")!!, name = str("name")!!,
+                    docIds = str("doc_ids")!!.split(',').filter { it.isNotBlank() },
+                    createdAtMillis = c.getLong(c.getColumnIndexOrThrow("created_at")),
+                    report = reportText?.let {
+                        FolderReport(it, str("report_sources").orEmpty().split(',').filter { k -> k.isNotBlank() }.toSet(),
+                            c.getLong(c.getColumnIndexOrThrow("report_made_at")))
+                    },
+                )
+            }
+        }
+        return out
+    }
+
+    override fun saveFolder(libraryId: String, folder: Folder) {
+        writableDatabase.insertWithOnConflict("folders", null, ContentValues().apply {
+            put("library_id", libraryId); put("folder_id", folder.id); put("name", folder.name)
+            put("doc_ids", folder.docIds.joinToString(",")); put("created_at", folder.createdAtMillis)
+            folder.report?.let { put("report_text", it.text); put("report_sources", it.sourceKeys.joinToString(",")); put("report_made_at", it.madeAtMillis) }
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun deleteFolder(libraryId: String, folderId: String) {
+        writableDatabase.delete("folders", "library_id = ? AND folder_id = ?", arrayOf(libraryId, folderId))
+    }
 
     override fun loadAll(libraryId: String): List<DocumentRevision> {
         val db = readableDatabase
