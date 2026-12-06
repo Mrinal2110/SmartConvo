@@ -133,7 +133,7 @@ class AnswerEngine(
             if (other != null) return Resolution(listOf(other), null, true)
         }
         val cur = state.entity
-        if (cur != null && (PRONOUN.containsMatchIn(q) || FOLLOW_UP.containsMatchIn(q) || qTokens.size <= 2)) {
+        if (cur != null && (PRONOUN.containsMatchIn(q) || FOLLOW_UP.containsMatchIn(q))) {
             return Resolution(listOf(cur), null, true)
         }
         return Resolution(emptyList(), null, false)
@@ -336,10 +336,12 @@ class AnswerEngine(
     private fun rangeCheck(c: Ctx, qty: Quantity): AnswerRecord {
         val words = c.fieldTokens.filter { !it.all(Char::isDigit) && it.length > 1 && it != qty.unit?.lowercase() }
         val restrict: (Passage) -> Boolean = if (c.entity != null) { p -> p.subjectKey in c.entity.keys } else { _ -> true }
-        val withRanges = c.idx.passages.filter(restrict).mapNotNull { p ->
+        fun rangesIn(filter: (Passage) -> Boolean) = c.idx.passages.filter(filter).mapNotNull { p ->
             val r = Numbers.ranges(p.block.text).filter { it.unit == qty.unit }
             if (r.isEmpty()) null else p to r
         }
+        // "it" may still point at an earlier subject (a person); a limit can live elsewhere in the library.
+        val withRanges = rangesIn(restrict).ifEmpty { if (c.fromContext) rangesIn { true } else emptyList() }
         if (withRanges.isEmpty()) return Templates.missing(c.alias, describeField(words, null) ?: "limit in ${qty.unit}", c.idx.docs)
         val expanded = words.flatMap { Synonyms.expand(it) }.toSet()
         val ranked = withRanges.map { (p, r) -> Triple(p, r, p.tokens.count { it in expanded }) }.sortedByDescending { it.third }

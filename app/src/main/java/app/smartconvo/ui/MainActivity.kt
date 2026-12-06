@@ -98,7 +98,7 @@ import app.smartconvo.voice.Speaker
 private val Navy = Color(0xFF1F4E79)
 
 class MainActivity : ComponentActivity() {
-    private val vm: AppViewModel by viewModels()
+    internal val vm: AppViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
