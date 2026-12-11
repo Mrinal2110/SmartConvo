@@ -77,7 +77,6 @@ import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -293,7 +292,6 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                         .semantics { contentDescription = "Stop speaking"; role = Role.Button },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Default.Stop, null, Modifier.size(15.dp), tint = OnPill) }
-                else Box(Modifier.size(18.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Pink, Blue))))
             }
             TextField(
                 value = input, onValueChange = { if (speaking) speaker.stop(); input = it }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -367,7 +365,6 @@ private fun ScopeCard(vm: AppViewModel, compact: Boolean, onChoose: () -> Unit, 
                     Spacer(Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         SmallRound(Icons.Default.History, "Chat history", onHistory)
-                        SmallRound(Icons.Default.SwapHoriz, "Switch mode", vm::switchMode)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
