@@ -421,8 +421,46 @@ def letter_doc():
     text(c, 50, y - 10, "Invoice ref 88213 · Customer ID 4521-77", size=8)
     c.save()
 
+# ----------------------------------------------------------------------------- two-page offer letter
+def sup_text(c, x, y, parts, size=10):
+    """Draws text with raised ordinal suffixes: parts = [("August 11", False), ("th", True), (", 2026", False)]."""
+    for s, up in parts:
+        f = size * 0.62 if up else size
+        c.setFont("Helvetica", f); c.drawString(x, y + (size * 0.38 if up else 0), s); x += pdfmetrics.stringWidth(s, "Helvetica", f)
+
+
+def offer_letter():
+    c = canvas.Canvas(os.path.join(OUT, "Offer-Letter-Harborline.pdf"), pagesize=letter)
+    W, H = letter
+    sup_text(c, 400, H - 60, [("Date: 3", False), ("rd", True), (" March 2026", False)])
+    text(c, 400, H - 74, "Ref: HR/HF-US/26-14/07-2", size=10)
+    text(c, 50, H - 110, "Subject: Internship with Harborline Foundation is confirmed.", size=10)
+    y = para(c, 50, H - 140, ["To", "Priya Raman,", "priya.raman@example.com", "+1(312) 555 0188"], size=10, lead=13)
+    sup_text(c, 50, y - 14, [("You will be starting your internship with us from 3", False), ("rd", True),
+                             (" of March, 2026 for a duration of 6 (Six) months.", False)])
+    y = para(c, 50, y - 40, ["Please see below for the specific details of the internship position:"], size=10, lead=13)
+    rows = ["\u2022 Organization Name: Harborline Foundation", "\u2022 Office Address: 42 Dockside Lane Duluth MN 55802",
+            "\u2022 Intern Job Title: Data Analyst", "\u2022 Work Location: Suite 5, 120 Lakewalk Avenue, Duluth - 55805 Minnesota",
+            "\u2022 Duties and Responsibilities:"]
+    y = para(c, 50, y - 6, rows, size=10, lead=15)
+    duties = ["Build weekly dashboards for the outreach team", "Clean and merge survey data", "Write short monthly impact reports",
+              "Support the grant reporting process", "Take part in the Data Quality Council meetings"]
+    for d in duties[:3]:
+        text(c, 70, y, "\u25cf " + d, size=10); y -= 15
+    c.showPage()
+    y = H - 70
+    for d in duties[3:]:
+        text(c, 70, y, "\u25cf " + d, size=10); y -= 15
+    y = para(c, 50, y - 6, ["\u2022 Number of hours per week: 15/hrs per week"], size=10, lead=15)
+    sup_text(c, 50, y, [("\u2022 Start Date and End Date: March 3", False), ("rd", True), (", 2026 to September 2", False), ("nd", True), (", 2026", False)]); y -= 15
+    y = para(c, 50, y, ["\u2022 Stipend: None. This is an unpaid internship with a nonprofit organization",
+                        "\u2022 Supervisor's name: Tomas Lindqvist", "\u2022 Supervisor's Job Title: Director of Programs",
+                        "\u2022 Supervisor's Contact Information: tomas.lindqvist@harborline.example/ 218 555 0142"], size=10, lead=15)
+    y = para(c, 50, y - 30, ["With best wishes,", "", "Elena Brooks", "Head of People", "Harborline Foundation."], size=10, lead=13)
+    c.save()
+
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    invoice(); r, o, d, w = wallet_statement(); bank_statement(); lease(); deck(); letter_doc(); brochure()
+    invoice(); r, o, d, w = wallet_statement(); bank_statement(); lease(); deck(); letter_doc(); brochure(); offer_letter()
     print("wallet rows", len(r), "opening", o, "deposits", round(d, 2), "withdrawals", round(w, 2), "closing", r[-1]["bal"])
