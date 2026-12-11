@@ -1,0 +1,54 @@
+# Table and transaction questions on the made-up look-alike documents (see scripts/make-lookalikes.py).
+# Format: category <TAB> question <TAB> expected text ("a&&b" all of, "a||b" any of, case-insensitive).
+== Wallet @ Statement-Mar-24-wallet.pdf
+date	transactions on 7 Mar	4 transactions on 7 Mar 2024&&2 in (Rs 3,500.00&&2 out (Rs 469.00)
+followup	the second one	7 Mar 2024
+followup	only the money received	2 transactions (money received)
+date	Mar 5	3 transactions on 5 Mar 2024&&3 out (Rs 3,295.00)
+date	how much was sent on 5 Mar?	Rs 3,295.00
+date	transactions on 12 Mar	No transactions on 12 Mar 2024
+date	balance on 4 Mar	18,865.00
+count	how many transactions in total?	29 transactions
+total	how much did I receive?	Rs 16,012.00
+total	total money sent	Rs 11,024.00
+count	how many times money spent using UPI	16&&Rs 9,767.00
+party	payments to Anil Kumar	3&&Rs 1,029.00
+extreme	biggest payment	Rs 2,050.00
+reference	transaction for reference 310549321578	5 Mar 2024&&Kiran Tiffins&&Rs 1,200.00
+reference	transaction for reference 999999999999	no transaction with reference
+row	amount of the 3rd transaction	2,500.00
+row	balance after the 3rd transaction	14,661.00
+row	what's in the Amount column on the last row?	120.00
+column	value date of the first row	no Value date column
+column	total of the withdrawal column	11,024.00
+balance	opening balance?	12,500.00
+balance	what is opening balance and closing?	12,500.00&&17,488.00
+balance	lowest balance	12,161.00
+type	are any interest received?	Yes&&interest
+== Bank @ Statement-Apr-24-bank.pdf
+date	transactions on 3 Apr	1 transaction on 3 Apr 2024&&85,000.00
+date	debit on 3 Apr	no money out
+date	credit on 3 Apr	85,000.00
+date	balance on 3 Apr	105,740.00||1,05,740.00
+column	value date of the first row	02/04/2024
+column	date of the 2nd row	01/04/2024
+column	reference of the 3rd row	472172202281
+column	total of the debit column	56,037.00
+total	total credits	86,500.00
+party	how many swiggy payments	8&&9,308.00
+party	salary credited?	85,000.00
+balance	closing balance	55,463.00
+count	how many transactions?	34 transactions
+== Invoice @ Invoice-QX42ZP7B.pdf
+items	what am I paying for?	3 items&&Pro plan&&Extra storage
+items	how many items?	3 items
+cell	unit price of extra storage	$6.00
+cell	qty of extra storage	2 for Extra storage
+total	how much?	48.00
+row	amount of the 2nd item	$12.00
+column	total of the amount column	48.00
+== Lease @ Lease-Maple-Court.pdf
+cell	blinds charge	Rs 100 / each
+cell	cost to clean the oven?	Rs 800 - Rs 1,200
+cell	interior door charge	Rs 3,500
+cell	exterior door charge	Rs 12,000 & up

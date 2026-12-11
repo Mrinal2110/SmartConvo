@@ -44,19 +44,21 @@ class AnswerEngine(
     private val semanticReader = semantic?.let { SemanticSentenceReader(it) }
 
     val state = ConversationState()
+    private val tableQuestions = TableQuestions()
 
     /** Documents that questions are answered from (a folder or one document); null means the whole library. */
     var scope: Set<String>? = null
         private set
     private var scopedIndex: Triple<Long, Set<String>, LibraryIndex>? = null
 
-    @Synchronized fun newConversation() = state.reset()
+    @Synchronized fun newConversation() { state.reset(); tableQuestions.reset() }
 
     /** Limits answers to [docIds] (null = all documents). A different scope starts a new conversation. */
     @Synchronized fun setScope(docIds: Set<String>?) {
         if (docIds == scope) return
         scope = docIds
         state.reset()
+        tableQuestions.reset()
     }
 
     /** The search index for the current scope, rebuilt only when the scope or the library changes. */
@@ -117,6 +119,9 @@ class AnswerEngine(
                 return if (again != null && again.outcome != Outcome.MISSING) again else Templates.timelineList(state.alias, entries.take(MAX_LISTED), entries.size, null)
             }
         }
+
+        // Tables: statement transactions, a given row or column, invoice items, fee charts.
+        if (forced == null && Claims.statement(q) == null && (!EXPLAIN.containsMatchIn(q) || TableQuestions.looksTabular(q))) tableQuestions.answer(q, idx.docs)?.let { return it }
 
         val qTokens = Text.contentTokens(q)
         val resolution = forced?.let { Resolution(listOf(it), null, false) } ?: resolveEntity(q, qTokens, idx)

@@ -20,7 +20,7 @@ class RealDocumentsTest {
     @Test fun `private documents`() {
         val dir = System.getProperty("smartconvo.realdocs.dir")?.takeIf { it.isNotBlank() }?.let(::File)
         assumeTrue(dir != null && File(dir, "questions.tsv").exists(), "no private document folder given")
-        val files = dir!!.listFiles { f -> f.extension.lowercase() in setOf("pdf", "docx", "txt") && !f.name.endsWith(".blocks.txt") }!!.sortedBy { it.name }
+        val files = dir!!.listFiles { f -> f.extension.lowercase() in setOf("pdf", "docx", "txt") && !f.name.endsWith(".blocks.txt") && !f.name.endsWith(".tables.txt") }!!.sortedBy { it.name }
         val loaded = files.mapNotNull { f ->
             runCatching { f.name to f.readBytes() }.getOrNull()
         }
@@ -29,6 +29,13 @@ class RealDocumentsTest {
         })
         for (d in library.documents) File(dir, "${d.name}.blocks.txt").writeText(
             d.blocks.joinToString("\n") { "[${it.ordinal}] ${it.kind} ${it.locator.describe()} | ${it.text}" }
+        )
+        for (d in library.documents) File(dir, "${d.name}.tables.txt").writeText(
+            app.smartconvo.engine.table.Tables.of(d).joinToString("\n\n") { t ->
+                "TABLE ${t.number + 1} p${t.firstPage} title=${t.title} cols=${t.columns}\n" +
+                    t.rows.joinToString("\n") { r -> "  ${r.number} [${r.group ?: ""}] " + r.cells.joinToString(" | ") { it?.text?.lines()?.first() ?: "" } } +
+                    t.totals.joinToString("") { r -> "\n  TOTAL " + r.cells.joinToString(" | ") { it?.text?.lines()?.first() ?: "" } }
+            }
         )
         val today = { LocalDate.of(2026, 12, 11) }
         val semantic = ModelFixture.embedder?.let { e -> SemanticIndex(e).also { it.index(library.index) } }
