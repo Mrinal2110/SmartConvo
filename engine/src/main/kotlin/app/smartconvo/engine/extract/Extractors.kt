@@ -8,6 +8,8 @@ import app.smartconvo.engine.ExtractionNotes
 import app.smartconvo.engine.SourceLocator
 import app.smartconvo.engine.index.Text
 import app.smartconvo.engine.index.Timeline
+import app.smartconvo.engine.layout.DocumentLayout
+import app.smartconvo.engine.layout.PageGlyphs
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -253,6 +255,18 @@ object DocxExtractor {
 
 /** Builds a PDF document from per-page text produced by a platform PDF library. */
 object PdfPages {
+    /** Layout-aware reading from character positions (columns, tables, forms, headers and footers). */
+    fun fromLayout(name: String, pages: List<PageGlyphs>): ExtractedDocument {
+        val r = DocumentLayout.read(pages)
+        if (r.blocks.none { it.kind != BlockKind.FURNITURE }) throw ImportException(
+            "No usable text was found in this PDF. It may be a scanned document; scanned pages are not supported in V1."
+        )
+        val warnings = buildList {
+            if (r.skippedPages.isNotEmpty()) add("Skipped ${r.skippedPages.size} page(s) with no usable text: ${r.skippedPages.joinToString()}.")
+        }
+        return ExtractedDocument(name, DocFormat.PDF, r.blocks, ExtractionNotes(r.skippedPages, emptyList(), warnings), pages.size)
+    }
+
     /** Pages with fewer usable characters than this are treated as skipped (likely scanned). */
     const val MIN_PAGE_CHARS = 16
 

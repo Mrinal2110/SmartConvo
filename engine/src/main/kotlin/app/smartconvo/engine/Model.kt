@@ -3,7 +3,23 @@ package app.smartconvo.engine
 /** Supported import formats. */
 enum class DocFormat { PDF, DOCX, TXT }
 
-enum class BlockKind { HEADING, PARAGRAPH, CELL, LINE }
+/**
+ * HEADING, PARAGRAPH, LINE: running text. CELL: one table cell (locator has table, row, column; row 0 of a
+ * PDF table may be its header). FIELD: a label and its value placed apart on the page (a grid, a form).
+ * FURNITURE: a running page header or footer; kept for citations and page questions, never searched.
+ */
+enum class BlockKind { HEADING, PARAGRAPH, CELL, LINE, FIELD, FURNITURE }
+
+/** A rectangle on a PDF page in points, origin at the top left. */
+data class Box(val x0: Float, val y0: Float, val x1: Float, val y1: Float) {
+    fun union(o: Box) = Box(minOf(x0, o.x0), minOf(y0, o.y0), maxOf(x1, o.x1), maxOf(y1, o.y1))
+}
+
+/**
+ * A value inside a block's text with the words that name it. [typed] marks a value filled into a form
+ * (different font from the template text). [label] is template text around the value, verbatim.
+ */
+data class FieldSpan(val label: String, val start: Int, val end: Int, val typed: Boolean = false)
 
 /**
  * Where a piece of extracted text came from. A citation opens exactly this
@@ -34,6 +50,15 @@ data class Block(
     val kind: BlockKind,
     val text: String,
     val locator: SourceLocator,
+    /** Where the text sits on its page (PDF only), for highlighting in the viewer. */
+    val box: Box? = null,
+    /** Labelled values found by layout (grids, forms, typed-in values), as spans of [text]. */
+    val fields: List<FieldSpan> = emptyList(),
+    /** The part of a bundled file this block belongs to ("Utility and Services Addendum", a slide title). */
+    val section: String? = null,
+    /** CELL only: the column's header text, and HEADER / GROUP / TOTAL for rows that are not data. */
+    val header: String? = null,
+    val role: String? = null,
 )
 
 /** Pages of a PDF that yielded no usable text (e.g. scanned images) or whose order is uncertain. */
