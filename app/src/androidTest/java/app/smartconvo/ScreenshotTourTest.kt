@@ -68,7 +68,8 @@ class ScreenshotTourTest {
         // The sheet animates out; give each back press time to finish before trying again.
         repeat(4) {
             if (rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty()) return
-            device.pressBack()
+            // Back first; if the sheet ignores it, tap the dimmed area above the sheet.
+            if (it % 2 == 0) device.pressBack() else device.click(device.displayWidth / 2, device.displayHeight / 8)
             runCatching { rule.waitUntil(4_000) { rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty() } }
         }
         assertTrue("Evidence sheet did not close", rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty())
@@ -231,11 +232,11 @@ class ScreenshotTourTest {
         ask("What is the refund window?", "7 days from the bill date")
         shot("ask-pasted-text")
 
-        // Two documents that disagree: both values are shown with where they came from.
+        // An older version of the notice: the current one answers and the older value is mentioned with its source.
         rule.runOnUiThread { rule.activity.vm.importText("Old-Shop-Notice.txt", "OLD SHOP NOTICE\nRefund window: 14 days from the bill date\n") }
         rule.waitUntil(10_000) { rule.activity.vm.documents.size == 5 }
         rule.runOnUiThread { rule.activity.vm.newConversation() }
-        ask("What is the refund window?", "Your documents don't agree")
+        ask("What is the refund window?", "older version")
         shot("ask-conflict")
     }
 

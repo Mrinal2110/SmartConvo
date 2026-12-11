@@ -135,23 +135,44 @@ class FolderTest {
         assertEquals(listOf("Invoice.txt"), total.citations.map { it.docName }, total.display)
     }
 
+    private val contractor = "CONTRACTOR TERMS\nContractors get 18 days of annual leave per year.\nSick leave: 10 days\n"
+
     @Test fun `conflicting labeled values show both documents and their lines`() {
-        val l = library("HR.txt" to hr, "Old-HR.txt" to oldHr)
+        val l = library("HR.txt" to hr, "Contractor-Terms.txt" to contractor)
         val e = AnswerEngine(l, today)
         val a = e.ask("How much sick leave is there?")
         assertEquals(Outcome.CONFLICTING, a.outcome)
         assertTrue("12 days" in a.display && "10 days" in a.display, a.display)
-        assertTrue("“HR”" in a.display && "“Old HR”" in a.display && "line" in a.display, a.display)
+        assertTrue("“HR”" in a.display && "“Contractor Terms”" in a.display && "line" in a.display, a.display)
         assertEquals(2, a.citations.size)
     }
 
     @Test fun `conflicting sentences show both documents`() {
-        val l = library("HR.txt" to hr, "Old-HR.txt" to oldHr)
+        val l = library("HR.txt" to hr, "Contractor-Terms.txt" to contractor)
         val e = AnswerEngine(l, today)
         val a = e.ask("How many days of annual leave do I get?")
         assertEquals(Outcome.CONFLICTING, a.outcome, a.display)
         assertTrue("24 days" in a.display && "18 days" in a.display, a.display)
-        assertEquals(setOf("HR.txt", "Old-HR.txt"), a.citations.map { it.docName }.toSet())
+        assertEquals(setOf("HR.txt", "Contractor-Terms.txt"), a.citations.map { it.docName }.toSet())
+    }
+
+    @Test fun `a newer version answers and the older value is mentioned`() {
+        val l = library("HR.txt" to hr, "Old-HR.txt" to oldHr)
+        val e = AnswerEngine(l, today)
+        val sick = e.ask("How much sick leave is there?")
+        assertEquals(Outcome.ANSWERED, sick.outcome, sick.display)
+        assertTrue(sick.display.startsWith("Sick leave") || "12 days" in sick.display.substringBefore("older"), sick.display)
+        assertTrue("older version" in sick.display && "10 days" in sick.display, sick.display)
+        assertEquals(listOf("HR.txt", "Old-HR.txt"), sick.citations.map { it.docName })
+        e.newConversation()
+        val annual = e.ask("How many days of annual leave do I get?")
+        assertTrue("24 days" in annual.display && "older version" in annual.display, annual.display)
+    }
+
+    @Test fun `years in the title decide which version is newer`() {
+        val l = library("Leave-Policy-2023.txt" to oldHr, "Leave-Policy-2025.txt" to hr)
+        val a = AnswerEngine(l, today).ask("How much sick leave is there?")
+        assertTrue("12 days" in a.display && "older version" in a.display && "Leave Policy 2023" in a.display, a.display)
     }
 
     @Test fun `one document in scope has no conflict`() {

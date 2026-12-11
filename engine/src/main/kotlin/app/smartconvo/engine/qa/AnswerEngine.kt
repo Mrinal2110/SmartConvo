@@ -12,6 +12,7 @@ import app.smartconvo.engine.index.Timeline
 import app.smartconvo.engine.index.TimelineEntry
 import app.smartconvo.engine.Outcome
 import app.smartconvo.engine.library.Library
+import app.smartconvo.engine.library.Versions
 import app.smartconvo.engine.math.Dates
 import app.smartconvo.engine.math.Numbers
 import app.smartconvo.engine.math.ParsedDate
@@ -120,6 +121,8 @@ class AnswerEngine(
         }
         if (UNSUPPORTED.containsMatchIn(q)) return Templates.unsupported()
         if (forced == null) app.smartconvo.engine.calc.Calculator.answer(q)?.let { return routed("calculator", it) }
+        // A folder (or several documents) as one family: links, mentions, invoice-to-payment, overview.
+        if (forced == null) FolderQuestions.answer(q, idx.docs)?.let { return routed("folder", it) }
 
         // "I asked when?" restates the previous question with a new question word; "there are no dates?" challenges it.
         if (forced == null) META.find(q)?.let { m ->
@@ -318,10 +321,16 @@ class AnswerEngine(
                     return Templates.whichEntity(entities, matches.first().first.label)
                 }
             }
-            val distinct = matches.distinctBy { it.first.value }
+            var distinct = matches.distinctBy { it.first.value }
+            var older: Field? = null
             if (distinct.size > 1) {
                 val docs = distinct.map { it.first.citation.docId }.toSet()
-                if (docs.size > 1) return Templates.conflicting(distinct.map { it.first }).also { state.lastField = null }
+                // Versions of one document (2023 and 2025 policy): the newer one answers.
+                val newest = if (docs.size > 1) Versions.newest(docs.mapNotNull { c.idx.docById[it] }) else null
+                if (newest != null) {
+                    older = distinct.first { it.first.citation.docId != newest.docId }.first
+                    distinct = distinct.filter { it.first.citation.docId == newest.docId }
+                } else if (docs.size > 1) return Templates.conflicting(distinct.map { it.first }).also { state.lastField = null }
             }
             val f = distinct.first().first
             if (c.entity == null) c.idx.subject(f.subjectKey)?.let { s ->
@@ -330,7 +339,8 @@ class AnswerEngine(
             state.lastField = f
             state.lastQuestion = c.q
             // Name the subject only when the user did; otherwise "The refund window is …".
-            return Templates.fact(c.alias, c.pronoun, f)
+            val fact = Templates.fact(c.alias, c.pronoun, f)
+            return older?.let { Templates.withOlderVersion(fact, it.value, it.citation) } ?: fact
         }
         state.lastQuestion = c.q
         sectionAnswer(c)?.let { return it }
@@ -374,7 +384,15 @@ class AnswerEngine(
         val passages = c.idx.search(queryTokens, 12, elsewhere).ifEmpty { return null }
         val other = readProse(c, asked, passages, elsewhere) ?: return null
         val differs = figures(other).any { t -> mine.any { it.unit == t.unit } && mine.none { it.unit == t.unit && it.amount.compareTo(t.amount) == 0 } }
-        return if (differs) Templates.conflictingPassages(listOf(span, other)) else null
+        if (!differs) return null
+        val docs = listOfNotNull(c.idx.docById[span.citation.docId], c.idx.docById[other.citation.docId])
+        val newest = Versions.newest(docs)
+        fun said(r: ReaderSpan) = (r.answer ?: r.citation).spanText
+        return when (newest?.docId) {
+            span.citation.docId -> Templates.withOlderVersion(Templates.prose(span, c.q), said(other), other.citation)
+            other.citation.docId -> Templates.withOlderVersion(Templates.prose(other, c.q), said(span), span.citation)
+            else -> Templates.conflictingPassages(listOf(span, other))
+        }
     }
 
     private fun isHeading(c: Citation, idx: LibraryIndex): Boolean =
