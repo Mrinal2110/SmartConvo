@@ -2,9 +2,15 @@ package app.smartconvo.engine.extract
 
 import app.smartconvo.engine.DocFormat
 import app.smartconvo.engine.ExtractedDocument
+import app.smartconvo.engine.layout.PageGlyphs
 
 /** Per-page text from a platform PDF library (PDFBox-Android on the phone). */
-data class PdfText(val pages: List<String>, val uncertainOrderPages: List<Int> = emptyList())
+data class PdfText(
+    val pages: List<String>,
+    val uncertainOrderPages: List<Int> = emptyList(),
+    /** Character positions per page; when present the layout reader is used instead of plain page text. */
+    val glyphs: List<PageGlyphs>? = null,
+)
 
 fun interface PdfTextSource {
     /** Throws [ImportException] for encrypted or damaged files. */
@@ -22,7 +28,8 @@ object Importer {
             DocFormat.PDF -> {
                 val source = pdf ?: throw ImportException("PDF support is not available in this build.")
                 val text = source.read(bytes)
-                PdfPages.build(fileName, text.pages, text.uncertainOrderPages)
+                if (text.glyphs != null) PdfPages.fromLayout(fileName, text.glyphs)
+                else PdfPages.build(fileName, text.pages, text.uncertainOrderPages)
             }
         }
     }

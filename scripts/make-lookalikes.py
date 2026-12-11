@@ -1,0 +1,365 @@
+"""Makes the made-up look-alike documents in testdata/lookalike/.
+
+They copy the *layouts* that broke on real phones (two-column pages, typed form values,
+value-over-label grids, statements with wrapped rows, side-by-side price tables, slides),
+with invented names and numbers, so private documents never need to be committed.
+Run: python3 scripts/make-lookalikes.py   (needs reportlab)
+"""
+import os
+import random
+from reportlab.lib.pagesizes import A4, letter
+from reportlab.pdfgen import canvas
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "testdata", "lookalike")
+pdfmetrics.registerFont(TTFont("Sans", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"))
+pdfmetrics.registerFont(TTFont("SansBold", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"))
+
+
+def text(c, x, y, s, font="Helvetica", size=10, right=False, center=False, space=0):
+    c.setFont(font, size)
+    if space:
+        c.saveState(); t = c.beginText(x, y); t.setFont(font, size); t.setCharSpace(space); t.textOut(s); c.drawText(t); c.restoreState()
+    elif right:
+        c.drawRightString(x, y, s)
+    elif center:
+        c.drawCentredString(x, y, s)
+    else:
+        c.drawString(x, y, s)
+
+
+def para(c, x, y, lines, font="Helvetica", size=9, lead=11.5):
+    for l in lines:
+        text(c, x, y, l, font, size); y -= lead
+    return y
+
+
+def form_line(c, x, y, parts, size=9):
+    """Draws a form line: plain template text, and typed values (tuples) on an underlined blank."""
+    for part in parts:
+        if isinstance(part, tuple):
+            value, blank = part[0], part[1]
+            space = part[2] if len(part) > 2 else 0
+            w = pdfmetrics.stringWidth(value, "Courier-Bold", size) + space * len(value)
+            gap = max(blank, w + 12)
+            text(c, x + (gap - w) / 2, y, value, "Courier-Bold", size, space=space)
+            c.line(x, y - 2, x + gap, y - 2)
+            x += gap + 3
+        else:
+            text(c, x, y, part, "Helvetica", size)
+            x += pdfmetrics.stringWidth(part, "Helvetica", size) + 3
+    return y - 12
+
+
+def money(v):
+    return f"{v:,.2f}"
+
+
+# ----------------------------------------------------------------------------- invoice
+def invoice():
+    c = canvas.Canvas(os.path.join(OUT, "Invoice-QX42ZP7B.pdf"), pagesize=letter)
+    W, H = letter
+    text(c, 50, H - 60, "Invoice", "Helvetica-Bold", 22)
+    y = H - 95
+    for label, value in [("Invoice number", "QX42ZP7B‑0007"), ("Date of issue", "March 1, 2026"), ("Date due", "March 15, 2026")]:
+        text(c, 50, y, label, "Helvetica-Bold", 10); text(c, 150, y, value, "Sans", 10); y -= 15
+    y -= 20
+    text(c, 50, y, "Nimbus Cloud, Inc.", "Helvetica-Bold", 10); text(c, 300, y, "Bill to", "Helvetica-Bold", 10)
+    left = ["410 Harbor Avenue", "Suite 1200", "Seattle, Washington 98104", "United States", "billing@nimbus.example"]
+    right = ["PRIYA NAIR", "22 Lakeview Road", "Apt 7B", "Austin, Texas 78701", "United States", "priya.nair@mail.example"]
+    for i in range(max(len(left), len(right))):
+        y -= 14
+        if i < len(left): text(c, 50, y, left[i])
+        if i < len(right): text(c, 300, y, right[i])
+    y -= 40
+    text(c, 50, y, "$48.00 USD due March 15, 2026", "Helvetica-Bold", 14)
+    y -= 40
+    cols = [(50, "Description", False), (380, "Qty", True), (470, "Unit price", True), (560, "Amount", True)]
+    for x, h, r in cols: text(c, x, y, h, "Helvetica", 9, right=r)
+    c.line(50, y - 5, 560, y - 5)
+    items = [("Pro plan", 1, 30.0, "Mar 1 – Mar 31, 2026"), ("Extra storage (100 GB)", 2, 6.0, None), ("Priority support add-on", 1, 6.0, None)]
+    for name, q, p, sub in items:
+        y -= 20
+        text(c, 50, y, name); text(c, 380, y, str(q), right=True); text(c, 470, y, f"${p:.2f}", right=True); text(c, 560, y, f"${q * p:.2f}", right=True)
+        if sub: y -= 12; text(c, 50, y, sub, "Helvetica", 8)
+    y -= 30
+    for label, v in [("Subtotal", "$48.00"), ("Total", "$48.00"), ("Amount due", "$48.00 USD")]:
+        text(c, 380, y, label); text(c, 560, y, v, right=True); y -= 16
+    text(c, 50, 40, "QX42ZP7B‑0007 · $48.00 USD due March 15, 2026", "Sans", 8); text(c, 560, 40, "Page 1 of 1", "Helvetica", 8, right=True)
+    c.save()
+
+
+# ----------------------------------------------------------------------------- wallet-bank statement
+def wallet_statement():
+    rnd = random.Random(7)
+    payees = ["Fresh Basket Stores", "Ravi Teja", "Metro Fuel Station", "Sunrise Medicals", "City Broadband", "Anil Kumar", "Kiran Tiffins"]
+    opening = 12500.00
+    rows, bal = [], opening
+    for day in range(1, 11):
+        for k in range(rnd.choice([1, 2, 3, 4])):
+            hour = 8 + k * 3
+            t = f"{hour if hour <= 12 else hour - 12}:{rnd.randint(10, 59)} {'AM' if hour < 12 else 'PM'}"
+            if day == 3 and k == 0:
+                kind, amt, who = "Interest Received", 12.00, None
+            elif rnd.random() < 0.2:
+                kind, amt, who = "Money Received using UPI", float(rnd.choice([1000, 2500, 5000])), "SURESH REDDY"
+            elif rnd.random() < 0.25:
+                kind, amt, who = "Paid using your Bank Account", float(rnd.choice([99, 150, 240])), "Wallet Top Up"
+            else:
+                kind, amt, who = "Money Sent using UPI", float(rnd.choice([45, 120, 349, 560, 1200, 2050])), rnd.choice(payees)
+            credit = kind.startswith(("Money Received", "Interest"))
+            bal = round(bal + amt if credit else bal - amt, 2)
+            ref = str(rnd.randint(300000000000, 399999999999))
+            rows.append(dict(date=f"{day:02d} Mar 2024", time=t, kind=kind, amt=amt, credit=credit, bal=bal, who=who, ref=ref,
+                             vpa=(f"{who.split()[0].lower()}{rnd.randint(10, 99)}@okbank" if who and kind.startswith("Money") else None),
+                             txn=f"S{rnd.randint(10000000, 99999999)}"))
+    deposits = sum(r["amt"] for r in rows if r["credit"]); withdrawals = sum(r["amt"] for r in rows if not r["credit"])
+    c = canvas.Canvas(os.path.join(OUT, "Statement-Mar-24-wallet.pdf"), pagesize=A4)
+    W, H = A4
+    pages = [rows[:9], rows[9:20], rows[20:]]
+    for pi, chunk in enumerate(pages):
+        y = H - 50
+        if pi == 0:
+            text(c, W - 40, y, "Kavya Reddy", "Helvetica-Bold", 11, right=True)
+            addr_r = ["# 14-2-77, GREEN PARK COLONY,", "MADHAPUR, HYDERABAD,", "TELANGANA, INDIA, 500081", "9845012345 , kavya.reddy@mail.example"]
+            addr_l = ["SNPB Pune branch, Tower B, Baner Road, Pune-", "Maharashtra, India", "GSTIN - 27ABCDE1234F1Z5"]
+            for i in range(4):
+                y -= 13
+                if i < len(addr_l): text(c, 40, y, addr_l[i], size=8)
+                text(c, W - 40, y, addr_r[i], size=8, right=True)
+            y -= 30
+            text(c, 40, y, "Account statement for: 01 Mar 2024 to 10 Mar 2024", size=9); text(c, W - 40, y, "ACCOUNT OPENED ON: 5th Jun 2019", size=9, right=True)
+            y -= 40
+            xs = [50, 185, 320, 455]
+            for x, v in zip(xs, [opening, deposits, withdrawals, bal]): text(c, x, y, f"Rs. {money(v)}", "Helvetica-Bold", 11)
+            y -= 14
+            for x, l in zip(xs, ["OPENING BALANCE", "TOTAL DEPOSIT", "TOTAL WITHDRAWAL", "CLOSING BALANCE"]): text(c, x, y, l, size=8)
+            y -= 35
+            xs2 = [50, 150, 230, 320, 400, 480]
+            for x, l in zip(xs2, ["ACCOUNT NUMBER", "ACCOUNT TYPE", "IFSC", "MICR", "INTEREST RATE", "NOMINEE"]): text(c, x, y, l, size=7)
+            y -= 14
+            for x, v in zip(xs2, ["919845012345", "SAVINGS", "SNPB0001234", "500766002", "2.5% p.a.", "LATHA"]): text(c, x, y, v, size=8)
+            y -= 40
+        text(c, 40, y, "DATE & TIME", "Helvetica-Bold", 8); text(c, 140, y, "TRANSACTION DETAILS", "Helvetica-Bold", 8)
+        text(c, 440, y, "AMOUNT", "Helvetica-Bold", 8, right=True); text(c, W - 40, y, "AVAILABLE BALANCE", "Helvetica-Bold", 8, right=True)
+        c.line(40, y - 6, W - 40, y - 6)
+        y -= 26
+        for r in chunk:
+            text(c, 40, y, r["date"], size=9); text(c, 140, y, r["kind"], size=9)
+            text(c, 440, y, f"{'+' if r['credit'] else '-'} Rs.{money(r['amt'])}", size=9, right=True); text(c, W - 40, y, f"Rs.{money(r['bal'])}", size=9, right=True)
+            yy = y
+            details = []
+            if r["kind"] == "Interest Received": details = ["Received for the period 01-02-2024 to 29-02-2024"]
+            elif r["who"] and r["kind"].startswith("Money Sent"): details = [f"Sent to: {r['who']}", f"VPA: {r['vpa']}", f"Transaction ID: {r['txn']}", f"Reference Number: {r['ref']}"]
+            elif r["who"] and r["kind"].startswith("Money Received"): details = [f"Received from: {r['who']}", f"VPA: {r['vpa']}", f"Transaction ID: {r['txn']}", f"Reference Number: {r['ref']}"]
+            else: details = [f"Paid successfully at {r['who']}", "From Account Number 919845012345"]
+            for i, d in enumerate(details):
+                yy -= 11; text(c, 140, yy, d, size=8)
+                if i == 0: text(c, 40, yy, r["time"], size=8)
+            y = yy - 16
+        text(c, 40, 60, f"Page {pi + 1} This statement contains transactions upto System End of Day 10 March 2024.", size=7)
+        text(c, 40, 48, "Need Help? Visit http://help.snpb.example", size=7)
+        text(c, 40, 36, "**** THIS IS COMPUTER GENERATED DOCUMENT WHICH REQUIRES NO SIGNATURE ****", size=7)
+        c.showPage()
+    c.save()
+    return rows, opening, deposits, withdrawals
+
+
+# ----------------------------------------------------------------------------- bank statement with debit / credit columns
+def bank_statement():
+    rnd = random.Random(11)
+    c = canvas.Canvas(os.path.join(OUT, "Statement-Apr-24-bank.pdf"), pagesize=A4)
+    W, H = A4
+    y = H - 50
+    text(c, 40, y, "STATE NATIONAL BANK", "Helvetica-Bold", 14)
+    y -= 22
+    for l in ["Account Name : Mr. Arjun Mehta", "Address : 5-9-88, Hill Street, Secunderabad, Telangana - 500003",
+              "Account Number : 00000039876543210", "IFSC Code : SNBK0004521", "Branch : Secunderabad Main",
+              "Statement Period : 01/04/2024 to 30/04/2024", "Opening Balance : 25,000.00"]:
+        text(c, 40, y, l, size=9); y -= 13
+    y -= 12
+    cols = [(40, "Txn Date"), (95, "Value Date"), (150, "Description"), (330, "Ref No./Cheque No."), (450, "Debit"), (500, "Credit"), (555, "Balance")]
+    def header(yh):
+        for x, h in cols: text(c, x, yh, h, "Helvetica-Bold", 7.5, right=h in ("Debit", "Credit", "Balance"))
+        c.line(40, yh - 4, W - 30, yh - 4)
+    header(y); y -= 18
+    descs = ["UPI/DR/Swiggy", "UPI/DR/Rapido", "UPI/CR/Rohan Das", "ATM WDL/SECUNDERABAD", "BIL/ELECTRICITY TSSPDCL", "UPI/DR/BigMart"]
+    fixed, bal = [], 25000.0
+    for i in range(34):
+        d = 1 + i * 29 // 34
+        vd = d if i % 5 else min(d + 1, 30)
+        if i == 3: desc = "NEFT/CR/ACME TECH SALARY"
+        elif i == 6: desc = "IMPS/DR/Rent April"
+        else: desc = descs[rnd.randrange(len(descs))]
+        credit = "/CR/" in desc
+        amt = {"NEFT/CR/ACME TECH SALARY": 85000.0, "IMPS/DR/Rent April": 22000.0, "UPI/CR/Rohan Das": 1500.0}.get(desc, float(rnd.choice([150, 260, 499, 1200, 2000, 3500])))
+        bal = round(bal + amt if credit else bal - amt, 2)
+        fixed.append((f"{d:02d}/04/2024", f"{vd:02d}/04/2024", desc, str(rnd.randint(400000000000, 499999999999)), amt, credit, bal))
+    for i, (td, vd, desc, ref, amt, credit, b) in enumerate(fixed):
+        if i == 22:
+            text(c, 40, 40, "Page 1 of 2", size=7); c.showPage(); y = H - 50  # continues without a repeated header
+        text(c, 40, y, td, size=7.5); text(c, 95, y, vd, size=7.5); text(c, 150, y, desc, size=7.5); text(c, 330, y, ref, size=7.5)
+        text(c, 450, y, "" if credit else money(amt), size=7.5, right=True); text(c, 500, y, money(amt) if credit else "", size=7.5, right=True)
+        text(c, 555, y, money(b), size=7.5, right=True); y -= 15
+    y -= 10
+    dr = sum(r[4] for r in fixed if not r[5]); cr = sum(r[4] for r in fixed if r[5])
+    for l in [f"Total Debits : {money(dr)}", f"Total Credits : {money(cr)}", f"Closing Balance : {money(bal)}"]:
+        text(c, 40, y, l, "Helvetica-Bold", 9); y -= 13
+    text(c, 40, 40, "Page 2 of 2", size=7)
+    c.save()
+    return fixed
+
+
+# ----------------------------------------------------------------------------- lease bundle
+def lease():
+    c = canvas.Canvas(os.path.join(OUT, "Lease-Maple-Court.pdf"), pagesize=(612, 1008))
+    W, H = 612, 1008
+    T = "Courier-Bold"
+    def footer(n, of):
+        text(c, 40, 30, "© 2025, Model Housing Forms Inc. - 03/2025, Telangana", "Sans", 7); text(c, W - 40, 30, f"Page {n} of {of}", size=7, right=True)
+    L, R = 40, 320
+    # page 1: two columns with typed values on underlined blanks
+    text(c, W / 2, H - 50, "APARTMENT LEASE CONTRACT", "Helvetica-Bold", 14, center=True)
+    form_line(c, L, H - 80, ["Date of Lease Contract:", ("January 12, 2026", 120, 1.6)])
+    text(c, L + 20, H - 92, "(when the Lease Contract is filled out)", size=7)
+    y = H - 120
+    y = para(c, L, y, ["1. PARTIES. This Lease Contract is between you, the", "resident(s) (list all people signing the Lease Contract):"])
+    text(c, L + 10, y, "Rahul Verma, Sneha Iyer,", T, 9); y -= 12; text(c, L + 10, y, "Farhan Qureshi", T, 9); y -= 16
+    y = form_line(c, L, y, ["and us, the owner:", ("Maple Court Residences", 140)])
+    y = para(c, L, y, ["(name of apartment community or title holder). You've"])
+    y = form_line(c, L, y, ["agreed to rent Apartment No.", ("412", 50), ", at"])
+    y = form_line(c, L, y, [("77 Lakeshore Drive #412", 200)])
+    y = form_line(c, L, y, ["(street address) in", ("Hyderabad", 110)])
+    y = form_line(c, L, y, ["(city), Telangana,", ("500032", 60), "(PIN code)."])
+    y -= 6
+    y = para(c, L, y, ["Owner's address for notices is"])
+    y = form_line(c, L, y, [("12 Park Lane, Hyderabad, Telangana 500016", 250)])
+    y -= 6
+    y = para(c, L, y, ["2. OCCUPANTS. No one else may occupy the apartment."])
+    form_line(c, L, y, ["Guests may not stay more than", ("5", 30), "days without consent."])
+    y = H - 120
+    y = para(c, R, y, ["3. LEASE TERM. The initial term of the Lease Contract"])
+    y = form_line(c, R, y, ["begins on the", ("1st", 30), "day of", ("February", 70, 2.4), ", 2026 , and"])
+    y = form_line(c, R, y, ["ends at 11:59 p.m. the", ("31st", 30), "day of", ("January", 60, 2.4), ", 2027 ."])
+    y -= 4
+    y = para(c, R, y, ["This Lease Contract will automatically renew month-to-"])
+    y = form_line(c, R, y, ["month unless either party gives at least", ("45", 30)])
+    y = para(c, R, y, ["days' written notice of termination."])
+    y -= 8
+    y = para(c, R, y, ["4. SECURITY DEPOSIT. The total security deposit at the", "time of execution of this Lease Contract is"])
+    y = form_line(c, R, y, ["Rs", ("50000.00", 80), ", due on signing."])
+    y -= 8
+    y = form_line(c, R, y, ["5. RENT AND CHARGES. You will pay Rs", ("25000.00", 80)])
+    y = para(c, R, y, ["per month for rent, payable in advance and without", "demand."])
+    y = form_line(c, R, y, ["If you don't pay all rent on or before the", ("5th", 30)])
+    y = form_line(c, R, y, ["day of the month, you'll pay a late charge of", ("10", 26), "%"])
+    para(c, R, y, ["of your total monthly rent payment."])
+    footer(1, 3); c.showPage()
+    # page 2: running text, two columns
+    y1 = para(c, L, H - 60, ["6. UTILITIES. You'll pay for all utilities, services and", "charges, if any, made by the utility provider.", "", "7. PETS. No animal is allowed anywhere in the", "apartment without our written permission."])
+    para(c, R, H - 60, ["8. MOVE-OUT NOTICE. Before moving out, you must give", "our representative advance written move-out notice", "as provided below."])
+    footer(2, 3); c.showPage()
+    para(c, L, H - 60, ["9. SIGNATURES. This Lease Contract is signed by all", "residents and the owner."])
+    footer(3, 3); c.showPage()
+    # addendum: chart of charges with side-by-side tables (restarts page numbering)
+    text(c, W / 2, H - 50, "Resident Chart of Charges Addendum", "Helvetica-Bold", 13, center=True)
+    text(c, L, H - 80, "Unit Number: 412", size=9); text(c, W - 40, H - 80, "Move-in Date: 02/01/2026", size=9, right=True)
+    text(c, W / 2, H - 110, "CLEANING", "Helvetica-Bold", 10, center=True)
+    text(c, 60, H - 128, "Kitchen Cleaning", "Helvetica-Bold", 9); text(c, 330, H - 128, "General Cleaning", "Helvetica-Bold", 9)
+    left = [("Oven/Stove Top", "Rs 800 - Rs 1,200"), ("Refrigerator", "Rs 500"), ("Floors", "Rs 300"), ("Kitchen Cabinets", "Rs 400 - Rs 900")]
+    right = [("Blinds", "Rs 100 / each"), ("Windows", "Rs 150 / each"), ("Ceiling Fan", "Rs 250 / each"), ("***Minimum Cleaning Charges***", "Rs 2,000")]
+    y = H - 145
+    for (a, av), (b, bv) in zip(left, right):
+        text(c, 60, y, a, size=9); text(c, 290, y, av, size=9, right=True); text(c, 330, y, b, size=9); text(c, 570, y, bv, size=9, right=True); y -= 14
+    y -= 10; text(c, W / 2, y, "REPLACEMENT/REPAIR FEES", "Helvetica-Bold", 10, center=True); y -= 18
+    fees = [("Door", "Interior", "Rs 3,500"), ("", "Exterior", "Rs 12,000 & up"), ("", "Sliding Glass Door", "Rs 9,000"), ("Kitchen", "Stove Replace", "At Cost"), ("", "Oven Racks", "Rs 600 - Rs 900")]
+    for g, item, v in fees:
+        if g: text(c, 60, y, g, size=9)
+        text(c, 140, y, item, size=9); text(c, 330, y, v, size=9, right=True); y -= 14
+    text(c, W - 40, 30, "Page 1 of 2", size=7, right=True); c.showPage()
+    text(c, W / 2, H - 50, "UTILITY AND SERVICES ADDENDUM", "Helvetica-Bold", 13, center=True)
+    para(c, L, H - 80, ["a) Water service to your dwelling will be paid by you at a flat rate of"])
+    text(c, 400, H - 80, "350.00", T, 9); text(c, 450, H - 80, "per month.", size=9)
+    text(c, W - 40, 30, "Page 2 of 2", size=7, right=True); c.showPage()
+    # e-sign audit page, borderless table
+    text(c, L, H - 50, "Signature Details", "Helvetica-Bold", 11)
+    ys = H - 75
+    for x, h in [(L, "Signer"), (200, "IP Address"), (330, "Date Signed")]: text(c, x, ys, h, "Helvetica-Bold", 9)
+    for i, (n, ip, d) in enumerate([("Rahul Verma", "10.12.4.7", "01/12/2026 09:14:02 AM"), ("Sneha Iyer", "10.44.1.9", "01/12/2026 11:02:45 AM"),
+                                     ("Farhan Qureshi", "10.8.77.3", "01/13/2026 06:40:10 PM"), ("Meera Shah", "10.1.1.20", "01/13/2026 07:05:31 PM")]):
+        ys -= 16; text(c, L, ys, f"{i + 1} {n}", size=9); text(c, 200, ys, ip, size=9); text(c, 330, ys, d, size=9)
+    c.showPage(); c.save()
+
+
+# ----------------------------------------------------------------------------- slide deck
+def deck():
+    W, H = 960, 540
+    c = canvas.Canvas(os.path.join(OUT, "TrailMate-Pitch.pdf"), pagesize=(W, H))
+    def foot(topic, n):
+        text(c, 40, 20, f"TrailMate — {topic}", size=9); text(c, W - 40, 20, f"{n:02d}", size=9, right=True)
+    text(c, 60, 420, "TrailMate:", "Helvetica-Bold", 36); text(c, 60, 380, "Adventures, Planned Together", "Helvetica-Bold", 26)
+    text(c, 60, 340, "A group-trip planner that books stays, splits costs and shares live routes in one app.", size=13)
+    for x, h in [(60, "Presenter"), (330, "Location"), (600, "Contact")]: text(c, x, 270, h, "Helvetica-Bold", 11)
+    text(c, 60, 245, "Ananya Kulkarni", size=12); text(c, 330, 245, "Pune, India", size=12)
+    text(c, 600, 255, "ananya@trailmate.example", size=11); text(c, 600, 238, "98220 45678", size=11)
+    text(c, 60, 40, "www.trailmate.example", size=10); text(c, W - 60, 40, "Pitch Deck 2026", size=10, right=True)
+    c.showPage()
+    text(c, 60, 480, "Core Features", "Helvetica-Bold", 26)
+    feats = [("1", "Shared Itinerary", ["Everyone edits one day-by-day plan;", "changes sync instantly."]),
+             ("2", "Cost Splitter", ["Track every expense and settle up", "with one UPI request."]),
+             ("3", "Live Route Share", ["See where the group is on the", "map, even with weak signal."])]
+    for i, (n, t, body) in enumerate(feats):
+        x = 60 + i * 290
+        text(c, x, 400, n, "Helvetica-Bold", 18); text(c, x, 370, t, "Helvetica-Bold", 14); para(c, x, 348, body, size=11, lead=14)
+    foot("Product", 2); c.showPage()
+    text(c, 60, 480, "Founder & Team", "Helvetica-Bold", 26)
+    text(c, 60, 420, "Ananya Kulkarni", "Helvetica-Bold", 16); text(c, 60, 400, "Founder & CEO, TrailMate", size=12)
+    para(c, 60, 370, ["• 8 years planning group treks across the Western Ghats.", "• Former product manager at a travel startup."], size=11, lead=16)
+    text(c, 620, 420, "Actively Hiring:", "Helvetica-Bold", 13)
+    text(c, 620, 390, "Android Lead", "Helvetica-Bold", 12); text(c, 620, 374, "Own the mobile app and offline maps.", size=10)
+    text(c, 620, 344, "Community Manager", "Helvetica-Bold", 12); text(c, 620, 328, "Grow trekking clubs and partner hostels.", size=10)
+    foot("Team", 3); c.showPage()
+    text(c, 60, 480, "Pricing", "Helvetica-Bold", 26)
+    plans = [("Free", "₹0", "per month", ["Up to 5 travellers", "Shared itinerary"]),
+             ("Pro", "₹499", "per month", ["Up to 20 travellers", "Cost splitter", "Live route share"]),
+             ("Team", "₹1,999", "per month", ["Unlimited travellers", "Everything in Pro", "Priority support"])]
+    for i, (name, price, per, fs) in enumerate(plans):
+        x = 60 + i * 290
+        c.rect(x - 10, 150, 250, 280)
+        text(c, x, 400, name, "SansBold", 16); text(c, x, 365, price, "SansBold", 26); text(c, x + 110, 365, per, "Sans", 11)
+        para(c, x, 330, fs, "Sans", 11, 16)
+    foot("Revenue", 4); c.showPage()
+    text(c, 60, 480, "The Funding Requirement", "Helvetica-Bold", 26)
+    text(c, 60, 420, "₹50,00,000 Ask", "SansBold", 22); text(c, 60, 395, "SAFE (Post-Money) · 18-Month Runway", "Sans", 12)
+    para(c, 60, 340, ["Product & Engineering: 40% (₹20,00,000)", "Marketing: 30% (₹15,00,000)", "Operations: 20% (₹10,00,000)", "Contingency: 10% (₹5,00,000)"], "Sans", 12, 20)
+    text(c, 560, 420, "18-Month Milestones", "Helvetica-Bold", 14)
+    para(c, 560, 395, ["Launch in 3 cities (Mo. 0–6)", "10,000 paying groups (Mo. 6–18)"], size=11, lead=16)
+    foot("Funding", 5); c.showPage()
+    text(c, W / 2, 300, "Thank You", "Helvetica-Bold", 30, center=True)
+    text(c, W / 2, 260, "Ananya Kulkarni — Founder & CEO", size=13, center=True)
+    text(c, W / 2, 240, "ananya@trailmate.example · www.trailmate.example", size=12, center=True)
+    foot("Investor Pitch", 6); c.showPage()
+    c.save()
+
+
+# ----------------------------------------------------------------------------- letter with unlabeled contacts
+def letter_doc():
+    c = canvas.Canvas(os.path.join(OUT, "Letter-Gulf-Coast.pdf"), pagesize=letter)
+    W, H = letter
+    text(c, 50, H - 60, "Gulf Coast Plumbing Co.", "Helvetica-Bold", 16)
+    for i, l in enumerate(["915 Bayfront Road, Mobile, AL 36602", "(251) 555-0147", "service@gulfcoastplumbing.example"]):
+        text(c, 50, H - 78 - i * 13, l, size=9)
+    text(c, 50, H - 140, "February 20, 2026", size=10)
+    y = para(c, 50, H - 170, ["Dear Mr. Okafor,", "", "Thank you for choosing us. Your water heater was replaced on February 18, 2026.",
+                               "The total charge was $1,240.00, which includes parts and two hours of labour.",
+                               "The new heater has a 6 year warranty on the tank and 1 year on parts.", "",
+                               "Sincerely,", "Dana Whitfield", "Service Manager"], size=10, lead=14)
+    text(c, 50, y - 10, "Invoice ref 88213 · Customer ID 4521-77", size=8)
+    c.save()
+
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    invoice(); r, o, d, w = wallet_statement(); bank_statement(); lease(); deck(); letter_doc()
+    print("wallet rows", len(r), "opening", o, "deposits", round(d, 2), "withdrawals", round(w, 2), "closing", r[-1]["bal"])
