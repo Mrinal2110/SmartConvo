@@ -13,14 +13,15 @@ import java.util.Locale
 /**
  * On-device speech recognition. Prefers the offline recognizer (Android 13+ exposes an
  * on-device recognizer; older versions honor EXTRA_PREFER_OFFLINE when a pack is installed).
- * The transcript is returned for editing, never submitted silently.
+ * In Chat mode the transcript is returned for editing; in Speech (hands-free) mode the screen
+ * passes it through the voice session, which asks it straight away or runs a voice command.
  */
 class SpeechInput(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
 
     val available: Boolean get() = SpeechRecognizer.isRecognitionAvailable(context)
 
-    fun start(onPartial: (String) -> Unit, onResult: (String) -> Unit, onError: (String) -> Unit, onEnd: () -> Unit) {
+    fun start(onPartial: (String) -> Unit, onResult: (String) -> Unit, onError: (String) -> Unit, onEnd: () -> Unit, onSilence: (() -> Unit)? = null) {
         stop()
         val r = if (android.os.Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
             SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
@@ -41,6 +42,10 @@ class SpeechInput(private val context: Context) {
                 onEnd()
             }
             override fun onError(error: Int) {
+                // Hands-free mode handles silence itself (re-prompt once, then stop).
+                if (onSilence != null && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+                    onEnd(); onSilence(); return
+                }
                 onError(
                     when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn't catch that. Try again or type your question."
@@ -96,6 +101,11 @@ class Speaker(context: Context, private val onSpeaking: (Boolean) -> Unit = {}) 
 
     fun speak(text: String) {
         if (ready) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "answer")
+    }
+
+    /** A short cue ("Checking.") that the answer will replace as soon as it is ready. */
+    fun cue(text: String) {
+        if (ready) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cue")
     }
 
     fun stop() { if (ready) tts.stop(); onSpeaking(false) }

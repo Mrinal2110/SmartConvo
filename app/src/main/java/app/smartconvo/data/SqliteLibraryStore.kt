@@ -2,26 +2,39 @@ package app.smartconvo.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import app.smartconvo.engine.Block
 import app.smartconvo.engine.BlockKind
+import app.smartconvo.engine.Box
 import app.smartconvo.engine.DocFormat
 import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.ExtractionNotes
+import app.smartconvo.engine.FieldSpan
 import app.smartconvo.engine.SourceLocator
 import app.smartconvo.engine.library.Folder
 import app.smartconvo.engine.library.FolderReport
 import app.smartconvo.engine.library.FolderStore
 import app.smartconvo.engine.library.LibraryStore
+import app.smartconvo.security.Vault
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * Local SQLite storage of immutable extracted revisions. A revision and the removal of the
- * revision it replaces are written in one transaction, so a failed replacement leaves the
- * previous revision intact. The database lives in app-private storage, excluded from backups.
+ * Local SQLite storage of immutable extracted revisions, folders and chat history.
+ *
+ * Security rules, enforced here so no screen can get them wrong:
+ * - Every row carries its profile (library_id) and every query filters by it. A document, block,
+ *   folder or chat of one profile can't be read, replaced or deleted through another.
+ * - Text that could identify a person (document text, names, headings, values, folder names,
+ *   chat questions and answers) is encrypted with [Vault] before it is written.
+ * - The database lives in app-private storage, excluded from backups and device transfer.
  */
 class SqliteLibraryStore(context: Context) :
-    SQLiteOpenHelper(context, "smartconvo.db", null, 2), LibraryStore, FolderStore {
+    SQLiteOpenHelper(context, "smartconvo.db", null, 3), LibraryStore, FolderStore, ChatStore {
+
+    private val vault = Vault.get(context)
 
     /** Whether the packaged SQLite build supports FTS5 (verified at runtime, as the handoff asks). */
     val fts5Available: Boolean by lazy {
@@ -32,6 +45,11 @@ class SqliteLibraryStore(context: Context) :
         } catch (e: Exception) {
             false
         }
+    }
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        db.setForeignKeyConstraintsEnabled(false)
+        db.enableWriteAheadLogging()
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -45,17 +63,20 @@ class SqliteLibraryStore(context: Context) :
         )
         db.execSQL(
             """CREATE TABLE blocks(
-                doc_id TEXT NOT NULL, revision INTEGER NOT NULL, ordinal INTEGER NOT NULL,
+                library_id TEXT NOT NULL, doc_id TEXT NOT NULL, revision INTEGER NOT NULL, ordinal INTEGER NOT NULL,
                 kind TEXT NOT NULL, text TEXT NOT NULL,
                 page INTEGER, heading TEXT, paragraph INTEGER, tbl INTEGER, row INTEGER, col INTEGER,
                 line_start INTEGER, line_end INTEGER,
-                PRIMARY KEY(doc_id, revision, ordinal))""",
+                box TEXT, fields TEXT, section TEXT, header TEXT, role TEXT,
+                PRIMARY KEY(library_id, doc_id, revision, ordinal))""",
         )
         createFolders(db)
+        createChats(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createFolders(db)
+        if (oldVersion < 3) upgradeTo3(db)
     }
 
     /** Folders (version 2). The report columns stay empty until a folder report exists. */
@@ -69,18 +90,70 @@ class SqliteLibraryStore(context: Context) :
         )
     }
 
+    /** Chat history (version 3): one row per question, per profile and per place it was asked. */
+    private fun createChats(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS chats(
+                library_id TEXT NOT NULL, scope_key TEXT NOT NULL, seq INTEGER NOT NULL,
+                asked_at INTEGER NOT NULL, question TEXT NOT NULL, answer TEXT,
+                PRIMARY KEY(library_id, scope_key, seq))""",
+        )
+    }
+
+    /**
+     * Version 3: blocks gain their profile and layout columns, and existing plain text is encrypted.
+     * Runs once, inside SQLite's upgrade transaction, so a failure leaves version 2 untouched.
+     */
+    private fun upgradeTo3(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE blocks RENAME TO blocks_v2")
+        db.execSQL(
+            """CREATE TABLE blocks(
+                library_id TEXT NOT NULL, doc_id TEXT NOT NULL, revision INTEGER NOT NULL, ordinal INTEGER NOT NULL,
+                kind TEXT NOT NULL, text TEXT NOT NULL,
+                page INTEGER, heading TEXT, paragraph INTEGER, tbl INTEGER, row INTEGER, col INTEGER,
+                line_start INTEGER, line_end INTEGER,
+                box TEXT, fields TEXT, section TEXT, header TEXT, role TEXT,
+                PRIMARY KEY(library_id, doc_id, revision, ordinal))""",
+        )
+        db.rawQuery(
+            "SELECT d.library_id AS lib, b.* FROM blocks_v2 b JOIN documents d ON d.doc_id = b.doc_id AND d.revision = b.revision", null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                db.insertOrThrow("blocks", null, ContentValues().apply {
+                    put("library_id", c.str("lib")); put("doc_id", c.str("doc_id")); put("revision", c.getInt(c.getColumnIndexOrThrow("revision")))
+                    put("ordinal", c.getInt(c.getColumnIndexOrThrow("ordinal"))); put("kind", c.str("kind"))
+                    put("text", vault.seal(c.str("text"))); put("heading", vault.seal(c.str("heading")))
+                    for (col in listOf("page", "paragraph", "tbl", "row", "col", "line_start", "line_end")) c.int(col)?.let { put(col, it) }
+                })
+            }
+        }
+        db.execSQL("DROP TABLE blocks_v2") // blocks of no document were orphans; they are dropped with it
+        db.rawQuery("SELECT library_id, doc_id, name, warnings FROM documents", null).use { c ->
+            while (c.moveToNext()) db.update("documents", ContentValues().apply {
+                put("name", vault.seal(c.str("name"))); put("warnings", vault.seal(c.str("warnings")))
+            }, "library_id = ? AND doc_id = ?", arrayOf(c.str("library_id"), c.str("doc_id")))
+        }
+        db.rawQuery("SELECT library_id, folder_id, name, report_text FROM folders", null).use { c ->
+            while (c.moveToNext()) db.update("folders", ContentValues().apply {
+                put("name", vault.seal(c.str("name"))); put("report_text", vault.seal(c.str("report_text")))
+            }, "library_id = ? AND folder_id = ?", arrayOf(c.str("library_id"), c.str("folder_id")))
+        }
+        createChats(db)
+    }
+
+    // ------------------------------------------------------------------ folders
+
     override fun loadFolders(libraryId: String): List<Folder> {
         val out = mutableListOf<Folder>()
         readableDatabase.rawQuery("SELECT * FROM folders WHERE library_id = ?", arrayOf(libraryId)).use { c ->
-            fun str(name: String): String? = c.getColumnIndexOrThrow(name).let { if (c.isNull(it)) null else c.getString(it) }
             while (c.moveToNext()) {
-                val reportText = str("report_text")
+                val reportText = vault.open(c.str("report_text"))
                 out += Folder(
-                    id = str("folder_id")!!, name = str("name")!!,
-                    docIds = str("doc_ids")!!.split(',').filter { it.isNotBlank() },
+                    id = c.str("folder_id")!!, name = vault.open(c.str("name"))!!,
+                    docIds = c.str("doc_ids")!!.split(',').filter { it.isNotBlank() },
                     createdAtMillis = c.getLong(c.getColumnIndexOrThrow("created_at")),
                     report = reportText?.let {
-                        FolderReport(it, str("report_sources").orEmpty().split(',').filter { k -> k.isNotBlank() }.toSet(),
+                        FolderReport(it, c.str("report_sources").orEmpty().split(',').filter { k -> k.isNotBlank() }.toSet(),
                             c.getLong(c.getColumnIndexOrThrow("report_made_at")))
                     },
                 )
@@ -90,57 +163,69 @@ class SqliteLibraryStore(context: Context) :
     }
 
     override fun saveFolder(libraryId: String, folder: Folder) {
+        // A folder may only hold this profile's documents.
+        val own = ownedDocIds(readableDatabase, libraryId)
         writableDatabase.insertWithOnConflict("folders", null, ContentValues().apply {
-            put("library_id", libraryId); put("folder_id", folder.id); put("name", folder.name)
-            put("doc_ids", folder.docIds.joinToString(",")); put("created_at", folder.createdAtMillis)
-            folder.report?.let { put("report_text", it.text); put("report_sources", it.sourceKeys.joinToString(",")); put("report_made_at", it.madeAtMillis) }
+            put("library_id", libraryId); put("folder_id", folder.id); put("name", vault.seal(folder.name))
+            put("doc_ids", folder.docIds.filter { it in own }.joinToString(",")); put("created_at", folder.createdAtMillis)
+            folder.report?.let { put("report_text", vault.seal(it.text)); put("report_sources", it.sourceKeys.joinToString(",")); put("report_made_at", it.madeAtMillis) }
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     override fun deleteFolder(libraryId: String, folderId: String) {
-        writableDatabase.delete("folders", "library_id = ? AND folder_id = ?", arrayOf(libraryId, folderId))
+        val db = writableDatabase
+        db.delete("folders", "library_id = ? AND folder_id = ?", arrayOf(libraryId, folderId))
+        db.delete("chats", "library_id = ? AND scope_key = ?", arrayOf(libraryId, "folder:$folderId"))
     }
+
+    // ------------------------------------------------------------------ documents
 
     override fun loadAll(libraryId: String): List<DocumentRevision> {
         val db = readableDatabase
         val docs = mutableListOf<DocumentRevision>()
         db.rawQuery("SELECT * FROM documents WHERE library_id = ?", arrayOf(libraryId)).use { c ->
             while (c.moveToNext()) {
-                val docId = c.getString(c.getColumnIndexOrThrow("doc_id"))
+                val docId = c.str("doc_id")!!
                 val rev = c.getInt(c.getColumnIndexOrThrow("revision"))
                 docs += DocumentRevision(
                     docId = docId, revision = rev,
-                    name = c.getString(c.getColumnIndexOrThrow("name")),
-                    format = DocFormat.valueOf(c.getString(c.getColumnIndexOrThrow("format"))),
-                    blocks = loadBlocks(db, docId, rev),
+                    name = vault.open(c.str("name"))!!,
+                    format = DocFormat.valueOf(c.str("format")!!),
+                    blocks = loadBlocks(db, libraryId, docId, rev),
                     notes = ExtractionNotes(
-                        ints(c.getString(c.getColumnIndexOrThrow("skipped_pages"))),
-                        ints(c.getString(c.getColumnIndexOrThrow("uncertain_pages"))),
-                        c.getString(c.getColumnIndexOrThrow("warnings"))?.split('\n')?.filter { it.isNotBlank() } ?: emptyList(),
+                        ints(c.str("skipped_pages")), ints(c.str("uncertain_pages")),
+                        vault.open(c.str("warnings"))?.split('\n')?.filter { it.isNotBlank() } ?: emptyList(),
                     ),
                     textBytes = c.getLong(c.getColumnIndexOrThrow("text_bytes")),
                     importedAtMillis = c.getLong(c.getColumnIndexOrThrow("imported_at")),
-                    pageCount = c.getColumnIndexOrThrow("page_count").let { if (c.isNull(it)) null else c.getInt(it) },
+                    pageCount = c.int("page_count"),
                 )
             }
         }
         return docs
     }
 
-    private fun loadBlocks(db: SQLiteDatabase, docId: String, rev: Int): List<Block> {
+    private fun loadBlocks(db: SQLiteDatabase, libraryId: String, docId: String, rev: Int): List<Block> {
         val out = mutableListOf<Block>()
-        db.rawQuery("SELECT * FROM blocks WHERE doc_id = ? AND revision = ? ORDER BY ordinal", arrayOf(docId, rev.toString())).use { c ->
-            fun int(name: String): Int? = c.getColumnIndexOrThrow(name).let { if (c.isNull(it)) null else c.getInt(it) }
+        db.rawQuery(
+            "SELECT * FROM blocks WHERE library_id = ? AND doc_id = ? AND revision = ? ORDER BY ordinal",
+            arrayOf(libraryId, docId, rev.toString()),
+        ).use { c ->
             while (c.moveToNext()) {
                 out += Block(
                     ordinal = c.getInt(c.getColumnIndexOrThrow("ordinal")),
-                    kind = BlockKind.valueOf(c.getString(c.getColumnIndexOrThrow("kind"))),
-                    text = c.getString(c.getColumnIndexOrThrow("text")),
+                    kind = BlockKind.valueOf(c.str("kind")!!),
+                    text = vault.open(c.str("text"))!!,
                     locator = SourceLocator(
-                        page = int("page"), heading = c.getString(c.getColumnIndexOrThrow("heading")),
-                        paragraph = int("paragraph"), table = int("tbl"), row = int("row"), column = int("col"),
-                        lineStart = int("line_start"), lineEnd = int("line_end"),
+                        page = c.int("page"), heading = vault.open(c.str("heading")),
+                        paragraph = c.int("paragraph"), table = c.int("tbl"), row = c.int("row"), column = c.int("col"),
+                        lineStart = c.int("line_start"), lineEnd = c.int("line_end"),
                     ),
+                    box = c.str("box")?.split(',')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 4 }?.let { Box(it[0], it[1], it[2], it[3]) },
+                    fields = vault.open(c.str("fields"))?.let(::decodeFields) ?: emptyList(),
+                    section = vault.open(c.str("section")),
+                    header = vault.open(c.str("header")),
+                    role = c.str("role"),
                 )
             }
         }
@@ -151,24 +236,31 @@ class SqliteLibraryStore(context: Context) :
         val db = writableDatabase
         db.beginTransaction()
         try {
-            db.delete("blocks", "doc_id = ?", arrayOf(rev.docId))
+            // A document id that belongs to another profile is never overwritten.
+            val owner = ownerOf(db, rev.docId)
+            require(owner == null || owner == libraryId) { "Document belongs to another profile" }
+            db.delete("blocks", "library_id = ? AND doc_id = ?", arrayOf(libraryId, rev.docId))
             db.delete("documents", "library_id = ? AND doc_id = ?", arrayOf(libraryId, rev.docId))
             db.insertOrThrow("documents", null, ContentValues().apply {
                 put("library_id", libraryId); put("doc_id", rev.docId); put("revision", rev.revision)
-                put("name", rev.name); put("format", rev.format.name); put("text_bytes", rev.textBytes)
+                put("name", vault.seal(rev.name)); put("format", rev.format.name); put("text_bytes", rev.textBytes)
                 put("imported_at", rev.importedAtMillis); rev.pageCount?.let { put("page_count", it) }
                 put("skipped_pages", rev.notes.skippedPages.joinToString(","))
                 put("uncertain_pages", rev.notes.uncertainOrderPages.joinToString(","))
-                put("warnings", rev.notes.warnings.joinToString("\n"))
+                put("warnings", vault.seal(rev.notes.warnings.joinToString("\n")))
             })
             for (b in rev.blocks) {
                 db.insertOrThrow("blocks", null, ContentValues().apply {
-                    put("doc_id", rev.docId); put("revision", rev.revision); put("ordinal", b.ordinal)
-                    put("kind", b.kind.name); put("text", b.text)
-                    b.locator.page?.let { put("page", it) }; b.locator.heading?.let { put("heading", it) }
+                    put("library_id", libraryId); put("doc_id", rev.docId); put("revision", rev.revision); put("ordinal", b.ordinal)
+                    put("kind", b.kind.name); put("text", vault.seal(b.text))
+                    b.locator.page?.let { put("page", it) }; b.locator.heading?.let { put("heading", vault.seal(it)) }
                     b.locator.paragraph?.let { put("paragraph", it) }; b.locator.table?.let { put("tbl", it) }
                     b.locator.row?.let { put("row", it) }; b.locator.column?.let { put("col", it) }
                     b.locator.lineStart?.let { put("line_start", it) }; b.locator.lineEnd?.let { put("line_end", it) }
+                    b.box?.let { put("box", "${it.x0},${it.y0},${it.x1},${it.y1}") }
+                    if (b.fields.isNotEmpty()) put("fields", vault.seal(encodeFields(b.fields)))
+                    b.section?.let { put("section", vault.seal(it)) }; b.header?.let { put("header", vault.seal(it)) }
+                    b.role?.let { put("role", it) }
                 })
             }
             db.setTransactionSuccessful()
@@ -181,13 +273,75 @@ class SqliteLibraryStore(context: Context) :
         val db = writableDatabase
         db.beginTransaction()
         try {
-            db.delete("blocks", "doc_id = ?", arrayOf(docId))
+            db.delete("blocks", "library_id = ? AND doc_id = ?", arrayOf(libraryId, docId))
             db.delete("documents", "library_id = ? AND doc_id = ?", arrayOf(libraryId, docId))
+            db.delete("chats", "library_id = ? AND scope_key = ?", arrayOf(libraryId, "doc:$docId"))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
     }
 
+    // ------------------------------------------------------------------ chat history
+
+    override fun loadChat(libraryId: String, scopeKey: String): List<StoredTurn> {
+        val out = mutableListOf<StoredTurn>()
+        readableDatabase.rawQuery(
+            "SELECT seq, asked_at, question, answer FROM chats WHERE library_id = ? AND scope_key = ? ORDER BY seq",
+            arrayOf(libraryId, scopeKey),
+        ).use { c ->
+            while (c.moveToNext()) out += StoredTurn(
+                c.getLong(0), c.getLong(1), vault.open(c.getString(2))!!, if (c.isNull(3)) null else vault.open(c.getString(3)),
+            )
+        }
+        return out
+    }
+
+    override fun saveTurn(libraryId: String, scopeKey: String, turn: StoredTurn) {
+        writableDatabase.insertWithOnConflict("chats", null, ContentValues().apply {
+            put("library_id", libraryId); put("scope_key", scopeKey); put("seq", turn.seq); put("asked_at", turn.askedAtMillis)
+            put("question", vault.seal(turn.question)); turn.answerJson?.let { put("answer", vault.seal(it)) }
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun clearChat(libraryId: String, scopeKey: String) {
+        writableDatabase.delete("chats", "library_id = ? AND scope_key = ?", arrayOf(libraryId, scopeKey))
+    }
+
+    override fun chatSummaries(libraryId: String): List<ChatSummary> {
+        val out = mutableListOf<ChatSummary>()
+        readableDatabase.rawQuery(
+            """SELECT scope_key, COUNT(*), MAX(asked_at),
+                (SELECT question FROM chats c2 WHERE c2.library_id = c.library_id AND c2.scope_key = c.scope_key ORDER BY seq DESC LIMIT 1)
+               FROM chats c WHERE library_id = ? GROUP BY scope_key ORDER BY MAX(asked_at) DESC""",
+            arrayOf(libraryId),
+        ).use { c ->
+            while (c.moveToNext()) out += ChatSummary(c.getString(0), c.getInt(1), c.getLong(2), vault.open(c.getString(3)).orEmpty())
+        }
+        return out
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private fun ownerOf(db: SQLiteDatabase, docId: String): String? =
+        db.rawQuery("SELECT library_id FROM documents WHERE doc_id = ? LIMIT 1", arrayOf(docId)).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+
+    private fun ownedDocIds(db: SQLiteDatabase, libraryId: String): Set<String> =
+        db.rawQuery("SELECT doc_id FROM documents WHERE library_id = ?", arrayOf(libraryId)).use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(0)) }
+        }
+
+    private fun encodeFields(fs: List<FieldSpan>): String = JSONArray().apply {
+        fs.forEach { f -> put(JSONObject().put("l", f.label).put("s", f.start).put("e", f.end).put("t", f.typed)) }
+    }.toString()
+
+    private fun decodeFields(s: String): List<FieldSpan> = runCatching {
+        val a = JSONArray(s)
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { o -> FieldSpan(o.getString("l"), o.getInt("s"), o.getInt("e"), o.optBoolean("t")) } }
+    }.getOrDefault(emptyList())
+
     private fun ints(s: String?): List<Int> = s?.split(',')?.mapNotNull { it.trim().toIntOrNull() } ?: emptyList()
 }
+
+private fun Cursor.str(name: String): String? = getColumnIndexOrThrow(name).let { if (isNull(it)) null else getString(it) }
+private fun Cursor.int(name: String): Int? = getColumnIndexOrThrow(name).let { if (isNull(it)) null else getInt(it) }
