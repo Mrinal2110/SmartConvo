@@ -111,6 +111,8 @@ object Synonyms {
         "sku" to setOf("sku", "code"),
         "skills" to setOf("skill", "skills", "skillset", "expertise", "tools", "technologies", "tech", "stack"),
         "reference" to setOf("reference", "ref", "refno"),
+        "funding" to setOf("funding", "fund", "funds", "ask", "raise", "raising", "investment", "capital"),
+        "database" to setOf("database", "databases", "db", "sql", "bigquery", "mysql", "postgresql", "postgres", "oracle", "mongodb", "snowflake"),
         "tenant" to setOf("tenant", "tenants", "resident", "residents", "occupant", "occupants", "lessee", "renter", "people"),
         "landlord" to setOf("landlord", "lessor", "owner", "management"),
         "formula" to setOf("formula", "calculate", "calculated", "calculation", "computed", "compute"),
