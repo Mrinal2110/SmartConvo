@@ -47,6 +47,14 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
     private var avgLen = 1.0
     val docById: Map<String, DocumentRevision> = docs.associateBy { it.docId }
 
+    /** Every word in the documents (lower case) with how often it occurs, for typo correction. */
+    val words: Map<String, Int> by lazy {
+        val m = HashMap<String, Int>()
+        val re = Regex("\\p{L}+")
+        for (d in docs) for (b in d.blocks) for (w in re.findAll(b.text)) { val k = w.value.lowercase(); m[k] = (m[k] ?: 0) + 1 }
+        m
+    }
+
     /** Dated entries (résumé jobs, project periods), in document order. */
     val timeline: List<TimelineEntry> by lazy { Timeline.extract(docs) }
 

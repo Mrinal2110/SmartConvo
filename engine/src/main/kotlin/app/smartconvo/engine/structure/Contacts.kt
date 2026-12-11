@@ -17,6 +17,7 @@ object Contacts {
     val EMAIL = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
 
     private val ASKS_PHONE = Regex("(?i)\\b(?:phone|mobile|cell|contact number|telephone|tel|whats ?app|call|helpline|number to call|how (?:do|can) i (?:book|reach|contact|call))\\b")
+    private val WHO_CONTACT = Regex("(?i)\\bwho (?:do|can|should|shall) (?:i|we) (?:contact|ask|reach|email|call|write to|speak to|talk to|get in touch with)\\b|\\bwhom (?:to|do i) (?:contact|ask)\\b|\\bcontact (?:person|details)\\b")
     private val ASKS_EMAIL = Regex("(?i)\\b(?:e-?mail|mail id|email address)\\b")
     private val MINE = Regex("(?i)\\b(?:my|mine|me)\\b")
     private val CONTACT_WORDS = setOf("phone", "mobile", "cell", "contact", "telephone", "tel", "number", "call", "email", "mail", "id", "address", "information", "info", "whatsapp", "book", "reach", "how", "helpline")
@@ -29,10 +30,18 @@ object Contacts {
     }.toList()
 
     fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
-        val wantPhone = ASKS_PHONE.containsMatchIn(q)
+        // "Who do I contact about …": any way to reach someone, email first.
+        val wantAny = WHO_CONTACT.containsMatchIn(q)
+        val wantPhone = ASKS_PHONE.containsMatchIn(q) && !wantAny
         val wantEmail = ASKS_EMAIL.containsMatchIn(q)
-        if (!wantPhone && !wantEmail) return null
-        val find: (String) -> List<MatchResult> = { t -> if (wantEmail && !wantPhone) EMAIL.findAll(t).toList() else phones(t) }
+        if (!wantPhone && !wantEmail && !wantAny) return null
+        val find: (String) -> List<MatchResult> = { t ->
+            when {
+                wantAny -> EMAIL.findAll(t).toList() + phones(t)
+                wantEmail && !wantPhone -> EMAIL.findAll(t).toList()
+                else -> phones(t)
+            }
+        }
         val subject = Text.contentTokens(q).filter { it !in CONTACT_WORDS && it.length > 2 }
         // "My phone" in a letter: the recipient block.
         if (MINE.containsMatchIn(q)) for (d in docs) {

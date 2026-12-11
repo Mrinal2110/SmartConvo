@@ -24,6 +24,8 @@ object Calculator {
     /** The arithmetic part of [q], with words turned into operators, or null when it is not a sum. */
     internal fun expression(q: String): String? {
         var s = q.lowercase().trim().trimEnd('?', '.', '!', ' ')
+        // "98450-12345" or "12/03/2024" typed as such are a phone number or a date, not a subtraction or division.
+        if (DATE_LIKE.containsMatchIn(s) || PHONE_LIKE.containsMatchIn(s)) return null
         s = LEAD.replace(s, "").trim()
         if (s.isEmpty()) return null
         // "18% of 45000" and "18 percent of 45000"
@@ -32,7 +34,6 @@ object Calculator {
         for ((w, op) in WORD_OPS) s = s.replace(Regex("\\b$w\\b"), " $op ")
         s = s.replace(Regex("(?<=\\d)\\s*[x×]\\s*(?=[\\d(])"), "*").replace('÷', '/').replace(Regex("(?<=\\d),(?=\\d{2,3}\\b)"), "")
         s = s.replace(Regex("\\s+"), "")
-        if (DATE_LIKE.matches(s) || PHONE_LIKE.matches(s)) return null
         if (!ONLY_MATH.matches(s) || !s.any { it in "+-*/^" } || !s.any { it.isDigit() }) return null
         return s
     }
@@ -54,8 +55,8 @@ object Calculator {
 
     private val LEAD = Regex("^(?:(?:can you |please |pls )?(?:calculate|compute|work out|what(?:'s| is)|how much is|tell me|solve|find)\\s+)+|^=\\s*")
     private val WORD_OPS = listOf("plus" to "+", "added to" to "+", "minus" to "-", "less" to "-", "times" to "*", "multiplied by" to "*", "into" to "*", "divided by" to "/", "over" to "/", "to the power of" to "^", "squared" to "^2")
-    private val DATE_LIKE = Regex("\\d{1,4}[/-]\\d{1,2}[/-]\\d{1,4}")
-    private val PHONE_LIKE = Regex("\\+?\\d{3,6}-\\d{4,8}")
+    private val DATE_LIKE = Regex("\\b\\d{1,4}[/-]\\d{1,2}[/-]\\d{1,4}\\b")
+    private val PHONE_LIKE = Regex("(?:^|\\s)\\+?\\d{3,6}-\\d{4,8}(?:$|\\s)")
     private val ONLY_MATH = Regex("[0-9.+\\-*/^()]+")
 
     /** Small recursive-descent parser: + - * / ^, unary minus, brackets. Exact decimals. */
