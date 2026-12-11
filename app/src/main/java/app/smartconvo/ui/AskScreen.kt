@@ -421,9 +421,13 @@ internal fun formatTag(f: DocFormat): String = when (f) {
 }
 
 /** "12 pages", "3 sheets", "1 slide", "8 chapters". */
-internal fun partCount(f: DocFormat, n: Int): String {
-    val word = when (f) { DocFormat.XLSX, DocFormat.ODS -> "sheet"; DocFormat.PPTX, DocFormat.ODP -> "slide"; DocFormat.EPUB -> "chapter"; else -> "page" }
-    return if (n == 1) "1 $word" else "$n ${word}s"
+internal fun partCount(f: DocFormat, n: Int): String = if (n == 1) "1 ${partWord(f)}" else "$n ${partWord(f)}s"
+
+/** "Page 3", "Slide 3", "Sheet 3", "Chapter 3". */
+internal fun partLabel(f: DocFormat, n: Int): String = "${partWord(f).replaceFirstChar { it.uppercase() }} $n"
+
+private fun partWord(f: DocFormat) = when (f) {
+    DocFormat.XLSX, DocFormat.ODS -> "sheet"; DocFormat.PPTX, DocFormat.ODP -> "slide"; DocFormat.EPUB -> "chapter"; else -> "page"
 }
 
 /** Chat / Speech: Speech reads every answer aloud and asks spoken questions straight away. */

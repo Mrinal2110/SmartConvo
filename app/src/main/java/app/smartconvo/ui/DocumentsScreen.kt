@@ -51,6 +51,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -133,7 +134,7 @@ private val FILTERS = listOf("Folders", "Documents")
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
+fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -> Unit = {}) {
     var openFolderId by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var sheet by remember { mutableStateOf<DocSheet?>(null) }
@@ -261,6 +262,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                 is DocSheet.Actions -> DocumentActions(
                     vm, s.doc,
                     onAsk = { sheet = null; onAsk(Scope.OneDocument(s.doc.docId)) },
+                    onRead = { sheet = null; onRead(s.doc.docId) },
                     onMove = { sheet = DocSheet.MoveTo(setOf(s.doc.docId)) },
                     onTakeOut = { f -> vm.removeFromFolder(f.id, listOf(s.doc.docId)); sheet = null },
                     onReplace = { sheet = null; replaceTarget = s.doc.docId; replacer.launch(MIMES) },
@@ -562,13 +564,14 @@ private fun SheetTitle(title: String, subtitle: String? = null) {
 
 @Composable
 private fun DocumentActions(
-    vm: AppViewModel, d: DocumentRevision, onAsk: () -> Unit, onMove: () -> Unit, onTakeOut: (Folder) -> Unit,
+    vm: AppViewModel, d: DocumentRevision, onAsk: () -> Unit, onRead: () -> Unit, onMove: () -> Unit, onTakeOut: (Folder) -> Unit,
     onReplace: () -> Unit, onSelect: () -> Unit, onRemove: () -> Unit,
 ) {
     val folder = vm.folderOf(d.docId)
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
         SheetTitle(displayTitle(d.name), listOfNotNull(d.name, folder?.let { "in ${it.name}" }).joinToString(" · "))
         SheetAction(Icons.Default.ChatBubble, "Ask about this document", onClick = onAsk)
+        SheetAction(Icons.Default.Description, "Read", onClick = onRead)
         SheetAction(Icons.Default.Folder, if (folder == null) "Add to a folder" else "Move to another folder", onClick = onMove)
         if (folder != null) SheetAction(Icons.Default.FolderOff, "Take out of ${folder.name}") { onTakeOut(folder) }
         SheetAction(Icons.Default.CheckCircle, "Select more", onClick = onSelect)

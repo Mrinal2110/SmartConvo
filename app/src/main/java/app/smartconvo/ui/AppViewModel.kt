@@ -418,6 +418,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** "Go back" / "never mind": the next question starts without the previous one's context. History stays. */
     fun forgetContext() { engine?.newConversation() }
 
+    fun document(docId: String): DocumentRevision? = library?.find(docId)
+
     fun blockText(docId: String, revision: Int, ordinal: Int): String? =
         library?.find(docId)?.takeIf { it.revision == revision }?.blocks?.getOrNull(ordinal)?.text
 
