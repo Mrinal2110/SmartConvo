@@ -30,6 +30,9 @@ object Phrases {
         r("\\bwho (?:to|should i|do i|can i) (contact|call|email|ask|write to|reach)\\b") to "who do I $1",
         r("\\bhow much (?:do|should|would) i (?:owe|have to pay|need to pay|pay)\\b|\\bhow much (?:is|am i) owed\\b|\\bwhat do i owe\\b") to "what is the total due",
         r("\\b(?:carry|roll) over\\b") to "carry forward",
+        // "how much money do they need / are they raising" asks for the funding.
+        r("\\bhow much (?:money|capital|cash|investment)\\b(?=[\\w ]{0,30}\\b(?:need|needs|want|wants|require|requires|raise|raising|ask|asking|seek|seeking)\\b)") to "how much funding",
+        r("\\bhow much (?:are|is) (they|it|the company|the startup|the founders?) (?:raising|asking for|seeking)\\b") to "how much funding does $1 need",
         r("\\b(?:i|you) (?:did not|didn't|never) use(?:d)?\\b") to "unused",
     ).map { (re, to) -> re to to }
 
