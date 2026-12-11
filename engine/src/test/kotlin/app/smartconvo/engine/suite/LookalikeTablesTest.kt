@@ -20,4 +20,12 @@ class LookalikeTablesTest {
         ConversationSuite.report("look-alike tables", results)
         assertEquals(emptyList(), results.filter { !it.pass }.map { "${it.q.question} -> ${it.answer}" })
     }
+
+    /** Known gaps: reported so progress shows, never failing the build. */
+    @Test fun `known gaps on look-alike documents`() {
+        val dir = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "testdata/lookalike") }.first { it.isDirectory }
+        val files = dir.listFiles { f -> f.extension == "pdf" }!!.sortedBy { it.name }.map { it.name to it.readBytes() }
+        val engine = AnswerEngine(ConversationSuite.libraryOf(files, layout = true), { LocalDate.of(2026, 12, 11) })
+        ConversationSuite.report("look-alike known gaps", ConversationSuite.run(engine, ConversationSuite.parse(File(dir, "known-gaps.tsv").readText())))
+    }
 }

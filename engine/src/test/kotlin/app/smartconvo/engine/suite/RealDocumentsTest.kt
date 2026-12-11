@@ -20,7 +20,7 @@ class RealDocumentsTest {
     @Test fun `private documents`() {
         val dir = System.getProperty("smartconvo.realdocs.dir")?.takeIf { it.isNotBlank() }?.let(::File)
         assumeTrue(dir != null && File(dir, "questions.tsv").exists(), "no private document folder given")
-        val files = dir!!.listFiles { f -> f.extension.lowercase() in setOf("pdf", "docx", "txt") && !f.name.endsWith(".blocks.txt") && !f.name.endsWith(".tables.txt") }!!.sortedBy { it.name }
+        val files = dir!!.listFiles { f -> f.extension.lowercase() in setOf("pdf", "docx", "txt") && !f.name.endsWith(".blocks.txt") && !f.name.endsWith(".tables.txt") && !f.name.endsWith("check-report.md") }!!.sortedBy { it.name }
         val loaded = files.mapNotNull { f ->
             runCatching { f.name to f.readBytes() }.getOrNull()
         }
@@ -42,5 +42,52 @@ class RealDocumentsTest {
         val engine = AnswerEngine(library, today, semantic = semantic, qa = QaFixture.reader)
         val results = ConversationSuite.run(engine, ConversationSuite.parse(File(dir, "questions.tsv").readText()))
         ConversationSuite.report("private documents (models=${semantic != null})", results)
+        File(dir, "check-report.md").writeText(checkReport(files, library, results))
+    }
+
+    /**
+     * One report per folder: each page's text and pictures, what the layout reader found on it, and every
+     * question with its answer and PASS/FAIL. Written to check-report.md next to the documents.
+     */
+    private fun checkReport(files: List<File>, library: app.smartconvo.engine.library.Library, results: List<SuiteResult>): String = buildString {
+        appendLine("# Document check").appendLine()
+        val passed = results.count { it.pass }
+        appendLine("Questions: **$passed / ${results.size} pass**").appendLine()
+        for (f in files) {
+            appendLine("## ${f.name}").appendLine()
+            val doc = library.documents.firstOrNull { it.name == f.name }
+            if (f.extension.lowercase() == "pdf") {
+                val glyphs = runCatching { JvmPdfGlyphs.read(f.readBytes()).glyphs }.getOrNull()
+                val images = runCatching { org.apache.pdfbox.pdmodel.PDDocument.load(f.readBytes()) }.getOrNull()
+                appendLine("| Page | Text chars | Pictures | Status | Headings | Paragraphs | Fields | Table cells | Header/footer |")
+                appendLine("|---|---|---|---|---|---|---|---|---|")
+                val pages = glyphs?.size ?: 0
+                for (i in 0 until pages) {
+                    val chars = glyphs!![i].glyphs.count { it.text.isNotBlank() }
+                    val pics = images?.getPage(i)?.resources?.let { r ->
+                        r.xObjectNames.count { n -> runCatching { r.getXObject(n) is org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject }.getOrDefault(false) }
+                    } ?: 0
+                    val status = when {
+                        chars >= 16 -> "text"
+                        pics > 0 -> "no text: pictures only (OCR needed if they hold words)"
+                        else -> "no text: drawn letters or empty (OCR needed)"
+                    }
+                    val bs = doc?.blocks?.filter { it.locator.page == i + 1 }.orEmpty()
+                    fun n(k: app.smartconvo.engine.BlockKind) = bs.count { it.kind == k }
+                    appendLine("| ${i + 1} | $chars | $pics | $status | ${n(app.smartconvo.engine.BlockKind.HEADING)} | ${n(app.smartconvo.engine.BlockKind.PARAGRAPH)} | ${n(app.smartconvo.engine.BlockKind.FIELD)} | ${n(app.smartconvo.engine.BlockKind.CELL)} | ${n(app.smartconvo.engine.BlockKind.FURNITURE)} |")
+                }
+                images?.close()
+                appendLine()
+            }
+            if (doc == null) appendLine("**Not imported** (no usable text). It waits for the OCR step.").appendLine()
+            else appendLine("Tables found: ${app.smartconvo.engine.table.Tables.of(doc).size}. Statements: ${app.smartconvo.engine.table.Transactions.of(doc).size}.").appendLine()
+        }
+        appendLine("## Questions").appendLine()
+        appendLine("| # | Document | Kind | Question | Expected | Answer | Result |")
+        appendLine("|---|---|---|---|---|---|---|")
+        results.forEachIndexed { i, r ->
+            fun cell(t: String) = t.replace('\n', ' ').replace("|", "\\|").let { if (it.length > 160) it.take(157) + "…" else it }
+            appendLine("| ${i + 1} | ${r.q.conversation} | ${r.q.category} | ${cell(r.q.question)} | ${cell(r.q.expect)} | ${cell(r.answer)} | ${if (r.pass) "PASS" else "FAIL"} |")
+        }
     }
 }
