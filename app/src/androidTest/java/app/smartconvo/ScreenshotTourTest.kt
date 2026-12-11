@@ -65,11 +65,11 @@ class ScreenshotTourTest {
     }
 
     private fun closeEvidence() {
-        repeat(3) {
+        // The sheet animates out; give each back press time to finish before trying again.
+        repeat(4) {
             if (rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty()) return
             device.pressBack()
-            Thread.sleep(1000)
-            rule.waitForIdle()
+            runCatching { rule.waitUntil(4_000) { rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty() } }
         }
         assertTrue("Evidence sheet did not close", rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty())
     }

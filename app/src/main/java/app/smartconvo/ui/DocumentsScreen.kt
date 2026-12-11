@@ -472,8 +472,21 @@ private fun DocumentRow(
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(displayTitle(d.name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val meta = listOfNotNull(formatTag(d.format), d.pageCount?.let { partCount(d.format, it) }, folderName)
-            Text(meta.joinToString(" · "), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The tile already shows the type, so the line under the name says only size and place,
+            // plus a quiet note when some pages had no readable text (scans).
+            val meta = listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, folderName).ifEmpty { listOf(formatTag(d.format)) }
+            val unread = d.notes.skippedPages.size
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(meta.joinToString(" · "), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (unread > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (unread == 1) "1 page unreadable" else "$unread pages unreadable",
+                        Modifier.clip(CircleShape).background(Card2).padding(horizontal = 8.dp, vertical = 2.dp),
+                        fontSize = 11.sp, color = Yellow, maxLines = 1,
+                    )
+                }
+            }
         }
         if (selecting) Icon(
             if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
