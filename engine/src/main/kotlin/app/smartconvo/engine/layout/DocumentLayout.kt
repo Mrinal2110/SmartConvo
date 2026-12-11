@@ -87,7 +87,40 @@ object DocumentLayout {
             // Headers and footers last, so they never interrupt a table or a paragraph.
             for (l in furniture[i]) blocks += Block(blocks.size, BlockKind.FURNITURE, l.text, SourceLocator(page = pageNo), box(l.words), section = section)
         }
-        return Result(repeatedAsFurniture(blocks, pages.size), skipped, sections)
+        return Result(runningTitles(repeatedAsFurniture(blocks, pages.size), pages.size), skipped, sections)
+    }
+
+    /**
+     * A title printed at the top of many pages ("Payment of Gratuity Act, 1972") is a running header, even when
+     * it sits on one line with the page's first real heading ("…, 1972Section: 2"): the repeated part becomes
+     * furniture and the rest stays. Its first appearance stays as the document's title.
+     */
+    private fun runningTitles(blocks: List<Block>, pageCount: Int): List<Block> {
+        if (pageCount < 4) return blocks
+        val firsts = blocks.filter { it.kind != BlockKind.FURNITURE }.groupBy { it.locator.page }.mapNotNull { (_, bs) -> bs.firstOrNull() }
+        val counts = firsts.groupingBy { Text.normalize(it.text).trim() }.eachCount()
+        val need = maxOf(3, (pageCount * 0.25).toInt())
+        val titles = counts.filter { (t, n) -> n >= need && t.length in 4..80 }.keys
+        if (titles.isEmpty()) return blocks
+        val firstSet = firsts.toSet()
+        val seen = HashSet<String>()
+        val out = mutableListOf<Block>()
+        for (b in blocks) {
+            if (b !in firstSet) { out += b; continue }
+            val norm = Text.normalize(b.text).trim()
+            val title = titles.firstOrNull { norm == it } ?: titles.firstOrNull { norm.startsWith(it) && norm.length > it.length + 2 }
+            if (title == null) { out += b; continue }
+            val firstTime = seen.add(title)
+            if (norm == title) { out += if (firstTime) b else b.copy(kind = BlockKind.FURNITURE, fields = emptyList()); continue }
+            // Split the glued line: the repeated prefix is as long (in letters) as the title.
+            var letters = 0; var cut = 0
+            val want = title.count { it.isLetterOrDigit() }
+            while (cut < b.text.length && letters < want) { if (b.text[cut].isLetterOrDigit()) letters++; cut++ }
+            val rest = b.text.substring(cut).trim()
+            out += b.copy(kind = BlockKind.FURNITURE, text = b.text.substring(0, cut).trim(), fields = emptyList())
+            if (rest.isNotEmpty()) out += b.copy(text = rest, fields = emptyList(), kind = BlockKind.PARAGRAPH)
+        }
+        return out.mapIndexed { i, b -> if (b.ordinal == i) b else b.copy(ordinal = i) }
     }
 
     /** A paragraph printed on many pages (a footnote, a disclaimer) is page furniture, not content. */

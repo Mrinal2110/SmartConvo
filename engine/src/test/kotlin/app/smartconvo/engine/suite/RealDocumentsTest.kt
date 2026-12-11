@@ -87,7 +87,7 @@ class RealDocumentsTest {
         appendLine("|---|---|---|---|---|---|---|")
         results.forEachIndexed { i, r ->
             fun cell(t: String) = t.replace('\n', ' ').replace("|", "\\|").let { if (it.length > 160) it.take(157) + "…" else it }
-            appendLine("| ${i + 1} | ${r.q.conversation} | ${r.q.category} | ${cell(r.q.question)} | ${cell(r.q.expect)} | ${cell(r.answer)} | ${if (r.pass) "PASS" else "FAIL"} |")
+            appendLine("| ${i + 1} | ${r.q.conversation} | ${r.q.category} | ${cell(r.q.question)} | ${cell(r.q.expect)} | ${cell(r.answer)} | ${if (r.pass) "PASS" else "FAIL"} |" + (if (r.pass) "" else " ${r.route.ifEmpty { "-" }} |"))
         }
     }
 }

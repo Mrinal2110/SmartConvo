@@ -45,13 +45,14 @@ class AnswerEngine(
 
     val state = ConversationState()
     private val tableQuestions = TableQuestions()
+    private val structure = app.smartconvo.engine.structure.StructureQuestions()
 
     /** Documents that questions are answered from (a folder or one document); null means the whole library. */
     var scope: Set<String>? = null
         private set
     private var scopedIndex: Triple<Long, Set<String>, LibraryIndex>? = null
 
-    @Synchronized fun newConversation() { state.reset(); tableQuestions.reset() }
+    @Synchronized fun newConversation() { state.reset(); tableQuestions.reset(); structure.reset() }
 
     /** Limits answers to [docIds] (null = all documents). A different scope starts a new conversation. */
     @Synchronized fun setScope(docIds: Set<String>?) {
@@ -59,6 +60,7 @@ class AnswerEngine(
         scope = docIds
         state.reset()
         tableQuestions.reset()
+        structure.reset()
     }
 
     /** The search index for the current scope, rebuilt only when the scope or the library changes. */
@@ -70,7 +72,8 @@ class AnswerEngine(
     }
 
     @Synchronized fun ask(question: String): AnswerRecord {
-        val q = question.trim()
+        val q = Phrases.normalize(question.trim())
+        lastRoute = ""
         if (state.libraryGeneration != library.generation) {
             // Library changed (import, replacement or deletion): earlier evidence may be stale.
             state.reset()
@@ -89,6 +92,12 @@ class AnswerEngine(
     }
 
     // ---------------------------------------------------------------- routing
+
+    /** Test hook: the name of the step that produced the last answer (for the document check report). */
+    var lastRoute: String = ""
+        private set
+
+    private fun routed(name: String, r: AnswerRecord): AnswerRecord { lastRoute = name; return r }
 
     private fun answer(q: String, idx: LibraryIndex, forced: Entity?): AnswerRecord {
         // 1. A pending clarification can be answered with "the controller", "the second one"…
@@ -121,7 +130,10 @@ class AnswerEngine(
         }
 
         // Tables: statement transactions, a given row or column, invoice items, fee charts.
-        if (forced == null && Claims.statement(q) == null && (!EXPLAIN.containsMatchIn(q) || TableQuestions.looksTabular(q))) tableQuestions.answer(q, idx.docs)?.let { return it }
+        if (forced == null && Claims.statement(q) == null && (!EXPLAIN.containsMatchIn(q) || TableQuestions.looksTabular(q))) tableQuestions.answer(q, idx.docs)?.let { return routed("table", it) }
+
+        // Structure: numbered sections, definitions, letter sender/recipient, contacts, limits, lists under a label.
+        if (forced == null) structure.answer(q, idx.docs)?.let { return routed("structure", it) }
 
         val qTokens = Text.contentTokens(q)
         val resolution = forced?.let { Resolution(listOf(it), null, false) } ?: resolveEntity(q, qTokens, idx)
@@ -134,7 +146,7 @@ class AnswerEngine(
         }
         if (resolution.candidates.size > 1) {
             state.pending = Pending(q, resolution.candidates)
-            return Templates.whichEntity(resolution.candidates, describeField(qTokens, resolution))
+            return routed("which-entity", Templates.whichEntity(resolution.candidates, describeField(qTokens, resolution)))
         }
         val entity = resolution.candidates.singleOrNull()
         if (entity != null) state.focus(entity, resolution.alias)
@@ -151,30 +163,35 @@ class AnswerEngine(
         if (forced == null && EXPLAIN_LAST.containsMatchIn(q)) state.turns.lastOrNull()?.second?.let { last ->
             return Templates.explainLast(last, last.citations.firstOrNull())
         }
-        EXPLAIN.find(q)?.let { m -> explain(ctx, m.groupValues[1])?.let { return it } }
+        EXPLAIN.find(q)?.let { m -> explain(ctx, m.groupValues[1])?.let { return routed("explain", it) } }
         val rangeQuestion = CONDITION.containsMatchIn(q) && Numbers.quantities(q).any { it.unit != null }
-        if (!rangeQuestion) Claims.statement(q)?.let { return verify(ctx, it) }
-        if (labelOwnsIntent) return fieldOrProse(ctx)
+        if (!rangeQuestion) Claims.statement(q)?.let { return routed("claim", verify(ctx, it)) }
+        if (labelOwnsIntent) return routed("label-intent", fieldOrProse(ctx))
 
         // 3. Identifiers typed in the question go to exact lookup.
-        IDENT.findAll(q).map { it.value }.firstOrNull { isLookupIdentifier(it, idx) }?.let { return exactLookup(it, ctx) }
+        IDENT.findAll(q).map { it.value }.firstOrNull { isLookupIdentifier(it, idx) }?.let { return routed("exact", exactLookup(it, ctx)) }
 
         // 3b. "Tell me about Mrinal", then dated entries: "where did he work in 2020", "when did he work at Google".
-        DocumentQuestions.classify(q)?.let { kind -> documentAnswer(ctx, kind)?.let { return it } }
-        if (ABOUT.containsMatchIn(q)) summary(ctx)?.let { return it }
-        timeline(ctx)?.let { return it }
+        DocumentQuestions.classify(q)?.let { kind -> documentAnswer(ctx, kind)?.let { return routed("doc-$kind", it) } }
+        if (ABOUT.containsMatchIn(q)) summary(ctx)?.let { return routed("summary", it) }
+        timeline(ctx)?.let { return routed("timeline", it) }
 
         // 4. Calculations and conditions.
-        if (AGE.containsMatchIn(q)) return age(ctx, tenure = false)
-        if (TENURE.containsMatchIn(q)) return age(ctx, tenure = true)
-        PERCENT_OF.find(q)?.let { return percentOf(ctx, Numbers.parseNumber(it.groupValues[1])) }
-        PER_PERIOD.find(q)?.let { m -> return perPeriod(ctx, periodWord(m.value)) }
-        if (EXPIRY.containsMatchIn(q)) expiry(ctx)?.let { return it }
+        if (AGE.containsMatchIn(q)) return routed("age", age(ctx, tenure = false))
+        if (TENURE.containsMatchIn(q)) return routed("tenure", age(ctx, tenure = true))
+        PERCENT_OF.find(q)?.let { return routed("percent", percentOf(ctx, Numbers.parseNumber(it.groupValues[1]))) }
+        PER_PERIOD.find(q)?.let { m ->
+            // "Hours per week?" is a lookup when the document states a weekly figure; only a different period is a calculation.
+            val target = periodWord(m.value)
+            val src = sourceQuantity(ctx)
+            if (src != null && src.second.period != null && src.second.period != target) return routed("per-period", perPeriod(ctx, target))
+        }
+        if (EXPIRY.containsMatchIn(q)) expiry(ctx)?.let { return routed("expiry", it) }
         val qQty = Numbers.quantities(q).firstOrNull { it.unit != null }
-        if (qQty != null && CONDITION.containsMatchIn(q)) return rangeCheck(ctx, qQty)
+        if (qQty != null && CONDITION.containsMatchIn(q)) return routed("range", rangeCheck(ctx, qQty))
 
         // 5. Labeled field lookup, then the extractive reader for prose.
-        return fieldOrProse(ctx)
+        return routed("field-or-prose", fieldOrProse(ctx))
     }
 
     private data class Ctx(
