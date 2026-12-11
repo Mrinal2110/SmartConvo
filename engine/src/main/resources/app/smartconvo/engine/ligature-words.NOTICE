@@ -1,0 +1,3 @@
+ligature-words.txt.gz: English words that contain a common font ligature (ti, fi, fl, ff, ft, tt),
+filtered from the public-domain word list at https://github.com/dwyl/english-words (Unlicense).
+Used only to put back letters that a PDF font draws as one glyph with no character code.

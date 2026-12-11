@@ -75,11 +75,13 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
             for (b in blocks.filter { it.kind != BlockKind.CELL }) {
                 var offset = 0
                 for (line in b.text.split('\n')) {
-                    val m = FieldPatterns.LABEL_VALUE.find(line)
+                    // "• Job Title: Engineer" is a field too: the bullet is decoration.
+                    val (rest, shift) = ListMarkers.strip(line)
+                    val m = FieldPatterns.LABEL_VALUE.find(rest)
                     if (m != null) {
                         val v = m.groups[2]!!.range
-                        val valueEnd = trimValueEnd(line, v.first, v.last + 1)
-                        sectionFields += Triple(m.groupValues[1].trim(), b, (offset + v.first) until (offset + valueEnd))
+                        val valueEnd = trimValueEnd(rest, v.first, v.last + 1)
+                        sectionFields += Triple(m.groupValues[1].trim(), b, (offset + shift + v.first) until (offset + shift + valueEnd))
                     }
                     offset += line.length + 1
                 }

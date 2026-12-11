@@ -12,7 +12,11 @@ data class Glyph(val text: String, val x: Float, val y: Float, val w: Float, val
 class PageGlyphs(val width: Float, val height: Float, val glyphs: List<Glyph>)
 
 /** A word built from glyphs by their real gaps, not by the PDF library's guessed spaces. */
-data class Word(val text: String, val x0: Float, val x1: Float, val y: Float, val size: Float, val font: String) {
+data class Word(
+    val text: String, val x0: Float, val x1: Float, val y: Float, val size: Float, val font: String,
+    /** True when only a gap (no space character) separates this word from the one before it. */
+    val gapOnly: Boolean = false,
+) {
     val top: Float get() = y - size * 0.8f
     val bottom: Float get() = y + size * 0.25f
 }
@@ -63,7 +67,46 @@ object Words {
                 if (match != null) match += g else rows += mutableListOf(g)
             }
         }
-        return rows.map { r -> words(dropHiddenSpaces(r.sortedBy { it.x })) }.filter { it.isNotEmpty() }.map { Line(it) }.sortedBy { it.y }
+        return attachRaised(rows).map { r ->
+            val row = dropHiddenSpaces(r.sortedBy { it.x })
+            Ligatures.repair(joinRaised(words(row)), explicitSpaces = row.any { it.text == " " })
+        }.filter { it.isNotEmpty() }.map { Line(it) }.sortedBy { it.y }
+    }
+
+    /**
+     * Small text set just above or below a line (the "th" of 11th, a footnote mark, a chemical index) is
+     * part of that line, not a line of its own.
+     */
+    private fun attachRaised(rows: MutableList<MutableList<Glyph>>): List<List<Glyph>> {
+        fun size(r: List<Glyph>) = r.map { it.size }.sorted()[r.size / 2]
+        fun y(r: List<Glyph>) = r.map { it.y }.sorted()[r.size / 2]
+        val out = rows.map { it.toMutableList() }.toMutableList()
+        val gone = HashSet<Int>()
+        for ((i, r) in out.withIndex()) {
+            if (r.size > 6) continue
+            val s = size(r); val ry = y(r)
+            val x0 = r.minOf { it.x }; val x1 = r.maxOf { it.x + it.w }
+            val host = out.withIndex().firstOrNull { (j, t) ->
+                if (j == i || j in gone || t.size <= r.size) return@firstOrNull false
+                val ts = size(t); val dy = y(t) - ry
+                s <= 0.8f * ts && (dy in 0.1f * ts..0.6f * ts || -dy in 0.1f * ts..0.35f * ts) &&
+                    t.any { g -> abs(g.x + g.w - x0) < 0.4f * ts || abs(x1 - g.x) < 0.4f * ts }
+            } ?: continue
+            host.value += r; gone += i
+        }
+        return out.filterIndexed { i, _ -> i !in gone }
+    }
+
+    /** "11" + raised "th" read as "11th"; a raised mark right after a word stays with that word. */
+    private fun joinRaised(words: List<Word>): List<Word> {
+        val out = mutableListOf<Word>()
+        for (w in words) {
+            val prev = out.lastOrNull()
+            if (prev != null && w.size <= 0.8f * prev.size && w.y < prev.y - 0.1f * prev.size && w.x0 - prev.x1 < 0.15f * prev.size) {
+                out[out.size - 1] = prev.copy(text = prev.text + w.text, x1 = w.x1)
+            } else out += w
+        }
+        return out
     }
 
     /**
@@ -98,10 +141,12 @@ object Words {
             val size = run[0].size
             val buf = StringBuilder()
             var x0 = 0f; var x1 = 0f
-            fun flush() {
+            var gapOnly = false
+            fun flush(nextGapOnly: Boolean = false) {
                 val t = buf.toString()
-                if (t.isNotBlank()) out += Word(t, x0, x1, run.first().y, size, run.first().font)
+                if (t.isNotBlank()) out += Word(t, x0, x1, run.first().y, size, run.first().font, gapOnly)
                 buf.clear()
+                gapOnly = nextGapOnly
             }
             for ((k, g) in run.withIndex()) {
                 if (g.text.isBlank()) { flush(); continue }
@@ -116,10 +161,11 @@ object Words {
                 if (buf.isNotEmpty()) {
                     val prev = run[k - 1]
                     val gap = g.x - (prev.x + prev.w)
-                    if (prev.text.isBlank() || (prev.text != UNKNOWN && gap > base + 0.17f * size)) flush()
+                    if (prev.text.isBlank()) flush()
+                    else if (prev.text != UNKNOWN && gap > base + 0.17f * size) flush(nextGapOnly = true)
                 }
                 if (buf.isEmpty()) x0 = g.x
-                buf.append(g.text.replace(NON_BREAKING_DASHES, "-").replace("\u00AD", ""))
+                buf.append(Ligatures.plain(g.text).replace(NON_BREAKING_DASHES, "-").replace("\u00AD", ""))
                 x1 = g.x + g.w
             }
             flush()
