@@ -459,8 +459,51 @@ def offer_letter():
     y = para(c, 50, y - 30, ["With best wishes,", "", "Elena Brooks", "Head of People", "Harborline Foundation."], size=10, lead=13)
     c.save()
 
+# ----------------------------------------------------------------------------- statute with numbered sections
+def statute():
+    """Made-up act: contents table, running title glued to "Section: N", definitions, sub-clauses, amendment marks."""
+    c = canvas.Canvas(os.path.join(OUT, "Model-Leave-Benefit-Act.pdf"), pagesize=A4)
+    W, H = A4
+    title = "Model Leave Benefit Act, 1981"
+    text(c, 60, H - 60, title, "Times-Bold", 14)
+    text(c, 60, H - 90, "SECTION", "Helvetica-Bold", 10); text(c, 130, H - 90, "CONTENT", "Helvetica-Bold", 10)
+    toc = [("1", "Short title and extent"), ("2", "Definitions"), ("3", "Payment of leave benefit"), ("4", "Time for payment"), ("5", "Penalties")]
+    for i, (n, t) in enumerate(toc):
+        text(c, 75, H - 108 - i * 16, n, size=10); text(c, 130, H - 108 - i * 16, t, size=10)
+    c.showPage()
+    pages = [
+        [("Section: 1", True), ("Short title and extent.", False), ("(1) This Act may be called the Model Leave Benefit Act, 1981.", False),
+         ("(2) It applies to every workshop in which twelve or more persons are employed.", False),
+         ("Section: 2", True), ("Definitions.", False), ("In this Act, unless the context otherwise requires, -", False),
+         ('(a) "worker" means any person (other than a trainee) employed on wages in a workshop;', False),
+         ('(b) "owner" means the person who has the ultimate control over the affairs of the workshop;', False),
+         ('(c) "wages" means all earnings paid to a worker while on duty, but does not include any bonus.', False)],
+        [("Section: 3", True), ("Payment of leave benefit.", False),
+         ("(1) A leave benefit shall be payable to a worker who has rendered service for not less than four years, -", False),
+         ("(a) on his retirement, or", False), ("(b) on his resignation:", False),
+         ("Provided that four years of service shall not be necessary where the worker dies.", False),
+         ("(2) For every completed year of service the owner shall pay ten days wages.", False),
+         ("(3) The leave benefit shall not exceed [7] [two lakhs and twenty thousand] rupees.", False),
+         ("Section: 4", True), ("Time for payment.", False),
+         ("The owner shall pay the leave benefit within forty-five days, failing which simple interest shall be payable.", False),
+         ("Section: 5", True), ("Penalties.", False),
+         ("An owner who fails to pay the leave benefit shall be punishable with imprisonment for a term which shall", False),
+         ("not be less than three months but which may extend to one year.", False)],
+    ]
+    for pg in pages:
+        y = H - 60
+        for i, (line, sec) in enumerate(pg):
+            if i == 0:   # running title and the first section label share the top line
+                text(c, 60, y, title, "Times-Bold", 11); text(c, 60 + pdfmetrics.stringWidth(title, "Times-Bold", 11), y, line, "Times-Bold", 11)
+            else:
+                if sec: y -= 10
+                text(c, 60, y, line, "Times-Bold" if sec else "Times-Roman", 11)
+            y -= 18
+        c.showPage()
+    c.save()
+
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    invoice(); r, o, d, w = wallet_statement(); bank_statement(); lease(); deck(); letter_doc(); brochure(); offer_letter()
+    invoice(); r, o, d, w = wallet_statement(); bank_statement(); lease(); deck(); letter_doc(); brochure(); offer_letter(); statute()
     print("wallet rows", len(r), "opening", o, "deposits", round(d, 2), "withdrawals", round(w, 2), "closing", r[-1]["bal"])
