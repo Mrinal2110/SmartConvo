@@ -108,6 +108,15 @@ object Templates {
         }
     }
 
+    /**
+     * A newer version of the document answered; the older version's different value is mentioned once,
+     * with its source kept under the evidence, so nothing is hidden.
+     */
+    fun withOlderVersion(answer: AnswerRecord, olderValue: String, older: Citation): AnswerRecord {
+        val note = "An older version (${friendlyName(older.docName)}) says ${olderValue.trim().trimEnd('.')}."
+        return answer.copy(display = answer.display.trimEnd() + " " + note, speech = answer.speech.trimEnd() + " " + note, citations = answer.citations + older)
+    }
+
     fun conflictingPassages(spans: List<ReaderSpan>): AnswerRecord {
         val parts = spans.map { s -> "${where(s.citation)} it's ${(s.answer ?: s.citation).spanText.trim().trimEnd('.')}" }
         val cits = spans.map { it.citation }
