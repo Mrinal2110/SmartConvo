@@ -343,6 +343,69 @@ def deck():
     c.save()
 
 
+# ----------------------------------------------------------------------------- phone-format (story) brochure
+def brochure():
+    """Made-up lakeside camp brochure in a 1080x1920 story format: price panels beside a prose panel,
+    letter-spaced and shadowed titles, an icon grid with two-line labels, a two-column menu with times,
+    an activities price list whose second lines hold capacities, a photo-only page and an unlabeled phone."""
+    W, H = 1080, 1920
+    c = canvas.Canvas(os.path.join(OUT, "Lakeview-Camp-Brochure.pdf"), pagesize=(W, H))
+    for dx in (3, 0):  # shadowed title: the same words drawn twice
+        text(c, 60 + dx, 1700 - dx, "WAKE UP BY THE LAKE", "Helvetica-Bold", 70)
+    text(c, 60, 1600, "LAKEVIEW CAMP", "Helvetica-Bold", 40, space=8)
+    c.setFillColorRGB(0.15, 0.2, 0.25); c.rect(0, 300, 360, 600, fill=1, stroke=0); c.setFillColorRGB(0, 0, 0)
+    c.setFillColorRGB(1, 1, 1)
+    text(c, 20, 860, "Dome Tent", size=24); text(c, 20, 830, "(Occ: 2 people)", size=20)
+    text(c, 20, 790, "Rs. 1,800", "Helvetica-Bold", 34); text(c, 190, 790, "/Person*", size=20)
+    text(c, 20, 760, "*Sundays from Rs. 2,200/-", size=14)
+    text(c, 20, 690, "Cottage with Attached", size=24); text(c, 20, 660, "Washroom (Occ: 3 people)", size=20)
+    text(c, 20, 620, "Rs. 3,100", "Helvetica-Bold", 34); text(c, 190, 620, "/Person*", size=20)
+    text(c, 20, 590, "*Sundays from Rs. 3,600/-", size=14)
+    text(c, 20, 520, "*Prices exclusive of GST", size=14)
+    text(c, 20, 490, "*Prices include evening snacks, dinner and breakfast.", size=12)
+    text(c, 20, 440, "Timings:", size=14); text(c, 20, 415, "Check-in - 2 PM", size=14); text(c, 200, 415, "Check-out - 10 AM", size=14)
+    c.setFillColorRGB(0, 0, 0)
+    for i, l in enumerate(["Wake to birdsong, paddle across still", "water and end the day around a fire", "at our quiet lakeside camp!"]):
+        text(c, 720, 860 - i * 34, l, size=26, center=True)
+    text(c, 720, 700, "KOLAVAI LAKE, YELAGIRI", "Helvetica-Bold", 22, center=True)
+    text(c, 720, 600, "Call us to book", size=26, center=True); text(c, 720, 560, "+91 9000012345", "Helvetica-Bold", 30, center=True)
+    c.showPage()
+    text(c, W / 2, 1800, "EXPERIENCES", "Helvetica-Bold", 50, center=True)
+    icons = [("Campfire", ""), ("Lakeside", "Camping"), ("Night", "Walk"), ("Bird", "Watching"), ("Herb", "Garden"), ("Cycle", "Trails")]
+    for i, (a, b) in enumerate(icons):
+        x = 200 + (i % 3) * 340; y = 1600 - (i // 3) * 220
+        c.circle(x, y + 70, 30); text(c, x, y, a, size=26, center=True)
+        if b: text(c, x, y - 32, b, size=26, center=True)
+    c.showPage()
+    text(c, W / 2, 1800, "MEALS", "Helvetica-Bold", 50, center=True)
+    for x, title, times, items in [(140, "SNACKS", "(4 PM - 5 PM)", ["Tea", "Coffee", "Onion Pakoda"]),
+                                   (600, "DINNER", "(8 PM - 10 PM)", ["Paneer Curry", "Chicken Curry", "Rice", "Chapati"])]:
+        text(c, x, 1650, title, "Helvetica-Bold", 28); text(c, x, 1615, times, size=24)
+        for k, it in enumerate(items): text(c, x, 1560 - k * 40, it, size=26)
+    text(c, 140, 1330, "BREAKFAST", "Helvetica-Bold", 28); text(c, 140, 1295, "(7 AM - 9 AM)", size=24)
+    for k, it in enumerate(["Upma", "Poori", "Tea"]): text(c, 140, 1240 - k * 40, it, size=26)
+    text(c, 140, 1000, "Private Grill Setup: Rs. 1500/-", "Helvetica-Bold", 30)
+    text(c, 140, 960, "Extra firewood: Rs. 700/-", size=26)
+    c.showPage()
+    c.setFillColorRGB(0.5, 0.7, 0.5); c.rect(0, 0, W, H, fill=1, stroke=0); c.setFillColorRGB(0, 0, 0)  # a "photo" page: no words
+    c.showPage()
+    text(c, W / 2, 1800, "WATER ACTIVITIES", "Helvetica-Bold", 44, center=True)
+    acts = [("Solo Kayak", "Rs. 400/- for 30 min", None), ("Tandem Kayak", "Rs. 700/- for 30 min", None),
+            ("Speed Boat", "Rs. 1800/- for 15 min", "(Max Occ: 5 People)"), ("Canoe", "Rs. 900/- for 30 min", "(Max Occ: 2 People)"),
+            ("Paddle Board", "Rs. 450/- for 30 min", None), ("Fishing", "Free", None)]
+    y = 1680
+    for name, price, cap in acts:
+        text(c, 330, y, name, size=28, center=True); text(c, 780, y, price, size=28, center=True)
+        if cap: text(c, 780, y - 30, cap, size=20, center=True)
+        y -= 100
+    c.showPage()
+    text(c, W / 2, 1000, "Call us to book", size=30, center=True); text(c, W / 2, 950, "+91 9000012345", "Helvetica-Bold", 34, center=True)
+    text(c, W / 2, 880, "Survey No. 12, Kolavai Lake Road,", size=26, center=True)
+    text(c, W / 2, 846, "Punganur Village, Yelagiri Hills,", size=26, center=True)
+    text(c, W / 2, 812, "Vellore - 635853, Tamil Nadu", size=26, center=True)
+    c.showPage(); c.save()
+
+
 # ----------------------------------------------------------------------------- letter with unlabeled contacts
 def letter_doc():
     c = canvas.Canvas(os.path.join(OUT, "Letter-Gulf-Coast.pdf"), pagesize=letter)
@@ -361,5 +424,5 @@ def letter_doc():
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    invoice(); r, o, d, w = wallet_statement(); bank_statement(); lease(); deck(); letter_doc()
+    invoice(); r, o, d, w = wallet_statement(); bank_statement(); lease(); deck(); letter_doc(); brochure()
     print("wallet rows", len(r), "opening", o, "deposits", round(d, 2), "withdrawals", round(w, 2), "closing", r[-1]["bal"])

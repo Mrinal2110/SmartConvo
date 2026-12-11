@@ -1,0 +1,26 @@
+# Questions the engine does not answer yet, on look-alike documents. Reported, not asserted: each one moves
+# to questions.tsv once the step that fixes it lands (see real-phone-tests/errors-and-plan.md).
+== Camp brochure @ Lakeview-Camp-Brochure.pdf
+about	what is this document about?	camp
+where	where is the camp?	Kolavai||Yelagiri
+address	what is the full address?	Vellore&&635853
+contact	phone number?	9000012345
+contact	how do I book?	9000012345
+price	how much is the dome tent?	1,800
+price	price of the cottage	3,100
+price	sunday price for the dome tent	2,200
+price	is GST included?	exclusive||not included
+time	check-in time	2 PM
+time	check out time	10 AM
+list	what meals are included?	breakfast&&dinner
+list	what is served for breakfast?	Upma||Poori
+time	dinner timings	8 PM
+list	what experiences are there?	Bird Watching&&Herb Garden
+price	how much for tandem kayak	700
+price	speed boat price	1800&&15 min
+count	how many people in a canoe	2 People||2 people
+price	is fishing free?	free
+price	cost of grill setup	1500
+price	extra firewood	700
+calc	how much for two people in the cottage	6,200
+hinglish	tent kitna hai	1,800
