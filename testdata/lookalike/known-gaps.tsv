@@ -24,3 +24,17 @@ price	cost of grill setup	1500
 price	extra firewood	700
 calc	how much for two people in the cottage	6,200
 hinglish	tent kitna hai	1,800
+== Offer letter @ Offer-Letter-Harborline.pdf
+ref	what is the reference number?	HR/HF-US/26-14/07-2
+role	what is my job title?	Data Analyst
+hours	how many hours per week?	15
+addr	where is the work location?	Lakewalk||Suite 5
+contact	supervisor phone number	218 555 0142
+person	who signed the letter?	Elena Brooks
+person	what is the signer's title?	Head of People
+list	what are my duties?	dashboards&&grant
+yesno	does it include survey data work?	survey||yes
+contact	what is my phone number?	312
+type	what kind of organization is it?	nonprofit
+date	when does it end?	September 2nd, 2026||September 2, 2026
+dur	how long is the internship?	6 (Six) months||6 months
