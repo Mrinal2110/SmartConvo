@@ -31,6 +31,8 @@ object Text {
     fun stem(t: String): String = when {
         t.length > 4 && (t.endsWith("ies") || t.endsWith("ied")) -> t.dropLast(3) + "y"
         // "encashed" → "encash", "carried" → "carry" (above); short words such as "based" or "speed" stay as they are.
+        // British doubling: "travelled", "cancelled" → "travel", "cancel" ("spelled" stays "spell").
+        t.length > 7 && t.endsWith("lled") && t[t.length - 5] == 'e' -> t.dropLast(3)
         t.length > 5 && t.endsWith("ed") && !t.endsWith("eed") -> t.dropLast(2)
         t.length > 3 && t.endsWith("es") && (t.endsWith("sses") || t.endsWith("ches") || t.endsWith("shes") || t.endsWith("xes")) -> t.dropLast(2)
         t.length > 3 && t.endsWith("s") && !t.endsWith("ss") && !t.endsWith("us") && !t.endsWith("is") -> t.dropLast(1)

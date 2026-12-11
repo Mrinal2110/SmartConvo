@@ -1,7 +1,7 @@
 package app.smartconvo.engine
 
 /** Supported import formats. */
-enum class DocFormat { PDF, DOCX, TXT }
+enum class DocFormat { PDF, DOCX, TXT, XLSX, PPTX, ODT, ODS, ODP, EPUB }
 
 /**
  * HEADING, PARAGRAPH, LINE: running text. CELL: one table cell (locator has table, row, column; row 0 of a
