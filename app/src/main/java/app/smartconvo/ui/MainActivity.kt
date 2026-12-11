@@ -63,6 +63,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -264,6 +265,7 @@ fun MainScreen(vm: AppViewModel) {
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
     var deviceSheet by remember { mutableStateOf(false) }
+    var reading by remember { mutableStateOf<Pair<String, Int?>?>(null) } // document id, cited block
     val reduce = LocalReduceMotion.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
 
@@ -281,7 +283,7 @@ fun MainScreen(vm: AppViewModel) {
             },
             label = "tab",
         ) { t ->
-            if (t == 0) DocumentsScreen(vm, onAsk = { scope -> vm.chooseScope(scope); tab = 1 })
+            if (t == 0) DocumentsScreen(vm, onAsk = { scope -> vm.chooseScope(scope); tab = 1 }, onRead = { reading = it to null })
             else AskScreen(vm) { source = it }
         }
         FloatingNav(
@@ -300,7 +302,7 @@ fun MainScreen(vm: AppViewModel) {
         ModalBottomSheet(
             onDismissRequest = { source = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, shape = SHEET_SHAPE,
-        ) { EvidenceSheet(vm, a) }
+        ) { EvidenceSheet(vm, a) { docId, ordinal -> source = null; reading = docId to ordinal } }
     }
     if (adding) {
         ModalBottomSheet(
@@ -315,6 +317,10 @@ fun MainScreen(vm: AppViewModel) {
                 AddChoice(Icons.Default.ContentPaste, "Paste text", "Keep copied text as a document", Green) { adding = false; pasting = true }
             }
         }
+    }
+    reading?.let { (docId, focus) ->
+        val doc = vm.document(docId)
+        if (doc == null) reading = null else ReaderScreen(doc, focus) { reading = null }
     }
     if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; tab = 0 }
 }
@@ -371,12 +377,12 @@ private fun FloatingNav(selected: Int, onSelect: (Int) -> Unit, modifier: Modifi
 
 /** Slide-up sheet with the exact source passages (highlighted) and any calculation. */
 @Composable
-fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord) {
+fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onShow: (String, Int) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
         Text("Evidence", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        a.citations.forEachIndexed { i, c -> SourcePassage(vm, c, Accents[i % Accents.size]) }
+        a.citations.forEachIndexed { i, c -> SourcePassage(vm, c, Accents[i % Accents.size]) { onShow(c.docId, c.blockOrdinal) } }
         if (a.calculation.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Text("Calculation", fontWeight = FontWeight.SemiBold)
@@ -389,14 +395,15 @@ fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord) {
 }
 
 @Composable
-private fun SourcePassage(vm: AppViewModel, c: Citation, accent: Color) {
+private fun SourcePassage(vm: AppViewModel, c: Citation, accent: Color, onShow: () -> Unit) {
     // Revalidate: a citation whose revision was replaced or deleted is shown as stale.
     val current = vm.blockText(c.docId, c.revision, c.blockOrdinal)
     Column(Modifier.padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
             Spacer(Modifier.width(8.dp))
-            Text(c.label(), fontSize = 12.sp, color = Muted)
+            Text(c.label(), fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
+            if (current != null) TextButton(onClick = onShow) { Text("Show in document", fontSize = 12.sp) }
         }
         Spacer(Modifier.height(8.dp))
         if (current == null) {
