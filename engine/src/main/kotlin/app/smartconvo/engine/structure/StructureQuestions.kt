@@ -24,7 +24,8 @@ class StructureQuestions {
 
     fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
         if (docs.isEmpty()) return null
-        return docName(q, docs)
+        return WhatIf.answer(q, docs)
+            ?: docName(q, docs)
             ?: sectionRef(q, docs)
             ?: nextSection(q)
             ?: whichSection(q, docs)

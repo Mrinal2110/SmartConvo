@@ -109,6 +109,7 @@ class AnswerEngine(
             }
         }
         if (UNSUPPORTED.containsMatchIn(q)) return Templates.unsupported()
+        if (forced == null) app.smartconvo.engine.calc.Calculator.answer(q)?.let { return routed("calculator", it) }
 
         // "I asked when?" restates the previous question with a new question word; "there are no dates?" challenges it.
         if (forced == null) META.find(q)?.let { m ->
@@ -368,7 +369,7 @@ class AnswerEngine(
         WHEN_ASKED.containsMatchIn(q) -> setOf("date")
         HOW_MANY.containsMatchIn(q) -> setOf("quantity", "qty", "count")
         else -> emptySet()
-    }
+    } + (if (MY.containsMatchIn(q)) READER_ROLES else emptySet())
 
     /**
      * "Can I carry forward unused leave?" matches the field "Annual leave" by one word, but a sentence
@@ -917,6 +918,9 @@ class AnswerEngine(
         private val WHO_ASKED = Regex("^(?:and |so )?who\\b", RegexOption.IGNORE_CASE)
         private val FILE_WORDS = setOf("document", "doc", "file", "pdf", "docx", "txt", "thing", "whole", "simple", "word", "term")
         private val RESET = Regex("^(new conversation|start over|reset( the)? conversation|clear (the )?chat)\\b", RegexOption.IGNORE_CASE)
+        // "my job title" on a letter means the reader's own label: "Student's Job Title", "Employee Name".
+        private val MY = Regex("(?i)\\b(?:my|mine|i am|am i)\\b")
+        private val READER_ROLES = setOf("student", "employee", "intern", "candidate", "applicant", "trainee", "recipient", "tenant", "lessee", "customer", "member", "your")
         private val UNSUPPORTED = Regex(
             "\\b(forecast|predict(ion)?s?|projection|project(ed)? (sales|revenue|profit)|should i (buy|sell|invest)|invest(ment)? advice|stock price|share price|" +
                 "next (month|year|quarter)'?s? (sales|revenue|profit|income)|weather|latest news|tell me a joke|write (me )?(a|an) (poem|story|essay))\\b",
