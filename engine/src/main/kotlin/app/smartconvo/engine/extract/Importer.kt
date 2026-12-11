@@ -28,8 +28,15 @@ object Importer {
             DocFormat.PDF -> {
                 val source = pdf ?: throw ImportException("PDF support is not available in this build.")
                 val text = source.read(bytes)
-                if (text.glyphs != null) PdfPages.fromLayout(fileName, text.glyphs)
-                else PdfPages.build(fileName, text.pages, text.uncertainOrderPages)
+                val glyphs = text.glyphs
+                when {
+                    glyphs == null -> PdfPages.build(fileName, text.pages, text.uncertainOrderPages)
+                    // Plain text set as a PDF (one size, one column, no forms or tables): read it line by line,
+                    // as the layout reader would only merge its lines into long paragraphs.
+                    app.smartconvo.engine.layout.DocumentLayout.isPlain(glyphs) ->
+                        PdfPages.build(fileName, glyphs.map { pg -> app.smartconvo.engine.layout.Words.lines(pg).joinToString("\n") { it.text } }, emptyList())
+                    else -> PdfPages.fromLayout(fileName, glyphs)
+                }
             }
         }
     }
