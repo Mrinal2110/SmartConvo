@@ -72,7 +72,6 @@ class AnswerEngine(
     }
 
     @Synchronized fun ask(question: String): AnswerRecord {
-        val q = Phrases.normalize(question.trim())
         lastRoute = ""
         if (state.libraryGeneration != library.generation) {
             // Library changed (import, replacement or deletion): earlier evidence may be stale.
@@ -80,12 +79,23 @@ class AnswerEngine(
             state.libraryGeneration = library.generation
         }
         val idx = scopeIndex()
-        val answer = when {
+        // Everyday or Hinglish wording becomes the plain question first.
+        var q = Phrases.normalize(question.trim())
+        var answer = when {
             q.isEmpty() -> Templates.empty()
             idx.docs.isEmpty() && scope != null && library.index.docs.isNotEmpty() -> Templates.emptyScope()
             idx.docs.isEmpty() -> Templates.noDocuments()
             RESET.containsMatchIn(q) -> { state.reset(); Templates.reset() }
             else -> answer(q, idx, forced = null)
+        }
+        // Nothing found: maybe a typing slip. Try once more with words fixed against the documents' own words.
+        if (answer.outcome == Outcome.MISSING && idx.docs.isNotEmpty()) {
+            val fixed = Typos.fix(q, library.index.words)
+            if (fixed != q) {
+                val route = lastRoute
+                val again = answer(fixed, idx, forced = null)
+                if (again.outcome == Outcome.ANSWERED || again.outcome == Outcome.CALCULATED) { answer = again; q = fixed } else lastRoute = route
+            }
         }
         state.remember(q, answer)
         return answer
@@ -174,6 +184,12 @@ class AnswerEngine(
 
         // 3b. "Tell me about Mrinal", then dated entries: "where did he work in 2020", "when did he work at Google".
         DocumentQuestions.classify(q)?.let { kind -> documentAnswer(ctx, kind)?.let { return routed("doc-$kind", it) } }
+        // "where is the café?" naming the document's own subject is "where is it?".
+        WHERE_NAMED.find(q)?.let { m ->
+            val asked = Text.contentTokens(m.groupValues[1])
+            val named = asked.isNotEmpty() && idx.docs.any { d -> Text.contentTokens(DocumentQuestions.title(d)).let { t -> asked.all { it in t } } }
+            if (named) documentAnswer(ctx, DocQuestion.LOCATION)?.let { return routed("doc-LOCATION", it) }
+        }
         if (ABOUT.containsMatchIn(q)) summary(ctx)?.let { return routed("summary", it) }
         timeline(ctx)?.let { return routed("timeline", it) }
 
@@ -919,6 +935,7 @@ class AnswerEngine(
         private val FILE_WORDS = setOf("document", "doc", "file", "pdf", "docx", "txt", "thing", "whole", "simple", "word", "term")
         private val RESET = Regex("^(new conversation|start over|reset( the)? conversation|clear (the )?chat)\\b", RegexOption.IGNORE_CASE)
         // "my job title" on a letter means the reader's own label: "Student's Job Title", "Employee Name".
+        private val WHERE_NAMED = Regex("(?i)^where(?:'s| is| are)\\s+(?:the\\s+)?([\\p{L}][\\p{L} &'’-]{1,40}?)\\s*[?.!]*$")
         private val MY = Regex("(?i)\\b(?:my|mine|i am|am i)\\b")
         private val READER_ROLES = setOf("student", "employee", "intern", "candidate", "applicant", "trainee", "recipient", "tenant", "lessee", "customer", "member", "your")
         private val UNSUPPORTED = Regex(
