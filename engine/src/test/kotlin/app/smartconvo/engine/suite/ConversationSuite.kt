@@ -70,7 +70,7 @@ object ConversationSuite {
     }
 
     /** Imports the sample files through the same path the app uses. */
-    fun library(): Library = libraryOf(documents.map { it to resource("/$it") }, layout = System.getProperty("smartconvo.layout") == "on")
+    fun library(): Library = libraryOf(documents.map { it to resource("/$it") })
 
     /**
      * [layout] reads PDFs from glyph positions (the new layout reader). The sample suite stays on plain text
@@ -100,7 +100,7 @@ object ConversationSuite {
     fun report(title: String, results: List<SuiteResult>) {
         println("SUITE $title: ${results.count { it.pass }}/${results.size} passed")
         for (r in results) {
-            println("SUITE ${if (r.pass) "PASS" else "FAIL"} | ${r.q.conversation} | ${r.q.category} | ${r.q.question} | ${r.ms} ms")
+            println("SUITE ${if (r.pass) "PASS" else "FAIL"} | ${r.q.conversation} | ${r.q.category} | ${r.q.question} | ${r.ms} ms | R: ${r.route}")
             println("      ${r.answer.replace('\n', ' ')}")
         }
     }

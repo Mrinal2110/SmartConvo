@@ -21,6 +21,26 @@ object DocumentLayout {
     /** A part of a bundled file: PDF pages [first]..[last], titled as printed. */
     data class Section(val title: String, val first: Int, val last: Int)
 
+    /**
+     * True when the PDF has no layout to read: nearly every line in one font size and one weight, each
+     * line a single run of text (no columns, tables or forms), no typed-in values, and one even line pitch
+     * (no paragraph gaps): a text dump printed to PDF.
+     */
+    fun isPlain(pages: List<PageGlyphs>): Boolean {
+        val raw = pages.map { Words.lines(it) }
+        val all = raw.flatten()
+        if (all.size < 5) return false
+        if (typedFonts(raw).isNotEmpty()) return false
+        val modal = all.groupingBy { (it.size * 2).toInt() }.eachCount().maxOf { it.value }
+        val multiChunk = all.count { it.chunks.size > 1 }
+        val bold = all.count { l -> l.words.all { BOLD.containsMatchIn(it.font) } }
+        // A text dump has one line pitch throughout; written documents leave gaps between paragraphs.
+        val gaps = raw.flatMap { ls -> ls.zipWithNext { a, b -> b.y - a.y } }.filter { it > 0 }
+        val pitch = gaps.groupingBy { (it * 2).toInt() }.eachCount().maxByOrNull { it.value }?.key ?: return false
+        val even = gaps.count { kotlin.math.abs((it * 2).toInt() - pitch) <= 1 }
+        return modal >= all.size * 0.95 && multiChunk <= all.size * 0.03 && bold <= all.size * 0.03 && even >= gaps.size * 0.9
+    }
+
     fun read(pages: List<PageGlyphs>): Result {
         val raw = pages.map { Words.lines(it) }
         val typedFonts = typedFonts(raw)

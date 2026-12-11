@@ -7,12 +7,18 @@ import app.smartconvo.engine.index.Text
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
+import app.smartconvo.engine.layout.Glyph
+import app.smartconvo.engine.layout.PageGlyphs
+import app.smartconvo.engine.layout.Words
 
 /**
- * Text-only PDF extraction with PDFBox-Android. Keeps text per page and flags pages where
- * stream order and positional order disagree, which usually means columns or floating boxes.
+ * PDF extraction with PDFBox-Android. Reads every character with its position, font and size, so the
+ * engine's layout reader can rebuild columns, tables, forms, headers and footers (same as the JVM tests).
+ * Very long PDFs (over [maxLayoutPages]) fall back to plain page text to stay within phone memory,
+ * flagging pages where stream order and positional order disagree.
  */
-class PdfBoxTextSource(private val maxPages: Int = 2000) : PdfTextSource {
+class PdfBoxTextSource(private val maxPages: Int = 2000, private val maxLayoutPages: Int = 300) : PdfTextSource {
     override fun read(bytes: ByteArray): PdfText {
         val doc = try {
             PDDocument.load(bytes)
@@ -25,6 +31,7 @@ class PdfBoxTextSource(private val maxPages: Int = 2000) : PdfTextSource {
             if (d.isEncrypted && !d.currentAccessPermission.canExtractContent())
                 throw ImportException("This PDF does not allow text extraction.")
             if (d.numberOfPages > maxPages) throw ImportException("This PDF has more than $maxPages pages.")
+            if (d.numberOfPages <= maxLayoutPages) return withGlyphs(d)
             val stream = PDFTextStripper()
             val positional = PDFTextStripper().apply { sortByPosition = true }
             val pages = mutableListOf<String>()
@@ -39,6 +46,27 @@ class PdfBoxTextSource(private val maxPages: Int = 2000) : PdfTextSource {
             }
             return PdfText(pages, uncertain)
         }
+    }
+
+    private fun withGlyphs(d: PDDocument): PdfText {
+        val pages = mutableListOf<PageGlyphs>()
+        val text = mutableListOf<String>()
+        for (p in 1..d.numberOfPages) {
+            val glyphs = ArrayList<Glyph>(2048)
+            val s = object : PDFTextStripper() {
+                override fun writeString(t: String?, positions: MutableList<TextPosition>) {
+                    for (tp in positions) glyphs += Glyph(
+                        tp.unicode?.takeIf { it.isNotEmpty() && it != "\u0000" } ?: Words.UNKNOWN,
+                        tp.xDirAdj, tp.yDirAdj, tp.widthDirAdj, tp.fontSizeInPt, tp.font?.name ?: "",
+                    )
+                }
+            }
+            s.sortByPosition = false; s.startPage = p; s.endPage = p
+            text += s.getText(d)
+            val box = d.getPage(p - 1).cropBox
+            pages += PageGlyphs(box.width, box.height, glyphs)
+        }
+        return PdfText(text, glyphs = pages)
     }
 
     private fun orderDiffers(a: String, b: String): Boolean {
