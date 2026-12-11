@@ -37,6 +37,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("smartconvo.minilm.dir", rootProject.layout.projectDirectory.dir("models/minilm").asFile.absolutePath)
     systemProperty("smartconvo.mobilebert.dir", rootProject.layout.projectDirectory.dir("models/mobilebert").asFile.absolutePath)
     systemProperty("smartconvo.debugPdf", providers.gradleProperty("smartconvo.debugPdf").getOrElse(""))
+    systemProperty("smartconvo.probeQ", providers.gradleProperty("smartconvo.probeQ").getOrElse(""))
     systemProperty("smartconvo.debugPage", providers.gradleProperty("smartconvo.debugPage").getOrElse("1"))
     systemProperty("smartconvo.layout", providers.gradleProperty("smartconvo.layout").getOrElse(""))
     systemProperty("smartconvo.realdocs.dir", providers.gradleProperty("smartconvo.realdocs").getOrElse(""))

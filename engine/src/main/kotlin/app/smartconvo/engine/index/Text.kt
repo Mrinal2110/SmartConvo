@@ -108,6 +108,16 @@ object Synonyms {
         "capacity" to setOf("capacity", "load", "max", "maximum", "limit"),
         "sku" to setOf("sku", "code"),
         "skills" to setOf("skill", "skills", "skillset", "expertise", "tools", "technologies", "tech", "stack"),
+        "reference" to setOf("reference", "ref", "refno"),
+        "tenant" to setOf("tenant", "tenants", "resident", "residents", "occupant", "occupants", "lessee", "renter", "people"),
+        "landlord" to setOf("landlord", "lessor", "owner", "management"),
+        "formula" to setOf("formula", "calculate", "calculated", "calculation", "computed", "compute"),
+        "resignation" to setOf("resign", "resigns", "resigned", "resignation", "quit"),
+        "late" to setOf("late", "delay", "delayed", "overdue"),
+        "penalty" to setOf("penalty", "penalties", "punishment", "punishable", "fine"),
+        "death" to setOf("die", "dies", "died", "death", "dead", "deceased"),
+        "eligible" to setOf("eligible", "eligibility", "qualify", "entitled"),
+        "duty" to setOf("duty", "duties", "responsibility", "responsibilities", "task", "tasks"),
         "education" to setOf("education", "study", "studied", "degree", "degrees", "university", "college", "school", "qualification", "qualifications", "graduate", "graduated"),
     )
 

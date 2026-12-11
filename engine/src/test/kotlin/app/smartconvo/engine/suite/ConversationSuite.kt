@@ -22,7 +22,7 @@ data class SuiteQuestion(
         expect.split("||").any { alt -> alt.split("&&").all { answer.contains(it.trim(), ignoreCase = true) } }
 }
 
-data class SuiteResult(val q: SuiteQuestion, val answer: String, val ms: Long) {
+data class SuiteResult(val q: SuiteQuestion, val answer: String, val ms: Long, val route: String = "") {
     val conversational get() = ConversationSuite.soundsConversational(answer) && !ConversationSuite.repeatsItself(answer)
     val pass get() = q.accepts(answer) && conversational
 }
@@ -93,7 +93,7 @@ object ConversationSuite {
             }
             val t = System.nanoTime()
             val a = engine.ask(q.question).display
-            SuiteResult(q, a, (System.nanoTime() - t) / 1_000_000)
+            SuiteResult(q, a, (System.nanoTime() - t) / 1_000_000, engine.lastRoute)
         }
     }
 
