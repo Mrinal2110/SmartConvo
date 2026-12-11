@@ -25,6 +25,7 @@ object Importer {
         return when (FormatDetector.detect(bytes, fileName)) {
             DocFormat.TXT -> TxtExtractor.extract(fileName, bytes)
             DocFormat.DOCX -> DocxExtractor.extract(fileName, bytes)
+            DocFormat.XLSX, DocFormat.PPTX, DocFormat.ODT, DocFormat.ODS, DocFormat.ODP, DocFormat.EPUB -> OfficeReaders.extract(fileName, bytes, FormatDetector.detect(bytes, fileName))
             DocFormat.PDF -> {
                 val source = pdf ?: throw ImportException("PDF support is not available in this build.")
                 val text = source.read(bytes)

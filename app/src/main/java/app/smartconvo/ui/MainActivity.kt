@@ -101,7 +101,16 @@ import app.smartconvo.engine.AnswerRecord
 import app.smartconvo.engine.Citation
 
 internal val SHEET_SHAPE = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-internal val MIMES = arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain")
+internal val MIMES = arrayOf(
+    "application/pdf", "text/plain",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.oasis.opendocument.text",
+    "application/vnd.oasis.opendocument.spreadsheet",
+    "application/vnd.oasis.opendocument.presentation",
+    "application/epub+zip",
+)
 
 /** Actions the screen headers share: the add sheet and the device sheet, plus the device state. */
 internal class Shell(val deviceConnected: Boolean, val onAdd: () -> Unit, val onDevice: () -> Unit)
@@ -301,7 +310,7 @@ fun MainScreen(vm: AppViewModel) {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                 Text("Add", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
-                AddChoice(Icons.Default.UploadFile, "Import files", "PDF, DOCX or TXT", Yellow) { adding = false; picker.launch(MIMES) }
+                AddChoice(Icons.Default.UploadFile, "Import files", "PDF, Word, Excel, slides, EPUB", Yellow) { adding = false; picker.launch(MIMES) }
                 Spacer(Modifier.height(10.dp))
                 AddChoice(Icons.Default.ContentPaste, "Paste text", "Keep copied text as a document", Green) { adding = false; pasting = true }
             }

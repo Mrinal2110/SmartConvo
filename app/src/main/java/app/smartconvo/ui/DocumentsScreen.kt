@@ -320,8 +320,6 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
 
 // ---------------------------------------------------------------------------------------------- pieces
 
-private fun accentOf(f: DocFormat) = when (f) { DocFormat.PDF -> Pink; DocFormat.DOCX -> Blue; DocFormat.TXT -> Green }
-private fun tagOf(f: DocFormat) = when (f) { DocFormat.PDF -> "PDF"; DocFormat.DOCX -> "DOC"; DocFormat.TXT -> "TXT" }
 
 /** Document count against the limit, and the folder count. */
 @Composable
@@ -466,13 +464,13 @@ private fun DocumentRow(
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(accentOf(d.format)), contentAlignment = Alignment.Center) {
-            Text(tagOf(d.format), color = OnPill, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(formatAccent(d.format)), contentAlignment = Alignment.Center) {
+            Text(formatTag(d.format), color = OnPill, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(displayTitle(d.name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val meta = listOfNotNull(tagOf(d.format), d.pageCount?.let { if (it == 1) "1 page" else "$it pages" }, folderName)
+            val meta = listOfNotNull(formatTag(d.format), d.pageCount?.let { partCount(d.format, it) }, folderName)
             Text(meta.joinToString(" · "), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (selecting) Icon(

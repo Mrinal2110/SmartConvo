@@ -44,12 +44,13 @@ object FormatDetector {
         if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
             val lower = fileName.lowercase()
             if (lower.endsWith(".docx") || lower.endsWith(".docm") || DocxExtractor.looksLikeDocx(bytes)) return DocFormat.DOCX
-            throw ImportException("This is a compressed archive, not a Word document. Supported imports are PDF, DOCX and TXT.")
+            OfficeReaders.kindOf(bytes, fileName)?.let { return it }
+            throw ImportException("This is a compressed archive, not a document. Supported imports are PDF, Word, Excel, PowerPoint, OpenDocument, EPUB and text files.")
         }
         val lower = fileName.lowercase()
         if (lower.endsWith(".pdf")) throw ImportException("This file is named .pdf but is not a valid PDF. It may be corrupt.")
         if (lower.endsWith(".docx")) throw ImportException("This file is named .docx but is not a valid Word document. It may be corrupt.")
-        if (looksBinary(bytes)) throw ImportException("Unsupported file type. Supported imports are text-bearing PDF, DOCX and TXT.")
+        if (looksBinary(bytes)) throw ImportException("Unsupported file type. Supported imports are PDF, Word, Excel, PowerPoint, OpenDocument, EPUB and text files.")
         return DocFormat.TXT
     }
 

@@ -407,8 +407,24 @@ private fun SmallRound(icon: ImageVector, description: String, onClick: () -> Un
     ) { Icon(icon, null, Modifier.size(17.dp), tint = TextHi) }
 }
 
-internal fun formatAccent(f: DocFormat): Color = when (f) { DocFormat.PDF -> Pink; DocFormat.DOCX -> Blue; DocFormat.TXT -> Green }
-internal fun formatTag(f: DocFormat): String = when (f) { DocFormat.PDF -> "PDF"; DocFormat.DOCX -> "DOC"; DocFormat.TXT -> "TXT" }
+internal fun formatAccent(f: DocFormat): Color = when (f) {
+    DocFormat.PDF -> Pink
+    DocFormat.DOCX, DocFormat.ODT, DocFormat.EPUB -> Blue
+    DocFormat.XLSX, DocFormat.ODS -> Green
+    DocFormat.PPTX, DocFormat.ODP -> Yellow
+    DocFormat.TXT -> Muted
+}
+
+internal fun formatTag(f: DocFormat): String = when (f) {
+    DocFormat.PDF -> "PDF"; DocFormat.DOCX -> "DOC"; DocFormat.TXT -> "TXT"; DocFormat.XLSX -> "XLS"; DocFormat.PPTX -> "PPT"
+    DocFormat.ODT -> "ODT"; DocFormat.ODS -> "ODS"; DocFormat.ODP -> "ODP"; DocFormat.EPUB -> "EPUB"
+}
+
+/** "12 pages", "3 sheets", "1 slide", "8 chapters". */
+internal fun partCount(f: DocFormat, n: Int): String {
+    val word = when (f) { DocFormat.XLSX, DocFormat.ODS -> "sheet"; DocFormat.PPTX, DocFormat.ODP -> "slide"; DocFormat.EPUB -> "chapter"; else -> "page" }
+    return if (n == 1) "1 $word" else "$n ${word}s"
+}
 
 /** Chat / Speech: Speech reads every answer aloud and asks spoken questions straight away. */
 @Composable
