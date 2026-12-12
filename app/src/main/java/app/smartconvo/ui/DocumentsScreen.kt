@@ -493,7 +493,7 @@ private fun DocumentRow(
             if (selected) "Selected" else "Not selected", Modifier.padding(end = 6.dp), tint = if (selected) Pill else Muted,
         )
         else Box(
-            Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMore).semantics { contentDescription = "More" },
+            Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMore).semantics { contentDescription = "Options for ${displayTitle(d.name)}" },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Default.MoreHoriz, null, tint = Muted) }
     }
