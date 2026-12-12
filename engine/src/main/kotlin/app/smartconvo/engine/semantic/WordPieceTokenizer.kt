@@ -17,7 +17,6 @@ class WordPieceTokenizer(vocab: List<String>, private val maxCharsPerWord: Int =
     }
     val clsId = id("[CLS]")
     val sepId = id("[SEP]")
-    val padId = id("[PAD]")
     val unkId = id("[UNK]")
 
     private fun id(t: String) = ids[t] ?: error("Vocabulary has no $t token")
@@ -75,14 +74,6 @@ class WordPieceTokenizer(vocab: List<String>, private val maxCharsPerWord: Int =
         }
         flush(text.length)
         return out
-    }
-
-    /** Readable tokens, for tests and debugging. */
-    fun tokenize(text: String): List<String> {
-        val inv = ids.entries.associate { (k, v) -> v to k }
-        val pieces = ArrayList<Int>()
-        for (word in basicTokens(text)) wordPiece(word, pieces)
-        return pieces.map { inv[it] ?: "[UNK]" }
     }
 
     internal fun basicTokens(text: String): List<String> {
