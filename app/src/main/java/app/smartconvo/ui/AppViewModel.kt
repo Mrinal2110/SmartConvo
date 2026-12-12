@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import app.smartconvo.data.ChatCodec
 import app.smartconvo.data.ChatSummary
 import app.smartconvo.data.PdfBoxTextSource
+import app.smartconvo.ocr.PageOcr
 import app.smartconvo.engine.extract.PdfTextSource
 import app.smartconvo.data.StoredTurn
 import app.smartconvo.data.SqliteLibraryStore
@@ -80,7 +81,7 @@ data class ImportStatus(val name: String, val state: String, val ok: Boolean?, v
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SqliteLibraryStore(app)
-    private val pageOcr = app.smartconvo.ocr.PageOcr(app)
+    private val pageOcr = PageOcr(app)
     // Typed text first; pages that are scans are then read on the phone by OCR.
     private val pdf = PdfTextSource { bytes -> PdfBoxTextSource().read(bytes).let { pageOcr.fill(bytes, it) } }
     private val prefs = app.getSharedPreferences("settings", 0)
