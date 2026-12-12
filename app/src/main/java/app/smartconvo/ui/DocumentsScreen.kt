@@ -240,6 +240,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                             onLongClick = { toggle(d.docId) },
                             onMore = { sheet = DocSheet.Actions(d) },
                             onAsk = { onAsk(Scope.OneDocument(d.docId)) },
+                            reading = vm.backgroundReading[d.docId]?.first,
                         )
                     }
                 }
@@ -445,6 +446,8 @@ internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modif
 private fun DocumentRow(
     d: DocumentRevision, folderName: String?, selecting: Boolean, selected: Boolean,
     onClick: () -> Unit, onLongClick: () -> Unit, onMore: () -> Unit, onAsk: () -> Unit,
+    /** Share of scanned pages read so far while that work continues in the background; null when done. */
+    reading: Float? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     Row(
@@ -463,7 +466,7 @@ private fun DocumentRow(
             // The tile already shows the type, so the line under the name says only size and place,
             // plus a quiet note when some pages had no readable text (scans).
             val meta = listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, folderName)
-            val unread = d.notes.skippedPages.size
+            val unread = if (reading != null) 0 else d.notes.skippedPages.size
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (meta.isNotEmpty()) Text(meta.joinToString(" · "), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (unread > 0) {
@@ -475,6 +478,7 @@ private fun DocumentRow(
                     )
                 }
             }
+            if (reading != null) SlimBar(reading, "Reading scanned pages", Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
         }
         if (selecting) Icon(
             if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,

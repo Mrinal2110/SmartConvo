@@ -17,6 +17,7 @@ import app.smartconvo.engine.extract.PdfTextSource
 import app.smartconvo.data.StoredTurn
 import app.smartconvo.data.SqliteLibraryStore
 import app.smartconvo.engine.AnswerRecord
+import app.smartconvo.engine.Outcome
 import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.extract.ImportException
 import app.smartconvo.engine.extract.Importer
@@ -364,18 +365,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         out.toByteArray()
                     } ?: throw ImportException("The file could not be opened.")
                     stage(ImportStage.READ)
-                    // Same reader as everywhere else, with the OCR step reporting each scanned page.
-                    val source = PdfTextSource { b ->
-                        val text = PdfBoxTextSource().read(b)
-                        pageOcr.fill(b, text) { done, total -> stage(ImportStage.SCAN, done.toFloat() / total, "Page ${done + 1} of $total") }
+                    // Quick first pass: typed text only, so the document can be asked about in seconds. Scanned pages
+                    // are read afterwards in the background and the document is updated in place.
+                    val plain = runCatching { Importer.extract(name, bytes, PdfTextSource { b -> PdfBoxTextSource().read(b) }) }.getOrNull()
+                    val scanLater = plain != null && plain.notes.skippedPages.isNotEmpty() && replaceDocId == null
+                    val extracted = plain ?: run {
+                        // Nothing typed to start from (a scan): read it now, page by page.
+                        val source = PdfTextSource { b ->
+                            val text = PdfBoxTextSource().read(b)
+                            pageOcr.fill(b, text) { done, total -> stage(ImportStage.SCAN, done.toFloat() / total) }
+                        }
+                        Importer.extract(name, bytes, source)
                     }
-                    val extracted = Importer.extract(name, bytes, source)
                     stage(ImportStage.INDEX)
                     when (val r = if (replaceDocId != null) lib.replace(replaceDocId, extracted) else lib.add(extracted)) {
-                        is CommitResult.Committed -> ImportStatus(
-                            name, if (replaceDocId != null) "Replaced (revision ${r.revision.revision})" else "Imported", true,
-                            r.revision.notes.warnings.joinToString(" ").ifBlank { null },
-                        )
+                        is CommitResult.Committed -> {
+                            if (scanLater) readScansLater(r.revision.docId, name, bytes)
+                            ImportStatus(
+                                name, if (replaceDocId != null) "Replaced (revision ${r.revision.revision})" else "Imported", true,
+                                r.revision.notes.warnings.joinToString(" ").ifBlank { null },
+                            )
+                        }
                         is CommitResult.Rejected -> ImportStatus(name, "Not imported", false, r.reason)
                     }
                 } catch (e: ImportException) {
@@ -390,6 +400,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     refresh()
                     indexMeanings()
                 }
+            }
+        }
+    }
+
+    /** Documents whose scanned pages are still being read in the background: id → share done (0..1) and page note. */
+    val backgroundReading = androidx.compose.runtime.mutableStateMapOf<String, Pair<Float, String>>()
+
+    /**
+     * The heavy part of an import, after the document is already usable: reads the scanned pages on the phone
+     * (no server) and updates the document in place. A slim bar on the document's row shows it is still going.
+     */
+    private fun readScansLater(docId: String, name: String, bytes: ByteArray) {
+        val lib = library ?: return
+        viewModelScope.launch(Dispatchers.Main) { backgroundReading[docId] = 0f to "" }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val source = PdfTextSource { b ->
+                    val text = PdfBoxTextSource().read(b)
+                    pageOcr.fill(b, text) { done, total ->
+                        viewModelScope.launch(Dispatchers.Main) { backgroundReading[docId] = done.toFloat() / total.coerceAtLeast(1) to "page ${done + 1} of $total" }
+                    }
+                }
+                val full = Importer.extract(name, bytes, source)
+                lib.replace(docId, full)
+            } catch (e: Exception) {
+                // The typed text stays usable; the scanned pages are reported as unreadable on the row.
+            } catch (e: OutOfMemoryError) {
+            }
+            withContext(Dispatchers.Main) {
+                backgroundReading.remove(docId)
+                refresh()
+                indexMeanings()
             }
         }
     }
@@ -462,6 +504,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         answerTurn(t)
     }
 
+    /** Not found while scanned pages are still being read: say so, so the person knows to ask again shortly. */
+    private fun stillReading(a: AnswerRecord, ids: Set<String>?): AnswerRecord {
+        if (a.outcome != Outcome.MISSING) return a
+        val busy = backgroundReading.entries.firstOrNull { ids == null || it.key in ids } ?: return a
+        val doc = documents.firstOrNull { it.docId == busy.key } ?: return a
+        val where = busy.value.second.ifEmpty { null }?.let { " (now on $it)" } ?: ""
+        val text = a.display + " I'm still reading the scanned pages of ${displayTitle(doc.name)}$where, so ask again in a moment."
+        return a.copy(display = text, speech = text)
+    }
+
     private fun answerTurn(turn: ChatTurn) {
         val eng = engine
         if (eng == null) { replace(turn.copy(state = TurnState.FAILED)); return }
@@ -470,7 +522,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val ids = scopeDocIds() // read on the main thread with the scope the user sees
         viewModelScope.launch(Dispatchers.Default) {
             runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, turn.question, null)) }
-            val a = try { eng.setScope(ids); eng.ask(turn.question) } catch (e: Exception) { null }
+            val a0 = try { eng.setScope(ids); eng.ask(turn.question) } catch (e: Exception) { null }
+            val a = a0?.let { stillReading(it, ids) }
             if (a != null) runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, turn.question, ChatCodec.encode(a))) }
             if (a != null) replies.tryEmit(ChatMessages.answer(a))
             withContext(Dispatchers.Main) {
