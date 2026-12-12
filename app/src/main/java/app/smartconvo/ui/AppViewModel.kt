@@ -464,6 +464,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** "Go back" / "never mind": the next question starts without the previous one's context. History stays. */
     fun forgetContext() { engine?.newConversation() }
 
+    /** A fresh chat in the same place: clears the screen and the follow-up context; saved history stays in Chats. */
+    fun newChat() { chatGen++; chat.clear(); engine?.newConversation() }
+
     fun document(docId: String): DocumentRevision? = library?.find(docId)
 
     fun blockText(docId: String, revision: Int, ordinal: Int): String? =
