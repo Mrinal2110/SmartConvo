@@ -57,16 +57,29 @@ class PageOcr(private val context: Context, private val cleanup: Boolean = true)
                                 val gray = toGray(bmp)
                                 // Words come back in the cleaned image; (x + dx, y + dy) is the straightened full page.
                                 var dx = 0; var dy = 0
+                                var cleaned: GrayImage? = null
                                 if (cleanup) {
                                     val c = ScanCleanup.clean(gray)
+                                    cleaned = c.image
                                     input = toBitmap(c.image); dx = c.left; dy = c.top
                                 }
-                                val result = Tasks.await(recognizer.process(InputImage.fromBitmap(input, 0)), 60, TimeUnit.SECONDS)
                                 // Boxes come in image pixels; the engine works in page points.
                                 val k = glyphs[i].width / bmp.width
-                                val words = result.textBlocks.flatMap { b -> b.lines }.flatMap { l -> l.elements }.mapNotNull { e ->
-                                    val r = e.boundingBox ?: return@mapNotNull null
-                                    OcrWord(e.text, (r.left + dx) * k, (r.top + dy) * k, (r.right + dx) * k, (r.bottom + dy) * k, e.confidence)
+                                fun read(image: Bitmap): List<OcrWord> {
+                                    val result = Tasks.await(recognizer.process(InputImage.fromBitmap(image, 0)), 60, TimeUnit.SECONDS)
+                                    return result.textBlocks.flatMap { b -> b.lines }.flatMap { l -> l.elements }.mapNotNull { e ->
+                                        val r = e.boundingBox ?: return@mapNotNull null
+                                        OcrWord(e.text, (r.left + dx) * k, (r.top + dy) * k, (r.right + dx) * k, (r.bottom + dy) * k, e.confidence)
+                                    }
+                                }
+                                var words = read(input)
+                                // Unsure read (faint print, uneven light): try once more in black and white by local contrast.
+                                if (cleaned != null && unsure(words)) {
+                                    val bw = toBitmap(ScanCleanup.adaptiveThreshold(cleaned))
+                                    try {
+                                        val again = read(bw)
+                                        if (again.size >= words.size * 0.8 && meanConfidence(again) > meanConfidence(words) + 0.05) words = again
+                                    } finally { bw.recycle() }
                                 }
                                 if (OcrPages.looksUnread(words, gray.inkShare())) unread += i
                                 else if (words.isNotEmpty()) out[i] = words
@@ -87,6 +100,10 @@ class PageOcr(private val context: Context, private val cleanup: Boolean = true)
             tmp.delete()
         }
     }
+
+    private fun unsure(words: List<OcrWord>) = words.isEmpty() || words.count { it.confidence < 0.5f } > words.size * 0.3
+
+    private fun meanConfidence(words: List<OcrWord>) = if (words.isEmpty()) 0.0 else words.sumOf { it.confidence.toDouble() } / words.size
 
     private fun toGray(b: Bitmap): GrayImage {
         val px = IntArray(b.width * b.height)
