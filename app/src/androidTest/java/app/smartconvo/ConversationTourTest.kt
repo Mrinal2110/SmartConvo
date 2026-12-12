@@ -83,7 +83,6 @@ class ConversationTourTest {
     }
 
     @Test fun conversations() {
-        rule.onNodeWithText("Use for Personal documents").performClick()
         rule.waitForIdle()
         val vm = rule.activity.vm
         rule.waitUntil(30_000) { !vm.busy } // the library opens in the background

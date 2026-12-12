@@ -37,6 +37,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.clickable
@@ -232,6 +234,9 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
         }
     }
 
+    // Back goes to the Library (there is no bottom bar).
+    val shellNav = LocalShell.current
+    androidx.activity.compose.BackHandler { shellNav.onLibrary() }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
         ChatHeader(vm, onChoose = { choosingScope = true }, onHistory = { vm.loadHistory(); showingHistory = true })
         WorkCard(vm, Modifier.padding(horizontal = 6.dp, vertical = 6.dp))
@@ -351,14 +356,14 @@ private fun RoundAction(icon: ImageVector, description: String, background: Colo
 }
 
 /**
- * A flat header like a messaging app: chat history on the left, what you are asking in (tap to change) in the
- * middle, and the device and search status on the right.
+ * A flat header: back to the Library on the left, what you are asking in (tap to change) in the middle,
+ * then Chats (New chat and saved chats) and settings on the right.
  */
 @Composable
 private fun ChatHeader(vm: AppViewModel, onChoose: () -> Unit, onHistory: () -> Unit) {
     val shell = LocalShell.current
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-        HeaderIcon(Icons.Default.Menu, "Chats", onHistory)
+        HeaderIcon(Icons.AutoMirrored.Filled.ArrowBack, "Documents", shell.onLibrary)
         Row(
             Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onChoose)
                 .semantics(mergeDescendants = true) { contentDescription = "Choose what to ask in" }.padding(vertical = 8.dp),
@@ -368,6 +373,7 @@ private fun ChatHeader(vm: AppViewModel, onChoose: () -> Unit, onHistory: () -> 
             Text(if (inside) vm.scopeLabel() else "Chat", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp), tint = Muted)
         }
+        HeaderIcon(Icons.Default.History, "Chats", onHistory)
         HeaderIcon(Icons.Outlined.Settings, if (shell.deviceConnected) "Settings, device connected" else "Settings, device not connected", shell.onDevice)
     }
 }

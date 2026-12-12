@@ -1,5 +1,10 @@
 package app.smartconvo.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.foundation.border
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -178,7 +183,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                     item {
                         ScreenHeader("Library", Modifier.riseIn(0)) {
                             RoundIcon(Icons.Default.Add, "Add documents", LocalShell.current.onAdd)
-                            RoundIcon(Icons.Default.SwapHoriz, "Switch mode", vm::switchMode)
+                            RoundIcon(Icons.Default.ChatBubbleOutline, "Ask", LocalShell.current.onChat)
                         }
                     }
                     item { WorkCard(vm, Modifier.padding(top = 12.dp)) }
@@ -233,6 +238,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                             onClick = { if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
                             onLongClick = { toggle(d.docId) },
                             onMore = { sheet = DocSheet.Actions(d) },
+                            onAsk = { onAsk(Scope.OneDocument(d.docId)) },
                         )
                     }
                 }
@@ -437,7 +443,7 @@ internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modif
 @Composable
 private fun DocumentRow(
     d: DocumentRevision, folderName: String?, selecting: Boolean, selected: Boolean,
-    onClick: () -> Unit, onLongClick: () -> Unit, onMore: () -> Unit,
+    onClick: () -> Unit, onLongClick: () -> Unit, onMore: () -> Unit, onAsk: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     Row(
@@ -473,7 +479,21 @@ private fun DocumentRow(
             if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
             if (selected) "Selected" else "Not selected", Modifier.padding(end = 6.dp), tint = if (selected) Pill else Muted,
         )
-        else Box(
+        else {
+            // A visible way to chat with just this document.
+            Row(
+                Modifier.clip(CircleShape).background(Bar).border(1.dp, Line, CircleShape).clickable(onClick = onAsk)
+                    .clearAndSetSemantics { contentDescription = "Ask about ${displayTitle(d.name)}"; role = Role.Button }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.ChatBubbleOutline, null, Modifier.size(15.dp), tint = TextHi)
+                Spacer(Modifier.width(6.dp))
+                Text("Ask", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.width(4.dp))
+        }
+        if (!selecting) Box(
             Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMore).semantics { contentDescription = "Options for ${displayTitle(d.name)}" },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Default.MoreHoriz, null, tint = Muted) }
