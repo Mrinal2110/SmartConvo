@@ -16,7 +16,7 @@ enum class DocQuestion { OVERVIEW, AUDIENCE, PURPOSE, LOCATION, FREE }
  * section headings such as "The solution" or "Pricing"). Every answer is a quoted source span.
  */
 object DocumentQuestions {
-    private val SELF = "(?:it|this|that|they|the (?:document|doc|file|deck|pdf|report|place|product|business|company|project|idea|venue|app|invoice|bill|policy|contract|agreement|letter|manual|form|receipt|statement|quote|quotation|proposal|resume|cv))"
+    private val SELF = "(?:it|this|that|they|(?:the|this|that|my) (?:document|doc|file|deck|pdf|report|place|product|business|company|project|idea|venue|app|invoice|bill|policy|contract|agreement|letter|manual|form|receipt|statement|quote|quotation|proposal|resume|cv))"
 
     private val OVERVIEW = Regex(
         "^(?:(?:so|ok(?:ay)?|hey|and)[, ]+)?(?:" +

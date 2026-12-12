@@ -105,6 +105,8 @@ class AnswerEngine(
         val idx = typeFiltered(question, scopeIndex())
         // Everyday or Hinglish wording becomes the plain question first.
         var q = dropDocumentPlace(Phrases.normalize(AnswerPolish.question(question).trim()), idx)
+        // Clear slips in longer words ("refrsh rate") are fixed up front, so a lucky partial match can't win first.
+        if (idx.docs.isNotEmpty()) q = Typos.fix(q, library.index.words, minLength = 5)
         var answer = when {
             q.isEmpty() -> Templates.empty()
             idx.docs.isEmpty() && scope != null && library.index.docs.isNotEmpty() -> Templates.emptyScope()

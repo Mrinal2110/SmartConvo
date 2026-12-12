@@ -31,7 +31,10 @@ class TableQuestions {
     private var lastList: List<Txn> = emptyList()
     private var lastStatement: Statement? = null
 
-    fun reset() { lastList = emptyList(); lastStatement = null }
+    /** The item row the last price lookup answered, for "how many of those?". */
+    private var lastItem: Pair<DocTable, TableRow>? = null
+
+    fun reset() { lastList = emptyList(); lastStatement = null; lastItem = null }
 
     fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
         val statements = docs.flatMap { Transactions.of(it) }
@@ -132,7 +135,7 @@ class TableQuestions {
 
         EXTREME.find(ql)?.let { m -> return extreme(st, picked, m, ql) }
         if (HOW_MANY.containsMatchIn(ql)) return countAnswer(st, picked, what)
-        if (HOW_MUCH.containsMatchIn(ql)) return totalAnswer(st, picked, what)
+        if (HOW_MUCH.containsMatchIn(ql)) return totalAnswer(st, picked, what, ql)
         if (YES_NO.containsMatchIn(ql)) {
             if (picked.isEmpty()) return rec(Outcome.ANSWERED, "No, there are no $what in this statement.")
             return listAnswer(st, picked, what, null, lead = "Yes. ")
@@ -228,14 +231,18 @@ class TableQuestions {
         return rec(Outcome.CALCULATED, text, cites = picked.take(MAX_ROWS).map { cite(it.amountCell) }, calc = listOf("${picked.size} rows counted") + note(st))
     }
 
-    private fun totalAnswer(st: Statement, picked: List<Txn>, what: String): AnswerRecord {
+    private fun totalAnswer(st: Statement, picked: List<Txn>, what: String, asked: String = ""): AnswerRecord {
         lastList = picked; lastStatement = st
         if (picked.isEmpty()) return rec(Outcome.MISSING, "There are no $what in this statement.")
         val ins = picked.filter { it.isCredit }; val outs = picked.filter { !it.isCredit }
         val text = when {
             ins.isEmpty() -> "${money(sum(outs).abs(), st)} out, over ${plural(outs.size, "transaction")} ($what)."
             outs.isEmpty() -> "${money(sum(ins), st)} received, over ${plural(ins.size, "transaction")} ($what)."
-            else -> "${money(sum(ins), st)} in (${ins.size}) and ${money(sum(outs).abs(), st)} out (${outs.size}) ($what)."
+            else -> "${money(sum(ins), st)} in (${ins.size}) and ${money(sum(outs).abs(), st)} out (${outs.size}) ($what)." +
+                if (DIFFERENCE.containsMatchIn(asked)) {
+                    val net = sum(ins) - sum(outs).abs()
+                    " That's ${money(net.abs(), st)} more ${if (net.signum() >= 0) "in than out" else "out than in"}."
+                } else ""
         }
         val calc = picked.take(40).map { "${fmt(it.date)} ${Money.format(it.amount, st.currency, sign = true)}" } + note(st)
         return rec(Outcome.CALCULATED, text, cites = picked.take(MAX_ROWS).map { cite(it.amountCell) }, calc = calc)
@@ -394,6 +401,12 @@ class TableQuestions {
             rowByPosition(ql, t)?.let { if (ROW_POSITION.containsMatchIn(ql)) return it }
             columnTotal(ql, t, null)?.let { return it }
         }
+        lastItem?.let { (t, r) ->
+            if (!QTY_FOLLOW.containsMatchIn(ql)) return@let
+            val k = t.columns.indexOfFirst { Columns.roleOf(it) == ColumnRole.QUANTITY }.takeIf { it >= 0 } ?: return@let
+            val cell = r.cells.getOrNull(k) ?: return@let
+            return rec(Outcome.ANSWERED, "${cell.text.trim()} of ${r.label}.", cites = listOf(cite(cell)))
+        }
         if (itemTables.isNotEmpty()) {
             if (ITEMS.containsMatchIn(ql)) return itemsAnswer(itemTables)
             if (HOW_MANY_ITEMS.containsMatchIn(ql)) {
@@ -463,7 +476,19 @@ class TableQuestions {
             c != null && k != skip && !Money.isMoney(c.text) && c.text.any { it.isLetter() } && Columns.roleOf(t.columns[k]) != ColumnRole.QUANTITY
         }.joinToString(" › ") { it!!.text.lines().first() }
         val label = labelOf(best.t, best.r, col)
+        lastItem = best.t to best.r
         var text = "${cell.text.trim()} for $label" + (where?.let { " ($it)" } ?: "") + "."
+        // "price of extra storage" on an invoice line of 2: the price is per piece; the line total follows.
+        val roles = best.t.columns.map { Columns.roleOf(it) }
+        val unitK = roles.indexOf(ColumnRole.UNIT_PRICE); val qtyK = roles.indexOf(ColumnRole.QUANTITY)
+        if (askedColumn(ql, best.t) == null && PRICE_ONLY.containsMatchIn(ql) && !Regex("\\b(total|amount|altogether|line)\\b").containsMatchIn(ql) && unitK >= 0 && qtyK >= 0) {
+            val unit = best.r.cells.getOrNull(unitK); val qty = best.r.text(qtyK)?.trim()
+            val qn = qty?.replace(",", "")?.toDoubleOrNull()
+            if (unit != null && qn != null && qn != 1.0) {
+                text = "${unit.text.trim()} each for $label, so ${cell.text.trim()} for $qty."
+                return rec(Outcome.ANSWERED, text, cites = listOf(cite(unit)))
+            }
+        }
         if (ties.isNotEmpty()) {
             val alts = ties.take(2).mapNotNull { h -> h.t.columns.indices.lastOrNull { k -> h.r.text(k)?.let(Money::isMoney) == true }?.let { h.r.cells[it] }?.let { c -> "${c.text.trim()} for ${labelOf(h.t, h.r, -1)}" + (listOfNotNull(h.t.title, h.r.group).firstOrNull()?.let { " ($it)" } ?: "") } }
             if (alts.isNotEmpty()) text += " Also: " + alts.joinToString("; ") + "."
@@ -542,6 +567,7 @@ class TableQuestions {
         private val IN_WORDS = Regex("\\b(received?|receive|got|credits?|credited|deposits?|incoming|money in|came in)\\b")
         private val OUT_WORDS = Regex("\\b(sent|send|spent|spend|paid|pay|payments?|debits?|debited|withdrawals?|outgoing|money out)\\b")
         private val HOW_MANY = Regex("\\bhow many\\b|\\bnumber of\\b|\\bcount\\b")
+        private val DIFFERENCE = Regex("\\bmore\\b.*\\bthan\\b|\\bless\\b.*\\bthan\\b|\\bdifference\\b|\\bnet\\b|\\bsaved\\b")
         private val HOW_MUCH = Regex("\\bhow much\\b|\\btotal\\b|\\bsum\\b|\\baltogether\\b")
         private val YES_NO = Regex("^(?:are|is|was|were|did|do|does|have|has)\\b|\\bany\\b")
         private val EXTREME = Regex("\\b(biggest|largest|highest|top|maximum|max|smallest|lowest|least|minimum)\\b")
@@ -552,6 +578,8 @@ class TableQuestions {
         private val COLUMN_TOTAL = Regex("\\b(total|sum|add up)\\b.*\\bcolumn\\b|\\bcolumn\\b.*\\b(total|sum)\\b")
         private val TAX_WORDS = Regex("(?i)\\b(gst|igst|cgst|sgst|vat|tax(?:es)?)\\b")
         private val ITEMS = Regex("\\bwhat am i paying for\\b|\\bwhat (?:is|was) (?:this|the) (?:invoice|bill) for\\b|\\b(?:list|show)(?: me)? (?:the |all )?(?:line )?items\\b|\\bline items\\b|\\bwhat did i (?:buy|pay for|order)\\b|\\b(?:what|which) (?:items|products|services|things)\\b|\\bitems? (?:billed|bought|ordered|charged|purchased|included|listed)\\b|\\bwhat(?:'s| is| was)? (?:billed|charged|included)\\b")
+        private val QTY_FOLLOW = Regex("^(?:and\\s+)?(?:how many(?: of)? (?:those|them|these|it|that)|how many (?:did i|were) (?:buy|bought|order|ordered|get)|(?:what|which) quantity\\s*\\??$|qty\\s*\\??$)")
+        private val PRICE_ONLY = Regex("\\b(price|cost|costs|rate)\\b")
         private val HOW_MANY_ITEMS = Regex("\\bhow many (?:line )?items\\b")
         private val BARE_HOW_MUCH = Regex("^(?:so |and )?(?:how much|total|amount)\\s*\\??$")
         private val COST_WORDS = Regex("\\b(price|cost|costs|charge|charges|charged|fee|fees|how much|rate|qty|quantity|unit price|amount)\\b")

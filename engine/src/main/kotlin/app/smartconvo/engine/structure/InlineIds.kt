@@ -11,7 +11,7 @@ import app.smartconvo.engine.structure.StructureQuestions.Companion.cite
  */
 object InlineIds {
     private const val LABELS = "gstin|gst no\\.?|gst number|pan|ifsc|upi(?: id)?|cin|tin|vat(?: no\\.?| number)?|hsn|sac|swift|iban|a/c(?: no\\.?)?|account (?:no\\.?|number)|policy (?:no\\.?|number)|order (?:id|no\\.?|number)|ref(?:erence)?(?: no\\.?| number)?|customer id|consumer (?:no\\.?|number)|registration (?:no\\.?|number)"
-    private val ASK = Regex("(?i)^\\s*(?:what(?:'s| is)\\s+)?(?:the\\s+|my\\s+|their\\s+|its\\s+)?($LABELS)(?:\\s+(?:no\\.?|number))?\\s*\\??\\s*$")
+    private val ASK = Regex("(?i)^\\s*(?:what(?:'s| is)\\s+)?(?:the\\s+|my\\s+|their\\s+|its\\s+)?($LABELS)(?:\\s+(?:no\\.?|number|code|id))?\\s*\\??\\s*$")
 
     fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
         val label = ASK.find(q)?.groupValues?.get(1)?.trim() ?: return null
