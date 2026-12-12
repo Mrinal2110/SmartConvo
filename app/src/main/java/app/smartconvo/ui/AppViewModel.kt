@@ -121,7 +121,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false); private set
     /** Voice device link. Not connected until the device integration is wired in; no Bluetooth code yet. */
     var deviceConnected by mutableStateOf(false); private set
-    var fts5Available by mutableStateOf<Boolean?>(null); private set
     /** How questions are searched on this phone, e.g. "keyword + meaning (MiniLM)". */
     var searchStatus by mutableStateOf<String?>(null); private set
     val imports = mutableStateListOf<ImportStatus>()
@@ -168,10 +167,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         mode?.let { open(it) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val ok = store.fts5Available
-            withContext(Dispatchers.Main) { fts5Available = ok }
-        }
     }
 
     private fun open(m: Mode) {
@@ -302,10 +297,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "All documents", the folder's name or the document's name, for the scope selector. */
     /** Documents the current scope covers, newest first. */
-    fun scopeDocuments(): List<DocumentRevision> {
-        val ids = scopeDocIds()
-        return documents.filter { ids == null || it.docId in ids }.sortedByDescending { it.importedAtMillis }
-    }
 
     fun scopeLabel(s: Scope = scope): String = when (s) {
         Scope.All -> "All documents"

@@ -5,7 +5,6 @@ import java.math.RoundingMode
 
 /** An amount read from a cell: sign, currency as printed (Rs, ₹, $…) and value. */
 data class Amount(val value: BigDecimal, val currency: String?, val signed: Boolean) {
-    val isNegative: Boolean get() = value.signum() < 0
 }
 
 /** Reading and writing money in table cells ("- Rs.1,624.00", "+ Rs.7.00", "2,000.00", "$20.00"). */

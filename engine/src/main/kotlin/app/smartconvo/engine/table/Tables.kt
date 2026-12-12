@@ -40,11 +40,6 @@ class DocTable(
     val hasHeader: Boolean get() = columns.any { !it.startsWith(UNNAMED) }
     val firstPage: Int? get() = (rows + totals).mapNotNull { it.page }.minOrNull()
 
-    /** Columns whose header contains all of [words] (normalised). */
-    fun columnsNamed(words: List<String>): List<Int> = columns.indices.filter { k ->
-        val h = Text.contentTokens(columns[k]).toSet()
-        words.isNotEmpty() && words.all { it in h }
-    }
 
     companion object {
         const val UNNAMED = "Column "

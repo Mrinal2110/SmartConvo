@@ -36,17 +36,6 @@ class SqliteLibraryStore(context: Context) :
 
     private val vault = Vault.get(context)
 
-    /** Whether the packaged SQLite build supports FTS5 (verified at runtime, as the handoff asks). */
-    val fts5Available: Boolean by lazy {
-        try {
-            writableDatabase.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS temp.fts5_probe USING fts5(x)")
-            writableDatabase.execSQL("DROP TABLE IF EXISTS temp.fts5_probe")
-            true
-        } catch (e: Exception) {
-            false
-        }
-    }
-
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(false)
         db.enableWriteAheadLogging()

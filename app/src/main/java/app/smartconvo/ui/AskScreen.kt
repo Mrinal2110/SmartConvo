@@ -668,8 +668,6 @@ private fun dayLabel(millis: Long): String {
 internal fun sourceHint(a: AnswerRecord): String =
     app.smartconvo.engine.qa.ChatMessages.answer(a) { displayTitle(it) }.sourceHint ?: "Show calculation"
 
-@Composable
-internal fun Divider() = HorizontalDivider(color = Card2)
 
 /**
  * Answer text that "prints" in: words appear one after another and fade up to full colour, inside

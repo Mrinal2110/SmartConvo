@@ -55,7 +55,6 @@ class Library(
     }
 
     val documents: List<DocumentRevision> get() = synchronized(lock) { docs.values.toList() }
-    val activeCount: Int get() = synchronized(lock) { docs.size }
     val textBytes: Long get() = synchronized(lock) { docs.values.sumOf { it.textBytes } }
 
     fun add(doc: ExtractedDocument): CommitResult = commit(doc, null)
