@@ -118,6 +118,7 @@ object Synonyms {
         "department" to setOf("department", "dept", "team", "division"),
         "designation" to setOf("designation", "role", "title", "position", "job"),
         "model" to setOf("model", "variant"),
+        "notice" to setOf("advance", "early", "earlier", "beforehand", "notice", "prior"),
         "voltage" to setOf("voltage", "volt", "volts", "v"),
         "weight" to setOf("weight", "weigh", "weighs", "heavy"),
         "purchase date" to setOf("purchase", "purchased", "bought", "buy"),

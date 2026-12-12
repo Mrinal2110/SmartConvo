@@ -79,14 +79,17 @@ class AnswerEngine(
             state.reset()
             state.libraryGeneration = library.generation
         }
+        // Greetings, thanks, goodbyes, opinions: answered as a person would, without touching follow-up context.
+        SmallTalk.reply(question)?.let { lastRoute = "small-talk"; return it }
         val idx = scopeIndex()
         // Everyday or Hinglish wording becomes the plain question first.
-        var q = Phrases.normalize(question.trim())
+        var q = dropDocumentPlace(Phrases.normalize(question.trim()), idx)
         var answer = when {
             q.isEmpty() -> Templates.empty()
             idx.docs.isEmpty() && scope != null && library.index.docs.isNotEmpty() -> Templates.emptyScope()
             idx.docs.isEmpty() -> Templates.noDocuments()
             RESET.containsMatchIn(q) -> { state.reset(); Templates.reset() }
+            INCLUDED_FOLLOW.containsMatchIn(q) && includedWithLast(idx) != null -> includedWithLast(idx)!!
             else -> answer(q, idx, forced = null)
         }
         // Nothing found: maybe a typing slip. Try once more with words fixed against the documents' own words.
@@ -101,6 +104,36 @@ class AnswerEngine(
         answer = flagUnclearScan(answer)
         state.remember(q, answer)
         return answer
+    }
+
+    /**
+     * "What do you get with it?" right after a price: the words that follow the value in its own sentence
+     * ("₹500 with coffee, snack and a garden").
+     */
+    private fun includedWithLast(idx: LibraryIndex): AnswerRecord? {
+        val last = state.turns.lastOrNull()?.second ?: return null
+        val value = last.rawValue?.takeIf { it.isNotBlank() } ?: return null
+        for (c in last.citations) {
+            val text = idx.docById[c.docId]?.blocks?.getOrNull(c.blockOrdinal)?.text ?: continue
+            val m = Regex(Regex.escape(value) + "\\s*(?:\\([^)]*\\)\\s*)?[,:–-]?\\s*(?:(?:with|including|incl\\.?|includes|plus)\\s+)?(\\p{L}[^.\\n;₹$]{3,120})").find(text) ?: continue
+            val what = m.groupValues[1].trim().trimEnd(',', ' ')
+            return Templates.included(value, what, c)
+        }
+        return null
+    }
+
+    /**
+     * "How much is a day pass at the café?" in a café's deck: the closing "at the café" names the document's
+     * own subject, not a field, so it must not pull in "Café / restaurant" figures. Dropped only when the
+     * word is in a document title and the question still has a subject of its own.
+     */
+    private fun dropDocumentPlace(q: String, idx: LibraryIndex): String {
+        val m = DOC_PLACE.find(q) ?: return q
+        val word = Text.tokens(m.groupValues[1])
+        val titles = idx.docs.flatMap { Text.tokens(DocumentQuestions.title(it)) + Text.tokens(it.name.substringBeforeLast('.')) }.toSet()
+        if (word.isEmpty() || !word.all { it in titles }) return q
+        val rest = q.removeRange(m.range).trim()
+        return if (Text.contentTokens(rest).size >= 2) rest + m.groupValues[2] else q
     }
 
     /**
@@ -651,6 +684,7 @@ class AnswerEngine(
         if (entries.isEmpty()) return null
         val q = c.q
         val now = YearMonth.from(today())
+        followEntry(c, entries)?.let { return it }
         val years = YEAR.findAll(q).map { it.value.toInt() }.toList()
         val workish = WORK.containsMatchIn(q)
         val current = CURRENT.containsMatchIn(q)
@@ -677,6 +711,7 @@ class AnswerEngine(
             return Templates.timelineForYear(c.alias, y, covering)
         }
         if (topic.isNotEmpty()) {
+            if (matched.size == 1) state.lastEntry = matched.single()
             if (matched.isNotEmpty()) {
                 return if (howLong) Templates.timelineDuration(c.alias, matched.first(), now) else Templates.timelineDates(c.alias, matched)
             }
@@ -688,9 +723,48 @@ class AnswerEngine(
             return null
         }
         if (current || (!PAST.containsMatchIn(q) && ROLE.containsMatchIn(q))) {
-            return Templates.currentEntry(c.alias, entries.firstOrNull { it.ongoing } ?: entries.first(), entries.any { it.ongoing })
+            val e = entries.firstOrNull { it.ongoing } ?: entries.first()
+            state.lastEntry = e
+            return Templates.currentEntry(c.alias, e, entries.any { it.ongoing })
         }
         return Templates.timelineList(c.alias, entries.take(MAX_LISTED), entries.size, null)
+    }
+
+    /**
+     * Follow-ups about the dated entry just discussed: "and before that?" / "after that?" step through the
+     * history; "what does that organization do?" reads the line that describes it; "when did he start
+     * (there)?" gives its start.
+     */
+    private fun followEntry(c: Ctx, entries: List<TimelineEntry>): AnswerRecord? {
+        val last = state.lastEntry ?: return null
+        val i = entries.indexOfFirst { it.title == last.title && it.start == last.start }
+        if (i < 0) return null
+        val q = c.q
+        val step = when {
+            BEFORE_THAT.containsMatchIn(q) -> i + 1 // entries are newest first
+            AFTER_THAT.containsMatchIn(q) -> i - 1
+            else -> null
+        }
+        if (step != null) {
+            val e = entries.getOrNull(step) ?: return Templates.noEarlierEntry(c.alias, step > i)
+            state.lastEntry = e
+            return Templates.timelineDates(c.alias, listOf(e))
+        }
+        if (DESCRIBE_ORG.containsMatchIn(q)) {
+            val doc = c.idx.docById[last.citation.docId] ?: return null
+            val block = doc.blocks.getOrNull(last.citation.blockOrdinal) ?: return null
+            val after = block.text.substring(last.citation.end.coerceAtMost(block.text.length)).trimStart(' ', ']', ')', '\n')
+            val line = after.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("•") }
+                ?: doc.blocks.getOrNull(last.citation.blockOrdinal + 1)?.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
+                ?: return null
+            val sentence = line.split(Regex("(?<=[.!?])\\s")).first().trim().trimEnd('.')
+            val org = last.title.substringAfterLast('|').trim().ifEmpty { last.title }
+            return Templates.entryDescription(org, sentence, last.citation)
+        }
+        if (WHEN_START.containsMatchIn(q) && !CURRENT.containsMatchIn(q) && Text.contentTokens(q).none { t -> entries.any { e -> e !== last && t in e.titleTokens } }) {
+            return Templates.timelineDates(c.alias, listOf(last))
+        }
+        return null
     }
 
     /** Documents a question about "it" / "this" refers to: the entity's, else the last answer's, else the newest import. */
@@ -946,6 +1020,12 @@ class AnswerEngine(
         private val WORK = Regex("\\b(work\\w*|job\\w*|employ\\w*|compan(y|ies)|organi[sz]ations?|firms?|role|roles|position|designation|career|experience|intern\\w*|doing|occupation|profession)\\b", RegexOption.IGNORE_CASE)
         private val ROLE = Regex("\\b(role|position|designation|job( title)?|title|doing|occupation|profession|working|work|employer|company)\\b", RegexOption.IGNORE_CASE)
         private val PAST = Regex("\\b(did|was|were|worked|previous(ly)?|before|history|all|list|every|past|earlier|former)\\b", RegexOption.IGNORE_CASE)
+        private val INCLUDED_FOLLOW = Regex("^(?:and\\s+)?(?:what (?:do|does|would) (?:you|i|we|one|it) get with (?:it|that|this|them)|what(?: is|'s| all)? (?:included|includes|comes with (?:it|that|this))|what does (?:it|that|this) (?:include|come with)|does it include anything)\\b", RegexOption.IGNORE_CASE)
+        private val DOC_PLACE = Regex("\\s+(?:at|in) (?:the|this|that|your)\\s+([\\p{L}-]+)\\s*([?.!]*)$", RegexOption.IGNORE_CASE)
+        private val BEFORE_THAT = Regex("^(?:and\\s+|what about\\s+|ok(?:ay)?,?\\s+)?(?:before that|before this|prior to that|earlier than that|the one before|previous(?:ly)?|before then)\\b", RegexOption.IGNORE_CASE)
+        private val AFTER_THAT = Regex("^(?:and\\s+|what about\\s+|ok(?:ay)?,?\\s+)?(?:after that|after this|after then|the one after|next)\\b", RegexOption.IGNORE_CASE)
+        private val DESCRIBE_ORG = Regex("\\bwhat (?:does|did|is) (?:that|the|this) (?:organi[sz]ation|company|firm|employer|place|nonprofit|ngo|startup)(?: do| about)?\\b", RegexOption.IGNORE_CASE)
+        private val WHEN_START = Regex("\\bwhen did (?:he|she|they|you|i) (?:start|join|begin)\\b", RegexOption.IGNORE_CASE)
         private val CURRENT = Regex("\\b(now|currently|current|present(ly)?|these days|at the moment|right now|today|latest|most recent|recent)\\b", RegexOption.IGNORE_CASE)
         private val WHEN = Regex("\\b(when|what years?|which years?|how long|dates?|since|period|duration|from when)\\b", RegexOption.IGNORE_CASE)
         private val HOW_LONG = Regex("\\b(how long|how many (years|months)|duration)\\b", RegexOption.IGNORE_CASE)

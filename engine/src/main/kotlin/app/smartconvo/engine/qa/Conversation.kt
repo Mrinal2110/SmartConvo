@@ -27,6 +27,8 @@ class ConversationState(private val maxTurns: Int = 10) {
     var pending: Pending? = null
     val recentEntities = ArrayDeque<Entity>()
     var libraryGeneration: Long = -1
+    /** The dated entry (job, study period) the last answer was about, for "before that?" and "what does that company do?". */
+    var lastEntry: app.smartconvo.engine.index.TimelineEntry? = null
 
     fun remember(question: String, answer: AnswerRecord) {
         turns.addLast(question to answer)
@@ -42,7 +44,7 @@ class ConversationState(private val maxTurns: Int = 10) {
     }
 
     fun reset() {
-        turns.clear(); entity = null; alias = null; lastField = null; lastQuestion = null; pending = null
+        turns.clear(); entity = null; alias = null; lastField = null; lastQuestion = null; pending = null; lastEntry = null
         recentEntities.clear()
     }
 }
