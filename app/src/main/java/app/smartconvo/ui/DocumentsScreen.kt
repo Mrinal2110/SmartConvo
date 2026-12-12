@@ -480,22 +480,9 @@ private fun DocumentRow(
             if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
             if (selected) "Selected" else "Not selected", Modifier.padding(end = 6.dp), tint = if (selected) Pill else Muted,
         )
-        else {
-            // A visible way to chat with just this document.
-            Row(
-                Modifier.clip(CircleShape).background(Bar).border(1.dp, Line, CircleShape).clickable(onClick = onAsk)
-                    .clearAndSetSemantics { contentDescription = "Ask about ${displayTitle(d.name)}"; role = Role.Button }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Default.ChatBubbleOutline, null, Modifier.size(15.dp), tint = TextHi)
-                Spacer(Modifier.width(6.dp))
-                Text("Ask", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.width(4.dp))
-        }
+        // Chat, View and Delete live in this menu (no separate Ask button on the row).
         if (!selecting) Box(
-            Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMore).semantics { contentDescription = "Options for ${displayTitle(d.name)}" },
+            Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onMore).semantics { contentDescription = "Options for ${displayTitle(d.name)}" },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Default.MoreHoriz, null, tint = Muted) }
     }
