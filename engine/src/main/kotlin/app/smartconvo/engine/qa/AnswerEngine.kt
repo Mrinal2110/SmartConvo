@@ -162,6 +162,7 @@ class AnswerEngine(
     private fun notContactLine(q: String, a: AnswerRecord): AnswerRecord {
         if (a.outcome != Outcome.ANSWERED || CONTACT_ASKED.containsMatchIn(q)) return a
         val t = a.display
+        if (t.length > 200) return a // a passage that merely includes the contact line
         val contactish = Regex("[\\w.+-]+@[\\w-]+\\.[\\w.]+").containsMatchIn(t) && (Regex("\\+?\\d[\\d ()-]{7,}\\d").containsMatchIn(t) || Regex("(?i)linkedin|github").containsMatchIn(t))
         return if (contactish) AnswerRecord(Outcome.MISSING, "I couldn't find that in your documents.", "I couldn't find that in your documents.") else a
     }

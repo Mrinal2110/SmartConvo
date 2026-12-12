@@ -44,7 +44,7 @@ object DocumentQuestions {
         RegexOption.IGNORE_CASE,
     )
     private val FREE = Regex(
-        "\\b(?:is $SELF free|free of (?:charge|cost)|for free|(?:does|will) $SELF cost (?:anything|money)|is there (?:a|any) (?:fee|charge|cost)|do (?:i|we|you) (?:have to |need to )?pay)\\b",
+        "\\b(?:is $SELF free|free of (?:charge|cost)|for free|(?:does|will) $SELF cost (?:anything|money)|is there (?:a|any) (?:fee|charge|cost)|(?<!how )do (?:i|we|you) (?:have to |need to )?pay)\\b",
         RegexOption.IGNORE_CASE,
     )
 

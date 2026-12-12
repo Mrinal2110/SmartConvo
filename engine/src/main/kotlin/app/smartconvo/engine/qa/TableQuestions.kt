@@ -42,6 +42,7 @@ class TableQuestions {
         if (statements.isNotEmpty()) statementAnswer(q, ql, statements)?.let { return it }
         val others = tables.filter { t -> statements.none { it.table === t } }
         grandTotal(ql, others)?.let { return it }
+        totalsRow(ql, others)?.let { return it }
         return tableAnswer(q, ql, others, statements)
     }
 
@@ -54,6 +55,24 @@ class TableQuestions {
         val cell = row.cells.filterNotNull().lastOrNull { Money.isMoney(it.text) } ?: return null
         val text = "The total is ${cell.text.trim()}."
         return AnswerRecord(Outcome.ANSWERED, text, text, field = "Total", rawValue = cell.text.trim(), citations = listOf(cite(cell)))
+    }
+
+    /** "How much is GST?", "subtotal", "shipping charges": the totals row whose label the question names. */
+    private fun totalsRow(ql: String, tables: List<DocTable>): AnswerRecord? {
+        val q = Text.contentTokens(ql.replace(TAX_WORDS, " tax ")).map { Text.stem(it) }.filter { it !in GENERIC_STEMS && it !in setOf("much", "amount", "total") }.toSet()
+        val subtotalAsked = Regex("\\bsub\\s?-?total\\b").containsMatchIn(ql)
+        if (q.isEmpty() && !subtotalAsked) return null
+        for (t in tables) for (row in t.totals) {
+            val label = row.label.ifEmpty { row.cells.filterNotNull().firstOrNull { c -> !Money.isMoney(c.text) && c.text.any(Char::isLetter) }?.text.orEmpty() }
+            val lt = Text.contentTokens(label.lowercase().replace(TAX_WORDS, " tax ")).map { Text.stem(it) }.toSet()
+            val hit = (subtotalAsked && Regex("(?i)sub\\s?-?total").containsMatchIn(label)) ||
+                (!subtotalAsked && lt.isNotEmpty() && lt.intersect(q).isNotEmpty() && "total" !in lt)
+            if (!hit) continue
+            val cell = row.cells.filterNotNull().lastOrNull { Money.isMoney(it.text) } ?: continue
+            val text = "${label.trim().trimEnd(':')} is ${cell.text.trim()}."
+            return rec(Outcome.ANSWERED, text, cites = listOf(cite(cell)))
+        }
+        return null
     }
 
     // ------------------------------------------------------------------ follow-ups on the last list
@@ -531,7 +550,8 @@ class TableQuestions {
         private val OPENING_CLOSING = Regex("\\b(opening|closing)\\b")
         private val BALANCE_ONLY = Regex("^(?:what(?:'s| is) (?:the |my )?)?balance\\??$")
         private val COLUMN_TOTAL = Regex("\\b(total|sum|add up)\\b.*\\bcolumn\\b|\\bcolumn\\b.*\\b(total|sum)\\b")
-        private val ITEMS = Regex("\\bwhat am i paying for\\b|\\bwhat (?:is|was) (?:this|the) (?:invoice|bill) for\\b|\\b(?:list|show)(?: me)? (?:the |all )?(?:line )?items\\b|\\bline items\\b|\\bwhat did i (?:buy|pay for|order)\\b")
+        private val TAX_WORDS = Regex("(?i)\\b(gst|igst|cgst|sgst|vat|tax(?:es)?)\\b")
+        private val ITEMS = Regex("\\bwhat am i paying for\\b|\\bwhat (?:is|was) (?:this|the) (?:invoice|bill) for\\b|\\b(?:list|show)(?: me)? (?:the |all )?(?:line )?items\\b|\\bline items\\b|\\bwhat did i (?:buy|pay for|order)\\b|\\b(?:what|which) (?:items|products|services|things)\\b|\\bitems? (?:billed|bought|ordered|charged|purchased|included|listed)\\b|\\bwhat(?:'s| is| was)? (?:billed|charged|included)\\b")
         private val HOW_MANY_ITEMS = Regex("\\bhow many (?:line )?items\\b")
         private val BARE_HOW_MUCH = Regex("^(?:so |and )?(?:how much|total|amount)\\s*\\??$")
         private val COST_WORDS = Regex("\\b(price|cost|costs|charge|charges|charged|fee|fees|how much|rate|qty|quantity|unit price|amount)\\b")
