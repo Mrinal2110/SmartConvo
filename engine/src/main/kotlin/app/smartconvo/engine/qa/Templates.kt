@@ -328,6 +328,18 @@ object Templates {
         return rec(Outcome.MISSING, text) { copy(subject = subject, citations = all.take(8).map { it.citation }) }
     }
 
+    fun included(value: String, what: String, citation: Citation): AnswerRecord =
+        rec(Outcome.ANSWERED, "For $value you get ${if (what.length > 1 && what[1].isLowerCase()) what.replaceFirstChar { it.lowercase() } else what}.") { copy(rawValue = what, citations = listOf(citation)) }
+
+    fun noEarlierEntry(subject: String?, later: Boolean): AnswerRecord =
+        rec(Outcome.ANSWERED, if (later) "That's the most recent entry${subject?.let { " for $it" } ?: ""}." else "That's the earliest entry${subject?.let { " for $it" } ?: ""}.")
+
+    fun entryDescription(org: String, sentence: String, citation: Citation): AnswerRecord {
+        val s = sentence.replaceFirstChar { it.lowercase() }
+        val text = if (Regex("^(a|an|the)\\b", RegexOption.IGNORE_CASE).containsMatchIn(sentence)) "$org is $s." else "$org: ${sentence.replaceFirstChar { it.uppercase() }}."
+        return rec(Outcome.ANSWERED, text) { copy(rawValue = sentence, citations = listOf(citation)) }
+    }
+
     fun currentEntry(subject: String?, e: TimelineEntry, ongoing: Boolean): AnswerRecord {
         val since = e.rangeText.split(Regex("\\s*[–—-]\\s*|\\s+to\\s+")).first().trim()
         val text = when {

@@ -16,6 +16,11 @@ object Phrases {
     /** English: politeness, contractions, terse noun questions, common paraphrases. Always applied. */
     private val ENGLISH: List<Pair<Regex, String>> = listOf(
         r("^\\s*(?:hey|hi|hello|ok|okay|so|um+|uh+|yo)\\b[,!.]?\\s+") to "",
+        // Coming back to an earlier topic: "ok, back to his current job. when did he start?" → "when did he start for his current job?"
+        r("^\\s*(?:(?:ok|okay|so|right|alright)[,!.]?\\s+)?(?:(?:going|coming|let's go|lets go|let us go|getting)\\s+)?back to ([^,.?;]{2,40})[,.;:]\\s*(.+?)\\s*([?.!]*)$") to "$2 for $1$3",
+        // "what was the day pass price again?" → "how much is the day pass?"
+        r("\\s+again\\s*([?.!]*)\\s*$") to "$1",
+        r("\\bwhat (?:was|is) the ([\\w ]{2,30}?) (?:price|cost)\\b") to "how much is the $1",
         r("^\\s*(?:(?:can|could|would|will) you\\s+(?:please\\s+)?(?:tell me|let me know|check|find out|say)|please tell me|tell me|i(?:'d| would) like to know|i want(?:ed)? to know|i wanna know|do you know|any idea|kindly tell me)\\b[,:]?\\s*(?=(?:what|how|who|whom|when|where|which|why|whether|if|is|are|was|were|does|do|did|can|will)\\b)") to "",
         r("^\\s*(?:please|pls|plz|kindly)\\s+") to "",
         r("\\s*\\b(?:please|pls|plz|thanks|thank you)\\s*([?.!]*)\\s*$") to "$1",

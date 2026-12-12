@@ -1,0 +1,38 @@
+# Long, natural chats (our own lines, in the style of knowledge-grounded chat): openers and small talk,
+# a question then pronoun follow-ups, a sudden switch to another fact, coming back to the earlier topic,
+# an opinion the bot declines politely, rude input answered calmly, and "thanks, bye" endings.
+# Same format as questions.tsv.
+== Chat about the résumé
+opener	hi	Ask me anything
+small talk	how are you?	doing well
+question	where does mrinal work now?	Nirmaan
+follow-up	what does that organization do?	education || relief || Nonprofit
+follow-up	and before that?	Radiant
+switch	how big was his team at google?	23
+follow-up	how many people did he train there?	200
+opinion	do you think he is a good candidate?	rather not give an opinion
+back	ok, back to his current job. when did he start?	Jul 2025
+thanks	thanks!	welcome
+bye	bye	Bye
+== Chat about the café
+opener	hello there	Ask me anything
+question	how much is a day pass at the café?	₹500
+follow-up	what do you get with it?	coffee || snack
+switch	how many seats does the café have?	110
+switch	when does the outdoor sound stop?	10 pm
+opinion	should i invest in it?	outside this assistant's scope
+rude	that's useless	Sorry that wasn't helpful
+back	what was the day pass price again?	₹500
+check	are you there?	I'm here
+bye	thanks, bye	Bye
+== Chat across leave policy and invoice @ Leave-Policy.txt, Invoice-INV-2026-0417.docx
+opener	good morning	Ask me anything
+question	how many days of sick leave do i get?	12
+follow-up	and annual leave?	24
+follow-up	can i carry it forward?	10
+switch	what is the total due on the invoice?	49,560
+follow-up	when is it due?	11 April 2026
+back	going back to leave, how early must i apply?	7 days
+about	what can you do?	documents on your phone
+ok	ok	Anything else
+bye	that's all, thank you	Bye
