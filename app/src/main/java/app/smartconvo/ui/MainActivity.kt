@@ -54,8 +54,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.CircularProgressIndicator
@@ -117,11 +115,14 @@ internal val MIMES = arrayOf(
 )
 
 /** Actions the screen headers share: the add sheet and the device sheet, plus the device state. */
-internal class Shell(val deviceConnected: Boolean, val onAdd: () -> Unit, val onDevice: () -> Unit)
+internal class Shell(
+    val deviceConnected: Boolean, val onAdd: () -> Unit, val onDevice: () -> Unit,
+    val onLibrary: () -> Unit = {}, val onChat: () -> Unit = {},
+)
 internal val LocalShell = staticCompositionLocalOf { Shell(false, {}, {}) }
 
 /** Space the floating navigation takes at the bottom of each screen. */
-internal val NAV_SPACE = 96.dp
+internal val NAV_SPACE = 16.dp
 
 class MainActivity : ComponentActivity() {
     internal val vm: AppViewModel by viewModels()
@@ -136,77 +137,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             SmartConvoTheme {
                 Surface(Modifier.fillMaxSize(), color = Bg) {
-                    // The Merchant side gets its own interface later; for now it shows a placeholder.
-                    // Its code and data stay in place but are not opened.
-                    var merchantPreview by rememberSaveable { mutableStateOf(false) }
-                    val mode = vm.mode
-                    when {
-                        merchantPreview -> UnderConstructionScreen { merchantPreview = false }
-                        mode == Mode.MERCHANT -> UnderConstructionScreen(vm::switchMode)
-                        mode == null -> ModeScreen { m -> if (m == Mode.MERCHANT) merchantPreview = true else vm.chooseMode(m) }
-                        else -> MainScreen(vm)
-                    }
+                    // Opens straight into the Library (no start screen, no Merchant side).
+                    MainScreen(vm)
                 }
             }
         }
-    }
-}
-
-// ------------------------------------------------------------------------------------------ mode
-
-@Composable
-fun ModeScreen(onChoose: (Mode) -> Unit) {
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp, vertical = 40.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Avatar(Modifier.riseIn(0), size = 52.dp)
-        Text("SmartConvo", fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, modifier = Modifier.padding(top = 22.dp).riseIn(1))
-        Text("Talk to your documents. Private, on this phone.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp).riseIn(2))
-        Spacer(Modifier.height(32.dp))
-        ModeCard(Icons.Default.Person, "Use for Personal documents", "Résumés, policies, bills", Yellow, Modifier.riseIn(3)) { onChoose(Mode.PERSONAL) }
-        Spacer(Modifier.height(12.dp))
-        ModeCard(Icons.Default.Storefront, "Use as Merchant", "Manuals, invoices, shop papers", Green, Modifier.riseIn(4)) { onChoose(Mode.MERCHANT) }
-    }
-}
-
-@Composable
-private fun ModeCard(icon: ImageVector, title: String, subtitle: String, accent: Color, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = Card, modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(accent), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = OnAccent)
-            }
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, fontSize = 13.sp, color = Muted)
-            }
-        }
-    }
-}
-
-/** Placeholder for the Merchant interface, which is being built separately. */
-@Composable
-fun UnderConstructionScreen(onBack: () -> Unit) {
-    androidx.activity.compose.BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
-        Box(Modifier.padding(top = 8.dp)) { RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack) }
-        Column(Modifier.fillMaxSize().padding(bottom = 80.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(Green).riseIn(0), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Storefront, null, Modifier.size(30.dp), tint = OnAccent)
-            }
-            Text("Under construction", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp).riseIn(1))
-            Text("The Merchant side is coming soon.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp).riseIn(2))
-        }
-    }
-}
-
-/** SmartConvo's mark: a plain dark disc with a speech bubble (no gradient, no borrowed logo). */
-@Composable
-internal fun Avatar(modifier: Modifier = Modifier, size: Dp = 38.dp) {
-    Box(modifier.size(size).clip(CircleShape).background(Pill), contentAlignment = Alignment.Center) {
-        Icon(Icons.Default.ChatBubble, null, Modifier.size(size * 0.46f), tint = OnPill)
     }
 }
 
@@ -280,7 +215,7 @@ fun MainScreen(vm: AppViewModel) {
     val reduce = LocalReduceMotion.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
 
-    CompositionLocalProvider(LocalShell provides Shell(vm.deviceConnected, { adding = true }, { deviceSheet = true })) {
+    CompositionLocalProvider(LocalShell provides Shell(vm.deviceConnected, { adding = true }, { deviceSheet = true }, onLibrary = { tab = 0 }, onChat = { tab = 1 })) {
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         if (vm.busy) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Pill)
         else AnimatedContent(
@@ -297,10 +232,6 @@ fun MainScreen(vm: AppViewModel) {
             if (t == 0) DocumentsScreen(vm, onAsk = { scope -> vm.chooseScope(scope); tab = 1 }, onRead = { reading = it to null })
             else AskScreen(vm) { source = it }
         }
-        FloatingNav(
-            selected = tab, onSelect = { tab = it },
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 14.dp),
-        )
     }
     }
     if (deviceSheet) {
@@ -347,39 +278,6 @@ private fun AddChoice(icon: ImageVector, title: String, subtitle: String, accent
         Column {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(subtitle, fontSize = 12.sp, color = Muted)
-        }
-    }
-}
-
-/**
- * Floating pill navigation: Library and Chat. A light pill glides under the selected tab on a
- * spring, with a light haptic tick. Everything snaps when the phone's animations are off.
- */
-@Composable
-private fun FloatingNav(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
-    val haptics = LocalHapticFeedback.current
-    val reduce = LocalReduceMotion.current
-    val tabW = 72.dp
-    val gap = 6.dp
-    val pad = 6.dp
-    val x by animateDpAsState(
-        (tabW + gap) * selected,
-        if (reduce) snap<Dp>() else spring<Dp>(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "pill",
-    )
-    Box(modifier.shadow(6.dp, CircleShape).clip(CircleShape).background(Bar).border(1.dp, Line, CircleShape).padding(pad)) {
-        Box(Modifier.offset(x = x).size(tabW, 46.dp).clip(CircleShape).background(Pill))
-        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-            listOf(Icons.Default.Folder to "Documents", Icons.Default.ChatBubble to "Ask").forEachIndexed { i, (icon, label) ->
-                val on = i == selected
-                Box(
-                    Modifier.size(tabW, 46.dp).clip(CircleShape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            if (!on) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSelect(i) }
-                        }
-                        .semantics { contentDescription = label; role = Role.Tab },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(icon, null, Modifier.size(22.dp), tint = if (on) OnPill else Muted) }
-            }
         }
     }
 }

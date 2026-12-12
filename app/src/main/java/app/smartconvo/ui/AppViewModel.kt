@@ -36,8 +36,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
+/** The library the app opens. One for now (the Merchant side was removed); kept as a type so profiles can return. */
 enum class Mode(val libraryId: String, val title: String) {
-    MERCHANT("merchant", "Merchant"),
     PERSONAL("personal", "Personal"),
 }
 
@@ -101,7 +101,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Typed text first; pages that are scans are then read on the phone by OCR.
     private val prefs = app.getSharedPreferences("settings", 0)
 
-    var mode by mutableStateOf<Mode?>(prefs.getString("mode", null)?.let { runCatching { Mode.valueOf(it) }.getOrNull() })
+    var mode by mutableStateOf<Mode?>(Mode.PERSONAL)
         private set
     var documents by mutableStateOf<List<DocumentRevision>>(emptyList()); private set
     var textBytes by mutableStateOf(0L); private set
@@ -135,20 +135,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val ok = store.fts5Available
             withContext(Dispatchers.Main) { fts5Available = ok }
         }
-    }
-
-    fun chooseMode(m: Mode) {
-        prefs.edit().putString("mode", m.name).apply()
-        mode = m
-        open(m)
-    }
-
-    fun switchMode() {
-        prefs.edit().remove("mode").apply()
-        mode = null
-        library = null; engine = null; folderBook = null
-        folders = emptyList(); scope = Scope.Loose
-        chat.clear(); imports.clear(); batchStart = 0
     }
 
     private fun open(m: Mode) {
