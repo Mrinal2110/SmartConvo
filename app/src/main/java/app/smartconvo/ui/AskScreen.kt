@@ -37,6 +37,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -333,7 +335,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
             onDismissRequest = { showingHistory = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, shape = SHEET_SHAPE,
         ) {
-            HistorySheet(vm, onOpen = { vm.chooseScope(it); showingHistory = false })
+            HistorySheet(vm, onOpen = { vm.chooseScope(it); showingHistory = false }, onNew = { vm.newChat(); input = ""; showingHistory = false })
         }
     }
 }
@@ -356,7 +358,7 @@ private fun RoundAction(icon: ImageVector, description: String, background: Colo
 private fun ChatHeader(vm: AppViewModel, onChoose: () -> Unit, onHistory: () -> Unit) {
     val shell = LocalShell.current
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-        HeaderIcon(Icons.Default.Menu, "Chat history", onHistory)
+        HeaderIcon(Icons.Default.Menu, "Chats", onHistory)
         Row(
             Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onChoose)
                 .semantics(mergeDescendants = true) { contentDescription = "Choose what to ask in" }.padding(vertical = 8.dp),
@@ -519,6 +521,7 @@ fun TurnView(
                             RevealText(a.display, reveal)
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Card2) {
                                 DropdownMenuItem(text = { Text("Copy answer") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { copy(context, a.display); menu = false })
+                                DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Default.Share, null) }, onClick = { share(context, a.display); menu = false })
                                 DropdownMenuItem(text = { Text("Read aloud") }, leadingIcon = { Icon(Icons.Default.VolumeUp, null) }, onClick = { onSpeak(VoiceSession.spoken(a.spokenText())); menu = false })
                                 DropdownMenuItem(text = { Text("Ask again") }, leadingIcon = { Icon(Icons.Default.Refresh, null) }, onClick = { onAskAgain(); menu = false })
                             }
@@ -533,29 +536,36 @@ fun TurnView(
                         if (a.options.isNotEmpty() && a.outcome == Outcome.CLARIFICATION) {
                             Text("Reply with one of: ${a.options.joinToString(" · ")}", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
                         }
-                        // Quiet actions under the answer: the source (tap for evidence) and one-tap copy.
-                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) {
-                                Row(
-                                    Modifier.weight(1f, fill = false).clip(CircleShape).clickable { onOpenSource(a) }.padding(vertical = 6.dp, horizontal = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Default.Description, null, Modifier.size(12.dp), tint = Muted)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(sourceHint(a), fontSize = 11.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            Box(
-                                Modifier.size(28.dp).clip(CircleShape).clickable { copy(context, a.display) }
-                                    .semantics { contentDescription = "Copy answer"; role = Role.Button },
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Default.ContentCopy, null, Modifier.size(13.dp), tint = Muted) }
+                        // Quiet actions under the answer: copy, share, more detail (the evidence), then the source hint.
+                        Row(Modifier.padding(top = 2.dp).offset(x = (-8).dp), verticalAlignment = Alignment.CenterVertically) {
+                            val detail = a.citations.isNotEmpty() || a.calculation.isNotEmpty()
+                            AnswerAction(Icons.Default.ContentCopy, "Copy answer") { copy(context, a.display) }
+                            AnswerAction(Icons.Default.Share, "Share answer") { share(context, a.display) }
+                            if (detail) AnswerAction(Icons.Outlined.Info, "More detail") { onOpenSource(a) }
+                            if (detail) Text(
+                                sourceHint(a), fontSize = 11.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false).clip(CircleShape).clickable { onOpenSource(a) }.padding(horizontal = 6.dp, vertical = 8.dp),
+                            )
                         }
                 }
             }
         }
     }
+}
+
+/** A quiet icon under an answer (copy, share, more detail): 36 dp to tap, small to look at. */
+@Composable
+private fun AnswerAction(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = description; role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(16.dp), tint = Muted) }
+}
+
+/** Hands the answer text to the phone's share sheet (WhatsApp, mail, notes…). Only the text, never the file. */
+private fun share(context: android.content.Context, text: String) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+    context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 /** Three soft dots, one text line tall, while the answer is being found. */
@@ -585,13 +595,26 @@ private fun DayDivider(millis: Long) {
     }
 }
 
-/** Past chats in this profile: where they were asked, the last question and when. Tap to reopen; clear one. */
+/** The side menu: New chat, then past chats in this profile (one per place: where, last question, when). Tap to reopen; clear one. */
 @Composable
-private fun HistorySheet(vm: AppViewModel, onOpen: (Scope) -> Unit) {
+private fun HistorySheet(vm: AppViewModel, onOpen: (Scope) -> Unit, onNew: () -> Unit) {
     var confirm by remember { mutableStateOf<Pair<Scope, Int>?>(null) }
     LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
         item {
-            Text("Chat history", Modifier.padding(start = 24.dp, bottom = 8.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Chats", Modifier.padding(start = 24.dp, bottom = 8.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onNew).semantics(mergeDescendants = true) { role = Role.Button }
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(Pill), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Add, null, Modifier.size(20.dp), tint = OnPill)
+                }
+                Spacer(Modifier.width(14.dp))
+                Text("New chat", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         if (vm.history.isEmpty()) item {
             Text("No saved chats yet.", Modifier.padding(horizontal = 24.dp, vertical = 12.dp), fontSize = 14.sp, color = Muted)

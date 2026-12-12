@@ -134,6 +134,19 @@ class ScreenshotTourTest {
         rule.waitUntil(15_000) { rule.activity.vm.documents.size == 3 }
         shot("documents-imported")
 
+        // The progress card with its named steps: shown here with a scanned file part-way through OCR.
+        val fake = app.smartconvo.ui.ImportStatus(
+            "Scanned-Receipt.pdf", "Scanning the text", null,
+            stage = app.smartconvo.ui.ImportStage.SCAN, step = 0.4f, stepNote = "Page 3 of 8", scanned = true,
+        )
+        rule.runOnUiThread { rule.activity.vm.imports.add(fake) }
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Show details"), 5_000)
+        rule.onNodeWithContentDescription("Show details").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Scan text"), 5_000)
+        shot("progress-card")
+        rule.runOnUiThread { rule.activity.vm.imports.remove(fake) }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Scan text").fetchSemanticsNodes().isEmpty() }
+
         // Folders: long-press one document, tick another, Group, name it, open it, ask inside it.
         rule.onNodeWithText("Pump Manual").performTouchInput { longClick() }
         rule.onNodeWithText("Warranty Card").performClick()
