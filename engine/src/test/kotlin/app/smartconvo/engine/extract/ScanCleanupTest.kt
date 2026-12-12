@@ -46,6 +46,8 @@ class ScanCleanupTest {
     @Test fun cropsToTheTextAndStraightens() {
         val r = ScanCleanup.clean(tilt(page(), 3.0))
         assertTrue(abs(r.angleDegrees + 3.0) <= 0.3, "angle ${r.angleDegrees}")
+        // The cleaned page is level again.
+        assertTrue(abs(ScanCleanup.skewAngle(r.image)) <= 0.3, "still tilted: ${ScanCleanup.skewAngle(r.image)}")
         assertTrue(r.left > 20 && r.top > 40 && r.image.width < 900 && r.image.height < 1200, "crop ${r.left},${r.top} ${r.image.width}x${r.image.height}")
     }
 }
