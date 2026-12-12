@@ -213,7 +213,7 @@ class ScreenshotTourTest {
         device.pressBack()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Device not connected").fetchSemanticsNodes().isEmpty() }
         // The segmented filter.
-        rule.onNodeWithText("Folders").performClick()
+        rule.onNodeWithText("Grouped").performClick()
         rule.waitForIdle()
         shot("library-folders")
         rule.onNodeWithText("Documents").performClick()
