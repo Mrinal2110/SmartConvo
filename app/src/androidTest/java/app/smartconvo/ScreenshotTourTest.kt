@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -127,18 +128,22 @@ class ScreenshotTourTest {
         rule.waitUntil(15_000) { rule.activity.vm.documents.size == 3 }
         shot("documents-imported")
 
-        // The progress card with its named steps: shown here with a scanned file part-way through OCR.
+        // Adding documents: one slim bar, no step labels. A scanned file's pages are read afterwards in the
+        // background, with a slim bar on that document's row.
         val fake = app.smartconvo.ui.ImportStatus(
             "Scanned-Receipt.pdf", "Scanning the text", null,
             stage = app.smartconvo.ui.ImportStage.SCAN, step = 0.4f, stepNote = "Page 3 of 8", scanned = true,
         )
-        rule.runOnUiThread { rule.activity.vm.imports.add(fake) }
-        rule.waitUntilAtLeastOneExists(hasContentDescription("Show details"), 5_000)
-        rule.onNodeWithContentDescription("Show details").performClick()
-        rule.waitUntilAtLeastOneExists(hasText("Scan text"), 5_000)
-        shot("progress-card")
-        rule.runOnUiThread { rule.activity.vm.imports.remove(fake) }
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Scan text").fetchSemanticsNodes().isEmpty() }
+        val manualId = rule.activity.vm.documents.first { it.name.startsWith("Pump-Manual") }.docId
+        rule.runOnUiThread {
+            rule.activity.vm.imports.add(fake)
+            rule.activity.vm.backgroundReading[manualId] = 0.4f to "page 3 of 8"
+        }
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Adding documents"), 5_000)
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Reading scanned pages"), 5_000)
+        shot("progress-bar")
+        rule.runOnUiThread { rule.activity.vm.imports.remove(fake); rule.activity.vm.backgroundReading.remove(manualId) }
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Reading scanned pages").fetchSemanticsNodes().isEmpty() }
 
         // Folders: long-press one document, tick another, Group, name it, open it, ask inside it.
         rule.onNodeWithText("Pump Manual").performTouchInput { longClick() }
