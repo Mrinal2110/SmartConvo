@@ -30,6 +30,7 @@ class StructureQuestions {
             ?: docName(q, docs)
             ?: resumes.answer(q, docs)
             ?: Parties.answer(q, docs)
+            ?: InlineIds.answer(q, docs)
             ?: sectionRef(q, docs)
             ?: nextSection(q)
             ?: whichSection(q, docs)

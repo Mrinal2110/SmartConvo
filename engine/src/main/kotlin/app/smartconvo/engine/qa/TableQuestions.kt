@@ -178,7 +178,7 @@ class TableQuestions {
         val tail = if (day != null) picked.last().balance?.let { listOf("Balance at end of day: ${money(it, st)}") } ?: emptyList() else emptyList()
         val display = (listOf(head) + lines + more + tail).joinToString("\n")
         val speech = (listOf(head) + shown.take(3).map { rowLine(it, st, withDate = day == null) } + if (picked.size > 3) listOf("Say more to hear the rest") else emptyList()).joinToString(". ")
-        return rec(Outcome.ANSWERED, display, speech, shown.map { cite(it.amountCell) }, note(st))
+        return rec(Outcome.ANSWERED, display, speech, shown.map { cite(it.amountCell) }, listOf("${picked.size} rows; in and out totals added") + note(st))
     }
 
     private fun rowLine(t: Txn, st: Statement, withDate: Boolean): String {
