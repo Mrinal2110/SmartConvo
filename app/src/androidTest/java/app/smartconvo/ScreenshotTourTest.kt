@@ -61,7 +61,12 @@ class ScreenshotTourTest {
 
     /** The slow CI emulator sometimes shows a system "isn't responding" dialog for the launcher; dismiss it. */
     private fun dismissSystemDialogs() {
-        repeat(3) { device.findObject(By.text("Wait"))?.click() ?: return; Thread.sleep(500) }
+        repeat(3) {
+            val wait = device.findObject(By.text("Wait")) ?: return
+            // The dialog can vanish between finding and clicking it; that is fine.
+            runCatching { wait.click() }
+            Thread.sleep(500)
+        }
     }
 
     private fun closeEvidence() {
