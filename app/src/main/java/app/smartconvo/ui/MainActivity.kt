@@ -25,6 +25,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -83,7 +84,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -201,10 +201,12 @@ fun UnderConstructionScreen(onBack: () -> Unit) {
     }
 }
 
-/** The round gradient mark at the top of each screen. */
+/** SmartConvo's mark: a plain dark disc with a speech bubble (no gradient, no borrowed logo). */
 @Composable
 internal fun Avatar(modifier: Modifier = Modifier, size: Dp = 38.dp) {
-    Box(modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(Pink, Blue))))
+    Box(modifier.size(size).clip(CircleShape).background(Pill), contentAlignment = Alignment.Center) {
+        Icon(Icons.Default.ChatBubble, null, Modifier.size(size * 0.46f), tint = OnPill)
+    }
 }
 
 /** Small round dark button for screen headers and sheets. */
@@ -360,7 +362,7 @@ private fun FloatingNav(selected: Int, onSelect: (Int) -> Unit, modifier: Modifi
         (tabW + gap) * selected,
         if (reduce) snap<Dp>() else spring<Dp>(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "pill",
     )
-    Box(modifier.shadow(18.dp, CircleShape).clip(CircleShape).background(Bar).padding(pad)) {
+    Box(modifier.shadow(6.dp, CircleShape).clip(CircleShape).background(Bar).border(1.dp, Line, CircleShape).padding(pad)) {
         Box(Modifier.offset(x = x).size(tabW, 46.dp).clip(CircleShape).background(Pill))
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
             listOf(Icons.Default.Folder to "Documents", Icons.Default.ChatBubble to "Ask").forEachIndexed { i, (icon, label) ->

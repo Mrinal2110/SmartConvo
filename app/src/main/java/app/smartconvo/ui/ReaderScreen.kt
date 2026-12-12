@@ -120,7 +120,7 @@ fun ReaderScreen(doc: DocumentRevision, focus: Int?, onClose: () -> Unit) {
 @Composable
 private fun Passage(b: Block, marked: Boolean) {
     val mod = Modifier.fillMaxWidth().padding(vertical = 4.dp).let {
-        if (marked) it.clip(RoundedCornerShape(12.dp)).background(Yellow.copy(alpha = 0.18f)).padding(8.dp) else it
+        if (marked) it.clip(RoundedCornerShape(12.dp)).background(Yellow.copy(alpha = if (Colors.p.dark) 0.18f else 0.55f)).padding(8.dp) else it
     }
     when (b.kind) {
         BlockKind.HEADING -> Text(b.text, mod.padding(top = 10.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, lineHeight = 25.sp)
@@ -134,7 +134,7 @@ private fun TableView(rows: List<List<String>>, marked: Boolean) {
     val cols = rows.maxOf { it.size }
     Box(
         Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp))
-            .background(if (marked) Yellow.copy(alpha = 0.12f) else Card).horizontalScroll(rememberScrollState()),
+            .background(if (marked) Yellow.copy(alpha = if (Colors.p.dark) 0.12f else 0.45f) else Card).horizontalScroll(rememberScrollState()),
     ) {
         Column(Modifier.padding(vertical = 6.dp)) {
             rows.forEachIndexed { r, row ->

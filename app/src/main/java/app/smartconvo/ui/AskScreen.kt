@@ -35,6 +35,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -132,8 +134,8 @@ import app.smartconvo.voice.Speaker
 
 /**
  * The Ask screen. One layout for every scope (the Library, a folder or one document):
- * a scope card on top, a Chat / Speech switch, the conversation, and one input bar where typing
- * and the microphone both work at any time.
+ * a flat header (history, where you are asking, settings), the conversation, and one message box where
+ * typing and the microphone both work at any time. Work in progress shows as a progress card under the header.
  *
  * Stability rules (the chat must never jump):
  * - The list is anchored to the bottom (reverse layout), so a growing answer, the keyboard opening or
@@ -230,7 +232,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
 
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
         ChatHeader(vm, onChoose = { choosingScope = true }, onHistory = { vm.loadHistory(); showingHistory = true })
-        WorkCard(vm)
+        WorkCard(vm, Modifier.padding(horizontal = 6.dp, vertical = 6.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (vm.chat.isEmpty()) EmptyChat(vm)
             else LazyColumn(
@@ -259,46 +261,44 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                 !atLatest && vm.chat.isNotEmpty(), Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
                 enter = fadeIn(), exit = fadeOut(),
             ) {
-                Row(
-                    Modifier.clip(CircleShape).background(Card2).clickable { scope.launch { listState.animateScrollToItem(0) } }
-                        .semantics { contentDescription = "Jump to latest"; role = Role.Button }.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(16.dp), tint = TextHi)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Latest", fontSize = 13.sp, color = TextHi)
-                }
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(Bar).border(1.dp, Line, CircleShape)
+                        .clickable { scope.launch { listState.animateScrollToItem(0) } }
+                        .semantics { contentDescription = "Jump to latest"; role = Role.Button },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Default.ArrowDownward, null, Modifier.size(18.dp), tint = TextHi) }
             }
         }
-        voiceNote?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 12.sp, color = Yellow) }
-        // The message bar: "+" to add documents, a pill to type in with the microphone inside it, and one round
-        // dark button that sends (or stops the voice while an answer is being read aloud).
+        voiceNote?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 12.sp, color = Muted) }
+        // The message box: one rounded box with the text on top and the actions under it ("+" to add documents
+        // on the left; the microphone and one round dark send button on the right, which stops the voice while
+        // an answer is being read aloud).
         val shell = LocalShell.current
         fun send() { if (input.isNotBlank()) { vm.ask(input); input = ""; voiceNote = null } }
-        Row(
-            Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 8.dp, bottom = if (imeVisible) 8.dp else NAV_SPACE - 8.dp).navigationBarsPadding(),
-            verticalAlignment = Alignment.Bottom,
+        Column(
+            Modifier.fillMaxWidth().padding(top = 6.dp, bottom = if (imeVisible) 8.dp else NAV_SPACE - 8.dp).navigationBarsPadding()
+                .clip(RoundedCornerShape(24.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(24.dp))
+                .padding(start = 6.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
         ) {
-            RoundAction(Icons.Default.Add, "Add a document", background = Card, tint = TextHi, size = 48.dp) { shell.onAdd() }
-            Spacer(Modifier.width(8.dp))
-            Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(Card).padding(start = 4.dp, end = 4.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                TextField(
-                    value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    placeholder = { Text(if (listening) "Listening…" else "Message…", color = Muted) }, maxLines = 4,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { send() }),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent, cursorColor = TextHi,
-                    ),
-                )
+            TextField(
+                value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                placeholder = { Text(if (listening) "Listening…" else "Message…", color = Muted, fontSize = 16.sp) }, maxLines = 5,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send() }),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent, cursorColor = TextHi,
+                ),
+            )
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                RoundAction(Icons.Default.Add, "Add a document", background = Color.Transparent, tint = TextHi, size = 40.dp, outlined = true) { shell.onAdd() }
+                Spacer(Modifier.weight(1f))
                 RoundAction(
                     if (listening) Icons.Default.Stop else Icons.Default.Mic, if (listening) "Stop listening" else "Ask by voice",
-                    background = if (listening) Danger else Color.Transparent, tint = if (listening) OnAccent else TextHi, size = 48.dp,
+                    background = if (listening) Danger else Color.Transparent, tint = if (listening) OnPill else TextHi, size = 44.dp,
                 ) {
                     if (listening) { speech.stop(); listening = false; listenAfterSpeech = false }
                     else if (!speech.available) voiceNote = "Speech recognition isn't available on this phone. You can type your question."
@@ -309,15 +309,15 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                         if (micAllowed()) startListening() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 }
+                Spacer(Modifier.width(6.dp))
+                if (speaking) RoundAction(Icons.Default.Stop, "Stop speaking", background = Pill, tint = OnPill, size = 40.dp) {
+                    speaker.stop(); listenAfterSpeech = false
+                }
+                else RoundAction(
+                    Icons.Default.ArrowUpward, "Send question",
+                    background = if (input.isNotBlank()) Pill else Card2, tint = if (input.isNotBlank()) OnPill else Muted, enabled = input.isNotBlank(), size = 40.dp,
+                ) { send() }
             }
-            Spacer(Modifier.width(8.dp))
-            if (speaking) RoundAction(Icons.Default.Stop, "Stop speaking", background = Pill, tint = OnPill, size = 48.dp) {
-                speaker.stop(); listenAfterSpeech = false
-            }
-            else RoundAction(
-                Icons.Default.ArrowUpward, "Send question",
-                background = if (input.isNotBlank()) Pill else Card2, tint = if (input.isNotBlank()) OnPill else Muted, enabled = input.isNotBlank(), size = 48.dp,
-            ) { send() }
         }
     }
     if (choosingScope) {
@@ -339,9 +339,10 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
 }
 
 @Composable
-private fun RoundAction(icon: ImageVector, description: String, background: Color, tint: Color, enabled: Boolean = true, size: Dp = 40.dp, onClick: () -> Unit) {
+private fun RoundAction(icon: ImageVector, description: String, background: Color, tint: Color, enabled: Boolean = true, size: Dp = 40.dp, outlined: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(background).clickable(enabled = enabled, onClick = onClick)
+        Modifier.size(size).clip(CircleShape).background(background).then(if (outlined) Modifier.border(1.dp, Line, CircleShape) else Modifier)
+            .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, Modifier.size(19.dp), tint = tint) }
@@ -377,52 +378,6 @@ private fun HeaderIcon(icon: ImageVector, description: String, onClick: () -> Un
     ) { Icon(icon, null, Modifier.size(22.dp), tint = TextHi) }
 }
 
-/**
- * Work in progress (reading new documents, preparing meaning search) as a quiet card with a progress bar and
- * a Details list, so a long import never looks like a frozen screen.
- */
-@Composable
-private fun WorkCard(vm: AppViewModel) {
-    val importing = vm.imports.any { it.ok == null }
-    val preparing = vm.searchStatus?.startsWith("Preparing") == true
-    AnimatedVisibility(importing || preparing, enter = fadeIn(), exit = fadeOut()) {
-        var open by remember { mutableStateOf(false) }
-        val done = vm.imports.count { it.ok != null }
-        val total = vm.imports.size
-        val progress = when {
-            importing && total > 0 -> done.toFloat() / total
-            else -> Regex("(\\d+) of (\\d+)").find(vm.searchStatus.orEmpty())?.destructured?.let { (a, b) -> a.toFloat() / b.toFloat().coerceAtLeast(1f) } ?: 0f
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp).clip(RoundedCornerShape(20.dp)).background(Card)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Text(if (importing) "Reading your documents…" else "Preparing meaning search…", fontSize = 15.sp, color = Muted)
-            Spacer(Modifier.height(10.dp))
-            LinearProgressIndicator(
-                progress = { progress.coerceIn(0.02f, 1f) }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
-                color = Pill, trackColor = Card2, drawStopIndicator = {},
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (importing) "$done of $total done" else vm.searchStatus.orEmpty().substringAfter(": ", ""), fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
-                if (importing) Row(
-                    Modifier.clip(CircleShape).clickable { open = !open }.semantics { role = Role.Button }.padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Details", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp), tint = TextHi)
-                }
-            }
-            AnimatedVisibility(open && importing) {
-                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    vm.imports.forEach { Text("${displayTitle(it.name)} · ${it.state}", fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
-            }
-        }
-    }
-}
-
 internal fun formatAccent(f: DocFormat): Color = when (f) {
     DocFormat.PDF -> Pink
     DocFormat.DOCX, DocFormat.ODT, DocFormat.EPUB -> Blue
@@ -444,12 +399,6 @@ internal fun partLabel(f: DocFormat, n: Int): String = "${partWord(f).replaceFir
 
 private fun partWord(f: DocFormat) = when (f) {
     DocFormat.XLSX, DocFormat.ODS -> "sheet"; DocFormat.PPTX, DocFormat.ODP -> "slide"; DocFormat.EPUB -> "chapter"; else -> "page"
-}
-
-private fun scopeAccent(s: Scope): Color = when (s) {
-    Scope.All, Scope.Loose -> Yellow
-    is Scope.InFolder -> Green
-    is Scope.OneDocument -> Blue
 }
 
 private fun scopeIcon(s: Scope): ImageVector = when (s) {
@@ -541,10 +490,9 @@ fun TurnView(
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            Box(Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(22.dp)).background(Card).padding(horizontal = 18.dp, vertical = 13.dp)) {
+            Box(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(20.dp)).background(Card).padding(horizontal = 16.dp, vertical = 11.dp)) {
                 Text(turn.question, fontSize = 16.sp, lineHeight = 22.sp)
             }
-            Text(timeOf(turn.askedAtMillis), fontSize = 11.sp, color = Muted, modifier = Modifier.padding(top = 3.dp, end = 6.dp))
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.padding(horizontal = 4.dp)) {
@@ -694,7 +642,6 @@ private fun dayLabel(millis: Long): String {
     }
 }
 
-private fun timeOf(millis: Long): String = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(millis))
 
 /** "Leave Policy · p. 2 · +1" or "Show working": a hint, not part of the answer. */
 internal fun sourceHint(a: AnswerRecord): String {
@@ -724,7 +671,7 @@ private fun RevealText(text: String, animate: Boolean) {
         }
     }
     val done = progress.value >= words.size + 4f
-    if (done) { Text(text, fontSize = 15.sp, lineHeight = 22.sp); return }
+    if (done) { Text(text, fontSize = 16.sp, lineHeight = 24.sp); return }
     val shown = buildAnnotatedString {
         append(text)
         // Words not yet "printed" are transparent; the last few fade in. Spaces and layout stay as final.
@@ -733,5 +680,5 @@ private fun RevealText(text: String, animate: Boolean) {
             if (t < 1f) addStyle(SpanStyle(color = TextHi.copy(alpha = t)), r.first, r.last + 1)
         }
     }
-    Text(shown, fontSize = 15.sp, lineHeight = 22.sp, color = TextHi, modifier = Modifier.clearAndSetSemantics { this.text = AnnotatedString(text) })
+    Text(shown, fontSize = 16.sp, lineHeight = 24.sp, color = TextHi, modifier = Modifier.clearAndSetSemantics { this.text = AnnotatedString(text) })
 }

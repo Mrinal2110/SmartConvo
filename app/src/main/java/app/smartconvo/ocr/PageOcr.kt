@@ -30,10 +30,11 @@ class PageOcr(private val context: Context, private val cleanup: Boolean = true)
     /** Longest side of the page image; enough for 9 pt print, small enough for budget phones. */
     private val maxSide = 2200
 
-    fun fill(bytes: ByteArray, text: PdfText, maxPages: Int = 30): PdfText {
+    fun fill(bytes: ByteArray, text: PdfText, maxPages: Int = 30, onPage: (done: Int, total: Int) -> Unit = { _, _ -> }): PdfText {
         val glyphs = text.glyphs ?: return text
         val todo = glyphs.indices.filter { OcrPages.needsOcr(glyphs[it]) }.take(maxPages)
         if (todo.isEmpty()) return text
+        onPage(0, todo.size)
         // PdfRenderer needs a file: a private temporary copy in the app's cache, deleted right after.
         val tmp = File.createTempFile("ocr", ".pdf", context.cacheDir)
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -43,7 +44,8 @@ class PageOcr(private val context: Context, private val cleanup: Boolean = true)
             val unread = ArrayList<Int>()
             ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
                 PdfRenderer(fd).use { renderer ->
-                    for (i in todo) {
+                    for ((n, i) in todo.withIndex()) {
+                        if (n > 0) onPage(n, todo.size)
                         if (i >= renderer.pageCount) continue
                         renderer.openPage(i).use { page ->
                             val scale = maxSide.toFloat() / maxOf(page.width, page.height)
