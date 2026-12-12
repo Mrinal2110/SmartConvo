@@ -98,6 +98,7 @@ object Timeline {
         var s = lineStart
         while (s < e && (text[s] in TRIM || (text[s] == 'o' && s + 1 < e && text[s + 1].isWhitespace() && s == lineStart))) s++
         if (s >= e) return null
+        if (text.substring(s, e).count { it.isLetter() } < 2) return null
         val words = wordSpans(text, s, e)
         if (words.isEmpty()) return null
         if (words.size <= MAX_TITLE_WORDS && !text.substring(s, e).contains(". ")) return s until e
@@ -119,11 +120,12 @@ object Timeline {
     private fun titleAfter(text: String, from: Int): IntRange? {
         val lineEnd = text.indexOf('\n', from).let { if (it < 0) text.length else it }
         var s = from
-        while (s < lineEnd && text[s] in TRIM) s++
+        while (s < lineEnd && (text[s] in TRIM || text[s] in "])}")) s++
         var e = lineEnd
         while (e > s && text[e - 1] in TRIM) e--
         if (s >= e) return null
         val n = wordSpans(text, s, e).size
+        if (text.substring(s, e).count { it.isLetter() } < 2) return null
         return if (n in 1..MAX_TITLE_WORDS) s until e else null
     }
 
@@ -145,7 +147,7 @@ object Timeline {
 
     private fun clean(t: String) = t.replace(Regex("\\s+"), " ").trim(*TRIM.toCharArray())
 
-    private fun parse(m: MatchResult): Pair<YearMonth, YearMonth?>? {
+    internal fun parse(m: MatchResult): Pair<YearMonth, YearMonth?>? {
         val g = m.groupValues
         // Groups: 1 mon, 2 year | 3 num month, 4 year || 5 mon, 6 year | 7 num month, 8 year | 9 open
         val start = when {

@@ -6,6 +6,7 @@ import app.smartconvo.engine.Box
 import app.smartconvo.engine.FieldSpan
 import app.smartconvo.engine.SourceLocator
 import app.smartconvo.engine.extract.FieldPatterns
+import app.smartconvo.engine.index.ListMarkers
 import app.smartconvo.engine.index.Text
 import app.smartconvo.engine.index.Timeline
 import kotlin.math.abs
@@ -299,8 +300,12 @@ object DocumentLayout {
         val sb = StringBuilder()
         val spans = mutableListOf<Triple<Int, Int, Boolean>>() // start, end, typed
         val words = ls.flatMap { it.words }
+        // Short stacked lines (an address, a name over a company) keep their line breaks: each line is its own part.
+        val stacked = ls.size >= 2 && ls.all { l -> l.text.length <= 48 && !l.text.trimEnd().endsWith('.') && ListMarkers.of(l.text.trimStart()) == null } &&
+            ls.zipWithNext().all { (a, b) -> b.text.firstOrNull { it.isLetterOrDigit() }?.isLowerCase() != true }
+        val lineStarts = if (stacked) ls.drop(1).map { it.words.first() }.toSet() else emptySet()
         for (w in words) {
-            if (sb.isNotEmpty()) sb.append(' ')
+            if (sb.isNotEmpty()) sb.append(if (w in lineStarts) '\n' else ' ')
             val start = sb.length
             sb.append(w.text)
             spans += Triple(start, sb.length, family(w.font) in typedFonts)
