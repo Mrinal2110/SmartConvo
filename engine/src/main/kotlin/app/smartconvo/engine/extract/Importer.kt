@@ -10,6 +10,8 @@ data class PdfText(
     val uncertainOrderPages: List<Int> = emptyList(),
     /** Character positions per page; when present the layout reader is used instead of plain page text. */
     val glyphs: List<PageGlyphs>? = null,
+    /** 1-based pages whose text came from OCR (scans), so answers can say so. */
+    val ocrPages: List<Int> = emptyList(),
 )
 
 fun interface PdfTextSource {
@@ -30,7 +32,7 @@ object Importer {
                 val source = pdf ?: throw ImportException("PDF support is not available in this build.")
                 val text = source.read(bytes)
                 val glyphs = text.glyphs
-                when {
+                val doc = when {
                     glyphs == null -> PdfPages.build(fileName, text.pages, text.uncertainOrderPages)
                     // Plain text set as a PDF (one size, one column, no forms or tables): read it line by line,
                     // as the layout reader would only merge its lines into long paragraphs.
@@ -38,6 +40,8 @@ object Importer {
                         PdfPages.build(fileName, glyphs.map { pg -> app.smartconvo.engine.layout.Words.lines(pg).joinToString("\n") { it.text } }, emptyList())
                     else -> PdfPages.fromLayout(fileName, glyphs)
                 }
+                if (text.ocrPages.isEmpty()) doc
+                else doc.copy(notes = doc.notes.copy(warnings = doc.notes.warnings + "Read from a scan: page ${text.ocrPages.joinToString(", ")}"))
             }
         }
     }

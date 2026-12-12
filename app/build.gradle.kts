@@ -70,8 +70,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
-    // Text-PDF extraction on device (Apache 2.0). No OCR in V1.
+    // Text-PDF extraction on device (Apache 2.0).
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    // OCR for scanned pages: ML Kit text recognition, bundled Latin model (works offline, no Play services).
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 
     // MiniLM meaning search on device (MIT). Same version as the engine's JVM tests.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:${providers.gradleProperty("onnxruntime.version").get()}")

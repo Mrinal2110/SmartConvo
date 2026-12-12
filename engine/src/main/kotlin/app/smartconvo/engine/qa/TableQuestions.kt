@@ -41,7 +41,19 @@ class TableQuestions {
         followUp(ql)?.let { return it }
         if (statements.isNotEmpty()) statementAnswer(q, ql, statements)?.let { return it }
         val others = tables.filter { t -> statements.none { it.table === t } }
+        grandTotal(ql, others)?.let { return it }
         return tableAnswer(q, ql, others, statements)
+    }
+
+    private val GRAND_TOTAL_Q = Regex("^\\s*(?:what(?:'s| is| was)\\s+)?(?:the\\s+)?(?:grand\\s+|final\\s+|bill\\s+|receipt\\s+|invoice\\s+)?total(?:\\s+(?:amount|bill|due|payable|paid|cost|price))?(?:\\s+(?:of|on)\\s+(?:the\\s+)?(?:bill|receipt|invoice))?\\s*\\??\\s*$|^\\s*how much (?:is|was) the (?:total|bill|receipt)\\s*\\??\\s*$")
+
+    /** "What is the total?": the money on the table's Total row (the last one when there are several). */
+    private fun grandTotal(ql: String, tables: List<DocTable>): AnswerRecord? {
+        if (!GRAND_TOTAL_Q.matches(ql)) return null
+        val row = tables.flatMap { it.totals }.lastOrNull { r -> Regex("(?i)\\b(?:grand\\s+)?total\\b|amount\\s+due|net\\s+payable").containsMatchIn(r.label) } ?: return null
+        val cell = row.cells.filterNotNull().lastOrNull { Money.isMoney(it.text) } ?: return null
+        val text = "The total is ${cell.text.trim()}."
+        return AnswerRecord(Outcome.ANSWERED, text, text, field = "Total", rawValue = cell.text.trim(), citations = listOf(cite(cell)))
     }
 
     // ------------------------------------------------------------------ follow-ups on the last list

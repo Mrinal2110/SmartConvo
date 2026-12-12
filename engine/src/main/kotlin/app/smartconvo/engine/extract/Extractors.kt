@@ -260,7 +260,7 @@ object PdfPages {
     fun fromLayout(name: String, pages: List<PageGlyphs>): ExtractedDocument {
         val r = DocumentLayout.read(pages)
         if (r.blocks.none { it.kind != BlockKind.FURNITURE }) throw ImportException(
-            "No usable text was found in this PDF. It may be a scanned document; scanned pages are not supported in V1."
+            "No readable text was found in this PDF. If it is a scan or photo, try a clearer copy."
         )
         val warnings = buildList {
             if (r.skippedPages.isNotEmpty()) add("Skipped ${r.skippedPages.size} page(s) with no usable text: ${r.skippedPages.joinToString()}.")
@@ -311,7 +311,7 @@ object PdfPages {
             }
         }
         if (blocks.isEmpty()) throw ImportException(
-            "No usable text was found in this PDF. It may be a scanned document; scanned pages are not supported in V1."
+            "No readable text was found in this PDF. If it is a scan or photo, try a clearer copy."
         )
         val warnings = buildList {
             if (skipped.isNotEmpty()) add("Skipped ${skipped.size} page(s) with no usable text: ${skipped.joinToString()}.")
