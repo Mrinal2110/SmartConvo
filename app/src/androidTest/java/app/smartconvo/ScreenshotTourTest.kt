@@ -66,6 +66,9 @@ class ScreenshotTourTest {
 
     private fun closeEvidence() {
         // The sheet animates out; give each back press time to finish before trying again.
+        // The sheet's own close button first; back and a tap outside only as fallbacks.
+        runCatching { rule.onNodeWithContentDescription("Close evidence").performClick() }
+        runCatching { rule.waitUntil(5_000) { rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty() } }
         repeat(4) {
             if (rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty()) return
             // Back first; if the sheet ignores it, tap the dimmed area above the sheet.

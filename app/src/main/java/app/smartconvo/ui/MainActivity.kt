@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChatBubble
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -302,7 +304,7 @@ fun MainScreen(vm: AppViewModel) {
         ModalBottomSheet(
             onDismissRequest = { source = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, shape = SHEET_SHAPE,
-        ) { EvidenceSheet(vm, a) { docId, ordinal -> source = null; reading = docId to ordinal } }
+        ) { EvidenceSheet(vm, a, onClose = { source = null }) { docId, ordinal -> source = null; reading = docId to ordinal } }
     }
     if (adding) {
         ModalBottomSheet(
@@ -377,10 +379,13 @@ private fun FloatingNav(selected: Int, onSelect: (Int) -> Unit, modifier: Modifi
 
 /** Slide-up sheet with the exact source passages (highlighted) and any calculation. */
 @Composable
-fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onShow: (String, Int) -> Unit = { _, _ -> }) {
+fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, onShow: (String, Int) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-        Text("Evidence", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Evidence", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close evidence", tint = Muted) }
+        }
         Spacer(Modifier.height(6.dp))
         a.citations.forEachIndexed { i, c -> SourcePassage(vm, c, Accents[i % Accents.size]) { onShow(c.docId, c.blockOrdinal) } }
         if (a.calculation.isNotEmpty()) {

@@ -123,6 +123,8 @@ class AnswerEngine(
         if (forced == null) app.smartconvo.engine.calc.Calculator.answer(q)?.let { return routed("calculator", it) }
         // A folder (or several documents) as one family: links, mentions, invoice-to-payment, overview.
         if (forced == null) FolderQuestions.answer(q, idx.docs)?.let { return routed("folder", it) }
+        // Product specs: feature ticks, model comparison tables, meanings of short forms.
+        if (forced == null) SpecQuestions.answer(q, idx.docs)?.let { return routed("spec", it) }
 
         // "I asked when?" restates the previous question with a new question word; "there are no dates?" challenges it.
         if (forced == null) META.find(q)?.let { m ->
@@ -295,8 +297,11 @@ class AnswerEngine(
             // except for a record named in the question ("how many steel brackets" → its Quantity).
             if (matched == 0 || (req.isNotEmpty() && lt.none { it in asked })) return@mapNotNull null
             val unmatched = lt.count { it !in expanded && it !in GENERIC_LABEL_WORDS }
+            // Words typed as written beat words reached only through a synonym ("refresh rate" over "Price").
+            val literal = lt.count { it in req }
             val score = matched.toDouble() / lt.size + (if (lt.last() in expanded) 0.5 else 0.0) - 0.6 * unmatched
-            if (score >= 0.75) f to score else null
+            // The bonus only breaks ties between labels that already qualify.
+            if (score >= 0.75) f to score + 0.1 * literal else null
         }
         if (scored.isEmpty()) return emptyList()
         val best = scored.maxOf { it.second }

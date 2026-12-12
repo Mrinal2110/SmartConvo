@@ -26,10 +26,12 @@ object Phrases {
         // "when is it opening" → "when will it open"
         r("\\bwhen (?:is|are) (it|they|the [\\w ]{1,30}?) (?:opening|launching|starting)\\b") to "when will $1 open",
         // A policy, act or rule "starts" on the date it takes effect.
-        r("\\bwhen (?:does|did|will) (the (?:policy|rule|rules|act|law|scheme|notice)) (?:start|begin|commence|apply)\\b") to "when does $1 take effect",
+        r("\\bwhen (?:does|did|will) (the (?:policy|rule|rules|act|law|scheme|notice|(?:late |new |revised )?(?:fee|fees|charge|charges|rate|rates|rent|price|prices|interest|tax|penalty|discount|offer|tariff))) (?:start|begin|commence|apply)\\b") to "when does $1 take effect",
         r("\\bwho (?:to|should i|do i|can i) (contact|call|email|ask|write to|reach)\\b") to "who do I $1",
         r("\\bhow much (?:do|should|would) i (?:owe|have to pay|need to pay|pay)\\b|\\bhow much (?:is|am i) owed\\b|\\bwhat do i owe\\b") to "what is the total due",
         r("\\b(?:carry|roll) over\\b") to "carry forward",
+        // "128GB", "5000mAh": a number glued to its unit is a size, not a code to look up.
+        r("\\b(\\d+(?:\\.\\d+)?)(gb|tb|mb|mah|ghz|mhz|hz|mm|cm|km|kg|kwh|kw|mp|rpm|inch|inches)\\b") to "$1 $2",
         // "how much money do they need / are they raising" asks for the funding.
         r("\\bhow much (?:money|capital|cash|investment)\\b(?=[\\w ]{0,30}\\b(?:need|needs|want|wants|require|requires|raise|raising|ask|asking|seek|seeking)\\b)") to "how much funding",
         r("\\bhow much (?:are|is) (they|it|the company|the startup|the founders?) (?:raising|asking for|seeking)\\b") to "how much funding does $1 need",
