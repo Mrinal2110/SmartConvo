@@ -250,19 +250,19 @@ fun MainScreen(vm: AppViewModel) {
     if (deviceSheet) {
         ModalBottomSheet(
             onDismissRequest = { deviceSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, shape = SHEET_SHAPE,
+            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) { DeviceSheet(vm.deviceConnected, vm.darkMode, vm::updateDarkMode) }
     }
     source?.let { a ->
         ModalBottomSheet(
             onDismissRequest = { source = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, shape = SHEET_SHAPE,
+            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) { EvidenceSheet(vm, a, onClose = { source = null }) { docId, ordinal -> source = null; reading = docId to ordinal } }
     }
     if (adding) {
         ModalBottomSheet(
             onDismissRequest = { adding = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, shape = SHEET_SHAPE,
+            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                 Text("Add", fontSize = 22.sp, fontWeight = FontWeight.Bold)

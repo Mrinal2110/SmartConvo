@@ -35,7 +35,7 @@ class Palette(
 
 val LightPalette = Palette(
     bg = Color(0xFFFAF9F6), card = Color(0xFFF0EEE8), card2 = Color(0xFFE6E3DA), textHi = Color(0xFF1C1B19),
-    muted = Color(0xFF75736C), bar = Color(0xFFFFFFFF), line = Color(0x261F1E1C), pill = Color(0xFF1C1B19), onPill = Color(0xFFFAF9F6),
+    muted = Color(0xFF64625B), bar = Color(0xFFFFFFFF), line = Color(0x261F1E1C), pill = Color(0xFF1C1B19), onPill = Color(0xFFFAF9F6),
     yellow = Color(0xFFF3E2AE), green = Color(0xFFCFE6D3), blue = Color(0xFFD3E0F2), pink = Color(0xFFF1D8DC),
     danger = Color(0xFFB4413C), dark = false,
 )
