@@ -83,9 +83,29 @@ object TxtExtractor {
             start = -1
             buf.clear()
         }
+        // Markdown-style pipe tables ("| Item | Qty |") become table cells, like a Word table; "|---|" rules are dropped.
+        var table = -1; var row = -1; var inTable = false
         lines.forEachIndexed { i, raw ->
             val line = raw.trimEnd()
             val lineNo = i + 1
+            val pipeRow = PIPE_ROW.matches(line.trim())
+            if (pipeRow) {
+                flush(lineNo - 1)
+                if (!inTable) { table++; row = -1; inTable = true }
+                if (PIPE_RULE.matches(line.trim())) return@forEachIndexed
+                row++
+                // The row above a "|---|" rule is the header.
+                val header = row == 0 && lines.getOrNull(i + 1)?.trim()?.let { PIPE_RULE.matches(it) } == true
+                line.trim().removePrefix("|").removeSuffix("|").split('|').forEachIndexed { col, cell ->
+                    val t = cell.trim()
+                    if (t.isNotEmpty()) blocks += Block(
+                        blocks.size, BlockKind.CELL, t, SourceLocator(table = table, row = row, column = col, lineStart = lineNo, lineEnd = lineNo),
+                        role = if (header) "HEADER" else null,
+                    )
+                }
+                return@forEachIndexed
+            }
+            inTable = false
             if (line.isBlank()) {
                 flush(lineNo - 1)
             } else {
@@ -104,6 +124,9 @@ object TxtExtractor {
         if (blocks.isEmpty()) throw ImportException("The text file is empty.")
         return ExtractedDocument(name, DocFormat.TXT, blocks)
     }
+
+    private val PIPE_ROW = Regex("^\\|.*\\|.*\\|$")
+    private val PIPE_RULE = Regex("^\\|[\\s:|-]+\\|$")
 
     private fun isHeadingLike(t: String): Boolean =
         t.length in 2..60 && !t.endsWith('.') && !t.contains(':') &&

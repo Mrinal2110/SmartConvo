@@ -1,0 +1,22 @@
+ROHAN IYER
+Chennai | rohan.iyer@mail.example | +91 91111 22334
+
+EXPERIENCE
+Lead Engineer	Harbourline Systems	Since Jan 2020
+* Leads a team of 7 building the payments API.
+* Moved services to Kubernetes.
+
+Software Engineer | Quillstack Pvt Ltd | Apr '16 - Dec '19
+* Wrote the invoicing module in Java.
+
+Trainee Developer, Bytefield Technologies, Sept 2014–Mar 2016
+* Fixed bugs in the HR portal.
+
+EDUCATION
+B.E. Computer Science | Anna Valley Engineering College | 2010 - 2014
+
+CERTIFICATIONS
+AWS Solutions Architect – Associate (2021 – till date)
+
+SKILLS
+Java | Go | PostgreSQL | Kubernetes | AWS

@@ -33,13 +33,17 @@ object AnswerPolish {
     /** A typed or spoken question: invisible and private-use characters only. */
     fun question(s: String): String = PRIVATE_USE.replace(INVISIBLE.replace(s, ""), "").replace('\u00a0', ' ')
 
+    private val RULE_LINE = Regex("^[\\s|:+=_-]*[-=_]{3,}[\\s|:+=_-]*$")
+    private val RULE = Regex("(?<![\\w])[-=_]{3,}(?![\\w])")
+
     fun text(s: String): String {
         if (s.isEmpty()) return s
         var t = INVISIBLE.replace(s, "")
         t = PRIVATE_USE.replace(t, "")
         for ((k, v) in LIGATURES) t = t.replace(k, v)
         t = t.replace(' ', ' ')
-        return t.lines().joinToString("\n") { line(it) }.trim()
+        // Table rules ("|------|---|") carry no meaning: drop those lines and any rule left inside a line.
+        return t.lines().filterNot { RULE_LINE.matches(it) }.joinToString("\n") { line(RULE.replace(it, " ")) }.trim()
     }
 
     private fun line(l0: String): String {

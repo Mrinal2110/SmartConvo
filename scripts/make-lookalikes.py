@@ -6,6 +6,7 @@ with invented names and numbers, so private documents never need to be committed
 Run: python3 scripts/make-lookalikes.py   (needs reportlab)
 """
 import os
+import sys
 import random
 from reportlab.lib.pagesizes import A4, letter
 from reportlab.pdfgen import canvas
@@ -757,8 +758,125 @@ def invoice_parties():
     c.save()
 
 
+# ----------------------------------------------------------------------------- stress: dates, bullets, invisible marks
+STRESS = os.path.join(os.path.dirname(OUT), "stress")
+
+
+def resume_dates_stress():
+    """Made-up résumé mixing every date style seen on real CVs: a right-aligned bracketed range, "03/2021 to
+    06/2025" on its own line, a hyphen range in parentheses on the title line, an em dash range, plus mixed
+    bullet marks (▪ - 1. o ‣), a zero-width space and a soft hyphen inside words, and doubled spaces."""
+    os.makedirs(STRESS, exist_ok=True)
+    c = canvas.Canvas(os.path.join(STRESS, "Resume-Dates-Stress.pdf"), pagesize=A4)
+    W, H = A4
+    L, R = 48, W - 48
+    text(c, L, H - 56, "KAVYA RAO", "SansBold", 17)
+    text(c, L, H - 72, "Product Manager  ·  Hyderabad  ·  kavya.rao@mail.example  ·  +91 90000 44556", "Sans", 8.5)
+    y = H - 100
+    def heading(t):
+        nonlocal y
+        text(c, L, y, t, "SansBold", 10.5); c.line(L, y - 3, R, y - 3); y -= 17
+    def line(t, font="Sans", size=9.5, x=L):
+        nonlocal y
+        text(c, x, y, t, font, size); y -= 13
+    def mark(m, t, indent=10):
+        nonlocal y
+        text(c, L + indent, y, m, "Sans", 9); text(c, L + indent + 12, y, t, "Sans", 9); y -= 12
+    heading("WORK EXPERIENCE")
+    text(c, L, y, "Product Manager  |  Lumen Health", "SansBold", 10); text(c, R, y, "[Jul 2025 – Present]", "Sans", 9.5, right=True); y -= 13
+    mark("▪", "Owns the patient booking app used by 1.2 lakh people a month.")
+    mark("▪", "Launched video consults in 9 cities.")
+    y -= 4
+    line("Associate Product Manager, Tidewater Bank", "SansBold", 10)
+    line("03/2021 to 06/2025", "Sans", 9)
+    mark("-", "Ran the credit​card rewards revamp (3 squads).")
+    mark("-", "Cut loan appli­cation drop-off by 18%.")
+    y -= 4
+    line("Business Analyst – Greyfield Consulting (Aug 2019 - Feb 2021)", "SansBold", 10)
+    mark("1.", "Built pricing models for retail clients.")
+    mark("2.", "Tools:"); mark("o", "Excel", 24); mark("o", "SQL", 24)
+    y -= 4
+    text(c, L, y, "Analyst Intern  ·  Pinecrest Labs", "SansBold", 10); text(c, R, y, "Jan 2019 — Jun 2019", "Sans", 9.5, right=True); y -= 13
+    mark("‣", "Cleaned survey data for a market study.")
+    y -= 8
+    heading("EDUCATION")
+    text(c, L, y, "M.B.A. (Marketing)  —  Westbrook School of Business", "SansBold", 10); text(c, R, y, "(2017-2019)", "Sans", 9.5, right=True); y -= 13
+    text(c, L, y, "B.Sc. (Physics), Riverside College", "SansBold", 10); text(c, R, y, "2014 – 2017", "Sans", 9.5, right=True); y -= 13
+    text(c, L, y, "Class XII (CBSE), Lakeview Public School", "Sans", 9.5); text(c, R, y, "2014", "Sans", 9.5, right=True); y -= 18
+    heading("SKILLS")
+    line("Roadmaps  |  A/B testing  |  SQL  |  Figma  |  Jira  |  User research")
+    heading("LANGUAGES")
+    line("English, Hindi, Telugu")
+    c.save()
+
+
+def resume_text_stress():
+    """Made-up plain-text résumé: "Since Jan 2020", apostrophe years, "Sept", no spaces around dashes, "till
+    date", tabs, pipes and asterisk bullets."""
+    os.makedirs(STRESS, exist_ok=True)
+    lines = [
+        "ROHAN IYER",
+        "Chennai | rohan.iyer@mail.example | +91 91111 22334",
+        "",
+        "EXPERIENCE",
+        "Lead Engineer\tHarbourline Systems\tSince Jan 2020",
+        "* Leads a team of 7 building the payments API.",
+        "* Moved services to Kubernetes.",
+        "",
+        "Software Engineer | Quillstack Pvt Ltd | Apr '16 - Dec '19",
+        "* Wrote the invoicing module in Java.",
+        "",
+        "Trainee Developer, Bytefield Technologies, Sept 2014–Mar 2016",
+        "* Fixed bugs in the HR portal.",
+        "",
+        "EDUCATION",
+        "B.E. Computer Science | Anna Valley Engineering College | 2010 - 2014",
+        "",
+        "CERTIFICATIONS",
+        "AWS Solutions Architect – Associate (2021 – till date)",
+        "",
+        "SKILLS",
+        "Java | Go | PostgreSQL | Kubernetes | AWS",
+    ]
+    with open(os.path.join(STRESS, "Resume-Plain.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def invoice_text_stress():
+    """Made-up plain-text bill: "Sold By" / "Billed To" labels, a pipe table with a header row, a bullet note
+    list, a zero-width space in a name, a non-breaking space in an amount and doubled spaces."""
+    os.makedirs(STRESS, exist_ok=True)
+    lines = [
+        "RETAIL INVOICE",
+        "Invoice No: MT-88412        Date: 14/03/2026",
+        "Sold By: Marigold  Traders, 22 Market Street, Indore 452001",
+        "GSTIN: 23AAKFM4455Q1Z9",
+        "Billed To: Neha Ver​ma, Flat 4B, Palm Residency, Indore",
+        "",
+        "| Item | Qty | Rate | Amount |",
+        "|------|-----|------|--------|",
+        "| Steel water bottle | 3 | 450.00 | 1,350.00 |",
+        "| Cotton bedsheet (double) | 2 | 899.00 | 1,798.00 |",
+        "| LED desk lamp | 1 | 1,250.00 | 1,250.00 |",
+        "",
+        "Subtotal: Rs 4,398.00",
+        "GST @ 12%: Rs 527.76",
+        "Grand Total: Rs 4,925.76",
+        "Payment Due By: 28/03/2026",
+        "",
+        "Notes:",
+        "• Goods once sold can be exchanged within 7 days.",
+        "• Payment by UPI to marigold@upi or cash.",
+    ]
+    with open(os.path.join(STRESS, "Invoice-Plain.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
+    if sys.argv[1:]:
+        for name in sys.argv[1:]: globals()[name]()
+        sys.exit(0)
     invoice(); r, o, d, w = wallet_statement(); bank_statement(); lease(); deck(); letter_doc(); brochure(); offer_letter(); statute()
     phone_datasheet(); fridge_comparison(); fan_brochure(); scanned_receipt()
     resume_brackets(); invoice_parties()

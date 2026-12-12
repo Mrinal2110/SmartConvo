@@ -26,6 +26,9 @@ object AnswerChecks {
         if (CONTACT.containsMatchIn(answer) && !CONTACT_ASKED.containsMatchIn(question) && answer.length < 200) out += "contact line"
         if (HEADER_ONLY.matches(answer.trim())) out += "table header"
         if (FILLER.containsMatchIn(answer)) out += "filler"
+        // Table rules ("-----") or rows pasted cell by cell ("Item, Qty, Rate, Amount,") are copy-paste, not an answer.
+        if (Regex("-{3,}|_{3,}|={3,}").containsMatchIn(answer)) out += "table rule"
+        if (answer.lines().count { l -> l.trimEnd().endsWith(",") || l.split(", ").size >= 5 && l.split(", ").all { it.length <= 16 } } >= 2) out += "pasted rows"
         return out
     }
 

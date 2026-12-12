@@ -50,6 +50,12 @@ object Phrases {
         r("\\bhow much (?:money )?(?:went|goes|has gone|got) out\\b") to "how much did I spend",
         r("\\bhow many times did i (?:order|buy|pay|shop|eat)(?: \\w+)? (?:from|at|on|to) (.+?)\\s*([?.!]*)\\s*$") to "how many $1 payments$2",
         r("^\\s*did i (?:get|receive) (?:a |my |the |any )?(salary|interest|refund|cashback|bonus)\\b.*?([?.!]*)\\s*$") to "$1 credited$2",
+        // Bills: everyday names for the total, the number and the issue date.
+        r("\\b(?:amount|sum|balance) (?:payable|due|to (?:be )?paid|to pay)\\b|\\b(?:payable|net) amount\\b") to "total amount",
+        r("\\bbill (?:no\\.?|number|#)") to "invoice number",
+        r("^\\s*when was (?:it|this|the (?:invoice|bill|receipt)) (?:issued|raised|made|generated|created|dated|billed)\\s*([?.!]*)\\s*$") to "what is the invoice date$1",
+        // "exchange policy", "refund rules": the policy word itself is rarely written next to the rule.
+        r("^\\s*(?:what is (?:the|your) )?(return|refund|exchange|cancellation|warranty|delivery|shipping)s? (?:policy|policies|rules?|terms)\\s*([?.!]*)\\s*$") to "can I $1$2",
         // "what if I damage an interior door" = the charge for it.
         r("^\\s*what (?:if|happens if) i (?:damage|break|lose|stain|crack|scratch) (?:an?|the|my|any) (.+?)\\s*([?.!]*)\\s*$") to "$1 charge$2",
     ).map { (re, to) -> re to to }

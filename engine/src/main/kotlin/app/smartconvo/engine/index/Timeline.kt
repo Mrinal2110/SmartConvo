@@ -27,13 +27,13 @@ data class TimelineEntry(
 /** Finds dated entries (jobs, roles, projects, study periods) in extracted blocks. */
 object Timeline {
     private const val MON = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
-    private const val POINT = "(?:$MON\\.?,?\\s+)?((?:19|20)\\d{2})"
+    private const val POINT = "(?:$MON\\.?,?\\s+)?((?:19|20)\\d{2}|['’]\\d{2})"
     private const val NUMERIC_POINT = "(0?[1-9]|1[0-2])[/.](\\d{4})"
     private const val OPEN = "(present|current|now|today|till date|to date|date|ongoing)"
 
-    /** "Jul 2025 – Present", "2015-2016", "Aug 2019 to Mar 2023", "03/2019 – 05/2021". */
+    /** "Jul 2025 – Present", "2015-2016", "Aug 2019 to Mar 2023", "03/2019 – 05/2021", "Apr '16 - Dec '19", "Since Jan 2020". */
     val RANGE = Regex(
-        "(?<![\\p{L}\\p{N}/])(?:$POINT|$NUMERIC_POINT)\\s*(?:-|–|—|to|until|till)\\s*(?:$POINT|$NUMERIC_POINT|$OPEN)(?![\\p{L}\\p{N}])",
+        "(?<![\\p{L}\\p{N}/])(?:(?:$POINT|$NUMERIC_POINT)\\s*(?:-|–|—|to|until|till)\\s*(?:$POINT|$NUMERIC_POINT|$OPEN)|since\\s+$POINT)(?![\\p{L}\\p{N}])",
         RegexOption.IGNORE_CASE,
     )
 
@@ -61,7 +61,7 @@ object Timeline {
         for (m in RANGE.findAll(text)) {
             val (start, end) = parse(m) ?: continue
             if (end != null && end.isBefore(start)) continue
-            val rangeText = m.value.trim()
+            val rangeText = pretty(m)
             val titleRange = titleBefore(text, maxOf(floor, text.lastIndexOf('\n', m.range.first - 1) + 1), m.range.first)
             val citation = when {
                 titleRange != null -> Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, titleRange.first, m.range.last + 1, text)
@@ -149,20 +149,46 @@ object Timeline {
 
     internal fun parse(m: MatchResult): Pair<YearMonth, YearMonth?>? {
         val g = m.groupValues
-        // Groups: 1 mon, 2 year | 3 num month, 4 year || 5 mon, 6 year | 7 num month, 8 year | 9 open
+        // Groups: 1 mon, 2 year | 3 num month, 4 year || 5 mon, 6 year | 7 num month, 8 year | 9 open || since: 10 mon, 11 year
+        if (g[11].isNotEmpty()) return YearMonth.of(year(g[11]), month(g[10]) ?: 1) to null
         val start = when {
-            g[2].isNotEmpty() -> YearMonth.of(g[2].toInt(), month(g[1]) ?: 1)
+            g[2].isNotEmpty() -> YearMonth.of(year(g[2]), month(g[1]) ?: 1)
             g[4].isNotEmpty() -> YearMonth.of(g[4].toInt(), g[3].toInt())
             else -> return null
         }
         val end = when {
-            g[6].isNotEmpty() -> YearMonth.of(g[6].toInt(), month(g[5]) ?: 12)
+            g[6].isNotEmpty() -> YearMonth.of(year(g[6]), month(g[5]) ?: 12)
             g[8].isNotEmpty() -> YearMonth.of(g[8].toInt(), g[7].toInt())
             g[9].isNotEmpty() -> null
             else -> return null
         }
         return start to end
     }
+
+    /** "2019", "'19" (a two-digit year is this century unless that would be in the future). */
+    private fun year(s: String): Int {
+        if (s.length == 4) return s.toInt()
+        val n = s.takeLast(2).toInt()
+        return if (2000 + n <= YearMonth.now().year + 1) 2000 + n else 1900 + n
+    }
+
+    /**
+     * The range written the same way whatever the document did: "03/2021 to 06/2025" → "Mar 2021 – Jun 2025",
+     * "(2017-2019)" → "2017 – 2019", "Apr '16 - Dec '19" → "Apr 2016 – Dec 2019", "Since Jan 2020" → "Jan 2020 – Present".
+     */
+    fun pretty(m: MatchResult): String {
+        val g = m.groupValues
+        fun point(mon: String, y: String, numMon: String, numYear: String): String = when {
+            y.isNotEmpty() -> listOfNotNull(month(mon)?.let { NAMES[it - 1] }, year(y).toString()).joinToString(" ")
+            else -> "${NAMES[numMon.toInt() - 1]} $numYear"
+        }
+        if (g[11].isNotEmpty()) return point(g[10], g[11], "", "") + " – Present"
+        val start = point(g[1], g[2], g[3], g[4])
+        val end = if (g[9].isNotEmpty()) g[9].replaceFirstChar { it.uppercase() } else point(g[5], g[6], g[7], g[8])
+        return "$start – $end"
+    }
+
+    private val NAMES = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
     private fun month(s: String): Int? = if (s.isEmpty()) null else MONTHS[s.lowercase().take(3)]
 
