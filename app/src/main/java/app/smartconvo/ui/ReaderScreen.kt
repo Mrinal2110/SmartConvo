@@ -1,6 +1,7 @@
 package app.smartconvo.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,7 +86,7 @@ private fun readItems(doc: DocumentRevision): List<ReadItem> {
  * outside the app. [focus] is a cited block: the view scrolls to it and marks it.
  */
 @Composable
-fun ReaderScreen(doc: DocumentRevision, focus: Int?, onClose: () -> Unit) {
+fun ReaderScreen(doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val items = remember(doc.docId, doc.revision) { readItems(doc) }
         val state = rememberLazyListState()
@@ -101,6 +104,7 @@ fun ReaderScreen(doc: DocumentRevision, focus: Int?, onClose: () -> Unit) {
                 }
             }
             LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
+                if (facts != null) item(key = "facts") { KeyFacts(facts) }
                 itemsIndexed(items, key = { i, it -> "${it.first}-$i" }) { _, item ->
                     when (item) {
                         is ReadItem.Page -> Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -150,5 +154,59 @@ private fun TableView(rows: List<List<String>>, marked: Boolean) {
                 if (r == 0 && rows.size > 1) HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = Card2)
             }
         }
+    }
+}
+
+
+/** What the reading view needs to show and fix key facts; the view model provides it. */
+class FactsHook(
+    val version: Int,
+    val facts: () -> List<app.smartconvo.engine.structure.DocMap.Fact>,
+    val history: (String) -> List<String>,
+    val correct: (String, String) -> Unit,
+    val undo: (String) -> Unit,
+)
+
+/**
+ * Key facts read from the document (each checked against its source). Tap one to fix it if the reading is
+ * wrong; the document's own value and every earlier fix are kept, so "Undo" steps back.
+ */
+@Composable
+private fun KeyFacts(h: FactsHook) {
+    val facts = remember(h.version) { h.facts() }
+    if (facts.isEmpty()) return
+    var editing by remember { androidx.compose.runtime.mutableStateOf<app.smartconvo.engine.structure.DocMap.Fact?>(null) }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text("Key facts", fontSize = 13.sp, color = Muted, fontWeight = FontWeight.SemiBold)
+        for (f in facts) Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                .clickable(onClickLabel = "Fix this fact") { editing = f }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(f.label, fontSize = 14.sp, color = Muted, modifier = Modifier.width(96.dp))
+            Text(f.value, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (f.corrected) Text("edited", fontSize = 11.sp, color = Muted)
+            else if (!f.verified) Text("check", fontSize = 11.sp, color = Muted)
+        }
+    }
+    editing?.let { f ->
+        var text by remember(f) { androidx.compose.runtime.mutableStateOf(f.value) }
+        val earlier = h.history(f.label)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Fix ${f.label.lowercase()}") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(value = text, onValueChange = { text = it.take(120) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { h.correct(f.label, text); editing = null }) { Text("Save") } },
+            dismissButton = {
+                Row {
+                    if (earlier.isNotEmpty()) androidx.compose.material3.TextButton(onClick = { h.undo(f.label); editing = null }) { Text("Undo last fix") }
+                    androidx.compose.material3.TextButton(onClick = { editing = null }) { Text("Cancel") }
+                }
+            },
+            containerColor = Card,
+        )
     }
 }

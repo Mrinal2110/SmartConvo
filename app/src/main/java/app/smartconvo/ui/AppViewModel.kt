@@ -27,6 +27,9 @@ import app.smartconvo.engine.library.Folder
 import app.smartconvo.engine.library.Folders
 import app.smartconvo.engine.library.Library
 import app.smartconvo.engine.qa.AnswerEngine
+import app.smartconvo.engine.structure.Corrections
+import app.smartconvo.engine.structure.DocMap
+import app.smartconvo.security.Vault
 import app.smartconvo.engine.semantic.SemanticIndex
 import app.smartconvo.semantic.AnswerReader
 import app.smartconvo.semantic.MeaningSearch
@@ -125,6 +128,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var history by mutableStateOf<List<ChatSummary>>(emptyList()); private set
 
     private var library: Library? = null
+    /** The person's own fixes to key facts, sealed on the phone; every earlier value is kept for undo. */
+    private val corrections = Corrections().also { c ->
+        runCatching { Vault.get(app).open(prefs.getString("corrections", null)) }.getOrNull()?.let(c::load)
+    }
+    /** Bumped when a fact is corrected, so screens showing facts read them again. */
+    var factsVersion by mutableStateOf(0); private set
+
+    fun keyFacts(doc: DocumentRevision): List<DocMap.Fact> =
+        DocMap.digest(doc, corrections).facts.filter { it.citation != null || it.corrected }
+
+    fun factHistory(doc: DocumentRevision, label: String): List<String> = corrections.history(doc.docId, label)
+
+    fun correctFact(doc: DocumentRevision, label: String, value: String) {
+        if (value.isBlank()) return
+        corrections.correct(doc.docId, label, value); saveCorrections()
+    }
+
+    fun undoFact(doc: DocumentRevision, label: String) { corrections.undo(doc.docId, label); saveCorrections() }
+
+    private fun saveCorrections() {
+        val sealed = Vault.get(getApplication()).seal(corrections.save())
+        prefs.edit().putString("corrections", sealed).apply()
+        factsVersion++
+    }
     private var folderBook: Folders? = null
     private var engine: AnswerEngine? = null
     private var semantic: SemanticIndex? = null
@@ -148,7 +175,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val lib = Library(m.libraryId, store)
             val book = Folders(m.libraryId, store)
             val sem = (meaning as? MeaningSearch.Availability.Ready)?.let { SemanticIndex(it.embedder, m.libraryId, vectorStore) }
-            val eng = AnswerEngine(lib, semantic = sem, qa = sem?.let { answerReader })
+            val eng = AnswerEngine(lib, semantic = sem, qa = sem?.let { answerReader }, corrections = corrections)
             withContext(Dispatchers.Main) {
                 library = lib; engine = eng; semantic = sem; folderBook = book; scope = Scope.Loose
                 refresh(); busy = false
@@ -174,7 +201,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 "Keyword + meaning search (MiniLM" + (if (answerReader != null) " + MobileBERT answers" else "") + ", on this phone)"
             } catch (e: Throwable) {
                 // Out of memory or a model error: fall back to exact + keyword search with the same checks.
-                withContext(Dispatchers.Main) { semantic = null; engine = AnswerEngine(lib); applyScope() }
+                withContext(Dispatchers.Main) { semantic = null; engine = AnswerEngine(lib, corrections = corrections); applyScope() }
                 "Keyword search only. Meaning search stopped (${e.javaClass.simpleName})"
             }
             withContext(Dispatchers.Main) { searchStatus = status }
