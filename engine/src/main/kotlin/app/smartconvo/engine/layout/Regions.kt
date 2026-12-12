@@ -267,6 +267,10 @@ object Regions {
             ) && !looksLikeProse(cellTexts)
         if (table) return splitSideBySide(tableOf(band, grid, cuts))
 
+        // Dates set flush right on the same line as a title ("Data Analyst | Orbit   [Mar 2020 – Jul 2023]") belong
+        // to that line, not to a column of their own read after everything else.
+        if (n == 2 && sideDates(grid)) return listOf(Region.Text(band))
+
         // Columns of running text: each column is read top to bottom, and may itself hold structure.
         return (0 until n).flatMap { k ->
             val colLines = band.mapNotNull { l ->
@@ -274,6 +278,18 @@ object Regions {
                 if (ws.isEmpty()) null else Line(ws, l.typed)
             }
             if (depth >= 2) listOf(Region.Text(colLines)) else of(colLines, depth + 1)
+        }
+    }
+
+    private val SIDE_DATE = Regex("(?i)\\b(?:19|20)\\d{2}\\b|\\b(?:present|current|now|till date|to date)\\b")
+
+    /** Every cell of the right column is a short date or period on a line that also has text on the left. */
+    private fun sideDates(grid: List<List<MutableList<Word>?>>): Boolean {
+        val right = grid.filter { it[1] != null }
+        if (right.isEmpty()) return false
+        return right.all { r ->
+            val t = r[1]!!.joinToString(" ") { it.text }
+            r[0] != null && r[1]!!.size <= 6 && SIDE_DATE.containsMatchIn(t) && t.count { it.isLetter() } <= 24
         }
     }
 

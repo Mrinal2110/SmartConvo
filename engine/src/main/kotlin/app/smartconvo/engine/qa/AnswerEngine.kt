@@ -155,6 +155,17 @@ class AnswerEngine(
 
     // ---------------------------------------------------------------- routing
 
+    /**
+     * A contact line (email | phone | profile link) is an answer only to a contact question. Read as the best
+     * match for "what projects has he done", it is noise: say it isn't there instead.
+     */
+    private fun notContactLine(q: String, a: AnswerRecord): AnswerRecord {
+        if (a.outcome != Outcome.ANSWERED || CONTACT_ASKED.containsMatchIn(q)) return a
+        val t = a.display
+        val contactish = Regex("[\\w.+-]+@[\\w-]+\\.[\\w.]+").containsMatchIn(t) && (Regex("\\+?\\d[\\d ()-]{7,}\\d").containsMatchIn(t) || Regex("(?i)linkedin|github").containsMatchIn(t))
+        return if (contactish) AnswerRecord(Outcome.MISSING, "I couldn't find that in your documents.", "I couldn't find that in your documents.") else a
+    }
+
     /** Test hook: the name of the step that produced the last answer (for the document check report). */
     var lastRoute: String = ""
         private set
@@ -200,7 +211,11 @@ class AnswerEngine(
         if (forced == null && Claims.statement(q) == null && (!EXPLAIN.containsMatchIn(q) || TableQuestions.looksTabular(q))) tableQuestions.answer(q, idx.docs)?.let { return routed("table", it) }
 
         // Structure: numbered sections, definitions, letter sender/recipient, contacts, limits, lists under a label.
-        if (forced == null) structure.answer(q, idx.docs)?.let { return routed("structure", it) }
+        if (forced == null) structure.answer(q, idx.docs)?.let { a ->
+            // An answer about one dated entry (a job) keeps the conversation's place for "before that?" and "there".
+            a.citations.firstOrNull()?.let { c -> idx.timeline.firstOrNull { it.citation.docId == c.docId && it.citation.blockOrdinal == c.blockOrdinal } }?.let { state.lastEntry = it }
+            return routed("structure", a)
+        }
 
         val qTokens = Text.contentTokens(q)
         val resolution = forced?.let { Resolution(listOf(it), null, false) } ?: resolveEntity(q, qTokens, idx)
@@ -264,7 +279,7 @@ class AnswerEngine(
         if (qQty != null && CONDITION.containsMatchIn(q)) return routed("range", rangeCheck(ctx, qQty))
 
         // 5. Labeled field lookup, then the extractive reader for prose.
-        return routed("field-or-prose", fieldOrProse(ctx))
+        return routed("field-or-prose", notContactLine(q, fieldOrProse(ctx)))
     }
 
     private data class Ctx(
@@ -675,7 +690,10 @@ class AnswerEngine(
     private fun timelineScope(entity: Entity?, idx: LibraryIndex): List<TimelineEntry> {
         val docs = entity?.subjects?.map { it.docId }?.toSet()
         val now = YearMonth.from(today())
+        // Study periods on a résumé are education, not part of the work history.
+        val study = idx.docs.associate { d -> d.docId to app.smartconvo.engine.structure.Resume.of(d).let { r -> if (r.isResume()) r.education.map { it.block.ordinal }.toSet() else emptySet() } }
         return idx.timeline.filter { docs == null || it.citation.docId in docs }
+            .filter { it.citation.blockOrdinal !in study[it.citation.docId].orEmpty() }
             .sortedWith(compareByDescending<TimelineEntry> { it.endOr(now) }.thenByDescending { it.start })
     }
 
@@ -1013,6 +1031,7 @@ class AnswerEngine(
         private val CURRENCY = Regex("₹|\\$|€|£|\\bRs\\.?|\\bINR\\b")
         private val AMOUNT = Regex("\\b(how much|how many|how big|how large|price|prices|cost|costs|fee|fees|rent|charge|charges|amount|budget|salary|revenue)\\b", RegexOption.IGNORE_CASE)
         private val META = Regex("^(?:no[,.]?\\s+)?(i asked|i was asking|i am asking|i'm asking|my question was|i said|i wanted to know|i want to know)\\b[\\s,:]*(.*?)[?.!]*$", RegexOption.IGNORE_CASE)
+        private val CONTACT_ASKED = Regex("(?i)\\b(e-?mail|mail|phone|mobile|number|contact|reach|call|linkedin|github|profile|website|address|details)\\b")
         private val DATES_CHALLENGE = Regex("^(?:but\\s+|so\\s+)?(?:there (?:are|is) no|no|where are the|what about the|are there no|any|without|missing)\\s+(?:the\\s+)?(dates?|years?|timeline)\\b", RegexOption.IGNORE_CASE)
         private val ABOUT = Regex("^(?:(?:can|could|would) you\\s+)?(tell me (?:about|more about|something about|anything about|everything about)|who is|who's|describe|summari[sz]e|give me (?:a |an )?(?:summary|overview|profile) of|(?:a )?(?:summary|overview|profile) of|about)\\b", RegexOption.IGNORE_CASE)
         private val ABOUT_WORDS = setOf("tell", "more", "anything", "something", "everything", "document", "doc", "file", "deck", "pdf", "know", "can", "you", "describe", "summary", "summarize", "summarise", "overview", "profile", "background", "bio", "person", "quick", "short", "brief", "briefly")

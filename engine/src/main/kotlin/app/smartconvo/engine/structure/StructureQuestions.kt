@@ -20,12 +20,15 @@ class StructureQuestions {
     /** The part the conversation is in, for "next section" and short follow-ups. */
     private var current: Pair<Outline, Part>? = null
 
-    fun reset() { current = null }
+    private val resumes = ResumeQuestions()
+
+    fun reset() { current = null; resumes.reset() }
 
     fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
         if (docs.isEmpty()) return null
         return WhatIf.answer(q, docs)
             ?: docName(q, docs)
+            ?: resumes.answer(q, docs)
             ?: sectionRef(q, docs)
             ?: nextSection(q)
             ?: whichSection(q, docs)

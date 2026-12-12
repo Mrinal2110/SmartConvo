@@ -664,8 +664,102 @@ def scanned_receipt():
         _image_pdf(img, "Scanned-Tamil-Note.pdf")
 
 
+# ----------------------------------------------------------------------------- résumé with bracketed dates
+def resume_brackets():
+    """Made-up résumé in the style that broke phone test 2: "Role | Company" on the left with a right-aligned
+    bracketed date on the same baseline, degree lines split by "|", "o" sub-bullets, a zero-width space."""
+    c = canvas.Canvas(os.path.join(OUT, "Resume-Brackets.pdf"), pagesize=letter)
+    W, H = letter
+    L, R = 50, W - 50
+    text(c, W / 2, H - 55, "ARJUN MEHTA", "Helvetica-Bold", 18, center=True)
+    text(c, W / 2, H - 72, "Pune, India | +91 98000 11223 | arjun.mehta@mail.example | linkedin.com/in/arjun-mehta-demo", "Sans", 8.5, center=True)
+    y = H - 100
+    def heading(t):
+        nonlocal y
+        text(c, L, y, t, "Helvetica-Bold", 11); c.line(L, y - 3, R, y - 3); y -= 17
+    def role(left, date):
+        nonlocal y
+        text(c, L, y, left, "SansBold", 10); text(c, R, y, date, "Sans", 9.5, right=True); y -= 13
+    def bullet(t, sub=False):
+        nonlocal y
+        x = L + (24 if sub else 10)
+        text(c, x, y, "o" if sub else "•", "Sans", 9); text(c, x + 10, y, t, "Sans", 9); y -= 12
+    heading("PROFESSIONAL SUMMARY")
+    y = para(c, L, y, ["Data analyst with 6+ years of experience in reporting, SQL and dashboard design for retail and",
+                       "logistics teams. Comfortable with Python, Power BI and stakeholder​ communication."], "Sans", 9, 12) - 6
+    heading("EXPERIENCE")
+    role("Senior Data Analyst | Kestrel Retail", "[Aug 2023 – Present]")
+    bullet("Built weekly sales dashboards for 40 stores: o Power BI o SQL Server")
+    bullet("Cut report preparation time from 2 days to 3 hours.")
+    y -= 4
+    role("Data Analyst | Orbit Logistics", "[Mar 2020 – Jul 2023]")
+    bullet("Tracked delivery delays across 12 hubs.")
+    bullet("Tools used:"); bullet("Python (pandas)", sub=True); bullet("Tableau", sub=True)
+    y -= 4
+    role("Junior Analyst | Northwind Traders", "[Jun 2018 – Feb 2020]")
+    bullet("Cleaned monthly order data and prepared Excel summaries.")
+    y -= 4
+    role("Data Intern | Bluebell Foods", "[Jan 2018 – May 2018]")
+    bullet("Helped build a stock-level report.")
+    y -= 6
+    heading("PROJECTS")
+    role("Store Footfall Forecast [In Development]", "")
+    bullet("Weekly footfall forecast from billing data.")
+    y -= 6
+    heading("EDUCATION")
+    role("Master of Science | Business Analytics", "[2016 – 2018]")
+    text(c, L, y, "Lakeshore University, Canada", "Sans", 9); y -= 14
+    role("Bachelor of Technology | Computer Science", "[2012 – 2016]")
+    text(c, L, y, "Deccan Institute of Technology, India", "Sans", 9); y -= 16
+    heading("SKILLS")
+    y = para(c, L, y, ["SQL | Python | Power BI | Tableau | Excel | Statistics | Forecasting | Data Cleaning | Stakeholder",
+                       "Management | A/B Testing | ETL Pipelines"], "Sans", 9, 12)
+    c.save()
+
+
+# ----------------------------------------------------------------------------- invoice: parties
+def invoice_parties():
+    """Made-up tax invoice: unlabelled sender block on top, "Bill to" / "Ship to" headings with the party
+    name on the next line, an items table and a "Payment due" line."""
+    c = canvas.Canvas(os.path.join(OUT, "Invoice-Parties.pdf"), pagesize=A4)
+    W, H = A4
+    text(c, 50, H - 60, "Copperleaf Studio, LLP", "Helvetica-Bold", 14)
+    para(c, 50, H - 76, ["14 Residency Road", "Bengaluru, Karnataka 560025", "GSTIN 29ABCDE1234F1Z5", "accounts@copperleaf.example"], "Helvetica", 9, 12)
+    text(c, W - 50, H - 60, "TAX INVOICE", "Helvetica-Bold", 16, right=True)
+    y = H - 80
+    for label, value in [("Invoice no.", "CLS/2026/0193"), ("Invoice date", "05 Feb 2026"), ("Payment due", "20 Feb 2026")]:
+        text(c, W - 200, y, label, "Helvetica", 9); text(c, W - 50, y, value, "Helvetica-Bold", 9, right=True); y -= 13
+    y = H - 160
+    text(c, 50, y, "Bill to", "Helvetica-Bold", 10); text(c, 300, y, "Ship to", "Helvetica-Bold", 10)
+    left = ["Meera Kapoor", "Kapoor Interiors", "7 MG Road", "Mysuru, Karnataka 570001"]
+    right = ["Kapoor Interiors Warehouse", "Plot 22, Hebbal Industrial Area", "Mysuru, Karnataka 570016"]
+    for i in range(max(len(left), len(right))):
+        y -= 13
+        if i < len(left): text(c, 50, y, left[i], "Helvetica", 9)
+        if i < len(right): text(c, 300, y, right[i], "Helvetica", 9)
+    y -= 35
+    cols = [(50, "Item", False), (330, "Qty", True), (420, "Rate", True), (545, "Amount", True)]
+    for x, h, r in cols: text(c, x, y, h, "Helvetica-Bold", 9, right=r)
+    c.line(50, y - 5, 545, y - 5)
+    items = [("Logo design", 1, 18000.0), ("Brand style guide", 1, 12000.0), ("Business card layout", 2, 2500.0)]
+    sub = 0.0
+    for name, q, p in items:
+        y -= 18; sub += q * p
+        text(c, 50, y, name, "Helvetica", 9); text(c, 330, y, str(q), "Helvetica", 9, right=True)
+        text(c, 420, y, money(p), "Helvetica", 9, right=True); text(c, 545, y, money(q * p), "Helvetica", 9, right=True)
+    y -= 26
+    gst = sub * 0.18
+    for label, v in [("Subtotal", money(sub)), ("GST 18%", money(gst)), ("Total (INR)", money(sub + gst))]:
+        text(c, 380, y, label, "Helvetica", 9); text(c, 545, y, v, "Helvetica-Bold" if "Total" in label else "Helvetica", 9, right=True); y -= 14
+    y -= 20
+    text(c, 50, y, "Pay by bank transfer to Copperleaf Studio, LLP · IFSC HDFC0001234 · A/c 50200011223344", "Sans", 8.5)
+    text(c, 50, 40, "Thank you for your business.", "Helvetica", 8); text(c, W - 50, 40, "Page 1 of 1", "Helvetica", 8, right=True)
+    c.save()
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     invoice(); r, o, d, w = wallet_statement(); bank_statement(); lease(); deck(); letter_doc(); brochure(); offer_letter(); statute()
     phone_datasheet(); fridge_comparison(); fan_brochure(); scanned_receipt()
+    resume_brackets(); invoice_parties()
     print("wallet rows", len(r), "opening", o, "deposits", round(d, 2), "withdrawals", round(w, 2), "closing", r[-1]["bal"])
