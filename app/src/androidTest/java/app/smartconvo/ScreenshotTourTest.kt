@@ -202,7 +202,8 @@ class ScreenshotTourTest {
         ask("Forecast next month's sales", "outside this assistant's scope")
         shot("ask-prose-and-unsupported")
 
-        rule.onAllNodesWithText("Pump Manual ·", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+        // The newest answer is first (the chat is drawn from the bottom) and always fully on screen.
+        rule.onAllNodesWithText("Pump Manual ·", substring = true)[0].performClick()
         rule.waitUntilAtLeastOneExists(hasText("Evidence"), 5_000)
         shot("evidence-source-passage")
         closeEvidence()
