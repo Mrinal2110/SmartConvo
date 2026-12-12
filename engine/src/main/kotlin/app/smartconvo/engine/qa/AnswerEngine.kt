@@ -74,6 +74,21 @@ class AnswerEngine(
         return LibraryIndex(library.documents.filter { it.docId in ids }).also { scopedIndex = Triple(gen, ids, it) }
     }
 
+    private var typeIndex: Triple<Long, Set<String>, LibraryIndex>? = null
+
+    private fun typeFiltered(q: String, idx: LibraryIndex): LibraryIndex {
+        if (idx.docs.size < 2) return idx
+        val s = q.lowercase()
+        // Questions that join documents (was the bill paid? compare them) need all of them.
+        if (Regex("\\b(paid|payment|pay(?:ed)? for|match|linked|related|compare|both|across|other|all (?:the )?documents|versions?)\\b").containsMatchIn(s)) return idx
+        val want = TYPE_WORDS.entries.firstOrNull { (re, _) -> re.containsMatchIn(s) }?.value ?: return idx
+        val ids = idx.docs.filter { app.smartconvo.engine.structure.DocMap.type(it) == want }.map { it.docId }.toSet()
+        if (ids.isEmpty() || ids.size == idx.docs.size) return idx
+        val gen = library.generation
+        typeIndex?.let { (g, i, x) -> if (g == gen && i == ids) return x }
+        return LibraryIndex(idx.docs.filter { it.docId in ids }).also { typeIndex = Triple(gen, ids, it) }
+    }
+
     @Synchronized fun ask(question: String): AnswerRecord {
         lastRoute = ""
         if (state.libraryGeneration != library.generation) {
@@ -83,7 +98,8 @@ class AnswerEngine(
         }
         // Greetings, thanks, goodbyes, opinions: answered as a person would, without touching follow-up context.
         SmallTalk.reply(question)?.let { lastRoute = "small-talk"; return it }
-        val idx = scopeIndex()
+        // Filter first: "on the résumé", "in the invoice" narrows the search to documents of that type.
+        val idx = typeFiltered(question, scopeIndex())
         // Everyday or Hinglish wording becomes the plain question first.
         var q = dropDocumentPlace(Phrases.normalize(AnswerPolish.question(question).trim()), idx)
         var answer = when {
@@ -1040,6 +1056,12 @@ class AnswerEngine(
         private val CURRENCY = Regex("₹|\\$|€|£|\\bRs\\.?|\\bINR\\b")
         private val AMOUNT = Regex("\\b(how much|how many|how big|how large|price|prices|cost|costs|fee|fees|rent|charge|charges|amount|budget|salary|revenue)\\b", RegexOption.IGNORE_CASE)
         private val META = Regex("^(?:no[,.]?\\s+)?(i asked|i was asking|i am asking|i'm asking|my question was|i said|i wanted to know|i want to know)\\b[\\s,:]*(.*?)[?.!]*$", RegexOption.IGNORE_CASE)
+        private val TYPE_WORDS = linkedMapOf(
+            Regex("\\b(r[eé]sum[eé]s?|cv|biodata)\\b") to app.smartconvo.engine.structure.DocMap.Type.RESUME,
+            Regex("\\b(invoices?|bills?|receipts?|quotation)\\b") to app.smartconvo.engine.structure.DocMap.Type.INVOICE,
+            Regex("\\b(statements?|passbook)\\b") to app.smartconvo.engine.structure.DocMap.Type.STATEMENT,
+            Regex("\\b(letter)\\b") to app.smartconvo.engine.structure.DocMap.Type.LETTER,
+        )
         private val CONTACT_ASKED = Regex("(?i)\\b(e-?mail|mail|phone|mobile|number|contact|reach|call|linkedin|github|profile|website|address|details)\\b")
         private val DATES_CHALLENGE = Regex("^(?:but\\s+|so\\s+)?(?:there (?:are|is) no|no|where are the|what about the|are there no|any|without|missing)\\s+(?:the\\s+)?(dates?|years?|timeline)\\b", RegexOption.IGNORE_CASE)
         private val ABOUT = Regex("^(?:(?:can|could|would) you\\s+)?(tell me (?:about|more about|something about|anything about|everything about)|who is|who's|describe|summari[sz]e|give me (?:a |an )?(?:summary|overview|profile) of|(?:a )?(?:summary|overview|profile) of|about)\\b", RegexOption.IGNORE_CASE)
