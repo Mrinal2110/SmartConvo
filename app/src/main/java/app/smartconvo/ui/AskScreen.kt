@@ -365,6 +365,7 @@ private fun ChatHeader(vm: AppViewModel, onChoose: () -> Unit, onHistory: () -> 
     val shell = LocalShell.current
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
         HeaderIcon(Icons.AutoMirrored.Filled.ArrowBack, "Documents", shell.onLibrary)
+        Spacer(Modifier.width(44.dp)) // same width on both sides, so the title sits in the centre
         Row(
             Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onChoose)
                 .semantics(mergeDescendants = true) { contentDescription = "Choose what to ask in" }.padding(vertical = 8.dp),

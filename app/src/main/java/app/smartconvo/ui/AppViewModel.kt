@@ -101,6 +101,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Typed text first; pages that are scans are then read on the phone by OCR.
     private val prefs = app.getSharedPreferences("settings", 0)
 
+    /** Light by default whatever the phone's setting; dark only when chosen in Settings. */
+    var darkMode by mutableStateOf(prefs.getBoolean("dark", false)); private set
+    fun updateDarkMode(on: Boolean) { darkMode = on; prefs.edit().putBoolean("dark", on).apply() }
+
     var mode by mutableStateOf<Mode?>(Mode.PERSONAL)
         private set
     var documents by mutableStateOf<List<DocumentRevision>>(emptyList()); private set

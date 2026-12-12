@@ -28,6 +28,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -129,13 +131,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Status and navigation icons follow the theme: dark on the light look, light on the dark one.
-        enableEdgeToEdge(
-            SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-        )
         setContent {
-            SmartConvoTheme {
+            // Status and navigation icons follow the app's own look (light unless dark is chosen), not the phone's.
+            val dark = vm.darkMode
+            androidx.compose.runtime.LaunchedEffect(dark) {
+                val bar = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(bar, bar)
+            }
+            SmartConvoTheme(dark) {
                 Surface(Modifier.fillMaxSize(), color = Bg) {
                     // Opens straight into the Library (no start screen, no Merchant side).
                     MainScreen(vm)
@@ -174,13 +178,22 @@ internal fun DeviceChip(connected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DeviceSheet(connected: Boolean) {
+private fun DeviceSheet(connected: Boolean, dark: Boolean, onDark: (Boolean) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp).clip(CircleShape).background(if (connected) Green else Card2), contentAlignment = Alignment.Center) {
             Icon(if (connected) Icons.Default.BluetoothConnected else Icons.Default.BluetoothDisabled, null, tint = if (connected) OnAccent else Muted)
         }
         Text(if (connected) "Device connected" else "Device not connected", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
         Text(if (connected) "Ask out loud through your SmartConvo device." else "Your SmartConvo voice device will show here.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(top = 24.dp).clip(RoundedCornerShape(16.dp)).background(Card2)
+                .toggleable(value = dark, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onDark)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Dark look", fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Switch(checked = dark, onCheckedChange = null)
+        }
     }
 }
 
@@ -238,7 +251,7 @@ fun MainScreen(vm: AppViewModel) {
         ModalBottomSheet(
             onDismissRequest = { deviceSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, shape = SHEET_SHAPE,
-        ) { DeviceSheet(vm.deviceConnected) }
+        ) { DeviceSheet(vm.deviceConnected, vm.darkMode, vm::updateDarkMode) }
     }
     source?.let { a ->
         ModalBottomSheet(

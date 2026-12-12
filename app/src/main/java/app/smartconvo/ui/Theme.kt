@@ -9,7 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -99,12 +98,12 @@ private val shapes = Shapes(
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
 @Composable
-fun SmartConvoTheme(content: @Composable () -> Unit) {
+fun SmartConvoTheme(dark: Boolean = false, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val reduce = remember {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
-    val palette = if (isSystemInDarkTheme()) DarkPalette else LightPalette
+    val palette = if (dark) DarkPalette else LightPalette
     Colors.p = palette
     CompositionLocalProvider(LocalReduceMotion provides reduce) {
         MaterialTheme(colorScheme = scheme(palette), shapes = shapes, content = content)
