@@ -244,7 +244,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
     androidx.activity.compose.BackHandler { shellNav.onLibrary() }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
         ChatHeader(vm, onChoose = { choosingScope = true }, onHistory = { vm.loadHistory(); showingHistory = true })
-        WorkCard(vm, Modifier.padding(horizontal = 6.dp, vertical = 6.dp))
+        WorkCard(vm, Modifier.padding(horizontal = 6.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (vm.chat.isEmpty()) EmptyChat(vm)
             else LazyColumn(
@@ -534,17 +534,14 @@ fun TurnView(
                             RevealText(a.display, reveal)
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Card2) {
                                 DropdownMenuItem(text = { Text("Copy answer") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { copy(context, a.display); menu = false })
+                                if (a.isIdentifier && a.rawValue != null) {
+                                    DropdownMenuItem(text = { Text("Copy ${a.rawValue}") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { copy(context, a.rawValue!!); menu = false })
+                                    a.spelledValue?.let { sp -> DropdownMenuItem(text = { Text("Spell it out") }, leadingIcon = { Icon(Icons.Default.VolumeUp, null) }, onClick = { onSpeak(sp); menu = false }) }
+                                }
                                 DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Default.Share, null) }, onClick = { share(context, a.display); menu = false })
                                 DropdownMenuItem(text = { Text("Read aloud") }, leadingIcon = { Icon(Icons.Default.VolumeUp, null) }, onClick = { onSpeak(VoiceSession.spoken(app.smartconvo.engine.qa.ChatMessages.answer(a).spoken)); menu = false })
                                 if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) DropdownMenuItem(text = { Text("More detail") }, leadingIcon = { Icon(Icons.Outlined.Info, null) }, onClick = { onOpenSource(a); menu = false })
                                 DropdownMenuItem(text = { Text("Ask again") }, leadingIcon = { Icon(Icons.Default.Refresh, null) }, onClick = { onAskAgain(); menu = false })
-                            }
-                        }
-                        if (a.isIdentifier && a.rawValue != null) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(a.rawValue!!, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                                IconButton(onClick = { copy(context, a.rawValue!!) }) { Icon(Icons.Default.ContentCopy, "Copy exact value", tint = Muted) }
-                                IconButton(onClick = { a.spelledValue?.let(onSpeak) }) { Icon(Icons.Default.VolumeUp, "Spell it out", tint = Muted) }
                             }
                         }
                         if (a.options.isNotEmpty() && a.outcome == Outcome.CLARIFICATION) {
