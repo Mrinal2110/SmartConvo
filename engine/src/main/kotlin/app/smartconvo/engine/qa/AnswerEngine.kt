@@ -714,10 +714,14 @@ class AnswerEngine(
     private fun timelineScope(entity: Entity?, idx: LibraryIndex): List<TimelineEntry> {
         val docs = entity?.subjects?.map { it.docId }?.toSet()
         val now = YearMonth.from(today())
-        // Study periods on a résumé are education, not part of the work history.
-        val study = idx.docs.associate { d -> d.docId to app.smartconvo.engine.structure.Resume.of(d).let { r -> if (r.isResume()) r.education.map { it.block.ordinal }.toSet() else emptySet() } }
+        // On a résumé only the jobs make the work history: study periods and dated certificates are left out.
+        val resumes = idx.docs.associate { d -> d.docId to app.smartconvo.engine.structure.Resume.of(d).takeIf { it.isResume() } }
         return idx.timeline.filter { docs == null || it.citation.docId in docs }
-            .filter { it.citation.blockOrdinal !in study[it.citation.docId].orEmpty() }
+            .filter { e ->
+                val r = resumes[e.citation.docId] ?: return@filter true
+                if (r.jobs.isNotEmpty()) r.jobs.any { it.block.ordinal == e.citation.blockOrdinal }
+                else r.education.none { it.block.ordinal == e.citation.blockOrdinal }
+            }
             .sortedWith(compareByDescending<TimelineEntry> { it.endOr(now) }.thenByDescending { it.start })
     }
 

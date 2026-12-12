@@ -31,6 +31,8 @@ data class Resume(
     /** "6+ years" as the résumé itself states it, if it does. */
     val statedYears: String?,
     val statedBlock: Block?,
+    /** Other headed sections (certifications, languages, awards…): heading → items, with their blocks. */
+    val others: Map<String, Pair<List<String>, List<Block>>> = emptyMap(),
 ) {
     data class Job(
         val role: String?, val company: String?, val start: YearMonth, val end: YearMonth?, val rangeText: String,
@@ -75,16 +77,33 @@ private class Reader(val doc: DocumentRevision) {
         val skills = mutableListOf<String>(); val skillBlocks = mutableListOf<Block>()
         val projects = mutableListOf<Resume.Project>()
         var openJob: Resume.Job? = null
+        val others = linkedMapOf<String, Pair<List<String>, List<Block>>>()
+        var otherHeading: String? = null
         var openProject: Resume.Project? = null
         var pendingTitle: Pair<String, Block>? = null // a job title on its own line, waiting for its dates
+        var plainTail = false // the open job's last point was a short unmarked line: maybe the next job's title
 
         fun closeJob() { openJob?.let { jobs += it }; openJob = null }
         fun closeProject() { openProject?.let { projects += it }; openProject = null }
+        fun startJob(m: MatchResult, raw: String, b: Block, before: String) {
+            closeJob()
+            val (start, end) = Timeline.parse(m) ?: return
+            val title = before.ifEmpty { pendingTitle!!.first }
+            // The rest of the date's line may name the company; following lines are the job's points.
+            val lineEnd = raw.indexOf('\n', m.range.last + 1).let { if (it < 0) raw.length else it }
+            val after = trimTitle(raw.substring(m.range.last + 1, lineEnd))
+            val (role, company) = roleAndCompany(title, after)
+            val rest = raw.substring(lineEnd)
+            val points = if (rest.isBlank()) emptyList() else Clean.addPoints(emptyList(), rest)
+            openJob = Resume.Job(role, company, start, end, Timeline.pretty(m), points, b, if (points.isEmpty()) emptyList() else listOf(b))
+            pendingTitle = null
+        }
 
         for (b in blocks) {
             val raw = Clean.text(b.text)
+            val tail = plainTail; plainTail = false
             val sec = sectionOf(raw)
-            if (sec != null) { closeJob(); closeProject(); pendingTitle = null; part = sec; continue }
+            if (sec != null) { closeJob(); closeProject(); pendingTitle = null; part = sec; otherHeading = if (sec == Part.OTHER) raw.trim().trimEnd(':').trim().lowercase() else null; continue }
             run {
                 if (stated == null) STATED.find(raw)?.let { stated = it.groupValues[1].replace(" ", "") + " years"; statedBlock = b }
                 when (part) {
@@ -95,20 +114,22 @@ private class Reader(val doc: DocumentRevision) {
                     Part.JOBS -> {
                         val m = Timeline.RANGE.find(raw)
                         val before = m?.let { raw.substring(0, it.range.first) }?.let(::trimTitle).orEmpty()
-                        val isPoint = ListMarkers.of(raw.trimStart()) != null || raw.trimStart().startsWith("o ")
+                        val isPoint = (ListMarkers.of(raw.trimStart()) != null || raw.trimStart().startsWith("o ")) && !(m != null && before.isEmpty())
                         when {
-                            m != null && !isPoint && (before.any { it.isLetter() } || pendingTitle != null) -> {
-                                closeJob()
-                                val (start, end) = Timeline.parse(m) ?: continue
-                                val title = before.ifEmpty { pendingTitle!!.first }
-                                val after = trimTitle(raw.substring(m.range.last + 1))
-                                val (role, company) = roleAndCompany(title, after)
-                                openJob = Resume.Job(role, company, start, end, Clean.range(m.value), emptyList(), b, emptyList())
-                                pendingTitle = null
+                            m != null && !isPoint && before.isEmpty() && pendingTitle == null && tail && openJob != null -> {
+                                // "Associate PM, Tidewater Bank" then "03/2021 to 06/2025": the short line taken as a
+                                // point of the job above is really this job's title.
+                                val j = openJob!!
+                                pendingTitle = Clean.title(j.pointBlocks.last().text) to j.pointBlocks.last()
+                                openJob = j.copy(points = j.points.dropLast(1), pointBlocks = j.pointBlocks.dropLast(1))
+                                startJob(m, raw, b, before)
                             }
+                            m != null && !isPoint && (before.any { it.isLetter() } || pendingTitle != null) -> startJob(m, raw, b, before)
                             openJob != null && (isPoint || openJob!!.points.isNotEmpty() || raw.length > 60) -> {
                                 val j = openJob!!
                                 openJob = j.copy(points = Clean.addPoints(j.points, raw), pointBlocks = j.pointBlocks + b)
+                                plainTail = !isPoint && raw.length <= 80 && '\n' !in raw.trim()
+                                return@run
                             }
                             openJob != null && openJob!!.company == null && raw.length <= 60 && !isPoint -> {
                                 openJob = openJob!!.copy(company = Clean.title(raw))
@@ -129,12 +150,16 @@ private class Reader(val doc: DocumentRevision) {
                             openProject = Resume.Project(Clean.title(raw.replace(STATUS, " ").replace(Timeline.RANGE, " ").substringBefore('|')), status, emptyList(), b)
                         } else openProject?.let { p -> openProject = p.copy(points = p.points + Clean.points(raw)) }
                     }
-                    Part.OTHER -> {}
+                    Part.OTHER -> otherHeading?.let { h ->
+                        val (items, bs) = others[h] ?: (emptyList<String>() to emptyList())
+                        val add = raw.lines().flatMap { l -> if ('|' in l || l.count { it == ',' } >= 2) Clean.items(l) else Clean.points(l) }.map { it.trim() }.filter { it.any(Char::isLetter) }
+                        others[h] = (items + add) to (bs + b)
+                    }
                 }
             }
         }
         closeJob(); closeProject()
-        return Resume(doc, name, nameBlock, location, contactBlock, jobs, studies, skills.distinctBy { it.lowercase() }, skillBlocks, projects, stated, statedBlock)
+        return Resume(doc, name, nameBlock, location, contactBlock, jobs, studies, skills.distinctBy { it.lowercase() }, skillBlocks, projects, stated, statedBlock, others)
     }
 
     private fun sectionOf(raw: String): Part? {
@@ -152,11 +177,11 @@ private class Reader(val doc: DocumentRevision) {
 
     private fun locationIn(t: String): String? = t.split(Regex("\\s*[|•·]\\s*|\\s{2,}"))
         .map { it.trim() }
-        .firstOrNull { p -> p.isNotEmpty() && p.none { it.isDigit() } && '@' !in p && !Regex("(?i)linkedin|github|www\\.|https?:|\\.com|\\.in\\b").containsMatchIn(p) && p.count { it.isLetter() } >= 3 }
+        .firstOrNull { p -> p.isNotEmpty() && !ROLE_WORDS.containsMatchIn(p) && p.none { it.isDigit() } && '@' !in p && !Regex("(?i)linkedin|github|www\\.|https?:|\\.com|\\.in\\b").containsMatchIn(p) && p.count { it.isLetter() } >= 3 }
 
     /** "Senior Data Analyst | Kestrel Retail" → role, company. A part with role words is the role. */
     private fun roleAndCompany(title: String, after: String): Pair<String?, String?> {
-        val parts = title.split(Regex("\\s*\\|\\s*|\\s+(?:at|@)\\s+|\\s+[–—-]\\s+|,\\s+")).map { Clean.title(it) }.filter { it.isNotEmpty() }
+        val parts = title.split(Regex("\\s*[|\\t·]\\s*|\\s+(?:at|@)\\s+|\\s+[–—-]\\s+|,\\s+|\\s{2,}")).map { Clean.title(it) }.filter { it.isNotEmpty() }
         val extra = Clean.title(after).takeIf { it.any(Char::isLetter) }
         if (parts.size >= 2) {
             val r = parts.indexOfFirst { ROLE_WORDS.containsMatchIn(it) }.takeIf { it >= 0 } ?: 0
@@ -164,6 +189,12 @@ private class Reader(val doc: DocumentRevision) {
             return parts[r] to company
         }
         val only = parts.firstOrNull() ?: return null to extra
+        // "Lead Engineer Harbourline Systems" (tabs lost): split after the last role word before a capitalised name.
+        if (extra == null) ROLE_WORDS.findAll(only).lastOrNull()?.let { rm ->
+            val tailName = only.substring(rm.range.last + 1).trim()
+            if (tailName.isNotEmpty() && tailName.first().isUpperCase() && rm.range.first > 0 || tailName.split(' ').size >= 2 && tailName.first().isUpperCase())
+                return only.substring(0, rm.range.last + 1).trim() to tailName
+        }
         return if (ROLE_WORDS.containsMatchIn(only)) only to extra else (extra?.takeIf { ROLE_WORDS.containsMatchIn(it) } to only)
     }
 
@@ -191,13 +222,21 @@ private class Reader(val doc: DocumentRevision) {
             val pieces = seg.split(Regex("\\s*[|,\\n]\\s*|\\s+[–—-]\\s+|\\s+in\\s+(?=[A-Z])")).map { Clean.title(it) }.filter { it.isNotEmpty() }
             var degree = pieces.first()
             var field: String? = null
+            // "B.E. Computer Science", "M.B.A. (Marketing)": the abbreviation is the degree, the rest its field.
+            DEGREE.find(degree)?.takeIf { it.range.first == 0 && level(it.value) != Resume.Study.Level.SCHOOL && !Regex("\\p{L}{4,}").containsMatchIn(it.value) }?.let { dm ->
+                val cut = dm.range.last + 1 + (if (degree.getOrNull(dm.range.last + 1) == '.') 1 else 0)
+                val tailField = degree.substring(cut).trim().trim('(', ')', ',', '.', ' ').trim()
+                if (tailField.isNotEmpty() && tailField.any(Char::isLetter) && !Regex("(?i)^(?:of|in)\\b").containsMatchIn(tailField)) {
+                    degree = degree.substring(0, cut).trim(); field = tailField
+                }
+            }
             var school: String? = pieces.drop(1).firstOrNull { SCHOOL.containsMatchIn(it) }
             val rest = pieces.drop(1).filter { it != school }.toMutableList()
             // "Bachelor of Science in Computer Science" written in one piece.
             Regex("^(.+?)\\s+in\\s+(.+)$").find(degree)?.let { m ->
                 if (!SCHOOL.containsMatchIn(m.groupValues[2])) { rest.add(0, m.groupValues[2]); degree = m.groupValues[1] }
             }
-            if (rest.isNotEmpty()) {
+            if (rest.isNotEmpty() && field == null) {
                 val f = rest.removeAt(0)
                 // A school name glued after the field: "Computer Science Deccan Institute of Technology".
                 val sm = SCHOOL_WORD.find(f)
@@ -221,7 +260,8 @@ private class Reader(val doc: DocumentRevision) {
     }
 
     private fun level(d: String): Resume.Study.Level {
-        val s = d.lowercase()
+        // "M.B.A.", "B.Sc.", "B.E." read like "mba", "bsc", "be".
+        val s = d.lowercase().replace(".", "")
         return when {
             Regex("ph\\.?d|doctor").containsMatchIn(s) -> Resume.Study.Level.DOCTORATE
             Regex("master|\\bm\\.?\\s?(?:sc|tech|s|a|e|com|ba|phil)\\b|\\bmba\\b|\\bmca\\b|post ?graduate").containsMatchIn(s) -> Resume.Study.Level.MASTERS
@@ -301,8 +341,9 @@ internal object Clean {
      * its sub-points stay one point, sub-points joined with commas.
      */
     fun points(s: String): List<String> {
-        val t = text(s).trim().removePrefix("o ").trim()
-        val mains = t.split(Regex("\\s*[•●▪■◦➢➤►▶✓✔\\uF0B7\\uF0A7\\uF076\\uF0D8\\uF0FC]\\s*")).map { it.trim() }.filter { it.isNotEmpty() }
+        // Line-start "*", "-", "‣" or "1." marks a point too, in plain-text CVs.
+        val t = text(s).replace(Regex("(?m)^\\s*(?:[*‣○◆-]|\\d{1,2}[.)])\\s+"), "• ").trim().removePrefix("o ").trim()
+        val mains = t.split(Regex("\\s*[•●▪■◦‣➢➤►▶✓✔\\uF0B7\\uF0A7\\uF076\\uF0D8\\uF0FC]\\s*")).map { it.trim() }.filter { it.isNotEmpty() }
         return mains.map { m ->
             val subs = m.split(Regex("\\s+o\\s+(?=[A-Z0-9(])|\\s+[-–]\\s+(?=[A-Z])")).map { title(it) }.filter { it.isNotEmpty() }
             if (subs.size == 1) subs[0] else subs[0].trimEnd(':') + ": " + subs.drop(1).joinToString(if (subs.drop(1).any { it.length > 40 }) "; " else ", ")
@@ -417,7 +458,13 @@ class ResumeQuestions(private val today: () -> YearMonth = { YearMonth.now() }) 
             }
             if (r.skills.isNotEmpty()) return say("I don't see ${known} in the résumé.", r, *r.skillBlocks.toTypedArray())
         }
-        if (SKILLS.containsMatchIn(s) && r.skills.isNotEmpty()) {
+        // Certifications, languages, awards…: the section the question names.
+        r.others.entries.firstOrNull { (h, v) -> v.first.isNotEmpty() && OTHER_STEMS.any { st -> st in h && st in s } }?.let { (_, v) ->
+            val items = v.first.distinctBy { it.lowercase() }
+            val list = if (items.size == 1) items[0] else items.take(6).dropLast(1).joinToString(", ") + " and " + items.take(6).last()
+            return say("$list.", r, *v.second.toTypedArray())
+        }
+        if (SKILLS.containsMatchIn(s) && r.skills.isNotEmpty() && target == null) {
             val shown = r.skills.take(8)
             val more = r.skills.size - shown.size
             val list = if (more > 0) shown.joinToString(", ") + " and $more more" else shown.dropLast(1).joinToString(", ") + (if (shown.size > 1) " and " else "") + shown.last()
@@ -449,7 +496,8 @@ class ResumeQuestions(private val today: () -> YearMonth = { YearMonth.now() }) 
         var curS = jobs.first().start; var curE = jobs.first().endOr(now)
         val gaps = mutableListOf<String>()
         for (j in jobs.drop(1)) {
-            if (j.start.isAfter(curE.plusMonths(1))) {
+            // A gap of one month (notice period, a date written loosely) still counts as continuous work.
+            if (j.start.isAfter(curE.plusMonths(2))) {
                 months += ChronoUnit.MONTHS.between(curS, curE).toInt()
                 val gap = ChronoUnit.MONTHS.between(curE, j.start).toInt() - 1
                 if (gap > 3) gaps += "${span(gap)} between ${point(curE)} and ${point(j.start)}"
@@ -549,6 +597,7 @@ class ResumeQuestions(private val today: () -> YearMonth = { YearMonth.now() }) 
         private val KNOWS = Regex("^(?:does|do|can|is|has)\\s+(?:he|she|they|the candidate|the person|the applicant)\\s+(?:know|use|have(?: experience (?:in|with))?|work(?:ed)? (?:with|on)|familiar with|skilled in|good at)\\s+(.+)$")
         private val SKILLS = Regex("\\b(skills?|skillset|skill set|technologies|tech stack|tools|competenc\\w+|expertise|good at|strengths?)\\b")
         private val PROJECTS = Regex("\\bprojects?\\b")
+        private val OTHER_STEMS = listOf("certif", "language", "award", "achievement", "interest", "hobb", "publication", "course", "training", "volunteer", "reference")
         private val WHOSE = Regex("\\b(whose (?:resume|cv|profile)|who is (?:this|the (?:candidate|person|applicant))|(?:candidate|applicant|person)'?s? name|name of the (?:candidate|person|applicant)|who wrote this)\\b|^(?:what is )?(?:his|her|their|the) name$|^name$")
         private val WHERE_BASED = Regex("\\b(where (?:is|does) (?:he|she|they|the candidate|the person) (?:based|live|from|stay|located)|where (?:is|are) (?:he|she|they) from|location|based (?:in|out of)|city|hometown)\\b")
     }

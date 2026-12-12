@@ -90,8 +90,16 @@ object Parties {
             val v = b.text.substring(f.start, f.end).trim()
             if (v.any(Char::isDigit)) return answered("$v.", listOf(cite(d, b, f.start, f.end)))
         }
+        // Plain text has no typed fields: "Payment Due By: 28/03/2026" written as a label line.
+        for (d in bills) for (b in d.blocks) for (m in LABEL_LINE.findAll(b.text)) {
+            if (!DUE_LABEL.containsMatchIn(m.groupValues[1])) continue
+            val g = m.groups[2]!!
+            if (DATE_LIKE.containsMatchIn(g.value)) return answered("${g.value.trim()}.", listOf(cite(d, b, g.range.first, g.range.last + 1)))
+        }
         return null
     }
+    private val DATE_LIKE = Regex("(?i)\\b\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d{1,2}\\b")
+    private val LABEL_LINE = Regex("(?m)^[ \\t]*([^:\\n]{2,40}):[ \\t]*([^\\n]+?)[ \\t]*$")
 
     /** "How do I pay?": the line that gives the payment method or bank details. */
     private fun payment(bills: List<DocumentRevision>): AnswerRecord? {
