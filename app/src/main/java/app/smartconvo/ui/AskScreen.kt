@@ -34,9 +34,6 @@ import kotlinx.coroutines.launch
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,7 +63,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -120,7 +116,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -152,6 +147,8 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
     var input by rememberSaveable(scopeKeyNow) { mutableStateOf("") }
     var listening by remember { mutableStateOf(false) }
     var voiceNote by remember { mutableStateOf<String?>(null) }
+    // No mode switch: asking by voice starts a hands-free spoken conversation (answers read aloud, then it
+    // listens again); typing switches back to text replies.
     var speakAnswers by rememberSaveable { mutableStateOf(false) }
     var choosingScope by remember { mutableStateOf(false) }
     var showingHistory by remember { mutableStateOf(false) }
@@ -230,14 +227,6 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
 
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
         ScopeCard(vm, compact = imeVisible, onChoose = { choosingScope = true }, onHistory = { vm.loadHistory(); showingHistory = true }, modifier = Modifier.padding(top = 8.dp))
-        AnimatedVisibility(!imeVisible, Modifier.align(Alignment.CenterHorizontally)) {
-            ModeSwitch(speakAnswers, { on ->
-                speakAnswers = on
-                if (!on) { speaker.stop(); listenAfterSpeech = false }
-                else if (!speaker.ready) voiceNote = "No voice is installed for reading answers. Add one in Settings › Text-to-speech."
-                else if (!speaker.offlineVoice) voiceNote = "Your phone's voice needs the internet. Download an offline English voice in Settings › Text-to-speech."
-            }, Modifier.padding(top = 14.dp))
-        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (vm.chat.isEmpty()) EmptyChat(vm)
             else LazyColumn(
@@ -294,7 +283,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                 ) { Icon(Icons.Default.Stop, null, Modifier.size(15.dp), tint = OnPill) }
             }
             TextField(
-                value = input, onValueChange = { if (speaking) speaker.stop(); input = it }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 placeholder = { Text(if (listening) "Listening…" else "Ask anything", color = Muted) }, maxLines = 4,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { if (input.isNotBlank()) { vm.ask(input); input = ""; voiceNote = null } }),
@@ -311,8 +300,12 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                 ) {
                     if (listening) { speech.stop(); listening = false; listenAfterSpeech = false }
                     else if (!speech.available) voiceNote = "Speech recognition isn't available on this phone. You can type your question."
-                    else if (micAllowed()) startListening()
-                    else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    else {
+                        speakAnswers = true
+                        if (!speaker.ready) voiceNote = "No voice is installed for reading answers. Add one in Settings › Text-to-speech."
+                        else if (!speaker.offlineVoice) voiceNote = "Your phone's voice needs the internet. Download an offline English voice in Settings › Text-to-speech."
+                        if (micAllowed()) startListening() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
                 }
                 Spacer(Modifier.width(6.dp))
                 RoundAction(
@@ -425,30 +418,6 @@ internal fun partLabel(f: DocFormat, n: Int): String = "${partWord(f).replaceFir
 
 private fun partWord(f: DocFormat) = when (f) {
     DocFormat.XLSX, DocFormat.ODS -> "sheet"; DocFormat.PPTX, DocFormat.ODP -> "slide"; DocFormat.EPUB -> "chapter"; else -> "page"
-}
-
-/** Chat / Speech: Speech reads every answer aloud and asks spoken questions straight away. */
-@Composable
-private fun ModeSwitch(speech: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier) {
-    val haptics = LocalHapticFeedback.current
-    val reduce = LocalReduceMotion.current
-    val x by animateDpAsState(if (speech) 48.dp else 0.dp, if (reduce) snap<Dp>() else spring<Dp>(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "mode")
-    Box(modifier.clip(CircleShape).background(Card).padding(4.dp)) {
-        Box(Modifier.offset(x = x).size(44.dp, 32.dp).clip(CircleShape).background(Pill))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(Triple(false, Icons.Default.ChatBubble, "Chat replies"), Triple(true, Icons.Default.VolumeUp, "Spoken replies")).forEach { (value, icon, label) ->
-                val on = value == speech
-                Box(
-                    Modifier.size(44.dp, 32.dp).clip(CircleShape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            if (!on) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(value) }
-                        }
-                        .semantics { contentDescription = label; role = Role.Tab },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(icon, null, Modifier.size(17.dp), tint = if (on) OnPill else Muted) }
-            }
-        }
-    }
 }
 
 private fun scopeAccent(s: Scope): Color = when (s) {

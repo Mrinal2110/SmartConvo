@@ -158,11 +158,6 @@ class ScreenshotTourTest {
         ask("How often should I clean the inlet filter?", "every 3 months")
         ask("When was Ravi born?", "couldn't find")
         shot("ask-in-folder")
-        // Chat and speech in the same screen: switch to spoken replies and back.
-        rule.onNodeWithContentDescription("Spoken replies").performClick()
-        rule.waitForIdle()
-        shot("ask-speech-mode")
-        rule.onNodeWithContentDescription("Chat replies").performClick()
         rule.onNodeWithContentDescription("Choose what to ask in").performClick()
         rule.waitUntilAtLeastOneExists(hasText("Ask in"), 5_000)
         shot("scope-selector")
