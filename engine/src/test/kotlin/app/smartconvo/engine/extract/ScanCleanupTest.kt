@@ -50,4 +50,55 @@ class ScanCleanupTest {
         assertTrue(abs(ScanCleanup.skewAngle(r.image)) <= 0.3, "still tilted: ${ScanCleanup.skewAngle(r.image)}")
         assertTrue(r.left > 20 && r.top > 40 && r.image.width < 900 && r.image.height < 1200, "crop ${r.left},${r.top} ${r.image.width}x${r.image.height}")
     }
+
+    /** The made-up page photographed at an angle on a dark desk: its corners pulled inward unevenly. */
+    private fun photo(): Pair<GrayImage, DoubleArray> {
+        val p = page()
+        val w = 1100; val h = 1400
+        val quad = doubleArrayOf(180.0, 120.0, 960.0, 170.0, 1010.0, 1290.0, 120.0, 1220.0)
+        // Inverse map: photo pixel -> page pixel.
+        val m = ScanCleanup.homography(quad, doubleArrayOf(0.0, 0.0, p.width.toDouble(), 0.0, p.width.toDouble(), p.height.toDouble(), 0.0, p.height.toDouble()))
+        val px = IntArray(w * h) { i ->
+            val x = (i % w).toDouble(); val y = (i / w).toDouble()
+            val d = m[6] * x + m[7] * y + 1
+            val u = ((m[0] * x + m[1] * y + m[2]) / d).roundToInt(); val v = ((m[3] * x + m[4] * y + m[5]) / d).roundToInt()
+            if (u in 0 until p.width && v in 0 until p.height) p[u, v] else 60 // desk
+        }
+        return GrayImage(w, h, px) to quad
+    }
+
+    @Test fun findsThePageCornersInAPhoto() {
+        val (img, quad) = photo()
+        val found = ScanCleanup.pageCorners(img)
+        assertTrue(found != null, "no page found")
+        for (i in 0 until 8) assertTrue(abs(found!![i] - quad[i]) <= 12, "corner value $i: ${found[i]} vs ${quad[i]}")
+        // A plain scan (page fills the image) is left alone.
+        assertTrue(ScanCleanup.pageCorners(page()) == null)
+    }
+
+    @Test fun flattensAPhotographedPage() {
+        val (img, _) = photo()
+        val r = ScanCleanup.clean(img)
+        assertTrue(r.flattened)
+        // Text lines are level again and the page keeps its proportions (3:4).
+        assertTrue(abs(ScanCleanup.skewAngle(r.image)) <= 0.3, "still tilted: ${ScanCleanup.skewAngle(r.image)}")
+        val warped = ScanCleanup.warp(img, ScanCleanup.pageCorners(img)!!)
+        assertTrue(abs(warped.height.toDouble() / warped.width - 1200.0 / 900) < 0.08, "shape ${warped.width}x${warped.height}")
+        // Rows between text lines come out empty: the desk is gone and lines are straight.
+        val ink = (0 until r.image.height).map { y -> (0 until r.image.width).count { x -> r.image[x, y] < GrayImage.INK } }
+        assertTrue(ink.count { it == 0 } > r.image.height / 4, "few empty rows")
+    }
+
+    @Test fun adaptiveThresholdKeepsFaintPrint() {
+        val p = page()
+        // Faint print (ink 200 on paper 235) under a strong gradient: one global cut loses it.
+        val faint = GrayImage(p.width, p.height, IntArray(p.px.size) { val x = it % p.width; val base = if (p.px[it] < 128) 200 else 235; (base * (1.0 - 0.5 * x / p.width)).roundToInt() })
+        val bw = ScanCleanup.adaptiveThreshold(faint)
+        assertTrue(bw[110, 125] == 0 && bw[p.width - 130, 125 + 40 * 0] < 256)
+        assertTrue(bw[p.width / 2, 60] == 255 && bw[p.width - 105, 60] == 255, "paper turned black")
+        // Ink on the dark side is still found.
+        val y = 125; val inkRight = (p.width / 2 until p.width - 100).count { bw[it, y] == 0 && p[it, y] < 128 }
+        val trueInk = (p.width / 2 until p.width - 100).count { p[it, y] < 128 }
+        assertTrue(inkRight > trueInk * 0.7, "ink kept $inkRight of $trueInk")
+    }
 }
