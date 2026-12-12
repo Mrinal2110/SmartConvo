@@ -66,6 +66,19 @@ object FolderLinks {
             PERSON_LABEL.findAll(t).forEach { m -> val g = m.groups[1]!!; val n = g.value.replace(Regex("^(?:Mr|Mrs|Ms|Dr|Shri|Smt)\\.?\\s*"), ""); add(Kind.PERSON, n, n.lowercase(), g.range.first, g.range.last + 1) }
             HONORIFIC.findAll(t).forEach { m -> val g = m.groups[1]!!; add(Kind.PERSON, g.value, g.value.lowercase(), g.range.first, g.range.last + 1) }
         }
+        // Names the document map read from records: the person on a résumé, the parties on a bill.
+        fun record(kind: Kind, name: String, b: app.smartconvo.engine.Block) {
+            val k = kind to name.lowercase().replace(Regex("[^a-z ]"), "").trim()
+            if (k.second.length < 3 || k in out) return
+            val at = b.text.indexOf(name.substringBefore(',')).coerceAtLeast(0)
+            out[k] = name to Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, at, (at + name.substringBefore(',').length).coerceAtMost(b.text.length), b.text)
+        }
+        val resume = app.smartconvo.engine.structure.Resume.of(doc)
+        if (resume.isResume()) resume.name?.let { n -> resume.nameBlock?.let { record(Kind.PERSON, n, it) } }
+        if (app.smartconvo.engine.structure.Parties.isBill(doc)) for (p in app.smartconvo.engine.structure.Parties.of(doc)) {
+            val first = p.name.substringBefore(',').trim()
+            record(if (COMPANY.containsMatchIn(first) || Regex("(?i)\\b(studio|llp|inc|ltd|traders|store|services)\\b").containsMatchIn(first)) Kind.COMPANY else Kind.PERSON, first, p.block)
+        }
         return out
     }
 
@@ -75,7 +88,23 @@ object FolderLinks {
     fun links(docs: List<DocumentRevision>): List<Link> {
         if (docs.size < 2) return emptyList()
         val byKey = LinkedHashMap<Pair<Kind, String>, MutableList<Pair<String, Seen>>>()
-        for (d in docs) for ((k, v) in values(d)) byKey.getOrPut(k) { mutableListOf() } += v.first to Seen(d, v.second)
+        val all = docs.associateWith { values(it) }
+        for ((d, vs) in all) for ((k, v) in vs) byKey.getOrPut(k) { mutableListOf() } += v.first to Seen(d, v.second)
+        // A person or company named in one document's records is also linked where another document only mentions it.
+        for ((k, seen) in byKey.entries.toList()) {
+            if (k.first != Kind.PERSON && k.first != Kind.COMPANY) continue
+            val name = seen.first().first.substringBefore(',').trim()
+            if (name.split(' ').size < 2) continue
+            val re = Regex("\\b${Regex.escape(name)}\\b", RegexOption.IGNORE_CASE)
+            for (d in docs) {
+                if (seen.any { it.second.doc.docId == d.docId }) continue
+                for (b in d.blocks) {
+                    if (b.kind == BlockKind.FURNITURE) continue
+                    val m = re.find(b.text) ?: continue
+                    seen += name to Seen(d, Citation(d.docId, d.revision, d.name, b.ordinal, b.locator, m.range.first, m.range.last + 1, b.text)); break
+                }
+            }
+        }
         return byKey.filter { (_, seen) -> seen.map { it.second.doc.docId }.distinct().size >= 2 }
             .map { (k, seen) -> Link(k.first, seen.first().first, seen.map { it.second }) }
             .sortedWith(compareBy({ it.kind.ordinal }, { -it.docs.size }))

@@ -44,4 +44,13 @@ class DocMapTest {
         val kinds = d.blocks.map { DocMap.element(it) }.toSet()
         assertTrue(DocMap.Element.TABLE_CELL in kinds && DocMap.Element.TITLE in kinds && DocMap.Element.FURNITURE in kinds, kinds.toString())
     }
+
+    @Test fun `folder links use names read from records`() {
+        val lib = ConversationSuite.libraryOf(listOf(
+            "Invoice-Parties.pdf" to File("../testdata/lookalike/Invoice-Parties.pdf").readBytes(),
+            "Note.txt" to "Reminder: Meera Kapoor will collect the logo files on Friday.".toByteArray(),
+        ))
+        val links = app.smartconvo.engine.library.FolderLinks.links(lib.documents)
+        assertTrue(links.any { it.value.startsWith("Meera Kapoor") && it.docs.size == 2 }, links.toString())
+    }
 }
