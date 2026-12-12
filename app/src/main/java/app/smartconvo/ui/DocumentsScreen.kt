@@ -132,7 +132,8 @@ private sealed interface DocSheet {
     data object NewFolder : DocSheet
 }
 
-private val FILTERS = listOf("Folders", "Documents")
+/** Documents first (the ones not in a group), then the groups (folders). */
+private val FILTERS = listOf("Documents", "Grouped")
 
 /**
  * Documents tab: a counts card, search, a segmented filter, a colourful folder grid and the recent
@@ -148,7 +149,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
     var confirmDelete by remember { mutableStateOf<DocumentRevision?>(null) }
     var confirmFolderDelete by remember { mutableStateOf<Folder?>(null) }
     // Folders and loose documents are kept apart: one tab each.
-    var filter by rememberSaveable { mutableIntStateOf(if (vm.folders.isEmpty()) 1 else 0) }
+    var filter by rememberSaveable { mutableIntStateOf(if (vm.folders.isEmpty()) 0 else 1) }
     val reduce = LocalReduceMotion.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
     val openFolder = openFolderId?.let { id -> vm.folders.firstOrNull { it.id == id } }
@@ -176,8 +177,8 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
             val docs = (if (folder == null) vm.documents.filter { vm.folderOf(it.docId) == null } else vm.documents.filter { it.docId in folder.docIds })
                 .sortedByDescending { it.importedAtMillis }
             val folders = vm.folders
-            val showFolders = folder == null && filter == 0
-            val showDocs = folder != null || filter == 1
+            val showFolders = folder == null && filter == 1
+            val showDocs = folder != null || filter == 0
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = NAV_SPACE + 40.dp)) {
                 if (folder == null) {
                     item {
@@ -195,7 +196,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                         // Folders are made here: pick the documents that belong together, then name the folder.
                         Row(Modifier.fillMaxWidth().padding(top = 14.dp)) { PillButton("New folder", Icons.Default.CreateNewFolder) { sheet = DocSheet.NewFolder } }
                     }
-                    if (showDocs && docs.isEmpty() && vm.documents.isNotEmpty()) item { QuietNote("Every document is in a folder") }
+                    if (showDocs && docs.isEmpty() && vm.documents.isNotEmpty()) item { QuietNote("Every document is in a group") }
                     if (showFolders && folders.isNotEmpty()) {
                         item { Spacer(Modifier.height(10.dp)) }
                         itemsIndexed(folders.chunked(2), key = { _, row -> "f" + row.first().id }) { r, row ->
@@ -277,7 +278,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                     initial = s.folderId?.let { id -> vm.folders.firstOrNull { it.id == id }?.name } ?: vm.suggestFolderName(),
                     action = if (s.folderId == null) "Create folder" else "Save name",
                 ) { name ->
-                    if (s.folderId == null) { vm.createFolder(name, s.docIds); filter = 0 } else vm.renameFolder(s.folderId, name)
+                    if (s.folderId == null) { vm.createFolder(name, s.docIds); filter = 1 } else vm.renameFolder(s.folderId, name)
                     selected = emptySet(); sheet = null
                 }
                 is DocSheet.MoveTo -> MoveToSheet(
