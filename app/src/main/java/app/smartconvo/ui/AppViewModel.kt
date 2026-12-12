@@ -27,6 +27,8 @@ import app.smartconvo.engine.library.Folder
 import app.smartconvo.engine.library.Folders
 import app.smartconvo.engine.library.Library
 import app.smartconvo.engine.qa.AnswerEngine
+import app.smartconvo.engine.qa.ChatMessage
+import app.smartconvo.engine.qa.ChatMessages
 import app.smartconvo.engine.structure.Corrections
 import app.smartconvo.engine.structure.DocMap
 import app.smartconvo.security.Vault
@@ -62,7 +64,10 @@ data class ChatTurn(
     val seq: Long = 0,
     val askedAtMillis: Long = System.currentTimeMillis(),
     val state: TurnState = if (answer == null) TurnState.THINKING else TurnState.DONE,
-)
+) {
+    /** The turn as role + typed-part messages: what the history, the voice and the device read. */
+    val messages: List<ChatMessage> get() = ChatMessages.turn(question, answer)
+}
 
 /** The key a scope's chat history is saved under (per profile). Folder names never appear in it. */
 fun scopeKey(s: Scope): String = when (s) {
@@ -436,6 +441,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * The single entry point for questions: typed, spoken on the phone, or (later) from a voice device.
      * The turn is saved before it is answered, so nothing is lost if the app closes meanwhile.
      */
+    /** Every answer as a message, for an output other than the screen (read aloud, later the voice device). */
+    val replies = kotlinx.coroutines.flow.MutableSharedFlow<ChatMessage>(extraBufferCapacity = 8)
+
     fun ask(question: String) {
         val q = question.trim()
         if (q.isEmpty()) return
@@ -464,6 +472,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, turn.question, null)) }
             val a = try { eng.setScope(ids); eng.ask(turn.question) } catch (e: Exception) { null }
             if (a != null) runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, turn.question, ChatCodec.encode(a))) }
+            if (a != null) replies.tryEmit(ChatMessages.answer(a))
             withContext(Dispatchers.Main) {
                 if (scopeKey(scope) == key) replace(turn.copy(answer = a, state = if (a == null) TurnState.FAILED else TurnState.DONE))
             }

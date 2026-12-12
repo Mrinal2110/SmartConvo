@@ -55,6 +55,9 @@ class AnswerEngine(
         private set
     private var scopedIndex: Triple<Long, Set<String>, LibraryIndex>? = null
 
+    /** This conversation as role + typed-part messages (oldest first), for history, voice and the device. */
+    @Synchronized fun messages(): List<ChatMessage> = state.turns.flatMap { (q, a) -> ChatMessages.turn(q, a) }
+
     @Synchronized fun newConversation() { state.reset(); tableQuestions.reset(); structure.reset() }
 
     /** Limits answers to [docIds] (null = all documents). A different scope starts a new conversation. */
