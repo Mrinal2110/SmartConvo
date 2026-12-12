@@ -36,10 +36,11 @@ object OcrPages {
      * Fills the pages that had no text layer with recognised text. [ocr] maps a 0-based page index to its
      * words; pages it does not cover stay as they were.
      */
-    fun merge(text: PdfText, ocr: Map<Int, List<OcrWord>>, unread: List<Int> = emptyList()): PdfText {
+    fun merge(text: PdfText, ocr: Map<Int, List<OcrWord>>, unread: List<Int> = emptyList(), repair: Boolean = true): PdfText {
         val glyphs = text.glyphs ?: return text
         val withUnread = text.copy(unreadScanPages = (text.unreadScanPages + unread.map { it + 1 }).distinct().sorted())
         if (ocr.isEmpty()) return withUnread
+        val ocr = if (repair) ocr.mapValues { (_, ws) -> OcrRepair.repair(ws) } else ocr
         val pages = glyphs.mapIndexed { i, pg -> ocr[i]?.let { glyphs(it, pg.width, pg.height) } ?: pg }
         val plain = text.pages.mapIndexed { i, s -> ocr[i]?.let { ws -> lines(ws) } ?: s }
         val unclear = ocr.values.flatten().filter { it.confidence < UNCLEAR && isKeyValue(it.text) }.map { it.text.trim() }

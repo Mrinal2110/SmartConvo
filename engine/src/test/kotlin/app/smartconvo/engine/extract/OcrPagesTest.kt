@@ -90,4 +90,26 @@ class OcrPagesTest {
         val err = kotlin.runCatching { Importer.extract("Note-scan.pdf", "%PDF-1.4 scan".toByteArray(), source) }.exceptionOrNull()
         assertEquals(Importer.UNREAD_SCAN, (err as? ImportException)?.reason)
     }
+
+    @Test fun `unsure words snap to known words but numbers never change`() {
+        val garbled = scannedReceipt().map {
+            when (it.text) {
+                "Customer:" -> it.copy(text = "Customner:", confidence = 0.4f)
+                "Total" -> it.copy(text = "T0tal", confidence = 0.45f)
+                "CH-88213" -> it.copy(text = "CH-88218", confidence = 0.4f)
+                else -> it
+            }
+        }
+        val fixed = OcrRepair.repair(garbled).map { it.text }
+        assertTrue("Customer:" in fixed && "Total" in fixed, fixed.toString())
+        assertTrue("CH-88218" in fixed, "an unsure ID must stay as read")
+        // Measured: without the repair the misread label leaks into the reply ("The customner is ..."); with it the reply is clean.
+        fun ask(repair: Boolean): String {
+            val source = PdfTextSource { b -> OcrPages.merge(scanSource.read(b), mapOf(0 to garbled), repair = repair) }
+            val doc = Importer.extract("Receipt-scan.pdf", "%PDF-1.4 scan".toByteArray(), source)
+            return AnswerEngine(Library("personal", InMemoryStore()).also { it.add(doc) }, { LocalDate.of(2026, 12, 12) }).ask("who is the customer").display
+        }
+        println("OCR repair off: " + ask(false) + " | on: " + ask(true))
+        assertTrue("Anil Kapoor" in ask(true) && "customner" !in ask(true).lowercase(), ask(true))
+    }
 }

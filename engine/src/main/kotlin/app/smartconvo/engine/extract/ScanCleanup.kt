@@ -27,7 +27,8 @@ object ScanCleanup {
     fun clean(src: GrayImage): Result {
         val flat = stretch(flattenLight(src))
         val angle = skewAngle(flat)
-        val straight = if (abs(angle) < 0.15) flat else rotate(flat, -angle)
+        // skewAngle reports the tilt as rotate() would undo it: rotating by the found angle straightens the page.
+        val straight = if (abs(angle) < 0.15) flat else rotate(flat, angle)
         val box = contentBox(straight)
         return Result(crop(straight, box), angle, box[0], box[1])
     }
