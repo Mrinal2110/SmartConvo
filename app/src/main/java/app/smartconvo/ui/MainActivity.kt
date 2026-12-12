@@ -275,7 +275,10 @@ fun MainScreen(vm: AppViewModel) {
     }
     reading?.let { (docId, focus) ->
         val doc = vm.document(docId)
-        if (doc == null) reading = null else ReaderScreen(doc, focus) { reading = null }
+        if (doc == null) reading = null else ReaderScreen(
+            doc, focus,
+            FactsHook(vm.factsVersion, { vm.keyFacts(doc) }, { vm.factHistory(doc, it) }, { l, v -> vm.correctFact(doc, l, v) }, { vm.undoFact(doc, it) }),
+        ) { reading = null }
     }
     if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; tab = 0 }
 }

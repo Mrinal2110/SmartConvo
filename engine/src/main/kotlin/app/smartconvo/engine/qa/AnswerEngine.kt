@@ -41,6 +41,8 @@ class AnswerEngine(
     private val semantic: SemanticIndex? = null,
     /** MobileBERT answer reader: picks the exact answer words inside the best passages (null = off). */
     private val qa: ExtractiveQa? = null,
+    /** The person's corrections to document facts (kept and saved by the app). */
+    val corrections: app.smartconvo.engine.structure.Corrections = app.smartconvo.engine.structure.Corrections(),
 ) {
     private val semanticReader = semantic?.let { SemanticSentenceReader(it) }
 
@@ -821,6 +823,12 @@ class AnswerEngine(
         state.lastField = null
         return when (kind) {
             DocQuestion.OVERVIEW -> {
+                // A résumé, bill or statement: the digest built from its records (each fact checked against its source).
+                val digest = app.smartconvo.engine.structure.DocMap.digest(doc, corrections, YearMonth.from(today()))
+                if (digest.summary != null) {
+                    val text = digest.summary + digest.warnings.joinToString("") { " Note: $it" }
+                    return AnswerRecord(Outcome.ANSWERED, text, text, citations = digest.citations.ifEmpty { listOfNotNull(doc.blocks.firstOrNull()?.let { b -> Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, 0, b.text.length, b.text) }) })
+                }
                 // A form-like document (an invoice) has no summary sentence: its labeled fields say what it is.
                 val span = DocumentQuestions.overviewSpan(doc)
                     ?: return c.idx.fields.filter { it.citation.docId == doc.docId }.take(6).takeIf { it.isNotEmpty() }?.let { Templates.docFields(title, it) }
