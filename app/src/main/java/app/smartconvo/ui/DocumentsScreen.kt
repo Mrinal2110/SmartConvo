@@ -187,7 +187,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                             RoundIcon(Icons.Default.ChatBubbleOutline, "Ask", LocalShell.current.onChat)
                         }
                     }
-                    item { WorkCard(vm, Modifier.padding(top = 12.dp)) }
+                    item { WorkCard(vm, Modifier.padding(top = 4.dp)) }
                     if (vm.imports.any { it.ok == false }) item { ImportList(vm) }
                     if (vm.documents.isNotEmpty()) {
                         item { Segmented(FILTERS, filter, { filter = it }, Modifier.padding(top = 16.dp).riseIn(2)) }

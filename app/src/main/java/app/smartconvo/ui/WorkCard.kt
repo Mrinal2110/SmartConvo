@@ -58,13 +58,14 @@ internal fun WorkCard(vm: AppViewModel, modifier: Modifier = Modifier) {
     val batch = vm.imports.drop(vm.batchStart)
     val importing = batch.any { it.ok == null }
     val preparing = !importing && vm.searchStatus?.startsWith("Preparing") == true
-    AnimatedVisibility(importing || preparing, modifier, enter = fadeIn(), exit = fadeOut()) {
+    // The bar's slot is always there, so nothing below it moves when it appears or goes.
+    Box(modifier.fillMaxWidth().height(11.dp)) { AnimatedVisibility(importing || preparing, Modifier.fillMaxWidth(), enter = fadeIn(), exit = fadeOut()) {
         val stages = ImportStage.entries.size
         val target = if (importing) {
             batch.sumOf { s -> (if (s.ok != null) 1f else (s.stage.ordinal + s.step) / stages).toDouble() }.toFloat() / batch.size.coerceAtLeast(1)
         } else Regex("(\\d+) of (\\d+)").find(vm.searchStatus.orEmpty())?.destructured?.let { (a, b) -> a.toFloat() / b.toFloat().coerceAtLeast(1f) } ?: 0f
         SlimBar(target, if (importing) "Adding documents" else "Preparing meaning search", Modifier.fillMaxWidth().padding(vertical = 4.dp))
-    }
+    } }
 }
 
 /** A 3 dp rounded bar that eases to its value, with a soft moving sheen so it reads as alive. */
