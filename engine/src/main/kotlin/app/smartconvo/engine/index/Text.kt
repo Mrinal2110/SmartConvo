@@ -24,7 +24,22 @@ object Text {
             .replace('’', '\'').replace('–', '-').replace('—', '-')
 
     fun tokens(s: String): List<String> =
-        normalize(s).split(SPLIT).filter { it.isNotEmpty() }.map(::stem)
+        expandShortForms(normalize(s)).split(SPLIT).filter { it.isNotEmpty() }.map(::stem)
+
+    /**
+     * Common written short forms read as their words for matching, in documents and questions alike
+     * ("w.e.f." → "with effect from", "qty" → "quantity", "128GB" → "128 gb"). Short forms a document
+     * defines itself are handled where the question is answered; unknown ones are left as written.
+     */
+    private val SHORT_FORMS = listOf(
+        Regex("\\bw\\.?\\s?e\\.?\\s?f\\.?(?=\\s|$|[,;:])") to " with effect from effective ",
+        Regex("\\bqty\\b\\.?") to " quantity ",
+        Regex("\\bapprox\\b\\.?") to " approximately ",
+        Regex("\\bp\\.\\s?a\\.") to " per annum yearly ",
+        Regex("\\bdob\\b") to " date of birth ",
+        Regex("(\\d)(gb|tb|mb|mah|ghz|mhz|hz|mm|cm|km|kg|kwh|kw|mp|rpm)\\b") to "$1 $2",
+    )
+    private fun expandShortForms(s: String): String { var t = s; for ((re, to) in SHORT_FORMS) t = re.replace(t, to); return t }
 
     fun contentTokens(s: String): List<String> = tokens(s).filter { (it !in STOPWORDS && it.length > 1) || it.any(Char::isDigit) }
 
@@ -111,6 +126,13 @@ object Synonyms {
         "sku" to setOf("sku", "code"),
         "skills" to setOf("skill", "skills", "skillset", "expertise", "tools", "technologies", "tech", "stack"),
         "reference" to setOf("reference", "ref", "refno"),
+        "charging" to setOf("charging", "charge", "charger", "charges"),
+        "thickness" to setOf("thickness", "thick", "depth", "slim"),
+        "height" to setOf("height", "tall", "high"),
+        "width" to setOf("width", "wide", "breadth"),
+        "waterproof" to setOf("waterproof", "water", "dust", "ip67", "ip68", "splash", "resistant", "resistance"),
+        "speed" to setOf("speed", "fast", "rpm", "spin", "spins"),
+        "include" to setOf("include", "includ", "included", "includes", "come", "comes", "bundled"),
         "funding" to setOf("funding", "fund", "funds", "ask", "raise", "raising", "investment", "capital"),
         "database" to setOf("database", "databases", "db", "sql", "bigquery", "mysql", "postgresql", "postgres", "oracle", "mongodb", "snowflake"),
         "tenant" to setOf("tenant", "tenants", "resident", "residents", "occupant", "occupants", "lessee", "renter", "people"),

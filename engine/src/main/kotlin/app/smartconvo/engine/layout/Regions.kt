@@ -228,10 +228,27 @@ object Regions {
         val labelish = { t: String -> Values.isLabel(t) }
 
         // Label | value pairs: two columns, the left one short names ("Invoice number", "Date due").
-        if (n == 2 && multiCellLines >= 1 && cellTexts[0].all { labelish(it) } && multiCellLines * 2 >= band.size) {
-            val pairs = grid.mapNotNull { r -> if (r[0] != null && r[1] != null) Cell(r[0]!!) to Cell(r[1]!!) else null }
-            val rest = grid.filter { r -> r[0] == null || r[1] == null }
-            return listOf(Region.Grid(pairs)) + if (rest.isEmpty()) emptyList() else listOf(Region.Text(rest.map { r -> Line(r.filterNotNull().flatten().sortedBy { it.x0 }, band.first().typed) }))
+        // A spec sheet adds section titles and tick rows ("✓ 5G") in the label column, so most labels (not all)
+        // being short names is enough when the paired rows' values are short too.
+        val pairedLabels = grid.filter { r -> r[0] != null && r[1] != null }.map { r -> r[0]!!.joinToString(" ") { it.text } }
+        val pairedValues = grid.filter { r -> r[0] != null && r[1] != null }.map { r -> r[1]!!.size }
+        val mostlyLabels = cellTexts[0].all { labelish(it) } ||
+            (pairedLabels.size >= 4 && pairedLabels.count { labelish(it) } * 10 >= pairedLabels.size * 9 && pairedValues.average() <= 8 &&
+                cellTexts[0].count { labelish(it) || it.length <= 30 } * 10 >= cellTexts[0].size * 9)
+        if (n == 2 && multiCellLines >= 1 && mostlyLabels && multiCellLines * 2 >= band.size) {
+            // Keep reading order: runs of label | value pairs become grids; single lines between them (section
+            // titles, tick rows) stay text in their place.
+            val out = mutableListOf<Region>()
+            var pairs = mutableListOf<Pair<Cell, Cell>>()
+            var singles = mutableListOf<Line>()
+            fun flushPairs() { if (pairs.isNotEmpty()) { out += Region.Grid(pairs); pairs = mutableListOf() } }
+            fun flushSingles() { if (singles.isNotEmpty()) { out += Region.Text(singles); singles = mutableListOf() } }
+            for (r in grid) {
+                if (r[0] != null && r[1] != null) { flushSingles(); pairs += Cell(r[0]!!) to Cell(r[1]!!) }
+                else { flushPairs(); singles += Line(r.filterNotNull().flatten().sortedBy { it.x0 }, band.first().typed) }
+            }
+            flushPairs(); flushSingles()
+            return out
         }
         // A value row over (or under) a row of labels: "Rs. 12,500.00 … / OPENING BALANCE …".
         if (band.size in 2..4 && n >= 2) gridOf(grid, n)?.let { return listOf(it) }

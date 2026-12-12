@@ -135,6 +135,7 @@ data class AnswerRecord(
         var t = speech
         if (isIdentifier && rawValue != null && spelledValue != null && rawValue in t) t = t.replace(rawValue, spelledValue)
         t = t.replace(Regex("\\s*\\((?:line|lines|p\\.|page|pages)\\s[^)]*\\)"), "")
+        t = app.smartconvo.engine.voice.SpokenUnits.expand(t)
         return t.replace('“', '"').replace('”', '"').replace(Regex("\\s+"), " ").trim()
     }
 }
