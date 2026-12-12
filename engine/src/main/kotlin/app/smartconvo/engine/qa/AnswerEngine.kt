@@ -83,7 +83,7 @@ class AnswerEngine(
         SmallTalk.reply(question)?.let { lastRoute = "small-talk"; return it }
         val idx = scopeIndex()
         // Everyday or Hinglish wording becomes the plain question first.
-        var q = dropDocumentPlace(Phrases.normalize(question.trim()), idx)
+        var q = dropDocumentPlace(Phrases.normalize(AnswerPolish.question(question).trim()), idx)
         var answer = when {
             q.isEmpty() -> Templates.empty()
             idx.docs.isEmpty() && scope != null && library.index.docs.isNotEmpty() -> Templates.emptyScope()
@@ -101,7 +101,7 @@ class AnswerEngine(
                 if (again.outcome == Outcome.ANSWERED || again.outcome == Outcome.CALCULATED) { answer = again; q = fixed } else lastRoute = route
             }
         }
-        answer = flagUnclearScan(answer)
+        answer = AnswerPolish.record(flagUnclearScan(answer))
         state.remember(q, answer)
         return answer
     }

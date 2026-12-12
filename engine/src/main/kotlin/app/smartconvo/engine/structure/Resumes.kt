@@ -373,6 +373,7 @@ class ResumeQuestions(private val today: () -> YearMonth = { YearMonth.now() }) 
         if (target != null) {
             when {
                 HOW_LONG.containsMatchIn(s) -> return say("${span(target.months(now))} at ${target.company ?: target.label()} (${dates(target)}).", r, target.block)
+                    .copy(outcome = app.smartconvo.engine.Outcome.CALCULATED, calculation = listOf("${dates(target)} = ${span(target.months(now))}"))
                 TOOLS.containsMatchIn(s) -> toolsAt(target)?.let { return say(it, r, target.block, target.pointBlocks) }
                 DID.containsMatchIn(s) -> if (target.points.isNotEmpty()) return say("At ${target.company ?: target.label()}: ${joinPoints(target.points, 3)}.", r, target.block, target.pointBlocks)
             }
@@ -463,7 +464,8 @@ class ResumeQuestions(private val today: () -> YearMonth = { YearMonth.now() }) 
         if (gaps.isNotEmpty()) text += " There's a break of ${gaps.joinToString(" and ")}."
         r.statedYears?.let { text += " The résumé itself says $it." }
         val blocks = jobs.map { it.block } + listOfNotNull(r.statedBlock)
-        return say(text, r, *blocks.toTypedArray())
+        val working = jobs.map { "${it.company ?: it.label()}: ${dates(it)} = ${span(it.months(now))}" } + "Overlaps counted once; total ${span(months)}"
+        return say(text, r, *blocks.toTypedArray()).copy(outcome = app.smartconvo.engine.Outcome.CALCULATED, calculation = working)
     }
 
     private fun toolsAt(j: Resume.Job): String? {

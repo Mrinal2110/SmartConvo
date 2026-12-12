@@ -22,9 +22,10 @@ data class SuiteQuestion(
         expect.split("||").any { alt -> alt.split("&&").all { answer.contains(it.trim(), ignoreCase = true) } }
 }
 
-data class SuiteResult(val q: SuiteQuestion, val answer: String, val ms: Long, val route: String = "") {
+data class SuiteResult(val q: SuiteQuestion, val answer: String, val ms: Long, val route: String = "", val computed: Boolean = false) {
     val conversational get() = ConversationSuite.soundsConversational(answer) && !ConversationSuite.repeatsItself(answer)
-    val pass get() = q.accepts(answer) && conversational
+    val clean get() = AnswerChecks.clutter(q.question, answer).isEmpty()
+    val pass get() = q.accepts(answer) && conversational && clean
 }
 
 object ConversationSuite {
@@ -92,8 +93,9 @@ object ConversationSuite {
                 conversation = q.conversation
             }
             val t = System.nanoTime()
-            val a = engine.ask(q.question).display
-            SuiteResult(q, a, (System.nanoTime() - t) / 1_000_000, engine.lastRoute)
+            val rec = engine.ask(q.question)
+            val computed = rec.outcome == app.smartconvo.engine.Outcome.CALCULATED || rec.calculation.isNotEmpty()
+            SuiteResult(q, rec.display, (System.nanoTime() - t) / 1_000_000, engine.lastRoute, computed)
         }
     }
 

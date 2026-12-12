@@ -83,11 +83,14 @@ class RealDocumentsTest {
             else appendLine("Tables found: ${app.smartconvo.engine.table.Tables.of(doc).size}. Statements: ${app.smartconvo.engine.table.Transactions.of(doc).size}.").appendLine()
         }
         appendLine("## Questions").appendLine()
-        appendLine("| # | Document | Kind | Question | Expected | Answer | Result |")
-        appendLine("|---|---|---|---|---|---|---|")
+        val sources = library.documents.joinToString(" ") { d -> d.blocks.joinToString(" ") { it.text } }
+        val checks = results.map { r -> AnswerChecks.clutter(r.q.question, r.answer) + (if (r.computed) emptyList() else AnswerChecks.unsupported(r.q.question, r.answer, sources)).map { "not in source: $it" } }
+        appendLine("Clean and faithful: **${checks.count { it.isEmpty() }} / ${results.size}** (no clutter; every figure found in the documents)").appendLine()
+        appendLine("| # | Document | Kind | Question | Expected | Answer | Result | Checks |")
+        appendLine("|---|---|---|---|---|---|---|---|")
         results.forEachIndexed { i, r ->
             fun cell(t: String) = t.replace('\n', ' ').replace("|", "\\|").let { if (it.length > 160) it.take(157) + "…" else it }
-            appendLine("| ${i + 1} | ${r.q.conversation} | ${r.q.category} | ${cell(r.q.question)} | ${cell(r.q.expect)} | ${cell(r.answer)} | ${if (r.pass) "PASS" else "FAIL"} |" + (if (r.pass) "" else " ${r.route.ifEmpty { "-" }} |"))
+            appendLine("| ${i + 1} | ${r.q.conversation} | ${r.q.category} | ${cell(r.q.question)} | ${cell(r.q.expect)} | ${cell(r.answer)} | ${if (r.pass) "PASS" else "FAIL"}" + (if (r.pass) "" else " (${r.route.ifEmpty { "-" }})") + " | ${checks[i].joinToString("; ").ifEmpty { "ok" }} |")
         }
     }
 }
