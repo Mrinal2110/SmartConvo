@@ -385,7 +385,7 @@ internal fun formatAccent(f: DocFormat): Color = when (f) {
     DocFormat.DOCX, DocFormat.ODT, DocFormat.EPUB -> Blue
     DocFormat.XLSX, DocFormat.ODS -> Green
     DocFormat.PPTX, DocFormat.ODP -> Yellow
-    DocFormat.TXT -> Muted
+    DocFormat.TXT -> Card2
 }
 
 internal fun formatTag(f: DocFormat): String = when (f) {
@@ -523,6 +523,7 @@ fun TurnView(
                                 DropdownMenuItem(text = { Text("Copy answer") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { copy(context, a.display); menu = false })
                                 DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Default.Share, null) }, onClick = { share(context, a.display); menu = false })
                                 DropdownMenuItem(text = { Text("Read aloud") }, leadingIcon = { Icon(Icons.Default.VolumeUp, null) }, onClick = { onSpeak(VoiceSession.spoken(a.spokenText())); menu = false })
+                                if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) DropdownMenuItem(text = { Text("More detail") }, leadingIcon = { Icon(Icons.Outlined.Info, null) }, onClick = { onOpenSource(a); menu = false })
                                 DropdownMenuItem(text = { Text("Ask again") }, leadingIcon = { Icon(Icons.Default.Refresh, null) }, onClick = { onAskAgain(); menu = false })
                             }
                         }
@@ -536,30 +537,17 @@ fun TurnView(
                         if (a.options.isNotEmpty() && a.outcome == Outcome.CLARIFICATION) {
                             Text("Reply with one of: ${a.options.joinToString(" · ")}", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
                         }
-                        // Quiet actions under the answer: copy, share, more detail (the evidence), then the source hint.
-                        Row(Modifier.padding(top = 2.dp).offset(x = (-8).dp), verticalAlignment = Alignment.CenterVertically) {
-                            val detail = a.citations.isNotEmpty() || a.calculation.isNotEmpty()
-                            AnswerAction(Icons.Default.ContentCopy, "Copy answer") { copy(context, a.display) }
-                            AnswerAction(Icons.Default.Share, "Share answer") { share(context, a.display) }
-                            if (detail) AnswerAction(Icons.Outlined.Info, "More detail") { onOpenSource(a) }
-                            if (detail) Text(
-                                sourceHint(a), fontSize = 11.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false).clip(CircleShape).clickable { onOpenSource(a) }.padding(horizontal = 6.dp, vertical = 8.dp),
-                            )
-                        }
+                        // Under the answer only the source hint (tap for the evidence). Copy, Share, Read aloud and Ask
+                        // again live in the long-press menu, so the chat stays clean.
+                        if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) Text(
+                            sourceHint(a), fontSize = 11.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp).offset(x = (-6).dp).clip(CircleShape).clickable(onClickLabel = "More detail") { onOpenSource(a) }
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                        )
                 }
             }
         }
     }
-}
-
-/** A quiet icon under an answer (copy, share, more detail): 36 dp to tap, small to look at. */
-@Composable
-private fun AnswerAction(icon: ImageVector, description: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = description; role = Role.Button },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(16.dp), tint = Muted) }
 }
 
 /** Hands the answer text to the phone's share sheet (WhatsApp, mail, notes…). Only the text, never the file. */
