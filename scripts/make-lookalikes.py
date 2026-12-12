@@ -593,10 +593,8 @@ def fan_brochure():
     c.showPage(); c.save()
 
 
-def scanned_receipt():
-    """An image-only PDF (a phone scan): no text layer, slightly grey paper and a small tilt-free photo look."""
-    from PIL import Image, ImageDraw, ImageFont, ImageFilter
-    from reportlab.lib.utils import ImageReader
+def _receipt_image():
+    from PIL import Image, ImageDraw, ImageFont
     W, H = 1240, 1754  # A4 at 150 dpi
     img = Image.new("L", (W, H), 238)
     d = ImageDraw.Draw(img)
@@ -612,10 +610,58 @@ def scanned_receipt():
     d.line((100, y + 5, 1140, y + 5), fill=60, width=2); y += 25
     d.text((100, y), "Total", font=f, fill=20); d.text((800, y), "Rs 5,550.00", font=f, fill=20); y += 90
     d.text((100, y), "Goods once sold can be exchanged within 7 days with this receipt.", font=f, fill=30)
-    img = img.filter(ImageFilter.GaussianBlur(0.6))
-    c = canvas.Canvas(os.path.join(os.path.dirname(OUT), "scanned", "Scanned-Receipt.pdf"), pagesize=A4)
-    c.drawImage(ImageReader(img), 0, 0, width=A4[0], height=A4[1])
+    return img
+
+
+def _image_pdf(img, name):
+    from reportlab.lib.utils import ImageReader
+    c = canvas.Canvas(os.path.join(os.path.dirname(OUT), "scanned", name), pagesize=A4)
+    c.drawImage(ImageReader(img.convert("L")), 0, 0, width=A4[0], height=A4[1])
     c.showPage(); c.save()
+
+
+def _shade(img, strength, faint):
+    """Uneven light (darker to the right and bottom, like a phone's shadow) and washed-out ink."""
+    from PIL import Image
+    W, H = img.size
+    grad = Image.linear_gradient("L").rotate(90).resize((W, H))  # dark on the right
+    px = img.load(); g = grad.load()
+    out = Image.new("L", (W, H))
+    o = out.load()
+    for yy in range(H):
+        for xx in range(W):
+            v = px[xx, yy]
+            v = 255 - (255 - v) * faint                      # faint ink
+            shade = 1.0 - strength * (g[xx, yy] / 255.0) * (0.6 + 0.4 * yy / H)
+            o[xx, yy] = int(max(0, min(255, v * shade)))
+    return out
+
+
+def scanned_receipt():
+    """Image-only PDFs (no text layer) for on-device OCR: a clean scan, a tilted and shadowed scan, a phone
+    photo of the page on a desk, and a page in Tamil (a script the bundled reader does not cover)."""
+    from PIL import Image, ImageFilter, ImageDraw, ImageFont
+    os.makedirs(os.path.join(os.path.dirname(OUT), "scanned"), exist_ok=True)
+    base = _receipt_image()
+    _image_pdf(base.filter(ImageFilter.GaussianBlur(0.6)), "Scanned-Receipt.pdf")
+    tilted = _shade(base, 0.55, 0.55).rotate(4, resample=Image.BICUBIC, fillcolor=230).filter(ImageFilter.GaussianBlur(0.8))
+    _image_pdf(tilted, "Scanned-Receipt-Tilted.pdf")
+    # Photo: the page smaller on a dark desk, turned the other way, with a shadow and soft focus.
+    desk = Image.new("L", base.size, 70)
+    page = _shade(base, 0.45, 0.6).resize((int(base.size[0] * 0.8), int(base.size[1] * 0.8)), Image.BICUBIC)
+    page = page.rotate(-3, resample=Image.BICUBIC, expand=True, fillcolor=70)
+    desk.paste(page, ((base.size[0] - page.size[0]) // 2, (base.size[1] - page.size[1]) // 2))
+    _image_pdf(desk.filter(ImageFilter.GaussianBlur(1.0)), "Scanned-Receipt-Photo.pdf")
+    tamil_font = os.environ.get("TAMIL_FONT")
+    if tamil_font and os.path.exists(tamil_font):
+        img = Image.new("L", base.size, 240)
+        d = ImageDraw.Draw(img)
+        f = ImageFont.truetype(tamil_font, 40)
+        lines = ["\u0bb0\u0b9a\u0bc0\u0ba4\u0bc1 \u0b8e\u0ba3\u0bcd", "\u0bb5\u0bbe\u0b9f\u0bbf\u0b95\u0bcd\u0b95\u0bc8\u0baf\u0bbe\u0bb3\u0bb0\u0bcd \u0baa\u0bc6\u0baf\u0bb0\u0bcd",
+                 "\u0bae\u0bca\u0ba4\u0bcd\u0ba4 \u0ba4\u0bca\u0b95\u0bc8", "\u0ba8\u0ba9\u0bcd\u0bb1\u0bbf, \u0bae\u0bc0\u0ba3\u0bcd\u0b9f\u0bc1\u0bae\u0bcd \u0bb5\u0bb0\u0bc1\u0b95"] * 4
+        for i, t in enumerate(lines):
+            d.text((100, 140 + i * 80), t, font=f, fill=25)
+        _image_pdf(img, "Scanned-Tamil-Note.pdf")
 
 
 if __name__ == "__main__":

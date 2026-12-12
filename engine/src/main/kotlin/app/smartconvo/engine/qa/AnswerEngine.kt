@@ -98,8 +98,26 @@ class AnswerEngine(
                 if (again.outcome == Outcome.ANSWERED || again.outcome == Outcome.CALCULATED) { answer = again; q = fixed } else lastRoute = route
             }
         }
+        answer = flagUnclearScan(answer)
         state.remember(q, answer)
         return answer
+    }
+
+    /**
+     * When an answer rests on an amount, date or ID that the scan reader was not sure of, say so and point
+     * to the page, rather than state a possibly misread value as fact.
+     */
+    private fun flagUnclearScan(a: AnswerRecord): AnswerRecord {
+        if (a.outcome != Outcome.ANSWERED && a.outcome != Outcome.CALCULATED) return a
+        val cited = a.citations.map { it.docId }.toSet()
+        if (cited.isEmpty()) return a
+        val unclear = library.documents.filter { it.docId in cited }.flatMap { d ->
+            d.notes.warnings.filter { it.startsWith(app.smartconvo.engine.extract.OcrPages.UNCLEAR_NOTE) }
+                .flatMap { it.removePrefix(app.smartconvo.engine.extract.OcrPages.UNCLEAR_NOTE).split(", ") }
+        }.filter { it.isNotBlank() }
+        val hit = unclear.firstOrNull { w -> Regex("(?<![\\w])" + Regex.escape(w.trimEnd('.', ',')) + "(?![\\w])").containsMatchIn(a.display) } ?: return a
+        val note = "The scan isn't clear at \u201c${hit.trimEnd('.', ',')}\u201d, so check it with Show in document."
+        return a.copy(display = a.display.trimEnd() + "\n" + note, speech = a.speech.trimEnd() + " " + note)
     }
 
     // ---------------------------------------------------------------- routing
