@@ -96,6 +96,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -248,17 +249,20 @@ private fun DeviceSheet(connected: Boolean) {
     }
 }
 
-/** Device status and round buttons on one line, then a bold large title. */
+/** One line: the bold title on the left, then the device status and round buttons on the right. */
 @Composable
 internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
-    Column(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val shell = LocalShell.current
-            DeviceChip(shell.deviceConnected, shell.onDevice)
-            Spacer(Modifier.weight(1f))
-            actions()
-        }
-        Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, modifier = Modifier.padding(top = 14.dp))
+    Row(
+        modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            title, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        val shell = LocalShell.current
+        DeviceChip(shell.deviceConnected, shell.onDevice)
+        actions()
     }
 }
 
