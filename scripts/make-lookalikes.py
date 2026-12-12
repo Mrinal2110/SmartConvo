@@ -503,7 +503,98 @@ def statute():
     c.save()
 
 
+# ----------------------------------------------------------------------------- product specifications
+def phone_datasheet():
+    """Two-column key/value spec table in grouped sections, units, a feature tick list and footnotes."""
+    c = canvas.Canvas(os.path.join(OUT, "Nimbus-X5-Datasheet.pdf"), pagesize=A4)
+    W, H = A4
+    text(c, 50, H - 60, "Nimbus X5", "SansBold", 22)
+    text(c, 50, H - 80, "Technical specifications", "Sans", 11)
+    sections = [
+        ("Display", [("Size", "6.7 inch AMOLED"), ("Resolution", "2400 x 1080 pixels"), ("Refresh rate", "120 Hz"), ("Peak brightness", "1,800 nits¹")]),
+        ("Performance", [("Processor", "Octa-core 2.8 GHz"), ("RAM", "8 GB"), ("Storage", "128 GB / 256 GB"), ("Expandable", "No")]),
+        ("Battery", [("Capacity", "5,000 mAh"), ("Fast charging", "45 W wired"), ("Wireless charging", "15 W")]),
+        ("Camera", [("Rear", "50 MP main + 12 MP ultra-wide"), ("Front", "16 MP")]),
+        ("Dimensions & weight", [("Height", "163.4 mm"), ("Width", "75.1 mm"), ("Thickness", "7.9 mm"), ("Weight", "0.198 kg")]),
+        ("Durability", [("Water and dust", "IP68²"), ("Glass", "Toughened glass front")]),
+    ]
+    y = H - 120
+    for title, rows in sections:
+        c.setFillGray(0.92); c.rect(50, y - 4, W - 100, 16, fill=1, stroke=0); c.setFillGray(0)
+        text(c, 56, y, title, "SansBold", 10); y -= 18
+        for k, v in rows:
+            text(c, 60, y, k, "Sans", 9); text(c, 230, y, v, "Sans", 9); y -= 14
+        y -= 6
+    text(c, 50, y, "Features", "SansBold", 10); y -= 16
+    for f, ok in [("5G", True), ("NFC", True), ("Headphone jack", False), ("Dual SIM", True), ("FM radio", False)]:
+        text(c, 60, y, ("✓ " if ok else "✕ ") + f, "Sans", 9); y -= 13
+    y -= 8
+    text(c, 50, y, "Price: Rs 24,999 (8 GB + 128 GB), Rs 27,999 (8 GB + 256 GB)", "Sans", 9); y -= 22
+    text(c, 50, y, "¹ Measured in high brightness mode.", "Sans", 7); y -= 10
+    text(c, 50, y, "² Tested under controlled conditions; depth up to 1.5 m for 30 minutes.", "Sans", 7)
+    c.showPage(); c.save()
+
+
+def fridge_comparison():
+    """One table, three models as columns, rows of specs with units and yes/no."""
+    c = canvas.Canvas(os.path.join(OUT, "FrostLine-Refrigerators-Compare.pdf"), pagesize=landscape_a4())
+    W, H = landscape_a4()
+    text(c, 40, H - 50, "FrostLine double-door refrigerators: compare models", "SansBold", 16)
+    cols = ["Specification", "FL-240", "FL-310", "FL-415"]
+    xs = [40, 300, 470, 640]
+    rows = [
+        ("Capacity", "240 L", "310 L", "415 L"),
+        ("Energy rating", "3 star", "4 star", "5 star"),
+        ("Annual energy use", "212 kWh", "188 kWh", "176 kWh"),
+        ("Inverter compressor", "No", "Yes", "Yes"),
+        ("Frost free", "Yes", "Yes", "Yes"),
+        ("Convertible freezer", "No", "No", "Yes"),
+        ("Height", "1,520 mm", "1,640 mm", "1,780 mm"),
+        ("Weight", "48 kg", "56 kg", "67 kg"),
+        ("Warranty", "1 year", "1 year", "2 years"),
+        ("Price", "Rs 24,490", "Rs 31,990", "Rs 42,500"),
+    ]
+    y = H - 90
+    for i, h in enumerate(cols):
+        text(c, xs[i], y, h, "SansBold", 10)
+    c.line(40, y - 5, W - 40, y - 5); y -= 20
+    for r in rows:
+        for i, v in enumerate(r):
+            text(c, xs[i], y, v, "Sans", 10)
+        y -= 18
+    text(c, 40, y - 10, "Prices include GST. Energy use as per BEE test conditions.", "Sans", 8)
+    c.showPage(); c.save()
+
+
+def landscape_a4():
+    return (A4[1], A4[0])
+
+
+def fan_brochure():
+    """Brochure-style: marketing paragraphs with specs inside sentences and a small spec strip."""
+    c = canvas.Canvas(os.path.join(OUT, "Breeze-Air-Pro-Fan-Brochure.pdf"), pagesize=A4)
+    W, H = A4
+    text(c, 50, H - 70, "Breeze Air Pro", "SansBold", 26)
+    text(c, 50, H - 92, "The quiet BLDC ceiling fan for Indian summers", "Sans", 12)
+    y = para(c, 50, H - 130, [
+        "Breeze Air Pro moves 230 cubic metres of air every minute while using only 28 W at top speed,",
+        "about 65% less power than a regular 75 W fan. Its 1200 mm blades run at up to 370 RPM.",
+        "Control it with the included remote: five speeds, a sleep mode and a 1, 2 or 4 hour timer.",
+        "It runs on inverter backup for longer and starts reliably even at 140 V.",
+    ], "Sans", 10, 14)
+    y -= 14
+    text(c, 50, y, "At a glance", "SansBold", 12); y -= 18
+    strip = [("Sweep", "1200 mm"), ("Power", "28 W"), ("Air delivery", "230 CMM"), ("Speed", "370 RPM"), ("Warranty", "5 years")]
+    x = 50
+    for k, v in strip:
+        text(c, x, y, v, "SansBold", 12); text(c, x, y - 14, k, "Sans", 8); x += 100
+    y -= 44
+    para(c, 50, y, ["Colours: Pearl White, Matte Black, Wood Finish.", "Price: Rs 3,799 (remote included).", "Not suitable for outdoor use."], "Sans", 10, 14)
+    c.showPage(); c.save()
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     invoice(); r, o, d, w = wallet_statement(); bank_statement(); lease(); deck(); letter_doc(); brochure(); offer_letter(); statute()
+    phone_datasheet(); fridge_comparison(); fan_brochure()
     print("wallet rows", len(r), "opening", o, "deposits", round(d, 2), "withdrawals", round(w, 2), "closing", r[-1]["bal"])

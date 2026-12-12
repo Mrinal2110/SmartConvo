@@ -52,3 +52,55 @@ hing	leave benefit kitne saal baad milta hai?	four years
 death	is four years needed if the worker dies?	not be necessary||dies
 count	how many workers for the act to apply?	twelve||12
 time	within how many days must it be paid?	forty-five||45
+# Product specification sheets and short forms (2026-12-12 check).
+== Phone @ Nimbus-X5-Datasheet.pdf
+field	what is the battery capacity	5,000 mAh
+field	how heavy is it	0.198 kg||198 g
+unit	weight in grams	198
+yesno	is it waterproof	IP68
+yesno	does it support 5G	yes||5G
+yesno	does it have a headphone jack	no
+field	price of 128GB variant	24,999
+field	how fast does it charge	45 W
+explain	explain the display	6.7&&AMOLED&&120 Hz
+field	what processor does it have	2.8 GHz
+field	how much storage	128 GB&&256 GB
+outside	what does IP68 mean	1.5 m||couldn't find||not in
+field	what is the refresh rate	120 Hz
+field	how thick is it	7.9 mm
+hinglish	battery kitni hai	5,000 mAh
+hinglish	iska weight kitna hai	198
+== Fridges @ FrostLine-Refrigerators-Compare.pdf
+compare	which model has the biggest capacity	FL-415
+compare	compare FL-240 and FL-310	FL-240&&FL-310
+field	price of FL-310	31,990
+field	what is the energy rating of FL-415	5 star
+yesno	does FL-240 have an inverter compressor	no
+compare	which is the cheapest model	FL-240
+field	how much does FL-415 weigh	67 kg
+field	annual energy use of FL-310	188 kWh
+hinglish	FL-415 ki warranty kitni hai	2 years
+== Fan @ Breeze-Air-Pro-Fan-Brochure.pdf
+field	how much power does it use	28 W
+field	what is the sweep size	1200 mm
+field	what is the warranty	5 years
+field	how fast does it spin	370 RPM
+yesno	does it come with a remote	yes||remote
+field	what colours are available	Pearl White&&Matte Black
+explain	explain the timer	1, 2 or 4 hour
+yesno	can I use it outdoors	no||Not suitable
+field	how much less power than a regular fan	65%
+hinglish	iska price kya hai	3,799
+== Card @ Card-Terms.txt
+doc-abbr	what is APR	36%
+doc-abbr	what does APR stand for	Annual Percentage Rate
+doc-abbr	what is MAD	Minimum Amount Due
+glossary	what does EMI mean	Equated Monthly Instalment
+glossary	what is FCY	Foreign Currency
+unit	how many centimetres long is the box	15
+unit	how wide is the box	10 cm
+common	when does the late fee start	1 April 2026
+common	what is the date of birth	14/08/1990
+common	how many add-on cards	3
+common	what is the interest rate per year	36%
+unknown	what is XQR	waived||couldn't
