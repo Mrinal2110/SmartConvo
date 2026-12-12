@@ -138,3 +138,71 @@ items	how much for logo design	18,000
 items	subtotal	35,000.00
 pay	how do I pay	bank transfer||IFSC
 pay	GSTIN	29ABCDE1234F1Z5
+
+# Varied and basic phrasings on made-up look-alikes (2026-12-12): greetings, meta, casual/typos, Hinglish, yes/no, follow-ups, maths, outside questions.
+== Wallet @ Statement-Mar-24-wallet.pdf
+greet	hi	hi||hello||hey
+meta	what is this file	statement||wallet||transactions
+basic	opening balance pls	12,500.00
+basic	whats the closing balnce	17,488.00
+followup	and the opening?	12,500.00
+count	how many txns	29
+total	how much money came in	16,012.00
+total	how much did i spend	11,024.00
+calc	how much more did I receive than I spent	4,988||16,012.00 - 11,024.00
+extreme	what was the largest payment	2,050.00
+party	how much did I pay Anil Kumar	1,029.00
+date	what happened on 5th march	3 transactions on 5 Mar 2024
+hinglish	kitna paisa aaya	16,012.00
+outside	who is the prime minister	couldn't find||not in||don't see||doesn't say
+thanks	thanks	welcome||anytime||glad
+== Bank @ Statement-Apr-24-bank.pdf
+basic	closing bal	55,463.00
+basic	when was salary credited	03/04/2024||3 Apr
+total	how much went out	56,037.00
+party	swiggy spend	9,308.00
+count	how many times did I order from swiggy	8
+yesno	did I get a salary this month	yes||85,000.00
+== Invoice @ Invoice-QX42ZP7B.pdf
+basic	whats the total	48.00
+items	what did I buy	Pro plan&&Extra storage
+count	no of items	3
+cell	price of extra storage	6.00
+followup	how many of those	2
+== Lease @ Lease-Maple-Court.pdf
+cell	how much for blinds	100
+cell	oven cleaning cost	800
+cell	what if I damage an interior door	3,500
+== Phone @ Nimbus-X5-Datasheet.pdf
+meta	what is this about	Nimbus X5||phone||datasheet
+basic	battery	5,000 mAh
+basic	weight?	198
+yesno	waterproof?	IP68
+yesno	headphone jack?	no
+typo	wat is the refrsh rate	120 Hz
+typo	how much storge	128 GB
+hinglish	price kya hai	24,999
+followup	and how fast does it charge	45 W
+== Resume @ Resume-Brackets.pdf
+basic	name	Arjun Mehta
+basic	email id	arjun.mehta@mail.example
+basic	contact number	98000 11223
+basic	current company	Kestrel Retail
+basic	current designation	Senior Data Analyst
+duration	total experience	years
+duration	how many years of experience does he have	years
+followup	how long at Orbit Logistics	3 years
+edu	highest qualification	Master of Science
+edu	graduation	Bachelor of Technology
+skills	does he know python	yes||Python
+skills	does he know java	don't see||no||not
+== Invoice @ Invoice-Parties.pdf
+basic	who is the customer	Meera Kapoor
+basic	who is the seller	Copperleaf Studio
+basic	due date	20 Feb 2026
+basic	total payable	41,300.00
+basic	tax amount	6,300.00
+basic	invoice no	CLS/2026/0193
+items	list the items	Logo design&&Brand style guide
+pay	bank details	IFSC||account
+pay	ifsc code	HDFC0001234

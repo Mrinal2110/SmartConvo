@@ -41,6 +41,17 @@ object Phrases {
         r("\\bhow much (?:money|capital|cash|investment)\\b(?=[\\w ]{0,30}\\b(?:need|needs|want|wants|require|requires|raise|raising|ask|asking|seek|seeking)\\b)") to "how much funding",
         r("\\bhow much (?:are|is) (they|it|the company|the startup|the founders?) (?:raising|asking for|seeking)\\b") to "how much funding does $1 need",
         r("\\b(?:i|you) (?:did not|didn't|never) use(?:d)?\\b") to "unused",
+        // "and how fast does it charge": a follow-up opener before a full question.
+        r("^\\s*(?:and|also|then|ok and)\\s+(?=(?:what|how|who|whom|when|where|which|is|are|was|were|does|do|did|can|will)\\b)") to "",
+        // Chat shorthand.
+        r("\\btxns?\\b|\\btrxns?\\b|\\btrans\\b") to "transactions", r("\\bwat\\b|\\bwht\\b") to "what", r("\\bbal\\b") to "balance",
+        r("^\\s*(?:no\\.?|number|num) of ([\\p{L}][\\p{L} ]{1,30}?)\\s*([?.!]*)\\s*$") to "how many $1$2",
+        // Money in a statement: "how much went out" = spent; "how many times did I order from Swiggy" = payments to it.
+        r("\\bhow much (?:money )?(?:went|goes|has gone|got) out\\b") to "how much did I spend",
+        r("\\bhow many times did i (?:order|buy|pay|shop|eat)(?: \\w+)? (?:from|at|on|to) (.+?)\\s*([?.!]*)\\s*$") to "how many $1 payments$2",
+        r("^\\s*did i (?:get|receive) (?:a |my |the |any )?(salary|interest|refund|cashback|bonus)\\b.*?([?.!]*)\\s*$") to "$1 credited$2",
+        // "what if I damage an interior door" = the charge for it.
+        r("^\\s*what (?:if|happens if) i (?:damage|break|lose|stain|crack|scratch) (?:an?|the|my|any) (.+?)\\s*([?.!]*)\\s*$") to "$1 charge$2",
     ).map { (re, to) -> re to to }
 
     /** "day pass price?", "gst amount": a bare noun phrase ending in a price word is asking how much. */

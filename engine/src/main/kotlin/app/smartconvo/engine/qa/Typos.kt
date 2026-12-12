@@ -6,14 +6,23 @@ package app.smartconvo.engine.qa
  * when it occurs nowhere and exactly one close word wins; names and numbers are left alone.
  */
 object Typos {
-    fun fix(q: String, vocabulary: Map<String, Int>): String {
+    fun fix(q: String, vocabulary: Map<String, Int>, minLength: Int = 3): String {
         if (vocabulary.isEmpty()) return q
         return WORD.replace(q) { m ->
             val w = m.value
             val low = w.lowercase()
-            if (low.length < 3 || low in vocabulary || low in COMMON || low in Phrases.HINGLISH_VOCAB || w.first().isUpperCase() && w.drop(1).any { it.isLowerCase() }) w
-            else best(low, vocabulary)?.let { keepCase(w, it) } ?: w
+            if (low.length < minLength || low in vocabulary || low in COMMON || low in Phrases.HINGLISH_VOCAB || w.first().isUpperCase() && w.drop(1).any { it.isLowerCase() }) w
+            else best(low, vocabulary)?.takeIf { minLength < 5 || missingOneLetter(low, it) }?.let { keepCase(w, it) } ?: w
         }
+    }
+
+    /** "refrsh" → "refresh": [typed] is [word] with one letter left out (the safest slip to fix unasked). */
+    private fun missingOneLetter(typed: String, word: String): Boolean {
+        // "month" → "months" is a different word form, not a slip.
+        if (word.length != typed.length + 1 || word.startsWith(typed)) return false
+        var i = 0
+        for (c in word) if (i < typed.length && typed[i] == c) i++
+        return i == typed.length
     }
 
     private fun best(w: String, vocab: Map<String, Int>): String? {
