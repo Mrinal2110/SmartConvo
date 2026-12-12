@@ -106,6 +106,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
@@ -677,18 +678,27 @@ internal fun Divider() = HorizontalDivider(color = Card2)
  * About one second; plain text when motion is off. Screen readers get the whole answer at once.
  */
 @Composable
-private fun RevealText(text: String, animate: Boolean) {
+internal fun RevealText(text: String, animate: Boolean) {
     val reduce = LocalReduceMotion.current
     val words = remember(text) { Regex("\\S+").findAll(text).map { it.range }.toList() }
-    val progress = remember(text) { Animatable(if (animate && !reduce) 0f else words.size + 4f) }
-    LaunchedEffect(text, animate) {
-        if (animate && !reduce && progress.value < words.size + 4f) {
-            val step = (1000L / words.size.coerceAtLeast(1)).coerceIn(16L, 55L)
-            progress.animateTo(words.size + 4f, tween(((words.size + 4) * step).toInt(), easing = LinearEasing))
+    val end = words.size + 4f
+    // Decided once per answer: whether this answer plays the reveal. The caller's flag may flip to false a moment
+    // after the answer arrives; that must never stop the reveal half-way (it used to leave the words invisible).
+    val play = remember(text) { animate && !reduce }
+    val progress = remember(text) { Animatable(if (play) 0f else end) }
+    var finished by remember(text) { mutableStateOf(!play) }
+    LaunchedEffect(text) {
+        try {
+            if (play) {
+                val step = (1000L / words.size.coerceAtLeast(1)).coerceIn(16L, 55L)
+                progress.animateTo(end, tween(((words.size + 4) * step).toInt(), easing = LinearEasing))
+            }
+        } finally {
+            finished = true // cancelled or done: from here on the whole answer is drawn normally
         }
     }
-    val done = progress.value >= words.size + 4f
-    if (done) { Text(text, fontSize = 16.sp, lineHeight = 24.sp); return }
+    val done = finished || progress.value >= end
+    if (done) { Text(text, fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.testTag("answer-shown")); return }
     val shown = buildAnnotatedString {
         append(text)
         // Words not yet "printed" are transparent; the last few fade in. Spaces and layout stay as final.
@@ -697,5 +707,5 @@ private fun RevealText(text: String, animate: Boolean) {
             if (t < 1f) addStyle(SpanStyle(color = TextHi.copy(alpha = t)), r.first, r.last + 1)
         }
     }
-    Text(shown, fontSize = 16.sp, lineHeight = 24.sp, color = TextHi, modifier = Modifier.clearAndSetSemantics { this.text = AnnotatedString(text) })
+    Text(shown, fontSize = 16.sp, lineHeight = 24.sp, color = TextHi, modifier = Modifier.testTag("answer-revealing").clearAndSetSemantics { this.text = AnnotatedString(text) })
 }

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.core.view.WindowCompat
@@ -121,6 +122,10 @@ class ConversationTourTest {
             rule.onNodeWithContentDescription("Send question").performClick()
             rule.waitUntil(30_000) { vm.chat.size > before && vm.chat.last().answer != null }
             val ms = (System.nanoTime() - started) / 1_000_000
+            // The answer must become fully visible on its own (it used to stay invisible until the chat was reopened).
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithTag("answer-revealing", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+            }
             // Hide the keyboard so the screenshot shows the conversation. This works without window focus,
             // which the slow CI emulator can lose to a system "isn't responding" dialog (dismissed first).
             dismissSystemDialogs()
