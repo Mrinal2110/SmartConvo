@@ -395,7 +395,6 @@ object Regions {
         return out
     }
 
-    fun sameColumns(a: Region.Table, b: Region.Table): Boolean = columnMap(a, b) != null
 
     /**
      * For each column of [b], the column of [a] it continues, or null when [b] is not the same table. A page

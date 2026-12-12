@@ -37,7 +37,6 @@ class Vault private constructor(private val dataKey: SecretKey) {
         return String(c.doFinal(raw, IV, raw.size - IV), Charsets.UTF_8)
     }
 
-    fun isSealed(stored: String?) = stored?.startsWith(PREFIX) == true
 
     companion object {
         private const val PREFIX = "v1:"

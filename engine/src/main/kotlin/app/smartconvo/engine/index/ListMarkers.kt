@@ -58,8 +58,6 @@ object ListMarkers {
         return line.substring(m.end) to m.end
     }
 
-    /** True for characters that only decorate a list and must never be shown or spoken in an answer. */
-    fun isDecoration(c: Char): Boolean = c in BULLETS || c in PRIVATE_BULLETS || c in PRIVATE_TICKS || c in BOXES
 
     /** Removes bullet symbols from answer text (numbers such as "(b)" are kept: they carry meaning). */
     fun clean(text: String): String = text.lines().joinToString("\n") { l ->
