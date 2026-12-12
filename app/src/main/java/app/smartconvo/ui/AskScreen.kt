@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -64,13 +63,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VolumeUp
@@ -103,7 +106,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -116,6 +118,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -226,7 +229,8 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
-        ScopeCard(vm, compact = imeVisible, onChoose = { choosingScope = true }, onHistory = { vm.loadHistory(); showingHistory = true }, modifier = Modifier.padding(top = 8.dp))
+        ChatHeader(vm, onChoose = { choosingScope = true }, onHistory = { vm.loadHistory(); showingHistory = true })
+        WorkCard(vm)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (vm.chat.isEmpty()) EmptyChat(vm)
             else LazyColumn(
@@ -267,36 +271,34 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
             }
         }
         voiceNote?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 12.sp, color = Yellow) }
-        // One bar for both: type and send, or tap the microphone. It sits just above the floating navigation,
-        // or just above the keyboard while typing (the navigation is under the keyboard then).
+        // The message bar: "+" to add documents, a pill to type in with the microphone inside it, and one round
+        // dark button that sends (or stops the voice while an answer is being read aloud).
+        val shell = LocalShell.current
+        fun send() { if (input.isNotBlank()) { vm.ask(input); input = ""; voiceNote = null } }
         Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = if (imeVisible) 8.dp else NAV_SPACE - 8.dp).navigationBarsPadding()
-                .clip(RoundedCornerShape(24.dp)).background(Card).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 8.dp, bottom = if (imeVisible) 8.dp else NAV_SPACE - 8.dp).navigationBarsPadding(),
             verticalAlignment = Alignment.Bottom,
         ) {
-            // While an answer is being read aloud, the small mark becomes a stop button.
-            Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
-                if (speaking) Box(
-                    Modifier.size(28.dp).clip(CircleShape).background(Pill).clickable { speaker.stop(); listenAfterSpeech = false }
-                        .semantics { contentDescription = "Stop speaking"; role = Role.Button },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.Stop, null, Modifier.size(15.dp), tint = OnPill) }
-            }
-            TextField(
-                value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                placeholder = { Text(if (listening) "Listening…" else "Ask anything", color = Muted) }, maxLines = 4,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { if (input.isNotBlank()) { vm.ask(input); input = ""; voiceNote = null } }),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent, cursorColor = TextHi,
-                ),
-            )
-            Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundAction(Icons.Default.Add, "Add a document", background = Card, tint = TextHi, size = 48.dp) { shell.onAdd() }
+            Spacer(Modifier.width(8.dp))
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(Card).padding(start = 4.dp, end = 4.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                TextField(
+                    value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    placeholder = { Text(if (listening) "Listening…" else "Message…", color = Muted) }, maxLines = 4,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent, cursorColor = TextHi,
+                    ),
+                )
                 RoundAction(
                     if (listening) Icons.Default.Stop else Icons.Default.Mic, if (listening) "Stop listening" else "Ask by voice",
-                    background = if (listening) Danger else Card2, tint = TextHi,
+                    background = if (listening) Danger else Color.Transparent, tint = if (listening) OnAccent else TextHi, size = 48.dp,
                 ) {
                     if (listening) { speech.stop(); listening = false; listenAfterSpeech = false }
                     else if (!speech.available) voiceNote = "Speech recognition isn't available on this phone. You can type your question."
@@ -307,12 +309,15 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                         if (micAllowed()) startListening() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 }
-                Spacer(Modifier.width(6.dp))
-                RoundAction(
-                    Icons.AutoMirrored.Filled.Send, "Send question",
-                    background = if (input.isNotBlank()) Pill else Card2, tint = if (input.isNotBlank()) OnPill else Muted, enabled = input.isNotBlank(),
-                ) { vm.ask(input); input = ""; voiceNote = null }
             }
+            Spacer(Modifier.width(8.dp))
+            if (speaking) RoundAction(Icons.Default.Stop, "Stop speaking", background = Pill, tint = OnPill, size = 48.dp) {
+                speaker.stop(); listenAfterSpeech = false
+            }
+            else RoundAction(
+                Icons.Default.ArrowUpward, "Send question",
+                background = if (input.isNotBlank()) Pill else Card2, tint = if (input.isNotBlank()) OnPill else Muted, enabled = input.isNotBlank(), size = 48.dp,
+            ) { send() }
         }
     }
     if (choosingScope) {
@@ -334,67 +339,88 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
 }
 
 @Composable
-private fun RoundAction(icon: ImageVector, description: String, background: Color, tint: Color, enabled: Boolean = true, onClick: () -> Unit) {
+private fun RoundAction(icon: ImageVector, description: String, background: Color, tint: Color, enabled: Boolean = true, size: Dp = 40.dp, onClick: () -> Unit) {
     Box(
-        Modifier.size(40.dp).clip(CircleShape).background(background).clickable(enabled = enabled, onClick = onClick)
+        Modifier.size(size).clip(CircleShape).background(background).clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, Modifier.size(19.dp), tint = tint) }
 }
 
 /**
- * What the chat is asking in: the device status and header buttons, then the scope name (tap to
- * change it), how many documents it covers with their small thumbnails.
+ * A flat header like a messaging app: chat history on the left, what you are asking in (tap to change) in the
+ * middle, and the device and search status on the right.
  */
 @Composable
-private fun ScopeCard(vm: AppViewModel, compact: Boolean, onChoose: () -> Unit, onHistory: () -> Unit, modifier: Modifier) {
+private fun ChatHeader(vm: AppViewModel, onChoose: () -> Unit, onHistory: () -> Unit) {
     val shell = LocalShell.current
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Card).padding(horizontal = 18.dp, vertical = if (compact) 10.dp else 16.dp)) {
-        // While typing, the card keeps only the scope line so the conversation keeps its room.
-        AnimatedVisibility(!compact) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    DeviceChip(shell.deviceConnected, shell.onDevice)
-                    Spacer(Modifier.weight(1f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SmallRound(Icons.Default.History, "Chat history", onHistory)
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+        HeaderIcon(Icons.Default.Menu, "Chat history", onHistory)
         Row(
             Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onChoose)
-                .semantics(mergeDescendants = true) { contentDescription = "Choose what to ask in" },
-            verticalAlignment = Alignment.CenterVertically,
+                .semantics(mergeDescendants = true) { contentDescription = "Choose what to ask in" }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
-            Box(Modifier.size(26.dp).clip(CircleShape).background(scopeAccent(vm.scope)), contentAlignment = Alignment.Center) {
-                Icon(scopeIcon(vm.scope), null, Modifier.size(15.dp), tint = OnPill)
-            }
-            Spacer(Modifier.width(10.dp))
-            Text(vm.scopeLabel(), fontSize = if (compact) 18.sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Icon(Icons.Default.ExpandMore, null, Modifier.size(22.dp), tint = Muted)
+            val inside = vm.scope is Scope.OneDocument || vm.scope is Scope.InFolder
+            Text(if (inside) vm.scopeLabel() else "Chat", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp), tint = Muted)
         }
-        if (vm.scope is Scope.OneDocument || vm.scope is Scope.InFolder) {
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier.size(30.dp).clip(CircleShape).background(Card2).clickable { vm.chooseScope(Scope.Loose) }
-                    .semantics { contentDescription = "Back to library" },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.Close, null, Modifier.size(15.dp), tint = Muted) }
-        }
-        }
+        HeaderIcon(Icons.Outlined.Settings, if (shell.deviceConnected) "Settings, device connected" else "Settings, device not connected", shell.onDevice)
     }
 }
 
 @Composable
-private fun SmallRound(icon: ImageVector, description: String, onClick: () -> Unit) {
+private fun HeaderIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(36.dp).clip(CircleShape).background(Card2).clickable(onClick = onClick)
-            .semantics { contentDescription = description; role = Role.Button },
+        Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(17.dp), tint = TextHi) }
+    ) { Icon(icon, null, Modifier.size(22.dp), tint = TextHi) }
+}
+
+/**
+ * Work in progress (reading new documents, preparing meaning search) as a quiet card with a progress bar and
+ * a Details list, so a long import never looks like a frozen screen.
+ */
+@Composable
+private fun WorkCard(vm: AppViewModel) {
+    val importing = vm.imports.any { it.ok == null }
+    val preparing = vm.searchStatus?.startsWith("Preparing") == true
+    AnimatedVisibility(importing || preparing, enter = fadeIn(), exit = fadeOut()) {
+        var open by remember { mutableStateOf(false) }
+        val done = vm.imports.count { it.ok != null }
+        val total = vm.imports.size
+        val progress = when {
+            importing && total > 0 -> done.toFloat() / total
+            else -> Regex("(\\d+) of (\\d+)").find(vm.searchStatus.orEmpty())?.destructured?.let { (a, b) -> a.toFloat() / b.toFloat().coerceAtLeast(1f) } ?: 0f
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp).clip(RoundedCornerShape(20.dp)).background(Card)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Text(if (importing) "Reading your documents…" else "Preparing meaning search…", fontSize = 15.sp, color = Muted)
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0.02f, 1f) }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                color = Pill, trackColor = Card2, drawStopIndicator = {},
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (importing) "$done of $total done" else vm.searchStatus.orEmpty().substringAfter(": ", ""), fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
+                if (importing) Row(
+                    Modifier.clip(CircleShape).clickable { open = !open }.semantics { role = Role.Button }.padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Details", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp), tint = TextHi)
+                }
+            }
+            AnimatedVisibility(open && importing) {
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    vm.imports.forEach { Text("${displayTitle(it.name)} · ${it.state}", fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+        }
+    }
 }
 
 internal fun formatAccent(f: DocFormat): Color = when (f) {
@@ -500,8 +526,8 @@ private fun EmptyChat(vm: AppViewModel) {
 }
 
 /**
- * One question and its answer: the question in a bubble on the right with its time, the answer
- * beside a small mark. While answering, three soft dots hold the place (one line tall, so nothing
+ * One question and its answer: the question in a soft grey bubble on the right with its time, the answer
+ * as plain full-width text. While answering, three soft dots hold the place (one line tall, so nothing
  * jumps); a failed answer offers Retry. Long-press the answer for Copy, Read aloud and Ask again.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -515,15 +541,13 @@ fun TurnView(
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            Box(Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).background(Card2).padding(horizontal = 16.dp, vertical = 11.dp)) {
-                Text(turn.question, fontSize = 15.sp, lineHeight = 21.sp)
+            Box(Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(22.dp)).background(Card).padding(horizontal = 18.dp, vertical = 13.dp)) {
+                Text(turn.question, fontSize = 16.sp, lineHeight = 22.sp)
             }
             Text(timeOf(turn.askedAtMillis), fontSize = 11.sp, color = Muted, modifier = Modifier.padding(top = 3.dp, end = 6.dp))
         }
-        Spacer(Modifier.height(10.dp))
-        Row {
-            Box(Modifier.padding(top = 1.dp).size(24.dp).clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(Pink, Blue))))
-            Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.padding(horizontal = 4.dp)) {
             Column(Modifier.weight(1f)) {
                 val a = turn.answer
                 if (turn.state == TurnState.THINKING) ThinkingDots()

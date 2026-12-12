@@ -397,12 +397,12 @@ private fun FolderCard(f: Folder, accent: Color, modifier: Modifier, onLongClick
         modifier.scale(s).clip(RoundedCornerShape(26.dp)).background(accent)
             .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = onLongClick).padding(16.dp),
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(OnPill.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Folder, null, tint = OnPill)
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(OnAccent.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Folder, null, tint = OnAccent)
         }
         Spacer(Modifier.height(26.dp))
-        Text(f.name, color = OnPill, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(countLabel(f.docIds.size), color = OnPill.copy(alpha = 0.65f), fontSize = 13.sp)
+        Text(f.name, color = OnAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(countLabel(f.docIds.size), color = OnAccent.copy(alpha = 0.65f), fontSize = 13.sp)
     }
 }
 
@@ -431,9 +431,9 @@ private fun FolderHeader(f: Folder, accent: Color, onBack: () -> Unit, onAsk: ()
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Default.ChatBubble, null, Modifier.size(17.dp), tint = OnPill)
+                Icon(Icons.Default.ChatBubble, null, Modifier.size(17.dp), tint = OnAccent)
                 Spacer(Modifier.width(8.dp))
-                Text("Ask", color = OnPill, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text("Ask", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
         }
     }
@@ -467,7 +467,7 @@ private fun DocumentRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(formatAccent(d.format)), contentAlignment = Alignment.Center) {
-            Text(formatTag(d.format), color = OnPill, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(formatTag(d.format), color = OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {

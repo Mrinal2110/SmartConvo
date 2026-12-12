@@ -127,8 +127,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Light status and navigation icons on the dark background.
-        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        // Status and navigation icons follow the theme: dark on the light look, light on the dark one.
+        enableEdgeToEdge(
+            SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
         setContent {
             SmartConvoTheme {
                 Surface(Modifier.fillMaxSize(), color = Bg) {
@@ -171,7 +174,7 @@ private fun ModeCard(icon: ImageVector, title: String, subtitle: String, accent:
     Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = Card, modifier = modifier.fillMaxWidth()) {
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(accent), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = OnPill)
+                Icon(icon, null, tint = OnAccent)
             }
             Spacer(Modifier.width(16.dp))
             Column {
@@ -190,7 +193,7 @@ fun UnderConstructionScreen(onBack: () -> Unit) {
         Box(Modifier.padding(top = 8.dp)) { RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack) }
         Column(Modifier.fillMaxSize().padding(bottom = 80.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(Green).riseIn(0), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Storefront, null, Modifier.size(30.dp), tint = OnPill)
+                Icon(Icons.Default.Storefront, null, Modifier.size(30.dp), tint = OnAccent)
             }
             Text("Under construction", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp).riseIn(1))
             Text("The Merchant side is coming soon.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp).riseIn(2))
@@ -236,7 +239,7 @@ internal fun DeviceChip(connected: Boolean, onClick: () -> Unit) {
 private fun DeviceSheet(connected: Boolean) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp).clip(CircleShape).background(if (connected) Green else Card2), contentAlignment = Alignment.Center) {
-            Icon(if (connected) Icons.Default.BluetoothConnected else Icons.Default.BluetoothDisabled, null, tint = if (connected) OnPill else Muted)
+            Icon(if (connected) Icons.Default.BluetoothConnected else Icons.Default.BluetoothDisabled, null, tint = if (connected) OnAccent else Muted)
         }
         Text(if (connected) "Device connected" else "Device not connected", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
         Text(if (connected) "Ask out loud through your SmartConvo device." else "Your SmartConvo voice device will show here.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
@@ -333,7 +336,7 @@ private fun AddChoice(icon: ImageVector, title: String, subtitle: String, accent
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card2).clickable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(accent), contentAlignment = Alignment.Center) { Icon(icon, null, tint = OnPill) }
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(accent), contentAlignment = Alignment.Center) { Icon(icon, null, tint = OnAccent) }
         Spacer(Modifier.width(14.dp))
         Column {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -416,7 +419,7 @@ private fun SourcePassage(vm: AppViewModel, c: Citation, accent: Color, onShow: 
         } else {
             val text = buildAnnotatedString {
                 append(current.substring(0, c.start))
-                withStyle(SpanStyle(background = Yellow, color = OnPill, fontWeight = FontWeight.SemiBold)) { append(current.substring(c.start, c.end)) }
+                withStyle(SpanStyle(background = Yellow, color = OnAccent, fontWeight = FontWeight.SemiBold)) { append(current.substring(c.start, c.end)) }
                 append(current.substring(c.end))
             }
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card2).padding(14.dp)) {

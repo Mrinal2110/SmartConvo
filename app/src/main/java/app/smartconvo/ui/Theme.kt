@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -21,37 +23,65 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-// Dark, layered palette with four bright accents for folders and file types.
-val Bg = Color(0xFF121214)
-val Card = Color(0xFF1F1F23)
-val Card2 = Color(0xFF2A2A2E)
-val TextHi = Color(0xFFFAFAFA)
-val Muted = Color(0xFF8A8A93)
-val Bar = Color(0xFF161618)
-val Pill = Color(0xFFF4F4F5)
-val OnPill = Color(0xFF111111)
-val Yellow = Color(0xFFF1D97C)
-val Green = Color(0xFF8FDDBF)
-val Blue = Color(0xFF8DB8F2)
-val Pink = Color(0xFFF2B8D5)
-val Danger = Color(0xFFFF6B6B)
-val Accents = listOf(Yellow, Green, Blue, Pink)
+/**
+ * The app's colours. Light is the default look: white space, soft grey surfaces and a dark accent for the
+ * main action. Dark follows the phone's setting. Accent tiles (folders, file types) carry dark text in both.
+ */
+class Palette(
+    val bg: Color, val card: Color, val card2: Color, val textHi: Color, val muted: Color, val bar: Color,
+    val pill: Color, val onPill: Color, val yellow: Color, val green: Color, val blue: Color, val pink: Color,
+    val danger: Color, val dark: Boolean,
+)
+
+val LightPalette = Palette(
+    bg = Color(0xFFFFFFFF), card = Color(0xFFF4F4F5), card2 = Color(0xFFEDEDEF), textHi = Color(0xFF111113),
+    muted = Color(0xFF8E8E93), bar = Color(0xFFFFFFFF), pill = Color(0xFF1C1C1E), onPill = Color(0xFFFFFFFF),
+    yellow = Color(0xFFF6E3A1), green = Color(0xFFC3E9D7), blue = Color(0xFFCADCF6), pink = Color(0xFFF5D3E3),
+    danger = Color(0xFFE5484D), dark = false,
+)
+
+val DarkPalette = Palette(
+    bg = Color(0xFF121214), card = Color(0xFF1F1F23), card2 = Color(0xFF2A2A2E), textHi = Color(0xFFFAFAFA),
+    muted = Color(0xFF8A8A93), bar = Color(0xFF161618), pill = Color(0xFFF4F4F5), onPill = Color(0xFF111111),
+    yellow = Color(0xFFF1D97C), green = Color(0xFF8FDDBF), blue = Color(0xFF8DB8F2), pink = Color(0xFFF2B8D5),
+    danger = Color(0xFFFF6B6B), dark = true,
+)
+
+/** The palette in use; set by [SmartConvoTheme] from the phone's light/dark setting (a change recreates the screen). */
+internal object Colors { var p: Palette = LightPalette }
+
+val Bg get() = Colors.p.bg
+val Card get() = Colors.p.card
+val Card2 get() = Colors.p.card2
+val TextHi get() = Colors.p.textHi
+val Muted get() = Colors.p.muted
+val Bar get() = Colors.p.bar
+val Pill get() = Colors.p.pill
+val OnPill get() = Colors.p.onPill
+/** Text and icons on an accent tile: dark in both themes, since accents are light pastels. */
+val OnAccent = Color(0xFF111111)
+val Yellow get() = Colors.p.yellow
+val Green get() = Colors.p.green
+val Blue get() = Colors.p.blue
+val Pink get() = Colors.p.pink
+val Danger get() = Colors.p.danger
+val Accents get() = listOf(Yellow, Green, Blue, Pink)
 
 /** Fast start, soft landing: the easing used for screen and row entrances. */
 val Smooth = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-private val colors = darkColorScheme(
-    primary = Pill, onPrimary = OnPill,
-    primaryContainer = Card2, onPrimaryContainer = TextHi,
-    secondary = Green, onSecondary = OnPill,
-    secondaryContainer = Card2, onSecondaryContainer = TextHi,
-    background = Bg, onBackground = TextHi,
-    surface = Bg, onSurface = TextHi,
-    surfaceVariant = Card, onSurfaceVariant = Muted,
-    surfaceContainerLowest = Card, surfaceContainerLow = Card, surfaceContainer = Card,
-    surfaceContainerHigh = Card, surfaceContainerHighest = Card2,
-    outline = Card2, outlineVariant = Card2,
-    error = Danger,
+private fun scheme(p: Palette) = (if (p.dark) darkColorScheme() else lightColorScheme()).copy(
+    primary = p.pill, onPrimary = p.onPill,
+    primaryContainer = p.card2, onPrimaryContainer = p.textHi,
+    secondary = p.green, onSecondary = OnAccent,
+    secondaryContainer = p.card2, onSecondaryContainer = p.textHi,
+    background = p.bg, onBackground = p.textHi,
+    surface = p.bg, onSurface = p.textHi,
+    surfaceVariant = p.card, onSurfaceVariant = p.muted,
+    surfaceContainerLowest = p.card, surfaceContainerLow = p.card, surfaceContainer = p.card,
+    surfaceContainerHigh = p.card, surfaceContainerHighest = p.card2,
+    outline = p.card2, outlineVariant = p.card2,
+    error = p.danger,
 )
 
 private val shapes = Shapes(
@@ -71,8 +101,10 @@ fun SmartConvoTheme(content: @Composable () -> Unit) {
     val reduce = remember {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
+    val palette = if (isSystemInDarkTheme()) DarkPalette else LightPalette
+    Colors.p = palette
     CompositionLocalProvider(LocalReduceMotion provides reduce) {
-        MaterialTheme(colorScheme = colors, shapes = shapes, content = content)
+        MaterialTheme(colorScheme = scheme(palette), shapes = shapes, content = content)
     }
 }
 
