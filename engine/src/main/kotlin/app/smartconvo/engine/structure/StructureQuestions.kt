@@ -29,6 +29,7 @@ class StructureQuestions {
         return WhatIf.answer(q, docs)
             ?: docName(q, docs)
             ?: resumes.answer(q, docs)
+            ?: Parties.answer(q, docs)
             ?: sectionRef(q, docs)
             ?: nextSection(q)
             ?: whichSection(q, docs)

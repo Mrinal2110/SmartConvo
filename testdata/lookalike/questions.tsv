@@ -91,3 +91,50 @@ explain	explain the timer	1, 2 or 4 hour
 yesno	can I use it outdoors	no||Not suitable
 field	how much less power than a regular fan	65%
 hinglish	iska price kya hai	3,799
+== Resume @ Resume-Brackets.pdf
+basic	what is this document about	data analyst||résumé||resume
+basic	whose resume is this	Arjun Mehta
+basic	what is his email	arjun.mehta@mail.example
+basic	phone number	98000 11223
+basic	where is he based	Pune
+job	where does he work now	Kestrel Retail
+job	what is his current role	Senior Data Analyst
+job	when did he join Kestrel Retail	Aug 2023
+job	when did he work at Orbit Logistics	Mar 2020&&Jul 2023
+job	what did he do at Orbit Logistics	delivery delays
+job	list his jobs	Kestrel Retail&&Orbit Logistics&&Northwind Traders
+job	what was his first job	Bluebell Foods||Northwind Traders
+duration	how long has he worked	years
+duration	total work experience	years
+duration	how long did he work at Orbit Logistics	3 years
+duration	how many years at Northwind Traders	1 year||20 months||1 year 8 months
+edu	what is his education	Master of Science&&Business Analytics
+edu	where did he do his masters	Lakeshore University
+edu	bachelors degree	Bachelor of Technology&&Computer Science
+edu	which college for bachelors	Deccan Institute
+edu	when did he finish masters	2018
+skills	what are his skills	SQL&&Python&&Power BI
+skills	does he know Tableau	yes||Tableau
+tools	what tools did he use at Orbit Logistics	pandas||Tableau
+proj	what projects	Footfall
+== Invoice @ Invoice-Parties.pdf
+basic	what is this	invoice
+basic	invoice number	CLS/2026/0193
+basic	invoice date	05 Feb 2026
+basic	total amount	41,300.00
+party	who is it billed to	Meera Kapoor
+party	bill to	Meera Kapoor
+party	to whom is the invoice	Meera Kapoor
+party	who sent the invoice	Copperleaf Studio
+party	who is the invoice from	Copperleaf Studio
+party	by whom	Copperleaf Studio
+party	ship to address	Hebbal
+party	where is it shipped	Hebbal||Warehouse
+due	when is payment due	20 Feb 2026
+due	by when should I pay	20 Feb 2026
+items	what items are billed	Logo design&&Brand style guide
+items	how much is GST	6,300.00
+items	how much for logo design	18,000
+items	subtotal	35,000.00
+pay	how do I pay	bank transfer||IFSC
+pay	GSTIN	29ABCDE1234F1Z5
