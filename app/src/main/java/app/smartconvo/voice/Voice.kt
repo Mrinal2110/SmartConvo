@@ -21,7 +21,7 @@ class SpeechInput(private val context: Context) {
 
     val available: Boolean get() = SpeechRecognizer.isRecognitionAvailable(context)
 
-    fun start(onPartial: (String) -> Unit, onResult: (String) -> Unit, onError: (String) -> Unit, onEnd: () -> Unit, onSilence: (() -> Unit)? = null) {
+    fun start(onPartial: (String) -> Unit, onResult: (String) -> Unit, onError: (String) -> Unit, onEnd: () -> Unit, onSilence: (() -> Unit)? = null, onLevel: (Float) -> Unit = {}) {
         stop()
         val r = if (android.os.Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
             SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
@@ -30,9 +30,10 @@ class SpeechInput(private val context: Context) {
         r.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
+            // Loudness for the small waveform: the recognizer reports roughly -2..10 dB.
+            override fun onRmsChanged(rmsdB: Float) = onLevel(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
             override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() = Unit
+            override fun onEndOfSpeech() = onLevel(0f)
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
             override fun onPartialResults(partialResults: Bundle?) {
                 partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let(onPartial)

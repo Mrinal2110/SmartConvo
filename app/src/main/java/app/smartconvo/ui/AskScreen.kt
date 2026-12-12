@@ -109,6 +109,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Modifier
@@ -157,6 +159,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
     var input by rememberSaveable(scopeKeyNow) { mutableStateOf("") }
     var listening by remember { mutableStateOf(false) }
     var voiceNote by remember { mutableStateOf<String?>(null) }
+    var micLevel by remember { mutableFloatStateOf(0f) }
     // No mode switch: asking by voice starts a hands-free spoken conversation (answers read aloud, then it
     // listens again); typing switches back to text replies.
     var speakAnswers by rememberSaveable { mutableStateOf(false) }
@@ -218,8 +221,9 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                 if (speakAnswers) handle(voice.heard(text)) else { input = text; voiceNote = "Check the transcript, then send." }
             },
             onError = { voiceNote = it },
-            onEnd = { listening = false },
+            onEnd = { listening = false; micLevel = 0f },
             onSilence = if (speakAnswers) ({ handle(voice.onSilence()) }) else null,
+            onLevel = { micLevel = it },
         )
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -304,6 +308,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundAction(Icons.Default.Add, "Add a document", background = Color.Transparent, tint = TextHi, size = 40.dp, outlined = true) { shell.onAdd() }
                 Spacer(Modifier.weight(1f))
+                if (listening) { MicWave(micLevel); Spacer(Modifier.width(8.dp)) }
                 RoundAction(
                     if (listening) Icons.Default.Stop else Icons.Default.Mic, if (listening) "Stop listening" else "Ask by voice",
                     background = if (listening) Danger else Color.Transparent, tint = if (listening) OnPill else TextHi, size = 44.dp,
@@ -705,4 +710,18 @@ internal fun RevealText(text: String, animate: Boolean) {
         }
     }
     Text(shown, fontSize = 16.sp, lineHeight = 24.sp, color = TextHi, modifier = Modifier.testTag("answer-revealing").clearAndSetSemantics { this.text = AnnotatedString(text) })
+}
+
+/** Five thin bars that follow the microphone's loudness while listening (static bars when motion is reduced). */
+@Composable
+private fun MicWave(level: Float) {
+    val reduce = LocalReduceMotion.current
+    val shown by animateFloatAsState(if (reduce) 0.5f else level, tween(if (reduce) 0 else 90), label = "mic-level")
+    val shape = listOf(0.45f, 0.8f, 1f, 0.7f, 0.5f)
+    Row(
+        Modifier.height(24.dp).semantics { contentDescription = "Listening" },
+        horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        shape.forEach { k -> Box(Modifier.width(3.dp).height((4f + 20f * shown * k).dp).clip(RoundedCornerShape(2.dp)).background(TextHi)) }
+    }
 }
