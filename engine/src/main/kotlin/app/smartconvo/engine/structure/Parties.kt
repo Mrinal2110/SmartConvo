@@ -54,6 +54,7 @@ object Parties {
 
     fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
         val s = q.lowercase().replace('’', '\'')
+        if (DUE_Q.containsMatchIn(s)) dueDate(docs.filter { isBill(it) })?.let { return it }
         if (HOW_PAY.containsMatchIn(s)) payment(docs.filter { isBill(it) })?.let { return it }
         val role = when {
             SHIP_Q.containsMatchIn(s) -> Role.SHIP_TO
@@ -78,6 +79,16 @@ object Parties {
                 else -> p.name
             }
             return answered("$text.", listOf(cite(d, p.block)))
+        }
+        return null
+    }
+
+    /** "By when should I pay?": the due-date field. */
+    private fun dueDate(bills: List<DocumentRevision>): AnswerRecord? {
+        for (d in bills) for (b in d.blocks) for (f in b.fields) {
+            if (!DUE_LABEL.containsMatchIn(f.label)) continue
+            val v = b.text.substring(f.start, f.end).trim()
+            if (v.any(Char::isDigit)) return answered("$v.", listOf(cite(d, b, f.start, f.end)))
         }
         return null
     }
@@ -133,6 +144,8 @@ object Parties {
     private val SHIP_Q = Regex("\\b(ship(?:ped|ping)?(?: to)?|deliver(?:y|ed|ing)?(?: to| address)?|consignee|where (?:is it|will it be|are (?:they|the goods|the items)) (?:going|sent|delivered|shipped))\\b")
     private val SELLER_Q = Regex("\\b(who (?:sent|issued|raised|made|created|wrote|prepared|billed|charged)|by whom|from whom|who(?:'s| is) (?:it|this|the (?:invoice|bill|receipt)) from|who is the (?:seller|vendor|supplier|sender|biller)|seller|vendor|supplier|sender|which (?:company|shop|store|business)|company name|who (?:should|do) i pay|pay (?:to )?whom|whom (?:should|do) i pay)\\b")
     private val BUYER_Q = Regex("\\b(to whom|for whom|who(?:'s| is) (?:it|this|the (?:invoice|bill|receipt))(?: bill)? (?:for|to|addressed to|issued to|billed to)|who(?:'s| is) this bill for|bill(?:ed)? to|invoiced to|sold to|customer|client|buyer|recipient|who (?:has to|must|should|will) pay|who pays|whose (?:invoice|bill))\\b")
+    private val DUE_Q = Regex("\\bby when\\b|\\bwhen (?:should|do|must|can|is|will) (?:i |we )?(?:pay|it (?:be )?due|payment due|the payment)\\b|\\b(?:due|last) date\\b|\\bdeadline\\b|\\bpay (?:it )?by when\\b")
+    private val DUE_LABEL = Regex("(?i)\\b(due|pay by|payable by|last date)\\b")
     private val HOW_PAY = Regex("\\bhow (?:do|can|should|to) (?:i |we )?(?:make (?:the )?)?pay(?:ment)?\\b|\\bpayment (?:method|mode|details|options|instructions|info)\\b|\\bbank (?:details|account)\\b|\\bwhere (?:do|should|can) i pay\\b")
     private val PAY_LINE = Regex("(?i)\\b(bank transfer|pay by|payable to|upi|ifsc|account (?:no|number)|a/c|cheque|payment (?:mode|method|instructions)|neft|rtgs|imps|swift|iban)\\b")
     private val ADDRESS_Q = Regex("\\b(address|where|located|location)\\b")
