@@ -530,7 +530,7 @@ fun TurnView(
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Card2) {
                                 DropdownMenuItem(text = { Text("Copy answer") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { copy(context, a.display); menu = false })
                                 DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Default.Share, null) }, onClick = { share(context, a.display); menu = false })
-                                DropdownMenuItem(text = { Text("Read aloud") }, leadingIcon = { Icon(Icons.Default.VolumeUp, null) }, onClick = { onSpeak(VoiceSession.spoken(a.spokenText())); menu = false })
+                                DropdownMenuItem(text = { Text("Read aloud") }, leadingIcon = { Icon(Icons.Default.VolumeUp, null) }, onClick = { onSpeak(VoiceSession.spoken(app.smartconvo.engine.qa.ChatMessages.answer(a).spoken)); menu = false })
                                 if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) DropdownMenuItem(text = { Text("More detail") }, leadingIcon = { Icon(Icons.Outlined.Info, null) }, onClick = { onOpenSource(a); menu = false })
                                 DropdownMenuItem(text = { Text("Ask again") }, leadingIcon = { Icon(Icons.Default.Refresh, null) }, onClick = { onAskAgain(); menu = false })
                             }
@@ -663,12 +663,8 @@ private fun dayLabel(millis: Long): String {
 
 
 /** "Leave Policy · p. 2 · +1" or "Show working": a hint, not part of the answer. */
-internal fun sourceHint(a: AnswerRecord): String {
-    val c: Citation = a.citations.firstOrNull() ?: return "Show working"
-    val where = c.locator.page?.let { "p. $it" } ?: c.locator.lineStart?.let { "line $it" }
-    val others = a.citations.map { it.docId }.distinct().size - 1
-    return listOfNotNull(displayTitle(c.docName), where, if (others > 0) "+$others" else null, if (a.calculation.isNotEmpty()) "working" else null).joinToString(" · ")
-}
+internal fun sourceHint(a: AnswerRecord): String =
+    app.smartconvo.engine.qa.ChatMessages.answer(a) { displayTitle(it) }.sourceHint ?: "Show working"
 
 @Composable
 internal fun Divider() = HorizontalDivider(color = Card2)
