@@ -61,15 +61,24 @@ class ScreenshotTourTest {
 
     /** The slow CI emulator sometimes shows a system "isn't responding" dialog for the launcher; dismiss it. */
     private fun dismissSystemDialogs() {
-        repeat(3) { device.findObject(By.text("Wait"))?.click() ?: return; Thread.sleep(500) }
+        repeat(3) {
+            val wait = device.findObject(By.text("Wait")) ?: return
+            // The dialog can vanish between finding and clicking it; that is fine.
+            runCatching { wait.click() }
+            Thread.sleep(500)
+        }
     }
 
     private fun closeEvidence() {
-        repeat(3) {
+        // The sheet animates out; give each back press time to finish before trying again.
+        // The sheet's own close button first; back and a tap outside only as fallbacks.
+        runCatching { rule.onNodeWithContentDescription("Close evidence").performClick() }
+        runCatching { rule.waitUntil(5_000) { rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty() } }
+        repeat(4) {
             if (rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty()) return
-            device.pressBack()
-            Thread.sleep(1000)
-            rule.waitForIdle()
+            // Back first; if the sheet ignores it, tap the dimmed area above the sheet.
+            if (it % 2 == 0) device.pressBack() else device.click(device.displayWidth / 2, device.displayHeight / 8)
+            runCatching { rule.waitUntil(4_000) { rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty() } }
         }
         assertTrue("Evidence sheet did not close", rule.onAllNodesWithText("Evidence").fetchSemanticsNodes().isEmpty())
     }
@@ -92,15 +101,8 @@ class ScreenshotTourTest {
 
     @Test fun tour() {
         rule.waitForIdle()
-        shot("choose-mode")
-        // Merchant is a placeholder for now: an "Under construction" page with a way back.
-        rule.onNodeWithText("Use as Merchant").performClick()
-        rule.waitUntilAtLeastOneExists(hasText("Under construction"), 5_000)
-        shot("merchant-under-construction")
-        assertTrue("Merchant must not open a library", rule.activity.vm.mode == null)
-        rule.onNodeWithContentDescription("Back").performClick()
-        rule.waitUntilAtLeastOneExists(hasText("Use for Personal documents"), 5_000)
-        rule.onNodeWithText("Use for Personal documents").performClick()
+        // The app opens straight into the Library.
+        rule.waitUntil(30_000) { !rule.activity.vm.busy }
         rule.waitForIdle()
         shot("documents-empty")
 
@@ -124,6 +126,19 @@ class ScreenshotTourTest {
         rule.runOnUiThread { rule.activity.vm.import(listOf(staff, manual, warranty)) }
         rule.waitUntil(15_000) { rule.activity.vm.documents.size == 3 }
         shot("documents-imported")
+
+        // The progress card with its named steps: shown here with a scanned file part-way through OCR.
+        val fake = app.smartconvo.ui.ImportStatus(
+            "Scanned-Receipt.pdf", "Scanning the text", null,
+            stage = app.smartconvo.ui.ImportStage.SCAN, step = 0.4f, stepNote = "Page 3 of 8", scanned = true,
+        )
+        rule.runOnUiThread { rule.activity.vm.imports.add(fake) }
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Show details"), 5_000)
+        rule.onNodeWithContentDescription("Show details").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Scan text"), 5_000)
+        shot("progress-card")
+        rule.runOnUiThread { rule.activity.vm.imports.remove(fake) }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Scan text").fetchSemanticsNodes().isEmpty() }
 
         // Folders: long-press one document, tick another, Group, name it, open it, ask inside it.
         rule.onNodeWithText("Pump Manual").performTouchInput { longClick() }
@@ -149,11 +164,6 @@ class ScreenshotTourTest {
         ask("How often should I clean the inlet filter?", "every 3 months")
         ask("When was Ravi born?", "couldn't find")
         shot("ask-in-folder")
-        // Chat and speech in the same screen: switch to spoken replies and back.
-        rule.onNodeWithContentDescription("Spoken replies").performClick()
-        rule.waitForIdle()
-        shot("ask-speech-mode")
-        rule.onNodeWithContentDescription("Chat replies").performClick()
         rule.onNodeWithContentDescription("Choose what to ask in").performClick()
         rule.waitUntilAtLeastOneExists(hasText("Ask in"), 5_000)
         shot("scope-selector")
@@ -185,7 +195,8 @@ class ScreenshotTourTest {
         ask("Forecast next month's sales", "outside this assistant's scope")
         shot("ask-prose-and-unsupported")
 
-        rule.onAllNodesWithText("Pump Manual ·", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+        // The newest answer is first (the chat is drawn from the bottom) and always fully on screen.
+        rule.onAllNodesWithText("Pump Manual ·", substring = true)[0].performClick()
         rule.waitUntilAtLeastOneExists(hasText("Evidence"), 5_000)
         shot("evidence-source-passage")
         closeEvidence()
@@ -202,7 +213,7 @@ class ScreenshotTourTest {
         device.pressBack()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Device not connected").fetchSemanticsNodes().isEmpty() }
         // The segmented filter.
-        rule.onNodeWithText("Folders").performClick()
+        rule.onNodeWithText("Grouped").performClick()
         rule.waitForIdle()
         shot("library-folders")
         rule.onNodeWithText("Documents").performClick()
@@ -231,11 +242,11 @@ class ScreenshotTourTest {
         ask("What is the refund window?", "7 days from the bill date")
         shot("ask-pasted-text")
 
-        // Two documents that disagree: both values are shown with where they came from.
+        // An older version of the notice: the current one answers and the older value is mentioned with its source.
         rule.runOnUiThread { rule.activity.vm.importText("Old-Shop-Notice.txt", "OLD SHOP NOTICE\nRefund window: 14 days from the bill date\n") }
         rule.waitUntil(10_000) { rule.activity.vm.documents.size == 5 }
         rule.runOnUiThread { rule.activity.vm.newConversation() }
-        ask("What is the refund window?", "Your documents don't agree")
+        ask("What is the refund window?", "older version")
         shot("ask-conflict")
     }
 

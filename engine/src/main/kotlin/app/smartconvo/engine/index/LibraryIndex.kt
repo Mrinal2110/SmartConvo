@@ -47,6 +47,14 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
     private var avgLen = 1.0
     val docById: Map<String, DocumentRevision> = docs.associateBy { it.docId }
 
+    /** Every word in the documents (lower case) with how often it occurs, for typo correction. */
+    val words: Map<String, Int> by lazy {
+        val m = HashMap<String, Int>()
+        val re = Regex("\\p{L}+")
+        for (d in docs) for (b in d.blocks) for (w in re.findAll(b.text)) { val k = w.value.lowercase(); m[k] = (m[k] ?: 0) + 1 }
+        m
+    }
+
     /** Dated entries (résumé jobs, project periods), in document order. */
     val timeline: List<TimelineEntry> by lazy { Timeline.extract(docs) }
 
@@ -75,11 +83,13 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
             for (b in blocks.filter { it.kind != BlockKind.CELL }) {
                 var offset = 0
                 for (line in b.text.split('\n')) {
-                    val m = FieldPatterns.LABEL_VALUE.find(line)
+                    // "• Job Title: Engineer" is a field too: the bullet is decoration.
+                    val (rest, shift) = ListMarkers.strip(line)
+                    val m = FieldPatterns.LABEL_VALUE.find(rest)
                     if (m != null) {
                         val v = m.groups[2]!!.range
-                        val valueEnd = trimValueEnd(line, v.first, v.last + 1)
-                        sectionFields += Triple(m.groupValues[1].trim(), b, (offset + v.first) until (offset + valueEnd))
+                        val valueEnd = trimValueEnd(rest, v.first, v.last + 1)
+                        sectionFields += Triple(m.groupValues[1].trim(), b, (offset + shift + v.first) until (offset + shift + valueEnd))
                     }
                     offset += line.length + 1
                 }

@@ -12,6 +12,7 @@ import app.smartconvo.engine.index.Timeline
 import app.smartconvo.engine.index.TimelineEntry
 import app.smartconvo.engine.Outcome
 import app.smartconvo.engine.library.Library
+import app.smartconvo.engine.library.Versions
 import app.smartconvo.engine.math.Dates
 import app.smartconvo.engine.math.Numbers
 import app.smartconvo.engine.math.ParsedDate
@@ -44,19 +45,23 @@ class AnswerEngine(
     private val semanticReader = semantic?.let { SemanticSentenceReader(it) }
 
     val state = ConversationState()
+    private val tableQuestions = TableQuestions()
+    private val structure = app.smartconvo.engine.structure.StructureQuestions()
 
     /** Documents that questions are answered from (a folder or one document); null means the whole library. */
     var scope: Set<String>? = null
         private set
     private var scopedIndex: Triple<Long, Set<String>, LibraryIndex>? = null
 
-    @Synchronized fun newConversation() = state.reset()
+    @Synchronized fun newConversation() { state.reset(); tableQuestions.reset(); structure.reset() }
 
     /** Limits answers to [docIds] (null = all documents). A different scope starts a new conversation. */
     @Synchronized fun setScope(docIds: Set<String>?) {
         if (docIds == scope) return
         scope = docIds
         state.reset()
+        tableQuestions.reset()
+        structure.reset()
     }
 
     /** The search index for the current scope, rebuilt only when the scope or the library changes. */
@@ -68,25 +73,93 @@ class AnswerEngine(
     }
 
     @Synchronized fun ask(question: String): AnswerRecord {
-        val q = question.trim()
+        lastRoute = ""
         if (state.libraryGeneration != library.generation) {
             // Library changed (import, replacement or deletion): earlier evidence may be stale.
             state.reset()
             state.libraryGeneration = library.generation
         }
+        // Greetings, thanks, goodbyes, opinions: answered as a person would, without touching follow-up context.
+        SmallTalk.reply(question)?.let { lastRoute = "small-talk"; return it }
         val idx = scopeIndex()
-        val answer = when {
+        // Everyday or Hinglish wording becomes the plain question first.
+        var q = dropDocumentPlace(Phrases.normalize(question.trim()), idx)
+        var answer = when {
             q.isEmpty() -> Templates.empty()
             idx.docs.isEmpty() && scope != null && library.index.docs.isNotEmpty() -> Templates.emptyScope()
             idx.docs.isEmpty() -> Templates.noDocuments()
             RESET.containsMatchIn(q) -> { state.reset(); Templates.reset() }
+            INCLUDED_FOLLOW.containsMatchIn(q) && includedWithLast(idx) != null -> includedWithLast(idx)!!
             else -> answer(q, idx, forced = null)
         }
+        // Nothing found: maybe a typing slip. Try once more with words fixed against the documents' own words.
+        if (answer.outcome == Outcome.MISSING && idx.docs.isNotEmpty()) {
+            val fixed = Typos.fix(q, library.index.words)
+            if (fixed != q) {
+                val route = lastRoute
+                val again = answer(fixed, idx, forced = null)
+                if (again.outcome == Outcome.ANSWERED || again.outcome == Outcome.CALCULATED) { answer = again; q = fixed } else lastRoute = route
+            }
+        }
+        answer = flagUnclearScan(answer)
         state.remember(q, answer)
         return answer
     }
 
+    /**
+     * "What do you get with it?" right after a price: the words that follow the value in its own sentence
+     * ("₹500 with coffee, snack and a garden").
+     */
+    private fun includedWithLast(idx: LibraryIndex): AnswerRecord? {
+        val last = state.turns.lastOrNull()?.second ?: return null
+        val value = last.rawValue?.takeIf { it.isNotBlank() } ?: return null
+        for (c in last.citations) {
+            val text = idx.docById[c.docId]?.blocks?.getOrNull(c.blockOrdinal)?.text ?: continue
+            val m = Regex(Regex.escape(value) + "\\s*(?:\\([^)]*\\)\\s*)?[,:–-]?\\s*(?:(?:with|including|incl\\.?|includes|plus)\\s+)?(\\p{L}[^.\\n;₹$]{3,120})").find(text) ?: continue
+            val what = m.groupValues[1].trim().trimEnd(',', ' ')
+            return Templates.included(value, what, c)
+        }
+        return null
+    }
+
+    /**
+     * "How much is a day pass at the café?" in a café's deck: the closing "at the café" names the document's
+     * own subject, not a field, so it must not pull in "Café / restaurant" figures. Dropped only when the
+     * word is in a document title and the question still has a subject of its own.
+     */
+    private fun dropDocumentPlace(q: String, idx: LibraryIndex): String {
+        val m = DOC_PLACE.find(q) ?: return q
+        val word = Text.tokens(m.groupValues[1])
+        val titles = idx.docs.flatMap { Text.tokens(DocumentQuestions.title(it)) + Text.tokens(it.name.substringBeforeLast('.')) }.toSet()
+        if (word.isEmpty() || !word.all { it in titles }) return q
+        val rest = q.removeRange(m.range).trim()
+        return if (Text.contentTokens(rest).size >= 2) rest + m.groupValues[2] else q
+    }
+
+    /**
+     * When an answer rests on an amount, date or ID that the scan reader was not sure of, say so and point
+     * to the page, rather than state a possibly misread value as fact.
+     */
+    private fun flagUnclearScan(a: AnswerRecord): AnswerRecord {
+        if (a.outcome != Outcome.ANSWERED && a.outcome != Outcome.CALCULATED) return a
+        val cited = a.citations.map { it.docId }.toSet()
+        if (cited.isEmpty()) return a
+        val unclear = library.documents.filter { it.docId in cited }.flatMap { d ->
+            d.notes.warnings.filter { it.startsWith(app.smartconvo.engine.extract.OcrPages.UNCLEAR_NOTE) }
+                .flatMap { it.removePrefix(app.smartconvo.engine.extract.OcrPages.UNCLEAR_NOTE).split(", ") }
+        }.filter { it.isNotBlank() }
+        val hit = unclear.firstOrNull { w -> Regex("(?<![\\w])" + Regex.escape(w.trimEnd('.', ',')) + "(?![\\w])").containsMatchIn(a.display) } ?: return a
+        val note = "The scan isn't clear at \u201c${hit.trimEnd('.', ',')}\u201d, so check it with Show in document."
+        return a.copy(display = a.display.trimEnd() + "\n" + note, speech = a.speech.trimEnd() + " " + note)
+    }
+
     // ---------------------------------------------------------------- routing
+
+    /** Test hook: the name of the step that produced the last answer (for the document check report). */
+    var lastRoute: String = ""
+        private set
+
+    private fun routed(name: String, r: AnswerRecord): AnswerRecord { lastRoute = name; return r }
 
     private fun answer(q: String, idx: LibraryIndex, forced: Entity?): AnswerRecord {
         // 1. A pending clarification can be answered with "the controller", "the second one"…
@@ -98,6 +171,11 @@ class AnswerEngine(
             }
         }
         if (UNSUPPORTED.containsMatchIn(q)) return Templates.unsupported()
+        if (forced == null) app.smartconvo.engine.calc.Calculator.answer(q)?.let { return routed("calculator", it) }
+        // A folder (or several documents) as one family: links, mentions, invoice-to-payment, overview.
+        if (forced == null) FolderQuestions.answer(q, idx.docs)?.let { return routed("folder", it) }
+        // Product specs: feature ticks, model comparison tables, meanings of short forms.
+        if (forced == null) SpecQuestions.answer(q, idx.docs)?.let { return routed("spec", it) }
 
         // "I asked when?" restates the previous question with a new question word; "there are no dates?" challenges it.
         if (forced == null) META.find(q)?.let { m ->
@@ -118,6 +196,12 @@ class AnswerEngine(
             }
         }
 
+        // Tables: statement transactions, a given row or column, invoice items, fee charts.
+        if (forced == null && Claims.statement(q) == null && (!EXPLAIN.containsMatchIn(q) || TableQuestions.looksTabular(q))) tableQuestions.answer(q, idx.docs)?.let { return routed("table", it) }
+
+        // Structure: numbered sections, definitions, letter sender/recipient, contacts, limits, lists under a label.
+        if (forced == null) structure.answer(q, idx.docs)?.let { return routed("structure", it) }
+
         val qTokens = Text.contentTokens(q)
         val resolution = forced?.let { Resolution(listOf(it), null, false) } ?: resolveEntity(q, qTokens, idx)
 
@@ -129,7 +213,7 @@ class AnswerEngine(
         }
         if (resolution.candidates.size > 1) {
             state.pending = Pending(q, resolution.candidates)
-            return Templates.whichEntity(resolution.candidates, describeField(qTokens, resolution))
+            return routed("which-entity", Templates.whichEntity(resolution.candidates, describeField(qTokens, resolution)))
         }
         val entity = resolution.candidates.singleOrNull()
         if (entity != null) state.focus(entity, resolution.alias)
@@ -146,30 +230,41 @@ class AnswerEngine(
         if (forced == null && EXPLAIN_LAST.containsMatchIn(q)) state.turns.lastOrNull()?.second?.let { last ->
             return Templates.explainLast(last, last.citations.firstOrNull())
         }
-        EXPLAIN.find(q)?.let { m -> explain(ctx, m.groupValues[1])?.let { return it } }
+        EXPLAIN.find(q)?.let { m -> explain(ctx, m.groupValues[1])?.let { return routed("explain", it) } }
         val rangeQuestion = CONDITION.containsMatchIn(q) && Numbers.quantities(q).any { it.unit != null }
-        if (!rangeQuestion) Claims.statement(q)?.let { return verify(ctx, it) }
-        if (labelOwnsIntent) return fieldOrProse(ctx)
+        if (!rangeQuestion) Claims.statement(q)?.let { return routed("claim", verify(ctx, it)) }
+        if (labelOwnsIntent) return routed("label-intent", fieldOrProse(ctx))
 
         // 3. Identifiers typed in the question go to exact lookup.
-        IDENT.findAll(q).map { it.value }.firstOrNull { isLookupIdentifier(it, idx) }?.let { return exactLookup(it, ctx) }
+        IDENT.findAll(q).map { it.value }.firstOrNull { isLookupIdentifier(it, idx) }?.let { return routed("exact", exactLookup(it, ctx)) }
 
         // 3b. "Tell me about Mrinal", then dated entries: "where did he work in 2020", "when did he work at Google".
-        DocumentQuestions.classify(q)?.let { kind -> documentAnswer(ctx, kind)?.let { return it } }
-        if (ABOUT.containsMatchIn(q)) summary(ctx)?.let { return it }
-        timeline(ctx)?.let { return it }
+        DocumentQuestions.classify(q)?.let { kind -> documentAnswer(ctx, kind)?.let { return routed("doc-$kind", it) } }
+        // "where is the café?" naming the document's own subject is "where is it?".
+        WHERE_NAMED.find(q)?.let { m ->
+            val asked = Text.contentTokens(m.groupValues[1])
+            val named = asked.isNotEmpty() && idx.docs.any { d -> Text.contentTokens(DocumentQuestions.title(d)).let { t -> asked.all { it in t } } }
+            if (named) documentAnswer(ctx, DocQuestion.LOCATION)?.let { return routed("doc-LOCATION", it) }
+        }
+        if (ABOUT.containsMatchIn(q)) summary(ctx)?.let { return routed("summary", it) }
+        timeline(ctx)?.let { return routed("timeline", it) }
 
         // 4. Calculations and conditions.
-        if (AGE.containsMatchIn(q)) return age(ctx, tenure = false)
-        if (TENURE.containsMatchIn(q)) return age(ctx, tenure = true)
-        PERCENT_OF.find(q)?.let { return percentOf(ctx, Numbers.parseNumber(it.groupValues[1])) }
-        PER_PERIOD.find(q)?.let { m -> return perPeriod(ctx, periodWord(m.value)) }
-        if (EXPIRY.containsMatchIn(q)) expiry(ctx)?.let { return it }
+        if (AGE.containsMatchIn(q)) return routed("age", age(ctx, tenure = false))
+        if (TENURE.containsMatchIn(q)) return routed("tenure", age(ctx, tenure = true))
+        PERCENT_OF.find(q)?.let { return routed("percent", percentOf(ctx, Numbers.parseNumber(it.groupValues[1]))) }
+        PER_PERIOD.find(q)?.let { m ->
+            // "Hours per week?" is a lookup when the document states a weekly figure; only a different period is a calculation.
+            val target = periodWord(m.value)
+            val src = sourceQuantity(ctx)
+            if (src != null && src.second.period != null && src.second.period != target) return routed("per-period", perPeriod(ctx, target))
+        }
+        if (EXPIRY.containsMatchIn(q)) expiry(ctx)?.let { return routed("expiry", it) }
         val qQty = Numbers.quantities(q).firstOrNull { it.unit != null }
-        if (qQty != null && CONDITION.containsMatchIn(q)) return rangeCheck(ctx, qQty)
+        if (qQty != null && CONDITION.containsMatchIn(q)) return routed("range", rangeCheck(ctx, qQty))
 
         // 5. Labeled field lookup, then the extractive reader for prose.
-        return fieldOrProse(ctx)
+        return routed("field-or-prose", fieldOrProse(ctx))
     }
 
     private data class Ctx(
@@ -253,8 +348,11 @@ class AnswerEngine(
             // except for a record named in the question ("how many steel brackets" → its Quantity).
             if (matched == 0 || (req.isNotEmpty() && lt.none { it in asked })) return@mapNotNull null
             val unmatched = lt.count { it !in expanded && it !in GENERIC_LABEL_WORDS }
+            // Words typed as written beat words reached only through a synonym ("refresh rate" over "Price").
+            val literal = lt.count { it in req }
             val score = matched.toDouble() / lt.size + (if (lt.last() in expanded) 0.5 else 0.0) - 0.6 * unmatched
-            if (score >= 0.75) f to score else null
+            // The bonus only breaks ties between labels that already qualify.
+            if (score >= 0.75) f to score + 0.1 * literal else null
         }
         if (scored.isEmpty()) return emptyList()
         val best = scored.maxOf { it.second }
@@ -279,10 +377,16 @@ class AnswerEngine(
                     return Templates.whichEntity(entities, matches.first().first.label)
                 }
             }
-            val distinct = matches.distinctBy { it.first.value }
+            var distinct = matches.distinctBy { it.first.value }
+            var older: Field? = null
             if (distinct.size > 1) {
                 val docs = distinct.map { it.first.citation.docId }.toSet()
-                if (docs.size > 1) return Templates.conflicting(distinct.map { it.first }).also { state.lastField = null }
+                // Versions of one document (2023 and 2025 policy): the newer one answers.
+                val newest = if (docs.size > 1) Versions.newest(docs.mapNotNull { c.idx.docById[it] }) else null
+                if (newest != null) {
+                    older = distinct.first { it.first.citation.docId != newest.docId }.first
+                    distinct = distinct.filter { it.first.citation.docId == newest.docId }
+                } else if (docs.size > 1) return Templates.conflicting(distinct.map { it.first }).also { state.lastField = null }
             }
             val f = distinct.first().first
             if (c.entity == null) c.idx.subject(f.subjectKey)?.let { s ->
@@ -291,7 +395,8 @@ class AnswerEngine(
             state.lastField = f
             state.lastQuestion = c.q
             // Name the subject only when the user did; otherwise "The refund window is …".
-            return Templates.fact(c.alias, c.pronoun, f)
+            val fact = Templates.fact(c.alias, c.pronoun, f)
+            return older?.let { Templates.withOlderVersion(fact, it.value, it.citation) } ?: fact
         }
         state.lastQuestion = c.q
         sectionAnswer(c)?.let { return it }
@@ -335,7 +440,15 @@ class AnswerEngine(
         val passages = c.idx.search(queryTokens, 12, elsewhere).ifEmpty { return null }
         val other = readProse(c, asked, passages, elsewhere) ?: return null
         val differs = figures(other).any { t -> mine.any { it.unit == t.unit } && mine.none { it.unit == t.unit && it.amount.compareTo(t.amount) == 0 } }
-        return if (differs) Templates.conflictingPassages(listOf(span, other)) else null
+        if (!differs) return null
+        val docs = listOfNotNull(c.idx.docById[span.citation.docId], c.idx.docById[other.citation.docId])
+        val newest = Versions.newest(docs)
+        fun said(r: ReaderSpan) = (r.answer ?: r.citation).spanText
+        return when (newest?.docId) {
+            span.citation.docId -> Templates.withOlderVersion(Templates.prose(span, c.q), said(other), other.citation)
+            other.citation.docId -> Templates.withOlderVersion(Templates.prose(other, c.q), said(span), span.citation)
+            else -> Templates.conflictingPassages(listOf(span, other))
+        }
     }
 
     private fun isHeading(c: Citation, idx: LibraryIndex): Boolean =
@@ -346,7 +459,7 @@ class AnswerEngine(
         WHEN_ASKED.containsMatchIn(q) -> setOf("date")
         HOW_MANY.containsMatchIn(q) -> setOf("quantity", "qty", "count")
         else -> emptySet()
-    }
+    } + (if (MY.containsMatchIn(q)) READER_ROLES else emptySet())
 
     /**
      * "Can I carry forward unused leave?" matches the field "Annual leave" by one word, but a sentence
@@ -571,6 +684,7 @@ class AnswerEngine(
         if (entries.isEmpty()) return null
         val q = c.q
         val now = YearMonth.from(today())
+        followEntry(c, entries)?.let { return it }
         val years = YEAR.findAll(q).map { it.value.toInt() }.toList()
         val workish = WORK.containsMatchIn(q)
         val current = CURRENT.containsMatchIn(q)
@@ -597,6 +711,7 @@ class AnswerEngine(
             return Templates.timelineForYear(c.alias, y, covering)
         }
         if (topic.isNotEmpty()) {
+            if (matched.size == 1) state.lastEntry = matched.single()
             if (matched.isNotEmpty()) {
                 return if (howLong) Templates.timelineDuration(c.alias, matched.first(), now) else Templates.timelineDates(c.alias, matched)
             }
@@ -608,9 +723,48 @@ class AnswerEngine(
             return null
         }
         if (current || (!PAST.containsMatchIn(q) && ROLE.containsMatchIn(q))) {
-            return Templates.currentEntry(c.alias, entries.firstOrNull { it.ongoing } ?: entries.first(), entries.any { it.ongoing })
+            val e = entries.firstOrNull { it.ongoing } ?: entries.first()
+            state.lastEntry = e
+            return Templates.currentEntry(c.alias, e, entries.any { it.ongoing })
         }
         return Templates.timelineList(c.alias, entries.take(MAX_LISTED), entries.size, null)
+    }
+
+    /**
+     * Follow-ups about the dated entry just discussed: "and before that?" / "after that?" step through the
+     * history; "what does that organization do?" reads the line that describes it; "when did he start
+     * (there)?" gives its start.
+     */
+    private fun followEntry(c: Ctx, entries: List<TimelineEntry>): AnswerRecord? {
+        val last = state.lastEntry ?: return null
+        val i = entries.indexOfFirst { it.title == last.title && it.start == last.start }
+        if (i < 0) return null
+        val q = c.q
+        val step = when {
+            BEFORE_THAT.containsMatchIn(q) -> i + 1 // entries are newest first
+            AFTER_THAT.containsMatchIn(q) -> i - 1
+            else -> null
+        }
+        if (step != null) {
+            val e = entries.getOrNull(step) ?: return Templates.noEarlierEntry(c.alias, step > i)
+            state.lastEntry = e
+            return Templates.timelineDates(c.alias, listOf(e))
+        }
+        if (DESCRIBE_ORG.containsMatchIn(q)) {
+            val doc = c.idx.docById[last.citation.docId] ?: return null
+            val block = doc.blocks.getOrNull(last.citation.blockOrdinal) ?: return null
+            val after = block.text.substring(last.citation.end.coerceAtMost(block.text.length)).trimStart(' ', ']', ')', '\n')
+            val line = after.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("•") }
+                ?: doc.blocks.getOrNull(last.citation.blockOrdinal + 1)?.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
+                ?: return null
+            val sentence = line.split(Regex("(?<=[.!?])\\s")).first().trim().trimEnd('.')
+            val org = last.title.substringAfterLast('|').trim().ifEmpty { last.title }
+            return Templates.entryDescription(org, sentence, last.citation)
+        }
+        if (WHEN_START.containsMatchIn(q) && !CURRENT.containsMatchIn(q) && Text.contentTokens(q).none { t -> entries.any { e -> e !== last && t in e.titleTokens } }) {
+            return Templates.timelineDates(c.alias, listOf(last))
+        }
+        return null
     }
 
     /** Documents a question about "it" / "this" refers to: the entity's, else the last answer's, else the newest import. */
@@ -866,6 +1020,12 @@ class AnswerEngine(
         private val WORK = Regex("\\b(work\\w*|job\\w*|employ\\w*|compan(y|ies)|organi[sz]ations?|firms?|role|roles|position|designation|career|experience|intern\\w*|doing|occupation|profession)\\b", RegexOption.IGNORE_CASE)
         private val ROLE = Regex("\\b(role|position|designation|job( title)?|title|doing|occupation|profession|working|work|employer|company)\\b", RegexOption.IGNORE_CASE)
         private val PAST = Regex("\\b(did|was|were|worked|previous(ly)?|before|history|all|list|every|past|earlier|former)\\b", RegexOption.IGNORE_CASE)
+        private val INCLUDED_FOLLOW = Regex("^(?:and\\s+)?(?:what (?:do|does|would) (?:you|i|we|one|it) get with (?:it|that|this|them)|what(?: is|'s| all)? (?:included|includes|comes with (?:it|that|this))|what does (?:it|that|this) (?:include|come with)|does it include anything)\\b", RegexOption.IGNORE_CASE)
+        private val DOC_PLACE = Regex("\\s+(?:at|in) (?:the|this|that|your)\\s+([\\p{L}-]+)\\s*([?.!]*)$", RegexOption.IGNORE_CASE)
+        private val BEFORE_THAT = Regex("^(?:and\\s+|what about\\s+|ok(?:ay)?,?\\s+)?(?:before that|before this|prior to that|earlier than that|the one before|previous(?:ly)?|before then)\\b", RegexOption.IGNORE_CASE)
+        private val AFTER_THAT = Regex("^(?:and\\s+|what about\\s+|ok(?:ay)?,?\\s+)?(?:after that|after this|after then|the one after|next)\\b", RegexOption.IGNORE_CASE)
+        private val DESCRIBE_ORG = Regex("\\bwhat (?:does|did|is) (?:that|the|this) (?:organi[sz]ation|company|firm|employer|place|nonprofit|ngo|startup)(?: do| about)?\\b", RegexOption.IGNORE_CASE)
+        private val WHEN_START = Regex("\\bwhen did (?:he|she|they|you|i) (?:start|join|begin)\\b", RegexOption.IGNORE_CASE)
         private val CURRENT = Regex("\\b(now|currently|current|present(ly)?|these days|at the moment|right now|today|latest|most recent|recent)\\b", RegexOption.IGNORE_CASE)
         private val WHEN = Regex("\\b(when|what years?|which years?|how long|dates?|since|period|duration|from when)\\b", RegexOption.IGNORE_CASE)
         private val HOW_LONG = Regex("\\b(how long|how many (years|months)|duration)\\b", RegexOption.IGNORE_CASE)
@@ -895,6 +1055,10 @@ class AnswerEngine(
         private val WHO_ASKED = Regex("^(?:and |so )?who\\b", RegexOption.IGNORE_CASE)
         private val FILE_WORDS = setOf("document", "doc", "file", "pdf", "docx", "txt", "thing", "whole", "simple", "word", "term")
         private val RESET = Regex("^(new conversation|start over|reset( the)? conversation|clear (the )?chat)\\b", RegexOption.IGNORE_CASE)
+        // "my job title" on a letter means the reader's own label: "Student's Job Title", "Employee Name".
+        private val WHERE_NAMED = Regex("(?i)^where(?:'s| is| are)\\s+(?:the\\s+)?([\\p{L}][\\p{L} &'’-]{1,40}?)\\s*[?.!]*$")
+        private val MY = Regex("(?i)\\b(?:my|mine|i am|am i)\\b")
+        private val READER_ROLES = setOf("student", "employee", "intern", "candidate", "applicant", "trainee", "recipient", "tenant", "lessee", "customer", "member", "your")
         private val UNSUPPORTED = Regex(
             "\\b(forecast|predict(ion)?s?|projection|project(ed)? (sales|revenue|profit)|should i (buy|sell|invest)|invest(ment)? advice|stock price|share price|" +
                 "next (month|year|quarter)'?s? (sales|revenue|profit|income)|weather|latest news|tell me a joke|write (me )?(a|an) (poem|story|essay))\\b",

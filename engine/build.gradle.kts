@@ -36,6 +36,11 @@ tasks.withType<Test>().configureEach {
     // unless -Psmartconvo.requireModel=true (CI), where a missing model fails the build.
     systemProperty("smartconvo.minilm.dir", rootProject.layout.projectDirectory.dir("models/minilm").asFile.absolutePath)
     systemProperty("smartconvo.mobilebert.dir", rootProject.layout.projectDirectory.dir("models/mobilebert").asFile.absolutePath)
+    systemProperty("smartconvo.debugPdf", providers.gradleProperty("smartconvo.debugPdf").getOrElse(""))
+    systemProperty("smartconvo.probeQ", providers.gradleProperty("smartconvo.probeQ").getOrElse(""))
+    systemProperty("smartconvo.debugPage", providers.gradleProperty("smartconvo.debugPage").getOrElse("1"))
+    systemProperty("smartconvo.layout", providers.gradleProperty("smartconvo.layout").getOrElse(""))
+    systemProperty("smartconvo.realdocs.dir", providers.gradleProperty("smartconvo.realdocs").getOrElse(""))
     systemProperty("smartconvo.requireModel", providers.gradleProperty("smartconvo.requireModel").getOrElse("false"))
     inputs.files(rootProject.fileTree("models")).withPropertyName("minilm").withPathSensitivity(PathSensitivity.RELATIVE)
     testLogging.showStandardStreams = providers.gradleProperty("smartconvo.showTestOutput").isPresent

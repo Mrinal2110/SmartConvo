@@ -1,5 +1,10 @@
 package app.smartconvo.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.foundation.border
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,6 +56,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -121,10 +127,13 @@ private sealed interface DocSheet {
     data class NameFolder(val docIds: Set<String>, val folderId: String? = null) : DocSheet
     data class MoveTo(val docIds: Set<String>) : DocSheet
     data class AddTo(val folderId: String) : DocSheet
-    data class FolderMenu(val folderId: String) : DocSheet
+    data class FolderMenu(val folderId: String, val inside: Boolean) : DocSheet
+    /** New folder: pick its documents first, then name it. */
+    data object NewFolder : DocSheet
 }
 
-private val FILTERS = listOf("Folders", "Documents")
+/** Documents first (the ones not in a group), then the groups (folders). */
+private val FILTERS = listOf("Documents", "Grouped")
 
 /**
  * Documents tab: a counts card, search, a segmented filter, a colourful folder grid and the recent
@@ -133,22 +142,16 @@ private val FILTERS = listOf("Folders", "Documents")
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
+fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -> Unit = {}) {
     var openFolderId by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var sheet by remember { mutableStateOf<DocSheet?>(null) }
     var confirmDelete by remember { mutableStateOf<DocumentRevision?>(null) }
     var confirmFolderDelete by remember { mutableStateOf<Folder?>(null) }
-    var replaceTarget by remember { mutableStateOf<String?>(null) }
     // Folders and loose documents are kept apart: one tab each.
-    var filter by rememberSaveable { mutableIntStateOf(if (vm.folders.isEmpty()) 1 else 0) }
+    var filter by rememberSaveable { mutableIntStateOf(if (vm.folders.isEmpty()) 0 else 1) }
     val reduce = LocalReduceMotion.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
-    val replacer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val target = replaceTarget
-        if (uri != null && target != null) vm.import(listOf(uri), replaceDocId = target)
-        replaceTarget = null
-    }
     val openFolder = openFolderId?.let { id -> vm.folders.firstOrNull { it.id == id } }
     if (openFolderId != null && openFolder == null) openFolderId = null
     BackHandler(enabled = selected.isNotEmpty() || openFolder != null) {
@@ -174,29 +177,33 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
             val docs = (if (folder == null) vm.documents.filter { vm.folderOf(it.docId) == null } else vm.documents.filter { it.docId in folder.docIds })
                 .sortedByDescending { it.importedAtMillis }
             val folders = vm.folders
-            val showFolders = folder == null && filter == 0
-            val showDocs = folder != null || filter == 1
+            val showFolders = folder == null && filter == 1
+            val showDocs = folder != null || filter == 0
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = NAV_SPACE + 40.dp)) {
                 if (folder == null) {
                     item {
                         ScreenHeader("Library", Modifier.riseIn(0)) {
                             RoundIcon(Icons.Default.Add, "Add documents", LocalShell.current.onAdd)
-                            RoundIcon(Icons.Default.SwapHoriz, "Switch mode", vm::switchMode)
+                            RoundIcon(Icons.Default.ChatBubbleOutline, "Ask", LocalShell.current.onChat)
                         }
                     }
-                    if (vm.imports.any { it.ok != true }) item { ImportList(vm) }
+                    item { WorkCard(vm, Modifier.padding(top = 12.dp)) }
+                    if (vm.imports.any { it.ok == false }) item { ImportList(vm) }
                     if (vm.documents.isNotEmpty()) {
                         item { Segmented(FILTERS, filter, { filter = it }, Modifier.padding(top = 16.dp).riseIn(2)) }
                     }
-                    if (showFolders && folders.isEmpty() && vm.documents.isNotEmpty()) item { QuietNote("No folders yet") }
-                    if (showDocs && docs.isEmpty() && vm.documents.isNotEmpty()) item { QuietNote("Every document is in a folder") }
+                    if (showFolders && vm.documents.isNotEmpty()) item {
+                        // Folders are made here: pick the documents that belong together, then name the folder.
+                        Row(Modifier.fillMaxWidth().padding(top = 14.dp)) { PillButton("New folder", Icons.Default.CreateNewFolder) { sheet = DocSheet.NewFolder } }
+                    }
+                    if (showDocs && docs.isEmpty() && vm.documents.isNotEmpty()) item { QuietNote("Every document is in a group") }
                     if (showFolders && folders.isNotEmpty()) {
                         item { Spacer(Modifier.height(10.dp)) }
                         itemsIndexed(folders.chunked(2), key = { _, row -> "f" + row.first().id }) { r, row ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).riseIn(4 + r), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 row.forEachIndexed { i, f ->
                                     val accent = Accents[vm.folders.indexOf(f).coerceAtLeast(0) % Accents.size]
-                                    FolderCard(f, accent, Modifier.weight(1f)) { selected = emptySet(); openFolderId = f.id }
+                                    FolderCard(f, accent, Modifier.weight(1f), onLongClick = { sheet = DocSheet.FolderMenu(f.id, inside = false) }) { selected = emptySet(); openFolderId = f.id }
                                     if (row.size == 1 && i == 0) Spacer(Modifier.weight(1f))
                                 }
                             }
@@ -209,7 +216,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                         FolderHeader(
                             folder, Accents[vm.folders.indexOf(folder).coerceAtLeast(0) % Accents.size],
                             onBack = { openFolderId = null }, onAsk = { onAsk(Scope.InFolder(folder.id)) },
-                            onMenu = { sheet = DocSheet.FolderMenu(folder.id) },
+                            onMenu = { sheet = DocSheet.FolderMenu(folder.id, inside = true) }, onAdd = { sheet = DocSheet.AddTo(folder.id) },
                         )
                     }
                     if (docs.isEmpty()) item {
@@ -222,7 +229,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                 }
                 if (showDocs) itemsIndexed(docs, key = { _, d -> d.docId }) { i, d ->
                     SwipeToAct(
-                        label = if (folder == null) "Remove" else "Take out",
+                        label = if (folder == null) "Delete" else "Take out",
                         onSwipe = { if (folder == null) confirmDelete = d else vm.removeFromFolder(folder.id, listOf(d.docId)) },
                         modifier = Modifier.riseIn(5 + i),
                     ) {
@@ -232,6 +239,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                             onClick = { if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
                             onLongClick = { toggle(d.docId) },
                             onMore = { sheet = DocSheet.Actions(d) },
+                            onAsk = { onAsk(Scope.OneDocument(d.docId)) },
                         )
                     }
                 }
@@ -260,19 +268,17 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
             when (s) {
                 is DocSheet.Actions -> DocumentActions(
                     vm, s.doc,
+                    onRead = { sheet = null; onRead(s.doc.docId) },
                     onAsk = { sheet = null; onAsk(Scope.OneDocument(s.doc.docId)) },
-                    onMove = { sheet = DocSheet.MoveTo(setOf(s.doc.docId)) },
-                    onTakeOut = { f -> vm.removeFromFolder(f.id, listOf(s.doc.docId)); sheet = null },
-                    onReplace = { sheet = null; replaceTarget = s.doc.docId; replacer.launch(MIMES) },
-                    onSelect = { sheet = null; selected = setOf(s.doc.docId) },
                     onRemove = { sheet = null; confirmDelete = s.doc },
                 )
+                DocSheet.NewFolder -> AddDocumentsSheet(vm.documents, vm, title = "New folder: pick documents", action = "Next") { ids -> sheet = if (ids.isEmpty()) null else DocSheet.NameFolder(ids) }
                 is DocSheet.NameFolder -> NameFolderSheet(
                     title = if (s.folderId == null) "New folder" else "Rename folder",
                     initial = s.folderId?.let { id -> vm.folders.firstOrNull { it.id == id }?.name } ?: vm.suggestFolderName(),
                     action = if (s.folderId == null) "Create folder" else "Save name",
                 ) { name ->
-                    if (s.folderId == null) { vm.createFolder(name, s.docIds); filter = 0 } else vm.renameFolder(s.folderId, name)
+                    if (s.folderId == null) { vm.createFolder(name, s.docIds); filter = 1 } else vm.renameFolder(s.folderId, name)
                     selected = emptySet(); sheet = null
                 }
                 is DocSheet.MoveTo -> MoveToSheet(
@@ -289,8 +295,9 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
                 is DocSheet.FolderMenu -> {
                     val folder = vm.folders.firstOrNull { it.id == s.folderId }
                     if (folder != null) FolderMenu(
-                        folder,
-                        onAdd = { sheet = DocSheet.AddTo(folder.id) },
+                        folder, s.inside,
+                        onView = { sheet = null; selected = emptySet(); openFolderId = folder.id },
+                        onChat = { sheet = null; onAsk(Scope.InFolder(folder.id)) },
                         onRename = { sheet = DocSheet.NameFolder(emptySet(), folder.id) },
                         onDelete = { sheet = null; confirmFolderDelete = folder },
                     )
@@ -301,9 +308,9 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
     confirmDelete?.let { d ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null }, containerColor = Card,
-            title = { Text("Remove ${displayTitle(d.name)}?") },
-            text = { Text("Your original file is not affected.", color = Muted) },
-            confirmButton = { TextButton(onClick = { vm.delete(d.docId); confirmDelete = null }) { Text("Remove", color = Danger) } },
+            title = { Text("Delete ${displayTitle(d.name)}?") },
+            text = { Text("It is removed from SmartConvo with its chat. Your original file is not affected.", color = Muted) },
+            confirmButton = { TextButton(onClick = { vm.delete(d.docId); confirmDelete = null }) { Text("Delete", color = Danger) } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Keep", color = TextHi) } },
         )
     }
@@ -311,7 +318,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmFolderDelete = null }, containerColor = Card,
             title = { Text("Delete folder ${f.name}?") },
-            text = { Text("Its documents stay in your library.", color = Muted) },
+            text = { Text("Its chat is deleted. Its documents stay in your library.", color = Muted) },
             confirmButton = { TextButton(onClick = { vm.deleteFolder(f.id); confirmFolderDelete = null; openFolderId = null }) { Text("Delete folder", color = Danger) } },
             dismissButton = { TextButton(onClick = { confirmFolderDelete = null }) { Text("Keep", color = TextHi) } },
         )
@@ -320,25 +327,8 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit) {
 
 // ---------------------------------------------------------------------------------------------- pieces
 
-private fun accentOf(f: DocFormat) = when (f) { DocFormat.PDF -> Pink; DocFormat.DOCX -> Blue; DocFormat.TXT -> Green }
-private fun tagOf(f: DocFormat) = when (f) { DocFormat.PDF -> "PDF"; DocFormat.DOCX -> "DOC"; DocFormat.TXT -> "TXT" }
 
 /** Document count against the limit, and the folder count. */
-@Composable
-private fun CountsCard(vm: AppViewModel, modifier: Modifier) {
-    Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Text("${vm.documents.size}", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Text("/${Quota.MAX_DOCUMENTS}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.padding(bottom = 4.dp))
-        Text("  documents", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
-        Spacer(Modifier.weight(1f))
-        val m = vm.folders.size
-        Text(if (m == 1) "1 folder" else "$m folders", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
-    }
-}
-
 /** Pill segmented control; the light indicator glides to the chosen segment on a spring. */
 @Composable
 private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
@@ -368,9 +358,9 @@ private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Un
 private fun ImportList(vm: AppViewModel) {
     Column(Modifier.padding(top = 12.dp)) {
         // Only problems are listed; a successful import simply appears in the library.
-        vm.imports.reversed().filter { it.ok != true }.take(4).forEach { s ->
+        vm.imports.reversed().filter { it.ok == false }.take(4).forEach { s ->
             Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (s.ok == false) Danger else Muted))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Danger))
                 Spacer(Modifier.width(8.dp))
                 Text("${s.name}: ${s.state}", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -384,36 +374,34 @@ private fun QuietNote(text: String) {
     Text(text, color = Muted, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), textAlign = TextAlign.Center)
 }
 
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
-}
-
 /** Bright folder card: icon, name and count. Presses in slightly while held. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderCard(f: Folder, accent: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun FolderCard(f: Folder, accent: Color, modifier: Modifier, onLongClick: () -> Unit = {}, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val s by animateFloatAsState(if (pressed && !LocalReduceMotion.current) 0.96f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "press")
     Column(
         modifier.scale(s).clip(RoundedCornerShape(26.dp)).background(accent)
-            .clickable(interactionSource = press, indication = null, onClick = onClick).padding(16.dp),
+            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = onLongClick).padding(16.dp),
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(OnPill.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Folder, null, tint = OnPill)
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(OnAccent.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Folder, null, tint = OnAccent)
         }
         Spacer(Modifier.height(26.dp))
-        Text(f.name, color = OnPill, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(countLabel(f.docIds.size), color = OnPill.copy(alpha = 0.65f), fontSize = 13.sp)
+        Text(f.name, color = OnAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(countLabel(f.docIds.size), color = OnAccent.copy(alpha = 0.65f), fontSize = 13.sp)
     }
 }
 
 @Composable
-private fun FolderHeader(f: Folder, accent: Color, onBack: () -> Unit, onAsk: () -> Unit, onMenu: () -> Unit) {
+private fun FolderHeader(f: Folder, accent: Color, onBack: () -> Unit, onAsk: () -> Unit, onMenu: () -> Unit, onAdd: () -> Unit) {
     Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back to all documents", onBack)
             Spacer(Modifier.weight(1f))
+            RoundIcon(Icons.Default.Add, "Add documents to this folder", onAdd)
+            Spacer(Modifier.width(8.dp))
             RoundIcon(Icons.Default.MoreHoriz, "Folder options", onMenu)
         }
         Spacer(Modifier.height(18.dp))
@@ -431,9 +419,9 @@ private fun FolderHeader(f: Folder, accent: Color, onBack: () -> Unit, onAsk: ()
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Default.ChatBubble, null, Modifier.size(17.dp), tint = OnPill)
+                Icon(Icons.Default.ChatBubble, null, Modifier.size(17.dp), tint = OnAccent)
                 Spacer(Modifier.width(8.dp))
-                Text("Ask", color = OnPill, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text("Ask", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
         }
     }
@@ -456,7 +444,7 @@ internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modif
 @Composable
 private fun DocumentRow(
     d: DocumentRevision, folderName: String?, selecting: Boolean, selected: Boolean,
-    onClick: () -> Unit, onLongClick: () -> Unit, onMore: () -> Unit,
+    onClick: () -> Unit, onLongClick: () -> Unit, onMore: () -> Unit, onAsk: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     Row(
@@ -466,21 +454,48 @@ private fun DocumentRow(
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(accentOf(d.format)), contentAlignment = Alignment.Center) {
-            Text(tagOf(d.format), color = OnPill, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(formatAccent(d.format)), contentAlignment = Alignment.Center) {
+            Text(formatTag(d.format), color = OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(displayTitle(d.name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val meta = listOfNotNull(tagOf(d.format), d.pageCount?.let { if (it == 1) "1 page" else "$it pages" }, folderName)
-            Text(meta.joinToString(" · "), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The tile already shows the type, so the line under the name says only size and place,
+            // plus a quiet note when some pages had no readable text (scans).
+            val meta = listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, folderName)
+            val unread = d.notes.skippedPages.size
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (meta.isNotEmpty()) Text(meta.joinToString(" · "), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (unread > 0) {
+                    if (meta.isNotEmpty()) Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (unread == 1) "1 page unreadable" else "$unread pages unreadable",
+                        Modifier.clip(CircleShape).background(Yellow).padding(horizontal = 8.dp, vertical = 2.dp),
+                        fontSize = 11.sp, color = OnAccent, maxLines = 1,
+                    )
+                }
+            }
         }
         if (selecting) Icon(
             if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
             if (selected) "Selected" else "Not selected", Modifier.padding(end = 6.dp), tint = if (selected) Pill else Muted,
         )
-        else Box(
-            Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMore).semantics { contentDescription = "More" },
+        else {
+            // A visible way to chat with just this document.
+            Row(
+                Modifier.clip(CircleShape).background(Bar).border(1.dp, Line, CircleShape).clickable(onClick = onAsk)
+                    .clearAndSetSemantics { contentDescription = "Ask about ${displayTitle(d.name)}"; role = Role.Button }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.ChatBubbleOutline, null, Modifier.size(15.dp), tint = TextHi)
+                Spacer(Modifier.width(6.dp))
+                Text("Ask", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.width(4.dp))
+        }
+        if (!selecting) Box(
+            Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMore).semantics { contentDescription = "Options for ${displayTitle(d.name)}" },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Default.MoreHoriz, null, tint = Muted) }
     }
@@ -499,7 +514,7 @@ private fun SwipeToAct(label: String, onSwipe: () -> Unit, modifier: Modifier = 
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Row(Modifier.padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (label == "Remove") Icons.Default.Delete else Icons.Default.FolderOff, null, tint = Danger)
+                    Icon(if (label == "Delete") Icons.Default.Delete else Icons.Default.FolderOff, null, tint = Danger)
                     Text(" $label", color = Danger, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -563,29 +578,26 @@ private fun SheetTitle(title: String, subtitle: String? = null) {
 }
 
 @Composable
-private fun DocumentActions(
-    vm: AppViewModel, d: DocumentRevision, onAsk: () -> Unit, onMove: () -> Unit, onTakeOut: (Folder) -> Unit,
-    onReplace: () -> Unit, onSelect: () -> Unit, onRemove: () -> Unit,
-) {
+private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () -> Unit, onAsk: () -> Unit, onRemove: () -> Unit) {
+    // Three things to do with a document: read it, chat with it, delete it. Folders handle organizing.
     val folder = vm.folderOf(d.docId)
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
-        SheetTitle(displayTitle(d.name), listOfNotNull(d.name, folder?.let { "in ${it.name}" }).joinToString(" · "))
-        SheetAction(Icons.Default.ChatBubble, "Ask about this document", onClick = onAsk)
-        SheetAction(Icons.Default.Folder, if (folder == null) "Add to a folder" else "Move to another folder", onClick = onMove)
-        if (folder != null) SheetAction(Icons.Default.FolderOff, "Take out of ${folder.name}") { onTakeOut(folder) }
-        SheetAction(Icons.Default.CheckCircle, "Select more", onClick = onSelect)
-        SheetAction(Icons.Default.Refresh, "Replace with a newer file", onClick = onReplace)
-        SheetAction(Icons.Default.Delete, "Remove from SmartConvo", Danger, onRemove)
+        SheetTitle(displayTitle(d.name), listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, folder?.let { "in ${it.name}" }).joinToString(" · "))
+        SheetAction(Icons.Default.Description, "View", onClick = onRead)
+        SheetAction(Icons.Default.ChatBubble, "Chat", onClick = onAsk)
+        SheetAction(Icons.Default.Delete, "Delete", Danger, onRemove)
     }
 }
 
 @Composable
-private fun FolderMenu(f: Folder, onAdd: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun FolderMenu(f: Folder, inside: Boolean, onView: () -> Unit, onChat: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+    // A folder is one family: view its documents, chat across all of them as one, or delete it.
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
-        SheetTitle(f.name)
-        SheetAction(Icons.Default.Add, "Add documents", onClick = onAdd)
-        SheetAction(Icons.Default.Edit, "Rename", onClick = onRename)
-        SheetAction(Icons.Default.Delete, "Delete folder", Danger, onDelete)
+        SheetTitle(f.name, countLabel(f.docIds.size))
+        if (!inside) SheetAction(Icons.Default.Folder, "View", onClick = onView)
+        SheetAction(Icons.Default.ChatBubble, "Chat", onClick = onChat)
+        if (inside) SheetAction(Icons.Default.Edit, "Rename", onClick = onRename)
+        SheetAction(Icons.Default.Delete, "Delete", Danger, onDelete)
     }
 }
 
@@ -614,10 +626,10 @@ private fun MoveToSheet(folders: List<Folder>, onPick: (Folder) -> Unit, onNew: 
 }
 
 @Composable
-private fun AddDocumentsSheet(candidates: List<DocumentRevision>, vm: AppViewModel, onAdd: (Set<String>) -> Unit) {
+private fun AddDocumentsSheet(candidates: List<DocumentRevision>, vm: AppViewModel, title: String = "Add documents", action: String = "Add", onAdd: (Set<String>) -> Unit) {
     var picked by remember { mutableStateOf(setOf<String>()) }
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
-        SheetTitle("Add documents")
+        SheetTitle(title)
         if (candidates.isEmpty()) Text("Every document is already in this folder.", color = Muted, modifier = Modifier.padding(12.dp))
         candidates.forEach { d ->
             val on = d.docId in picked
@@ -635,7 +647,7 @@ private fun AddDocumentsSheet(candidates: List<DocumentRevision>, vm: AppViewMod
             }
         }
         Spacer(Modifier.height(8.dp))
-        PillButton(if (picked.isEmpty()) "Add" else "Add ${countLabel(picked.size)}", modifier = Modifier.fillMaxWidth(), enabled = picked.isNotEmpty()) { onAdd(picked) }
+        PillButton(if (picked.isEmpty()) action else "$action · ${countLabel(picked.size)}", modifier = Modifier.fillMaxWidth(), enabled = picked.isNotEmpty()) { onAdd(picked) }
     }
 }
 

@@ -22,7 +22,7 @@ data class SuiteQuestion(
         expect.split("||").any { alt -> alt.split("&&").all { answer.contains(it.trim(), ignoreCase = true) } }
 }
 
-data class SuiteResult(val q: SuiteQuestion, val answer: String, val ms: Long) {
+data class SuiteResult(val q: SuiteQuestion, val answer: String, val ms: Long, val route: String = "") {
     val conversational get() = ConversationSuite.soundsConversational(answer) && !ConversationSuite.repeatsItself(answer)
     val pass get() = q.accepts(answer) && conversational
 }
@@ -49,10 +49,13 @@ object ConversationSuite {
 
     private val OPENERS = Regex("^(according to|from |as per|this (file|document|pdf)|the (file|document|pdf)|in the (file|document))", RegexOption.IGNORE_CASE)
 
-    fun questions(): List<SuiteQuestion> {
+    fun questions(): List<SuiteQuestion> = parse(resource("/questions.tsv").decodeToString())
+
+    /** Parses the questions.tsv format (also used for private document sets, see RealDocumentsTest). */
+    fun parse(tsv: String): List<SuiteQuestion> {
         var conversation = ""
         var scope = emptyList<String>()
-        return resource("/questions.tsv").decodeToString().lines().mapNotNull { line ->
+        return tsv.lines().mapNotNull { line ->
             when {
                 line.isBlank() || line.startsWith("#") -> null
                 line.startsWith("== ") -> {
@@ -67,15 +70,21 @@ object ConversationSuite {
     }
 
     /** Imports the sample files through the same path the app uses. */
-    fun library(): Library {
+    fun library(): Library = libraryOf(documents.map { it to resource("/$it") })
+
+    /**
+     * [layout] reads PDFs from glyph positions (the new layout reader). The sample suite stays on plain text
+     * until the index uses the new blocks; real-document runs use the layout reader.
+     */
+    fun libraryOf(files: List<Pair<String, ByteArray>>, layout: Boolean = System.getProperty("smartconvo.layout") != "off"): Library {
         val l = Library("personal", InMemoryStore())
-        for (name in documents) l.add(Importer.extract(name, resource("/$name"), JvmPdf))
+        for ((name, bytes) in files) l.add(Importer.extract(name, bytes, if (layout) JvmPdfGlyphs else JvmPdf))
         return l
     }
 
-    fun run(engine: AnswerEngine): List<SuiteResult> {
+    fun run(engine: AnswerEngine, questions: List<SuiteQuestion> = questions()): List<SuiteResult> {
         var conversation: String? = null
-        return questions().map { q ->
+        return questions.map { q ->
             if (q.conversation != conversation) {
                 val ids = engine.library.documents.filter { it.name in q.scope }.map { it.docId }.toSet()
                 engine.setScope(ids.takeIf { q.scope.isNotEmpty() })
@@ -84,14 +93,14 @@ object ConversationSuite {
             }
             val t = System.nanoTime()
             val a = engine.ask(q.question).display
-            SuiteResult(q, a, (System.nanoTime() - t) / 1_000_000)
+            SuiteResult(q, a, (System.nanoTime() - t) / 1_000_000, engine.lastRoute)
         }
     }
 
     fun report(title: String, results: List<SuiteResult>) {
         println("SUITE $title: ${results.count { it.pass }}/${results.size} passed")
         for (r in results) {
-            println("SUITE ${if (r.pass) "PASS" else "FAIL"} | ${r.q.conversation} | ${r.q.category} | ${r.q.question} | ${r.ms} ms")
+            println("SUITE ${if (r.pass) "PASS" else "FAIL"} | ${r.q.conversation} | ${r.q.category} | ${r.q.question} | ${r.ms} ms | R: ${r.route}")
             println("      ${r.answer.replace('\n', ' ')}")
         }
     }
@@ -99,7 +108,7 @@ object ConversationSuite {
     private fun resource(path: String): ByteArray = ConversationSuite::class.java.getResource(path)!!.readBytes()
 
     /** Positional text per page, as PdfBoxTextSource does on the phone. */
-    private object JvmPdf : PdfTextSource {
+    object JvmPdf : PdfTextSource {
         override fun read(bytes: ByteArray): PdfText = PDDocument.load(bytes).use { d ->
             val s = PDFTextStripper().apply { sortByPosition = true }
             PdfText((1..d.numberOfPages).map { p -> s.startPage = p; s.endPage = p; s.getText(d) })

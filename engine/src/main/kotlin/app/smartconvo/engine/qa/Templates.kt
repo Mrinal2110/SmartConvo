@@ -108,6 +108,15 @@ object Templates {
         }
     }
 
+    /**
+     * A newer version of the document answered; the older version's different value is mentioned once,
+     * with its source kept under the evidence, so nothing is hidden.
+     */
+    fun withOlderVersion(answer: AnswerRecord, olderValue: String, older: Citation): AnswerRecord {
+        val note = "An older version (${friendlyName(older.docName)}) says ${olderValue.trim().trimEnd('.')}."
+        return answer.copy(display = answer.display.trimEnd() + " " + note, speech = answer.speech.trimEnd() + " " + note, citations = answer.citations + older)
+    }
+
     fun conflictingPassages(spans: List<ReaderSpan>): AnswerRecord {
         val parts = spans.map { s -> "${where(s.citation)} it's ${(s.answer ?: s.citation).spanText.trim().trimEnd('.')}" }
         val cits = spans.map { it.citation }
@@ -317,6 +326,18 @@ object Templates {
         val forWho = subject?.let { " for $it" } ?: ""
         val text = "I don't see $name in the history$forWho. It covers ${joinAnd(all.take(8).map(::shortEntry))}."
         return rec(Outcome.MISSING, text) { copy(subject = subject, citations = all.take(8).map { it.citation }) }
+    }
+
+    fun included(value: String, what: String, citation: Citation): AnswerRecord =
+        rec(Outcome.ANSWERED, "For $value you get ${if (what.length > 1 && what[1].isLowerCase()) what.replaceFirstChar { it.lowercase() } else what}.") { copy(rawValue = what, citations = listOf(citation)) }
+
+    fun noEarlierEntry(subject: String?, later: Boolean): AnswerRecord =
+        rec(Outcome.ANSWERED, if (later) "That's the most recent entry${subject?.let { " for $it" } ?: ""}." else "That's the earliest entry${subject?.let { " for $it" } ?: ""}.")
+
+    fun entryDescription(org: String, sentence: String, citation: Citation): AnswerRecord {
+        val s = sentence.replaceFirstChar { it.lowercase() }
+        val text = if (Regex("^(a|an|the)\\b", RegexOption.IGNORE_CASE).containsMatchIn(sentence)) "$org is $s." else "$org: ${sentence.replaceFirstChar { it.uppercase() }}."
+        return rec(Outcome.ANSWERED, text) { copy(rawValue = sentence, citations = listOf(citation)) }
     }
 
     fun currentEntry(subject: String?, e: TimelineEntry, ongoing: Boolean): AnswerRecord {

@@ -1,0 +1,154 @@
+package app.smartconvo.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.smartconvo.engine.Block
+import app.smartconvo.engine.BlockKind
+import app.smartconvo.engine.DocumentRevision
+
+/** What the reader shows, in order: a page marker, a heading or passage, or a whole table. */
+private sealed interface ReadItem {
+    val first: Int // ordinal of the first block, for jumping to a cited passage
+    data class Page(val label: String, override val first: Int) : ReadItem
+    data class Text(val block: Block) : ReadItem { override val first get() = block.ordinal }
+    data class Table(val rows: List<List<String>>, val ordinals: Set<Int>, override val first: Int) : ReadItem
+}
+
+/** Groups a document's blocks for reading: page markers, running text, and table cells rebuilt into rows. */
+private fun readItems(doc: DocumentRevision): List<ReadItem> {
+    val out = mutableListOf<ReadItem>()
+    var page: Int? = null
+    var i = 0
+    val blocks = doc.blocks
+    val showPages = (doc.pageCount ?: 0) > 1
+    while (i < blocks.size) {
+        val b = blocks[i]
+        if (b.kind == BlockKind.FURNITURE) { i++; continue }
+        val p = b.locator.page
+        if (showPages && p != null && p != page) { out += ReadItem.Page(partLabel(doc.format, p), b.ordinal); page = p }
+        if (b.kind == BlockKind.CELL && b.locator.table != null) {
+            val table = b.locator.table
+            val cells = mutableListOf<Block>()
+            while (i < blocks.size && blocks[i].kind == BlockKind.CELL && blocks[i].locator.table == table) { cells += blocks[i]; i++ }
+            val nRows = (cells.maxOf { it.locator.row ?: 0 }) + 1
+            val nCols = (cells.maxOf { it.locator.column ?: 0 }) + 1
+            val grid = List(nRows) { MutableList(nCols) { "" } }
+            for (c in cells) grid[c.locator.row ?: 0][c.locator.column ?: 0] = c.text
+            out += ReadItem.Table(grid.filter { r -> r.any { it.isNotBlank() } }, cells.map { it.ordinal }.toSet(), cells.first().ordinal)
+            continue
+        }
+        out += ReadItem.Text(b)
+        i++
+    }
+    return out
+}
+
+/**
+ * Full-screen reading view built from the document's own text (any format), so nothing is opened
+ * outside the app. [focus] is a cited block: the view scrolls to it and marks it.
+ */
+@Composable
+fun ReaderScreen(doc: DocumentRevision, focus: Int?, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val items = remember(doc.docId, doc.revision) { readItems(doc) }
+        val state = rememberLazyListState()
+        LaunchedEffect(focus, items) {
+            if (focus == null) return@LaunchedEffect
+            val idx = items.indexOfFirst { it is ReadItem.Text && it.block.ordinal == focus || it is ReadItem.Table && focus in it.ordinals }
+            if (idx >= 0) state.scrollToItem((idx - 1).coerceAtLeast(0))
+        }
+        Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close document", tint = TextHi) }
+                Column(Modifier.weight(1f)) {
+                    Text(displayTitle(doc.name), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(formatTag(doc.format), doc.pageCount?.let { partCount(doc.format, it) }).joinToString(" · "), fontSize = 12.sp, color = Muted)
+                }
+            }
+            LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
+                itemsIndexed(items, key = { i, it -> "${it.first}-$i" }) { _, item ->
+                    when (item) {
+                        is ReadItem.Page -> Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.label, fontSize = 11.sp, color = Muted)
+                            Spacer(Modifier.width(10.dp))
+                            HorizontalDivider(Modifier.weight(1f), color = Card2)
+                        }
+                        is ReadItem.Text -> Passage(item.block, item.block.ordinal == focus)
+                        is ReadItem.Table -> TableView(item.rows, focus != null && focus in item.ordinals)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Passage(b: Block, marked: Boolean) {
+    val mod = Modifier.fillMaxWidth().padding(vertical = 4.dp).let {
+        if (marked) it.clip(RoundedCornerShape(12.dp)).background(Yellow.copy(alpha = if (Colors.p.dark) 0.18f else 0.55f)).padding(8.dp) else it
+    }
+    when (b.kind) {
+        BlockKind.HEADING -> Text(b.text, mod.padding(top = 10.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, lineHeight = 25.sp)
+        else -> Text(b.text, mod, fontSize = 15.sp, lineHeight = 23.sp, color = TextHi.copy(alpha = 0.92f))
+    }
+}
+
+@Composable
+private fun TableView(rows: List<List<String>>, marked: Boolean) {
+    if (rows.isEmpty()) return
+    val cols = rows.maxOf { it.size }
+    Box(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (marked) Yellow.copy(alpha = if (Colors.p.dark) 0.12f else 0.45f) else Card).horizontalScroll(rememberScrollState()),
+    ) {
+        Column(Modifier.padding(vertical = 6.dp)) {
+            rows.forEachIndexed { r, row ->
+                Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                    for (c in 0 until cols) {
+                        Text(
+                            row.getOrElse(c) { "" }, Modifier.widthIn(min = 72.dp, max = 220.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+                            fontSize = 13.sp, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (r == 0) TextHi else TextHi.copy(alpha = 0.85f),
+                        )
+                    }
+                }
+                if (r == 0 && rows.size > 1) HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = Card2)
+            }
+        }
+    }
+}

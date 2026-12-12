@@ -8,6 +8,8 @@ import app.smartconvo.engine.ExtractionNotes
 import app.smartconvo.engine.SourceLocator
 import app.smartconvo.engine.index.Text
 import app.smartconvo.engine.index.Timeline
+import app.smartconvo.engine.layout.DocumentLayout
+import app.smartconvo.engine.layout.PageGlyphs
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -42,12 +44,13 @@ object FormatDetector {
         if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
             val lower = fileName.lowercase()
             if (lower.endsWith(".docx") || lower.endsWith(".docm") || DocxExtractor.looksLikeDocx(bytes)) return DocFormat.DOCX
-            throw ImportException("This is a compressed archive, not a Word document. Supported imports are PDF, DOCX and TXT.")
+            OfficeReaders.kindOf(bytes, fileName)?.let { return it }
+            throw ImportException("This is a compressed archive, not a document. Supported imports are PDF, Word, Excel, PowerPoint, OpenDocument, EPUB and text files.")
         }
         val lower = fileName.lowercase()
         if (lower.endsWith(".pdf")) throw ImportException("This file is named .pdf but is not a valid PDF. It may be corrupt.")
         if (lower.endsWith(".docx")) throw ImportException("This file is named .docx but is not a valid Word document. It may be corrupt.")
-        if (looksBinary(bytes)) throw ImportException("Unsupported file type. Supported imports are text-bearing PDF, DOCX and TXT.")
+        if (looksBinary(bytes)) throw ImportException("Unsupported file type. Supported imports are PDF, Word, Excel, PowerPoint, OpenDocument, EPUB and text files.")
         return DocFormat.TXT
     }
 
@@ -253,6 +256,18 @@ object DocxExtractor {
 
 /** Builds a PDF document from per-page text produced by a platform PDF library. */
 object PdfPages {
+    /** Layout-aware reading from character positions (columns, tables, forms, headers and footers). */
+    fun fromLayout(name: String, pages: List<PageGlyphs>): ExtractedDocument {
+        val r = DocumentLayout.read(pages)
+        if (r.blocks.none { it.kind != BlockKind.FURNITURE }) throw ImportException(
+            "No readable text was found in this PDF. If it is a scan or photo, try a clearer copy."
+        )
+        val warnings = buildList {
+            if (r.skippedPages.isNotEmpty()) add("Skipped ${r.skippedPages.size} page(s) with no usable text: ${r.skippedPages.joinToString()}.")
+        }
+        return ExtractedDocument(name, DocFormat.PDF, r.blocks, ExtractionNotes(r.skippedPages, emptyList(), warnings), pages.size)
+    }
+
     /** Pages with fewer usable characters than this are treated as skipped (likely scanned). */
     const val MIN_PAGE_CHARS = 16
 
@@ -296,7 +311,7 @@ object PdfPages {
             }
         }
         if (blocks.isEmpty()) throw ImportException(
-            "No usable text was found in this PDF. It may be a scanned document; scanned pages are not supported in V1."
+            "No readable text was found in this PDF. If it is a scan or photo, try a clearer copy."
         )
         val warnings = buildList {
             if (skipped.isNotEmpty()) add("Skipped ${skipped.size} page(s) with no usable text: ${skipped.joinToString()}.")

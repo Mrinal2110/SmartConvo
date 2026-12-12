@@ -1,0 +1,93 @@
+# Table and transaction questions on the made-up look-alike documents (see scripts/make-lookalikes.py).
+# Format: category <TAB> question <TAB> expected text ("a&&b" all of, "a||b" any of, case-insensitive).
+== Wallet @ Statement-Mar-24-wallet.pdf
+date	transactions on 7 Mar	4 transactions on 7 Mar 2024&&2 in (Rs 3,500.00&&2 out (Rs 469.00)
+followup	the second one	7 Mar 2024
+followup	only the money received	2 transactions (money received)
+date	Mar 5	3 transactions on 5 Mar 2024&&3 out (Rs 3,295.00)
+date	how much was sent on 5 Mar?	Rs 3,295.00
+date	transactions on 12 Mar	No transactions on 12 Mar 2024
+date	balance on 4 Mar	18,865.00
+count	how many transactions in total?	29 transactions
+total	how much did I receive?	Rs 16,012.00
+total	total money sent	Rs 11,024.00
+count	how many times money spent using UPI	16&&Rs 9,767.00
+party	payments to Anil Kumar	3&&Rs 1,029.00
+extreme	biggest payment	Rs 2,050.00
+reference	transaction for reference 310549321578	5 Mar 2024&&Kiran Tiffins&&Rs 1,200.00
+reference	transaction for reference 999999999999	no transaction with reference
+row	amount of the 3rd transaction	2,500.00
+row	balance after the 3rd transaction	14,661.00
+row	what's in the Amount column on the last row?	120.00
+column	value date of the first row	no Value date column
+column	total of the withdrawal column	11,024.00
+balance	opening balance?	12,500.00
+balance	what is opening balance and closing?	12,500.00&&17,488.00
+balance	lowest balance	12,161.00
+type	are any interest received?	Yes&&interest
+== Bank @ Statement-Apr-24-bank.pdf
+date	transactions on 3 Apr	1 transaction on 3 Apr 2024&&85,000.00
+date	debit on 3 Apr	no money out
+date	credit on 3 Apr	85,000.00
+date	balance on 3 Apr	105,740.00||1,05,740.00
+column	value date of the first row	02/04/2024
+column	date of the 2nd row	01/04/2024
+column	reference of the 3rd row	472172202281
+column	total of the debit column	56,037.00
+total	total credits	86,500.00
+party	how many swiggy payments	8&&9,308.00
+party	salary credited?	85,000.00
+balance	closing balance	55,463.00
+count	how many transactions?	34 transactions
+== Invoice @ Invoice-QX42ZP7B.pdf
+items	what am I paying for?	3 items&&Pro plan&&Extra storage
+items	how many items?	3 items
+cell	unit price of extra storage	$6.00
+cell	qty of extra storage	2 for Extra storage
+total	how much?	48.00
+row	amount of the 2nd item	$12.00
+column	total of the amount column	48.00
+== Lease @ Lease-Maple-Court.pdf
+cell	blinds charge	Rs 100 / each
+cell	cost to clean the oven?	Rs 800 - Rs 1,200
+cell	interior door charge	Rs 3,500
+cell	exterior door charge	Rs 12,000 & up
+# Product specification sheets (2026-12-12): datasheet, model comparison table, brochure.
+== Phone @ Nimbus-X5-Datasheet.pdf
+field	what is the battery capacity	5,000 mAh
+field	how heavy is it	0.198 kg||198 g
+unit	weight in grams	198
+yesno	is it waterproof	IP68
+yesno	does it support 5G	yes||5G
+yesno	does it have a headphone jack	no
+field	price of 128GB variant	24,999
+field	how fast does it charge	45 W
+explain	explain the display	6.7&&AMOLED&&120 Hz
+field	what processor does it have	2.8 GHz
+field	how much storage	128 GB&&256 GB
+outside	what does IP68 mean	doesn't explain||1.5 m
+field	what is the refresh rate	120 Hz
+field	how thick is it	7.9 mm
+hinglish	battery kitni hai	5,000 mAh
+hinglish	iska weight kitna hai	198
+== Fridges @ FrostLine-Refrigerators-Compare.pdf
+compare	which model has the biggest capacity	FL-415
+compare	compare FL-240 and FL-310	FL-240&&FL-310
+field	price of FL-310	31,990
+field	what is the energy rating of FL-415	5 star
+yesno	does FL-240 have an inverter compressor	no
+compare	which is the cheapest model	FL-240
+field	how much does FL-415 weigh	67 kg
+field	annual energy use of FL-310	188 kWh
+hinglish	FL-415 ki warranty kitni hai	2 years
+== Fan @ Breeze-Air-Pro-Fan-Brochure.pdf
+field	how much power does it use	28 W
+field	what is the sweep size	1200 mm
+field	what is the warranty	5 years
+field	how fast does it spin	370 RPM
+yesno	does it come with a remote	yes||remote
+field	what colours are available	Pearl White&&Matte Black
+explain	explain the timer	1, 2 or 4 hour
+yesno	can I use it outdoors	no||Not suitable
+field	how much less power than a regular fan	65%
+hinglish	iska price kya hai	3,799

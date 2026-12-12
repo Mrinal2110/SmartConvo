@@ -1,0 +1,181 @@
+package app.smartconvo.engine.structure
+
+import app.smartconvo.engine.AnswerRecord
+import app.smartconvo.engine.Block
+import app.smartconvo.engine.BlockKind
+import app.smartconvo.engine.Citation
+import app.smartconvo.engine.DocumentRevision
+import app.smartconvo.engine.Outcome
+import app.smartconvo.engine.index.ListMarkers
+import app.smartconvo.engine.index.Synonyms
+import app.smartconvo.engine.index.Text
+
+/**
+ * Questions answered from a document's structure rather than from one sentence: numbered sections and
+ * clauses, definitions, who a letter is from and to, contact details, limits ("maximum", "at least") and
+ * lists under a label ("my duties"). Each handler returns null when it is not sure, so the general
+ * reader still gets its turn.
+ */
+class StructureQuestions {
+    /** The part the conversation is in, for "next section" and short follow-ups. */
+    private var current: Pair<Outline, Part>? = null
+
+    fun reset() { current = null }
+
+    fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
+        if (docs.isEmpty()) return null
+        return WhatIf.answer(q, docs)
+            ?: docName(q, docs)
+            ?: sectionRef(q, docs)
+            ?: nextSection(q)
+            ?: whichSection(q, docs)
+            ?: listSections(q, docs)
+            ?: definition(q, docs)
+            ?: Letters.answer(q, docs)
+            ?: Contacts.answer(q, docs)
+            ?: Limits.answer(q, docs)
+            ?: Lists.answer(q, docs)
+            ?: Rules.answer(q, docs)
+    }
+
+    // ------------------------------------------------------------------ sections
+
+    private fun sectionRef(q: String, docs: List<DocumentRevision>): AnswerRecord? {
+        val m = SECTION_REF.find(q) ?: return null
+        val number = m.groupValues[2].uppercase()
+        val path = CLAUSE_PATH.findAll(m.groupValues[3]).map { it.groupValues[1] }.toList()
+        val hits = docs.mapNotNull { d -> Outline.of(d).let { o -> o.byNumber(number)?.let { o to it } } }
+        val (outline, part) = hits.firstOrNull() ?: return if (docs.any { Outline.of(it).parts.count { p -> p.number != null } >= 3 })
+            missing("I couldn't find ${m.groupValues[1].lowercase().replaceFirstChar { it.uppercase() }} $number in your documents.") else null
+        current = outline to part
+        if (path.isNotEmpty()) {
+            val clause = outline.clause(part, path) ?: return missing("${outline.numberWord} $number doesn't have a clause ${path.joinToString("") { "($it)" }}.")
+            val text = clause.joinToString(" ") { ListMarkers.clean(it.text).trim() }.let(::short)
+            return answered("${outline.numberWord} $number${path.joinToString("") { "($it)" }}: $text", clause.map { cite(outline.doc, it) })
+        }
+        val aboutOnly = ABOUT_ONLY.containsMatchIn(q)
+        val body = outline.bodyBlocks(part)
+        val head = "${outline.numberWord} $number" + if (part.title.isNotBlank()) ", ${part.title}" else ""
+        if (aboutOnly || body.isEmpty()) return answered("$head${pageNote(part)}.", listOf(cite(outline.doc, outline.doc.blocks[part.titleBlock])))
+        // A short summary: the first rule of the part (its first sentence or sub-section), and how many more there are.
+        val first = body.first { it.text.any(Char::isLetter) }
+        val subs = body.count { b -> ListMarkers.of(b.text)?.kind == ListMarkers.Kind.NUMBER }
+        val more = if (subs > 1) " It has $subs sub-sections." else ""
+        return answered("$head: ${short(ListMarkers.clean(first.text).trim())}$more", listOf(cite(outline.doc, first)))
+    }
+
+    private fun nextSection(q: String): AnswerRecord? {
+        if (!NEXT.containsMatchIn(q) && !PREVIOUS.containsMatchIn(q)) return null
+        val (o, p) = current ?: return null
+        val i = o.parts.indexOf(p) + if (NEXT.containsMatchIn(q)) 1 else -1
+        val n = o.parts.getOrNull(i) ?: return answered(if (i < 0) "That was the first part." else "That was the last part.", emptyList())
+        current = o to n
+        val first = o.bodyBlocks(n).firstOrNull { it.text.any(Char::isLetter) }
+        val head = n.label(o.numberWord) + if (n.number != null && n.title.isNotBlank()) ", ${n.title}" else ""
+        return answered(if (first != null) "$head: ${short(ListMarkers.clean(first.text).trim())}" else "$head.", listOfNotNull(first?.let { cite(o.doc, it) }))
+    }
+
+    private fun whichSection(q: String, docs: List<DocumentRevision>): AnswerRecord? {
+        val m = WHICH_SECTION.find(q) ?: return null
+        val asked = Text.contentTokens(m.groupValues[2]).filter { it !in SECTION_STOP }
+        if (asked.isEmpty()) return null
+        val expanded = asked.flatMap { Synonyms.expand(it) + it }.toSet()
+        var best: Triple<Outline, Part, Double>? = null
+        for (d in docs) {
+            val o = Outline.of(d)
+            for (p in o.parts) {
+                val tt = Outline.titleTokens(p)
+                val inTitle = asked.count { t -> Synonyms.expand(t).plus(t).any { it in tt } }
+                val bodyTokens = o.bodyBlocks(p).flatMap { Text.tokens(it.text) }
+                val inBody = asked.count { t -> Synonyms.expand(t).plus(t).any { it in bodyTokens } }
+                val score = inTitle * 3.0 + inBody + (if (expanded.any { it in tt }) 0.5 else 0.0)
+                if (score > (best?.third ?: 0.0)) best = Triple(o, p, score)
+            }
+        }
+        val (o, p, score) = best ?: return null
+        if (score < 2.0) return null
+        current = o to p
+        val title = if (p.number != null && p.title.isNotBlank()) "${p.label(o.numberWord)}, ${p.title}" else p.label(o.numberWord)
+        return answered("$title${pageNote(p)}.", listOf(cite(o.doc, o.doc.blocks[p.titleBlock])))
+    }
+
+    private fun listSections(q: String, docs: List<DocumentRevision>): AnswerRecord? {
+        if (!LIST_SECTIONS.containsMatchIn(q)) return null
+        val o = docs.map { Outline.of(it) }.maxByOrNull { it.parts.size }?.takeIf { it.parts.size >= 2 } ?: return null
+        val shown = o.parts.filter { it.level == 1 }.take(MAX_LIST)
+        val lines = shown.map { p -> if (p.number != null) "${p.number}. ${p.title}".trim() else p.title }
+        val rest = o.parts.count { it.level == 1 } - shown.size
+        val text = "There are ${o.parts.count { it.level == 1 }} parts:\n" + lines.joinToString("\n") { "• $it" } + if (rest > 0) "\n+ $rest more" else ""
+        return answered(text, shown.map { cite(o.doc, o.doc.blocks[it.titleBlock]) }, speech = "There are ${o.parts.count { it.level == 1 }} parts, starting with ${lines.take(3).joinToString(", ")}.")
+    }
+
+    private fun docName(q: String, docs: List<DocumentRevision>): AnswerRecord? {
+        if (!DOC_NAME.containsMatchIn(q) || docs.size != 1) return null
+        val d = docs.single()
+        val title = app.smartconvo.engine.qa.DocumentQuestions.title(d)
+        val b = d.blocks.firstOrNull { it.text.trim() == title } ?: d.blocks.firstOrNull() ?: return null
+        return answered("$title.", listOf(cite(d, b)))
+    }
+
+    // ------------------------------------------------------------------ definitions
+
+    private fun definition(q: String, docs: List<DocumentRevision>): AnswerRecord? {
+        val neg = NOT_A.find(q)
+        val m = neg ?: DEFINE.find(q) ?: return null
+        val term = m.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.trim()?.trim('"', '“', '”', '?', '.') ?: return null
+        val defs = Definitions.of(docs)
+        val key = Text.tokens(term).joinToString(" ")
+        val d = defs.firstOrNull { it.key == key } ?: defs.firstOrNull { Text.tokens(it.term).lastOrNull() == key } ?: return null
+        val text = d.block.text.substring(d.meaningStart).trim()
+        if (neg != null) {
+            val ex = EXCLUSION.findAll(text).map { it.groupValues[1].trim().trimEnd(',', ';', ')', ']') }.filter { it.length > 3 }.toList()
+            if (ex.isEmpty()) return answered("The definition of \"${d.term}\" doesn't list who is left out.", listOf(cite(d.doc, d.block)))
+            return answered("Not counted as ${article(d.term)} \"${d.term}\": ${ex.joinToString("; ") { short(it, 160) }}.", listOf(cite(d.doc, d.block)))
+        }
+        return answered("\"${d.term}\" means ${short(text.removePrefix("means").trim().trimEnd(';', ','), 260)}", listOf(cite(d.doc, d.block)))
+    }
+
+    private fun article(term: String) = if ((term.firstOrNull()?.lowercaseChar() ?: 'x') in "aeiou") "an" else "a"
+
+    // ------------------------------------------------------------------ shared
+
+    private fun pageNote(p: Part): String = p.pages?.let { r -> if (r.first == r.last) " (p. ${r.first})" else " (pp. ${r.first}–${r.last})" } ?: ""
+
+    companion object {
+        const val MAX_LIST = 5
+
+        fun cite(doc: DocumentRevision, b: Block, start: Int = 0, end: Int = b.text.length) =
+            Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, start, end, b.text)
+
+        fun answered(text: String, cites: List<Citation>, speech: String = text) =
+            AnswerRecord(Outcome.ANSWERED, text, ListMarkers.clean(speech).replace('\n', ' '), citations = cites)
+
+        fun missing(text: String) = AnswerRecord(Outcome.MISSING, text, text)
+
+        /** A clause cut at a sentence end near [max] characters, so answers stay short. */
+        fun short(s: String, max: Int = 220): String {
+            val t = s.replace(Regex("\\[\\d+]\\s*"), "").replace("[***]", "").replace(Regex("\\s+"), " ").trim()
+            if (t.length <= max) return t
+            val cut = t.lastIndexOf(". ", max).takeIf { it > max / 2 } ?: t.lastIndexOf(", ", max).takeIf { it > max / 2 } ?: t.lastIndexOf(' ', max)
+            return t.substring(0, cut.coerceAtLeast(1)).trimEnd(',', ';') + "…"
+        }
+
+        private const val KIND = "section|sec\\.?|article|clause|chapter|schedule|rule|regulation"
+        val SECTION_REF = Regex("(?i)\\b($KIND)\\s*(\\d{1,3}[A-Z]?|[IVXLC]{1,5})\\b((?:\\s*\\(\\s*[0-9a-z]{1,4}\\s*\\))*)")
+        private val CLAUSE_PATH = Regex("\\(\\s*([0-9a-zA-Z]{1,4})\\s*\\)")
+        private val ABOUT_ONLY = Regex("(?i)\\b(about|title|called|name of|heading)\\b")
+        private val NEXT = Regex("(?i)^\\s*(?:and\\s+)?(?:the\\s+)?next(?:\\s+(?:one|section|clause|part|article|chapter))?\\s*\\??\\s*$")
+        private val PREVIOUS = Regex("(?i)^\\s*(?:the\\s+)?(?:previous|last|prior)(?:\\s+(?:one|section|clause|part|article|chapter))\\s*\\??\\s*$")
+        private val WHICH_SECTION = Regex("(?i)\\b(?:which|what)\\s+(section|clause|article|part|chapter|schedule|rule)s?\\b(?:\\s+(?:of [^?]+?))?\\s+(?:covers?|is about|deals? with|talks? about|says?|mentions?|has|is on|is for|explains?|describes?|gives?|is|are)\\s+(?:the\\s+|about\\s+)?(.+?)\\??$")
+        private val LIST_SECTIONS = Regex("(?i)\\b(?:list|show|what are)\\b.*\\b(?:all\\s+)?(?:the\\s+)?(sections|clauses|chapters|articles|parts|contents)\\b|\\btable of contents\\b|\\bwhat (?:sections|clauses|chapters) (?:are there|does it have)\\b")
+        private val SECTION_STOP = setOf("section", "clause", "article", "part", "chapter", "act", "document", "rule")
+        private val DEFINE = Regex(
+            "(?i)^\\s*(?:please\\s+)?(?:define|definition of|meaning of|what(?:'s| is| are)? (?:the )?(?:meaning|definition) of)\\s+(?:the (?:word|term)\\s+)?(.+?)\\s*\\??$" +
+                "|^\\s*what does (?:the (?:word|term)\\s+)?[\"“]?(.+?)[\"”]? mean\\s*\\??$" +
+                "|^\\s*who (?:is|are) (?:an?|the) (.+?) (?:under|in|as per|according to) (?:this|the) (?:act|agreement|lease|contract|policy|document|law)\\s*\\??$",
+        )
+        private val DOC_NAME = Regex("(?i)\\bwhat(?:'s| is) the (?:name|title) of (?:this|the) (?:act|document|doc|file|policy|agreement|contract|book|report|law|letter|deck|brochure)\\b|\\bwhat (?:act|document|policy|law) is (?:this|it)\\b")
+        private val NOT_A = Regex("(?i)^\\s*who (?:is|are) not (?:an?|the)\\s+(.+?)\\s*\\??$|\\bwho (?:is|are) (?:excluded|left out) from (?:being )?(?:an?|the)\\s+(.+?)\\s*\\??$")
+        private val EXCLUSION = Regex("(?i)(?:other than|does not include|do not include|excluding|except|but not)\\s+([^;]{3,200}?)(?=[;)\\]]|\\s+(?:employed|and whether|whether)|$)")
+    }
+}

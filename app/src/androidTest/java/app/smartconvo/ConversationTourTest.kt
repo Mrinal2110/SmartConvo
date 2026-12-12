@@ -26,7 +26,7 @@ import java.io.File
 
 /**
  * Imports the four sample documents from testdata/ (a résumé PDF, a pitch-deck PDF, a leave policy TXT
- * and an invoice DOCX), asks every question in testdata/questions.tsv by typing it into the app, and
+ * and an invoice DOCX), asks every question in testdata/questions.tsv and testdata/long-chats.tsv by typing it into the app, and
  * saves a screenshot of each answer plus a results.tsv table to files/shots/ (pulled by CI).
  */
 @RunWith(AndroidJUnit4::class)
@@ -45,7 +45,9 @@ class ConversationTourTest {
     private fun questions(): List<Q> {
         var conversation = ""
         var scope = emptyList<String>()
-        return testAssets.open("questions.tsv").bufferedReader().readLines().mapNotNull { line ->
+        // Single questions, then whole natural chats (small talk, follow-ups, topic switches, polite declines).
+        val lines = listOf("questions.tsv", "long-chats.tsv").flatMap { testAssets.open(it).bufferedReader().readLines() }
+        return lines.mapNotNull { line ->
             when {
                 line.isBlank() || line.startsWith("#") -> null
                 line.startsWith("== ") -> {
@@ -81,7 +83,6 @@ class ConversationTourTest {
     }
 
     @Test fun conversations() {
-        rule.onNodeWithText("Use for Personal documents").performClick()
         rule.waitForIdle()
         val vm = rule.activity.vm
         rule.waitUntil(30_000) { !vm.busy } // the library opens in the background

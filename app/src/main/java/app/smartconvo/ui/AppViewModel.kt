@@ -9,7 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.smartconvo.data.ChatCodec
+import app.smartconvo.data.ChatSummary
 import app.smartconvo.data.PdfBoxTextSource
+import app.smartconvo.ocr.PageOcr
+import app.smartconvo.engine.extract.PdfTextSource
+import app.smartconvo.data.StoredTurn
 import app.smartconvo.data.SqliteLibraryStore
 import app.smartconvo.engine.AnswerRecord
 import app.smartconvo.engine.DocumentRevision
@@ -31,8 +36,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
+/** The library the app opens. One for now (the Merchant side was removed); kept as a type so profiles can return. */
 enum class Mode(val libraryId: String, val title: String) {
-    MERCHANT("merchant", "Merchant"),
     PERSONAL("personal", "Personal"),
 }
 
@@ -45,16 +50,58 @@ sealed interface Scope {
     data class OneDocument(val docId: String) : Scope
 }
 
-data class ChatTurn(val question: String, val answer: AnswerRecord?)
+enum class TurnState { THINKING, DONE, FAILED }
 
-data class ImportStatus(val name: String, val state: String, val ok: Boolean?, val detail: String? = null)
+/** One question and its answer. [seq] orders turns in the saved history; [askedAtMillis] drives day dividers. */
+data class ChatTurn(
+    val question: String,
+    val answer: AnswerRecord?,
+    val seq: Long = 0,
+    val askedAtMillis: Long = System.currentTimeMillis(),
+    val state: TurnState = if (answer == null) TurnState.THINKING else TurnState.DONE,
+)
+
+/** The key a scope's chat history is saved under (per profile). Folder names never appear in it. */
+fun scopeKey(s: Scope): String = when (s) {
+    Scope.All -> "all"
+    Scope.Loose -> "library"
+    is Scope.InFolder -> "folder:${s.folderId}"
+    is Scope.OneDocument -> "doc:${s.docId}"
+}
+
+fun scopeOfKey(k: String): Scope? = when {
+    k == "all" -> Scope.All
+    k == "library" -> Scope.Loose
+    k.startsWith("folder:") -> Scope.InFolder(k.removePrefix("folder:"))
+    k.startsWith("doc:") -> Scope.OneDocument(k.removePrefix("doc:"))
+    else -> null
+}
+
+/**
+ * One file being added. [stage] walks through [ImportStage]; [step] is how far the current stage is (0..1) and
+ * [stepNote] what it is doing ("page 3 of 8"). [ok] is null while working, then true (added) or false (not added).
+ */
+data class ImportStatus(
+    val name: String, val state: String, val ok: Boolean?, val detail: String? = null,
+    val stage: ImportStage = ImportStage.UPLOAD, val step: Float = 0f, val stepNote: String? = null,
+    val scanned: Boolean = false,
+)
+
+/** The named steps shown on the progress card. SCAN only appears for pages that need OCR. */
+enum class ImportStage(val title: String, val working: String) {
+    UPLOAD("Upload", "Uploading"),
+    READ("Read pages", "Reading the pages"),
+    SCAN("Scan text", "Scanning the text"),
+    INDEX("Index", "Indexing for answers"),
+}
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SqliteLibraryStore(app)
-    private val pdf = PdfBoxTextSource()
+    private val pageOcr = PageOcr(app)
+    // Typed text first; pages that are scans are then read on the phone by OCR.
     private val prefs = app.getSharedPreferences("settings", 0)
 
-    var mode by mutableStateOf<Mode?>(prefs.getString("mode", null)?.let { runCatching { Mode.valueOf(it) }.getOrNull() })
+    var mode by mutableStateOf<Mode?>(Mode.PERSONAL)
         private set
     var documents by mutableStateOf<List<DocumentRevision>>(emptyList()); private set
     var textBytes by mutableStateOf(0L); private set
@@ -65,9 +112,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** How questions are searched on this phone, e.g. "keyword + meaning (MiniLM)". */
     var searchStatus by mutableStateOf<String?>(null); private set
     val imports = mutableStateListOf<ImportStatus>()
+    /** Where the files being added now start in [imports]; the progress card counts only these. */
+    var batchStart by mutableStateOf(0); private set
     var folders by mutableStateOf<List<Folder>>(emptyList()); private set
     var scope by mutableStateOf<Scope>(Scope.Loose); private set
     val chat = mutableStateListOf<ChatTurn>()
+    /** Past conversations in this profile, newest first (filled when the history sheet opens). */
+    var history by mutableStateOf<List<ChatSummary>>(emptyList()); private set
 
     private var library: Library? = null
     private var folderBook: Folders? = null
@@ -86,23 +137,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun chooseMode(m: Mode) {
-        prefs.edit().putString("mode", m.name).apply()
-        mode = m
-        open(m)
-    }
-
-    fun switchMode() {
-        prefs.edit().remove("mode").apply()
-        mode = null
-        library = null; engine = null; folderBook = null
-        folders = emptyList(); scope = Scope.Loose
-        chat.clear(); imports.clear()
-    }
-
     private fun open(m: Mode) {
         busy = true
-        chat.clear(); imports.clear()
+        chat.clear(); imports.clear(); batchStart = 0
         viewModelScope.launch(Dispatchers.IO) {
             val lib = Library(m.libraryId, store)
             val book = Folders(m.libraryId, store)
@@ -111,6 +148,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 library = lib; engine = eng; semantic = sem; folderBook = book; scope = Scope.Loose
                 refresh(); busy = false
+                loadChat()
                 indexMeanings()
             }
         }
@@ -170,8 +208,59 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun chooseScope(s: Scope) {
         if (s == scope) return
         scope = s
-        chat.clear()
+        engine?.newConversation()
         applyScope()
+        loadChat()
+    }
+
+    // ------------------------------------------------------------------ chat history
+
+    /** Shows the saved chat for the current scope. A question cut off by closing the app shows as failed, with Retry. */
+    /** Bumped whenever the visible chat is replaced or cleared, so a slow load never brings back old turns. */
+    private var chatGen = 0
+
+    private fun loadChat() {
+        val lib = mode?.libraryId ?: return
+        val key = scopeKey(scope)
+        val gen = ++chatGen
+        chat.clear()
+        viewModelScope.launch(Dispatchers.IO) {
+            val turns = runCatching { store.loadChat(lib, key) }.getOrDefault(emptyList()).map { t ->
+                val a = t.answerJson?.let(ChatCodec::decode)
+                ChatTurn(t.question, a, t.seq, t.askedAtMillis, if (a == null) TurnState.FAILED else TurnState.DONE)
+            }
+            withContext(Dispatchers.Main) {
+                if (gen == chatGen && scopeKey(scope) == key && mode?.libraryId == lib) {
+                    // Questions asked while the history was loading stay, after the saved ones.
+                    val fresh = chat.filter { c -> turns.none { it.seq == c.seq } }
+                    chat.clear(); chat.addAll((turns + fresh).sortedBy { it.seq })
+                }
+            }
+        }
+    }
+
+    fun loadHistory() {
+        val lib = mode?.libraryId ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val h = runCatching { store.chatSummaries(lib) }.getOrDefault(emptyList())
+                .filter { s -> scopeOfKey(s.scopeKey)?.let { exists(it) } == true }
+            withContext(Dispatchers.Main) { history = h }
+        }
+    }
+
+    private fun exists(s: Scope): Boolean = when (s) {
+        Scope.All, Scope.Loose -> true
+        is Scope.InFolder -> folders.any { it.id == s.folderId }
+        is Scope.OneDocument -> documents.any { it.docId == s.docId }
+    }
+
+    /** Deletes the saved chat of [s] (the current scope by default). */
+    fun clearChat(s: Scope = scope) {
+        val lib = mode?.libraryId ?: return
+        val key = scopeKey(s)
+        if (s == scope) { chatGen++; chat.clear(); engine?.newConversation() }
+        history = history.filter { it.scopeKey != key }
+        viewModelScope.launch(Dispatchers.IO) { store.clearChat(lib, key) }
     }
 
     /** "All documents", the folder's name or the document's name, for the scope selector. */
@@ -209,25 +298,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun import(uris: List<Uri>, replaceDocId: String? = null) {
         val lib = library ?: return
         val resolver = getApplication<Application>().contentResolver
+        if (imports.none { it.ok == null }) batchStart = imports.size
         for (uri in uris) {
             val name = displayName(uri)
             val pos = imports.size
-            imports += ImportStatus(name, "Extracting…", null)
+            imports += ImportStatus(name, "Uploading", null)
+            // Progress for the card: posted to the main thread, never moving backwards past a finished file.
+            fun stage(s: ImportStage, step: Float = 0f, note: String? = null) {
+                viewModelScope.launch(Dispatchers.Main) {
+                    val cur = imports.getOrNull(pos) ?: return@launch
+                    if (cur.ok == null) imports[pos] = cur.copy(state = s.working, stage = s, step = step.coerceIn(0f, 1f), stepNote = note, scanned = cur.scanned || s == ImportStage.SCAN)
+                }
+            }
             viewModelScope.launch(Dispatchers.IO) {
                 val status = try {
+                    val size = fileSize(uri)
                     val bytes = resolver.openInputStream(uri)?.use { input ->
                         val out = ByteArrayOutputStream()
                         val buf = ByteArray(64 * 1024)
                         var total = 0L
+                        var shown = 0f
                         while (true) {
                             val n = input.read(buf); if (n < 0) break
                             total += n
                             if (total > Limits.MAX_FILE_BYTES) throw ImportException("The file is larger than 50 MB and cannot be imported.")
                             out.write(buf, 0, n)
+                            if (size > 0) { val f = total.toFloat() / size; if (f - shown >= 0.1f) { shown = f; stage(ImportStage.UPLOAD, f) } }
                         }
                         out.toByteArray()
                     } ?: throw ImportException("The file could not be opened.")
-                    val extracted = Importer.extract(name, bytes, pdf)
+                    stage(ImportStage.READ)
+                    // Same reader as everywhere else, with the OCR step reporting each scanned page.
+                    val source = PdfTextSource { b ->
+                        val text = PdfBoxTextSource().read(b)
+                        pageOcr.fill(b, text) { done, total -> stage(ImportStage.SCAN, done.toFloat() / total, "Page ${done + 1} of $total") }
+                    }
+                    val extracted = Importer.extract(name, bytes, source)
+                    stage(ImportStage.INDEX)
                     when (val r = if (replaceDocId != null) lib.replace(replaceDocId, extracted) else lib.add(extracted)) {
                         is CommitResult.Committed -> ImportStatus(
                             name, if (replaceDocId != null) "Replaced (revision ${r.revision.revision})" else "Imported", true,
@@ -251,12 +358,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun fileSize(uri: Uri): Long = runCatching {
+        getApplication<Application>().contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
+        } ?: -1L
+    }.getOrDefault(-1L)
+
     /** Saves pasted text as a TXT document in the active library, with the same checks as a file import. */
     fun importText(name: String, text: String) {
         val lib = library ?: return
         val fileName = name.trim().ifEmpty { "Pasted text" }.let { if (it.lowercase().endsWith(".txt")) it else "$it.txt" }
+        if (imports.none { it.ok == null }) batchStart = imports.size
         val pos = imports.size
-        imports += ImportStatus(fileName, "Saving…", null)
+        imports += ImportStatus(fileName, "Indexing for answers", null, stage = ImportStage.INDEX)
         viewModelScope.launch(Dispatchers.IO) {
             val status = try {
                 when (val r = lib.add(TxtExtractor.extract(fileName, text.toByteArray(Charsets.UTF_8)))) {
@@ -280,30 +394,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             lib.delete(docId)
             withContext(Dispatchers.Main) {
                 refresh()
-                // Deleting evidence invalidates citations in the visible conversation too.
-                chat.clear()
+                // The document's own chat is deleted with it; other chats keep their text but lose the source link.
+                loadChat()
                 indexMeanings() // also drops the deleted document's vectors
             }
         }
     }
 
+    /**
+     * The single entry point for questions: typed, spoken on the phone, or (later) from a voice device.
+     * The turn is saved before it is answered, so nothing is lost if the app closes meanwhile.
+     */
     fun ask(question: String) {
-        val eng = engine ?: return
-        if (question.isBlank()) return
-        val pos = chat.size
-        chat += ChatTurn(question.trim(), null)
+        val q = question.trim()
+        if (q.isEmpty()) return
+        // Time-based and increasing: unique even if a question is sent while saved history is still loading.
+        val seq = maxOf((chat.maxOfOrNull { it.seq } ?: 0L) + 1, System.currentTimeMillis())
+        val turn = ChatTurn(q, null, seq)
+        chat += turn
+        answerTurn(turn)
+    }
+
+    /** Asks a failed question again in place. */
+    fun retry(seq: Long) {
+        val i = chat.indexOfFirst { it.seq == seq }.takeIf { it >= 0 } ?: return
+        val t = chat[i].copy(answer = null, state = TurnState.THINKING)
+        chat[i] = t
+        answerTurn(t)
+    }
+
+    private fun answerTurn(turn: ChatTurn) {
+        val eng = engine
+        if (eng == null) { replace(turn.copy(state = TurnState.FAILED)); return }
+        val lib = mode?.libraryId ?: return
+        val key = scopeKey(scope)
         val ids = scopeDocIds() // read on the main thread with the scope the user sees
         viewModelScope.launch(Dispatchers.Default) {
-            eng.setScope(ids)
-            val a = eng.ask(question)
-            withContext(Dispatchers.Main) { if (pos < chat.size) chat[pos] = ChatTurn(question.trim(), a) }
+            runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, turn.question, null)) }
+            val a = try { eng.setScope(ids); eng.ask(turn.question) } catch (e: Exception) { null }
+            if (a != null) runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, turn.question, ChatCodec.encode(a))) }
+            withContext(Dispatchers.Main) {
+                if (scopeKey(scope) == key) replace(turn.copy(answer = a, state = if (a == null) TurnState.FAILED else TurnState.DONE))
+            }
         }
     }
 
-    fun newConversation() {
-        engine?.newConversation()
-        chat.clear()
+    private fun replace(t: ChatTurn) {
+        val i = chat.indexOfFirst { it.seq == t.seq }
+        if (i >= 0) chat[i] = t
     }
+
+    /** Clears this place's chat and its context (also used by the emulator tours between scenes). */
+    fun newConversation() = clearChat()
+
+    /** "Go back" / "never mind": the next question starts without the previous one's context. History stays. */
+    fun forgetContext() { engine?.newConversation() }
+
+    /** A fresh chat in the same place: clears the screen and the follow-up context; saved history stays in Chats. */
+    fun newChat() { chatGen++; chat.clear(); engine?.newConversation() }
+
+    fun document(docId: String): DocumentRevision? = library?.find(docId)
 
     fun blockText(docId: String, revision: Int, ordinal: Int): String? =
         library?.find(docId)?.takeIf { it.revision == revision }?.blocks?.getOrNull(ordinal)?.text
