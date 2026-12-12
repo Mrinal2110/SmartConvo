@@ -336,7 +336,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
     if (choosingScope) {
         ModalBottomSheet(
             onDismissRequest = { choosingScope = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, shape = SHEET_SHAPE,
+            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
             ScopeSheet(vm) { vm.chooseScope(it); choosingScope = false }
         }
@@ -344,7 +344,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
     if (showingHistory) {
         ModalBottomSheet(
             onDismissRequest = { showingHistory = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, shape = SHEET_SHAPE,
+            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
             HistorySheet(vm, onOpen = { vm.chooseScope(it); showingHistory = false }, onNew = { vm.newChat(); input = ""; showingHistory = false })
         }
@@ -531,7 +531,7 @@ fun TurnView(
                                 onLongClickLabel = "Answer actions",
                             ),
                         ) {
-                            RevealText(a.display, reveal)
+                            RevealText(keepTogether(a.display), reveal)
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Card2) {
                                 DropdownMenuItem(text = { Text("Copy answer") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { copy(context, a.display); menu = false })
                                 if (a.isIdentifier && a.rawValue != null) {
@@ -664,9 +664,9 @@ private fun dayLabel(millis: Long): String {
 }
 
 
-/** "Leave Policy · p. 2 · +1" or "Show working": a hint, not part of the answer. */
+/** "Leave Policy · p. 2 · +1" or "Show calculation": a hint, not part of the answer. */
 internal fun sourceHint(a: AnswerRecord): String =
-    app.smartconvo.engine.qa.ChatMessages.answer(a) { displayTitle(it) }.sourceHint ?: "Show working"
+    app.smartconvo.engine.qa.ChatMessages.answer(a) { displayTitle(it) }.sourceHint ?: "Show calculation"
 
 @Composable
 internal fun Divider() = HorizontalDivider(color = Card2)
@@ -722,3 +722,8 @@ private fun MicWave(level: Float) {
         shape.forEach { k -> Box(Modifier.width(3.dp).height((4f + 20f * shown * k).dp).clip(RoundedCornerShape(2.dp)).background(TextHi)) }
     }
 }
+
+/** A number stays on the same line as its unit ("45 °C", "24 days", "Rs 4,925"), so nothing wraps to an orphan "°C.". */
+internal fun keepTogether(s: String): String = s
+    .replace(Regex("(\\d) (?=(?:°|%|[a-zA-Z]{1,5}\\b))"), "$1\u00a0")
+    .replace(Regex("\\b(Rs\\.?|INR|USD|\\$|₹) (?=\\d)"), "$1\u00a0")

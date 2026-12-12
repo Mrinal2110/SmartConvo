@@ -264,7 +264,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
     sheet?.let { s ->
         ModalBottomSheet(
             onDismissRequest = { sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, shape = SHEET_SHAPE,
+            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
             when (s) {
                 is DocSheet.Actions -> DocumentActions(

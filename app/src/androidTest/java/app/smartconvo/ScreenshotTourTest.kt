@@ -97,7 +97,7 @@ class ScreenshotTourTest {
         assertTrue("Expected \"$expect\" in answer to \"$q\" but got \"$shown\"", expect in shown)
         // The slow emulator sometimes covers the app with a system "isn't responding" dialog; clear it first.
         dismissSystemDialogs()
-        rule.waitUntilAtLeastOneExists(hasText(expect, substring = true), 20_000)
+        rule.waitUntilAtLeastOneExists(hasText(app.smartconvo.ui.keepTogether(expect), substring = true), 20_000)
     }
 
     @Test fun tour() {
@@ -190,7 +190,7 @@ class ScreenshotTourTest {
         ask("When does the warranty expire?", "15 January 2027")
         shot("ask-range-and-warranty")
 
-        rule.onAllNodesWithText("working", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+        rule.onAllNodesWithText("calculated", substring = true).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         rule.waitUntilAtLeastOneExists(hasText("Calculation"), 5_000)
         shot("evidence-calculation")
         closeEvidence()

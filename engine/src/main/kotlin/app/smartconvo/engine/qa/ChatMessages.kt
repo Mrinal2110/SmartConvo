@@ -25,14 +25,14 @@ data class ChatMessage(val role: Role, val parts: List<Part>) {
     /** What a voice says: the spoken part when there is one, else the text. Never the sources. */
     val spoken: String get() = parts.filterIsInstance<Part.Spoken>().firstOrNull()?.text ?: text
     val sources: List<Part.Source> get() = parts.filterIsInstance<Part.Source>()
-    /** "Leave Policy · p. 2 · +1", or "Show working" for a calculation with no source. */
+    /** "Leave Policy · p. 2 · +1", or "Show calculation" for a calculation with no source. */
     val sourceHint: String?
         get() {
             val s = sources.firstOrNull()
             val working = parts.any { it is Part.Working }
-            if (s == null) return if (working) "Show working" else null
+            if (s == null) return if (working) "Show calculation" else null
             val others = sources.map { it.citation.docId }.distinct().size - 1
-            return listOfNotNull(s.label, if (others > 0) "+$others" else null, if (working) "working" else null).joinToString(" · ")
+            return listOfNotNull(s.label, if (others > 0) "+$others" else null, if (working) "calculated" else null).joinToString(" · ")
         }
 }
 
