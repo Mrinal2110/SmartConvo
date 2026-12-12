@@ -67,4 +67,27 @@ class OcrPagesTest {
         assertEquals("CITY HARDWARE STORE", t.pages[0].lines().first())
         assertEquals(listOf(1), t.ocrPages)
     }
+
+    @Test fun `an unclear amount is answered with a warning to check the page`() {
+        val words = scannedReceipt().map { if (it.text == "5,550.00") it.copy(confidence = 0.4f) else it }
+        val source = PdfTextSource { bytes -> OcrPages.merge(scanSource.read(bytes), mapOf(0 to words)) }
+        val doc = Importer.extract("Receipt-scan.pdf", "%PDF-1.4 scan".toByteArray(), source)
+        assertTrue(doc.notes.warnings.any { it.startsWith(OcrPages.UNCLEAR_NOTE) && "5,550.00" in it }, doc.notes.toString())
+        val e = AnswerEngine(Library("personal", InMemoryStore()).also { it.add(doc) }, { LocalDate.of(2026, 12, 12) })
+        val total = e.ask("what is the total").display
+        assertTrue("5,550" in total && "isn't clear" in total && "Show in document" in total, total)
+        // A clear value is stated plainly.
+        val customer = e.ask("who is the customer").display
+        assertTrue("Anil Kapoor" in customer && "isn't clear" !in customer, customer)
+    }
+
+    @Test fun `a scan that cannot be read says so honestly`() {
+        val junk = listOf(OcrWord("~", 50f, 60f, 56f, 72f, 0.2f), OcrWord("ii", 70f, 60f, 80f, 72f, 0.3f))
+        assertTrue(OcrPages.looksUnread(junk, inkShare = 0.05))
+        assertTrue(!OcrPages.looksUnread(scannedReceipt(), inkShare = 0.05))
+        assertTrue(!OcrPages.looksUnread(emptyList(), inkShare = 0.0), "a blank page is not an unread scan")
+        val source = PdfTextSource { bytes -> OcrPages.merge(scanSource.read(bytes), emptyMap(), unread = listOf(0)) }
+        val err = kotlin.runCatching { Importer.extract("Note-scan.pdf", "%PDF-1.4 scan".toByteArray(), source) }.exceptionOrNull()
+        assertEquals(Importer.UNREAD_SCAN, (err as? ImportException)?.reason)
+    }
 }

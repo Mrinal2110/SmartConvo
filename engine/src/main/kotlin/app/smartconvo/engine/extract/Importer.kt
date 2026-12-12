@@ -12,6 +12,10 @@ data class PdfText(
     val glyphs: List<PageGlyphs>? = null,
     /** 1-based pages whose text came from OCR (scans), so answers can say so. */
     val ocrPages: List<Int> = emptyList(),
+    /** 1-based scanned pages the reader could not read (handwriting or an unsupported script). */
+    val unreadScanPages: List<Int> = emptyList(),
+    /** Amounts, dates and IDs the reader was not sure of; answers using them say so. */
+    val unclearWords: List<String> = emptyList(),
 )
 
 fun interface PdfTextSource {
@@ -21,6 +25,8 @@ fun interface PdfTextSource {
 
 /** Identifies the format and extracts text locally. */
 object Importer {
+    const val UNREAD_SCAN = "This looks like a scan I can't read yet. I read printed English; handwriting and other scripts aren't supported yet."
+
     fun extract(fileName: String, bytes: ByteArray, pdf: PdfTextSource?): ExtractedDocument {
         if (bytes.isEmpty()) throw ImportException("The file is empty.")
         if (bytes.size > Limits.MAX_FILE_BYTES) throw ImportException("The file is larger than 50 MB and cannot be imported.")
@@ -32,16 +38,23 @@ object Importer {
                 val source = pdf ?: throw ImportException("PDF support is not available in this build.")
                 val text = source.read(bytes)
                 val glyphs = text.glyphs
-                val doc = when {
+                val doc = try { when {
                     glyphs == null -> PdfPages.build(fileName, text.pages, text.uncertainOrderPages)
                     // Plain text set as a PDF (one size, one column, no forms or tables): read it line by line,
                     // as the layout reader would only merge its lines into long paragraphs.
                     app.smartconvo.engine.layout.DocumentLayout.isPlain(glyphs) ->
                         PdfPages.build(fileName, glyphs.map { pg -> app.smartconvo.engine.layout.Words.lines(pg).joinToString("\n") { it.text } }, emptyList())
                     else -> PdfPages.fromLayout(fileName, glyphs)
+                } } catch (e: ImportException) {
+                    // Say why honestly when the only pages are scans we could not read.
+                    if (text.unreadScanPages.isNotEmpty()) throw ImportException(UNREAD_SCAN) else throw e
                 }
-                if (text.ocrPages.isEmpty()) doc
-                else doc.copy(notes = doc.notes.copy(warnings = doc.notes.warnings + "Read from a scan: page ${text.ocrPages.joinToString(", ")}"))
+                val notes = buildList {
+                    if (text.ocrPages.isNotEmpty()) add("Read from a scan: page ${text.ocrPages.joinToString(", ")}")
+                    if (text.unreadScanPages.isNotEmpty()) add("Couldn't read the scan on page ${text.unreadScanPages.joinToString(", ")}. It may be handwriting or a language other than English.")
+                    if (text.unclearWords.isNotEmpty()) add(OcrPages.UNCLEAR_NOTE + text.unclearWords.joinToString(", "))
+                }
+                if (notes.isEmpty()) doc else doc.copy(notes = doc.notes.copy(warnings = doc.notes.warnings + notes))
             }
         }
     }

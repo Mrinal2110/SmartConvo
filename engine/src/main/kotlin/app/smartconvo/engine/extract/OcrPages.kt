@@ -3,8 +3,8 @@ package app.smartconvo.engine.extract
 import app.smartconvo.engine.layout.Glyph
 import app.smartconvo.engine.layout.PageGlyphs
 
-/** One word recognised on a page image, with its box in page points (origin top left). */
-data class OcrWord(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float)
+/** One word recognised on a page image, with its box in page points (origin top left) and the reader's confidence (0..1). */
+data class OcrWord(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float, val confidence: Float = 1f)
 
 /**
  * Turns recognised words from a scanned page into the same glyphs a typed PDF gives, so the layout
@@ -36,13 +36,38 @@ object OcrPages {
      * Fills the pages that had no text layer with recognised text. [ocr] maps a 0-based page index to its
      * words; pages it does not cover stay as they were.
      */
-    fun merge(text: PdfText, ocr: Map<Int, List<OcrWord>>): PdfText {
+    fun merge(text: PdfText, ocr: Map<Int, List<OcrWord>>, unread: List<Int> = emptyList()): PdfText {
         val glyphs = text.glyphs ?: return text
-        if (ocr.isEmpty()) return text
+        val withUnread = text.copy(unreadScanPages = (text.unreadScanPages + unread.map { it + 1 }).distinct().sorted())
+        if (ocr.isEmpty()) return withUnread
         val pages = glyphs.mapIndexed { i, pg -> ocr[i]?.let { glyphs(it, pg.width, pg.height) } ?: pg }
         val plain = text.pages.mapIndexed { i, s -> ocr[i]?.let { ws -> lines(ws) } ?: s }
-        return text.copy(pages = plain, glyphs = pages, ocrPages = (text.ocrPages + ocr.keys.map { it + 1 }).distinct().sorted())
+        val unclear = ocr.values.flatten().filter { it.confidence < UNCLEAR && isKeyValue(it.text) }.map { it.text.trim() }
+        return withUnread.copy(
+            pages = plain, glyphs = pages,
+            ocrPages = (text.ocrPages + ocr.keys.map { it + 1 }).distinct().sorted(),
+            unclearWords = (text.unclearWords + unclear).distinct().take(MAX_UNCLEAR),
+        )
     }
+
+    /**
+     * A page was read but gave (almost) nothing usable although it has ink: handwriting, or a script the
+     * bundled reader does not cover (it reads Latin letters; Tamil, Telugu, Kannada, Bengali are not read).
+     */
+    fun looksUnread(words: List<OcrWord>, inkShare: Double): Boolean {
+        if (inkShare < 0.004) return false // a blank page
+        val real = words.count { w -> w.text.count { it.isLetterOrDigit() } >= 3 && w.confidence >= UNCLEAR }
+        return real < 5 || real < words.size * 0.3
+    }
+
+    /** Amounts, dates and IDs: the values an answer depends on, worth flagging when the scan is unclear. */
+    private fun isKeyValue(t: String) = t.any { it.isDigit() } && t.count { it.isLetterOrDigit() } >= 2
+
+    /** Below this ML Kit confidence a word is treated as unclear. */
+    const val UNCLEAR = 0.6f
+    private const val MAX_UNCLEAR = 12
+    /** Warning prefix on the document; answers that use one of these words say the scan is unclear. */
+    const val UNCLEAR_NOTE = "Unclear in the scan: "
 
     /** Words in reading order as plain lines (for the plain-text fallback). */
     private fun lines(words: List<OcrWord>): String {
