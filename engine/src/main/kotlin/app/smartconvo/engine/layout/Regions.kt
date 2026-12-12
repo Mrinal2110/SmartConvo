@@ -220,6 +220,13 @@ object Regions {
             }
             cells.map { c -> c?.sortedBy { it.x0 }?.toMutableList() }
         }
+        // "Receipt No: CH-88213" lines above a table's header row ("Item  Qty  Amount") are label | value pairs,
+        // not rows of that table.
+        val headerAt = grid.indexOfFirst { r -> r.count { it != null } >= 3 && r.filterNotNull().all { c -> Values.isLabel(c.joinToString(" ") { it.text }) && !c.joinToString(" ") { it.text }.trim().endsWith(":") } }
+        if (headerAt > 0 && grid.take(headerAt).all { r -> r[0] != null && r.count { it != null } == 2 && r[0]!!.joinToString(" ") { it.text }.trim().endsWith(":") && Values.isLabel(r[0]!!.joinToString(" ") { it.text }) }) {
+            val pairs = grid.take(headerAt).map { r -> Cell(r[0]!!) to Cell(r.drop(1).filterNotNull().flatten().sortedBy { it.x0 }) }
+            return listOf(Region.Grid(pairs)) + columnarBand(band.drop(headerAt), depth)
+        }
         val filled = grid.map { r -> r.count { it != null } }
         val cellTexts = (0 until n).map { k -> grid.mapNotNull { it[k]?.joinToString(" ") { w -> w.text } } }
         val numericCols = cellTexts.count { col -> col.size >= 1 && col.count { Values.isFigure(it) } * 5 >= col.size * 3 }

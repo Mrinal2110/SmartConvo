@@ -593,8 +593,33 @@ def fan_brochure():
     c.showPage(); c.save()
 
 
+def scanned_receipt():
+    """An image-only PDF (a phone scan): no text layer, slightly grey paper and a small tilt-free photo look."""
+    from PIL import Image, ImageDraw, ImageFont, ImageFilter
+    from reportlab.lib.utils import ImageReader
+    W, H = 1240, 1754  # A4 at 150 dpi
+    img = Image.new("L", (W, H), 238)
+    d = ImageDraw.Draw(img)
+    big = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 44)
+    f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 30)
+    y = 120
+    d.text((100, y), "CITY HARDWARE STORE", font=big, fill=20); y += 90
+    for k, v in [("Receipt No:", "CH-88213"), ("Date:", "04 Dec 2026"), ("Customer:", "Anil Kapoor")]:
+        d.text((100, y), k, font=f, fill=25); d.text((420, y), v, font=f, fill=25); y += 50
+    y += 30
+    for a, b, c in [("Item", "Qty", "Amount"), ("Cordless drill", "1", "Rs 4,250.00"), ("Drill bits set", "2", "Rs 980.00"), ("Safety goggles", "1", "Rs 320.00")]:
+        d.text((100, y), a, font=f, fill=25); d.text((620, y), b, font=f, fill=25); d.text((800, y), c, font=f, fill=25); y += 50
+    d.line((100, y + 5, 1140, y + 5), fill=60, width=2); y += 25
+    d.text((100, y), "Total", font=f, fill=20); d.text((800, y), "Rs 5,550.00", font=f, fill=20); y += 90
+    d.text((100, y), "Goods once sold can be exchanged within 7 days with this receipt.", font=f, fill=30)
+    img = img.filter(ImageFilter.GaussianBlur(0.6))
+    c = canvas.Canvas(os.path.join(os.path.dirname(OUT), "scanned", "Scanned-Receipt.pdf"), pagesize=A4)
+    c.drawImage(ImageReader(img), 0, 0, width=A4[0], height=A4[1])
+    c.showPage(); c.save()
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     invoice(); r, o, d, w = wallet_statement(); bank_statement(); lease(); deck(); letter_doc(); brochure(); offer_letter(); statute()
-    phone_datasheet(); fridge_comparison(); fan_brochure()
+    phone_datasheet(); fridge_comparison(); fan_brochure(); scanned_receipt()
     print("wallet rows", len(r), "opening", o, "deposits", round(d, 2), "withdrawals", round(w, 2), "closing", r[-1]["bal"])
