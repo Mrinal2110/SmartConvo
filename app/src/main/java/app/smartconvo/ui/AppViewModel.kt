@@ -77,13 +77,28 @@ fun scopeOfKey(k: String): Scope? = when {
     else -> null
 }
 
-data class ImportStatus(val name: String, val state: String, val ok: Boolean?, val detail: String? = null)
+/**
+ * One file being added. [stage] walks through [ImportStage]; [step] is how far the current stage is (0..1) and
+ * [stepNote] what it is doing ("page 3 of 8"). [ok] is null while working, then true (added) or false (not added).
+ */
+data class ImportStatus(
+    val name: String, val state: String, val ok: Boolean?, val detail: String? = null,
+    val stage: ImportStage = ImportStage.UPLOAD, val step: Float = 0f, val stepNote: String? = null,
+    val scanned: Boolean = false,
+)
+
+/** The named steps shown on the progress card. SCAN only appears for pages that need OCR. */
+enum class ImportStage(val title: String, val working: String) {
+    UPLOAD("Upload", "Uploading"),
+    READ("Read pages", "Reading the pages"),
+    SCAN("Scan text", "Scanning the text"),
+    INDEX("Index", "Indexing for answers"),
+}
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SqliteLibraryStore(app)
     private val pageOcr = PageOcr(app)
     // Typed text first; pages that are scans are then read on the phone by OCR.
-    private val pdf = PdfTextSource { bytes -> PdfBoxTextSource().read(bytes).let { pageOcr.fill(bytes, it) } }
     private val prefs = app.getSharedPreferences("settings", 0)
 
     var mode by mutableStateOf<Mode?>(prefs.getString("mode", null)?.let { runCatching { Mode.valueOf(it) }.getOrNull() })
@@ -97,6 +112,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** How questions are searched on this phone, e.g. "keyword + meaning (MiniLM)". */
     var searchStatus by mutableStateOf<String?>(null); private set
     val imports = mutableStateListOf<ImportStatus>()
+    /** Where the files being added now start in [imports]; the progress card counts only these. */
+    var batchStart by mutableStateOf(0); private set
     var folders by mutableStateOf<List<Folder>>(emptyList()); private set
     var scope by mutableStateOf<Scope>(Scope.Loose); private set
     val chat = mutableStateListOf<ChatTurn>()
@@ -131,12 +148,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         mode = null
         library = null; engine = null; folderBook = null
         folders = emptyList(); scope = Scope.Loose
-        chat.clear(); imports.clear()
+        chat.clear(); imports.clear(); batchStart = 0
     }
 
     private fun open(m: Mode) {
         busy = true
-        chat.clear(); imports.clear()
+        chat.clear(); imports.clear(); batchStart = 0
         viewModelScope.launch(Dispatchers.IO) {
             val lib = Library(m.libraryId, store)
             val book = Folders(m.libraryId, store)
@@ -295,25 +312,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun import(uris: List<Uri>, replaceDocId: String? = null) {
         val lib = library ?: return
         val resolver = getApplication<Application>().contentResolver
+        if (imports.none { it.ok == null }) batchStart = imports.size
         for (uri in uris) {
             val name = displayName(uri)
             val pos = imports.size
-            imports += ImportStatus(name, "Extracting…", null)
+            imports += ImportStatus(name, "Uploading", null)
+            // Progress for the card: posted to the main thread, never moving backwards past a finished file.
+            fun stage(s: ImportStage, step: Float = 0f, note: String? = null) {
+                viewModelScope.launch(Dispatchers.Main) {
+                    val cur = imports.getOrNull(pos) ?: return@launch
+                    if (cur.ok == null) imports[pos] = cur.copy(state = s.working, stage = s, step = step.coerceIn(0f, 1f), stepNote = note, scanned = cur.scanned || s == ImportStage.SCAN)
+                }
+            }
             viewModelScope.launch(Dispatchers.IO) {
                 val status = try {
+                    val size = fileSize(uri)
                     val bytes = resolver.openInputStream(uri)?.use { input ->
                         val out = ByteArrayOutputStream()
                         val buf = ByteArray(64 * 1024)
                         var total = 0L
+                        var shown = 0f
                         while (true) {
                             val n = input.read(buf); if (n < 0) break
                             total += n
                             if (total > Limits.MAX_FILE_BYTES) throw ImportException("The file is larger than 50 MB and cannot be imported.")
                             out.write(buf, 0, n)
+                            if (size > 0) { val f = total.toFloat() / size; if (f - shown >= 0.1f) { shown = f; stage(ImportStage.UPLOAD, f) } }
                         }
                         out.toByteArray()
                     } ?: throw ImportException("The file could not be opened.")
-                    val extracted = Importer.extract(name, bytes, pdf)
+                    stage(ImportStage.READ)
+                    // Same reader as everywhere else, with the OCR step reporting each scanned page.
+                    val source = PdfTextSource { b ->
+                        val text = PdfBoxTextSource().read(b)
+                        pageOcr.fill(b, text) { done, total -> stage(ImportStage.SCAN, done.toFloat() / total, "Page ${done + 1} of $total") }
+                    }
+                    val extracted = Importer.extract(name, bytes, source)
+                    stage(ImportStage.INDEX)
                     when (val r = if (replaceDocId != null) lib.replace(replaceDocId, extracted) else lib.add(extracted)) {
                         is CommitResult.Committed -> ImportStatus(
                             name, if (replaceDocId != null) "Replaced (revision ${r.revision.revision})" else "Imported", true,
@@ -337,12 +372,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun fileSize(uri: Uri): Long = runCatching {
+        getApplication<Application>().contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
+        } ?: -1L
+    }.getOrDefault(-1L)
+
     /** Saves pasted text as a TXT document in the active library, with the same checks as a file import. */
     fun importText(name: String, text: String) {
         val lib = library ?: return
         val fileName = name.trim().ifEmpty { "Pasted text" }.let { if (it.lowercase().endsWith(".txt")) it else "$it.txt" }
+        if (imports.none { it.ok == null }) batchStart = imports.size
         val pos = imports.size
-        imports += ImportStatus(fileName, "Saving…", null)
+        imports += ImportStatus(fileName, "Indexing for answers", null, stage = ImportStage.INDEX)
         viewModelScope.launch(Dispatchers.IO) {
             val status = try {
                 when (val r = lib.add(TxtExtractor.extract(fileName, text.toByteArray(Charsets.UTF_8)))) {

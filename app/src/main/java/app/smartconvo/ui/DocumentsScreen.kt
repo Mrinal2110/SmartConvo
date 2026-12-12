@@ -181,7 +181,8 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                             RoundIcon(Icons.Default.SwapHoriz, "Switch mode", vm::switchMode)
                         }
                     }
-                    if (vm.imports.any { it.ok != true }) item { ImportList(vm) }
+                    item { WorkCard(vm, Modifier.padding(top = 12.dp)) }
+                    if (vm.imports.any { it.ok == false }) item { ImportList(vm) }
                     if (vm.documents.isNotEmpty()) {
                         item { Segmented(FILTERS, filter, { filter = it }, Modifier.padding(top = 16.dp).riseIn(2)) }
                     }
@@ -321,21 +322,6 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
 
 
 /** Document count against the limit, and the folder count. */
-@Composable
-private fun CountsCard(vm: AppViewModel, modifier: Modifier) {
-    Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Text("${vm.documents.size}", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Text("/${Quota.MAX_DOCUMENTS}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.padding(bottom = 4.dp))
-        Text("  documents", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
-        Spacer(Modifier.weight(1f))
-        val m = vm.folders.size
-        Text(if (m == 1) "1 folder" else "$m folders", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
-    }
-}
-
 /** Pill segmented control; the light indicator glides to the chosen segment on a spring. */
 @Composable
 private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
@@ -365,9 +351,9 @@ private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Un
 private fun ImportList(vm: AppViewModel) {
     Column(Modifier.padding(top = 12.dp)) {
         // Only problems are listed; a successful import simply appears in the library.
-        vm.imports.reversed().filter { it.ok != true }.take(4).forEach { s ->
+        vm.imports.reversed().filter { it.ok == false }.take(4).forEach { s ->
             Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (s.ok == false) Danger else Muted))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Danger))
                 Spacer(Modifier.width(8.dp))
                 Text("${s.name}: ${s.state}", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -379,11 +365,6 @@ private fun ImportList(vm: AppViewModel) {
 @Composable
 private fun QuietNote(text: String) {
     Text(text, color = Muted, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), textAlign = TextAlign.Center)
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
 }
 
 /** Bright folder card: icon, name and count. Presses in slightly while held. */
@@ -482,8 +463,8 @@ private fun DocumentRow(
                     if (meta.isNotEmpty()) Spacer(Modifier.width(8.dp))
                     Text(
                         if (unread == 1) "1 page unreadable" else "$unread pages unreadable",
-                        Modifier.clip(CircleShape).background(Card2).padding(horizontal = 8.dp, vertical = 2.dp),
-                        fontSize = 11.sp, color = Yellow, maxLines = 1,
+                        Modifier.clip(CircleShape).background(Yellow).padding(horizontal = 8.dp, vertical = 2.dp),
+                        fontSize = 11.sp, color = OnAccent, maxLines = 1,
                     )
                 }
             }

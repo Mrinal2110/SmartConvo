@@ -24,27 +24,28 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /**
- * The app's colours. Light is the default look: white space, soft grey surfaces and a dark accent for the
- * main action. Dark follows the phone's setting. Accent tiles (folders, file types) carry dark text in both.
+ * The app's colours: warm, paper-like neutrals (no cool blue-greys), one dark main button, hairline borders
+ * instead of shadows. Light is the default; dark follows the phone's setting. Accent tiles (folders, file
+ * types) carry dark text in both.
  */
 class Palette(
     val bg: Color, val card: Color, val card2: Color, val textHi: Color, val muted: Color, val bar: Color,
-    val pill: Color, val onPill: Color, val yellow: Color, val green: Color, val blue: Color, val pink: Color,
+    val line: Color, val pill: Color, val onPill: Color, val yellow: Color, val green: Color, val blue: Color, val pink: Color,
     val danger: Color, val dark: Boolean,
 )
 
 val LightPalette = Palette(
-    bg = Color(0xFFFFFFFF), card = Color(0xFFF4F4F5), card2 = Color(0xFFEDEDEF), textHi = Color(0xFF111113),
-    muted = Color(0xFF8E8E93), bar = Color(0xFFFFFFFF), pill = Color(0xFF1C1C1E), onPill = Color(0xFFFFFFFF),
-    yellow = Color(0xFFF6E3A1), green = Color(0xFFC3E9D7), blue = Color(0xFFCADCF6), pink = Color(0xFFF5D3E3),
-    danger = Color(0xFFE5484D), dark = false,
+    bg = Color(0xFFFAF9F6), card = Color(0xFFF0EEE8), card2 = Color(0xFFE6E3DA), textHi = Color(0xFF1C1B19),
+    muted = Color(0xFF75736C), bar = Color(0xFFFFFFFF), line = Color(0x261F1E1C), pill = Color(0xFF1C1B19), onPill = Color(0xFFFAF9F6),
+    yellow = Color(0xFFF3E2AE), green = Color(0xFFCFE6D3), blue = Color(0xFFD3E0F2), pink = Color(0xFFF1D8DC),
+    danger = Color(0xFFB4413C), dark = false,
 )
 
 val DarkPalette = Palette(
-    bg = Color(0xFF121214), card = Color(0xFF1F1F23), card2 = Color(0xFF2A2A2E), textHi = Color(0xFFFAFAFA),
-    muted = Color(0xFF8A8A93), bar = Color(0xFF161618), pill = Color(0xFFF4F4F5), onPill = Color(0xFF111111),
-    yellow = Color(0xFFF1D97C), green = Color(0xFF8FDDBF), blue = Color(0xFF8DB8F2), pink = Color(0xFFF2B8D5),
-    danger = Color(0xFFFF6B6B), dark = true,
+    bg = Color(0xFF262624), card = Color(0xFF30302E), card2 = Color(0xFF3B3B38), textHi = Color(0xFFF5F4EF),
+    muted = Color(0xFF9C9A92), bar = Color(0xFF30302E), line = Color(0x26DEDCD1), pill = Color(0xFFF5F4EF), onPill = Color(0xFF1C1B19),
+    yellow = Color(0xFFE9D48E), green = Color(0xFFA9D3B2), blue = Color(0xFFAFC6E8), pink = Color(0xFFE6BCC3),
+    danger = Color(0xFFE5807B), dark = true,
 )
 
 /** The palette in use; set by [SmartConvoTheme] from the phone's light/dark setting (a change recreates the screen). */
@@ -56,6 +57,8 @@ val Card2 get() = Colors.p.card2
 val TextHi get() = Colors.p.textHi
 val Muted get() = Colors.p.muted
 val Bar get() = Colors.p.bar
+/** Hairline borders on cards and the message box. */
+val Line get() = Colors.p.line
 val Pill get() = Colors.p.pill
 val OnPill get() = Colors.p.onPill
 /** Text and icons on an accent tile: dark in both themes, since accents are light pastels. */
@@ -80,7 +83,7 @@ private fun scheme(p: Palette) = (if (p.dark) darkColorScheme() else lightColorS
     surfaceVariant = p.card, onSurfaceVariant = p.muted,
     surfaceContainerLowest = p.card, surfaceContainerLow = p.card, surfaceContainer = p.card,
     surfaceContainerHigh = p.card, surfaceContainerHighest = p.card2,
-    outline = p.card2, outlineVariant = p.card2,
+    outline = p.line, outlineVariant = p.line,
     error = p.danger,
 )
 
