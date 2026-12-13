@@ -108,6 +108,15 @@ data class Citation(
 ) {
     val spanText: String get() = blockText.substring(start, end)
     fun label(): String = listOf(docName, locator.describe()).filter { it.isNotBlank() }.joinToString(", ")
+
+    /** "Page 2 · row 7": where it is, without the file name or a section heading repeated on every source. */
+    fun shortLabel(): String = buildList {
+        locator.page?.let { add("Page $it") }
+        val row = locator.row
+        if (locator.table != null && row != null) add("row ${row + 1}")
+        else if (locator.lineStart != null) add(if (locator.lineEnd != null && locator.lineEnd != locator.lineStart) "lines ${locator.lineStart}–${locator.lineEnd}" else "line ${locator.lineStart}")
+        else if (locator.page == null) locator.paragraph?.let { add("paragraph ${it + 1}") }
+    }.joinToString(" · ").ifEmpty { "Source" }
 }
 
 enum class Outcome { ANSWERED, CALCULATED, CLARIFICATION, MISSING, UNSUPPORTED, CONFLICTING }

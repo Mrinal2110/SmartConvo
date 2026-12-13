@@ -48,6 +48,8 @@ import app.smartconvo.engine.DocumentRevision
 private sealed interface ReadItem {
     val first: Int // ordinal of the first block, for jumping to a cited passage
     data class Page(val label: String, override val first: Int) : ReadItem
+    /** A map or plan page: its labels stay searchable, but reading them as text is noise. */
+    data class Picture(val kind: app.smartconvo.engine.structure.PageKinds.Kind, val ordinals: Set<Int>, override val first: Int) : ReadItem
     data class Text(val block: Block) : ReadItem { override val first get() = block.ordinal }
     data class Table(val rows: List<List<String>>, val ordinals: Set<Int>, override val first: Int) : ReadItem
 }
@@ -59,11 +61,21 @@ private fun readItems(doc: DocumentRevision): List<ReadItem> {
     var i = 0
     val blocks = doc.blocks
     val showPages = (doc.pageCount ?: 0) > 1
+    val pictures = app.smartconvo.engine.structure.PageKinds.pictures(doc)
     while (i < blocks.size) {
         val b = blocks[i]
         if (b.kind == BlockKind.FURNITURE) { i++; continue }
         val p = b.locator.page
         if (showPages && p != null && p != page) { out += ReadItem.Page(partLabel(doc.format, p), b.ordinal); page = p }
+        val kind = p?.let { pictures[it] }
+        if (kind != null) {
+            val onPage = mutableSetOf<Int>()
+            while (i < blocks.size && blocks[i].locator.page == p) { onPage += blocks[i].ordinal; i++ }
+            out += ReadItem.Picture(kind, onPage, b.ordinal)
+            continue
+        }
+        // Garbled OCR pieces ("LOCAT (No I tt O o Sc Nale]") are left out of reading; search still has them.
+        if (b.kind != BlockKind.CELL && app.smartconvo.engine.structure.PageKinds.garbled(b.text)) { i++; continue }
         if (b.kind == BlockKind.CELL && b.locator.table != null) {
             val table = b.locator.table
             val cells = mutableListOf<Block>()
@@ -71,7 +83,7 @@ private fun readItems(doc: DocumentRevision): List<ReadItem> {
             val nRows = (cells.maxOf { it.locator.row ?: 0 }) + 1
             val nCols = (cells.maxOf { it.locator.column ?: 0 }) + 1
             val grid = List(nRows) { MutableList(nCols) { "" } }
-            for (c in cells) grid[c.locator.row ?: 0][c.locator.column ?: 0] = c.text
+            for (c in cells) grid[c.locator.row ?: 0][c.locator.column ?: 0] = if (app.smartconvo.engine.structure.PageKinds.garbled(c.text)) "" else c.text
             out += ReadItem.Table(grid.filter { r -> r.any { it.isNotBlank() } }, cells.map { it.ordinal }.toSet(), cells.first().ordinal)
             continue
         }
@@ -92,7 +104,7 @@ fun ReaderScreen(doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, o
         val state = rememberLazyListState()
         LaunchedEffect(focus, items) {
             if (focus == null) return@LaunchedEffect
-            val idx = items.indexOfFirst { it is ReadItem.Text && it.block.ordinal == focus || it is ReadItem.Table && focus in it.ordinals }
+            val idx = items.indexOfFirst { it is ReadItem.Text && it.block.ordinal == focus || it is ReadItem.Table && focus in it.ordinals || it is ReadItem.Picture && focus in it.ordinals }
             if (idx >= 0) state.scrollToItem((idx - 1).coerceAtLeast(0))
         }
         Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
@@ -114,6 +126,7 @@ fun ReaderScreen(doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, o
                         }
                         is ReadItem.Text -> Passage(item.block, item.block.ordinal == focus)
                         is ReadItem.Table -> TableView(item.rows, focus != null && focus in item.ordinals)
+                        is ReadItem.Picture -> PictureNote(item.kind)
                     }
                 }
             }
@@ -129,6 +142,15 @@ private fun Passage(b: Block, marked: Boolean) {
     when (b.kind) {
         BlockKind.HEADING -> Text(b.text, mod.padding(top = 10.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, lineHeight = 25.sp)
         else -> Text(b.text, mod, fontSize = 15.sp, lineHeight = 23.sp, color = TextHi.copy(alpha = 0.92f))
+    }
+}
+
+/** One quiet card in place of a map or plan page's scattered labels. */
+@Composable
+private fun PictureNote(kind: app.smartconvo.engine.structure.PageKinds.Kind) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(Card).padding(16.dp)) {
+        Text(kind.word.replaceFirstChar { it.uppercase() } + " page", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
+        Text("This page is a picture. Its labels are kept for search, so you can still ask about it in chat.", fontSize = 13.sp, color = Muted, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
