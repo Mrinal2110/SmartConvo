@@ -16,6 +16,14 @@ object QaFixture {
         else MobileBertReader.load(model.absolutePath, vocab.readLines(Charsets.UTF_8), threads = 2)
     }
 
+    /** The reader the suites use: MobileBERT, or tinyroberta with -Psmartconvo.reader=tinyroberta (benchmark only). */
+    val active: ExtractiveQa? by lazy {
+        if (System.getProperty("smartconvo.reader") == "tinyroberta") File(dir.parentFile, "tinyroberta").takeIf { File(it, "model_int8.onnx").exists() }?.let { RobertaReader(it) }
+        else reader
+    }
+
+    fun requireActive(): ExtractiveQa { require(); return active ?: fail("reader missing") }
+
     fun require(): MobileBertReader {
         val r = reader
         if (r == null && required) fail("MobileBERT files missing in $dir; run scripts/fetch-mobilebert.sh")

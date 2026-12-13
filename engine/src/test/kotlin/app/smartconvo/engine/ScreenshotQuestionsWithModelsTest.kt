@@ -20,7 +20,7 @@ class ScreenshotQuestionsWithModelsTest {
         val l = Library("personal", InMemoryStore())
         l.add(PdfPages.build(name, (1..pages).map { javaClass.getResource("/$dir/page$it.txt")!!.readText() }))
         val sem = SemanticIndex(ModelFixture.require()).also { it.index(l.index) }
-        return AnswerEngine(l, { LocalDate.of(2026, 12, 6) }, semantic = sem, qa = QaFixture.require())
+        return AnswerEngine(l, { LocalDate.of(2026, 12, 6) }, semantic = sem, qa = QaFixture.requireActive())
     }
 
     private val failures = mutableListOf<String>()

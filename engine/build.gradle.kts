@@ -41,6 +41,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("smartconvo.debugPage", providers.gradleProperty("smartconvo.debugPage").getOrElse("1"))
     systemProperty("smartconvo.layout", providers.gradleProperty("smartconvo.layout").getOrElse(""))
     systemProperty("smartconvo.realdocs.dir", providers.gradleProperty("smartconvo.realdocs").getOrElse(""))
+    systemProperty("smartconvo.reader", providers.gradleProperty("smartconvo.reader").getOrElse(""))
     systemProperty("smartconvo.requireModel", providers.gradleProperty("smartconvo.requireModel").getOrElse("false"))
     inputs.files(rootProject.fileTree("models")).withPropertyName("minilm").withPathSensitivity(PathSensitivity.RELATIVE)
     testLogging.showStandardStreams = providers.gradleProperty("smartconvo.showTestOutput").isPresent

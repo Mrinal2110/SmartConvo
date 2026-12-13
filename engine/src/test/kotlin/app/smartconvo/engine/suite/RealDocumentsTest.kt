@@ -39,7 +39,7 @@ class RealDocumentsTest {
         )
         val today = { LocalDate.of(2026, 12, 11) }
         val semantic = ModelFixture.embedder?.let { e -> SemanticIndex(e).also { it.index(library.index) } }
-        val engine = AnswerEngine(library, today, semantic = semantic, qa = QaFixture.reader)
+        val engine = AnswerEngine(library, today, semantic = semantic, qa = QaFixture.active)
         val results = ConversationSuite.run(engine, ConversationSuite.parse(File(dir, "questions.tsv").readText()))
         ConversationSuite.report("private documents (models=${semantic != null})", results)
         File(dir, "check-report.md").writeText(checkReport(files, library, results))
