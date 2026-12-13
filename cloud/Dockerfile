@@ -1,8 +1,11 @@
 # SmartConvo cloud helper: CPU only. Runs on Cloud Run (scale to zero) or any small Linux VM.
 FROM python:3.13-slim
 
-# OpenCV (used by the OCR step) needs these two system libraries.
+# OpenCV (used by RapidOCR) needs libgl1 + libglib. Tesseract reads Indian scripts:
+# Telugu, Tamil, Kannada, Bengali, Hindi (Devanagari), plus English and script detection (osd).
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 curl \
+       tesseract-ocr tesseract-ocr-osd tesseract-ocr-eng tesseract-ocr-hin tesseract-ocr-tel \
+       tesseract-ocr-tam tesseract-ocr-kan tesseract-ocr-ben \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv

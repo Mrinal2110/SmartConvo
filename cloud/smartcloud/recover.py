@@ -8,7 +8,12 @@ Nothing is stored: the file lives in memory for the length of the request.
 """
 
 import io
+import os
+import re
+import shutil
 import statistics
+import subprocess
+import tempfile
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -62,7 +67,7 @@ class RecoveredBlock:
 @dataclass
 class RecoveredPage:
     number: int
-    source: str  # "text" | "ocr" | "empty"
+    source: str  # "text" | "rapidocr" | "tesseract:<langs>" | "empty"
     width: float
     height: float
     blocks: list[RecoveredBlock] = field(default_factory=list)
@@ -76,6 +81,143 @@ class RecoveredPage:
 def _ocr():
     from rapidocr_onnxruntime import RapidOCR
     return RapidOCR()
+
+
+# Tesseract (Apache-2.0) reads Indian scripts that RapidOCR's model doesn't. Script name from Tesseract's
+# own detection (OSD) -> language pack, always with English for mixed pages.
+SCRIPT_LANGS = {"Telugu": "tel", "Tamil": "tam", "Kannada": "kan", "Bengali": "ben", "Devanagari": "hin"}
+TESSERACT = shutil.which("tesseract")
+
+
+def tesseract_langs() -> set[str]:
+    if not TESSERACT:
+        return set()
+    out = subprocess.run([TESSERACT, "--list-langs"], capture_output=True, text=True, timeout=10).stdout
+    return {line.strip() for line in out.splitlines()[1:] if line.strip()}
+
+
+def detect_script(png_path: str) -> str | None:
+    """Tesseract OSD: 'Telugu', 'Devanagari', 'Latin', ... or None when unsure."""
+    if not TESSERACT:
+        return None
+    r = subprocess.run([TESSERACT, png_path, "-", "--psm", "0"], capture_output=True, text=True, timeout=30)
+    script, conf = None, 0.0
+    for line in r.stdout.splitlines():
+        if line.startswith("Script:"):
+            script = line.split(":", 1)[1].strip()
+        elif line.startswith("Script confidence:"):
+            conf = float(line.split(":", 1)[1])
+    return script if script and conf >= 1.0 else None
+
+
+def ocr_tesseract(image, langs: str) -> list[Segment]:
+    """Tesseract word boxes (TSV), joined into line segments."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "page.png")
+        image.convert("RGB").save(path)
+        r = subprocess.run([TESSERACT, path, "-", "-l", langs, "--psm", "3", "tsv"],
+                           capture_output=True, text=True, timeout=120)
+    lines: dict[tuple, list] = {}
+    for row in r.stdout.splitlines()[1:]:
+        cols = row.split("\t")
+        if len(cols) < 12 or not cols[11].strip() or float(cols[10]) < 0:
+            continue
+        left, top, width, height = (int(cols[i]) for i in (6, 7, 8, 9))
+        lines.setdefault((cols[2], cols[3], cols[4]), []).append((left, top, width, height, float(cols[10]), cols[11]))
+    out = []
+    for words in lines.values():
+        words.sort()
+        # Split a line at wide gaps so table cells stay separate cells.
+        group = [words[0]]
+        for w in words[1:]:
+            prev = group[-1]
+            if w[0] - (prev[0] + prev[2]) > 2.5 * max(prev[3], 1):
+                out.append(_tess_segment(group))
+                group = []
+            group.append(w)
+        out.append(_tess_segment(group))
+    return out
+
+
+def _tess_segment(words: list) -> Segment:
+    return Segment(" ".join(w[5] for w in words), min(w[0] for w in words), min(w[1] for w in words),
+                   max(w[0] + w[2] for w in words), max(w[1] + w[3] for w in words),
+                   min(w[4] for w in words) / 100.0)
+
+
+# Unicode blocks of the Indian scripts we have Tesseract packs for.
+SCRIPT_RANGES = {"hin": (0x0900, 0x097F), "ben": (0x0980, 0x09FF), "tam": (0x0B80, 0x0BFF),
+                 "tel": (0x0C00, 0x0C7F), "kan": (0x0C80, 0x0CFF)}
+TRUST_RAPIDOCR = 0.85  # mean confidence above which a RapidOCR (Latin model) result is kept as is
+
+
+def _dominant_indic(text: str) -> str | None:
+    counts = {code: sum(1 for ch in text if lo <= ord(ch) <= hi) for code, (lo, hi) in SCRIPT_RANGES.items()}
+    latin = sum(1 for ch in text if ch.isascii() and ch.isalpha())
+    code, n = max(counts.items(), key=lambda kv: kv[1])
+    return code if n > latin and n >= 5 else None
+
+
+_DIGITS = re.compile(r"\d[\d,.]*\d|\d")
+
+
+def _overlap(a: Segment, b: Segment) -> bool:
+    dy = min(a.y1, b.y1) - max(a.y0, b.y0)
+    dx = min(a.x1, b.x1) - max(a.x0, b.x0)
+    return dy > 0.5 * min(a.height, b.height) and dx > 0
+
+
+def reconcile_digits(tess: list[Segment], rapid: list[Segment]) -> list[Segment]:
+    """Tesseract's Indian-script models misread Latin digits now and then (18,000 -> 78,000), and
+    RapidOCR reads digits well even on those pages. Where both read the same number of amounts in
+    the same place but disagree, use RapidOCR's digits and lower the confidence so the app can say "check"."""
+    out = []
+    for t in tess:
+        t_nums = _DIGITS.findall(t.text)
+        if t_nums:
+            r_nums = [n for r in rapid if _overlap(t, r) for n in _DIGITS.findall(r.text)]
+            if len(r_nums) == len(t_nums) and r_nums != t_nums:
+                fixed = iter(r_nums)
+                text = _DIGITS.sub(lambda _m: next(fixed), t.text)
+                t = Segment(text, t.x0, t.y0, t.x1, t.y1, min(t.conf, 0.5))
+        out.append(t)
+    return out
+
+
+def ocr_page(image, lang_hint: str | None = None) -> tuple[list[Segment], str]:
+    """Pick the OCR engine per page.
+
+    1. The app's language hint (e.g. "tel+eng"), when those packs are installed: Tesseract.
+    2. Tesseract's script detection (needs a fair amount of text on the page).
+    3. RapidOCR; if it isn't confident, a quick Tesseract pass with all Indian packs decides the script,
+       and the page is read again with just that script + English.
+    """
+    have = tesseract_langs()
+
+    def tess(langs: str, rapid: list[Segment] | None = None) -> tuple[list[Segment], str]:
+        return reconcile_digits(ocr_tesseract(image, langs), rapid if rapid is not None else ocr_image(image)), \
+            f"tesseract:{langs}"
+
+    if lang_hint and set(lang_hint.split("+")) <= have and lang_hint != "eng":
+        return tess(lang_hint)
+    indic = [c for c in SCRIPT_RANGES if c in have]
+    eng = "+eng" if "eng" in have else ""
+    if indic:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "page.png")
+            image.convert("RGB").save(path)
+            code = SCRIPT_LANGS.get(detect_script(path) or "")
+        if code in indic:
+            return tess(code + eng)
+    segments = ocr_image(image)
+    confident = segments and statistics.mean(s.conf for s in segments) >= TRUST_RAPIDOCR
+    if confident or not indic:
+        return segments, "rapidocr"
+    probe = ocr_tesseract(image, "+".join(indic) + eng)
+    code = _dominant_indic(" ".join(s.text for s in probe))
+    if code:
+        return tess(code + eng, segments)
+    return segments, "rapidocr"
 
 
 def ocr_image(image) -> list[Segment]:
@@ -246,7 +388,7 @@ def _group_tables(blocks: list[RecoveredBlock], page_no: int) -> None:
 
 
 def recover_pdf(data: bytes, first_page: int = 1, last_page: int | None = None,
-                time_budget_s: float = 50.0, force_ocr: bool = False) -> dict:
+                time_budget_s: float = 50.0, force_ocr: bool = False, lang_hint: str | None = None) -> dict:
     import pypdfium2 as pdfium
     started = time.monotonic()
     pdf = pdfium.PdfDocument(io.BytesIO(data))
@@ -265,11 +407,12 @@ def recover_pdf(data: bytes, first_page: int = 1, last_page: int | None = None,
             source = "text"
             if sum(len(s.text) for s in segments) < MIN_TEXT_CHARS:
                 image = page.render(scale=RENDER_SCALE).to_pil()
+                found, engine = ocr_page(image, lang_hint)
                 segments = [Segment(s.text, s.x0 / RENDER_SCALE, s.y0 / RENDER_SCALE, s.x1 / RENDER_SCALE,
-                                    s.y1 / RENDER_SCALE, s.conf) for s in ocr_image(image)]
-                source = "ocr" if segments else "empty"
+                                    s.y1 / RENDER_SCALE, s.conf) for s in found]
+                source = engine if segments else "empty"
             page.close()
-            pages.append(RecoveredPage(n, source, width, height, _blocks(segments, n, width, source == "ocr")))
+            pages.append(RecoveredPage(n, source, width, height, _blocks(segments, n, width, source != "text")))
         return {"pages": [p.as_dict() for p in pages], "page_count": total, "next_page": next_page,
                 "unreadable_pages": [p.number for p in pages if p.source == "empty"],
                 "seconds": round(time.monotonic() - started, 2)}
@@ -277,12 +420,12 @@ def recover_pdf(data: bytes, first_page: int = 1, last_page: int | None = None,
         pdf.close()
 
 
-def recover_image(data: bytes) -> dict:
+def recover_image(data: bytes, lang_hint: str | None = None) -> dict:
     from PIL import Image, ImageOps
     started = time.monotonic()
     image = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
-    segments = ocr_image(image)
-    page = RecoveredPage(1, "ocr" if segments else "empty", image.width, image.height,
+    segments, engine = ocr_page(image, lang_hint)
+    page = RecoveredPage(1, engine if segments else "empty", image.width, image.height,
                          _blocks(segments, 1, image.width, True))
     return {"pages": [page.as_dict()], "page_count": 1, "next_page": None,
             "unreadable_pages": [] if segments else [1], "seconds": round(time.monotonic() - started, 2)}
