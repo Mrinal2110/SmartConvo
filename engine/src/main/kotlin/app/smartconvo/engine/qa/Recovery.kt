@@ -148,9 +148,13 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
 
     private fun notThatKind(t: Knowledge.AnswerType, wrong: AnswerRecord): AnswerRecord {
         val what = t.name.replace('_', ' ')
-        val text = "I couldn't find the $what in your documents. The closest value is ${VALUE.find(wrong.display)?.value?.trim() ?: "a different measure"}, which measures something else."
+        val text = "I couldn't find the $what in your documents. The closest value is ${VALUE.find(wrong.display)?.value?.trim() ?: "a different measure"}, which measures ${measures(wrong.display)}."
         return AnswerRecord(Outcome.MISSING, text, text, citations = wrong.citations)
     }
+
+    /** What the value's unit measures, from the units table ("18 W" → "power"). */
+    private fun measures(display: String): String =
+        app.smartconvo.engine.calc.Units.amounts(display).firstNotNullOfOrNull { it.unit?.def?.dim?.takeIf { d -> d != "percent" } } ?: "something else"
 
     // ------------------------------------------------------------------ sentence search with feedback
 

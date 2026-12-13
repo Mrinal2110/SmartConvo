@@ -18,6 +18,14 @@
   {
    "name": "recovery.json",
    "sha256": "aafe8f9f5cd82c454d8721f61aa7fbe410541fa22071005c9249499ae6558ea1"
+  },
+  {
+   "name": "units.json",
+   "sha256": "42cde6628c20734190dd64c51901626fcf670d1120dfe32b13902033be096f31"
+  },
+  {
+   "name": "formulas.json",
+   "sha256": "3ce81b82fba0c23e3457b8509b3980ce954d73c407a08fe598aec3d6fe13ef4a"
   }
  ]
 }

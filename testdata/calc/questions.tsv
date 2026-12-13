@@ -1,0 +1,41 @@
+# Calculator set: question <TAB> expected text (a&&b, a||b). Kinds: arith, fraction, convert, mismatch, equation, formula, none.
+arith	what is 2,500 x 12	30,000
+arith	18% of 45000	8,100
+arith	calculate (1200 + 800) / 4	500
+arith	10 divided by 3	3.33
+arith	2^10	1,024
+fraction	1/3 + 1/6	1/2
+fraction	what is 2/3 of 900	600
+fraction	3/4 - 1/8	5/8
+fraction	1/3 + 1/3	2/3
+fraction	10 divided by 4	2.5
+convert	convert 5 km to miles	3.11
+convert	how many ml in 2 litres	2,000
+convert	5000 mAh in Ah	5
+convert	2.5 kWh in Wh	2,500
+convert	what is 90 minutes in hours	1.5
+convert	72 km/h in m/s	20
+convert	convert 1 GB to MB	1,000||1,024
+convert	3 feet in cm	91.44
+convert	10 kg in pounds	22.05
+mismatch	convert 5000 mAh to W	different things
+mismatch	convert 5 kg to km	different things
+equation	solve 2x + 3 = 11	x = 4
+equation	solve 3(x - 2) = 12	x = 6
+equation	x/4 + 1 = 3	x = 8
+equation	solve 5y - 7 = 2y + 8	y = 5
+equation	solve x + 1/2 = 3/4	x = 1/4
+formula	what is the speed if distance is 120 km and time is 2 hours	60 km/h
+formula	how long to travel 150 km at 50 km/h	3 hours
+formula	how far does a car go in 3 hours at 60 km/h	180 km
+formula	speed for 100 m in 20 s	5 m/s
+formula	how long to go 30 km at 60 km/h	30 minutes
+formula	simple interest on 10000 at 8% for 3 years	2,400
+formula	simple interest on 5000 at 6% for 18 months	450
+none	what is the rent per month?	-
+none	how much per week	-
+none	what is clause 4(2)	-
+none	call 98450-12345	-
+none	what is the battery capacity	-
+none	how fast does it charge	-
+none	what is the speed of the fan	-
