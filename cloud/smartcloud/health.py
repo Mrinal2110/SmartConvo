@@ -19,7 +19,7 @@ _TAG = re.compile(r"<[^>]+>")
 
 def _text(html_text: str, limit: int = 900) -> str:
     text = html.unescape(_TAG.sub(" ", html.unescape(html_text or "")))
-    text = " ".join(text.split())
+    text = re.sub(r"\s+([.,;:!?)])", r"\1", " ".join(text.split()))
     if len(text) <= limit:
         return text
     cut = text[:limit]
