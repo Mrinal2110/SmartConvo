@@ -206,6 +206,8 @@ class AnswerEngine(
             }
         }
         if (UNSUPPORTED.containsMatchIn(q)) return Templates.unsupported()
+        // Questions about the library itself ("how many documents?") come from the app's list, not from document text.
+        if (forced == null) LibraryQuestions.answer(q, idx.docs)?.let { return routed("library", it) }
         if (forced == null) app.smartconvo.engine.calc.Calculator.answer(q)?.let { return routed("calculator", it) }
         // A folder (or several documents) as one family: links, mentions, invoice-to-payment, overview.
         if (forced == null) FolderQuestions.answer(q, idx.docs)?.let { return routed("folder", it) }
@@ -250,7 +252,7 @@ class AnswerEngine(
             state.focus(e, resolution.alias)
             return answer(state.lastQuestion!!, idx, e)
         }
-        if (resolution.candidates.size > 1) {
+        if (resolution.candidates.size > 1 && askable(resolution.candidates)) {
             state.pending = Pending(q, resolution.candidates)
             return routed("which-entity", Templates.whichEntity(resolution.candidates, describeField(qTokens, resolution)))
         }
@@ -378,7 +380,7 @@ class AnswerEngine(
         if (req.isEmpty() && (implied.isEmpty() || entity == null)) return emptyList()
         val asked = req.flatMap { Synonyms.expand(it) }.toSet()
         val expanded = asked + implied
-        val pool = if (entity != null) idx.fields.filter { it.subjectKey in entity.keys } else idx.fields
+        val pool = (if (entity != null) idx.fields.filter { it.subjectKey in entity.keys } else idx.fields).filter { realValue(it.value) }
         val scored = pool.mapNotNull { f ->
             val lt = f.labelTokens
             if (lt.isEmpty()) return@mapNotNull null
@@ -398,6 +400,25 @@ class AnswerEngine(
         return scored.filter { it.second >= best - 1e-9 }
     }
 
+    /**
+     * A value that is only another label or an unfilled placeholder ("Date", "Date Signed", "$e-Doc$",
+     * "Signature") is the blank part of a form, not an answer.
+     */
+    private fun realValue(v: String): Boolean {
+        val t = v.replace(app.smartconvo.engine.index.LibraryIndex.PLACEHOLDER, " ").trim().trim(':', '.', ',', ' ')
+        if (t.isEmpty() || t.none { it.isLetterOrDigit() }) return false
+        return !BLANK_FORM_WORDS.matches(t.lowercase())
+    }
+
+    /**
+     * A "which one?" question is only worth asking with a few real names to pick from: two to five distinct
+     * names with letters in them. A list of 173 row numbers is not a question a person can answer.
+     */
+    private fun askable(options: List<Entity>): Boolean {
+        val names = options.map { Text.normalize(it.name).trim() }.distinct()
+        return names.size in 2..MAX_CHOICES && names.all { n -> n.count { it.isLetter() } >= 2 }
+    }
+
     private fun fieldOrProse(c: Ctx): AnswerRecord {
         val matches = bestFields(c.idx, c.entity, c.fieldTokens, impliedLabelWords(c.q)).takeUnless { m -> m.isNotEmpty() && proseSaysMore(c, m.first().first) }
             ?: emptyList()
@@ -411,7 +432,7 @@ class AnswerEngine(
                 val entities = bySubject.keys.filterNotNull().map { k ->
                     Entity(c.idx.subjects.first { Text.normalize(it.name).trim() == k }.name, c.idx.subjects.filter { Text.normalize(it.name).trim() == k })
                 }
-                if (entities.size > 1) {
+                if (entities.size > 1 && askable(entities)) {
                     state.pending = Pending(c.q, entities)
                     return Templates.whichEntity(entities, matches.first().first.label)
                 }
@@ -1053,6 +1074,11 @@ class AnswerEngine(
     }
 
     companion object {
+        /** Most names a "which one?" question offers. */
+        const val MAX_CHOICES = 5
+
+        private val BLANK_FORM_WORDS = Regex("(?:date(?: signed)?|signature|sign(?:ed)?(?: here)?|name|initials|n/?a|none|nil|tbd|-+|_+|x|q|e-?doc(?: signer)?(?: - [sd])?)")
+
         private const val MAX_LISTED = 8
         private const val QA_PASSAGES = 4
         private val GENERIC_SECTION_WORDS = setOf("core", "key", "main", "other", "personal", "professional")

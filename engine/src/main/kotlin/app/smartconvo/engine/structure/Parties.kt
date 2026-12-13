@@ -78,7 +78,7 @@ object Parties {
                 wantsAddress -> p.address?.let { "${p.name}, $it" } ?: "${p.name}. No address is given."
                 else -> p.name
             }
-            return answered("$text.", listOf(cite(d, p.block)))
+            return answered(text.trimEnd('.') + ".", listOf(cite(d, p.block)))
         }
         return null
     }

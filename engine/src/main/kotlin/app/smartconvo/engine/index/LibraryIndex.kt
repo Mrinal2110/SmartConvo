@@ -133,7 +133,11 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
                 val header = rows.values.first().associate { it.locator.column!! to it.text }
                 for ((ri, r) in rows) {
                     if (ri == rows.firstKey()) continue
-                    val key = r.firstOrNull { it.locator.column == 0 } ?: continue
+                    // A row is named by its first cell, unless that cell is only a number ("1", "(2)"): then by
+                    // the first cell with words in it, so "Signer: Ana Ruiz" rows are about Ana, not about "1".
+                    val first = r.firstOrNull { it.locator.column == 0 } ?: continue
+                    val key = if (namesSomething(first.text)) first
+                        else r.sortedBy { it.locator.column }.firstOrNull { namesSomething(it.text) } ?: continue
                     val subjectKey = "${doc.docId}#t${key.locator.table}r$ri"
                     subjects += Subject(subjectKey, key.text, doc.docId, aliasesFor(key.text))
                     for (c in r) {
@@ -144,6 +148,10 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
             }
         }
     }
+
+    /** True when a cell can name a record: at least two letters, and not a form placeholder like "$H - S$". */
+    private fun namesSomething(text: String): Boolean =
+        text.count { it.isLetter() } >= 2 && !PLACEHOLDER.containsMatchIn(text)
 
     private fun trimValueEnd(line: String, start: Int, end: Int): Int {
         var e = end
@@ -210,6 +218,9 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
     private fun boundary(s: String, i: Int) = i < 0 || i >= s.length || !(s[i].isLetterOrDigit())
 
     companion object {
+        /** E-sign and mail-merge placeholders left in a filled form: "$H - S$", "$e-Doc Signer - D$", "{{name}}". */
+        val PLACEHOLDER = Regex("\\$[^$\\n]{1,40}\\$|\\{\\{[^}]{1,40}\\}\\}")
+
         val NAME_LABELS = setOf("name", "full name", "employee name", "customer name", "product", "product name", "item", "model", "device")
 
         private val NON_ALIAS = Text.STOPWORDS + setOf("policy", "section", "manual", "chapter", "part", "general", "overview", "introduction", "details", "information", "record", "notes", "appendix", "table", "summary", "terms", "conditions")
