@@ -53,10 +53,28 @@ def _clean(text: str, limit: int = 600) -> str:
     return cut[: end + 1] if end > 100 else cut.rstrip() + "..."
 
 
+DICTIONARY_FILE = os.environ.get("SC_DICTIONARY_FILE", "")  # built by `packtool dictionary`; empty = none
+
+
 class Knowledge:
-    def __init__(self, client: httpx.Client | None = None):
+    def __init__(self, client: httpx.Client | None = None, dictionary_file: str = DICTIONARY_FILE):
         self.client = client or httpx.Client(timeout=6.0, headers={"User-Agent": USER_AGENT}, follow_redirects=True)
         self.cache: dict[tuple[str, str], tuple[float, list[dict]]] = {}
+        self.offline: dict[str, list[dict]] = {}
+        if dictionary_file and os.path.exists(dictionary_file):
+            import json
+            with open(dictionary_file, encoding="utf-8") as f:
+                self.offline = {w.lower(): v for w, v in json.load(f).get("entries", {}).items()}
+
+    def _offline(self, term: str) -> Fact | None:
+        """The same Wiktionary text from the downloaded dictionary pack: no network call at all."""
+        items = self.offline.get(term.lower())
+        if not items:
+            return None
+        sense = items[0]["senses"][0]
+        pos = items[0].get("pos", "")
+        text = f"({pos}) {sense['gloss']}" if pos else sense["gloss"]
+        return Fact(term, text, "Wiktionary", f"https://en.wiktionary.org/wiki/{quote(term)}", "CC BY-SA 4.0")
 
     def lookup(self, term: str, kind: str = "explain") -> list[dict]:
         term = " ".join(term.strip().split())
@@ -64,7 +82,7 @@ class Knowledge:
         hit = self.cache.get(key)
         if hit and time.time() - hit[0] < CACHE_TTL_S:
             return hit[1]
-        order = {"define": [self._wiktionary, self._wikipedia],
+        order = {"define": [self._offline, self._wiktionary, self._wikipedia],
                  "explain": [self._wikipedia, self._wiktionary],
                  "health": [self._medlineplus, self._wikipedia]}.get(kind, [self._wikipedia])
         results: list[dict] = []
