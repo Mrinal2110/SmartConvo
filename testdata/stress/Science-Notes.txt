@@ -1,7 +1,7 @@
 Chapter 9: Force and Laws of Motion
 
 9.1 Inertia
-An object at rest stays at rest, and an object in motion keeps moving in the same direction at the same speed, unless an unbalanced force acts on it. This tendency is called inertia. Newton's first law of motion describes it. When a moving bus brakes suddenly, the passengers' bodies tend to keep moving forward because of inertia.
+An object at rest stays at rest, and an object in motion keeps moving in the same direction at the same speed, unless an unbalanced force acts on it. This tendency is called inertia. Newton's first law of motion describes it. When a moving bus brakes suddenly, the passengers' bodies tend to keep moving forward because of inertia. For example, a coin placed on a card stays in place when the card is flicked away quickly.
 
 9.2 Friction
 Friction is the force that opposes motion between two surfaces in contact. Rough surfaces have more friction than smooth ones.

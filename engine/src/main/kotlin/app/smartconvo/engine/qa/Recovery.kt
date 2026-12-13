@@ -26,6 +26,14 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
 
     fun improve(q: String, first: AnswerRecord, docs: List<DocumentRevision>, docWords: () -> Set<String>, ask: (String) -> AnswerRecord): AnswerRecord {
         var a = first
+        // An answer that shares no word with the question ("how does a rocket go up" -> "Newton's first law
+        // describes it") is a miss in disguise: recover, and keep the first answer only if nothing better turns up.
+        val offTopic = a.outcome == Outcome.ANSWERED && a.calculation.isEmpty() && offTopic(q, a)
+        if (offTopic) a = a.copy(outcome = Outcome.MISSING)
+        // Everyday wording of a textbook idea ("rocket goes up"): the passage that uses the asker's own words
+        // together with the concept's terms beats a bare "what is <term>" lookup.
+        val conceptTerms = if (a.outcome == Outcome.MISSING) concept(q.lowercase())?.terms else null
+        conceptTerms?.let { t -> search(q + " " + t.joinToString(" "), docs, minCover = CONCEPT_COVER)?.let { return keepExceptions(it, docs) } }
         if (a.outcome == Outcome.MISSING) {
             for (v in variants(q, docWords()).take(k.recovery.maxRetries)) {
                 val again = ask(v)
@@ -40,6 +48,7 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
             val withTerms = concept(q.lowercase())?.let { c -> q + " " + c.terms.joinToString(" ") }
             (search(q, docs) ?: withTerms?.let { search(it, docs, minCover = CONCEPT_COVER) })?.let { return keepExceptions(it, docs) }
         }
+        if (offTopic && a.outcome == Outcome.MISSING) return first
         // "What is friction?" answered with a sentence that only mentions it: prefer the one that defines it.
         if (a.outcome == Outcome.ANSWERED) definition(q, a, docs)?.let { a = it }
         if (a.outcome == Outcome.ANSWERED) a = withLeadIn(a)
@@ -48,6 +57,17 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
             a = keepExceptions(a, docs)
         }
         return a
+    }
+
+    /** True when none of the question's own words (stemmed, two letters or more) appear in the answer or its passage. */
+    private fun offTopic(q: String, a: AnswerRecord): Boolean {
+        if (a.field != null || a.subject != null || a.options.isNotEmpty()) return false  // a structured reader answered
+        val asked = Text.contentTokens(q).filter { it !in GENERIC && it.length > 2 }.map { Text.stem(it) }.toSet()
+        if (asked.isEmpty()) return false
+        val seen = (Text.contentTokens(a.display) + a.citations.flatMap { Text.contentTokens(it.blockText) }).map { Text.stem(it) }.toSet()
+        // A synonym counts as the same word ("tenants" answered with "residents").
+        fun same(w: String) = w in seen || k.synonyms.any { g -> g.words.any { Text.stem(Text.normalize(it)) == w } && g.words.any { Text.stem(Text.normalize(it)) in seen } }
+        return asked.none { same(it) }
     }
 
     // ------------------------------------------------------------------ 1. other words
@@ -179,8 +199,12 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         var start2 = start
         // A heading line glued on top ("9.3 Third law\nFor every action ...") is not part of the answer.
         best.b.text.substring(start, best.r.last + 1).let { t -> val nl = t.indexOf('\n'); if (nl in 1..60 && !t.substring(0, nl).trimEnd().endsWith('.')) start2 = start + nl + 1 }
-        val text = best.b.text.substring(start2, best.r.last + 1).trim().replace(Regex("\\s+"), " ")
-        val cite = Citation(best.d.docId, best.d.revision, best.d.name, best.b.ordinal, best.b.locator, start2, best.r.last + 1, best.b.text)
+        // "... weighs as much as the ship. This upward push is called buoyancy." names the idea: keep it.
+        val after = Text.sentences(best.b.text).firstOrNull { it.first > best.r.last }
+            ?.takeIf { r -> best.b.text.substring(r.first, r.last + 1).let { ANAPHORA.containsMatchIn(it) && NAMES_IT.containsMatchIn(it) } }
+        val end = after?.let { it.last + 1 } ?: (best.r.last + 1)
+        val text = best.b.text.substring(start2, end).trim().replace(Regex("\\s+"), " ")
+        val cite = Citation(best.d.docId, best.d.revision, best.d.name, best.b.ordinal, best.b.locator, start2, end, best.b.text)
         return AnswerRecord(Outcome.ANSWERED, text, text, citations = listOf(cite))
     }
 
@@ -237,10 +261,11 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         private const val FEEDBACK_TERMS = 5
         private const val MIN_SEARCH_WORDS = 2
         private const val CONCEPT_COVER = 0.25
+        private val NAMES_IT = Regex("\\b(?:is|are) (?:called|known as|termed)\\b", RegexOption.IGNORE_CASE)
         private val ANAPHORA = Regex("^\\s*(?:this|that|these|those|it|such)\\b", RegexOption.IGNORE_CASE)
         private val PERSONAL = Regex("\\b(his|her|hers|their|him|he|she|they|my|mine)\\b")
         private const val FEEDBACK_WEIGHT = 0.3
-        private val WHAT_IS = Regex("^(?:what(?:'s| is| are)|define|meaning of|what do you mean by) (?:an? |the )?([a-z][a-z -]{1,40})\\??$")
+        private val WHAT_IS = Regex("^(?:(?:and |so )?what(?:'s| is| are| about)|define|meaning of|what do you mean by) (?:an? |the )?([a-z][a-z -]{1,40})\\??$")
         private val GENERIC = setOf("what", "how", "why", "when", "where", "which", "who", "does", "do", "did", "is", "are", "go", "goes", "get", "make", "happen", "happens", "tell", "explain", "mean", "work", "works")
         val VALUE = Regex("(\\d[\\d,]*(?:\\.\\d+)?)\\s?(mAh|Ah|Wh|kWh|kW|W|V|kV|mV|Hz|GB|TB|MB|mm|cm|kg|g|gm|lbs?|oz|inch(?:es)?|in|L|ml|litres?|liters?|rpm|km/h|kmph|mph|°C|°F|hours?|hrs?)\\b")
         val EXCEPTION = Regex("(?i)\\b(except(?: for| when| if)?|unless|other than|excluding|but not|save for|provided that|subject to)\\b")
