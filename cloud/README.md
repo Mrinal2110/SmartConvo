@@ -1,0 +1,124 @@
+# SmartConvo cloud helper ("secondary intelligence")
+
+CPU-only service that helps the phone when the phone can't answer on its own. It runs **no generative
+model and no GPU**, and nothing in it costs money per question. The phone stays the primary
+intelligence: it answers every question itself and calls this service only for the cases below.
+
+| When the phone... | It calls | What it sends | What it gets back |
+|---|---|---|---|
+| found no answer | `POST /v1/expand` | the question only | other ways to ask (pack synonyms and phrases, concepts, spelling fix, WordNet), each tagged with its strategy; the phone searches again itself |
+| found no answer in a large book it can't search deeply | `POST /v1/research` | question + the blocks it picks | ranked block ids (BM25 for each phrasing, merged with weighted reciprocal rank fusion) with neighbouring blocks |
+| has an answer it isn't sure of | `POST /v1/verify` | answer + evidence passages | supported / partial / unsupported, what failed (number, date, negation, a dropped exception or condition, over-broad wording, weak support), and a corrected answer when the fix is safe |
+| couldn't read a page (scan, table, two columns) | `POST /v1/recover` | the file, in page ranges | blocks per page: heading, paragraph, `field` (label: value), `table_row` with cells, table id and header; OCR confidence |
+| hits a hard word | `POST /v1/knowledge` | one word or short term (letters only) | a definition or explanation from Wiktionary, Simple English Wikipedia or Wikipedia, or MedlinePlus, labelled "Not from your document", with source and licence |
+| recovered an answer (optional) | `POST /v1/signal` | scrubbed question shape + which strategy worked | nothing; feeds reviewed update packs |
+| checks for an update | `GET /v1/packs/latest/{file}` | nothing | signed pack files (same format as the app's bundled `knowledge/` files) |
+
+The `research` ranking takes the reciprocal-rank-fusion idea that Haystack also uses. Haystack itself
+was reviewed and isn't a dependency: it pulls in an OpenAI client and sends usage telemetry by default,
+and the BM25 + RRF it would supply here is about 80 lines of our own code.
+
+## Data rules (built into the code)
+
+- **Consent per kind of data.** The app sends `X-SC-Consent` with the scopes the user agreed to:
+  `question`, `document`, `learning`. Calls that carry document text need `document`, and signals need
+  `learning`. The service refuses anything without the matching consent (403).
+- **Nothing a user sends is stored.** Files are read in memory and never written to disk. The service
+  doesn't cache document results and doesn't log request bodies.
+- **Shared learning keeps only the shape of a question.** Numbers, IDs, emails, phone numbers, links
+  and capitalised names become `<n>`, `<id>`, `<email>`, `<phone>`, `<link>` and `<name>`, and long
+  text is dropped. No document text is accepted. Signals are deleted after 90 days (SQLite purge, or
+  a Firestore TTL policy).
+- **Packs carry word pairs only.** A suggestion needs at least 5 different phones before it is even
+  proposed, and a person has to set `"approved": true` before it goes into a pack. Packs are signed
+  with Ed25519, and the app checks the signature over the exact `manifest.json` bytes and each file's
+  SHA-256 before using one (`packs.verify_pack` shows the check).
+- **Knowledge lookups send one word.** Terms with digits or more than 5 words are refused, so an
+  account number or a sentence can't leave. Results are cached for 7 days and always marked
+  `from_document: false`.
+- **Only the real app can call.** Firebase App Check tokens (Play Integrity) are checked when
+  `SC_APPCHECK_PROJECT_NUMBER` is set. Rate limits apply per install: 30/min for light calls, 2/min
+  for recovery.
+
+## Hosting and cost (checked 2026-12-13)
+
+**Recommendation: Cloud Run in asia-south1 (Mumbai), scale to zero, inside the same Google project as
+Firebase.** Firebase Functions aren't needed. Firebase is used only for App Check (free) and
+Firestore (learning signals).
+
+| Option | Running cost for the developer | Notes |
+|---|---|---|
+| **Cloud Run + Firestore** (recommended) | **₹0 at the expected load.** Free each month: 180,000 vCPU-seconds, 360,000 GiB-seconds, 2 million requests (Mumbai is included; Tier 1 pricing). Firestore free: 50k reads, 20k writes a day, 1 GiB. | Needs a billing account (the Blaze plan). Scale to zero means no charge when idle; the first call after a quiet spell waits a few seconds. Small extras: image storage in Artifact Registry above 0.5 GB (a few rupees a month), and internet egress for replies (small JSON). |
+| Oracle Cloud Always Free VM | ₹0 | Cut to 2 OCPU / 12 GB in June 2026. Indian signups often fail (RuPay and many debit cards declined), and Mumbai/Hyderabad often have no ARM capacity. Unreliable to depend on. |
+| Small paid VPS (Bangalore/Mumbai) | about ₹500 a month | Always on and simple, but costs money even when idle. Good fallback: the same container runs there with `SC_SIGNAL_STORE=sqlite`. |
+
+Rough load from the design doc (1,000 daily users, about 600 cloud calls a day, about 18,000 a month):
+light calls use around 0.05 vCPU-seconds each, and OCR around 1 to 2 vCPU-seconds per scanned page.
+Even if 10% of calls were 5-page recoveries, that's about 20,000 vCPU-seconds a month, roughly a
+ninth of the free allowance. These are estimates, not measurements. Measure after deploying.
+
+**Cost guards to set at deploy time:** `--max-instances=2`, `--concurrency=4`, `--memory=1Gi`,
+`--cpu=1`, `--timeout=60`, plus a billing budget alert (for example ₹300) on the project.
+
+## What the user needs to do (the service can't do these itself)
+
+1. **Google Cloud / Firebase project** with billing turned on (Blaze), region asia-south1, and a budget alert.
+2. **Firestore** (Native mode, asia-south1) with a **TTL policy** on collection `signals`, field `expire_at`.
+3. **App Check**: register the Android app in Firebase and turn on the Play Integrity provider. This
+   needs the app in Play Console; use the debug provider while testing.
+4. **Pack signing key**: run `python -m tools.packtool keygen`, put the private key in Secret Manager
+   as `SC_PACK_SIGNING_KEY` (never in chat or git), and put the public key in
+   `app/src/main/assets/knowledge-pub.txt`.
+5. **Approve the consent and privacy wording** the app will show before the first cloud call.
+6. **A contact for the Wikimedia User-Agent** (`SC_USER_AGENT`, for example a support email or the
+   Play Store page). Wikimedia asks automated clients to include one.
+
+## Deploy (once the project exists)
+
+```sh
+cd cloud
+gcloud run deploy smartconvo-cloud --source . --region asia-south1 \
+  --allow-unauthenticated --max-instances 2 --concurrency 4 --memory 1Gi --cpu 1 --timeout 60 \
+  --set-env-vars SC_SIGNAL_STORE=firestore,SC_APPCHECK_PROJECT_NUMBER=<project number>,SC_USER_AGENT="SmartConvo/1.0 (<contact>)"
+```
+
+`--allow-unauthenticated` is right here: App Check is the gate, because a phone app can't hold a
+Google service account.
+
+## Reviewing and publishing a pack
+
+```sh
+SC_SIGNAL_STORE=firestore python -m tools.packtool propose candidates.json
+# open candidates.json and set "approved": true only on pairs that are correct in every context
+SC_PACK_SIGNING_KEY=... python -m tools.packtool build candidates.json packs/published 2
+SC_PACK_PUBLIC_KEY=...  python -m tools.packtool verify packs/published
+```
+
+`candidates.json` also lists questions that many phones couldn't answer even after recovery. These
+are for a person to look at and never go into a pack.
+
+## Run and test locally
+
+```sh
+pip install -r requirements-dev.txt
+mkdir -p ~/nltk_data/corpora && curl -fsSL -o ~/nltk_data/corpora/wordnet.zip \
+  https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip
+python -m pytest -q tests          # builds made-up look-alike documents, no real documents
+uvicorn smartcloud.app:app --port 8080
+```
+
+## Not built yet (on purpose)
+
+- **Wiring into the app.** The app needs a cloud client, a consent screen, pack download plus
+  signature check, and a "when to call" rule (only after its own recovery fails).
+- Optional small CPU NLI check for verification (ONNX). The deterministic checks come first; add NLI
+  only if tests show a gap.
+- Docling or Tesseract as extra recovery engines, maths/logic (SymPy), Kaikki/Wikidata lookups,
+  dashboards (Langfuse, Label Studio). See `/mnt/project-files/cloud-backlog/cloud-components.md`.
+
+## Licences of what runs here
+
+FastAPI (MIT), pypdfium2 (Apache-2.0/BSD-3), RapidOCR (Apache-2.0) on ONNX Runtime (MIT), symspellpy
+(MIT), NLTK (Apache-2.0) with WordNet data (WordNet licence), PyNaCl (Apache-2.0), PyJWT (MIT).
+Knowledge text: Wiktionary and Wikipedia (CC BY-SA 4.0, credit shown with every result), MedlinePlus
+(NLM, credit shown).
