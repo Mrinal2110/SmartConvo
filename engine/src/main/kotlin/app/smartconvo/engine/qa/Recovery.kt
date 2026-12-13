@@ -232,7 +232,9 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         val sents = docs.flatMap { d -> d.blocks.filter { it.kind != BlockKind.FURNITURE && it.kind != BlockKind.CELL && it.kind != BlockKind.HEADING }.flatMap { b ->
             // A sentence also carries its section title's words ("9.3 Third law" over "A rocket rises ...").
             val head = Text.contentTokens(b.locator.heading ?: "").map { Text.stem(it) }
-            Text.sentences(b.text).map { r -> Sent(d, b, r, (Text.contentTokens(b.text.substring(r.first, r.last + 1)).map { Text.stem(it) } + head).toSet()) }
+            val ranges = Text.sentences(b.text)
+            val refs = app.smartconvo.engine.index.Coref.referents(b.text, ranges)
+            ranges.mapIndexed { i, r -> Sent(d, b, r, (Text.contentTokens(b.text.substring(r.first, r.last + 1)).map { Text.stem(it) } + head + refs[i].map { Text.stem(it) }).toSet()) }
         } }
         if (sents.isEmpty()) return null
         val df = HashMap<String, Int>()

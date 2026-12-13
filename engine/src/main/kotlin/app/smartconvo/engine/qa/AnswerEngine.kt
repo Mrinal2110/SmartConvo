@@ -1228,10 +1228,13 @@ class LexicalSentenceReader(private val minCoverage: Double = 0.6, private val m
         var bestRank: Triple<Int, Int, Int>? = null
         for (p in passages) {
             val text = p.block.text
-            for (r in Text.sentences(text)) {
+            val ranges = Text.sentences(text)
+            val refs = app.smartconvo.engine.index.Coref.referents(text, ranges)
+            for ((ri, r) in ranges.withIndex()) {
                 val sentence = text.substring(r.first, r.last + 1)
                 if (Text.isSectionTitle(sentence)) continue // a bare "EDUCATION" is not an answer
-                val toks = Text.tokens(sentence).toSet()
+                // "He approves all purchases": searched as if it said Ravi Menon, shown as written.
+                val toks = Text.tokens(sentence).toSet() + refs[ri]
                 val got = req.filter { t -> Synonyms.expand(t).any { it in toks } }
                 if (got.isEmpty()) continue
                 val cov = got.sumOf { idx.idf(it).coerceAtLeast(0.1) } / total
