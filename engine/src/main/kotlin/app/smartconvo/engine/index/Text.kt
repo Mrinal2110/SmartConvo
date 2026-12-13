@@ -100,53 +100,9 @@ object Text {
 
 /** Synonym groups that connect everyday question words to document field labels. */
 object Synonyms {
-    private val groups: List<Pair<String, Set<String>>> = listOf(
-        "date of birth" to setOf("born", "birth", "birthday", "dob", "birthdate"),
-        "employee ID" to setOf("id", "identifier", "emp", "empid", "employee", "staff"),
-        "serial number" to setOf("serial", "sn", "s/n"),
-        "address" to setOf("address", "live", "lives", "residence", "resides", "location"),
-        "phone number" to setOf("phone", "mobile", "telephone", "tel", "contact", "cell"),
-        "email" to setOf("email", "mail", "e-mail"),
-        "leave" to setOf("leave", "holiday", "vacation", "off", "pto"),
-        "salary" to setOf("salary", "pay", "wage", "ctc", "compensation"),
-        "warranty" to setOf("warranty", "guarantee", "coverage", "covered"),
-        "temperature" to setOf("temperature", "temp", "hot", "cold", "heat"),
-        "price" to setOf("price", "cost", "mrp", "rate", "costs"),
-        "effective date" to setOf("effective", "effect", "commence", "commences", "commencement"),
-        "date of joining" to setOf("joined", "joining", "join", "hired", "hire", "start", "started", "tenure"),
-        "expiry" to setOf("expiry", "expire", "expires", "expiration", "valid", "until", "end", "ends"),
-        "department" to setOf("department", "dept", "team", "division"),
-        "designation" to setOf("designation", "role", "title", "position", "job"),
-        "model" to setOf("model", "variant"),
-        "notice" to setOf("advance", "early", "earlier", "beforehand", "notice", "prior"),
-        "voltage" to setOf("voltage", "volt", "volts", "v"),
-        "weight" to setOf("weight", "weigh", "weighs", "heavy"),
-        "purchase date" to setOf("purchase", "purchased", "bought", "buy"),
-        "manager" to setOf("manager", "supervisor", "boss", "report", "reports"),
-        "capacity" to setOf("capacity", "load", "max", "maximum", "limit"),
-        "sku" to setOf("sku", "code"),
-        "skills" to setOf("skill", "skills", "skillset", "expertise", "tools", "technologies", "tech", "stack"),
-        "reference" to setOf("reference", "ref", "refno"),
-        "charging" to setOf("charging", "charge", "charger", "charges"),
-        "thickness" to setOf("thickness", "thick", "depth", "slim"),
-        "height" to setOf("height", "tall", "high"),
-        "width" to setOf("width", "wide", "breadth"),
-        "waterproof" to setOf("waterproof", "water", "dust", "ip67", "ip68", "splash", "resistant", "resistance"),
-        "speed" to setOf("speed", "fast", "rpm", "spin", "spins"),
-        "include" to setOf("include", "includ", "included", "includes", "come", "comes", "bundled"),
-        "funding" to setOf("funding", "fund", "funds", "ask", "raise", "raising", "investment", "capital"),
-        "database" to setOf("database", "databases", "db", "sql", "bigquery", "mysql", "postgresql", "postgres", "oracle", "mongodb", "snowflake"),
-        "tenant" to setOf("tenant", "tenants", "resident", "residents", "occupant", "occupants", "lessee", "renter", "people"),
-        "landlord" to setOf("landlord", "lessor", "owner", "management"),
-        "formula" to setOf("formula", "calculate", "calculated", "calculation", "computed", "compute"),
-        "resignation" to setOf("resign", "resigns", "resigned", "resignation", "quit"),
-        "late" to setOf("late", "delay", "delayed", "overdue"),
-        "penalty" to setOf("penalty", "penalties", "punishment", "punishable", "fine"),
-        "death" to setOf("die", "dies", "died", "death", "dead", "deceased"),
-        "eligible" to setOf("eligible", "eligibility", "qualify", "entitled"),
-        "duty" to setOf("duty", "duties", "responsibility", "responsibilities", "task", "tasks"),
-        "education" to setOf("education", "study", "studied", "degree", "degrees", "university", "college", "school", "qualification", "qualifications", "graduate", "graduated"),
-    )
+    // Loaded from knowledge/synonyms.json, so an update pack can add groups without a code change.
+    private val groups: List<Pair<String, Set<String>>> =
+        app.smartconvo.engine.knowledge.Knowledge.bundled.synonyms.map { it.name to it.words.toSet() }
 
     private val index: Map<String, Set<String>> = buildMap {
         for ((_, words) in groups) {

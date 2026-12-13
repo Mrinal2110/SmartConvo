@@ -1,0 +1,243 @@
+package app.smartconvo.engine.qa
+
+import app.smartconvo.engine.AnswerRecord
+import app.smartconvo.engine.BlockKind
+import app.smartconvo.engine.Citation
+import app.smartconvo.engine.DocumentRevision
+import app.smartconvo.engine.Outcome
+import app.smartconvo.engine.index.Text
+import app.smartconvo.engine.knowledge.Knowledge
+
+/**
+ * The "try again before giving up" step, run after the first answer:
+ *
+ * 1. Nothing found: ask again in other words. Synonyms the documents actually use ("people under lease" →
+ *    "residents"), then the textbook term behind everyday wording ("why do we go forward when the bus stops"
+ *    → inertia). At most [Knowledge.RecoverySettings.maxRetries] tries.
+ * 2. Found, but the wrong kind of value: a battery-capacity question answered with "45 W" (that's the
+ *    charger). Look for a value in the right unit near the asked words; if there is none, say so plainly
+ *    instead of passing the wrong value off.
+ * 3. Found, but cut before an exception: "excluded during the first 30 days" must keep ", except for
+ *    accidental injuries". The rest of the sentence is added when it holds except / unless / other than.
+ *
+ * Every retry goes through the normal engine, so its answer is checked and cited like any other.
+ */
+class Recovery(private val k: Knowledge = Knowledge.bundled) {
+
+    fun improve(q: String, first: AnswerRecord, docs: List<DocumentRevision>, docWords: () -> Set<String>, ask: (String) -> AnswerRecord): AnswerRecord {
+        var a = first
+        if (a.outcome == Outcome.MISSING) {
+            for (v in variants(q, docWords()).take(k.recovery.maxRetries)) {
+                val again = ask(v)
+                if (again.outcome == Outcome.ANSWERED || again.outcome == Outcome.CALCULATED) { a = again; break }
+            }
+        }
+        // Still nothing: a value in the unit the question wants ("how big is the battery" → mAh), then a
+        // sentence search over the documents with one round of feedback terms.
+        if (a.outcome == Outcome.MISSING) typeOf(q)?.let { t -> typedValue(q, t, docs)?.let { return it } }
+        if (a.outcome == Outcome.MISSING) {
+            // Everyday wording: search with the concept's textbook terms added ("rocket goes up" + third law).
+            val withTerms = concept(q.lowercase())?.let { c -> q + " " + c.terms.joinToString(" ") }
+            (search(q, docs) ?: withTerms?.let { search(it, docs, minCover = CONCEPT_COVER) })?.let { return keepExceptions(it, docs) }
+        }
+        // "What is friction?" answered with a sentence that only mentions it: prefer the one that defines it.
+        if (a.outcome == Outcome.ANSWERED) definition(q, a, docs)?.let { a = it }
+        if (a.outcome == Outcome.ANSWERED) a = withLeadIn(a)
+        if (a.outcome == Outcome.ANSWERED) {
+            typeOf(q)?.let { t -> if (wrongKind(a.display, t)) return typedValue(q, t, docs) ?: notThatKind(t, a) }
+            a = keepExceptions(a, docs)
+        }
+        return a
+    }
+
+    // ------------------------------------------------------------------ 1. other words
+
+    /** Rewordings to try, best first: synonyms the documents use, then a concept's textbook term. */
+    fun variants(q: String, docWords: Set<String>): List<String> {
+        val out = mutableListOf<String>()
+        val s = q.lowercase()
+        // Synonyms: swap a word the documents don't use for one from its group that they do.
+        val words = Regex("[a-z][a-z'-]+").findAll(s).map { it.value }.toList()
+        var swapped = s
+        for (w in words) {
+            if (Text.stem(w) in docWords) continue
+            val group = k.synonyms.firstOrNull { g -> g.words.any { it.equals(w, true) || Text.stem(it) == Text.stem(w) } } ?: continue
+            val use = group.words.firstOrNull { it.lowercase() != w && Text.stem(Text.normalize(it)) in docWords } ?: continue
+            swapped = swapped.replace(Regex("\\b${Regex.escape(w)}\\b"), use)
+        }
+        if (swapped != s) out += swapped
+        // Concepts: everyday wording → the term the document would use.
+        concept(s)?.let { c ->
+            c.terms.firstOrNull { t -> Text.contentTokens(t).all { it in docWords } }?.let { term -> out += "what is $term" }
+        }
+        return out.distinct().filter { it != s }
+    }
+
+    /** The concept whose cue best matches the question: a cue phrase inside it, or most of a cue's words. */
+    fun concept(s: String): Knowledge.Concept? {
+        val q = s.lowercase()
+        val qt = Text.contentTokens(q).map { Text.stem(it) }.toSet()
+        var best: Knowledge.Concept? = null
+        var bestScore = 0.0
+        for (c in k.concepts) for (cue in c.cues) {
+            val score = if (q.contains(cue)) 1.0 else {
+                val ct = Text.contentTokens(cue).filter { it !in GENERIC }.map { Text.stem(it) }.distinct()
+                if (ct.isEmpty()) 0.0 else ct.count { it in qt }.toDouble() / ct.size
+            }
+            if (score > bestScore) { bestScore = score; best = c }
+        }
+        return best.takeIf { bestScore >= CUE_MATCH }
+    }
+
+    // ------------------------------------------------------------------ 2. the right kind of value
+
+    /** The answer type a question asks for, by its longest matching wording. */
+    fun typeOf(q: String): Knowledge.AnswerType? {
+        val s = " " + q.lowercase().replace(Regex("[^a-z0-9 ]"), " ") + " "
+        return k.answerTypes.mapNotNull { t -> t.asks.filter { s.contains(" $it ") }.maxOfOrNull { it.length }?.let { t to it } }
+            .maxByOrNull { it.second }?.first
+    }
+
+    /** True when the answer's values are all in a unit this question rules out (mAh asked, only W given). */
+    fun wrongKind(text: String, t: Knowledge.AnswerType): Boolean {
+        val units = VALUE.findAll(text).map { it.groupValues[2] }.toList()
+        if (units.isEmpty()) return false
+        val ok = units.any { u -> t.units.any { it.equals(u, ignoreCase = it.length > 1 || u.length > 1) && sameCase(it, u) } }
+        val bad = units.any { u -> t.rejectUnits.any { it == u || it.equals(u, true) && u.length > 2 } }
+        return !ok && bad
+    }
+
+    private fun sameCase(a: String, b: String) = a.length > 2 || a == b
+
+    /** A value in an allowed unit, from the block that best matches the question's words. */
+    private fun typedValue(q: String, t: Knowledge.AnswerType, docs: List<DocumentRevision>): AnswerRecord? {
+        val asked = Text.contentTokens(q).toSet() + t.asks.flatMap { Text.contentTokens(it) }
+        var best: Triple<DocumentRevision, app.smartconvo.engine.Block, MatchResult>? = null
+        var bestScore = -1
+        for (d in docs) for (b in d.blocks) {
+            if (b.kind == BlockKind.FURNITURE) continue
+            val m = VALUE.findAll(b.text).firstOrNull { m -> t.units.any { it.equals(m.groupValues[2], ignoreCase = it.length > 1) } } ?: continue
+            val score = Text.contentTokens(b.text).count { it in asked }
+            if (score > bestScore) { bestScore = score; best = Triple(d, b, m) }
+        }
+        val (d, b, m) = best ?: return null
+        val label = t.name.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        val cite = Citation(d.docId, d.revision, d.name, b.ordinal, b.locator, m.range.first, m.range.last + 1, b.text)
+        return AnswerRecord(Outcome.ANSWERED, "$label: ${m.value.trim()}.", "$label: ${m.value.trim()}.", citations = listOf(cite), rawValue = m.value.trim())
+    }
+
+    private fun notThatKind(t: Knowledge.AnswerType, wrong: AnswerRecord): AnswerRecord {
+        val what = t.name.replace('_', ' ')
+        val text = "I couldn't find the $what in your documents. The closest value is ${VALUE.find(wrong.display)?.value?.trim() ?: "a different measure"}, which measures something else."
+        return AnswerRecord(Outcome.MISSING, text, text, citations = wrong.citations)
+    }
+
+    // ------------------------------------------------------------------ sentence search with feedback
+
+    /**
+     * Scores every sentence by the rare question words it contains (idf-weighted), then re-scores once with
+     * the strongest other words of the top three sentences (pseudo-relevance feedback, the RM3 idea from
+     * Anserini, own code). Answers only when the best sentence holds most of the question's weight.
+     */
+    fun search(q: String, docs: List<DocumentRevision>, minCover: Double = k.recovery.minScore.coerceAtLeast(0.5)): AnswerRecord? {
+        // A question about a person ("his address") needs that person's record, not any sentence with the word;
+        // and one word alone is too little to trust a sentence match.
+        if (PERSONAL.containsMatchIn(q.lowercase())) return null
+        val asked = Text.contentTokens(q).filter { it !in GENERIC }.map { Text.stem(it) }.distinct()
+        if (asked.size < MIN_SEARCH_WORDS) return null
+        data class Sent(val d: DocumentRevision, val b: app.smartconvo.engine.Block, val r: IntRange, val toks: Set<String>)
+        val sents = docs.flatMap { d -> d.blocks.filter { it.kind != BlockKind.FURNITURE && it.kind != BlockKind.CELL && it.kind != BlockKind.HEADING }.flatMap { b ->
+            // A sentence also carries its section title's words ("9.3 Third law" over "A rocket rises ...").
+            val head = Text.contentTokens(b.locator.heading ?: "").map { Text.stem(it) }
+            Text.sentences(b.text).map { r -> Sent(d, b, r, (Text.contentTokens(b.text.substring(r.first, r.last + 1)).map { Text.stem(it) } + head).toSet()) }
+        } }
+        if (sents.isEmpty()) return null
+        val df = HashMap<String, Int>()
+        for (s in sents) for (t in s.toks) df[t] = (df[t] ?: 0) + 1
+        fun idf(t: String) = kotlin.math.ln(1.0 + sents.size.toDouble() / ((df[t] ?: 0) + 0.5))
+        val expanded = asked.associateWith { t -> app.smartconvo.engine.index.Synonyms.expand(t) + t }
+        val qWeight = asked.sumOf { t -> expanded[t]!!.maxOf { idf(it) } }
+        fun base(s: Sent) = asked.sumOf { t -> expanded[t]!!.filter { it in s.toks }.maxOfOrNull { idf(it) } ?: 0.0 }
+        val first = sents.map { it to base(it) }.sortedByDescending { it.second }
+        val top = first.take(3).filter { it.second > 0 }
+        if (top.isEmpty()) return null
+        val feedback = top.flatMap { it.first.toks }.filter { it !in asked && it !in GENERIC }.groupingBy { it }.eachCount()
+            .entries.sortedByDescending { it.value * idf(it.key) }.take(FEEDBACK_TERMS).map { it.key }.toSet()
+        val (best, score) = sents.map { s -> s to base(s) + FEEDBACK_WEIGHT * feedback.count { it in s.toks } }.maxByOrNull { it.second } ?: return null
+        val covered = base(best)
+        val matched = asked.count { t -> expanded[t]!!.any { it in best.toks } }
+        if (matched < MIN_SEARCH_WORDS) return null
+        if (covered < minCover * qWeight || score <= 0) return null
+        // "This tendency is called inertia." leans on the sentence before it: show both.
+        val prev = if (ANAPHORA.containsMatchIn(best.b.text.substring(best.r.first, best.r.last + 1))) Text.sentences(best.b.text).lastOrNull { it.last < best.r.first } else null
+        val start = prev?.first ?: best.r.first
+        var start2 = start
+        // A heading line glued on top ("9.3 Third law\nFor every action ...") is not part of the answer.
+        best.b.text.substring(start, best.r.last + 1).let { t -> val nl = t.indexOf('\n'); if (nl in 1..60 && !t.substring(0, nl).trimEnd().endsWith('.')) start2 = start + nl + 1 }
+        val text = best.b.text.substring(start2, best.r.last + 1).trim().replace(Regex("\\s+"), " ")
+        val cite = Citation(best.d.docId, best.d.revision, best.d.name, best.b.ordinal, best.b.locator, start2, best.r.last + 1, best.b.text)
+        return AnswerRecord(Outcome.ANSWERED, text, text, citations = listOf(cite))
+    }
+
+    /** For "what is X": a sentence that says "X is ...", "X means ..." or "... is called X" beats a mere mention. */
+    private fun definition(q: String, a: AnswerRecord, docs: List<DocumentRevision>): AnswerRecord? {
+        val m = WHAT_IS.find(q.lowercase().trim()) ?: return null
+        val term = m.groupValues[1].trim().trimEnd('?', '.', ' ')
+        if (term.isEmpty() || term.split(' ').size > 4) return null
+        val defines = Regex("(?i)^\\s*(?:an? |the )?${Regex.escape(term)}s? (?:is|are|means|refers to)\\b|\\b(?:is|are) called (?:an? |the )?${Regex.escape(term)}\\b|\\b${Regex.escape(term)}s? (?:is|are) (?:the|a|an) ")
+        if (defines.containsMatchIn(a.display)) return null
+        for (d in docs) for (b in d.blocks) {
+            if (b.kind == BlockKind.FURNITURE || b.kind == BlockKind.CELL) continue
+            for (r in Text.sentences(b.text)) {
+                val sent = b.text.substring(r.first, r.last + 1)
+                if (!defines.containsMatchIn(sent)) continue
+                val text = sent.trim().replace(Regex("\\s+"), " ")
+                val cite = Citation(d.docId, d.revision, d.name, b.ordinal, b.locator, r.first, r.last + 1, b.text)
+                return AnswerRecord(Outcome.ANSWERED, text, text, citations = listOf(cite))
+            }
+        }
+        return null
+    }
+
+    /** "This tendency is called inertia." alone says nothing: add the sentence it points back to. */
+    fun withLeadIn(a: AnswerRecord): AnswerRecord {
+        val c = a.citations.singleOrNull() ?: return a
+        if (!ANAPHORA.containsMatchIn(a.display) || a.display.length > 160) return a
+        val prev = Text.sentences(c.blockText).lastOrNull { it.last < c.start } ?: return a
+        var from = prev.first
+        c.blockText.substring(prev.first, prev.last + 1).let { t -> val nl = t.indexOf('\n'); if (nl in 1..60 && !t.substring(0, nl).trimEnd().endsWith('.')) from = prev.first + nl + 1 }
+        val lead = c.blockText.substring(from, prev.last + 1).trim().replace(Regex("\\s+"), " ")
+        if (lead.length > 300) return a
+        return a.copy(display = "$lead ${a.display}", speech = "$lead ${a.speech}", citations = listOf(c.copy(start = from)))
+    }
+
+    // ------------------------------------------------------------------ 3. exceptions and conditions
+
+    /** Adds the rest of the sentence when the answer stops before "except", "unless" or "other than". */
+    fun keepExceptions(a: AnswerRecord, docs: List<DocumentRevision>): AnswerRecord {
+        val c = a.citations.singleOrNull() ?: return a
+        if (EXCEPTION.containsMatchIn(a.display)) return a
+        val text = c.blockText
+        if (c.end >= text.length) return a
+        val sentenceEnd = Regex("[.;](\\s|$)").find(text, c.end)?.range?.first ?: text.length
+        val rest = text.substring(c.end, sentenceEnd)
+        val m = EXCEPTION.find(rest) ?: return a
+        val clause = rest.substring(m.range.first).trim().trimEnd(',', ' ')
+        val display = a.display.trimEnd().trimEnd('.') + ", " + clause + "."
+        return a.copy(display = display, speech = a.speech.trimEnd().trimEnd('.') + ", " + clause + ".")
+    }
+
+    companion object {
+        private const val CUE_MATCH = 0.6
+        private const val FEEDBACK_TERMS = 5
+        private const val MIN_SEARCH_WORDS = 2
+        private const val CONCEPT_COVER = 0.25
+        private val ANAPHORA = Regex("^\\s*(?:this|that|these|those|it|such)\\b", RegexOption.IGNORE_CASE)
+        private val PERSONAL = Regex("\\b(his|her|hers|their|him|he|she|they|my|mine)\\b")
+        private const val FEEDBACK_WEIGHT = 0.3
+        private val WHAT_IS = Regex("^(?:what(?:'s| is| are)|define|meaning of|what do you mean by) (?:an? |the )?([a-z][a-z -]{1,40})\\??$")
+        private val GENERIC = setOf("what", "how", "why", "when", "where", "which", "who", "does", "do", "did", "is", "are", "go", "goes", "get", "make", "happen", "happens", "tell", "explain", "mean", "work", "works")
+        val VALUE = Regex("(\\d[\\d,]*(?:\\.\\d+)?)\\s?(mAh|Ah|Wh|kWh|kW|W|V|kV|mV|Hz|GB|TB|MB|mm|cm|kg|g|gm|lbs?|oz|inch(?:es)?|in|L|ml|litres?|liters?|rpm|km/h|kmph|mph|°C|°F|hours?|hrs?)\\b")
+        val EXCEPTION = Regex("(?i)\\b(except(?: for| when| if)?|unless|other than|excluding|but not|save for|provided that|subject to)\\b")
+    }
+}
