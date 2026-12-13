@@ -16,7 +16,7 @@ class ConversationSuiteTest {
     @Test fun `with MiniLM and MobileBERT`() {
         val library = ConversationSuite.library()
         val semantic = SemanticIndex(ModelFixture.require()).also { it.index(library.index) }
-        val results = ConversationSuite.run(AnswerEngine(library, today, semantic = semantic, qa = QaFixture.require()))
+        val results = ConversationSuite.run(AnswerEngine(library, today, semantic = semantic, qa = QaFixture.requireActive()))
         ConversationSuite.report("with models", results)
         assertEquals(emptyList(), results.filter { !it.pass }.map { "${it.q.question} -> ${it.answer}" })
     }
