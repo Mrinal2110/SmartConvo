@@ -7,6 +7,7 @@ has also agreed to "learning".
 """
 
 import os
+import re
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
@@ -20,6 +21,8 @@ from .knowledge import Knowledge, valid_term
 from .recover import recover_image, recover_pdf
 from .research import Block, research
 from .signals import Signal, open_store
+from .simplify import simplify
+from .solve import OPS, solve
 from .verify import verify
 
 MAX_UPLOAD = int(os.environ.get("SC_MAX_UPLOAD_MB", "25")) * 1024 * 1024
@@ -61,6 +64,16 @@ class ResearchIn(BaseModel):
 class VerifyIn(BaseModel):
     answer: str = Field(max_length=2000)
     evidence: list[str] = Field(max_length=20)
+
+
+class SolveIn(BaseModel):
+    op: str = Field(max_length=20)
+    expression: str = Field(max_length=200)
+    variable: str | None = Field(default=None, max_length=12)
+
+
+class SimplifyIn(BaseModel):
+    text: str = Field(max_length=5000)
 
 
 class KnowledgeIn(BaseModel):
@@ -105,9 +118,24 @@ def verify_route(body: VerifyIn) -> dict:
     return verify(body.answer, body.evidence).as_dict()
 
 
+@app.post("/v1/solve", dependencies=[Depends(require_app), Depends(light), Depends(consent("question"))])
+def solve_route(body: SolveIn) -> dict:
+    """Algebra and calculus beyond the phone's exact-decimal calculator (SymPy, 5 s limit per job)."""
+    if body.op not in OPS:
+        raise HTTPException(400, "op must be one of: " + ", ".join(OPS))
+    return solve(body.op, body.expression, body.variable)
+
+
+@app.post("/v1/simplify", dependencies=[Depends(require_app), Depends(light), Depends(consent("document"))])
+def simplify_route(body: SimplifyIn) -> dict:
+    """Split long passage sentences into short labelled ones ("explain simply"). Rule-based; a sentence
+    is only split when every number, date and "not" survives."""
+    return {"sentences": simplify(body.text)}
+
+
 @app.post("/v1/recover", dependencies=[Depends(require_app), Depends(heavy), Depends(consent("document"))])
 async def recover_route(file: UploadFile = File(...), first_page: int = Form(1), last_page: int | None = Form(None),
-                        force_ocr: bool = Form(False)) -> dict:
+                        force_ocr: bool = Form(False), lang: str | None = Form(None)) -> dict:
     """Re-read a PDF or photo. Large books come in page ranges (MAX_PAGES_PER_CALL per call); the
     reply's next_page says where to continue. The file is never written to disk."""
     data = await file.read(MAX_UPLOAD + 1)
@@ -115,10 +143,12 @@ async def recover_route(file: UploadFile = File(...), first_page: int = Form(1),
         raise HTTPException(413, "file too large")
     if first_page < 1:
         raise HTTPException(400, "first_page starts at 1")
+    if lang is not None and not re.fullmatch(r"[a-z]{3}(\+[a-z]{3}){0,3}", lang):
+        raise HTTPException(400, "lang looks like tel+eng")
     if data[:5] == b"%PDF-":
         last = min(last_page or first_page + MAX_PAGES_PER_CALL - 1, first_page + MAX_PAGES_PER_CALL - 1)
         try:
-            result = recover_pdf(data, first_page, last, force_ocr=force_ocr)
+            result = recover_pdf(data, first_page, last, force_ocr=force_ocr, lang_hint=lang)
         except Exception:
             raise HTTPException(422, "could not open this PDF")
         if result["next_page"] is None and last < result["page_count"]:
@@ -126,7 +156,7 @@ async def recover_route(file: UploadFile = File(...), first_page: int = Form(1),
         return result
     if data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" or data[:4] == b"RIFF":
         try:
-            return recover_image(data)
+            return recover_image(data, lang_hint=lang)
         except Exception:
             raise HTTPException(422, "could not open this image")
     raise HTTPException(415, "send a PDF, JPEG, PNG or WebP")

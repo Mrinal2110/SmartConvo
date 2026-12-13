@@ -9,3 +9,4 @@ symspellpy==6.10.2          # spelling correction (MIT)
 nltk==3.10.4                # WordNet reader only (Apache-2.0); WordNet data is fetched at image build
 pynacl==1.6.2               # Ed25519 signing of update packs (Apache-2.0)
 pyjwt[crypto]==2.10.1       # Firebase App Check token check
+sympy==1.14.0               # algebra/calculus for /v1/solve (BSD)

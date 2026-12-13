@@ -32,3 +32,22 @@ for i,(a,b) in enumerate([('Description','Amount'),('Mixer grinder 750W','Rs 3,4
     d.text((120,420+i*60),a,font=f,fill='black'); d.text((1100,420+i*60),b,font=f,fill='black')
 im=im.rotate(0.8,fillcolor='white')
 im.save(out+'/scan.pdf',resolution=200); im.save(out+'/scan.jpg',quality=85)
+
+# Indian-script look-alike scans (made-up text), when the Noto fonts are installed.
+import os
+INDIC = {
+    "tel": ("/usr/share/fonts/truetype/noto/NotoSansTelugu-Regular.ttf",
+            ["అద్దె ఒప్పందం", "నెలవారీ అద్దె రూ. 18,000", "ప్రతి నెల 5వ తేదీ లోపు చెల్లించాలి"]),
+    "hin": ("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
+            ["किराया समझौता", "मासिक किराया रु. 18,000", "हर महीने की 5 तारीख तक भुगतान करें"]),
+}
+for code, (font_path, lines) in INDIC.items():
+    if not os.path.exists(font_path):
+        continue
+    fnt = ImageFont.truetype(font_path, 44)
+    im = Image.new('RGB', (1654, 900), 'white'); d = ImageDraw.Draw(im)
+    for i, line in enumerate(lines):
+        d.text((120, 120 + i * 110), line, font=fnt, fill='black')
+    im.save(f"{out}/scan_{code}.png")
+    with open(f"{out}/scan_{code}.txt", "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))

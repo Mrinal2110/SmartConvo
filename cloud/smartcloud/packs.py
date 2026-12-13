@@ -86,12 +86,30 @@ def _merge_synonyms(synonyms: dict, approved: list[dict]) -> dict:
             "groups": [{"words": sorted(g)} for g in groups], "phrases": phrases}
 
 
+def _merge_conceptnet(concepts: dict, conceptnet: dict) -> dict:
+    """Add reviewed ConceptNet entries (approved: true only). Their terms join a same-named concept.
+    The CC BY-SA attribution travels inside concepts.json whenever any ConceptNet data is used."""
+    reviewed = [c for c in conceptnet.get("concepts", []) if c.get("approved") is True]
+    if not reviewed:
+        return concepts
+    merged = {c["name"]: dict(c) for c in concepts.get("concepts", [])}
+    for c in reviewed:
+        if c["name"] in merged:
+            terms = merged[c["name"]].get("terms", [])
+            merged[c["name"]]["terms"] = terms + [t for t in c["terms"] if t not in terms]
+        else:
+            merged[c["name"]] = {"name": c["name"], "cues": c.get("cues", []), "terms": c["terms"]}
+    return {"version": int(concepts.get("version", 0)) + 1, "concepts": list(merged.values()),
+            "attribution": conceptnet.get("attribution", ""), "licence": conceptnet.get("licence", "")}
+
+
 def build(base_dir: Path, candidates: dict, out_dir: Path, pack_version: int, signing_key_b64: str,
           min_app_version: int = 1) -> Path:
     approved = [c for c in candidates.get("candidates", []) if c.get("approved") is True]
     out_dir.mkdir(parents=True, exist_ok=True)
     contents = {name: _read(base_dir / name) for name in PACK_FILES}
     contents["synonyms.json"] = _merge_synonyms(contents["synonyms.json"], approved)
+    contents["concepts.json"] = _merge_conceptnet(contents["concepts.json"], _read(base_dir / "conceptnet_concepts.json"))
     files = []
     for name in PACK_FILES:
         if not contents[name]:

@@ -22,7 +22,8 @@ jobs:
           python-version: "3.13"
       - name: Install
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 fonts-dejavu-core
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 fonts-dejavu-core fonts-noto-core \
+            tesseract-ocr tesseract-ocr-osd tesseract-ocr-hin tesseract-ocr-tel tesseract-ocr-tam tesseract-ocr-kan tesseract-ocr-ben
           pip install -r requirements-dev.txt
           mkdir -p ~/nltk_data/corpora
           curl -fsSL -o ~/nltk_data/corpora/wordnet.zip https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip

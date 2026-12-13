@@ -60,3 +60,20 @@ def test_build_sign_verify(tmp_path):
     (out / "synonyms.json").write_text("{}")
     with pytest.raises(ValueError):
         packs.verify_pack(out, public)
+
+
+def test_conceptnet_only_when_reviewed(tmp_path):
+    private, public = packs.new_keypair()
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "concepts.json").write_text(json.dumps({"version": 1, "concepts": [{"name": "inertia", "cues": ["bus stops"], "terms": ["inertia"]}]}))
+    cn = {"attribution": "ConceptNet 5.7, CC BY-SA 4.0", "licence": "CC BY-SA 4.0", "concepts": [
+        {"name": "inertia", "cues": [], "terms": ["inertia", "newton's first law"], "approved": True},
+        {"name": "gratuity", "cues": [], "terms": ["gratuity", "tip"], "approved": False}]}
+    (base / "conceptnet_concepts.json").write_text(json.dumps(cn))
+    out = packs.build(base, {"candidates": []}, tmp_path / "out", 3, private)
+    concepts = json.loads((out / "concepts.json").read_text())
+    assert concepts["attribution"].startswith("ConceptNet")
+    names = {c["name"]: c for c in concepts["concepts"]}
+    assert "gratuity" not in names
+    assert names["inertia"]["cues"] == ["bus stops"] and "newton's first law" in names["inertia"]["terms"]
