@@ -133,7 +133,7 @@ class AnswerEngine(
         // Before giving up (or passing off the wrong kind of value): other words, the right unit, whole exceptions.
         if (idx.docs.isNotEmpty() && !RESET.containsMatchIn(q)) {
             val route = lastRoute
-            val improved = recovery.improve(q, answer, idx.docs, { stems(idx) }) { v -> answer(v, idx, forced = null) }
+            val improved = recovery.improve(q, answer, idx.docs, { stems(idx) }, previous = state.turns.lastOrNull()) { v -> answer(v, idx, forced = null) }
             if (improved !== answer) { answer = improved; if (lastRoute != route) lastRoute = "recovered:$lastRoute" } else lastRoute = route
         }
         answer = AnswerPolish.record(flagUnclearScan(answer))
@@ -1091,7 +1091,7 @@ class AnswerEngine(
 
     companion object {
         /** Most names a "which one?" question offers. */
-        const val MAX_CHOICES = 5
+        const val MAX_CHOICES = 3
 
         private val BLANK_FORM_WORDS = Regex("(?:date(?: signed)?|signature|sign(?:ed)?(?: here)?|name|initials|n/?a|none|nil|tbd|-+|_+|x|q|e-?doc(?: signer)?(?: - [sd])?)")
 

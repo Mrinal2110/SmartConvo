@@ -24,7 +24,10 @@ import app.smartconvo.engine.knowledge.Knowledge
  */
 class Recovery(private val k: Knowledge = Knowledge.bundled) {
 
-    fun improve(q: String, first: AnswerRecord, docs: List<DocumentRevision>, docWords: () -> Set<String>, ask: (String) -> AnswerRecord): AnswerRecord {
+    fun improve(
+        q: String, first: AnswerRecord, docs: List<DocumentRevision>, docWords: () -> Set<String>,
+        previous: Pair<String, AnswerRecord>? = null, ask: (String) -> AnswerRecord,
+    ): AnswerRecord {
         var a = first
         // An answer that shares no word with the question ("how does a rocket go up" -> "Newton's first law
         // describes it") is a miss in disguise: recover, and keep the first answer only if nothing better turns up.
@@ -47,6 +50,9 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
             // Everyday wording: search with the concept's textbook terms added ("rocket goes up" + third law).
             val withTerms = concept(q.lowercase())?.let { c -> q + " " + c.terms.joinToString(" ") }
             (search(q, docs) ?: withTerms?.let { search(it, docs, minCover = CONCEPT_COVER) })?.let { return keepExceptions(it, docs) }
+            // A follow-up ("why does it happen?") borrows the topic words of the turn before (QuReTeC idea: add
+            // chosen terms, don't rewrite), unless it names a new topic of its own (TopiOCQA's topic switch).
+            carried(q, previous, docWords())?.let { extra -> nearPrevious(q, extra, previous!!.second, docs)?.let { return keepExceptions(it, docs) } }
         }
         if (offTopic && a.outcome == Outcome.MISSING) return first
         // "What is friction?" answered with a sentence that only mentions it: prefer the one that defines it.
@@ -57,6 +63,59 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
             a = keepExceptions(a, docs)
         }
         return a
+    }
+
+    /**
+     * Topic words to carry from the previous turn into a follow-up, or null when this is not a follow-up or
+     * it switches topic: the previous question's content words the documents use, plus the cited section title.
+     */
+    fun carried(q: String, previous: Pair<String, AnswerRecord>?, docWords: Set<String>): String? {
+        val (pq, pa) = previous ?: return null
+        if (pa.outcome == Outcome.MISSING) return null
+        val own = Text.contentTokens(q).filter { it !in GENERIC }.map { Text.stem(it) }
+        val before = (Text.contentTokens(pq) + Text.contentTokens(pa.citations.firstOrNull()?.locator?.heading ?: "")).filter { it !in GENERIC }.map { Text.stem(it) }.toSet()
+        val followUp = FOLLOW_UP.containsMatchIn(q.lowercase())
+        // A word the documents use that the last turn did not: the asker moved on.
+        val newTopic = own.any { it in docWords && it !in before && it.length > 3 }
+        if (!followUp || newTopic) return null
+        val terms = before.filter { it in docWords && it !in own }
+        return terms.takeIf { it.isNotEmpty() }?.joinToString(" ")
+    }
+
+    /**
+     * The best sentence for a follow-up, looked for only around the passage the last answer came from (that
+     * block and the rest of its section): the question's own words count double, the carried topic words once,
+     * and "why" wants a reason, "how much / how many" a number. Sentences already shown come last.
+     */
+    private fun nearPrevious(q: String, carried: String, last: AnswerRecord, docs: List<DocumentRevision>): AnswerRecord? {
+        val c = last.citations.firstOrNull() ?: return null
+        val doc = docs.firstOrNull { it.docId == c.docId } ?: return null
+        val at = doc.blocks.getOrNull(c.blockOrdinal) ?: return null
+        val heading = at.locator.heading
+        val blocks = doc.blocks.filter { b ->
+            b.kind != BlockKind.FURNITURE && b.kind != BlockKind.HEADING && b.kind != BlockKind.CELL &&
+                (b.ordinal == at.ordinal || (heading != null && b.locator.heading == heading))
+        }
+        val own = Text.contentTokens(q).filter { it !in GENERIC }.map { Text.stem(it) }.toSet()
+        val carry = Text.contentTokens(carried).map { Text.stem(it) }.toSet()
+        val lq = q.lowercase().trim()
+        val shown = Text.normalize(last.display)
+        var best: Triple<app.smartconvo.engine.Block, IntRange, Double>? = null
+        for (b in blocks) for (r in Text.sentences(b.text)) {
+            val sent = b.text.substring(r.first, r.last + 1)
+            val toks = Text.contentTokens(sent).map { Text.stem(it) }.toSet()
+            var score = 2.0 * own.count { it in toks } + carry.count { it in toks }
+            if (lq.startsWith("why") && REASON.containsMatchIn(sent)) score += 3
+            if (Regex("^(?:how much|how many|up to how)").containsMatchIn(lq) && sent.any(Char::isDigit)) score += 3
+            if (Regex("^(?:when|after how long|how long)").containsMatchIn(lq) && VALUE.containsMatchIn(sent)) score += 3
+            if (Text.normalize(sent) in shown) score -= 0.5
+            if (best == null || score > best.third) best = Triple(b, r, score)
+        }
+        val (b, r, score) = best ?: return null
+        if (score < 2.5) return null
+        val text = b.text.substring(r.first, r.last + 1).trim().replace(Regex("\\s+"), " ")
+        val cite = Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, r.first, r.last + 1, b.text)
+        return AnswerRecord(Outcome.ANSWERED, text, text, citations = listOf(cite))
     }
 
     /** True when none of the question's own words (stemmed, two letters or more) appear in the answer or its passage. */
@@ -265,13 +324,15 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         private const val FEEDBACK_TERMS = 5
         private const val MIN_SEARCH_WORDS = 2
         private const val CONCEPT_COVER = 0.25
+        private val FOLLOW_UP = Regex("\\b(?:it|its|it's|this|that|these|those|they|them|their|he|she|his|her)\\b|^(?:and|so|but|then|also)\\b|^(?:what about|how about)\\b")
+        private val REASON = Regex("\\b(?:because|due to|since|so that|as a result|that is why|this is why|caused by)\\b", RegexOption.IGNORE_CASE)
         private val NAMES_IT = Regex("\\b(?:is|are) (?:called|known as|termed)\\b", RegexOption.IGNORE_CASE)
         private val ANAPHORA = Regex("^\\s*(?:this|that|these|those|it|such)\\b", RegexOption.IGNORE_CASE)
         private val PERSONAL = Regex("\\b(his|her|hers|their|him|he|she|they|my|mine)\\b")
         private const val FEEDBACK_WEIGHT = 0.3
         private val WHAT_IS = Regex("^(?:(?:and |so )?what(?:'s| is| are| about)|define|meaning of|what do you mean by) (?:an? |the )?([a-z][a-z -]{1,40})\\??$")
         private val GENERIC = setOf("what", "how", "why", "when", "where", "which", "who", "does", "do", "did", "is", "are", "go", "goes", "get", "make", "happen", "happens", "tell", "explain", "mean", "work", "works")
-        val VALUE = Regex("(\\d[\\d,]*(?:\\.\\d+)?)\\s?(mAh|Ah|Wh|kWh|kW|W|V|kV|mV|Hz|GB|TB|MB|mm|cm|kg|g|gm|lbs?|oz|inch(?:es)?|in|L|ml|litres?|liters?|rpm|km/h|kmph|mph|°C|°F|hours?|hrs?)\\b")
+        val VALUE = Regex("(\\d[\\d,]*(?:\\.\\d+)?)\\s?(mAh|Ah|Wh|kWh|kW|W|V|kV|mV|Hz|GB|TB|MB|mm|cm|kg|g|gm|lbs?|oz|inch(?:es)?|in|L|ml|litres?|liters?|rpm|km/h|kmph|mph|°C|°F|hours?|hrs?|minutes?|mins?|days?|weeks?|months?|years?)\\b")
         val EXCEPTION = Regex("(?i)\\b(except(?: for| when| if)?|unless|other than|excluding|but not|save for|provided that|subject to)\\b")
     }
 }

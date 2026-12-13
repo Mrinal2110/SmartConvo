@@ -251,6 +251,50 @@
     "mAh",
     "g"
    ]
+  },
+  {
+   "name": "time_taken",
+   "asks": [
+    "how long does it take",
+    "how long will it take",
+    "how long to",
+    "how much time",
+    "charging time",
+    "charge time",
+    "time to charge",
+    "time to fill"
+   ],
+   "units": [
+    "hours",
+    "hour",
+    "hrs",
+    "hr",
+    "minutes",
+    "minute",
+    "mins",
+    "min",
+    "days",
+    "day",
+    "weeks",
+    "week",
+    "months",
+    "month",
+    "years",
+    "year"
+   ],
+   "reject_units": [
+    "W",
+    "kW",
+    "mAh",
+    "Ah",
+    "Wh",
+    "V",
+    "Hz",
+    "g",
+    "kg",
+    "mm",
+    "cm"
+   ]
   }
  ]
 }
