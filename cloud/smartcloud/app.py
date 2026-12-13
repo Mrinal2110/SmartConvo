@@ -89,6 +89,8 @@ class SignalIn(BaseModel):
     doc_kind: str = Field(default="other", max_length=20)
     lang: str = Field(default="en", max_length=8)
     app_version: int = 0
+    intent: str = Field(default="", max_length=30)
+    confidence: float = -1.0
 
 
 @app.get("/healthz")

@@ -202,7 +202,9 @@ def solve(op: str, text: str, var: str | None = None, timeout_s: float = 5.0) ->
         tokenize(text)
     except ParseError as e:
         return {"ok": False, "error": str(e)}
-    ctx = mp.get_context("fork")
+    # forkserver, not fork: the web server has threads, and forking a threaded process can deadlock.
+    ctx = mp.get_context("forkserver")
+    ctx.set_forkserver_preload(["sympy", "smartcloud.solve"])
     parent, child = ctx.Pipe(duplex=False)
     proc = ctx.Process(target=_child, args=(child, op, text, var), daemon=True)
     proc.start()

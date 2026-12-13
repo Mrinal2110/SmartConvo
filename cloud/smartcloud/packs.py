@@ -19,10 +19,12 @@ from pathlib import Path
 
 from nacl.signing import SigningKey, VerifyKey
 
+from . import learn
 from .signals import Signal
 
 MIN_INSTALLS = int(os.environ.get("SC_MIN_INSTALLS", "5"))
-PACK_FILES = ("synonyms.json", "concepts.json", "answer_types.json", "recovery.json")
+PACK_FILES = ("synonyms.json", "concepts.json", "answer_types.json", "recovery.json",
+              "recovery_strategies.json", "confidence_thresholds.json")
 
 
 def _pairs(strategy: str) -> list[tuple[str, str, str]]:
@@ -59,8 +61,13 @@ def propose(signals: list[Signal], min_installs: int = MIN_INSTALLS) -> dict:
     # Questions many phones could not answer even after recovery: for a person to look at, never shipped.
     open_misses = [{"question": q, "installs": len(ids)} for q, ids in misses.items() if len(ids) >= min_installs]
     open_misses.sort(key=lambda m: -m["installs"])
+    learned = [
+        {"file": "recovery_strategies.json", "data": learn.recovery_order(signals), "approved": False},
+        {"file": "confidence_thresholds.json", "data": learn.confidence_thresholds(signals), "approved": False},
+    ]
     return {"created": date.today().isoformat(), "min_installs": min_installs,
-            "candidates": candidates, "unanswered": open_misses[:100]}
+            "candidates": candidates, "learned": [l for l in learned if l["data"]],
+            "drift": learn.drift_report(signals), "unanswered": open_misses[:100]}
 
 
 def _read(path: Path) -> dict:
@@ -110,6 +117,10 @@ def build(base_dir: Path, candidates: dict, out_dir: Path, pack_version: int, si
     contents = {name: _read(base_dir / name) for name in PACK_FILES}
     contents["synonyms.json"] = _merge_synonyms(contents["synonyms.json"], approved)
     contents["concepts.json"] = _merge_conceptnet(contents["concepts.json"], _read(base_dir / "conceptnet_concepts.json"))
+    for item in candidates.get("learned", []):
+        if item.get("approved") is True and item.get("file") in ("recovery_strategies.json", "confidence_thresholds.json"):
+            key = "by_intent" if item["file"] == "recovery_strategies.json" else "by_doc_kind"
+            contents[item["file"]] = {"version": pack_version, key: item["data"]}
     files = []
     for name in PACK_FILES:
         if not contents[name]:
