@@ -12,7 +12,14 @@ class Knowledge(
     val concepts: List<Concept>,
     val answerTypes: List<AnswerType>,
     val recovery: RecoverySettings,
+    val units: List<UnitDef> = emptyList(),
+    val formulas: List<Formula> = emptyList(),
 ) {
+    /** A unit: its dimension ("length"), how many base units it holds (exact, "1/100"), the words for it, and how to print it. */
+    data class UnitDef(val name: String, val dim: String, val factor: String, val aliases: List<String>, val show: String)
+    /** A product formula: constant = product of var^power ("speed × distance⁻¹ × time = 1"); [needs] words must appear in the question. */
+    data class Formula(val name: String, val needs: List<String>, val constant: String, val vars: List<FormulaVar>)
+    data class FormulaVar(val name: String, val dim: String, val unit: String, val power: Int, val asks: List<String>)
     data class SynonymGroup(val name: String, val words: List<String>)
     /** Everyday wording ("bus stops suddenly", "we jerk forward") pointing at the terms a textbook uses. */
     data class Concept(val name: String, val cues: List<String>, val terms: List<String>)
@@ -34,6 +41,8 @@ class Knowledge(
             val con = obj("concepts.json")
             val types = obj("answer_types.json")
             val rec = obj("recovery.json")
+            val units = obj("units.json")
+            val formulas = obj("formulas.json")
             val weights = rec["weights"] as? Map<*, *> ?: emptyMap<String, Any?>()
             return Knowledge(
                 packVersion = (manifest["pack_version"] as? Double)?.toInt() ?: 0,
@@ -48,6 +57,12 @@ class Knowledge(
                     keywordWeight = weights["keyword"] as? Double ?: 0.5,
                     meaningWeight = weights["meaning"] as? Double ?: 0.5,
                 ),
+                units = list(units["units"]).map { u -> UnitDef(str(u, "name"), str(u, "dim"), str(u, "factor"), strings(u, "aliases"), str(u, "show")) },
+                formulas = list(formulas["formulas"]).map { f ->
+                    Formula(str(f, "name"), strings(f, "needs"), str(f, "constant"), list(f["vars"]).map { v ->
+                        FormulaVar(str(v, "name"), str(v, "dim"), str(v, "unit"), (v["power"] as? Double)?.toInt() ?: 1, strings(v, "asks"))
+                    })
+                },
             )
         }
 
