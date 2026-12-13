@@ -79,7 +79,7 @@ def _merge_synonyms(synonyms: dict, approved: list[dict]) -> dict:
     phrases = list(synonyms.get("phrases", []))
     for c in approved:
         a, b = c["from"], c["to"]
-        if c["type"] in ("phrase", "spelling"):
+        if c["type"] in ("phrase", "spelling", "form"):
             if {"from": a, "to": b} not in phrases:
                 phrases.append({"from": a, "to": b})
             continue
@@ -121,11 +121,17 @@ def build(base_dir: Path, candidates: dict, out_dir: Path, pack_version: int, si
         if item.get("approved") is True and item.get("file") in ("recovery_strategies.json", "confidence_thresholds.json"):
             key = "by_intent" if item["file"] == "recovery_strategies.json" else "by_doc_kind"
             contents[item["file"]] = {"version": pack_version, key: item["data"]}
+    return write_signed(out_dir, {name: contents[name] for name in PACK_FILES if contents[name]},
+                        pack_version, signing_key_b64, min_app_version)
+
+
+def write_signed(out_dir: Path, contents: dict[str, dict], pack_version: int, signing_key_b64: str,
+                 min_app_version: int = 1, indent: int | None = 1) -> Path:
+    """Write JSON files + manifest.json (their SHA-256) + manifest.sig (Ed25519 over the manifest bytes)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
     files = []
-    for name in PACK_FILES:
-        if not contents[name]:
-            continue
-        raw = (json.dumps(contents[name], ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode("utf-8")
+    for name, data in contents.items():
+        raw = (json.dumps(data, ensure_ascii=False, indent=indent, sort_keys=True) + "\n").encode("utf-8")
         (out_dir / name).write_bytes(raw)
         files.append({"name": name, "sha256": hashlib.sha256(raw).hexdigest()})
     manifest = {"pack_version": pack_version, "created_at": date.today().isoformat(),

@@ -101,3 +101,14 @@ def test_app_check_token():
                        algorithm="RS256")
     with pytest.raises(jwt.InvalidTokenError):
         check_app(wrong, "123", FakeJwks())
+
+
+def test_offline_dictionary_first(tmp_path):
+    import json as _json
+    path = tmp_path / "dictionary_en.json"
+    path.write_text(_json.dumps({"entries": {"tenant": [{"pos": "noun", "senses": [{"gloss": "One who rents."}]}]}}))
+    calls = []
+    k = Knowledge(httpx.Client(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(404))),
+                  dictionary_file=str(path))
+    assert k.lookup("Tenant", "define")[0]["text"] == "(noun) One who rents."
+    assert calls == []

@@ -28,6 +28,7 @@ intelligence: it answers every question itself and calls this service only for t
 | ConceptNet 5.7 (code Apache-2.0, data CC BY-SA 4.0) | `tools/conceptnet_filter.py` turns the dump into reviewed concepts; attribution travels in `concepts.json` | Public API not used; entries ship only after review (e.g. gratuity -> "tip" is the wrong sense) |
 | Tesseract (Apache-2.0) | Indian-script OCR inside `/v1/recover` | (used) |
 | River (BSD-3) | `smartcloud/learn.py`: per-intent strategy ranking (Beta posteriors), confidence thresholds (online logistic regression), drift alerts (ADWIN) | (used, offline job only) |
+| wiktextract / Kaikki.org (code MIT, data CC BY-SA 4.0) | `packtool dictionary` turns a Kaikki JSONL dump into a signed offline dictionary pack (senses + one example, synonyms, forms, Hindi/Telugu translations; English trimmed to the 40,000 most frequent words + subject words; 8 MB cap). `/v1/knowledge` reads it before calling Wiktionary live. Its synonyms and forms become review candidates for `synonyms.json` | Data, not code: the job reads the JSONL. kaikki.org is blocked in the build container, so the job runs where it is reachable |
 | OpenNLP (Apache-2.0) | Not added: our sentence splitter, cue rules and WordNet cover what it would do here | Java |
 
 Measured on a made-up textbook + lease set (20 questions, `tests/data/book_qrels.json`):
@@ -121,6 +122,20 @@ SC_PACK_PUBLIC_KEY=...  python -m tools.packtool verify packs/published
 
 ConceptNet entries in `packs/base/conceptnet_concepts.json` also need `"approved": true` (and
 wrong senses removed) before `build` includes them.
+
+## Offline dictionary pack
+
+```sh
+# Download e.g. https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl (also Hindi, Telugu)
+SC_PACK_SIGNING_KEY=... python -m tools.packtool dictionary kaikki-English.jsonl en packs/dict-en 1
+SC_PACK_SIGNING_KEY=... python -m tools.packtool dictionary kaikki-Hindi.jsonl hi packs/dict-hi 1 0 4
+```
+
+Each pack is signed the same way as the knowledge pack and carries the Wiktionary CC BY-SA
+attribution. The app should show it on its licences screen. `dictionary_<lang>_candidates.json`
+lists synonym and form pairs for review. Approved pairs go into `synonyms.json` through `build`.
+Point `SC_DICTIONARY_FILE` at `dictionary_en.json` so the service answers from it before calling
+Wiktionary live.
 
 ## Run and test locally
 
