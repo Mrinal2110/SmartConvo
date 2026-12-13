@@ -94,3 +94,20 @@ cell	price of steel water bottle	450.00
 id	gstin	23AAKFM4455Q1Z9
 pay	how can I pay	UPI||marigold@upi
 notes	exchange policy	7 days
+# Recovery: everyday wording, wrong-unit traps and exceptions (fix 8).
+== Science @ Science-Notes.txt
+concept	why do we go forward when the bus suddenly stops?	inertia
+concept	why does a ship float	buoyancy||upthrust
+concept	how does a rocket go up	equal and opposite reaction
+basic	what is friction	opposes motion
+== PowerBank @ Gadget-Specs.txt
+unit	how big is the battery?	10,000 mAh
+unit	what is the battery capacity	10,000 mAh
+unit	how fast does it charge	22.5 W
+unit	how heavy is it	210 g
+== Speaker @ Speaker-Specs.txt
+unit	what is the battery capacity	couldn't find
+== Health @ Health-Cover.txt
+except	is treatment covered in the first 30 days?	not covered&&accidental
+except	what is the room rent limit	5,000&&outside the network
+basic	when is maternity covered	24 months

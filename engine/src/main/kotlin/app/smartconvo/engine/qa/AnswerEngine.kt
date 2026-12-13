@@ -49,6 +49,11 @@ class AnswerEngine(
     val state = ConversationState()
     private val tableQuestions = TableQuestions()
     private val structure = app.smartconvo.engine.structure.StructureQuestions()
+    private val recovery = Recovery()
+    private val stemCache = java.util.WeakHashMap<LibraryIndex, Set<String>>()
+
+    /** The documents' words as stems, for choosing synonyms they actually use. */
+    private fun stems(idx: LibraryIndex): Set<String> = stemCache.getOrPut(idx) { idx.words.keys.map { Text.stem(it) }.toSet() }
 
     /** Documents that questions are answered from (a folder or one document); null means the whole library. */
     var scope: Set<String>? = null
@@ -123,6 +128,12 @@ class AnswerEngine(
                 val again = answer(fixed, idx, forced = null)
                 if (again.outcome == Outcome.ANSWERED || again.outcome == Outcome.CALCULATED) { answer = again; q = fixed } else lastRoute = route
             }
+        }
+        // Before giving up (or passing off the wrong kind of value): other words, the right unit, whole exceptions.
+        if (idx.docs.isNotEmpty() && !RESET.containsMatchIn(q)) {
+            val route = lastRoute
+            val improved = recovery.improve(q, answer, idx.docs, { stems(idx) }) { v -> answer(v, idx, forced = null) }
+            if (improved !== answer) { answer = improved; if (lastRoute != route) lastRoute = "recovered:$lastRoute" } else lastRoute = route
         }
         answer = AnswerPolish.record(flagUnclearScan(answer))
         state.remember(q, answer)

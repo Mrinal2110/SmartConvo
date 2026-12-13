@@ -53,13 +53,18 @@ object Limits {
         }
         val (d, b, r) = best ?: return null
         if (bestScore < 2 * minOf(topic.size, 2)) return null
-        val sentence = b.text.substring(r.first, r.last + 1)
+        // A heading line glued on top of its sentence ("Room rent\nRoom rent is covered up to ...") is dropped.
+        val raw = b.text.substring(r.first, r.last + 1)
+        val firstLine = raw.substringBefore('\n')
+        val sentence = if ('\n' in raw && firstLine.split(' ').size <= 5 && !firstLine.trimEnd().endsWith('.') && says.find(firstLine) == null) raw.substringAfter('\n') else raw
         val m = says.find(sentence)!!
         val phrase = sentence.substring(m.range.first).let { StructureQuestions.short(it, 140) }.trimEnd('.', ',', ';', ':')
         val lead = if (dir == Direction.MAX) "Up to" else "At least"
         val value = phrase.replace(says, "").trim().trimStart(',', ' ').removePrefix("of ").trim()
         val clean = value.replace(Regex("\\]\\s*"), " ").replace(Regex("\\s+"), " ").trim().trimEnd(',', '-', ' ')
-        val text = if (clean.length in 1..90) "$lead $clean. ${StructureQuestions.short(sentence.trim(), 200)}" else StructureQuestions.short(sentence.trim(), 220)
+        val whole = StructureQuestions.short(sentence.trim(), 200)
+        // When the sentence already says the limit in full, saying it twice adds nothing.
+        val text = if (clean.length in 1..90 && !whole.contains(clean)) "$lead $clean. $whole" else if (clean.length in 1..90 && whole.length > 200) "$lead $clean." else StructureQuestions.short(sentence.trim(), 220)
         return answered(text, listOf(cite(d, b, r.first, r.last + 1)), speech = "$lead $clean.")
     }
 }
