@@ -12,6 +12,7 @@ intelligence: it answers every question itself and calls this service only for t
 | couldn't read a page (scan, table, two columns) | `POST /v1/recover` | the file, in page ranges (optional `lang` hint like `tel+eng`) | blocks per page: heading, paragraph, `field` (label: value), `table_row` with cells, table id and header; OCR confidence. English scans use RapidOCR. Telugu, Tamil, Kannada, Bengali and Hindi use Tesseract, picked from the hint, Tesseract's script detection, or a quick probe, and the digits are cross-checked against RapidOCR |
 | needs a long sentence made simple | `POST /v1/simplify` | the passage | short sentences labelled main / condition / exception / contrast / reason / time / detail; a sentence is only split when every number, date and "not" survives |
 | needs maths it can't do (algebra, calculus) | `POST /v1/solve` | the expression | exact result (SymPy), decimal value, "no real solution" note; 5 s limit |
+| wants a second opinion on the exact answer | `POST /v1/read` (or `"read": true` on `/v1/research`) | question + up to 10 passages | the answer span copied from a passage, or `abstain: true` when "no answer" scores higher. Reader: deepset/tinyroberta-squad2 (CC BY 4.0), int8 ONNX on CPU, about 0.03 s a question. It is extractive only and writes no text of its own |
 | hits a hard word | `POST /v1/knowledge` | one word or short term (letters only) | a definition or explanation from Wiktionary, Simple English Wikipedia or Wikipedia, or MedlinePlus, labelled "Not from your document", with source and licence |
 | recovered an answer (optional) | `POST /v1/signal` | scrubbed question shape + which strategy worked | nothing; feeds reviewed update packs |
 | checks for an update | `GET /v1/packs/latest/{file}` | nothing | signed pack files (same format as the app's bundled `knowledge/` files) |
@@ -30,6 +31,7 @@ intelligence: it answers every question itself and calls this service only for t
 | River (BSD-3) | `smartcloud/learn.py`: per-intent strategy ranking (Beta posteriors), confidence thresholds (online logistic regression), drift alerts (ADWIN) | (used, offline job only) |
 | wiktextract / Kaikki.org (code MIT, data CC BY-SA 4.0) | `packtool dictionary` turns a Kaikki JSONL dump into a signed offline dictionary pack (senses + one example, synonyms, forms, Hindi/Telugu translations; English trimmed to the 40,000 most frequent words + subject words; 8 MB cap). `/v1/knowledge` reads it before calling Wiktionary live. Its synonyms and forms become review candidates for `synonyms.json` | Data, not code: the job reads the JSONL. kaikki.org is blocked in the build container, so the job runs where it is reachable |
 | MedlinePlus health topics XML (NLM, public-domain summaries) | `packtool health`: offline English health-topics pack, also-called names as synonym candidates | (data) medlineplus.gov is blocked in the build container; the job runs where it is reachable |
+| deepset/tinyroberta-squad2 (CC BY 4.0) | `/v1/read` second-opinion reader with a no-answer (abstain) signal; credit returned with every result | (used) int8 ONNX export from onnx-community, pinned by revision and SHA-256; adds about 80 MB to the image |
 | OpenNLP (Apache-2.0) | Not added: our sentence splitter, cue rules and WordNet cover what it would do here | Java |
 
 Measured on a made-up textbook + lease set (20 questions, `tests/data/book_qrels.json`):
@@ -153,6 +155,10 @@ monographs), handouts in other languages, and images. Every answer is labelled "
 information, not medical advice. Not from your document." Also-called names (pyrexia -> fever) become
 review candidates for `synonyms.json`. Set `SC_HEALTH_FILE` so the service answers from the pack before
 calling MedlinePlus live. Health features stay a later phase: this only prepares the data.
+
+Built from the 2026-12-12 file: 1,016 English topics (out of 2,033, the rest are Spanish), 1.0 MB of
+JSON (0.3 MB gzipped), and 923 also-called names waiting for review. Topics that MedlinePlus only links
+to (for example typhoid, which points to the A.D.A.M. encyclopedia) are left out on purpose.
 
 ## Run and test locally
 

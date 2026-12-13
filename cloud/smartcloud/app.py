@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import packs
+from . import packs, reader
 from .auth import RateLimiter, consent, limiter, require_app
 from .expand import expand
 from .knowledge import Knowledge, valid_term
@@ -59,6 +59,12 @@ class ResearchIn(BaseModel):
     blocks: list[BlockIn] = Field(max_length=5000)
     top_k: int = Field(default=5, ge=1, le=20)
     nearby: int = Field(default=2, ge=0, le=5)
+    read: bool = False  # also run the answer reader on the top hits
+
+
+class ReadIn(BaseModel):
+    question: str = Field(max_length=300)
+    passages: list[str] = Field(max_length=10)
 
 
 class VerifyIn(BaseModel):
@@ -112,7 +118,24 @@ def research_route(body: ResearchIn) -> dict:
         raise HTTPException(413, "too much text in one call")
     blocks = [Block(b.id, b.text, b.page, b.kind) for b in body.blocks]
     hits = research(body.question, blocks, top_k=body.top_k, nearby=body.nearby)
-    return {"hits": [h.as_dict() for h in hits]}
+    out = {"hits": [h.as_dict() for h in hits]}
+    if body.read and hits and reader.available():
+        by_id = {b.id: b.text for b in blocks}
+        result = reader.read(body.question, [by_id[h.block_id][:4000] for h in hits[:3]])
+        if result["answer"]:
+            result["answer"]["block_id"] = hits[result["answer"]["passage"]].block_id
+        out["reader"] = result
+    return out
+
+
+@app.post("/v1/read", dependencies=[Depends(require_app), Depends(light), Depends(consent("document"))])
+def read_route(body: ReadIn) -> dict:
+    """Second opinion: the exact answer span in the given passages, or abstain (no-answer wins)."""
+    if not reader.available():
+        raise HTTPException(503, "answer reader not installed")
+    if sum(len(p) for p in body.passages) > 20_000:
+        raise HTTPException(413, "too much text in one call")
+    return reader.read(body.question, body.passages)
 
 
 @app.post("/v1/verify", dependencies=[Depends(require_app), Depends(light), Depends(consent("document"))])

@@ -27,8 +27,13 @@ jobs:
           pip install -r requirements-dev.txt
           mkdir -p ~/nltk_data/corpora
           curl -fsSL -o ~/nltk_data/corpora/wordnet.zip https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip
+          mkdir -p ~/reader && cd ~/reader
+          REV=7c9f69b7e6228375169a4553bcfa6639152e3a69
+          curl -fsSL -o model_int8.onnx https://huggingface.co/onnx-community/tinyroberta-squad2-ONNX/resolve/$REV/onnx/model_int8.onnx
+          curl -fsSL -o tokenizer.json https://huggingface.co/onnx-community/tinyroberta-squad2-ONNX/resolve/$REV/tokenizer.json
+          echo "4db70e7a019e32bf652fb9d30a5c24d18b6949fae2f1dd00d9fe6d43052b77cd  model_int8.onnx" | sha256sum -c -
       - name: Tests
-        run: python -m pytest -q tests
+        run: SC_READER_DIR=$HOME/reader python -m pytest -q tests
       - name: Container builds and answers
         run: |
           docker build -t smartconvo-cloud .

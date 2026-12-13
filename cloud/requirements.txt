@@ -11,3 +11,4 @@ pynacl==1.6.2               # Ed25519 signing of update packs (Apache-2.0)
 pyjwt[crypto]==2.10.1       # Firebase App Check token check
 sympy==1.14.0               # algebra/calculus for /v1/solve (BSD)
 river==0.27.0               # online learning for pack proposals (BSD-3)
+tokenizers==0.23.3          # tokenizer for the answer reader (Apache-2.0)
