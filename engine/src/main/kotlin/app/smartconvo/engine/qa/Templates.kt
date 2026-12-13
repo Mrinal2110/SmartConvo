@@ -5,6 +5,7 @@ import app.smartconvo.engine.Citation
 import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.Outcome
 import app.smartconvo.engine.index.Field
+import app.smartconvo.engine.index.Text
 import app.smartconvo.engine.math.Dates
 import app.smartconvo.engine.math.Numbers
 import app.smartconvo.engine.math.ParsedDate
@@ -39,7 +40,7 @@ object Templates {
     fun needOperand(what: String) = rec(Outcome.CLARIFICATION, "Which value should I use for $what?")
 
     fun whichEntity(options: List<app.smartconvo.engine.qa.Entity>, field: String?): AnswerRecord {
-        val names = options.map { it.name }
+        val names = options.map { it.name }.distinctBy { Text.normalize(it).trim() }
         val list = orList(names.map { "the $it".replace("the the ", "the ") })
         val text = if (field != null) "Do you mean the ${field.lowercase()} for $list?" else "Do you mean $list?"
         return rec(Outcome.CLARIFICATION, text) { copy(options = names) }

@@ -206,3 +206,19 @@ basic	invoice no	CLS/2026/0193
 items	list the items	Logo design&&Brand style guide
 pay	bank details	IFSC||account
 pay	ifsc code	HDFC0001234
+== Lease @ Lease-Maple-Court.pdf
+lease	how many tenants are in it	3 residents&&Rahul Verma
+lease	how many parties included?	4 parties&&Maple Court Residences
+lease	how many people under lease	3
+lease	who are the tenants?	Rahul Verma&&Sneha Iyer&&Farhan Qureshi
+lease	who is the owner?	Maple Court Residences
+lease	has anyone signed?	Yes&&4 people
+lease	who signed the document	Rahul Verma&&Meera Shah
+lease	did Sneha sign it?	Yes, Sneha Iyer signed
+lease	what is the rent?	25000.00 per month
+lease	which apartment	412&&77 Lakeshore Drive
+lease	when is the lease dated?	January 12, 2026
+== Library @ Lease-Maple-Court.pdf, Invoice-Parties.pdf
+library	how many documents?	2 documents
+library	how many documents were uploaded?	2 documents
+library	which documents do I have	Lease Maple Court&&Invoice Parties
