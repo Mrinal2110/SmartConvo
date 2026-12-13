@@ -138,8 +138,13 @@ uvicorn smartcloud.app:app --port 8080
   signature check, and a "when to call" rule (only after its own recovery fails).
 - `retrieval_weights` learning: this needs the phone to report which retriever (keywords or meaning)
   found each answer.
-- Optional small CPU NLI check for verification (ONNX). The deterministic checks come first; add NLI
-  only if tests show a gap.
+- Optional small CPU NLI check for `/v1/verify` (sentence-transformers cross-encoder exported to ONNX,
+  for example an xsmall DeBERTa NLI model, about 70M parameters). It only says support / contradict /
+  neutral and generates nothing. Added only if phone tests show cases the rule checks miss, because it
+  adds about 100 MB and some RAM to the image.
+- Occasional offline MiniLM fine-tune (sentence-transformers, CPU) on reviewed, scrubbed
+  question-to-passage pairs. It would ship as an optional signed model update only after before/after
+  accuracy tests, and only once enough reviewed pairs exist.
 - Docling or Tesseract as extra recovery engines, maths/logic (SymPy), Kaikki/Wikidata lookups,
   dashboards (Langfuse, Label Studio). See `/mnt/project-files/cloud-backlog/cloud-components.md`.
 
