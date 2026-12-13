@@ -28,6 +28,40 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         q: String, first: AnswerRecord, docs: List<DocumentRevision>, docWords: () -> Set<String>,
         previous: Pair<String, AnswerRecord>? = null, ask: (String) -> AnswerRecord,
     ): AnswerRecord {
+        val a = recover(q, first, docs, docWords, previous, ask)
+        // "When will it be paid?" answered with a line that holds no date or time is not an answer.
+        if (a.outcome == Outcome.ANSWERED && a.calculation.isEmpty() && WHEN_Q.containsMatchIn(q.lowercase().trim()) && !TIME_IN.containsMatchIn(a.display)) {
+            val t = "I couldn't find when that happens in your documents."
+            return AnswerRecord(Outcome.MISSING, t, t)
+        }
+        // "Who signed the Bluepeak quote?" answered with a line that only shares the title words (Bluepeak, quote):
+        // the line must hold the question's own action or role word.
+        if (a.outcome == Outcome.ANSWERED && a.calculation.isEmpty() && a.field == null && WHO_Q.containsMatchIn(q.lowercase().trim()) && onlyTitleWords(q, a)) {
+            val t = "I couldn't find that in your documents."
+            return AnswerRecord(Outcome.MISSING, t, t)
+        }
+        return a
+    }
+
+    private fun onlyTitleWords(q: String, a: AnswerRecord): Boolean {
+        val c = a.citations.singleOrNull() ?: return false
+        val title = Text.contentTokens((c.locator.heading ?: "") + " " + c.docName.replace(Regex("[-_.]"), " ")).map { Text.stem(it) }.toSet()
+        // Only a plain quoted line (not a record a reader built), and only for an action word ("signed", "approved").
+        if (Text.normalize(c.spanText).trim() !in Text.normalize(a.display)) return false
+        // Party verbs ("issued", "raised", "billed") are answered by the sender/receiver readers, not by a quoted line.
+        val verbs = Regex("[a-z]{3,}ed\\b").findAll(q.lowercase()).map { it.value }.filter { it !in PARTY_VERBS }.toList()
+        if (verbs.isEmpty()) return false
+        val asked = verbs.flatMap { Text.contentTokens(it) }.map { Text.stem(it) }.filter { it !in title }
+        if (asked.isEmpty()) return false
+        val span = Text.contentTokens(c.spanText).map { Text.stem(it) }.toSet()
+        fun same(w: String) = w in span || k.synonyms.any { g -> g.words.any { Text.stem(Text.normalize(it)) == w } && g.words.any { Text.stem(Text.normalize(it)) in span } }
+        return asked.none { same(it) }
+    }
+
+    private fun recover(
+        q: String, first: AnswerRecord, docs: List<DocumentRevision>, docWords: () -> Set<String>,
+        previous: Pair<String, AnswerRecord>?, ask: (String) -> AnswerRecord,
+    ): AnswerRecord {
         var a = first
         // An answer that shares no word with the question ("how does a rocket go up" -> "Newton's first law
         // describes it") is a miss in disguise: recover, and keep the first answer only if nothing better turns up.
@@ -327,6 +361,10 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         private const val MIN_SEARCH_WORDS = 2
         private const val CONCEPT_COVER = 0.25
         private val FOLLOW_UP = Regex("\\b(?:it|its|it's|this|that|these|those|they|them|their|he|she|his|her)\\b|^(?:and|so|but|then|also)\\b|^(?:what about|how about)\\b")
+        private val PARTY_VERBS = setOf("issued", "raised", "billed", "invoiced", "sent", "addressed", "charged", "prepared", "generated", "created", "received")
+        private val WHO_Q = Regex("^(?:who|whom)\\b")
+        private val WHEN_Q = Regex("^(?:when|by when|what date|what time|till when|until when)\\b")
+        private val TIME_IN = Regex("\\b\\d{1,2}(?::\\d{2})?\\s?(?:am|pm|a\\.m\\.|p\\.m\\.)|\\b(?:19|20)\\d{2}\\b|\\b\\d{1,2}[/.-]\\d{1,2}|\\b\\d{1,2}(?:st|nd|rd|th)\\b|\\b\\d+\\s*(?:days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?)\\b|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\b|\\b(?:mon|tues|wednes|thurs|fri|satur|sun)day|\\b(?:today|tomorrow|yesterday|daily|weekly|monthly|yearly|annually|morning|evening|night|noon|midnight|weekend|weekdays?|before|after|until|within|during|end of|start of|beginning|once|immediately|never|always|every|each|year|month|week|day|hour|quarter)\\b", RegexOption.IGNORE_CASE)
         private val REASON = Regex("\\b(?:because|due to|since|so that|as a result|that is why|this is why|caused by)\\b", RegexOption.IGNORE_CASE)
         private val NAMES_IT = Regex("\\b(?:is|are) (?:called|known as|termed)\\b", RegexOption.IGNORE_CASE)
         private val ANAPHORA = Regex("^\\s*(?:this|that|these|those|it|such)\\b", RegexOption.IGNORE_CASE)

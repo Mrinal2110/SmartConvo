@@ -51,6 +51,7 @@ class AnswerEngine(
     private val structure = app.smartconvo.engine.structure.StructureQuestions()
     private val recovery = Recovery()
     private val followUps = FollowUps()
+    private val folderHops = FolderHops()
     private val stemCache = java.util.WeakHashMap<LibraryIndex, Set<String>>()
 
     /** The documents' words as stems, for choosing synonyms they actually use. */
@@ -220,6 +221,8 @@ class AnswerEngine(
         if (UNSUPPORTED.containsMatchIn(q)) return Templates.unsupported()
         // Questions about the library itself ("how many documents?") come from the app's list, not from document text.
         if (forced == null) LibraryQuestions.answer(q, idx.docs)?.let { return routed("library", it) }
+        // Questions across a folder's documents: compare, which came first, "the person who approved the order".
+        if (forced == null) folderHops.answer(q, idx.docs) { q2, ds -> answer(q2, if (ds.size == idx.docs.size) idx else LibraryIndex(ds), forced = null) }?.let { return routed("folder-hops", it) }
         if (forced == null) app.smartconvo.engine.calc.Calculator.answer(q)?.let { return routed("calculator", it) }
         // A folder (or several documents) as one family: links, mentions, invoice-to-payment, overview.
         if (forced == null) FolderQuestions.answer(q, idx.docs)?.let { return routed("folder", it) }

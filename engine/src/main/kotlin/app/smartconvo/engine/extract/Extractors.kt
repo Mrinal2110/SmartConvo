@@ -72,17 +72,22 @@ object TxtExtractor {
         // Group consecutive non-blank lines into paragraphs, keeping 1-based line ranges.
         var start = -1
         val buf = StringBuilder()
+        // The last title seen, so every paragraph under it knows its section ("Purchase Order PO-118").
+        var heading: String? = null
         fun flush(endLine: Int) {
             if (start >= 0) {
                 val t = buf.toString().trim()
                 // A title line sitting right on top of its text ("Room rent" / "Room rent is covered ...") is its own heading.
                 val first = t.substringBefore('\n').trim()
                 if (t.isNotEmpty() && start < endLine && '\n' in t && first.split(' ').size <= 6 && (isHeadingLike(first) || titleLine(first, t.substringAfter('\n'))) && !first.endsWith(':')) {
-                    blocks += Block(blocks.size, BlockKind.HEADING, first, SourceLocator(lineStart = start, lineEnd = start))
+                    heading = first
+                    blocks += Block(blocks.size, BlockKind.HEADING, first, SourceLocator(heading = first, lineStart = start, lineEnd = start))
                     blocks += Block(blocks.size, BlockKind.LINE, t.substringAfter('\n').trim(), SourceLocator(heading = first, lineStart = start + 1, lineEnd = endLine))
                 } else if (t.isNotEmpty()) {
-                    val kind = if (start == endLine && isHeadingLike(t)) BlockKind.HEADING else BlockKind.LINE
-                    blocks += Block(blocks.size, kind, t, SourceLocator(lineStart = start, lineEnd = endLine))
+                    // A lone short title line ("Quotation - Bluepeak Traders") is a heading too.
+                    val kind = if (start == endLine && (isHeadingLike(t) || loneTitle(t))) BlockKind.HEADING else BlockKind.LINE
+                    if (kind == BlockKind.HEADING) heading = t
+                    blocks += Block(blocks.size, kind, t, SourceLocator(heading = heading, lineStart = start, lineEnd = endLine))
                 }
             }
             start = -1
@@ -132,6 +137,10 @@ object TxtExtractor {
 
     private val PIPE_ROW = Regex("^\\|.*\\|.*\\|$")
     private val PIPE_RULE = Regex("^\\|[\\s:|-]+\\|$")
+
+    private fun loneTitle(t: String): Boolean =
+        t.length in 3..60 && t.split(' ').size in 2..6 && t[0].isUpperCase() && t.last().isLetterOrDigit() && ':' !in t &&
+            !Regex("\\d\\s*(?:%|[a-zA-Z]{1,3}\\b)").containsMatchIn(t) && t.split(' ').count { it.firstOrNull()?.isUpperCase() == true } * 2 >= t.split(' ').size
 
     /** "Room rent" or "9.2 Friction" over a longer sentence: short, capitalised or numbered, no closing mark. */
     private fun titleLine(first: String, rest: String): Boolean =
