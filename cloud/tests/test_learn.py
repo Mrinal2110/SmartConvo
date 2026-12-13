@@ -58,3 +58,14 @@ def test_learned_files_need_approval(tmp_path):
     data = json.loads((out / "recovery_strategies.json").read_text())
     assert data["by_intent"]["amount"][0]["strategy"] == "synonym"
     packs.verify_pack(out, public)
+
+
+def test_carry_rules_from_categories_only():
+    random.seed(4)
+    sigs = [_s("recovered" if random.random() < 0.85 else "miss", "carry:entity", intent="followup") for _ in range(80)]
+    sigs += [_s("recovered" if random.random() < 0.2 else "miss", "carry:number", intent="followup") for _ in range(80)]
+    sigs += [_s("recovered", "carry:password", intent="followup") for _ in range(80)]  # unknown category ignored
+    rules = learn.carry_rules(sigs)["followup"]
+    assert rules["entity"]["carry"] is True and rules["number"]["carry"] is False
+    assert "password" not in rules
+    assert "followup" not in learn.recovery_order(sigs)  # carry signals don't count as recovery strategies

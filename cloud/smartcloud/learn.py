@@ -23,11 +23,40 @@ def _family(strategy: str) -> str:
     return strategy.split(":", 1)[0] if strategy else ""
 
 
+CARRY_CATEGORIES = {"entity", "number", "date", "doc_term", "noun", "topic"}
+
+
+def carry_rules(signals: list[Signal], min_events: int = MIN_EVENTS) -> dict:
+    """Which kinds of words to carry from earlier chat turns into a short follow-up question, per question type.
+
+    QuReTeC idea (Voskarides et al., SIGIR 2020), distant supervision: a carried term counts as useful when
+    adding it brings back the passage that was finally verified. The phone tests this itself and sends only
+    the term's category (strategy "carry:entity") with recovered = helped, miss = didn't. Never the term.
+    """
+    arms: dict[str, dict[str, proba.Beta]] = defaultdict(lambda: defaultdict(proba.Beta))
+    for s in signals:
+        family, _, category = s.strategy.partition(":")
+        if family == "carry" and category in CARRY_CATEGORIES and s.kind in ("recovered", "miss"):
+            arms[s.intent or "any"][category].update(s.kind == "recovered")
+    out = {}
+    for intent, by_cat in arms.items():
+        rules = {}
+        for category, beta in by_cat.items():
+            if beta.n_samples < min_events:
+                continue
+            lower = _beta_quantile(beta, 0.1)
+            rules[category] = {"carry": lower >= 0.5, "helps": round(beta.alpha / (beta.alpha + beta.beta), 3),
+                               "lower": round(lower, 3), "tries": beta.n_samples}
+        if rules:
+            out[intent] = rules
+    return out
+
+
 def recovery_order(signals: list[Signal], min_events: int = MIN_EVENTS) -> dict:
     arms: dict[str, dict[str, proba.Beta]] = defaultdict(lambda: defaultdict(proba.Beta))
     for s in signals:
         family = _family(s.strategy)
-        if not family or s.kind not in ("recovered", "miss"):
+        if not family or family == "carry" or s.kind not in ("recovered", "miss"):
             continue
         arms[s.intent or "any"][family].update(s.kind == "recovered")
     out = {}

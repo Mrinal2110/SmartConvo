@@ -24,7 +24,7 @@ from .signals import Signal
 
 MIN_INSTALLS = int(os.environ.get("SC_MIN_INSTALLS", "5"))
 PACK_FILES = ("synonyms.json", "concepts.json", "answer_types.json", "recovery.json",
-              "recovery_strategies.json", "confidence_thresholds.json")
+              "recovery_strategies.json", "confidence_thresholds.json", "carry_terms.json")
 
 
 def _pairs(strategy: str) -> list[tuple[str, str, str]]:
@@ -64,6 +64,7 @@ def propose(signals: list[Signal], min_installs: int = MIN_INSTALLS) -> dict:
     learned = [
         {"file": "recovery_strategies.json", "data": learn.recovery_order(signals), "approved": False},
         {"file": "confidence_thresholds.json", "data": learn.confidence_thresholds(signals), "approved": False},
+        {"file": "carry_terms.json", "data": learn.carry_rules(signals), "approved": False},
     ]
     return {"created": date.today().isoformat(), "min_installs": min_installs,
             "candidates": candidates, "learned": [l for l in learned if l["data"]],
@@ -118,8 +119,9 @@ def build(base_dir: Path, candidates: dict, out_dir: Path, pack_version: int, si
     contents["synonyms.json"] = _merge_synonyms(contents["synonyms.json"], approved)
     contents["concepts.json"] = _merge_conceptnet(contents["concepts.json"], _read(base_dir / "conceptnet_concepts.json"))
     for item in candidates.get("learned", []):
-        if item.get("approved") is True and item.get("file") in ("recovery_strategies.json", "confidence_thresholds.json"):
-            key = "by_intent" if item["file"] == "recovery_strategies.json" else "by_doc_kind"
+        if item.get("approved") is True and item.get("file") in ("recovery_strategies.json", "confidence_thresholds.json",
+                                                                  "carry_terms.json"):
+            key = "by_doc_kind" if item["file"] == "confidence_thresholds.json" else "by_intent"
             contents[item["file"]] = {"version": pack_version, key: item["data"]}
     return write_signed(out_dir, {name: contents[name] for name in PACK_FILES if contents[name]},
                         pack_version, signing_key_b64, min_app_version)
