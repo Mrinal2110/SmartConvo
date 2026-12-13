@@ -114,3 +114,18 @@ basic	when is maternity covered	24 months
 == Health @ Health-Cover.txt
 spelling	whn is matrnity coverd	24 months
 spelling	howmuch is the roomrent limit	5,000
+# Follow-ups on the last answer (elaborate, simpler, example) and CANARD-style carried questions (own lines).
+== HealthFollow @ Health-Cover.txt
+except	is treatment covered in the first 30 days?	not covered&&accidental
+followup	explain it simply	not covered&&accidental
+followup	give an example	no example
+followup	what about room rent?	5,000
+followup	tell me more	all the document says
+followup	and maternity?	24 months
+== ScienceFollow @ Science-Notes.txt
+basic	what is inertia	inertia
+followup	tell me more	bus||coin
+followup	explain it in simple words	inertia||moving
+followup	give me an example	coin
+followup	what about friction?	opposes motion
+followup	elaborate	all the document says

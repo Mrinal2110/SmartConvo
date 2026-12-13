@@ -50,6 +50,7 @@ class AnswerEngine(
     private val tableQuestions = TableQuestions()
     private val structure = app.smartconvo.engine.structure.StructureQuestions()
     private val recovery = Recovery()
+    private val followUps = FollowUps()
     private val stemCache = java.util.WeakHashMap<LibraryIndex, Set<String>>()
 
     /** The documents' words as stems, for choosing synonyms they actually use. */
@@ -281,6 +282,8 @@ class AnswerEngine(
         val ctx = Ctx(q, idx, entity, alias, pronoun, fieldTokens, resolution.fromContext)
 
         // "What does that mean?", "Explain the pricing", "Is it true that …?"
+        // "Tell me more", "explain it simply", "give an example": built from the last answer's own passage.
+        if (forced == null) followUps.answer(q, state.turns.lastOrNull()?.second, idx.docById)?.let { return routed("follow-up", it) }
         if (forced == null && EXPLAIN_LAST.containsMatchIn(q)) state.turns.lastOrNull()?.second?.let { last ->
             return Templates.explainLast(last, last.citations.firstOrNull())
         }
