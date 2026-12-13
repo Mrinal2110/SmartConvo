@@ -8,7 +8,9 @@ package app.smartconvo.engine.qa
 object Typos {
     fun fix(q: String, vocabulary: Map<String, Int>, minLength: Int = 3): String {
         if (vocabulary.isEmpty()) return q
-        return WORD.replace(q) { m ->
+        // Run-together words first ("howmuch is thebill" → "how much is the bill"), only after a miss.
+        val split = if (minLength < 5) WORD.replace(q) { m -> segment(m.value, vocabulary) ?: m.value } else q
+        return WORD.replace(split) { m ->
             val w = m.value
             val low = w.lowercase()
             if (low.length < minLength || low in vocabulary || low in COMMON || low in Phrases.HINGLISH_VOCAB || w.first().isUpperCase() && w.drop(1).any { it.isLowerCase() }) w
@@ -23,6 +25,48 @@ object Typos {
         var i = 0
         for (c in word) if (i < typed.length && typed[i] == c) i++
         return i == typed.length
+    }
+
+    /**
+     * "howmuch" → "how much": a word that is not known but splits into two known words. The split whose
+     * rarer half is commonest wins; names, IDs and anything with digits are never split.
+     */
+    internal fun segment(w: String, vocab: Map<String, Int>): String? {
+        val low = w.lowercase()
+        if (low.length < 6 || low in vocab || low in COMMON || w.first().isUpperCase() && w.drop(1).any { it.isLowerCase() }) return null
+        fun known(x: String) = x.length >= 2 && (x in COMMON || (vocab[x] ?: 0) >= 1 && x.length >= 3)
+        fun freq(x: String) = (if (x in COMMON) 1_000_000 else 0) + (vocab[x] ?: 0)
+        val best = (2..low.length - 2).map { i -> low.substring(0, i) to low.substring(i) }
+            .filter { (l, r) -> known(l) && known(r) }
+            .maxByOrNull { (l, r) -> minOf(freq(l), freq(r)) } ?: return null
+        return keepCase(w, "${best.first} ${best.second}")
+    }
+
+    /**
+     * Symmetric-delete lookup (the SymSpell idea, own code): every word is filed under the strings made by
+     * deleting up to two letters, and a typed word looks up its own deletes. Only words found that way are
+     * measured, instead of the whole vocabulary.
+     */
+    private class DeleteIndex(words: Collection<String>) {
+        val map = HashMap<String, MutableList<String>>()
+        init { for (w in words) for (d in deletes(w, 2)) map.getOrPut(d) { mutableListOf() }.add(w) }
+        fun candidates(w: String): Set<String> = deletes(w, if (w.length >= 8) 2 else 1).flatMap { map[it] ?: emptyList() }.toSet()
+    }
+
+    private fun deletes(w: String, depth: Int): Set<String> {
+        val out = hashSetOf(w)
+        var frontier = setOf(w)
+        repeat(depth) {
+            frontier = frontier.flatMap { x -> if (x.length <= 2) emptyList() else x.indices.map { i -> x.removeRange(i, i + 1) } }.toSet()
+            out += frontier
+        }
+        return out
+    }
+
+    private val indexCache = java.util.WeakHashMap<Map<String, Int>, DeleteIndex>()
+
+    private fun indexFor(vocab: Map<String, Int>): DeleteIndex = synchronized(indexCache) {
+        indexCache.getOrPut(vocab) { DeleteIndex(vocab.keys.filter { it.length >= 3 } + COMMON) }
     }
 
     private fun best(w: String, vocab: Map<String, Int>): String? {
@@ -42,8 +86,7 @@ object Typos {
                 cmp == 0 && c != bestWord -> tie = true
             }
         }
-        for (c in COMMON) consider(c, 1_000_000 + (vocab[c] ?: 0))
-        for ((c, f) in vocab) if (c.length >= 3 && c !in COMMON) consider(c, f)
+        for (c in indexFor(vocab).candidates(w)) consider(c, if (c in COMMON) 1_000_000 + (vocab[c] ?: 0) else vocab[c] ?: 0)
         return bestWord.takeIf { !tie }
     }
 

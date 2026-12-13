@@ -111,3 +111,6 @@ unit	what is the battery capacity	couldn't find
 except	is treatment covered in the first 30 days?	not covered&&accidental
 except	what is the room rent limit	5,000&&outside the network
 basic	when is maternity covered	24 months
+== Health @ Health-Cover.txt
+spelling	whn is matrnity coverd	24 months
+spelling	howmuch is the roomrent limit	5,000

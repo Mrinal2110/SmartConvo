@@ -143,8 +143,8 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         // A question about a person ("his address") needs that person's record, not any sentence with the word;
         // and one word alone is too little to trust a sentence match.
         if (PERSONAL.containsMatchIn(q.lowercase())) return null
-        val asked = Text.contentTokens(q).filter { it !in GENERIC }.map { Text.stem(it) }.distinct()
-        if (asked.size < MIN_SEARCH_WORDS) return null
+        val askedRaw = Text.contentTokens(q).filter { it !in GENERIC }.map { Text.stem(it) }.distinct()
+        if (askedRaw.size < MIN_SEARCH_WORDS) return null
         data class Sent(val d: DocumentRevision, val b: app.smartconvo.engine.Block, val r: IntRange, val toks: Set<String>)
         val sents = docs.flatMap { d -> d.blocks.filter { it.kind != BlockKind.FURNITURE && it.kind != BlockKind.CELL && it.kind != BlockKind.HEADING }.flatMap { b ->
             // A sentence also carries its section title's words ("9.3 Third law" over "A rocket rises ...").
@@ -154,9 +154,14 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         if (sents.isEmpty()) return null
         val df = HashMap<String, Int>()
         for (s in sents) for (t in s.toks) df[t] = (df[t] ?: 0) + 1
+        // A slip the spelling step left alone ("coverd") still matches its one-edit neighbour ("cover").
+        // Numbers and IDs are never matched loosely: an ID the documents don't hold means no answer.
+        if (askedRaw.any { t -> t.any(Char::isDigit) && t !in df }) return null
+        val asked = askedRaw.map { t -> if (t in df || t.length < 4 || t.any(Char::isDigit)) t else df.keys.filter { it.length >= 4 && Typos.distance(t, it, 1) <= 1 }.maxByOrNull { df[it]!! } ?: t }.distinct()
         fun idf(t: String) = kotlin.math.ln(1.0 + sents.size.toDouble() / ((df[t] ?: 0) + 0.5))
         val expanded = asked.associateWith { t -> app.smartconvo.engine.index.Synonyms.expand(t) + t }
-        val qWeight = asked.sumOf { t -> expanded[t]!!.maxOf { idf(it) } }
+        // Words no document uses (a slip like "whn") can't be matched, so they don't count against a sentence.
+        val qWeight = asked.sumOf { t -> expanded[t]!!.filter { it in df }.maxOfOrNull { idf(it) } ?: 0.0 }
         fun base(s: Sent) = asked.sumOf { t -> expanded[t]!!.filter { it in s.toks }.maxOfOrNull { idf(it) } ?: 0.0 }
         val first = sents.map { it to base(it) }.sortedByDescending { it.second }
         val top = first.take(3).filter { it.second > 0 }

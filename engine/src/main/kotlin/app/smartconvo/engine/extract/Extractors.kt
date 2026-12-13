@@ -75,7 +75,12 @@ object TxtExtractor {
         fun flush(endLine: Int) {
             if (start >= 0) {
                 val t = buf.toString().trim()
-                if (t.isNotEmpty()) {
+                // A title line sitting right on top of its text ("Room rent" / "Room rent is covered ...") is its own heading.
+                val first = t.substringBefore('\n').trim()
+                if (t.isNotEmpty() && start < endLine && '\n' in t && first.split(' ').size <= 6 && isHeadingLike(first) && !first.endsWith(':')) {
+                    blocks += Block(blocks.size, BlockKind.HEADING, first, SourceLocator(lineStart = start, lineEnd = start))
+                    blocks += Block(blocks.size, BlockKind.LINE, t.substringAfter('\n').trim(), SourceLocator(lineStart = start + 1, lineEnd = endLine))
+                } else if (t.isNotEmpty()) {
                     val kind = if (start == endLine && isHeadingLike(t)) BlockKind.HEADING else BlockKind.LINE
                     blocks += Block(blocks.size, kind, t, SourceLocator(lineStart = start, lineEnd = endLine))
                 }
