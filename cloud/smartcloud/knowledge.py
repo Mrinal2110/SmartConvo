@@ -31,11 +31,15 @@ class Fact:
     source: str
     url: str
     licence: str
+    note: str = ""
 
     def as_dict(self) -> dict:
-        return {"term": self.term, "text": self.text, "source": self.source, "url": self.url,
-                "licence": self.licence, "from_document": False,
-                "label": f"Not from your document. Source: {self.source}."}
+        d = {"term": self.term, "text": self.text, "source": self.source, "url": self.url,
+             "licence": self.licence, "from_document": False,
+             "label": f"Not from your document. Source: {self.source}."}
+        if self.note:
+            d["note"] = self.note
+        return d
 
 
 def valid_term(term: str) -> bool:
@@ -54,10 +58,12 @@ def _clean(text: str, limit: int = 600) -> str:
 
 
 DICTIONARY_FILE = os.environ.get("SC_DICTIONARY_FILE", "")  # built by `packtool dictionary`; empty = none
+HEALTH_FILE = os.environ.get("SC_HEALTH_FILE", "")          # built by `packtool health`; empty = none
 
 
 class Knowledge:
-    def __init__(self, client: httpx.Client | None = None, dictionary_file: str = DICTIONARY_FILE):
+    def __init__(self, client: httpx.Client | None = None, dictionary_file: str = DICTIONARY_FILE,
+                 health_file: str = HEALTH_FILE):
         self.client = client or httpx.Client(timeout=6.0, headers={"User-Agent": USER_AGENT}, follow_redirects=True)
         self.cache: dict[tuple[str, str], tuple[float, list[dict]]] = {}
         self.offline: dict[str, list[dict]] = {}
@@ -65,6 +71,24 @@ class Knowledge:
             import json
             with open(dictionary_file, encoding="utf-8") as f:
                 self.offline = {w.lower(): v for w, v in json.load(f).get("entries", {}).items()}
+        self.health: dict = {}
+        self.health_names: dict[str, str] = {}
+        if health_file and os.path.exists(health_file):
+            import json
+
+            from .health import index_names
+            with open(health_file, encoding="utf-8") as f:
+                self.health = json.load(f)
+            self.health_names = index_names(self.health)
+
+    def _offline_health(self, term: str) -> Fact | None:
+        title = self.health_names.get(term.lower())
+        if not title:
+            return None
+        from .health import NOTE
+        topic = self.health["topics"][title]
+        return Fact(term, topic["summary"], "MedlinePlus (U.S. National Library of Medicine)", topic.get("url", ""),
+                    "Public domain (NLM); Source: MedlinePlus, National Library of Medicine", NOTE)
 
     def _offline(self, term: str) -> Fact | None:
         """The same Wiktionary text from the downloaded dictionary pack: no network call at all."""
@@ -84,7 +108,7 @@ class Knowledge:
             return hit[1]
         order = {"define": [self._offline, self._wiktionary, self._wikipedia],
                  "explain": [self._wikipedia, self._wiktionary],
-                 "health": [self._medlineplus, self._wikipedia]}.get(kind, [self._wikipedia])
+                 "health": [self._offline_health, self._medlineplus, self._wikipedia]}.get(kind, [self._wikipedia])
         results: list[dict] = []
         for source in order:
             try:
@@ -137,5 +161,6 @@ class Knowledge:
         summary = parts.get("FullSummary") or parts.get("snippet") or ""
         if not summary:
             return None
+        from .health import NOTE
         return Fact(term, _clean(summary), "MedlinePlus (U.S. National Library of Medicine)", doc.get("url", ""),
-                    "Public domain (NLM); credit MedlinePlus")
+                    "Public domain (NLM); Source: MedlinePlus, National Library of Medicine", NOTE)

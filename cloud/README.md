@@ -29,6 +29,7 @@ intelligence: it answers every question itself and calls this service only for t
 | Tesseract (Apache-2.0) | Indian-script OCR inside `/v1/recover` | (used) |
 | River (BSD-3) | `smartcloud/learn.py`: per-intent strategy ranking (Beta posteriors), confidence thresholds (online logistic regression), drift alerts (ADWIN) | (used, offline job only) |
 | wiktextract / Kaikki.org (code MIT, data CC BY-SA 4.0) | `packtool dictionary` turns a Kaikki JSONL dump into a signed offline dictionary pack (senses + one example, synonyms, forms, Hindi/Telugu translations; English trimmed to the 40,000 most frequent words + subject words; 8 MB cap). `/v1/knowledge` reads it before calling Wiktionary live. Its synonyms and forms become review candidates for `synonyms.json` | Data, not code: the job reads the JSONL. kaikki.org is blocked in the build container, so the job runs where it is reachable |
+| MedlinePlus health topics XML (NLM, public-domain summaries) | `packtool health`: offline English health-topics pack, also-called names as synonym candidates | (data) medlineplus.gov is blocked in the build container; the job runs where it is reachable |
 | OpenNLP (Apache-2.0) | Not added: our sentence splitter, cue rules and WordNet cover what it would do here | Java |
 
 Measured on a made-up textbook + lease set (20 questions, `tests/data/book_qrels.json`):
@@ -136,6 +137,22 @@ attribution. The app should show it on its licences screen. `dictionary_<lang>_c
 lists synonym and form pairs for review. Approved pairs go into `synonyms.json` through `build`.
 Point `SC_DICTIONARY_FILE` at `dictionary_en.json` so the service answers from it before calling
 Wiktionary live.
+
+## Offline health-topics pack
+
+```sh
+# Download https://medlineplus.gov/xml.html -> mplus_topics_YYYY-MM-DD.xml (regenerated daily)
+SC_PACK_SIGNING_KEY=... python -m tools.packtool health mplus_topics_2026-12-12.xml packs/health-en 1
+```
+
+The pack keeps English topics only: title, also-called names, the plain summary, related topic names
+and the URL. MedlinePlus reuse terms say health-topic summaries are public domain (U.S. government
+work) and ask for the credit "Source: MedlinePlus, National Library of Medicine", which the pack
+carries. Copyrighted parts are left out: the `<site>` links (A.D.A.M. encyclopedia, drug and herb
+monographs), handouts in other languages, and images. Every answer is labelled "General health
+information, not medical advice. Not from your document." Also-called names (pyrexia -> fever) become
+review candidates for `synonyms.json`. Set `SC_HEALTH_FILE` so the service answers from the pack before
+calling MedlinePlus live. Health features stay a later phase: this only prepares the data.
 
 ## Run and test locally
 
