@@ -309,8 +309,13 @@ fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, o
             Text("Evidence", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close evidence", tint = Muted) }
         }
+        // The document's name once, not on every source line.
+        a.citations.map { it.docName }.distinct().singleOrNull()?.let { name ->
+            Text(name.substringBeforeLast('.').replace('_', ' '), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Spacer(Modifier.height(6.dp))
-        a.citations.forEachIndexed { i, c -> SourcePassage(vm, c, Accents[i % Accents.size]) { onShow(c.docId, c.blockOrdinal) } }
+        val manyDocs = a.citations.map { it.docId }.distinct().size > 1
+        a.citations.forEachIndexed { i, c -> SourcePassage(vm, c, Accents[i % Accents.size], manyDocs) { onShow(c.docId, c.blockOrdinal) } }
         if (a.calculation.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Text("Calculation", fontWeight = FontWeight.SemiBold)
@@ -323,14 +328,15 @@ fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, o
 }
 
 @Composable
-private fun SourcePassage(vm: AppViewModel, c: Citation, accent: Color, onShow: () -> Unit) {
+private fun SourcePassage(vm: AppViewModel, c: Citation, accent: Color, manyDocs: Boolean, onShow: () -> Unit) {
     // Revalidate: a citation whose revision was replaced or deleted is shown as stale.
     val current = vm.blockText(c.docId, c.revision, c.blockOrdinal)
     Column(Modifier.padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
             Spacer(Modifier.width(8.dp))
-            Text(c.label(), fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
+            val where = if (manyDocs) "${c.docName.substringBeforeLast('.').replace('_', ' ')} · ${c.shortLabel()}" else c.shortLabel()
+            Text(where, fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (current != null) TextButton(onClick = onShow) { Text("Show in document", fontSize = 12.sp) }
         }
         Spacer(Modifier.height(8.dp))

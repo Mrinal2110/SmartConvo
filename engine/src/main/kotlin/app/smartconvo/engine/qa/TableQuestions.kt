@@ -181,8 +181,17 @@ class TableQuestions {
         val tail = if (day != null) picked.last().balance?.let { listOf("Balance at end of day: ${money(it, st)}") } ?: emptyList() else emptyList()
         val display = (listOf(head) + lines + more + tail).joinToString("\n")
         val speech = (listOf(head) + shown.take(3).map { rowLine(it, st, withDate = day == null) } + if (picked.size > 3) listOf("Say more to hear the rest") else emptyList()).joinToString(". ")
-        return rec(Outcome.ANSWERED, display, speech, shown.map { cite(it.amountCell) }, listOf("${picked.size} rows; in and out totals added") + note(st))
+        return rec(Outcome.ANSWERED, display, speech, sources(picked), listOf("${picked.size} rows; in and out totals added") + rowsUsed(picked, st) + note(st))
     }
+
+    /** Every row a sum or count used, one line each (date, time, who, amount), so the working can be checked. */
+    private fun rowsUsed(picked: List<Txn>, st: Statement): List<String> {
+        val lines = picked.take(MAX_CALC_ROWS).map { rowLine(it, st, withDate = true) }
+        return if (picked.size > MAX_CALC_ROWS) lines + "+ ${picked.size - MAX_CALC_ROWS} more rows" else lines
+    }
+
+    /** Source passages for the rows used; the evidence sheet says when there are more than it shows. */
+    private fun sources(picked: List<Txn>) = picked.take(MAX_CITES).map { cite(it.amountCell) }
 
     private fun rowLine(t: Txn, st: Statement, withDate: Boolean): String {
         val `when` = if (withDate) fmt(t.date) + (t.time?.let { ", $it" } ?: "") else t.time ?: fmt(t.date)
@@ -228,7 +237,7 @@ class TableQuestions {
             outs.isEmpty() -> "${counted(picked.size, what)}: ${money(sum(ins), st)} in."
             else -> "${counted(picked.size, what)}: ${ins.size} in (${money(sum(ins), st)}), ${outs.size} out (${money(sum(outs).abs(), st)})."
         }
-        return rec(Outcome.CALCULATED, text, cites = picked.take(MAX_ROWS).map { cite(it.amountCell) }, calc = listOf("${picked.size} rows counted") + note(st))
+        return rec(Outcome.CALCULATED, text, cites = sources(picked), calc = listOf("${picked.size} rows counted") + rowsUsed(picked, st) + note(st))
     }
 
     private fun totalAnswer(st: Statement, picked: List<Txn>, what: String, asked: String = ""): AnswerRecord {
@@ -244,8 +253,8 @@ class TableQuestions {
                     " That's ${money(net.abs(), st)} more ${if (net.signum() >= 0) "in than out" else "out than in"}."
                 } else ""
         }
-        val calc = picked.take(40).map { "${fmt(it.date)} ${Money.format(it.amount, st.currency, sign = true)}" } + note(st)
-        return rec(Outcome.CALCULATED, text, cites = picked.take(MAX_ROWS).map { cite(it.amountCell) }, calc = calc)
+        val calc = listOf("${picked.size} rows added") + rowsUsed(picked, st) + note(st)
+        return rec(Outcome.CALCULATED, text, cites = sources(picked), calc = calc)
     }
 
     private fun extreme(st: Statement, picked0: List<Txn>, m: MatchResult, ql: String): AnswerRecord {
@@ -550,6 +559,8 @@ class TableQuestions {
         fun looksTabular(q: String): Boolean = q.lowercase().let { TXN_WORDS.containsMatchIn(it) || ROW_POSITION.containsMatchIn(it) || COLUMN_TOTAL.containsMatchIn(it) }
 
         private const val MAX_ROWS = 5
+        private const val MAX_CITES = 12
+        private const val MAX_CALC_ROWS = 60
         private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
         private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
         private const val MON = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?"
