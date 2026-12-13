@@ -28,6 +28,8 @@ class Signal:
     lang: str
     app_version: int
     at: float
+    intent: str = ""          # the phone's question type, e.g. "amount", "date", "definition"
+    confidence: float = -1.0  # the phone's own score for the answer it gave (0..1), -1 = not sent
 
     @staticmethod
     def from_request(data: dict) -> "Signal":
@@ -42,8 +44,15 @@ class Signal:
             raise ValueError("question too long or empty")
         strategy = str(data.get("strategy", ""))[:80]
         doc_kind = str(data.get("doc_kind", "other"))
+        intent = str(data.get("intent", ""))[:30]
+        if intent and not intent.replace("_", "").isalnum():
+            raise ValueError("bad intent")
+        confidence = float(data.get("confidence", -1.0))
+        if confidence != -1.0 and not 0.0 <= confidence <= 1.0:
+            raise ValueError("confidence must be 0..1")
         return Signal(install, kind, question, strategy, doc_kind if doc_kind in DOC_KINDS else "other",
-                      str(data.get("lang", "en"))[:8], int(data.get("app_version", 0)), time.time())
+                      str(data.get("lang", "en"))[:8], int(data.get("app_version", 0)), time.time(),
+                      intent, confidence)
 
 
 class SqliteStore:

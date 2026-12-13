@@ -9,14 +9,30 @@ intelligence: it answers every question itself and calls this service only for t
 | found no answer | `POST /v1/expand` | the question only | other ways to ask (pack synonyms and phrases, concepts, spelling fix, WordNet), each tagged with its strategy; the phone searches again itself |
 | found no answer in a large book it can't search deeply | `POST /v1/research` | question + the blocks it picks | ranked block ids (BM25 for each phrasing, merged with weighted reciprocal rank fusion) with neighbouring blocks |
 | has an answer it isn't sure of | `POST /v1/verify` | answer + evidence passages | supported / partial / unsupported, what failed (number, date, negation, a dropped exception or condition, over-broad wording, weak support), and a corrected answer when the fix is safe |
-| couldn't read a page (scan, table, two columns) | `POST /v1/recover` | the file, in page ranges | blocks per page: heading, paragraph, `field` (label: value), `table_row` with cells, table id and header; OCR confidence |
+| couldn't read a page (scan, table, two columns) | `POST /v1/recover` | the file, in page ranges (optional `lang` hint like `tel+eng`) | blocks per page: heading, paragraph, `field` (label: value), `table_row` with cells, table id and header; OCR confidence. English scans use RapidOCR. Telugu, Tamil, Kannada, Bengali and Hindi use Tesseract, picked from the hint, Tesseract's script detection, or a quick probe, and the digits are cross-checked against RapidOCR |
+| needs a long sentence made simple | `POST /v1/simplify` | the passage | short sentences labelled main / condition / exception / contrast / reason / time / detail; a sentence is only split when every number, date and "not" survives |
+| needs maths it can't do (algebra, calculus) | `POST /v1/solve` | the expression | exact result (SymPy), decimal value, "no real solution" note; 5 s limit |
 | hits a hard word | `POST /v1/knowledge` | one word or short term (letters only) | a definition or explanation from Wiktionary, Simple English Wikipedia or Wikipedia, or MedlinePlus, labelled "Not from your document", with source and licence |
 | recovered an answer (optional) | `POST /v1/signal` | scrubbed question shape + which strategy worked | nothing; feeds reviewed update packs |
 | checks for an update | `GET /v1/packs/latest/{file}` | nothing | signed pack files (same format as the app's bundled `knowledge/` files) |
 
-The `research` ranking takes the reciprocal-rank-fusion idea that Haystack also uses. Haystack itself
-was reviewed and isn't a dependency: it pulls in an OpenAI client and sends usage telemetry by default,
-and the BM25 + RRF it would supply here is about 80 lines of our own code.
+## What we took from the shared projects
+
+| Project (licence) | Used how | Why not as a dependency |
+|---|---|---|
+| Haystack (Apache-2.0) | Reciprocal rank fusion of all phrasings in `/v1/research` | Pulls in an OpenAI client and sends usage telemetry by default; BM25 + RRF is about 80 lines here |
+| Anserini / Pyserini (Apache-2.0) | RM3-style feedback words in `/v1/research`; recall@k and MRR in `smartcloud/evaluate.py` | Java 21 + Lucene jars: large image, slow cold start on scale-to-zero |
+| txtai (Apache-2.0) | Noted for hybrid embeddings + BM25 on very large books, and its semantic-graph idea | Brings PyTorch + transformers (GBs); not needed while BM25 + expansion pass |
+| DisSim (GPL-3) | Cue-word sentence splitting idea in `/v1/simplify` | GPL-3 and needs Stanford CoreNLP (GPL-3, several GB RAM) |
+| Symja (GPL-3) | Same job done with SymPy (BSD) in `/v1/solve` | Java, GPL-3, large; SymPy covers school and college maths |
+| ConceptNet 5.7 (code Apache-2.0, data CC BY-SA 4.0) | `tools/conceptnet_filter.py` turns the dump into reviewed concepts; attribution travels in `concepts.json` | Public API not used; entries ship only after review (e.g. gratuity -> "tip" is the wrong sense) |
+| Tesseract (Apache-2.0) | Indian-script OCR inside `/v1/recover` | (used) |
+| River (BSD-3) | `smartcloud/learn.py`: per-intent strategy ranking (Beta posteriors), confidence thresholds (online logistic regression), drift alerts (ADWIN) | (used, offline job only) |
+| OpenNLP (Apache-2.0) | Not added: our sentence splitter, cue rules and WordNet cover what it would do here | Java |
+
+Measured on a made-up textbook + lease set (20 questions, `tests/data/book_qrels.json`):
+recall@3 1.00 and MRR 0.91 with expansion, against recall@3 0.90 and MRR 0.84 for plain BM25.
+RM3 feedback made no difference on a set this small; it is meant for whole books.
 
 ## Data rules (built into the code)
 
@@ -94,8 +110,17 @@ SC_PACK_SIGNING_KEY=... python -m tools.packtool build candidates.json packs/pub
 SC_PACK_PUBLIC_KEY=...  python -m tools.packtool verify packs/published
 ```
 
-`candidates.json` also lists questions that many phones couldn't answer even after recovery. These
-are for a person to look at and never go into a pack.
+`candidates.json` also holds:
+- `learned`: River's proposals for `recovery_strategies.json` (which recovery strategy to try first for
+  each question type) and `confidence_thresholds.json` (lowest confidence that is right 80% of the time,
+  per document type). Each one ships only once someone sets `"approved": true`.
+- `drift`: document types whose success rate changed. This is for a person to look into, never an
+  automatic update.
+- `unanswered`: questions many phones couldn't answer even after recovery. For a person to look at,
+  never shipped.
+
+ConceptNet entries in `packs/base/conceptnet_concepts.json` also need `"approved": true` (and
+wrong senses removed) before `build` includes them.
 
 ## Run and test locally
 
@@ -111,6 +136,8 @@ uvicorn smartcloud.app:app --port 8080
 
 - **Wiring into the app.** The app needs a cloud client, a consent screen, pack download plus
   signature check, and a "when to call" rule (only after its own recovery fails).
+- `retrieval_weights` learning: this needs the phone to report which retriever (keywords or meaning)
+  found each answer.
 - Optional small CPU NLI check for verification (ONNX). The deterministic checks come first; add NLI
   only if tests show a gap.
 - Docling or Tesseract as extra recovery engines, maths/logic (SymPy), Kaikki/Wikidata lookups,
@@ -118,7 +145,8 @@ uvicorn smartcloud.app:app --port 8080
 
 ## Licences of what runs here
 
-FastAPI (MIT), pypdfium2 (Apache-2.0/BSD-3), RapidOCR (Apache-2.0) on ONNX Runtime (MIT), symspellpy
-(MIT), NLTK (Apache-2.0) with WordNet data (WordNet licence), PyNaCl (Apache-2.0), PyJWT (MIT).
+FastAPI (MIT), pypdfium2 (Apache-2.0/BSD-3), RapidOCR (Apache-2.0) on ONNX Runtime (MIT), Tesseract
+(Apache-2.0), symspellpy (MIT), NLTK (Apache-2.0) with WordNet data (WordNet licence), SymPy (BSD),
+River (BSD-3), PyNaCl (Apache-2.0), PyJWT (MIT). ConceptNet data: CC BY-SA 4.0 (attribution in the pack).
 Knowledge text: Wiktionary and Wikipedia (CC BY-SA 4.0, credit shown with every result), MedlinePlus
 (NLM, credit shown).

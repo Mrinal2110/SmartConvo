@@ -73,6 +73,24 @@ class Index:
         return sorted(out, key=lambda x: -x[1])
 
 
+def rm3_terms(index: "Index", question: str, fb_docs: int = 5, fb_terms: int = 8) -> list[str]:
+    """Pseudo-relevance feedback in the style of RM3 (as in Anserini/Pyserini, which are Java/Lucene and
+    too heavy for a scale-to-zero CPU service): words that are common in the best first-round blocks,
+    weighted by how well each block matched, become extra search words."""
+    first = index.score(question)[:fb_docs]
+    if not first:
+        return []
+    asked = set(stems(question))
+    weights: Counter = Counter()
+    total_score = sum(score for _, score in first)
+    for i, score in first:
+        tf, length = index.terms[i], max(index.lengths[i], 1)
+        for term, f in tf.items():
+            if term not in asked and len(term) > 2:
+                weights[term] += (score / total_score) * (f / length) * index.idf.get(term, 0.0)
+    return [t for t, _ in weights.most_common(fb_terms)]
+
+
 RRF_K = 60  # reciprocal rank fusion constant (the usual value from the RRF paper)
 
 
@@ -85,6 +103,9 @@ def research(question: str, blocks: list[Block], top_k: int = 5, nearby: int = 2
     """
     index = Index(blocks)
     plans = [Variant(question, "original", 1.0)] + (variants if variants is not None else expand(question))
+    feedback = rm3_terms(index, question)
+    if feedback:
+        plans.append(Variant(question + " " + " ".join(feedback), "feedback:" + ",".join(feedback[:4]), 0.6))
     fused: dict[int, float] = {}
     why: dict[int, tuple[float, Variant]] = {}  # best single contribution: which phrasing found it
     for v in plans:
