@@ -9,6 +9,8 @@
       # English: keeps the most frequent `words` (default 40000) + subject words; needs SC_PACK_SIGNING_KEY.
       # Hindi/Telugu (hi, te): all entries up to max_mb. Also writes synonym/form candidates for review.
       # Source: https://kaikki.org/dictionary/ (per-language JSONL downloads).
+  python -m tools.packtool health mplus_topics_YYYY-MM-DD.xml out/health-en 1
+      # MedlinePlus health topics (https://medlineplus.gov/xml.html): English summaries, public domain.
 """
 
 import json
@@ -16,7 +18,7 @@ import os
 import sys
 from pathlib import Path
 
-from smartcloud import dictionary, packs
+from smartcloud import dictionary, health, packs
 from smartcloud.expand import PACK_DIR
 from smartcloud.signals import open_store
 
@@ -62,6 +64,13 @@ def main(argv: list[str]) -> int:
         (out.parent / f"dictionary_{lang}_candidates.json").write_text(
             json.dumps({"candidates": candidates}, ensure_ascii=False, indent=1) + "\n", "utf-8")
         print(f"{len(data['entries'])} words, {len(candidates)} synonym/form candidates (not approved)")
+    elif cmd == "health":
+        src, out, version = argv[1], Path(argv[2]), int(argv[3])
+        data, candidates = health.build_health_pack(list(health.read_topics(src)))
+        packs.write_signed(out, {"health_en.json": data}, version, os.environ["SC_PACK_SIGNING_KEY"], indent=None)
+        (out.parent / "health_en_candidates.json").write_text(
+            json.dumps({"candidates": candidates}, ensure_ascii=False, indent=1) + "\n", "utf-8")
+        print(f"{len(data['topics'])} topics, {len(candidates)} also-called candidates (not approved)")
     elif cmd == "verify":
         manifest = packs.verify_pack(Path(argv[1]), os.environ["SC_PACK_PUBLIC_KEY"])
         print("ok, pack version", manifest["pack_version"])
