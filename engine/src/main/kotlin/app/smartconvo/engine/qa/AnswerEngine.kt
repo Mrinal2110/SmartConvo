@@ -233,6 +233,8 @@ class AnswerEngine(
             }
         }
 
+        // Tax demand bills read their own "pay by" table (month rows, rebate) before the general table reader.
+        if (forced == null) app.smartconvo.engine.structure.TaxBills.answer(q, idx.docs)?.let { return routed("tax-bill", it) }
         // Tables: statement transactions, a given row or column, invoice items, fee charts.
         if (forced == null && Claims.statement(q) == null && (!EXPLAIN.containsMatchIn(q) || TableQuestions.looksTabular(q))) tableQuestions.answer(q, idx.docs)?.let { return routed("table", it) }
 
