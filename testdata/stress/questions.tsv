@@ -129,3 +129,22 @@ followup	explain it in simple words	inertia||moving
 followup	give me an example	coin
 followup	what about friction?	opposes motion
 followup	elaborate	all the document says
+== TopicSwitch @ Gadget-Specs.txt, Health-Cover.txt
+basic	how heavy is the power bank?	210 g
+followup	and its size?	92 x 64
+followup	how long does it take to charge?	3 hours
+followup	does it charge fast?	22.5 W
+switch	what is the room rent limit?	5,000
+followup	and outside the network?	outside the network
+followup	what about maternity?	24 months
+followup	how long is the waiting period?	30 days
+switch	what ports does the power bank have?	USB-C
+followup	and the weight?	210 g
+followup	how big is its battery?	10,000 mAh
+== CarryTerms @ Health-Cover.txt, Science-Notes.txt
+basic	is room rent covered?	5,000
+followup	up to how much?	5,000
+switch	what is buoyancy?	upward push||buoyancy
+followup	why does it happen?	water it pushes aside||weighs
+switch	is maternity covered?	24 months
+followup	after how long?	24 months
