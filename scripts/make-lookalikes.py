@@ -872,6 +872,55 @@ def invoice_text_stress():
         f.write("\n".join(lines) + "\n")
 
 
+# ----------------------------------------------------------------------------- property tax demand bill
+def property_tax_bill():
+    """Made-up municipal property tax demand bill: header fields, two owners on one line, a dues summary row,
+    and a "pay by" table (one row per month, early-payment rebate on the first row, interest growing after)."""
+    c = canvas.Canvas(os.path.join(OUT, "Property-Tax-Bill.pdf"), pagesize=A4)
+    W, H = A4
+    text(c, W / 2, H - 50, "RIVERBEND MUNICIPAL CORPORATION", "Helvetica-Bold", 15, center=True)
+    text(c, W / 2, H - 68, "PROPERTY TAX DEMAND BILL 2026-2027", "Helvetica-Bold", 12, center=True)
+    text(c, W / 2, H - 82, "(ISSUED UNDER SEC 212(1) OF THE RMC ACT, 1961)", "Helvetica", 8, center=True)
+    left = [("Bill No.", "418260"), ("PTI No.", "3390127745"), ("Name", "1 KOTHARI ANAND RAO 2. KOTHARI MEENA"), ("Door No.", "7-2-114/B/9"), ("Locality Name", "Lakeview Colony")]
+    right = [("Docket No.", "2207"), ("Circle No/Name", "14 Hillside"), ("Phone No.", "90000 12345"), ("PIN Code", "500777")]
+    y = H - 110
+    for k, v in left:
+        text(c, 50, y, k, "Helvetica", 9); text(c, 140, y, ": " + v, "Helvetica-Bold", 9); y -= 14
+    y = H - 110
+    for k, v in right:
+        text(c, 360, y, k, "Helvetica", 9); text(c, 450, y, ": " + v, "Helvetica-Bold", 9); y -= 14
+    y = H - 200
+    heads = ["Current Property Tax", "Current Interest", "Arrears", "Interest on Arrears", "Total", "Adjustments", "Net Total"]
+    vals = ["3120", "120", "3120", "780", "7140", "0", "7140"]
+    xs = [50, 130, 205, 270, 355, 420, 495]
+    for x, h in zip(xs, heads): text(c, x, y, h, "Helvetica-Bold", 7.5)
+    c.line(50, y - 5, 545, y - 5)
+    for x, v in zip(xs, vals): text(c, x, y - 18, v, "Helvetica", 9)
+    y -= 55
+    text(c, W / 2, y, "NET AMOUNT PAYABLE WITH INTEREST", "Helvetica-Bold", 10, center=True); y -= 20
+    cols = [(50, "If paid before"), (170, "Arrears"), (250, "Arrears Interest"), (350, "Current"), (420, "Current Interest"), (505, "Total")]
+    for x, h in cols: text(c, x, y, h, "Helvetica-Bold", 8.5)
+    c.line(50, y - 5, 545, y - 5)
+    months = ["April-30th (5% Rebate)", "May-31st", "June-30th", "July-31st", "Aug-31st", "Sep-30th", "Oct-31st", "Nov-30th", "Dec-31st", "Jan-31st", "Feb-28th", "Mar-31st"]
+    arrears, cur = 3120, 3120
+    for i, m in enumerate(months):
+        ai = 420 + 60 * i
+        ci = 0 if i < 3 else 30 * (i - 2)
+        cur_due = cur - 156 if i == 0 else cur
+        total = arrears + ai + cur_due + ci
+        y -= 16
+        for (x, _), v in zip(cols, [m, str(arrears), str(ai), str(cur_due), str(ci), str(total)]): text(c, x, y, v, "Helvetica", 9)
+    y -= 30
+    notes = ["1. Property Tax shall be paid by 30th June for first half year and 31st December for second half year to avoid penal interest.",
+             "2. If payment of Property tax for the year 2026-27 is already made, please ignore this bill.",
+             "3. Interest of 2% p.m. is chargeable on 1st half-year from 01-07-2026 and on 2nd half-year from 01-01-2027.",
+             "4. On arrears, 2% simple interest will be charged for every month of default, till arrears are paid."]
+    for n in notes:
+        text(c, 50, y, n, "Helvetica", 7.5); y -= 12
+    text(c, W - 50, y - 20, "Assessing Authority", "Helvetica-Bold", 9, right=True)
+    c.save()
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     if sys.argv[1:]:
@@ -879,5 +928,5 @@ if __name__ == "__main__":
         sys.exit(0)
     invoice(); r, o, d, w = wallet_statement(); bank_statement(); lease(); deck(); letter_doc(); brochure(); offer_letter(); statute()
     phone_datasheet(); fridge_comparison(); fan_brochure(); scanned_receipt()
-    resume_brackets(); invoice_parties()
+    resume_brackets(); invoice_parties(); property_tax_bill()
     print("wallet rows", len(r), "opening", o, "deposits", round(d, 2), "withdrawals", round(w, 2), "closing", r[-1]["bal"])

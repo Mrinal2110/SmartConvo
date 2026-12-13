@@ -222,3 +222,15 @@ lease	when is the lease dated?	January 12, 2026
 library	how many documents?	2 documents
 library	how many documents were uploaded?	2 documents
 library	which documents do I have	Lease Maple Court&&Invoice Parties
+== Tax @ Property-Tax-Bill.pdf
+tax	what is the net total?	7140
+tax	how much do I owe?	7140
+tax	how much if I pay by June 30?	6780
+tax	amount due if paid before 31 july	6870
+tax	what is the rebate?	5% Rebate&&6504
+tax	who are the owners?	2 owners&&Kothari Anand Rao&&Kothari Meena
+tax	bill no	418260
+tax	PTI number	3390127745
+tax	by when should I pay?	30th June&&31st December
+tax	what is the interest for late payment?	2%
+tax	door number	7-2-114/B/9
