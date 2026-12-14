@@ -167,9 +167,14 @@ def simplify_route(body: SimplifyIn) -> dict:
 
 @app.post("/v1/recover", dependencies=[Depends(require_app), Depends(heavy), Depends(consent("document"))])
 async def recover_route(file: UploadFile = File(...), first_page: int = Form(1), last_page: int | None = Form(None),
-                        force_ocr: bool = Form(False), lang: str | None = Form(None)) -> dict:
+                        force_ocr: bool = Form(False), lang: str | None = Form(None),
+                        reader: str = Form("auto")) -> dict:
     """Re-read a PDF or photo. Large books come in page ranges (MAX_PAGES_PER_CALL per call); the
-    reply's next_page says where to continue. The file is never written to disk."""
+    reply's next_page says where to continue. The reply also carries the same pages as a DoRe document
+    ("dore"), the format the phone stores. The file is kept only in memory, except that the PDF reader
+    for hidden text needs a temporary file, deleted before the reply."""
+    if reader not in ("auto", "rules"):
+        raise HTTPException(400, "reader is auto or rules")
     data = await file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "file too large")
@@ -180,7 +185,7 @@ async def recover_route(file: UploadFile = File(...), first_page: int = Form(1),
     if data[:5] == b"%PDF-":
         last = min(last_page or first_page + MAX_PAGES_PER_CALL - 1, first_page + MAX_PAGES_PER_CALL - 1)
         try:
-            result = recover_pdf(data, first_page, last, force_ocr=force_ocr, lang_hint=lang)
+            result = recover_pdf(data, first_page, last, force_ocr=force_ocr, lang_hint=lang, reader=reader)
         except Exception:
             raise HTTPException(422, "could not open this PDF")
         if result["next_page"] is None and last < result["page_count"]:

@@ -50,6 +50,7 @@ class RecoveredBlock:
     conf: float | None = None
     table: str | None = None          # rows of one table share this id
     header: list[str] | None = None   # that table's header cells, when it has a header row
+    level: int | None = None          # heading level (1 = top) when a reader gave one
 
     def as_dict(self) -> dict:
         d = {"id": self.id, "kind": self.kind, "text": self.text, "bbox": [round(v, 1) for v in self.bbox]}
@@ -61,6 +62,8 @@ class RecoveredBlock:
             d["header"] = self.header
         if self.conf is not None:
             d["conf"] = round(self.conf, 3)
+        if self.level is not None:
+            d["level"] = self.level
         return d
 
 
@@ -71,10 +74,14 @@ class RecoveredPage:
     width: float
     height: float
     blocks: list[RecoveredBlock] = field(default_factory=list)
+    hidden_dropped: int = 0  # text runs left out because a reader can't see them
 
     def as_dict(self) -> dict:
-        return {"page": self.number, "source": self.source, "width": round(self.width, 1),
-                "height": round(self.height, 1), "blocks": [b.as_dict() for b in self.blocks]}
+        d = {"page": self.number, "source": self.source, "width": round(self.width, 1),
+             "height": round(self.height, 1), "blocks": [b.as_dict() for b in self.blocks]}
+        if self.hidden_dropped:
+            d["hidden_dropped"] = self.hidden_dropped
+        return d
 
 
 @lru_cache(maxsize=1)
@@ -387,14 +394,27 @@ def _group_tables(blocks: list[RecoveredBlock], page_no: int) -> None:
     close()
 
 
+def _mostly_hidden(seg: Segment, hidden: set[str]) -> bool:
+    """A text run whose words are mostly ones only a hidden-text reading has."""
+    from .odl import _words
+    words = _words(seg.text)
+    return bool(words) and sum(w in hidden for w in words) >= max(1, 0.6 * len(words))
+
+
 def recover_pdf(data: bytes, first_page: int = 1, last_page: int | None = None,
-                time_budget_s: float = 50.0, force_ocr: bool = False, lang_hint: str | None = None) -> dict:
+                time_budget_s: float = 50.0, force_ocr: bool = False, lang_hint: str | None = None,
+                reader: str = "auto", name: str = "Document") -> dict:
+    """[reader]: "auto" = our rules, checked by OpenDataLoader for hidden text and heading levels when it is
+    installed; "rules" = our rules only."""
     import pypdfium2 as pdfium
+    from . import odl
+    from .dore_format import to_dore
     started = time.monotonic()
     pdf = pdfium.PdfDocument(io.BytesIO(data))
     try:
         total = len(pdf)
         last = min(last_page or total, total)
+        second = odl.read(data, max(first_page, 1), last) if reader == "auto" and not force_ocr and last >= first_page else None
         pages: list[RecoveredPage] = []
         next_page = None
         for n in range(max(first_page, 1), last + 1):
@@ -405,27 +425,47 @@ def recover_pdf(data: bytes, first_page: int = 1, last_page: int | None = None,
             width, height = page.get_width(), page.get_height()
             segments = [] if force_ocr else _pdf_segments(page)
             source = "text"
-            if sum(len(s.text) for s in segments) < MIN_TEXT_CHARS:
+            dropped = 0
+            if second is not None and segments:
+                hidden = odl.hidden_words(second[0].get(n), second[1].get(n))
+                if hidden:
+                    kept = [s for s in segments if not _mostly_hidden(s, hidden)]
+                    dropped = len(segments) - len(kept)
+                    segments = kept
+            if sum(len(s.text) for s in segments) < MIN_TEXT_CHARS and not dropped:
                 image = page.render(scale=RENDER_SCALE).to_pil()
                 found, engine = ocr_page(image, lang_hint)
                 segments = [Segment(s.text, s.x0 / RENDER_SCALE, s.y0 / RENDER_SCALE, s.x1 / RENDER_SCALE,
                                     s.y1 / RENDER_SCALE, s.conf) for s in found]
                 source = engine if segments else "empty"
             page.close()
-            pages.append(RecoveredPage(n, source, width, height, _blocks(segments, n, width, source != "text")))
-        return {"pages": [p.as_dict() for p in pages], "page_count": total, "next_page": next_page,
-                "unreadable_pages": [p.number for p in pages if p.source == "empty"],
-                "seconds": round(time.monotonic() - started, 2)}
+            blocks = _blocks(segments, n, width, source != "text")
+            if second is not None and n in second[0]:
+                levels = second[0][n].headings
+                for b in blocks:
+                    if b.kind == "heading":
+                        b.level = levels.get(odl._norm(b.text))
+            pages.append(RecoveredPage(n, source, width, height, blocks, dropped))
+        result = {"pages": [p.as_dict() for p in pages], "page_count": total, "next_page": next_page,
+                  "unreadable_pages": [p.number for p in pages if p.source == "empty"],
+                  "reader": "rules+opendataloader" if second is not None else "rules",
+                  "seconds": round(time.monotonic() - started, 2)}
+        result["dore"] = to_dore(result, name)
+        return result
     finally:
         pdf.close()
 
 
-def recover_image(data: bytes, lang_hint: str | None = None) -> dict:
+def recover_image(data: bytes, lang_hint: str | None = None, name: str = "Photo") -> dict:
     from PIL import Image, ImageOps
     started = time.monotonic()
     image = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
     segments, engine = ocr_page(image, lang_hint)
     page = RecoveredPage(1, engine if segments else "empty", image.width, image.height,
                          _blocks(segments, 1, image.width, True))
-    return {"pages": [page.as_dict()], "page_count": 1, "next_page": None,
-            "unreadable_pages": [] if segments else [1], "seconds": round(time.monotonic() - started, 2)}
+    result = {"pages": [page.as_dict()], "page_count": 1, "next_page": None,
+              "unreadable_pages": [] if segments else [1], "reader": "rules",
+              "seconds": round(time.monotonic() - started, 2)}
+    from .dore_format import to_dore
+    result["dore"] = to_dore(result, name)
+    return result

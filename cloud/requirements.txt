@@ -4,6 +4,7 @@ uvicorn==0.40.0
 python-multipart==0.0.20
 httpx==0.28.1
 pypdfium2==5.15.2           # PDF text + page images (Apache-2.0 / BSD-3)
+opendataloader-pdf==2.6.0   # second PDF reader (Java, local mode, no AI): hidden text + heading levels (Apache-2.0)
 rapidocr-onnxruntime==1.2.3 # OCR for scans, ONNX on CPU (Apache-2.0)
 symspellpy==6.10.2          # spelling correction (MIT)
 nltk==3.10.4                # WordNet reader only (Apache-2.0); WordNet data is fetched at image build
