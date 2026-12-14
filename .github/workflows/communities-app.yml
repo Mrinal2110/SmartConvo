@@ -43,7 +43,7 @@ jobs:
           fi
           # Firebase app ids (public, but the repo is public too, so they live in a repository variable).
           if [ -n "$GOOGLE_SERVICES" ]; then printf '%s' "$GOOGLE_SERVICES" > app/google-services.json; fi
-          ./gradlew :app:assembleDebug --console=plain -Pdore.communities=true -Pdore.apiUrl="${{ inputs.api_url || vars.DORE_API_URL || 'https://dore-api-27191889478.us-central1.run.app' }}"
+          ./gradlew :app:assembleDebug --console=plain -Pdore.communities=true -Pdore.webClientId="${{ vars.DORE_WEB_CLIENT_ID || '27191889478-69nan5dml1kd8jk319s31nvoqj79bt7k.apps.googleusercontent.com' }}" -Pdore.apiUrl="${{ inputs.api_url || vars.DORE_API_URL || 'https://dore-api-27191889478.us-central1.run.app' }}"
           apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
           aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           "$aapt2" dump permissions "$apk"
