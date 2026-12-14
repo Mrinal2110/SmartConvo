@@ -43,6 +43,8 @@ class FollowUps {
         val c = last.citations.firstOrNull() ?: return AnswerRecord(Outcome.CLARIFICATION, ASK_WHICH, ASK_WHICH)
         val doc = docs[c.docId] ?: return null
         val block = doc.blocks.getOrNull(c.blockOrdinal) ?: return null
+        // Several parts of one section were used: "more" gives that whole section (auto-merging idea from LlamaIndex).
+        if (mode == Mode.MORE && last.citations.size >= 2) wholeSection(doc, last)?.let { return it }
         return when (mode) {
             Mode.MORE -> more(doc, block, c, last)
             Mode.SIMPLER -> simpler(doc, block, c)
@@ -55,12 +57,20 @@ class FollowUps {
     private fun more(doc: DocumentRevision, block: Block, c: Citation, last: AnswerRecord): AnswerRecord {
         // First the rest of the cited passage, if the answer showed only part of it.
         // (sentence by sentence, so a shortened reply "… keeps moving …" still counts the tail as unseen).
+        // A window of up to three sentences next to the cited ones, after them first (sentence-window idea from
+        // LlamaIndex, own code); each "more" moves the window on, since the cited range moves with it.
         val shown = Text.normalize(last.display)
-        val unseen = Text.sentences(block.text).map { block.text.substring(it.first, it.last + 1).trim() }
-            .filter { it.length > 20 && Text.normalize(it) !in shown }
-        if (unseen.isNotEmpty()) {
-            val text = tidy(unseen.joinToString(" "))
-            return said(text, listOf(c.copy(start = 0, end = block.text.length)))
+        val ranges = Text.sentences(block.text)
+        val cited = ranges.indices.filter { i -> ranges[i].last >= c.start && ranges[i].first < c.end }
+        fun fresh(i: Int) = block.text.substring(ranges[i].first, ranges[i].last + 1).trim().let { it.length > 20 && Text.normalize(it) !in shown }
+        val after = if (cited.isEmpty()) emptyList() else ((cited.last() + 1) until ranges.size).filter { fresh(it) }.take(WINDOW)
+        val before = if (cited.isEmpty()) ranges.indices.filter { fresh(it) }.take(WINDOW) else (0 until cited.first()).filter { fresh(it) }.takeLast(WINDOW)
+        // A shortened reply ("… keeps moving …") cites the whole passage: then the first sentences not shown.
+        val pick = after.ifEmpty { before }.ifEmpty { ranges.indices.filter { fresh(it) }.take(WINDOW) }
+        if (pick.isNotEmpty()) {
+            val from = ranges[pick.first()].first; val to = ranges[pick.last()].last + 1
+            val text = tidy(pick.joinToString(" ") { block.text.substring(ranges[it].first, ranges[it].last + 1).trim() })
+            return said(text, listOf(c.copy(start = from, end = to)))
         }
         // Then the next passages under the same heading.
         val next = sameSection(doc, block).filter { it.ordinal > block.ordinal }.take(MORE_BLOCKS)
@@ -70,6 +80,18 @@ class FollowUps {
         }
         val parts = next.map { b -> if (ListMarkers.of(b.text) != null) "• " + tidy(ListMarkers.clean(b.text)) else tidy(b.text) }
         return said(parts.joinToString("\n"), next.map { cite(doc, it) })
+    }
+
+    private fun wholeSection(doc: DocumentRevision, last: AnswerRecord): AnswerRecord? {
+        val cs = last.citations
+        if (cs.any { it.docId != doc.docId }) return null
+        val heading = cs.map { it.locator.heading }.distinct().singleOrNull() ?: return null
+        val shown = Text.normalize(last.display)
+        val blocks = doc.blocks.filter { it.locator.heading == heading && it.kind != BlockKind.HEADING && it.kind != BlockKind.FURNITURE && it.kind != BlockKind.CELL }
+        val rest = blocks.filter { Text.normalize(it.text.trim()) !in shown }.take(MERGE_BLOCKS)
+        if (rest.isEmpty()) return null
+        val parts = rest.map { b -> if (ListMarkers.of(b.text) != null) "• " + tidy(ListMarkers.clean(b.text)) else tidy(b.text) }
+        return said(parts.joinToString("\n"), rest.map { cite(doc, it) })
     }
 
     /** Blocks after [b] up to the next heading, skipping page furniture and table cells. */
@@ -145,6 +167,8 @@ class FollowUps {
     private fun said(text: String, cites: List<Citation>) = AnswerRecord(Outcome.ANSWERED, text, text.replace("\n• ", ". ").replace("•", ""), citations = cites)
 
     companion object {
+        private const val WINDOW = 3
+        private const val MERGE_BLOCKS = 8
         private const val MORE_BLOCKS = 3
         private const val SHORT_WORDS = 18
         private const val ASK_WHICH = "Which part should I explain? Ask about a word or a section of the document."

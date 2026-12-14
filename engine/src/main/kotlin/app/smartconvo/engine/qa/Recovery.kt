@@ -89,6 +89,9 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
             carried(q, previous, docWords())?.let { extra -> nearPrevious(q, extra, previous!!.second, docs)?.let { return keepExceptions(it, docs) } }
         }
         if (offTopic && a.outcome == Outcome.MISSING) return first
+        // "What is the notice period?" answered with a line that only mentions it ("Rent stays payable during the
+        // notice period"): the line that gives the amount ("two months written notice") is the answer.
+        if (a.outcome == Outcome.ANSWERED) amountFor(q, a, docs)?.let { return keepExceptions(it, docs) }
         // "What is friction?" answered with a sentence that only mentions it: prefer the one that defines it.
         if (a.outcome == Outcome.ANSWERED) definition(q, a, docs)?.let { a = it }
         if (a.outcome == Outcome.ANSWERED) a = withLeadIn(a)
@@ -307,6 +310,31 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         return AnswerRecord(Outcome.ANSWERED, text, text, citations = listOf(cite))
     }
 
+    /** A sentence with an amount for "what is the <thing> period / fee / limit" when the answer has none. */
+    private fun amountFor(q: String, a: AnswerRecord, docs: List<DocumentRevision>): AnswerRecord? {
+        val m = AMOUNT_NOUN.find(q.lowercase().trim().trimEnd('?', '.', ' ')) ?: return null
+        if (HAS_AMOUNT.containsMatchIn(a.display)) return null
+        val modifier = m.groupValues[1].trim().takeIf { it.isNotEmpty() }?.let { Text.stem(it) }
+        val noun = m.groupValues[2]
+        val c = a.citations.firstOrNull()
+        val pool = docs.sortedByDescending { it.docId == c?.docId }
+        for (d in pool) for (b in d.blocks.sortedByDescending { it.ordinal == c?.blockOrdinal }) {
+            if (b.kind == BlockKind.FURNITURE || b.kind == BlockKind.HEADING) continue
+            for (r in Text.sentences(b.text)) {
+                val sent = b.text.substring(r.first, r.last + 1)
+                val toks = Text.contentTokens(sent).map { Text.stem(it) }.toSet()
+                if (modifier != null && modifier !in toks) continue
+                if (modifier == null && Text.stem(noun) !in toks) continue
+                val amt = (if (noun in TIME_NOUNS) DURATION_AMT else HAS_AMOUNT).find(sent) ?: continue
+                if (Text.normalize(sent) in Text.normalize(a.display)) continue
+                val text = sent.trim().replace(Regex("\\s+"), " ")
+                val cite = Citation(d.docId, d.revision, d.name, b.ordinal, b.locator, r.first, r.last + 1, b.text)
+                return AnswerRecord(Outcome.ANSWERED, text, text, citations = listOf(cite), rawValue = amt.value.trim())
+            }
+        }
+        return null
+    }
+
     /** For "what is X": a sentence that says "X is ...", "X means ..." or "... is called X" beats a mere mention. */
     private fun definition(q: String, a: AnswerRecord, docs: List<DocumentRevision>): AnswerRecord? {
         val m = WHAT_IS.find(q.lowercase().trim()) ?: return null
@@ -362,6 +390,11 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         private const val CONCEPT_COVER = 0.25
         private val FOLLOW_UP = Regex("\\b(?:it|its|it's|this|that|these|those|they|them|their|he|she|his|her)\\b|^(?:and|so|but|then|also)\\b|^(?:what about|how about)\\b")
         private val PARTY_VERBS = setOf("issued", "raised", "billed", "invoiced", "sent", "addressed", "charged", "prepared", "generated", "created", "received")
+        private val AMOUNT_NOUN = Regex("^(?:what(?:'s| is| are)|how long is|how much is) (?:the |my |our )?([a-z]+ )?(period|limit|fee|fees|deposit|charge|charges|amount|rent|term|duration|cap|penalty|fine|interest|rate)$")
+        private val TIME_NOUNS = setOf("period", "term", "duration")
+        private val NUM_WORD = "(?:\\d[\\d,.]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|sixty|ninety)"
+        private val DURATION_AMT = Regex("\\b$NUM_WORD\\s*(?:\\(\\d+\\)\\s*)?(?:days?|weeks?|months?|years?|hours?)\\b", RegexOption.IGNORE_CASE)
+        private val HAS_AMOUNT = Regex("\\d|\\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|sixty|ninety)\\s+(?:days?|weeks?|months?|years?|hours?|per ?cent)\\b", RegexOption.IGNORE_CASE)
         private val WHO_Q = Regex("^(?:who|whom)\\b")
         private val WHEN_Q = Regex("^(?:when|by when|what date|what time|till when|until when)\\b")
         private val TIME_IN = Regex("\\b\\d{1,2}(?::\\d{2})?\\s?(?:am|pm|a\\.m\\.|p\\.m\\.)|\\b(?:19|20)\\d{2}\\b|\\b\\d{1,2}[/.-]\\d{1,2}|\\b\\d{1,2}(?:st|nd|rd|th)\\b|\\b\\d+\\s*(?:days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?)\\b|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\b|\\b(?:mon|tues|wednes|thurs|fri|satur|sun)day|\\b(?:today|tomorrow|yesterday|daily|weekly|monthly|yearly|annually|morning|evening|night|noon|midnight|weekend|weekdays?|before|after|until|within|during|end of|start of|beginning|once|immediately|never|always|every|each|year|month|week|day|hour|quarter)\\b", RegexOption.IGNORE_CASE)
