@@ -1,0 +1,40 @@
+name: Communities app build
+
+on:
+  push:
+    branches: [ main, "claude/**" ]
+    paths: [ "app/**", "engine/**", ".github/workflows/communities-app.yml" ]
+  pull_request:
+    paths: [ "app/**", "engine/**", ".github/workflows/communities-app.yml" ]
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Cloud Run URL for this build (blank = screens show 'not connected')"
+        required: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Default build stays offline (no Communities code, no network permission)
+        run: |
+          ./gradlew :app:assembleDebug --console=plain
+          apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          if "$aapt2" dump permissions "$apk" | grep -qE "android.permission.(INTERNET|ACCESS_NETWORK_STATE)"; then echo "::error::offline APK requests network"; exit 1; fi
+          if unzip -p "$apk" 'classes*.dex' | grep -aq "PushService"; then echo "::error::Communities code in the offline APK"; exit 1; fi
+          mv "$apk" offline-debug.apk
+      - name: Communities build compiles (flag on)
+        run: |
+          ./gradlew :app:assembleDebug --console=plain -Pdore.communities=true -Pdore.apiUrl="${{ inputs.api_url }}"
+          apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump permissions "$apk"
+          "$aapt2" dump permissions "$apk" | grep -q "android.permission.INTERNET"
+          "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -q "PushService"
+          ls -l offline-debug.apk "$apk"

@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.foundation.border
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -184,6 +185,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                 if (folder == null) {
                     item {
                         ScreenHeader("Library", Modifier.riseIn(0)) {
+                            if (app.smartconvo.communities.CommunitiesEntry.ENABLED) RoundIcon(Icons.Default.Groups, "Communities", LocalShell.current.onCommunities)
                             RoundIcon(Icons.Default.Add, "Add documents", LocalShell.current.onAdd)
                             RoundIcon(Icons.Default.ChatBubbleOutline, "Ask", LocalShell.current.onChat)
                         }
@@ -332,7 +334,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
 /** Document count against the limit, and the folder count. */
 /** Pill segmented control; the light indicator glides to the chosen segment on a spring. */
 @Composable
-private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
+internal fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
     val reduce = LocalReduceMotion.current
     BoxWithConstraints(modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(Card).padding(4.dp)) {

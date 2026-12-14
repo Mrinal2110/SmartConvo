@@ -1,0 +1,80 @@
+package app.smartconvo.communities
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import app.smartconvo.R
+import app.smartconvo.ui.MainActivity
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+
+/**
+ * Pushes carry ids and public titles only. New publications come through each community's topic (shown by
+ * the system); private notes and replies come as data messages, and the app shows only "You have a reply"
+ * and loads the text after sign-in.
+ */
+class PushService : FirebaseMessagingService() {
+    override fun onNewToken(token: String) {
+        PushTokens.register(token)
+    }
+
+    override fun onMessageReceived(message: RemoteMessage) {
+        val type = message.data["type"] ?: return
+        val (title, body) = when (type) {
+            "note_reply" -> "DoRe" to "A publisher replied to your question"
+            "new_note" -> "DoRe" to "A reader asked about one of your publications"
+            "publication" -> (message.notification?.title ?: "DoRe") to (message.notification?.body ?: "New publication")
+            else -> return
+        }
+        show(this, type, title, body)
+    }
+
+    companion object {
+        private const val CHANNEL = "communities"
+
+        fun show(context: Context, type: String, title: String, body: String) {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Communities", NotificationManager.IMPORTANCE_DEFAULT))
+            }
+            val open = PendingIntent.getActivity(
+                context, type.hashCode(), Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val n = NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_launcher)
+                .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(open)
+                .build()
+            runCatching { nm.notify(type.hashCode(), n) } // no permission (Android 13+ and denied): inbox still has it
+        }
+    }
+}
+
+/** Sends this phone's push token to the server for the signed-in account. */
+object PushTokens {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun register(token: String? = null) {
+        if (Dore.app == null) return
+        scope.launch {
+            runCatching {
+                val t = token ?: Dore.messaging()?.token?.await() ?: return@launch
+                Api.registerPushToken(t)
+            }
+        }
+    }
+
+    fun subscribe(topic: String, on: Boolean) {
+        val m = Dore.messaging() ?: return
+        if (on) m.subscribeToTopic(topic) else m.unsubscribeFromTopic(topic)
+    }
+}

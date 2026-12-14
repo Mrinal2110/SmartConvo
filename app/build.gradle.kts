@@ -7,6 +7,56 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+/*
+ * DoRe Communities is OFF by default: the normal APK stays offline-only (no INTERNET permission, no
+ * Firebase). Build it in with -Pdore.communities=true. Firebase app ids come from app/google-services.json
+ * (public ids, no secrets) when present; the API address from -Pdore.apiUrl=https://...
+ */
+val communities = (findProperty("dore.communities") as String?) == "true"
+val firebaseIds: Map<String, String> = run {
+    val f = file("google-services.json")
+    if (!communities || !f.exists()) return@run emptyMap()
+    @Suppress("UNCHECKED_CAST")
+    val json = groovy.json.JsonSlurper().parse(f) as Map<String, Any?>
+    val info = json["project_info"] as Map<String, Any?>
+    val clients = json["client"] as List<Map<String, Any?>>
+    val client = clients.firstOrNull { ((it["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>)["package_name"] == "app.smartconvo" }
+        ?: return@run emptyMap()
+    val oauth = (client["oauth_client"] as List<Map<String, Any?>>?).orEmpty()
+    mapOf(
+        "PROJECT_ID" to info["project_id"].toString(),
+        "SENDER_ID" to info["project_number"].toString(),
+        "BUCKET" to (info["storage_bucket"] ?: "").toString(),
+        "APP_ID" to (client["client_info"] as Map<*, *>)["mobilesdk_app_id"].toString(),
+        "API_KEY" to ((client["api_key"] as List<Map<*, *>>).first()["current_key"]).toString(),
+        "WEB_CLIENT_ID" to (oauth.firstOrNull { it["client_type"].toString() == "3" }?.get("client_id") ?: "").toString(),
+    )
+}
+
+/** The communities build's manifest: the main one with network access and the push service added. */
+val communitiesManifest: File = layout.buildDirectory.file("generated/communities/AndroidManifest.xml").get().asFile.also { out ->
+    if (!communities) return@also
+    val main = file("src/main/AndroidManifest.xml").readText()
+    val text = main
+        .replace(Regex("""\s*<uses-permission android:name="android.permission.INTERNET" tools:node="remove" />"""), "")
+        .replace(Regex("""\s*<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />"""), "")
+        .replace(
+            "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />",
+            "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n" +
+                "    <uses-permission android:name=\"android.permission.INTERNET\" />\n" +
+                "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />",
+        )
+        .replace(
+            "    </application>",
+            "        <service android:name=\"app.smartconvo.communities.PushService\" android:exported=\"false\">\n" +
+                "            <intent-filter><action android:name=\"com.google.firebase.MESSAGING_EVENT\" /></intent-filter>\n" +
+                "        </service>\n    </application>",
+        )
+    check(text.contains("android.permission.INTERNET\" />") && text.contains("PushService")) { "communities manifest not generated" }
+    out.parentFile.mkdirs()
+    if (!out.exists() || out.readText() != text) out.writeText(text)
+}
+
 android {
     namespace = "app.smartconvo"
     compileSdk = 36
@@ -18,6 +68,11 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        fun quoted(v: String?) = "\"" + (v ?: "").replace("\\", "").replace("\"", "") + "\""
+        buildConfigField("String", "DORE_API_URL", quoted(findProperty("dore.apiUrl") as String?))
+        for (k in listOf("PROJECT_ID", "SENDER_ID", "BUCKET", "APP_ID", "API_KEY", "WEB_CLIENT_ID")) {
+            buildConfigField("String", "FIREBASE_$k", quoted(firebaseIds[k]))
+        }
         // Phones: 64-bit ARM only. The x86_64 emulator builds pass -Psmartconvo.abis=x86_64, so the
         // 45 MB x86_64 ONNX Runtime library never ships to users. On other ABIs ONNX Runtime is absent
         // and the app falls back to keyword search (MeaningSearch catches the load failure).
@@ -41,7 +96,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
+    sourceSets["main"].java.srcDir(if (communities) "src/communitiesOn/java" else "src/communitiesOff/java")
+    if (communities) sourceSets["main"].manifest.srcFile(communitiesManifest)
     // The sample documents and question list shared with the engine's JVM suite (testdata/).
     sourceSets["androidTest"].assets.srcDir(rootProject.file("testdata"))
     packaging {
@@ -77,6 +134,18 @@ dependencies {
 
     // MiniLM meaning search on device (MIT). Same version as the engine's JVM tests.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:${providers.gradleProperty("onnxruntime.version").get()}")
+
+    if (communities) {
+        implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+        implementation("com.google.firebase:firebase-auth")
+        implementation("com.google.firebase:firebase-messaging")
+        implementation("com.google.firebase:firebase-appcheck-playintegrity")
+        debugImplementation("com.google.firebase:firebase-appcheck-debug")
+        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
+        implementation("androidx.credentials:credentials:1.5.0")
+        implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+        implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    }
 
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

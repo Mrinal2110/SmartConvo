@@ -260,6 +260,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                             turn, onOpenSource, onSpeak = { speaker.speak(it) },
                             reveal = live[turn.seq] == true || (live.containsKey(turn.seq) && turn.state == TurnState.DONE && !speakAnswers && live[turn.seq] != false),
                             onRetry = { vm.retry(turn.seq) }, onAskAgain = { vm.ask(turn.question) },
+                            footer = { a -> app.smartconvo.communities.CommunitiesEntry.AnswerFooter(vm, turn.question, a) },
                         )
                     }
                     val prev = turns.getOrNull(i - 1)
@@ -495,6 +496,7 @@ private fun EmptyChat(vm: AppViewModel) {
 fun TurnView(
     turn: ChatTurn, onOpenSource: (AnswerRecord) -> Unit, onSpeak: (String) -> Unit,
     reveal: Boolean = false, onRetry: () -> Unit = {}, onAskAgain: () -> Unit = {},
+    footer: @Composable (AnswerRecord) -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -550,6 +552,7 @@ fun TurnView(
                             modifier = Modifier.padding(top = 2.dp).offset(x = (-6).dp).clip(CircleShape).clickable(onClickLabel = "More detail") { onOpenSource(a) }
                                 .padding(horizontal = 6.dp, vertical = 8.dp),
                         )
+                        footer(a)
                 }
             }
         }
