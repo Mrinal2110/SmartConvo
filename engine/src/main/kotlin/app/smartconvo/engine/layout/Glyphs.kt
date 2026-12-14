@@ -54,9 +54,25 @@ class Line(val words: List<Word>, val typed: Set<String> = emptySet()) {
 }
 
 object Words {
+    /**
+     * Glyphs a reader can see. Text drawn off the page or too small to read (under half a point) is hidden
+     * text: never shown, so never answered from. Hidden-text tricks in shared PDFs use exactly these.
+     * Invisible OCR text laid over a scan is kept: that is the page's real words.
+     */
+    fun visible(page: PageGlyphs): List<Glyph> {
+        if (page.width <= 0f || page.height <= 0f) return page.glyphs.filter { it.text.isNotEmpty() && it.size > 0.5f }
+        // Rotated pages report positions already turned while the page size is not, so bound both axes by
+        // the longer side: only text clearly outside the sheet counts as off the page.
+        val side = maxOf(page.width, page.height); val m = side * 0.02f
+        return page.glyphs.filter { g ->
+            g.text.isNotEmpty() && g.size > 0.5f &&
+                g.x + g.w >= -m && g.x <= side + m && g.y >= -m && g.y - g.size <= side + m
+        }
+    }
+
     /** Groups glyphs into lines (same baseline) and words (gaps), re-joining letter-spaced form text. */
     fun lines(page: PageGlyphs): List<Line> {
-        val gs = page.glyphs.filter { it.text.isNotEmpty() && it.size > 0.5f }.sortedWith(compareBy({ it.y }, { it.x }))
+        val gs = visible(page).sortedWith(compareBy({ it.y }, { it.x }))
         val rows = mutableListOf<MutableList<Glyph>>()
         for (g in gs) {
             val row = rows.lastOrNull()

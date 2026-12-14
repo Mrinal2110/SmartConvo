@@ -48,6 +48,7 @@ object OcrPages {
             pages = plain, glyphs = pages,
             ocrPages = (text.ocrPages + ocr.keys.map { it + 1 }).distinct().sorted(),
             unclearWords = (text.unclearWords + unclear).distinct().take(MAX_UNCLEAR),
+            ocrConfidence = text.ocrConfidence + ocr.filterValues { it.isNotEmpty() }.map { (i, ws) -> (i + 1) to ws.map { it.confidence }.average().toFloat() },
         )
     }
 

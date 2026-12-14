@@ -235,7 +235,7 @@ object DocxExtractor {
         var inPara = false
         var inText = false
         var paraStyle: String? = null
-        var outlineLevel = false
+        var outlineLevel: Int? = null
 
         fun endParagraph() {
             val t = para.toString().replace(Regex("[ \\t]+"), " ").trim()
@@ -243,16 +243,18 @@ object DocxExtractor {
                 if (t.isNotEmpty()) { if (cellText.isNotEmpty()) cellText.append('\n'); cellText.append(t) }
             } else if (t.isNotEmpty()) {
                 val style = paraStyle?.lowercase() ?: ""
-                val isHeading = outlineLevel || style.startsWith("heading") || style == "title" || style.startsWith("berschrift")
+                val isHeading = outlineLevel != null || style.startsWith("heading") || style == "title" || style.startsWith("berschrift")
                 if (isHeading) {
                     currentHeading = t
-                    blocks += Block(blocks.size, BlockKind.HEADING, t, SourceLocator(heading = t, paragraph = paraIndex))
+                    // "Heading2" / "berschrift2" carry the level; an outline level counts from 0; a title is level 1.
+                    val level = style.takeLastWhile { it.isDigit() }.toIntOrNull() ?: outlineLevel?.plus(1) ?: 1
+                    blocks += Block(blocks.size, BlockKind.HEADING, t, SourceLocator(heading = t, paragraph = paraIndex), level = level.coerceIn(1, 9))
                 } else {
                     blocks += Block(blocks.size, BlockKind.PARAGRAPH, t, SourceLocator(heading = currentHeading, paragraph = paraIndex))
                 }
                 paraIndex++
             }
-            para.clear(); paraStyle = null; outlineLevel = false
+            para.clear(); paraStyle = null; outlineLevel = null
         }
 
         for (m in TAG.findAll(xml)) {
@@ -271,7 +273,7 @@ object DocxExtractor {
                 "w:tab" -> if (inPara && !closing) para.append('\t')
                 "w:br", "w:cr" -> if (inPara && !closing) para.append('\n')
                 "w:pStyle" -> VAL_ATTR.find(attrs)?.let { paraStyle = it.groupValues[1] }
-                "w:outlineLvl" -> outlineLevel = true
+                "w:outlineLvl" -> outlineLevel = VAL_ATTR.find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it < 9 } ?: outlineLevel
                 "w:tbl" -> if (!closing) { tableDepth++; if (tableDepth == 1) { tableIndex++; row = -1 } } else tableDepth--
                 "w:tr" -> if (!closing && tableDepth == 1) { row++; col = -1 }
                 "w:tc" -> if (tableDepth == 1) {

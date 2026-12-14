@@ -12,6 +12,8 @@ import app.smartconvo.engine.DocFormat
 import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.ExtractionNotes
 import app.smartconvo.engine.FieldSpan
+import app.smartconvo.engine.Origin
+import app.smartconvo.engine.doc.DoreDoc
 import app.smartconvo.engine.SourceLocator
 import app.smartconvo.engine.library.Folder
 import app.smartconvo.engine.library.FolderReport
@@ -32,7 +34,7 @@ import org.json.JSONObject
  * - The database lives in app-private storage, excluded from backups and device transfer.
  */
 class SqliteLibraryStore(context: Context) :
-    SQLiteOpenHelper(context, "smartconvo.db", null, 3), LibraryStore, FolderStore, ChatStore {
+    SQLiteOpenHelper(context, "smartconvo.db", null, 4), LibraryStore, FolderStore, ChatStore {
 
     private val vault = Vault.get(context)
 
@@ -47,7 +49,7 @@ class SqliteLibraryStore(context: Context) :
                 library_id TEXT NOT NULL, doc_id TEXT NOT NULL, revision INTEGER NOT NULL,
                 name TEXT NOT NULL, format TEXT NOT NULL, text_bytes INTEGER NOT NULL,
                 imported_at INTEGER NOT NULL, page_count INTEGER,
-                skipped_pages TEXT, uncertain_pages TEXT, warnings TEXT,
+                skipped_pages TEXT, uncertain_pages TEXT, warnings TEXT, format_version INTEGER,
                 PRIMARY KEY(library_id, doc_id))""",
         )
         db.execSQL(
@@ -57,6 +59,7 @@ class SqliteLibraryStore(context: Context) :
                 page INTEGER, heading TEXT, paragraph INTEGER, tbl INTEGER, row INTEGER, col INTEGER,
                 line_start INTEGER, line_end INTEGER,
                 box TEXT, fields TEXT, section TEXT, header TEXT, role TEXT,
+                level INTEGER, origin TEXT, confidence REAL,
                 PRIMARY KEY(library_id, doc_id, revision, ordinal))""",
         )
         createFolders(db)
@@ -66,6 +69,19 @@ class SqliteLibraryStore(context: Context) :
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createFolders(db)
         if (oldVersion < 3) upgradeTo3(db)
+        if (oldVersion < 4) upgradeTo4(db)
+    }
+
+    /**
+     * Version 4 (DoRe Document v1): blocks gain heading level, how they were read (typed, OCR, cloud) and
+     * the reader's confidence; documents record the format version they were stored in. Older rows keep
+     * nulls, and the format view works those parts out from the stored blocks instead.
+     */
+    private fun upgradeTo4(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE blocks ADD COLUMN level INTEGER")
+        db.execSQL("ALTER TABLE blocks ADD COLUMN origin TEXT")
+        db.execSQL("ALTER TABLE blocks ADD COLUMN confidence REAL")
+        db.execSQL("ALTER TABLE documents ADD COLUMN format_version INTEGER")
     }
 
     /** Folders (version 2). The report columns stay empty until a folder report exists. */
@@ -215,6 +231,9 @@ class SqliteLibraryStore(context: Context) :
                     section = vault.open(c.str("section")),
                     header = vault.open(c.str("header")),
                     role = c.str("role"),
+                    level = c.int("level"),
+                    origin = c.str("origin")?.let { o -> Origin.entries.firstOrNull { it.name == o } } ?: Origin.TYPED,
+                    confidence = c.getColumnIndexOrThrow("confidence").let { i -> if (c.isNull(i)) null else c.getFloat(i) },
                 )
             }
         }
@@ -237,6 +256,7 @@ class SqliteLibraryStore(context: Context) :
                 put("skipped_pages", rev.notes.skippedPages.joinToString(","))
                 put("uncertain_pages", rev.notes.uncertainOrderPages.joinToString(","))
                 put("warnings", vault.seal(rev.notes.warnings.joinToString("\n")))
+                put("format_version", DoreDoc.FORMAT_VERSION)
             })
             for (b in rev.blocks) {
                 db.insertOrThrow("blocks", null, ContentValues().apply {
@@ -250,6 +270,9 @@ class SqliteLibraryStore(context: Context) :
                     if (b.fields.isNotEmpty()) put("fields", vault.seal(encodeFields(b.fields)))
                     b.section?.let { put("section", vault.seal(it)) }; b.header?.let { put("header", vault.seal(it)) }
                     b.role?.let { put("role", it) }
+                    b.level?.let { put("level", it) }
+                    if (b.origin != Origin.TYPED) put("origin", b.origin.name)
+                    b.confidence?.let { put("confidence", it) }
                 })
             }
             db.setTransactionSuccessful()

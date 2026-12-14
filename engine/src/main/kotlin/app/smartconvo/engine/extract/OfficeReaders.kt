@@ -275,7 +275,7 @@ object OfficeReaders {
                 t.text != null && inT && inPara -> para.append(t.text)
             }
             val title = heading ?: slideBlocks.firstOrNull { it.kind == BlockKind.HEADING }?.text
-            if (heading != null) out += Block(0, BlockKind.HEADING, heading!!, SourceLocator(page = page, heading = heading), section = "Slide $page")
+            if (heading != null) out += Block(0, BlockKind.HEADING, heading!!, SourceLocator(page = page, heading = heading), section = "Slide $page", level = 1)
             for (b in slideBlocks) out += b.copy(locator = b.locator.copy(heading = b.locator.heading ?: title), section = "Slide $page")
         }
         return out
@@ -287,7 +287,7 @@ object OfficeReaders {
         val xml = text(parts, "content.xml") ?: return emptyList()
         val out = mutableListOf<Block>()
         var heading: String? = null; var para = 0
-        odfWalk(xml, onHeading = { t -> heading = t; out += Block(0, BlockKind.HEADING, t, SourceLocator(heading = t)) },
+        odfWalk(xml, onHeading = { t, level -> heading = t; out += Block(0, BlockKind.HEADING, t, SourceLocator(heading = t), level = level) },
             onPara = { t -> out += Block(0, BlockKind.PARAGRAPH, t, SourceLocator(heading = heading, paragraph = para++)) },
             onTable = { name, rows, no -> tableBlocks(name, rows, no, null, out) })
         return out
@@ -296,7 +296,7 @@ object OfficeReaders {
     private fun odfSheets(parts: Map<String, ByteArray>): List<Block> {
         val xml = text(parts, "content.xml") ?: return emptyList()
         val out = mutableListOf<Block>()
-        odfWalk(xml, onHeading = {}, onPara = {}, onTable = { name, rows, no -> tableBlocks(name, rows, no, no + 1, out) })
+        odfWalk(xml, onHeading = { _, _ -> }, onPara = {}, onTable = { name, rows, no -> tableBlocks(name, rows, no, no + 1, out) })
         return out
     }
 
@@ -308,7 +308,7 @@ object OfficeReaders {
         for ((i, m) in pages.withIndex()) {
             val page = i + 1
             val texts = mutableListOf<String>()
-            odfWalk(m.value, onHeading = { texts += it }, onPara = { texts += it }, onTable = { name, rows, no -> tableBlocks(name, rows, page * 100 + no, page, out) })
+            odfWalk(m.value, onHeading = { t, _ -> texts += t }, onPara = { texts += it }, onTable = { name, rows, no -> tableBlocks(name, rows, page * 100 + no, page, out) })
             val title = texts.firstOrNull()?.takeIf { it.length <= 80 }
             for ((j, t) in texts.withIndex()) out += Block(0, if (j == 0 && title != null) BlockKind.HEADING else BlockKind.PARAGRAPH, t, SourceLocator(page = page, heading = title), section = "Slide $page")
         }
@@ -316,10 +316,10 @@ object OfficeReaders {
     }
 
     /** Walks ODF content: headings, paragraphs and tables (with repeated rows/columns capped). */
-    private fun odfWalk(xml: String, onHeading: (String) -> Unit, onPara: (String) -> Unit, onTable: (String, List<List<String>>, Int) -> Unit) {
+    private fun odfWalk(xml: String, onHeading: (String, Int) -> Unit, onPara: (String) -> Unit, onTable: (String, List<List<String>>, Int) -> Unit) {
         val sb = StringBuilder()
         var depth = 0 // nesting of text:p / text:h
-        var isHeading = false
+        var isHeading = false; var headingLevel = 1
         var tableDepth = 0; var tableName = ""; var tables = 0
         val rows = mutableListOf<MutableList<String>>(); var rowRepeat = 1; var cellRepeat = 1
         val cell = StringBuilder(); var inCell = false
@@ -352,7 +352,10 @@ object OfficeReaders {
             }
             (t.name == "text:p" || t.name == "text:h") && !t.closing -> {
                 if (t.selfClosing) continue
-                if (depth == 0) { sb.clear(); isHeading = t.name == "text:h" }
+                if (depth == 0) {
+                    sb.clear(); isHeading = t.name == "text:h"
+                    headingLevel = attr(t.attrs, "text:outline-level")?.toIntOrNull()?.coerceIn(1, 9) ?: 1
+                }
                 depth++
             }
             (t.name == "text:p" || t.name == "text:h") && t.closing -> {
@@ -360,7 +363,7 @@ object OfficeReaders {
                 if (depth == 0) {
                     val text = clean(sb.toString())
                     if (inCell) cell.append(if (cell.isNotEmpty()) "\n" else "").append(text)
-                    else if (tableDepth == 0 && text.isNotBlank()) if (isHeading) onHeading(text) else onPara(text)
+                    else if (tableDepth == 0 && text.isNotBlank()) if (isHeading) onHeading(text, headingLevel) else onPara(text)
                 }
             }
             t.name == "text:s" -> if (depth > 0) sb.append(" ".repeat((attr(t.attrs, "text:c")?.toIntOrNull() ?: 1).coerceIn(1, 8)))
@@ -400,12 +403,12 @@ object OfficeReaders {
 
     /** XHTML chapter → headings, paragraphs and list items; scripts, styles and navigation skipped. */
     private fun htmlBlocks(html: String, chapter: Int, out: MutableList<Block>) {
-        val sb = StringBuilder(); var kind: BlockKind? = null; var skip = 0; var heading: String? = null; var para = 0
+        val sb = StringBuilder(); var kind: BlockKind? = null; var level: Int? = null; var skip = 0; var heading: String? = null; var para = 0
         val blockTags = setOf("p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "dd", "dt", "blockquote", "div", "pre")
         fun flush() {
             val t = clean(sb.toString())
             if (t.isNotBlank() && kind != null) {
-                if (kind == BlockKind.HEADING) { heading = t; out += Block(0, BlockKind.HEADING, t, SourceLocator(page = chapter, heading = t), section = "Chapter $chapter") }
+                if (kind == BlockKind.HEADING) { heading = t; out += Block(0, BlockKind.HEADING, t, SourceLocator(page = chapter, heading = t), section = "Chapter $chapter", level = level) }
                 else out += Block(0, BlockKind.PARAGRAPH, t, SourceLocator(page = chapter, heading = heading, paragraph = para++), section = "Chapter $chapter")
             }
             sb.clear(); kind = null
@@ -415,7 +418,11 @@ object OfficeReaders {
             when {
                 n in setOf("script", "style", "nav", "head") && !t.selfClosing -> if (t.closing) skip-- else skip++
                 skip > 0 -> Unit
-                n in blockTags && !t.closing -> { flush(); kind = if (n.length == 2 && n[0] == 'h' && n[1].isDigit()) BlockKind.HEADING else BlockKind.PARAGRAPH }
+                n in blockTags && !t.closing -> {
+                    flush()
+                    val h = n.length == 2 && n[0] == 'h' && n[1].isDigit()
+                    kind = if (h) BlockKind.HEADING else BlockKind.PARAGRAPH; level = if (h) n[1].digitToInt() else null
+                }
                 n in blockTags && t.closing -> flush()
                 n == "br" -> sb.append('\n')
                 t.text != null -> { if (kind == null) kind = BlockKind.PARAGRAPH; sb.append(t.text) }
