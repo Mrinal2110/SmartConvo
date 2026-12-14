@@ -3,7 +3,8 @@ FROM python:3.13-slim
 
 # OpenCV (used by RapidOCR) needs libgl1 + libglib. Tesseract reads Indian scripts:
 # Telugu, Tamil, Kannada, Bengali, Hindi (Devanagari), plus English and script detection (osd).
-RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 curl \
+# A headless Java runtime runs OpenDataLoader PDF (hidden-text check and heading levels in /v1/recover).
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 curl default-jre-headless \
        tesseract-ocr tesseract-ocr-osd tesseract-ocr-eng tesseract-ocr-hin tesseract-ocr-tel \
        tesseract-ocr-tam tesseract-ocr-kan tesseract-ocr-ben \
     && rm -rf /var/lib/apt/lists/*

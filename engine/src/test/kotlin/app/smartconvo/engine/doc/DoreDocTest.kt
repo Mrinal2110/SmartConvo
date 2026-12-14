@@ -213,3 +213,28 @@ class DoreDocTest {
         assertEquals(listOf(-1, 0), dore.outline.map { it.parent })
     }
 }
+
+/** JSON written by the cloud helper's /v1/recover (testdata/cloud) is read by the phone and answered from. */
+class CloudDoreTest {
+    private fun json(name: String) = CloudDoreTest::class.java.getResource("/cloud/$name")!!.readText()
+
+    @Test fun recoveredScanBecomesAnAnswerableDocument() {
+        val doc = DoreJson.decode(json("recovered-scan.dore.json"), "Invoice scan")
+        val dore = Standardize.of(doc)
+        assertEquals(emptyList(), Validate.problems(dore))
+        assertTrue(doc.blocks.all { it.origin == Origin.CLOUD && it.confidence != null })
+        assertEquals(PageSource.CLOUD, dore.pages.single().source)
+        val lib = app.smartconvo.engine.library.Library("personal", app.smartconvo.engine.library.InMemoryStore())
+        lib.add(doc)
+        val engine = app.smartconvo.engine.qa.AnswerEngine(lib, { java.time.LocalDate.of(2027, 3, 1) })
+        assertTrue("INV-2027-0042" in engine.ask("What is the invoice number?").display)
+        assertTrue("4,128.82" in engine.ask("What is the total?").display)
+    }
+
+    @Test fun recoveredTypedPdfKeepsTablesAndLevels() {
+        val dore = Standardize.of(DoreJson.decode(json("recovered-typed.dore.json")))
+        assertEquals(emptyList(), Validate.problems(dore))
+        assertEquals(listOf("Item", "Amount", "Due"), dore.tables.single().columns)
+        assertEquals(1, dore.blocks.first().level)
+    }
+}
