@@ -17,7 +17,7 @@ import app.smartconvo.engine.structure.StructureQuestions.Companion.cite
 object Lists {
     data class Found(val doc: DocumentRevision, val label: Block, val items: List<Block>)
 
-    private val LIST_Q = Regex("(?i)^\\s*(?:what|which) (?:are|were)\\b|^\\s*(?:list|name|show)\\b|^\\s*tell me (?:all|the)\\b|^\\s*how many\\b|\\bthe (?:\\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|last) (?:\\w+ )?(?:one|item|point|duty|thing|step|rule|benefit)\\b|\\b(?:is|are)\\b.+\\b(?:one of|among|included|part of)\\b|^\\s*does (?:it|this|the \\w+) include\\b")
+    private val LIST_Q = Regex("(?i)^\\s*(?:what|which) (?:are|were)\\b|^\\s*which (?:\\w+ ){1,3}(?:are|can|may)\\b|^\\s*(?:list|name|show)\\b|^\\s*tell me (?:all|the)\\b|^\\s*how many\\b|\\bthe (?:\\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|last) (?:\\w+ )?(?:one|item|point|duty|thing|step|rule|benefit)\\b|\\b(?:is|are)\\b.+\\b(?:one of|among|included|part of)\\b|^\\s*does (?:it|this|the \\w+) include\\b")
     private val HOW_MANY = Regex("(?i)^\\s*how many\\b")
     private val ORDINAL = Regex("(?i)\\bthe (\\d+)(?:st|nd|rd|th)\\b|\\bthe (first|second|third|fourth|fifth|last)\\b")
     private val INCLUDES = Regex("(?i)\\b(?:does it include|is there|are there|includes?|one of|among|part of)\\b")
@@ -56,7 +56,8 @@ object Lists {
         val nouns = Text.contentTokens(q).filter { it !in LIST_NOUN_STOP && it.length > 2 }
         if (nouns.isEmpty()) return null
         // Try the nouns alone first ("duties"), then each word in turn: "does it include penetration testing?"
-        val f = find(docs, nouns.takeLast(1)) ?: find(docs, nouns) ?: (if (INCLUDES.containsMatchIn(q)) anyListWith(docs, nouns) else null) ?: return null
+        val f = find(docs, nouns.takeLast(1)) ?: find(docs, nouns) ?: (if (INCLUDES.containsMatchIn(q)) anyListWith(docs, nouns) else null)
+            ?: return if (!INCLUDES.containsMatchIn(q) && !HOW_MANY.containsMatchIn(q)) inline(q, docs, nouns) else null
         val texts = f.items.map { StructureQuestions.short(ListMarkers.clean(it.text).trim(), 120).trimEnd('.') }
         val label = ListMarkers.strip(f.label.text.trim()).first.trimEnd(':').trim()
         if (INCLUDES.containsMatchIn(q) && !HOW_MANY.containsMatchIn(q)) {
@@ -76,6 +77,41 @@ object Lists {
         val text = "${texts.size} listed:\n" + shown.joinToString("\n") { "• $it" } + if (more > 0) "\n+ $more more" else ""
         return answered(text, f.items.take(shown.size).map { cite(f.doc, it) }, speech = "${texts.size} are listed, including ${shown.take(3).joinToString(", ")}.")
     }
+
+    /**
+     * A list written inside a sentence: "the recreational facilities and amenities located in the Community,
+     * including, without limitation, the community center, clubhouse, ... and fitness centers". Only for a
+     * plural question ("what are the amenities") and only when the asked word comes right before the list.
+     */
+    private fun inline(q: String, docs: List<DocumentRevision>, nouns: List<String>): AnswerRecord? {
+        val plural = Regex("(?i)\\b[a-z]{3,}(?:ies|s)\\b").findAll(q).map { it.value.lowercase() }.toList()
+        val asked = nouns.filter { n -> plural.any { Text.contentTokens(it).contains(n) } }.ifEmpty { return null }
+        val words = asked.flatMap { listWords(it) }.toSet()
+        var best: Triple<DocumentRevision, Block, List<String>>? = null
+        for (d in docs) for (b in d.blocks) {
+            if (b.kind == BlockKind.FURNITURE || b.kind == BlockKind.CELL) continue
+            for (m in INLINE_LIST.findAll(b.text.replace(Regex("\\s+"), " "))) {
+                val lead = Text.contentTokens(m.groupValues[1])
+                if (lead.none { it in words }) continue
+                val items = m.groupValues[2].replace(Regex("(?i)^the\\s+"), "").split(Regex("\\s*,\\s*(?:and\\s+|or\\s+)?|\\s+(?:and|or|and/or)\\s+"))
+                    .map { it.trim().removePrefix("the ").trim() }.filter { it.isNotEmpty() && !Regex("(?i)^(?:if any|etc|and so on)$").matches(it) }
+                if (items.size < 3 || items.any { it.split(' ').size > 5 || it.any(Char::isDigit) }) continue
+                if (best == null || items.size > best.third.size) best = Triple(d, b, items)
+            }
+        }
+        val (d, b, items) = best ?: return null
+        val label = asked.last().let { a -> plural.firstOrNull { Text.contentTokens(it).contains(a) } ?: a }
+        val hedge = if (Regex("(?i)\\bif any\\b").containsMatchIn(b.text)) " The document adds \"if any\", so not every one may exist here." else ""
+        val shown = items.take(INLINE_MAX)
+        val more = if (items.size > shown.size) "\n+ ${items.size - shown.size} more" else ""
+        return answered("The $label listed are:\n" + shown.joinToString("\n") { "• ${it.replaceFirstChar(Char::uppercase)}" } + more + (if (hedge.isNotEmpty()) "\n" + hedge.trim() else ""),
+            listOf(cite(d, b)), speech = "The $label listed are ${shown.dropLast(1).joinToString(", ")} and ${shown.last()}.$hedge")
+    }
+
+    private const val INLINE_MAX = 12
+
+    // "<lead words>, including[, without limitation,] A, B, C and D" up to a bracket, semicolon or full stop.
+    private val INLINE_LIST = Regex("(?i)([^,;.()]{3,120}?),?\\s+(?:including|such as|namely)(?:,? (?:but not limited to|without limitation),?)?:?\\s+([^;.()]{10,400})")
 
     /** "Does it include penetration testing?": the list whose items have the asked words. */
     private fun anyListWith(docs: List<DocumentRevision>, nouns: List<String>): Found? {

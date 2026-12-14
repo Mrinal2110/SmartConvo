@@ -222,6 +222,8 @@ class AnswerEngine(
         // Questions about the library itself ("how many documents?") come from the app's list, not from document text.
         if (forced == null) LibraryQuestions.answer(q, idx.docs)?.let { return routed("library", it) }
         // Questions across a folder's documents: compare, which came first, "the person who approved the order".
+        // "What are they?" right after a list question ("what are the amenities?") asks it again.
+        if (forced == null && THEY_Q.matches(q.trim())) (state.turns.lastOrNull()?.first ?: state.lastQuestion)?.takeIf { LIST_ASK.containsMatchIn(it) && !THEY_Q.matches(it.trim()) }?.let { return answer(it, idx, null) }
         if (forced == null) folderHops.answer(q, idx.docs) { q2, ds -> answer(q2, if (ds.size == idx.docs.size) idx else LibraryIndex(ds), forced = null) }?.let { return routed("folder-hops", it) }
         if (forced == null) app.smartconvo.engine.calc.Calculator.answer(q)?.let { return routed("calculator", it) }
         // A folder (or several documents) as one family: links, mentions, invoice-to-payment, overview.
@@ -1141,6 +1143,8 @@ class AnswerEngine(
             "history", "all", "list", "every", "past", "earlier", "former", "time", "first", "last", "start", "started", "end", "ended",
             "join", "joined", "leave", "left", "still", "ever", "kind", "type", "sort", "do", "doe", "done", "go", "went", "place",
         )
+        private val THEY_Q = Regex("(?i)(?:so )?(?:what|which) (?:are|were) (?:they|those|these|them)\\s*\\??|(?:list|name) (?:them|those|these)(?: all)?\\s*\\??")
+        private val LIST_ASK = Regex("(?i)^\\s*(?:what|which)\\b.*\\b[a-z]{3,}(?:ies|s)\\b")
         private val EXPLAIN_LAST = Regex(
             "^(?:(?:so|and|ok(?:ay)?|sorry)[, ]+)?(?:what (?:does|do|did) (?:that|this|it) (?:mean|imply|say)|what do you mean|meaning|" +
                 "(?:(?:can|could) you |please )?(?:explain|elaborate(?: on)?|clarify|expand on) (?:that|this|it|more|further)(?: (?:in simple words|simply|please))?|" +
