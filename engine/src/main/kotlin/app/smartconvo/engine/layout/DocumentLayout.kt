@@ -54,6 +54,7 @@ object DocumentLayout {
         val skipped = mutableListOf<Int>()
         var tableNo = -1
         var openTable: Region.Table? = null
+        var titled = false
         for ((i, pageLines) in lines.withIndex()) {
             val pageNo = i + 1
             if (pageLines.sumOf { l -> l.text.count { it.isLetterOrDigit() } } < 16) { skipped += pageNo; continue }
@@ -70,6 +71,14 @@ object DocumentLayout {
                     box, fields, section, header, role,
                 )
             }
+            // A running header that tops the first page is also the document's title ("Model Leave Benefit
+            // Act, 1981" on every page): the first time, it is read as the title; after that, as furniture.
+            val titleLine = if (titled || body.isEmpty()) null else furniture[i].filter { l ->
+                l.y < pages[i].height * 0.09f && l.y < body.first().y && l.text.count(Char::isLetter) >= 4 && !PAGE_NO.containsMatchIn(l.text) &&
+                    (l.size >= bodySize * 1.15f || l.words.all { BOLD.containsMatchIn(it.font) })
+            }.minByOrNull { it.y }
+            if (!body.isEmpty()) titled = true
+            titleLine?.let { l -> add(BlockKind.HEADING, l.text.trim(), box(l.words), style = HeadingStyle(l.size, l.words.all { BOLD.containsMatchIn(it.font) })) }
             for (region in Regions.of(body)) when (region) {
                 is Region.Text -> for (p in paragraphs(region.lines, bodySize, typedFonts)) add(p.kind, p.text, p.box, p.fields, style = HeadingStyle(p.size, p.bold))
                 is Region.Grid -> for ((label, value) in region.pairs) {
@@ -107,7 +116,7 @@ object DocumentLayout {
                 }
             }
             // Headers and footers last, so they never interrupt a table or a paragraph.
-            for (l in furniture[i]) blocks += Block(blocks.size, BlockKind.FURNITURE, l.text, SourceLocator(page = pageNo), box(l.words), section = section)
+            for (l in furniture[i]) if (l !== titleLine) blocks += Block(blocks.size, BlockKind.FURNITURE, l.text, SourceLocator(page = pageNo), box(l.words), section = section)
         }
         val levelled = headingLevels(blocks, headingStyles)
         return Result(runningTitles(repeatedAsFurniture(levelled, pages.size), pages.size), skipped, sections)
@@ -268,7 +277,9 @@ object DocumentLayout {
             val typedOnly = l.words.all { family(it.font) in typedFonts }
             val big = l.size >= bodySize * 1.2f
             val bold = l.words.all { BOLD.containsMatchIn(it.font) } && !typedOnly
-            val shortLine = text.length <= 70 && !text.trimEnd().endsWith('.') && !text.trimEnd().endsWith(',')
+            val shortLine = text.length <= 70 && (!text.trimEnd().endsWith('.') || ABBREVIATION_END.containsMatchIn(text)) && !text.trimEnd().endsWith(',')
+            // A large title may have a colon ("FrostLine refrigerators: compare models"); with no figure after it, it's no label.
+            val bigTitle = l.size >= bodySize * 1.3f && text.substringAfter(':').none { it.isDigit() }
             val gapBefore = if (i == 0) 0f else l.y - lines[i - 1].y
             // A line right under a paragraph line of the same size and style continues it (address blocks), even if bold or large.
             val continues = buf.isNotEmpty() && gapBefore <= 1.45f * pitch && abs(buf.last().size - l.size) < 0.5f &&
@@ -281,7 +292,7 @@ object DocumentLayout {
             val wrapsOn = next != null && abs(next.size - l.size) < 0.5f && next.y - l.y <= 1.45f * pitch &&
                 next.text.firstOrNull { it.isLetterOrDigit() }?.isLowerCase() == true && !text.trimEnd().endsWith('.')
             val isHeading = !continues && !midSentence && !wrapsOn && !typedOnly && shortLine && text.any { it.isLetter() } && (big || (bold && text.split(' ').size <= 10)) &&
-                !FieldPatterns.LABEL_VALUE.containsMatchIn(text) && !VALUE_IN_LINE.containsMatchIn(text) && !notTitle(text)
+                (bigTitle || !FieldPatterns.LABEL_VALUE.containsMatchIn(text)) && !VALUE_IN_LINE.containsMatchIn(text) && !notTitle(text)
             when {
                 isHeading -> {
                     // Consecutive title lines of the same size form one heading ("Business Guild:" / "Connecting …").
@@ -328,6 +339,8 @@ object DocumentLayout {
     private val DATE_OR_MONEY = Regex("(?i)\\b\\d{1,2}(st|nd|rd|th)?[ -](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?[ -]\\d{2,4}\\b|\\brs\\.?\\s?\\d|[₹$€£]\\s?\\d")
 
     private val BOLD = Regex("bold|black|heavy|semibold", RegexOption.IGNORE_CASE)
+    /** A name that ends in an abbreviation's full stop is still a title: "Gulf Coast Plumbing Co." */
+    private val ABBREVIATION_END = Regex("\\b(Co|Ltd|Inc|Pvt|Corp|Bros|LLC|LLP|Dept|Govt|St|Dr|Jr|Sr)\\.\\s*$")
     private val BULLET = Regex("^(?:[•▪●◦‣∙·*–→✓✕-]|\\d{1,2}[.)](?=\\s))\\s*")
     /** A numbered clause title in capitals: "6. RENT AND CHARGES." / "XIII. WAIVER/SEVERABILITY CLAUSE." */
     private val CLAUSE = Regex("^(?:\\d{1,2}|[IVXL]{1,6})\\.\\s+[A-Z][A-Z0-9 ,&/'’()-]{2,60}\\.")
