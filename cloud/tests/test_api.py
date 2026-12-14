@@ -14,6 +14,7 @@ DOC = {"X-SC-Consent": "document,question"}
 
 def test_health():
     assert client.get("/healthz").json() == {"ok": True}
+    assert client.get("/health").json() == {"ok": True}
 
 
 def test_consent_required():

@@ -57,5 +57,5 @@ jobs:
       - name: Smoke test
         run: |
           URL=$(gcloud run services describe dore-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
-          curl -fsS "$URL/healthz"
+          curl -fsS "$URL/health"
           test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/v1/c/search?q=x")" = 401 || [ "${{ github.event_name == 'push' || inputs.communities }}" != "true" ]
