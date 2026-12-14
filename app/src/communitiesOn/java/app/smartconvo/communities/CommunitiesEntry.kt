@@ -36,6 +36,17 @@ object CommunitiesEntry {
     fun Screen(host: CommunitiesHost) = CommunitiesScreen(host)
 
     /**
+     * User decision 2026-12-14: everyone signs in with Google when the app first starts. The sign-in is
+     * remembered on the phone, so after that the app opens offline as before. Builds without Firebase ids
+     * (not set up yet) skip it.
+     */
+    @Composable
+    fun StartGate(content: @Composable () -> Unit) {
+        var ok by remember { mutableStateOf(!Dore.configured || (Dore.uid != null && !Dore.isGuest)) }
+        if (ok) content() else SignInScreen { ok = true }
+    }
+
+    /**
      * Under an answer about a community publication that the phone could not find: offer to send the
      * question privately to the publisher. Only for "not in the document" answers, never for chit-chat,
      * clarifications or answers that were found.
