@@ -113,3 +113,19 @@ def test_offline_dictionary_first(tmp_path):
                   dictionary_file=str(path))
     assert k.lookup("Tenant", "define")[0]["text"] == "(noun) One who rents."
     assert calls == []
+
+
+def test_appcheck_monitor_mode_lets_missing_tokens_through(monkeypatch):
+    import asyncio
+
+    import pytest
+    from fastapi import HTTPException
+
+    from smartcloud import auth
+    monkeypatch.setattr(auth, "APPCHECK_PROJECT", "123")
+    monkeypatch.setattr(auth, "APPCHECK_MODE", "enforce")
+    with pytest.raises(HTTPException):
+        asyncio.run(auth.require_app(None))
+    monkeypatch.setattr(auth, "APPCHECK_MODE", "monitor")
+    assert asyncio.run(auth.require_app(None)) is None
+    assert asyncio.run(auth.require_app("not-a-token")) is None
