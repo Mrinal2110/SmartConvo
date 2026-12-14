@@ -11,9 +11,10 @@ import java.util.UUID
 data class FolderReport(val text: String, val sourceKeys: Set<String>, val madeAtMillis: Long)
 
 /**
- * A user-made group of documents, like an album in a photo gallery. The name is only a label
- * for browsing: no answer, search or suggestion may depend on it. A document is in at most one
- * folder, and removing a folder never removes its documents.
+ * A user-made group of documents, shown to people as a "Stack" (the code keeps the older name Folder).
+ * The name is only a label for browsing: no answer, search or suggestion may depend on it. A document
+ * can be in several stacks (a stack is a light grouping, never a move), and removing a stack never
+ * removes its documents.
  */
 data class Folder(
     val id: String,
@@ -62,13 +63,16 @@ class Folders(
 
     fun folderOf(docId: String): Folder? = synchronized(lock) { folders.values.firstOrNull { docId in it.docIds } }
 
-    /** "New folder", or "New folder 2" when that name is taken. The user can rename it. */
+    /** Every stack the document is in, oldest first. */
+    fun stacksOf(docId: String): List<Folder> = synchronized(lock) { folders.values.filter { docId in it.docIds } }
+
+    /** "New stack", or "New stack 2" when that name is taken. The user can rename it. */
     fun suggestName(): String = synchronized(lock) {
         val taken = folders.values.map { it.name.trim().lowercase() }.toSet()
-        generateSequence(1) { it + 1 }.map { if (it == 1) "New folder" else "New folder $it" }.first { it.lowercase() !in taken }
+        generateSequence(1) { it + 1 }.map { if (it == 1) "New stack" else "New stack $it" }.first { it.lowercase() !in taken }
     }
 
-    /** Makes a folder holding [docIds], taking them out of any folder they were in. */
+    /** Makes a stack holding [docIds]; they stay in any other stack too. */
     fun create(name: String, docIds: Collection<String>): Folder = synchronized(lock) {
         val folder = Folder(UUID.randomUUID().toString(), cleanName(name) ?: suggestName(), emptyList(), clock())
         folders[folder.id] = folder
@@ -113,9 +117,8 @@ class Folders(
 
     private fun addLocked(id: String, docIds: Collection<String>): Boolean {
         val target = folders[id] ?: return false
-        val moving = docIds.toSet()
-        for (other in folders.values.toList()) if (other.id != id && other.docIds.any { it in moving }) put(other.copy(docIds = other.docIds - moving))
-        put(target.copy(docIds = target.docIds + moving.filter { it !in target.docIds }))
+        val adding = docIds.toSet()
+        put(target.copy(docIds = target.docIds + adding.filter { it !in target.docIds }))
         return true
     }
 

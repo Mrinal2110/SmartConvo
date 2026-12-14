@@ -158,9 +158,29 @@ private fun PictureNote(kind: app.smartconvo.engine.structure.PageKinds.Kind) {
 private fun TableView(rows: List<List<String>>, marked: Boolean) {
     if (rows.isEmpty()) return
     val cols = rows.maxOf { it.size }
+    val bg = if (marked) Yellow.copy(alpha = if (Colors.p.dark) 0.12f else 0.45f) else Card
+    // Narrow tables (up to three columns) reflow to the screen width and wrap their text, like a reader's
+    // reflow mode (idea from KOReader, own code); wider tables keep sideways scrolling.
+    if (cols <= REFLOW_COLUMNS) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(bg).padding(vertical = 6.dp)) {
+            rows.forEachIndexed { r, row ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+                    for (c in 0 until cols) {
+                        Text(
+                            row.getOrElse(c) { "" }, Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 6.dp),
+                            fontSize = 13.sp, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (r == 0) TextHi else TextHi.copy(alpha = 0.85f),
+                        )
+                    }
+                }
+                if (r == 0 && rows.size > 1) HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = Card2)
+            }
+        }
+        return
+    }
     Box(
         Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp))
-            .background(if (marked) Yellow.copy(alpha = if (Colors.p.dark) 0.12f else 0.45f) else Card).horizontalScroll(rememberScrollState()),
+            .background(bg).horizontalScroll(rememberScrollState()),
     ) {
         Column(Modifier.padding(vertical = 6.dp)) {
             rows.forEachIndexed { r, row ->
@@ -232,3 +252,5 @@ private fun KeyFacts(h: FactsHook) {
         )
     }
 }
+
+private const val REFLOW_COLUMNS = 3

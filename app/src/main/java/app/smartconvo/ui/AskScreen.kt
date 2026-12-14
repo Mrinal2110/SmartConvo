@@ -422,7 +422,7 @@ private fun scopeIcon(s: Scope): ImageVector = when (s) {
     is Scope.OneDocument -> Icons.Default.Description
 }
 
-/** The scope selector: the Library, every document, one folder or one document. */
+/** The scope selector: every document, one stack or one document. */
 @Composable
 fun ScopeSheet(vm: AppViewModel, onChoose: (Scope) -> Unit) {
     LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
@@ -432,13 +432,9 @@ fun ScopeSheet(vm: AppViewModel, onChoose: (Scope) -> Unit) {
                 Spacer(Modifier.height(8.dp))
             }
         }
-        item {
-            val loose = vm.documents.count { vm.folderOf(it.docId) == null }
-            ScopeRow(Icons.Default.LibraryBooks, "Library", "${countLabel(loose)} outside folders", vm.scope == Scope.Loose) { onChoose(Scope.Loose) }
-        }
-        item { ScopeRow(Icons.Default.LibraryBooks, "All documents", countLabel(vm.documents.size), vm.scope == Scope.All) { onChoose(Scope.All) } }
+        item { ScopeRow(Icons.Default.LibraryBooks, "All documents", countLabel(vm.documents.size), vm.scope == Scope.Loose || vm.scope == Scope.All) { onChoose(Scope.Loose) } }
         if (vm.folders.isNotEmpty()) {
-            item { SheetHeader("Folders") }
+            item { SheetHeader("Stacks") }
             items(vm.folders, key = { "f" + it.id }) { f ->
                 val s = Scope.InFolder(f.id)
                 ScopeRow(Icons.Default.Folder, f.name, countLabel(f.docIds.size), vm.scope == s) { onChoose(s) }
@@ -448,7 +444,7 @@ fun ScopeSheet(vm: AppViewModel, onChoose: (Scope) -> Unit) {
             item { SheetHeader("Documents") }
             items(vm.documents, key = { "d" + it.docId }) { d ->
                 val s = Scope.OneDocument(d.docId)
-                ScopeRow(Icons.Default.Description, displayTitle(d.name), vm.folderOf(d.docId)?.name ?: d.format.name, vm.scope == s) { onChoose(s) }
+                ScopeRow(Icons.Default.Description, displayTitle(d.name), vm.stacksOf(d.docId).joinToString(", ") { it.name }.ifEmpty { d.format.name }, vm.scope == s) { onChoose(s) }
             }
         }
     }
