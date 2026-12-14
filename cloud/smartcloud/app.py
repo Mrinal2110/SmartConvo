@@ -104,6 +104,8 @@ if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off 
     app.include_router(communities_router)
 
 
+# Cloud Run's front end answers 404 for paths ending in "z", so /health is the public one.
+@app.get("/health")
 @app.get("/healthz")
 def health() -> dict:
     return {"ok": True}
