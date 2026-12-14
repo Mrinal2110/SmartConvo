@@ -1,0 +1,2548 @@
+{
+ "version": 1,
+ "source": "conceptnet-5.7",
+ "licence": "CC BY-SA 4.0",
+ "attribution": "Related terms from ConceptNet 5.7 (conceptnet.io) by Speer, Chin and Havasi, licensed CC BY-SA 4.0. Includes data from Wiktionary, WordNet and other sources under their own terms. Filtered by SmartConvo.",
+ "concepts": [
+  {
+   "name": "acceleration",
+   "cues": [],
+   "terms": [
+    "acceleration",
+    "quickening",
+    "speedup",
+    "rate",
+    "speed",
+    "change",
+    "angular acceleration",
+    "centripetal acceleration",
+    "pickup",
+    "precipitation",
+    "hastening",
+    "speeding",
+    "rolling downhill"
+   ],
+   "approved": false
+  },
+  {
+   "name": "account",
+   "cues": [],
+   "terms": [
+    "account",
+    "bank",
+    "report",
+    "calculate",
+    "accounting",
+    "history",
+    "score",
+    "bill",
+    "explanation",
+    "account statement",
+    "answer for",
+    "business relationship",
+    "money"
+   ],
+   "approved": false
+  },
+  {
+   "name": "acid",
+   "cues": [],
+   "terms": [
+    "acid",
+    "acidic",
+    "acidulent",
+    "sulfurous",
+    "back breaker",
+    "battery acid",
+    "dose",
+    "dot",
+    "elvis",
+    "loony toons",
+    "lucy in sky with diamonds",
+    "pane",
+    "superman"
+   ],
+   "approved": false
+  },
+  {
+   "name": "agreement",
+   "cues": [],
+   "terms": [
+    "agreement",
+    "accord",
+    "settlement",
+    "consent",
+    "understanding",
+    "arrangement",
+    "concord",
+    "correspondence",
+    "deal",
+    "getting contract",
+    "accession",
+    "compatibility",
+    "planning"
+   ],
+   "approved": false
+  },
+  {
+   "name": "allergy",
+   "cues": [],
+   "terms": [
+    "allergy",
+    "allergic reaction",
+    "hypersensitivity reaction",
+    "delayed allergy",
+    "food allergy",
+    "immediate allergy",
+    "serum sickness",
+    "allergic",
+    "intolerance",
+    "एलर्जी",
+    "type 1 hypersensitivity",
+    "sneeze",
+    "negative reaction"
+   ],
+   "approved": false
+  },
+  {
+   "name": "angle",
+   "cues": [],
+   "terms": [
+    "angle",
+    "slope",
+    "fish",
+    "slant",
+    "lean",
+    "degree",
+    "corner",
+    "european",
+    "space",
+    "angle of extinction",
+    "angle of incidence",
+    "angle of reflection",
+    "angle of refraction"
+   ],
+   "approved": false
+  },
+  {
+   "name": "area",
+   "cues": [],
+   "terms": [
+    "area",
+    "garden",
+    "field",
+    "region",
+    "country",
+    "surface area",
+    "sphere",
+    "expanse",
+    "district",
+    "room",
+    "space",
+    "city",
+    "shade"
+   ],
+   "approved": false
+  },
+  {
+   "name": "atom",
+   "cues": [],
+   "terms": [
+    "atom",
+    "particle",
+    "molecule",
+    "electron",
+    "proton",
+    "smallest",
+    "small",
+    "mote",
+    "corpuscle",
+    "speck",
+    "tiny",
+    "electrons",
+    "nucleus"
+   ],
+   "approved": false
+  },
+  {
+   "name": "balance",
+   "cues": [],
+   "terms": [
+    "balance",
+    "remainder",
+    "equilibrium",
+    "symmetry",
+    "counterweight",
+    "libra",
+    "equipoise",
+    "counterbalance",
+    "equilibrate",
+    "equilibrize",
+    "poise",
+    "balance wheel",
+    "proportion"
+   ],
+   "approved": false
+  },
+  {
+   "name": "bank",
+   "cues": [],
+   "terms": [
+    "bank",
+    "money",
+    "building",
+    "storing money",
+    "account",
+    "institution",
+    "place",
+    "financial",
+    "deposit",
+    "savings bank",
+    "depository financial institution",
+    "trust",
+    "bank building"
+   ],
+   "approved": false
+  },
+  {
+   "name": "base",
+   "cues": [],
+   "terms": [
+    "base",
+    "alkali",
+    "bag",
+    "basal",
+    "foundation",
+    "home",
+    "immoral",
+    "basis",
+    "nucleotide",
+    "pedestal",
+    "infrastructure",
+    "radix",
+    "baseborn"
+   ],
+   "approved": false
+  },
+  {
+   "name": "blood",
+   "cues": [],
+   "terms": [
+    "blood",
+    "red",
+    "coursing through veins",
+    "fluid",
+    "liquid",
+    "body",
+    "veins",
+    "rake",
+    "lineage",
+    "bodily fluid",
+    "red liquid",
+    "in veins",
+    "cells"
+   ],
+   "approved": false
+  },
+  {
+   "name": "bonus",
+   "cues": [],
+   "terms": [
+    "bonus",
+    "incentive",
+    "fillip",
+    "reward",
+    "positive stimulus",
+    "payment",
+    "dividend",
+    "premium",
+    "sales incentive",
+    "incentive program",
+    "scalar quantity",
+    "aguinaldo",
+    "antibonus"
+   ],
+   "approved": false
+  },
+  {
+   "name": "budget",
+   "cues": [],
+   "terms": [
+    "budget",
+    "balanced budget",
+    "fund",
+    "plan",
+    "civil list",
+    "operating budget",
+    "low cost",
+    "money",
+    "do with income",
+    "help save money",
+    "amount of money can spend",
+    "characteristic of financial system",
+    "plan for allocating money"
+   ],
+   "approved": false
+  },
+  {
+   "name": "carbon",
+   "cues": [],
+   "terms": [
+    "carbon",
+    "element",
+    "c",
+    "carbon copy",
+    "carbon paper",
+    "atomic number 6",
+    "coal",
+    "all known biological life",
+    "activated carbon",
+    "copy",
+    "chemical element",
+    "carbon black",
+    "char"
+   ],
+   "approved": false
+  },
+  {
+   "name": "cell",
+   "cues": [],
+   "terms": [
+    "cell",
+    "phone",
+    "room",
+    "prison",
+    "cadre",
+    "cellular telephone",
+    "cubicle",
+    "electric cell",
+    "jail cell",
+    "prison cell",
+    "jail",
+    "unit",
+    "nucleus"
+   ],
+   "approved": false
+  },
+  {
+   "name": "cheque",
+   "cues": [],
+   "terms": [
+    "cheque",
+    "check",
+    "check out",
+    "paying bill",
+    "चेक",
+    "buy",
+    "pay bills",
+    "alternate spelling of check",
+    "financial document",
+    "bad check",
+    "bank cheque",
+    "banked",
+    "banker's draft"
+   ],
+   "approved": false
+  },
+  {
+   "name": "circle",
+   "cues": [],
+   "terms": [
+    "circle",
+    "round",
+    "shape",
+    "ring",
+    "plate",
+    "set",
+    "traffic circle",
+    "encircle",
+    "lap",
+    "dress circle",
+    "cir",
+    "round shape",
+    "geometric"
+   ],
+   "approved": false
+  },
+  {
+   "name": "claim",
+   "cues": [],
+   "terms": [
+    "claim",
+    "arrogate",
+    "title",
+    "call",
+    "exact",
+    "lay claim",
+    "take",
+    "allegation",
+    "cause of action",
+    "demand",
+    "right",
+    "assertion",
+    "dibs"
+   ],
+   "approved": false
+  },
+  {
+   "name": "climate",
+   "cues": [],
+   "terms": [
+    "climate",
+    "weather",
+    "clime",
+    "mood",
+    "condition",
+    "environmental condition",
+    "जलवायु",
+    "आब ओ हवा",
+    "desert",
+    "different all over world",
+    "acclimate",
+    "acclimation",
+    "acclimatize"
+   ],
+   "approved": false
+  },
+  {
+   "name": "compound",
+   "cues": [],
+   "terms": [
+    "compound",
+    "chemical compound",
+    "combine",
+    "colonial",
+    "intensify",
+    "acceptor",
+    "acid",
+    "adduct",
+    "allomorph",
+    "aluminate",
+    "ammine",
+    "anhydride",
+    "anionic compound"
+   ],
+   "approved": false
+  },
+  {
+   "name": "condensation",
+   "cues": [],
+   "terms": [
+    "condensation",
+    "condensate",
+    "condensing",
+    "abridgement",
+    "abridgment",
+    "capsule",
+    "compression",
+    "summary",
+    "atmospheric phenomenon",
+    "natural process",
+    "process",
+    "dew",
+    "sweat"
+   ],
+   "approved": false
+  },
+  {
+   "name": "contract",
+   "cues": [],
+   "terms": [
+    "contract",
+    "narrow",
+    "shrink",
+    "take",
+    "compress",
+    "abridge",
+    "condense",
+    "sign",
+    "contract bridge",
+    "declaration",
+    "get",
+    "undertake",
+    "muscle"
+   ],
+   "approved": false
+  },
+  {
+   "name": "credit",
+   "cues": [],
+   "terms": [
+    "credit",
+    "accredit",
+    "credit rating",
+    "course credit",
+    "citation",
+    "recognition",
+    "credit entry",
+    "deferred payment",
+    "charge",
+    "card",
+    "cheap money",
+    "commercial credit",
+    "accomplishment"
+   ],
+   "approved": false
+  },
+  {
+   "name": "current",
+   "cues": [],
+   "terms": [
+    "current",
+    "flow",
+    "present",
+    "now",
+    "water",
+    "news",
+    "electricity",
+    "movement",
+    "stream",
+    "topical",
+    "electric current",
+    "river",
+    "electrical"
+   ],
+   "approved": false
+  },
+  {
+   "name": "debit",
+   "cues": [],
+   "terms": [
+    "debit",
+    "debit entry",
+    "entry",
+    "accounts payable",
+    "balance",
+    "balance books",
+    "charge",
+    "credit",
+    "daylight overdraft",
+    "debit card",
+    "account",
+    "bank account",
+    "bookkeeping"
+   ],
+   "approved": false
+  },
+  {
+   "name": "decimal",
+   "cues": [],
+   "terms": [
+    "decimal",
+    "denary",
+    "decimal fraction",
+    "number",
+    "base",
+    "decimal place",
+    "decimal system",
+    "decimal number",
+    "binary coded decimal",
+    "automorphic number",
+    "binary",
+    "biquinary",
+    "circulate"
+   ],
+   "approved": false
+  },
+  {
+   "name": "density",
+   "cues": [],
+   "terms": [
+    "density",
+    "compactness",
+    "concentration",
+    "denseness",
+    "tightness",
+    "spacing",
+    "घनत्व",
+    "solidity",
+    "thickness",
+    "mass divided by volume",
+    "mass per unit volume",
+    "charge density",
+    "multi dimensional quantity"
+   ],
+   "approved": false
+  },
+  {
+   "name": "deposit",
+   "cues": [],
+   "terms": [
+    "deposit",
+    "bank",
+    "depository",
+    "deposition",
+    "sediment",
+    "alluviation",
+    "bank deposit",
+    "down payment",
+    "situate",
+    "stick",
+    "sedimentation",
+    "demand deposit",
+    "buildup"
+   ],
+   "approved": false
+  },
+  {
+   "name": "diabetes",
+   "cues": [],
+   "terms": [
+    "diabetes",
+    "disease",
+    "polygenic disorder",
+    "diabetes insipidus",
+    "diabetes mellitus",
+    "polydipsia",
+    "polyuria",
+    "मधुमेह",
+    "one impairment person might",
+    "chronic condition",
+    "endocrine disorder",
+    "life threatening condition",
+    "diabetes controlled with medication"
+   ],
+   "approved": false
+  },
+  {
+   "name": "digestion",
+   "cues": [],
+   "terms": [
+    "digestion",
+    "chewing food",
+    "improved if masticate food",
+    "learning",
+    "chemical process",
+    "organic process",
+    "gastric digestion",
+    "digest",
+    "digester",
+    "digestible",
+    "पाचन",
+    "destroy evidence",
+    "having lunch"
+   ],
+   "approved": false
+  },
+  {
+   "name": "discount",
+   "cues": [],
+   "terms": [
+    "discount",
+    "deduction",
+    "rebate",
+    "discount rate",
+    "dismiss",
+    "price reduction",
+    "sale",
+    "decrease",
+    "abatement",
+    "agio",
+    "antidiscount",
+    "antidiscounting",
+    "asking price"
+   ],
+   "approved": false
+  },
+  {
+   "name": "dose",
+   "cues": [],
+   "terms": [
+    "dose",
+    "dosage",
+    "acid",
+    "venereal disease",
+    "drug",
+    "booster",
+    "medicine",
+    "indefinite quantity",
+    "draft",
+    "hit",
+    "lethal dose",
+    "pill",
+    "acute toxicity"
+   ],
+   "approved": false
+  },
+  {
+   "name": "ecosystem",
+   "cues": [],
+   "terms": [
+    "ecosystem",
+    "system",
+    "पारितंत्र",
+    "aquatic life zone",
+    "biome",
+    "in decline",
+    "ecological region",
+    "geographical region",
+    "natural thing",
+    "open system",
+    "structure",
+    "ecosystem extreme",
+    "forest"
+   ],
+   "approved": false
+  },
+  {
+   "name": "electricity",
+   "cues": [],
+   "terms": [
+    "electricity",
+    "shock",
+    "current",
+    "electrical energy",
+    "power",
+    "dangerous",
+    "lightning",
+    "volt",
+    "energy",
+    "kill person",
+    "power appliances",
+    "alternating current",
+    "direct current"
+   ],
+   "approved": false
+  },
+  {
+   "name": "element",
+   "cues": [],
+   "terms": [
+    "element",
+    "oxygen",
+    "metal",
+    "carbon",
+    "hydrogen",
+    "chemical element",
+    "component",
+    "calcium",
+    "iron",
+    "fire",
+    "copper",
+    "tin",
+    "lead"
+   ],
+   "approved": false
+  },
+  {
+   "name": "energy",
+   "cues": [],
+   "terms": [
+    "energy",
+    "power",
+    "heat",
+    "light",
+    "free energy",
+    "vitality",
+    "vigour",
+    "department of energy",
+    "get up and go",
+    "muscularity",
+    "push",
+    "vigor",
+    "vim"
+   ],
+   "approved": false
+  },
+  {
+   "name": "equation",
+   "cues": [],
+   "terms": [
+    "equation",
+    "equality",
+    "equating",
+    "biquadratic equation",
+    "differential equation",
+    "mathematical statement",
+    "equalization",
+    "exponential equation",
+    "linear equation",
+    "quadratic equation",
+    "regression equation",
+    "simultaneous equations",
+    "समीकरण"
+   ],
+   "approved": false
+  },
+  {
+   "name": "evaporation",
+   "cues": [],
+   "terms": [
+    "evaporation",
+    "vaporization",
+    "dehydration",
+    "one physical phenomenon",
+    "ablate",
+    "angel's dram",
+    "angels share",
+    "atmidometer",
+    "atmometer",
+    "avolation",
+    "bay salt",
+    "boildown",
+    "botijo"
+   ],
+   "approved": false
+  },
+  {
+   "name": "expense",
+   "cues": [],
+   "terms": [
+    "expense",
+    "disbursal",
+    "disbursement",
+    "write off",
+    "cost",
+    "business expense",
+    "detriment",
+    "outgo",
+    "incidental expense",
+    "interest expense",
+    "lobbying expense",
+    "medical expense",
+    "moving expense"
+   ],
+   "approved": false
+  },
+  {
+   "name": "fever",
+   "cues": [],
+   "terms": [
+    "fever",
+    "feverishness",
+    "pyrexia",
+    "febricity",
+    "febrility",
+    "temperature",
+    "higher body temperature",
+    "buck fever",
+    "cat scratch fever",
+    "symptom of many illnesses",
+    "anticipation",
+    "symptom",
+    "gold fever"
+   ],
+   "approved": false
+  },
+  {
+   "name": "fine",
+   "cues": [],
+   "terms": [
+    "fine",
+    "hunky dory",
+    "mulct",
+    "amercement",
+    "exquisitely",
+    "very well",
+    "ticket",
+    "mist",
+    "sand",
+    "good",
+    "penalty",
+    "library fine",
+    "amerce"
+   ],
+   "approved": false
+  },
+  {
+   "name": "flower",
+   "cues": [],
+   "terms": [
+    "flower",
+    "plant",
+    "hibiscus",
+    "iris",
+    "pretty",
+    "rose",
+    "petals",
+    "blossom",
+    "carnation",
+    "lily",
+    "bloom",
+    "efflorescence",
+    "prime"
+   ],
+   "approved": false
+  },
+  {
+   "name": "force",
+   "cues": [],
+   "terms": [
+    "force",
+    "gravity",
+    "push",
+    "violence",
+    "coerce",
+    "drive",
+    "power",
+    "strength",
+    "thrust",
+    "force play",
+    "effect",
+    "military unit",
+    "storm"
+   ],
+   "approved": false
+  },
+  {
+   "name": "fraction",
+   "cues": [],
+   "terms": [
+    "fraction",
+    "divide",
+    "common fraction",
+    "complex fraction",
+    "continued fraction",
+    "part",
+    "rational number",
+    "chemical",
+    "improper fraction",
+    "mantissa",
+    "proper fraction",
+    "division",
+    "part of whole"
+   ],
+   "approved": false
+  },
+  {
+   "name": "fracture",
+   "cues": [],
+   "terms": [
+    "fracture",
+    "break",
+    "fault",
+    "crack",
+    "cracking",
+    "comminuted fracture",
+    "complete fracture",
+    "compound fracture",
+    "compression fracture",
+    "depressed fracture",
+    "displaced fracture",
+    "fatigue fracture",
+    "breakage"
+   ],
+   "approved": false
+  },
+  {
+   "name": "friction",
+   "cues": [],
+   "terms": [
+    "friction",
+    "rubbing",
+    "detrition",
+    "clash",
+    "rub",
+    "match",
+    "attrition",
+    "effort",
+    "resistance",
+    "grinding",
+    "grip",
+    "घर्षण",
+    "रगड़"
+   ],
+   "approved": false
+  },
+  {
+   "name": "fruit",
+   "cues": [],
+   "terms": [
+    "fruit",
+    "apple",
+    "eating",
+    "good for",
+    "good for health",
+    "good source of vitamins",
+    "pineapple",
+    "yield",
+    "grape",
+    "produce",
+    "orange",
+    "lemon",
+    "lime"
+   ],
+   "approved": false
+  },
+  {
+   "name": "gratuity",
+   "cues": [],
+   "terms": [
+    "gratuity",
+    "tip",
+    "backsheesh",
+    "baksheesh",
+    "bakshis",
+    "bakshish",
+    "pourboire",
+    "christmas box",
+    "fringe benefit",
+    "prize",
+    "dole",
+    "donation",
+    "douceur"
+   ],
+   "approved": false
+  },
+  {
+   "name": "gravity",
+   "cues": [],
+   "terms": [
+    "gravity",
+    "force",
+    "graveness",
+    "gravitation",
+    "gravitational attraction",
+    "gravitational force",
+    "solemnity",
+    "earth",
+    "property of matter",
+    "force of nature",
+    "earnestness",
+    "feeling",
+    "attraction"
+   ],
+   "approved": false
+  },
+  {
+   "name": "guarantee",
+   "cues": [],
+   "terms": [
+    "guarantee",
+    "assure",
+    "ensure",
+    "guaranty",
+    "warranty",
+    "insure",
+    "warrant",
+    "undertake",
+    "secure",
+    "vouch",
+    "warrantee",
+    "deposit",
+    "full faith and credit"
+   ],
+   "approved": false
+  },
+  {
+   "name": "habitat",
+   "cues": [],
+   "terms": [
+    "habitat",
+    "home ground",
+    "environment",
+    "habitation",
+    "habitable",
+    "find underwater",
+    "ecological region",
+    "rookery",
+    "alpine",
+    "anthropophyte",
+    "bayhead",
+    "beetle bank",
+    "biomass"
+   ],
+   "approved": false
+  },
+  {
+   "name": "heart",
+   "cues": [],
+   "terms": [
+    "heart",
+    "muscle",
+    "home",
+    "pump",
+    "spirit",
+    "bosom",
+    "affection",
+    "kernel",
+    "center",
+    "mettle",
+    "nerve",
+    "spunk",
+    "ticker"
+   ],
+   "approved": false
+  },
+  {
+   "name": "heat",
+   "cues": [],
+   "terms": [
+    "heat",
+    "fire",
+    "temperature",
+    "warmth",
+    "energy",
+    "warm",
+    "hot",
+    "hotness",
+    "heat up",
+    "heating system",
+    "estrus",
+    "inflame",
+    "heat energy"
+   ],
+   "approved": false
+  },
+  {
+   "name": "hydrogen",
+   "cues": [],
+   "terms": [
+    "hydrogen",
+    "element",
+    "waterstuff",
+    "atomic number 1",
+    "h",
+    "water",
+    "first element in periodical table",
+    "chemical element",
+    "gas",
+    "piece of water molecule",
+    "very reactive",
+    "tritium",
+    "antihydrogen"
+   ],
+   "approved": false
+  },
+  {
+   "name": "income",
+   "cues": [],
+   "terms": [
+    "income",
+    "tax",
+    "profit",
+    "opening business",
+    "cash flow",
+    "disposable income",
+    "double dipping",
+    "easy money",
+    "ebitda",
+    "government income",
+    "gross sales",
+    "financial gain",
+    "net income"
+   ],
+   "approved": false
+  },
+  {
+   "name": "inertia",
+   "cues": [],
+   "terms": [
+    "inertia",
+    "inactiveness",
+    "mechanical phenomenon",
+    "moment of inertia",
+    "inertness",
+    "idleness",
+    "sleuth",
+    "principle of flywheel",
+    "angular momentum",
+    "centrifugal force",
+    "fly",
+    "inert",
+    "action"
+   ],
+   "approved": false
+  },
+  {
+   "name": "infection",
+   "cues": [],
+   "terms": [
+    "infection",
+    "contagion",
+    "transmission",
+    "death",
+    "malfunction",
+    "virus",
+    "enterobiasis",
+    "felon",
+    "focal infection",
+    "corruptness",
+    "incident",
+    "illegality",
+    "pathologic process"
+   ],
+   "approved": false
+  },
+  {
+   "name": "injury",
+   "cues": [],
+   "terms": [
+    "injury",
+    "wound",
+    "falling",
+    "burn",
+    "harm",
+    "hurt",
+    "trauma",
+    "accidental injury",
+    "losing consciousness",
+    "playing football",
+    "cut",
+    "jumping out of window",
+    "playing lacrosse"
+   ],
+   "approved": false
+  },
+  {
+   "name": "insurance",
+   "cues": [],
+   "terms": [
+    "insurance",
+    "indemnity",
+    "policy",
+    "expensive",
+    "banks",
+    "assurance",
+    "automobile insurance",
+    "business interruption insurance",
+    "coinsurance",
+    "fire insurance",
+    "group insurance",
+    "hazard insurance",
+    "health insurance"
+   ],
+   "approved": false
+  },
+  {
+   "name": "interest",
+   "cues": [],
+   "terms": [
+    "interest",
+    "concern",
+    "involvement",
+    "stake",
+    "sake",
+    "pastime",
+    "matter to",
+    "interest group",
+    "interestingness",
+    "money",
+    "bank",
+    "accrues on annual basis",
+    "charisma"
+   ],
+   "approved": false
+  },
+  {
+   "name": "invoice",
+   "cues": [],
+   "terms": [
+    "invoice",
+    "bill",
+    "shipment",
+    "request for payment",
+    "statement of accounts",
+    "bulk bill",
+    "e invoice",
+    "facture",
+    "gross sales",
+    "commercial",
+    "document",
+    "sticker price",
+    "vehicle"
+   ],
+   "approved": false
+  },
+  {
+   "name": "kidney",
+   "cues": [],
+   "terms": [
+    "kidney",
+    "excretory organ",
+    "adrenal gland",
+    "arcuate artery of kidney",
+    "arcuate vein of kidney",
+    "human body",
+    "of human body",
+    "urinary tract",
+    "nephron",
+    "pelvis",
+    "renal artery",
+    "renal cortex",
+    "renal vein"
+   ],
+   "approved": false
+  },
+  {
+   "name": "landlord",
+   "cues": [],
+   "terms": [
+    "landlord",
+    "publican",
+    "let flat",
+    "rent",
+    "landlady",
+    "landowner",
+    "laird",
+    "lessor",
+    "proprietor",
+    "demand rent",
+    "demand rent from tenants",
+    "fill vacancy",
+    "let apartment to tenant"
+   ],
+   "approved": false
+  },
+  {
+   "name": "leaf",
+   "cues": [],
+   "terms": [
+    "leaf",
+    "tree",
+    "green",
+    "folio",
+    "foliage",
+    "leafage",
+    "flick",
+    "part",
+    "fall from tree",
+    "page",
+    "plant",
+    "photosynthesis",
+    "trees"
+   ],
+   "approved": false
+  },
+  {
+   "name": "lease",
+   "cues": [],
+   "terms": [
+    "lease",
+    "let",
+    "rent",
+    "charter",
+    "take",
+    "engage",
+    "false",
+    "hire",
+    "letting",
+    "rental",
+    "term of contract",
+    "car rental",
+    "contract"
+   ],
+   "approved": false
+  },
+  {
+   "name": "lens",
+   "cues": [],
+   "terms": [
+    "lens",
+    "eye",
+    "crystalline lens",
+    "electron lens",
+    "genus lens",
+    "lens of eye",
+    "lens system",
+    "lense",
+    "most cameras",
+    "magnify",
+    "anastigmat",
+    "anastigmatic lens",
+    "camera lens"
+   ],
+   "approved": false
+  },
+  {
+   "name": "light",
+   "cues": [],
+   "terms": [
+    "light",
+    "mist",
+    "lantern",
+    "energy",
+    "shade",
+    "illuminate",
+    "sun",
+    "illumination",
+    "alight",
+    "ignite",
+    "light up",
+    "lighter",
+    "lighting"
+   ],
+   "approved": false
+  },
+  {
+   "name": "loan",
+   "cues": [],
+   "terms": [
+    "loan",
+    "lend",
+    "loanword",
+    "bank loan",
+    "call loan",
+    "direct loan",
+    "home loan",
+    "installment credit",
+    "debt",
+    "participation loan",
+    "personal loan",
+    "point",
+    "real estate loan"
+   ],
+   "approved": false
+  },
+  {
+   "name": "loss",
+   "cues": [],
+   "terms": [
+    "loss",
+    "red ink",
+    "deprivation",
+    "passing",
+    "personnel casualty",
+    "red",
+    "defeat",
+    "capitulation",
+    "default",
+    "epilation",
+    "financial loss",
+    "forfeit",
+    "failure"
+   ],
+   "approved": false
+  },
+  {
+   "name": "lung",
+   "cues": [],
+   "terms": [
+    "lung",
+    "human body",
+    "respiratory organ",
+    "alveolar bed",
+    "alveolus",
+    "bronchial artery",
+    "lobe of lung",
+    "lower respiratory tract",
+    "pulmonary vein",
+    "bellows",
+    "फेफड़ा",
+    "फुफ्फुस",
+    "breathing"
+   ],
+   "approved": false
+  },
+  {
+   "name": "magnet",
+   "cues": [],
+   "terms": [
+    "magnet",
+    "attraction",
+    "bar magnet",
+    "electromagnet",
+    "field magnet",
+    "device",
+    "magnetic needle",
+    "paramagnet",
+    "permanent magnet",
+    "solenoid",
+    "core",
+    "pole",
+    "magnetic"
+   ],
+   "approved": false
+  },
+  {
+   "name": "mass",
+   "cues": [],
+   "terms": [
+    "mass",
+    "weight",
+    "continent",
+    "bulk",
+    "massachusetts",
+    "multitude",
+    "aggregative",
+    "batch",
+    "crowd",
+    "catholic",
+    "service",
+    "matter",
+    "atomic mass"
+   ],
+   "approved": false
+  },
+  {
+   "name": "medicine",
+   "cues": [],
+   "terms": [
+    "medicine",
+    "medicament",
+    "medication",
+    "medicate",
+    "medical specialty",
+    "medicinal drug",
+    "music",
+    "practice of medicine",
+    "doctor",
+    "pill",
+    "slow disease",
+    "allergology",
+    "alternative medicine"
+   ],
+   "approved": false
+  },
+  {
+   "name": "metal",
+   "cues": [],
+   "terms": [
+    "metal",
+    "gold",
+    "tin",
+    "silver",
+    "iron",
+    "steel",
+    "hard",
+    "material",
+    "shiny",
+    "coin",
+    "element",
+    "lead",
+    "music"
+   ],
+   "approved": false
+  },
+  {
+   "name": "mixture",
+   "cues": [],
+   "terms": [
+    "mixture",
+    "mix",
+    "concoction",
+    "assortment",
+    "alloy",
+    "colloid",
+    "composition",
+    "eutectic",
+    "freezing mixture",
+    "greek fire",
+    "gummite",
+    "lamellar mixture",
+    "matte"
+   ],
+   "approved": false
+  },
+  {
+   "name": "molecule",
+   "cues": [],
+   "terms": [
+    "molecule",
+    "atom",
+    "dna",
+    "cyclin molecule",
+    "smallest unit of compound",
+    "chlorophyll molecule",
+    "coenzyme",
+    "dipole molecule",
+    "ethylenediaminetetraacetic acid",
+    "macromolecule",
+    "mating factor molecule",
+    "collection of atoms",
+    "unit"
+   ],
+   "approved": false
+  },
+  {
+   "name": "momentum",
+   "cues": [],
+   "terms": [
+    "momentum",
+    "impulse",
+    "angular momentum",
+    "force",
+    "physical property",
+    "beginning work",
+    "angular momentum vector",
+    "property of moving objects",
+    "relative location",
+    "asqtad",
+    "backwing",
+    "ballistic",
+    "ballistic pendulum"
+   ],
+   "approved": false
+  },
+  {
+   "name": "motion",
+   "cues": [],
+   "terms": [
+    "motion",
+    "wave",
+    "movement",
+    "move",
+    "gesture",
+    "gesticulate",
+    "motility",
+    "apparent motion",
+    "question",
+    "dance",
+    "flow",
+    "run",
+    "abduction"
+   ],
+   "approved": false
+  },
+  {
+   "name": "nerve",
+   "cues": [],
+   "terms": [
+    "nerve",
+    "boldness",
+    "steel",
+    "brashness",
+    "heart",
+    "nervus",
+    "sensing pain",
+    "cranial nerve",
+    "depressor",
+    "motor nerve",
+    "fiber bundle",
+    "radial nerve",
+    "saphenous nerve"
+   ],
+   "approved": false
+  },
+  {
+   "name": "notice",
+   "cues": [],
+   "terms": [
+    "notice",
+    "mark",
+    "note",
+    "notification",
+    "detect",
+    "acknowledge",
+    "poster",
+    "comment",
+    "observance",
+    "observation",
+    "sign",
+    "caveat",
+    "dismissal"
+   ],
+   "approved": false
+  },
+  {
+   "name": "organ",
+   "cues": [],
+   "terms": [
+    "organ",
+    "eye",
+    "nose",
+    "ear",
+    "musical instrument",
+    "pipe organ",
+    "harmonium",
+    "electric organ",
+    "instrument",
+    "play music",
+    "liver",
+    "hand",
+    "mouth"
+   ],
+   "approved": false
+  },
+  {
+   "name": "oxygen",
+   "cues": [],
+   "terms": [
+    "oxygen",
+    "gas",
+    "air",
+    "element",
+    "atomic number 8",
+    "o",
+    "water",
+    "liquid oxygen",
+    "chemical element",
+    "piece of water molecule",
+    "oxygen 18",
+    "oxy",
+    "sourstuff"
+   ],
+   "approved": false
+  },
+  {
+   "name": "penalty",
+   "cues": [],
+   "terms": [
+    "penalty",
+    "punishment",
+    "committing perjury",
+    "fine",
+    "forfeit",
+    "game misconduct",
+    "disadvantage",
+    "handicap",
+    "payment",
+    "retribution",
+    "penal",
+    "penalize",
+    "sentence"
+   ],
+   "approved": false
+  },
+  {
+   "name": "pension",
+   "cues": [],
+   "terms": [
+    "pension",
+    "pension off",
+    "old age pension",
+    "regular payment",
+    "boarding house",
+    "superannuation",
+    "hotel",
+    "rent",
+    "avc",
+    "401 k",
+    "actuary",
+    "corrody",
+    "defined benefits"
+   ],
+   "approved": false
+  },
+  {
+   "name": "percentage",
+   "cues": [],
+   "terms": [
+    "percentage",
+    "percent",
+    "pct",
+    "per centum",
+    "share",
+    "absentee rate",
+    "occupancy rate",
+    "proportion",
+    "unemployment rate",
+    "vacancy rate",
+    "tax",
+    "interest",
+    "rate"
+   ],
+   "approved": false
+  },
+  {
+   "name": "perimeter",
+   "cues": [],
+   "terms": [
+    "perimeter",
+    "circumference",
+    "margin",
+    "line",
+    "premises",
+    "around",
+    "length of boundary of region",
+    "belt loop",
+    "billiard table",
+    "center",
+    "crown",
+    "didonia",
+    "epiperimetric"
+   ],
+   "approved": false
+  },
+  {
+   "name": "photosynthesis",
+   "cues": [],
+   "terms": [
+    "photosynthesis",
+    "leaf",
+    "chemical process",
+    "light reaction",
+    "प्रकाश संश्लेषण",
+    "plants",
+    "photo chemical process",
+    "process by which leaf makes food",
+    "process",
+    "synthesis",
+    "achlorophyllous",
+    "acidobacterium",
+    "amphitrophic"
+   ],
+   "approved": false
+  },
+  {
+   "name": "plant",
+   "cues": [],
+   "terms": [
+    "plant",
+    "seed",
+    "tree",
+    "flower",
+    "green",
+    "cotton",
+    "leaves",
+    "grass",
+    "grow in garden",
+    "growing",
+    "crop",
+    "cabbage",
+    "flora"
+   ],
+   "approved": false
+  },
+  {
+   "name": "policy",
+   "cues": [],
+   "terms": [
+    "policy",
+    "insurance",
+    "insurance policy",
+    "activism",
+    "beggar my neighbor policy",
+    "centralism",
+    "clericalism",
+    "containment",
+    "economic policy",
+    "floater",
+    "foreign policy",
+    "moderationism",
+    "obscurantism"
+   ],
+   "approved": false
+  },
+  {
+   "name": "pollution",
+   "cues": [],
+   "terms": [
+    "pollution",
+    "contamination",
+    "befoulment",
+    "smoke",
+    "driving car",
+    "air pollution",
+    "biodegradable pollution",
+    "noise pollution",
+    "nonbiodegradable pollution",
+    "environmental condition",
+    "impurity",
+    "thermal pollution",
+    "water pollution"
+   ],
+   "approved": false
+  },
+  {
+   "name": "power",
+   "cues": [],
+   "terms": [
+    "power",
+    "energy",
+    "electricity",
+    "exponent",
+    "force",
+    "might",
+    "ability",
+    "office",
+    "world power",
+    "baron",
+    "powerfulness",
+    "strength",
+    "knowledge"
+   ],
+   "approved": false
+  },
+  {
+   "name": "premium",
+   "cues": [],
+   "terms": [
+    "premium",
+    "agio",
+    "insurance premium",
+    "bounty",
+    "bonus",
+    "payment",
+    "prize",
+    "value",
+    "above line",
+    "actuary",
+    "autodialer",
+    "call",
+    "charity stamp"
+   ],
+   "approved": false
+  },
+  {
+   "name": "pressure",
+   "cues": [],
+   "terms": [
+    "pressure",
+    "press",
+    "force per unit area",
+    "atmospheric pressure",
+    "imperativeness",
+    "blackmail",
+    "coerce",
+    "pressure level",
+    "pressure sensation",
+    "air",
+    "blood pressure",
+    "gas pressure",
+    "head"
+   ],
+   "approved": false
+  },
+  {
+   "name": "profit",
+   "cues": [],
+   "terms": [
+    "profit",
+    "money",
+    "gain",
+    "business",
+    "benefit",
+    "net income",
+    "turn profit",
+    "making",
+    "net",
+    "earnings",
+    "made",
+    "making money",
+    "income"
+   ],
+   "approved": false
+  },
+  {
+   "name": "proportion",
+   "cues": [],
+   "terms": [
+    "proportion",
+    "ratio",
+    "proportionality",
+    "balance",
+    "dimension",
+    "symmetry",
+    "batting average",
+    "case fatality proportion",
+    "case to infection proportion",
+    "content",
+    "golden section",
+    "percentage",
+    "magnitude"
+   ],
+   "approved": false
+  },
+  {
+   "name": "rain",
+   "cues": [],
+   "terms": [
+    "rain",
+    "water",
+    "drop",
+    "weather",
+    "cloud",
+    "precipitation",
+    "snow",
+    "flooding",
+    "mist",
+    "wet",
+    "sky",
+    "falling",
+    "drops"
+   ],
+   "approved": false
+  },
+  {
+   "name": "ratio",
+   "cues": [],
+   "terms": [
+    "ratio",
+    "proportion",
+    "abundance",
+    "albedo",
+    "aspect ratio",
+    "average",
+    "cephalic index",
+    "eccentricity",
+    "efficiency",
+    "employee turnover",
+    "facial index",
+    "focal ratio",
+    "frequency"
+   ],
+   "approved": false
+  },
+  {
+   "name": "receipt",
+   "cues": [],
+   "terms": [
+    "receipt",
+    "reception",
+    "acknowledge",
+    "bill of lading",
+    "pawn ticket",
+    "acknowledgment",
+    "stub",
+    "receive",
+    "bill of parcels",
+    "bill",
+    "official document",
+    "accept service",
+    "acquittance"
+   ],
+   "approved": false
+  },
+  {
+   "name": "reflection",
+   "cues": [],
+   "terms": [
+    "reflection",
+    "mirror",
+    "mirror image",
+    "reflectivity",
+    "contemplation",
+    "expression",
+    "observation",
+    "reflexion",
+    "image",
+    "echo",
+    "flare",
+    "interreflection",
+    "ikon"
+   ],
+   "approved": false
+  },
+  {
+   "name": "refraction",
+   "cues": [],
+   "terms": [
+    "refraction",
+    "deflection",
+    "double refraction",
+    "physical phenomenon",
+    "anaclasis",
+    "anaclastic",
+    "anaclastics",
+    "blue flash",
+    "catadioptric",
+    "chromatic",
+    "chromatic aberration",
+    "circumhorizontal arc",
+    "diacaustic"
+   ],
+   "approved": false
+  },
+  {
+   "name": "refund",
+   "cues": [],
+   "terms": [
+    "refund",
+    "give back",
+    "repay",
+    "repayment",
+    "return",
+    "rebate",
+    "payment",
+    "reimbursement",
+    "anti detriment",
+    "bottle deposit",
+    "deshopping",
+    "drawback",
+    "moneyback"
+   ],
+   "approved": false
+  },
+  {
+   "name": "rent",
+   "cues": [],
+   "terms": [
+    "rent",
+    "payment",
+    "lease",
+    "hire",
+    "rip",
+    "rive",
+    "charter",
+    "economic rent",
+    "split",
+    "monthly",
+    "apartment",
+    "house",
+    "let"
+   ],
+   "approved": false
+  },
+  {
+   "name": "resistance",
+   "cues": [],
+   "terms": [
+    "resistance",
+    "immunity",
+    "opposition",
+    "underground",
+    "resistor",
+    "electric resistance",
+    "acoustic resistance",
+    "anti takeover defense",
+    "confrontation",
+    "defiance",
+    "dispute",
+    "drag",
+    "friction"
+   ],
+   "approved": false
+  },
+  {
+   "name": "respiration",
+   "cues": [],
+   "terms": [
+    "respiration",
+    "breathing",
+    "cellular respiration",
+    "internal respiration",
+    "bodily process",
+    "metabolism",
+    "breath",
+    "expiration",
+    "living",
+    "air respiration",
+    "cycle",
+    "involuntary bodily function",
+    "water respiration"
+   ],
+   "approved": false
+  },
+  {
+   "name": "root",
+   "cues": [],
+   "terms": [
+    "root",
+    "etymon",
+    "radical",
+    "stem",
+    "base",
+    "solution",
+    "beginning",
+    "ancestor",
+    "settle",
+    "rout",
+    "root word",
+    "theme",
+    "adventitious root"
+   ],
+   "approved": false
+  },
+  {
+   "name": "salary",
+   "cues": [],
+   "terms": [
+    "salary",
+    "wage",
+    "तनख़्वाह",
+    "वेतन",
+    "fee",
+    "मासिक वेतन",
+    "pay",
+    "raise",
+    "getting job",
+    "one kind of income",
+    "money",
+    "bracket creep",
+    "cash in hand"
+   ],
+   "approved": false
+  },
+  {
+   "name": "salt",
+   "cues": [],
+   "terms": [
+    "salt",
+    "white",
+    "seasoning",
+    "pepper",
+    "melt ice",
+    "spice",
+    "sodium",
+    "salinity",
+    "common salt",
+    "strategic arms limitation talks",
+    "saltiness",
+    "table salt",
+    "food"
+   ],
+   "approved": false
+  },
+  {
+   "name": "seed",
+   "cues": [],
+   "terms": [
+    "seed",
+    "plant",
+    "plants",
+    "semen",
+    "sow",
+    "source",
+    "seeded player",
+    "baby",
+    "growing",
+    "beginning",
+    "small",
+    "baby plant",
+    "planting"
+   ],
+   "approved": false
+  },
+  {
+   "name": "soil",
+   "cues": [],
+   "terms": [
+    "soil",
+    "dirt",
+    "earth",
+    "land",
+    "dirty",
+    "territory",
+    "ground",
+    "sand",
+    "alluvial soil",
+    "bog soil",
+    "bole",
+    "caliche",
+    "clay"
+   ],
+   "approved": false
+  },
+  {
+   "name": "sound",
+   "cues": [],
+   "terms": [
+    "sound",
+    "noise",
+    "waves",
+    "hear",
+    "wave",
+    "hearing",
+    "music",
+    "heard",
+    "audible",
+    "air",
+    "audio",
+    "voice",
+    "strait"
+   ],
+   "approved": false
+  },
+  {
+   "name": "surgery",
+   "cues": [],
+   "terms": [
+    "surgery",
+    "operation",
+    "operating room",
+    "room",
+    "medical science",
+    "microsurgery",
+    "office",
+    "surgical",
+    "surgically",
+    "doctor's office",
+    "hospital",
+    "losing consciousness",
+    "risky"
+   ],
+   "approved": false
+  },
+  {
+   "name": "tax",
+   "cues": [],
+   "terms": [
+    "tax",
+    "government",
+    "money",
+    "payment",
+    "income",
+    "fee",
+    "assess",
+    "task",
+    "revenue enhancement",
+    "taxation",
+    "irs",
+    "april",
+    "revenue"
+   ],
+   "approved": false
+  },
+  {
+   "name": "temperature",
+   "cues": [],
+   "terms": [
+    "temperature",
+    "degree",
+    "heat",
+    "cold",
+    "hot",
+    "thermometer",
+    "weather",
+    "fever",
+    "absolute temperature",
+    "absolute zero",
+    "body temperature",
+    "boiling point",
+    "coldness"
+   ],
+   "approved": false
+  },
+  {
+   "name": "tenant",
+   "cues": [],
+   "terms": [
+    "tenant",
+    "renter",
+    "cotenant",
+    "leaseholder",
+    "life tenant",
+    "lodger",
+    "holder",
+    "payer",
+    "resident",
+    "tenant farmer",
+    "inhabitant",
+    "lessee",
+    "rentee"
+   ],
+   "approved": false
+  },
+  {
+   "name": "tissue",
+   "cues": [],
+   "terms": [
+    "tissue",
+    "kleenex",
+    "tissue paper",
+    "weave",
+    "napkin",
+    "animal tissue",
+    "cigarette paper",
+    "facial tissue",
+    "isthmus",
+    "body part",
+    "paper",
+    "toilet tissue",
+    "handkerchief"
+   ],
+   "approved": false
+  },
+  {
+   "name": "triangle",
+   "cues": [],
+   "terms": [
+    "triangle",
+    "three sides",
+    "3 sides",
+    "shape",
+    "triangulum",
+    "trigon",
+    "trilateral",
+    "small percussion instrument",
+    "play music",
+    "figure",
+    "geometric figure with three sides",
+    "geometry",
+    "acute triangle"
+   ],
+   "approved": false
+  },
+  {
+   "name": "vaccine",
+   "cues": [],
+   "terms": [
+    "vaccine",
+    "vaccinum",
+    "dpt vaccine",
+    "poliovirus vaccine",
+    "proteosome vaccine",
+    "immunogen",
+    "vaccination",
+    "टीका",
+    "वैक्सीन",
+    "use parts of virus",
+    "anthrax vaccine",
+    "chicken pox vaccine",
+    "diphtheria vaccine"
+   ],
+   "approved": false
+  },
+  {
+   "name": "velocity",
+   "cues": [],
+   "terms": [
+    "velocity",
+    "speed",
+    "rapidity",
+    "वेग",
+    "circulation",
+    "quickness",
+    "fast",
+    "aberration of light",
+    "accelerate",
+    "accelerated motion",
+    "acceleration",
+    "aerobraking",
+    "aerometric"
+   ],
+   "approved": false
+  },
+  {
+   "name": "voltage",
+   "cues": [],
+   "terms": [
+    "voltage",
+    "electromotive force",
+    "emf",
+    "electric potential",
+    "measure of electricity",
+    "electrical pressure",
+    "electrical phenomenon",
+    "खिंचाव",
+    "तनाव",
+    "विभवांतर",
+    "वोल्टेज",
+    "current",
+    "measurement of electricity"
+   ],
+   "approved": false
+  },
+  {
+   "name": "volume",
+   "cues": [],
+   "terms": [
+    "volume",
+    "book",
+    "bulk",
+    "intensity",
+    "loudness",
+    "gallon",
+    "objects",
+    "capacity",
+    "crescendo",
+    "sound property",
+    "publication",
+    "measure",
+    "volume unit"
+   ],
+   "approved": false
+  },
+  {
+   "name": "wage",
+   "cues": [],
+   "terms": [
+    "wage",
+    "earnings",
+    "remuneration",
+    "salary",
+    "pay",
+    "engage",
+    "combat pay",
+    "double time",
+    "found",
+    "half pay",
+    "living wage",
+    "merit pay",
+    "minimum wage"
+   ],
+   "approved": false
+  },
+  {
+   "name": "warranty",
+   "cues": [],
+   "terms": [
+    "warranty",
+    "guarantee",
+    "covenant of warranty",
+    "expressed warranty",
+    "extended warranty",
+    "implied warranty",
+    "money back guarantee",
+    "authorized agreement",
+    "contract document",
+    "guaranty",
+    "kicker",
+    "personal covenant",
+    "real covenant"
+   ],
+   "approved": false
+  },
+  {
+   "name": "water",
+   "cues": [],
+   "terms": [
+    "water",
+    "river",
+    "steam",
+    "rain",
+    "swim",
+    "drink",
+    "boat",
+    "drop",
+    "liquid",
+    "sea",
+    "fish",
+    "mist",
+    "wave"
+   ],
+   "approved": false
+  },
+  {
+   "name": "wave",
+   "cues": [],
+   "terms": [
+    "wave",
+    "ocean",
+    "water",
+    "movement",
+    "sound",
+    "motion",
+    "sea",
+    "hand",
+    "curl",
+    "beckon",
+    "undulation",
+    "waving",
+    "moving ridge"
+   ],
+   "approved": false
+  },
+  {
+   "name": "weight",
+   "cues": [],
+   "terms": [
+    "weight",
+    "measurement",
+    "mass",
+    "scale",
+    "pounds",
+    "heavy",
+    "burden",
+    "slant",
+    "weighting",
+    "exercising weight",
+    "free weight",
+    "system of weights",
+    "weight unit"
+   ],
+   "approved": false
+  },
+  {
+   "name": "work",
+   "cues": [],
+   "terms": [
+    "work",
+    "job",
+    "computers",
+    "computer",
+    "office",
+    "desk",
+    "employment",
+    "exercise",
+    "oeuvre",
+    "put to work",
+    "act",
+    "ferment",
+    "function"
+   ],
+   "approved": false
+  }
+ ]
+}

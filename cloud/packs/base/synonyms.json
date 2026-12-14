@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "groups": [
+    {"words": ["tenant", "lessee", "resident", "occupant"]},
+    {"words": ["landlord", "lessor", "owner"]},
+    {"words": ["rent", "rental", "lease amount"]},
+    {"words": ["deposit", "security deposit", "advance"]},
+    {"words": ["salary", "wages", "ctc", "stipend", "remuneration"]},
+    {"words": ["invoice", "bill"]},
+    {"words": ["refund", "money back", "reimbursement"]},
+    {"words": ["warranty", "guarantee"]},
+    {"words": ["notice period", "notice"]},
+    {"words": ["leave", "holiday", "time off"]}
+  ],
+  "phrases": [
+    {"from": "amount payable", "to": "total amount"},
+    {"from": "how much do i pay", "to": "total amount payable"},
+    {"from": "last date", "to": "due date"},
+    {"from": "when does it end", "to": "expiry date end date"},
+    {"from": "money back", "to": "refund"}
+  ]
+}
