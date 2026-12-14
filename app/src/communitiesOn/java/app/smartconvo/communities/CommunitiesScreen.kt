@@ -720,6 +720,19 @@ internal fun ProfileSheet(close: () -> Unit) {
                 "Your documents and chats stay on this phone. Your account is used only for Communities: who you follow, questions you send to publishers, and their replies.",
                 fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp),
             )
+            if (app.smartconvo.BuildConfig.DEBUG) {
+                // Test builds: the code to add once under App Check > Manage debug tokens.
+                var code by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(Unit) { code = runCatching { Dore.debugCode(context) }.getOrNull() }
+                code?.let { c ->
+                    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                    Text("Test device code", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(c, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(c)) }) { Text("Copy") }
+                    }
+                }
+            }
             Spacer(Modifier.height(20.dp))
             if (!confirm) {
                 PillButton("Sign out", modifier = Modifier.fillMaxWidth(), enabled = !busy) { confirm = true }

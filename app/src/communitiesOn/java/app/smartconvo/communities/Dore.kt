@@ -50,6 +50,18 @@ object Dore {
         signedIn.value = FirebaseAuth.getInstance(fb).currentUser?.let { !it.isAnonymous } ?: false
     }
 
+    /**
+     * Debug builds only: the App Check debug secret this phone uses, so a tester can add it once in
+     * Firebase console > App Check > Apps > Manage debug tokens. Created on the first token request.
+     */
+    suspend fun debugCode(context: Context): String? {
+        if (!BuildConfig.DEBUG) return null
+        val fb = app ?: return null
+        appCheckToken()
+        return context.getSharedPreferences("com.google.firebase.appcheck.debug.store.${fb.persistenceKey}", Context.MODE_PRIVATE)
+            .getString("com.google.firebase.appcheck.debug.DEBUG_SECRET", null)
+    }
+
     private fun auth(): FirebaseAuth = FirebaseAuth.getInstance(app ?: error("Communities isn't set up"))
 
     val uid: String? get() = app?.let { auth().currentUser?.uid }
