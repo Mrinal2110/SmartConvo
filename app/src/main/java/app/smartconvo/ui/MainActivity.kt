@@ -225,6 +225,7 @@ fun MainScreen(vm: AppViewModel) {
     var pasting by remember { mutableStateOf(false) }
     var deviceSheet by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf<Pair<String, Int?>?>(null) } // document id, cited block
+    var viewing by remember { mutableStateOf<String?>(null) } // document id shown as the original file
     val reduce = LocalReduceMotion.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
 
@@ -242,7 +243,7 @@ fun MainScreen(vm: AppViewModel) {
             },
             label = "tab",
         ) { t ->
-            if (t == 0) DocumentsScreen(vm, onAsk = { scope -> vm.chooseScope(scope); tab = 1 }, onRead = { reading = it to null })
+            if (t == 0) DocumentsScreen(vm, onAsk = { scope -> vm.chooseScope(scope); tab = 1 }, onRead = { if (vm.originals.has(it)) viewing = it else reading = it to null })
             else AskScreen(vm) { source = it }
         }
     }
@@ -272,6 +273,10 @@ fun MainScreen(vm: AppViewModel) {
                 AddChoice(Icons.Default.ContentPaste, "Paste text", "Keep copied text as a document", Green) { adding = false; pasting = true }
             }
         }
+    }
+    viewing?.let { docId ->
+        val doc = vm.document(docId)
+        if (doc == null) viewing = null else OriginalViewer(vm.originals, doc, onTextView = { viewing = null; reading = docId to null }) { viewing = null }
     }
     reading?.let { (docId, focus) ->
         val doc = vm.document(docId)

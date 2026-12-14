@@ -37,6 +37,18 @@ class Vault private constructor(private val dataKey: SecretKey) {
         return String(c.doFinal(raw, IV, raw.size - IV), Charsets.UTF_8)
     }
 
+    /** Same envelope for whole files (the kept original of a document): IV followed by ciphertext. */
+    fun sealBytes(plain: ByteArray): ByteArray {
+        val iv = ByteArray(IV).also { random.nextBytes(it) }
+        val c = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, dataKey, GCMParameterSpec(TAG_BITS, iv)) }
+        return iv + c.doFinal(plain)
+    }
+
+    fun openBytes(sealed: ByteArray): ByteArray {
+        val c = Cipher.getInstance(TRANSFORM).apply { init(Cipher.DECRYPT_MODE, dataKey, GCMParameterSpec(TAG_BITS, sealed, 0, IV)) }
+        return c.doFinal(sealed, IV, sealed.size - IV)
+    }
+
 
     companion object {
         private const val PREFIX = "v1:"
