@@ -43,7 +43,7 @@ jobs:
           fi
           # Firebase app ids (public, but the repo is public too, so they live in a repository variable).
           if [ -n "$GOOGLE_SERVICES" ]; then printf '%s' "$GOOGLE_SERVICES" > app/google-services.json; fi
-          ./gradlew :app:assembleDebug --console=plain -Pdore.communities=true -Pdore.apiUrl="${{ inputs.api_url }}"
+          ./gradlew :app:assembleDebug --console=plain -Pdore.communities=true -Pdore.apiUrl="${{ inputs.api_url || vars.DORE_API_URL || 'https://dore-api-27191889478.us-central1.run.app' }}"
           apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
           aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           "$aapt2" dump permissions "$apk"
@@ -52,3 +52,10 @@ jobs:
           ls -l offline-debug.apk "$apk"
           # Which key signed it (public fingerprint), to compare with Firebase's app settings.
           "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs "$apk" | grep -i "SHA-256" || true
+          mkdir -p out && cp "$apk" out/dore-communities-test.apk
+      - name: Keep the Communities test APK (debug build, DoRe key)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dore-communities-test-apk
+          path: out/dore-communities-test.apk
+          retention-days: 30
