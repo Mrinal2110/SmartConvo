@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -96,8 +97,6 @@ internal fun CommunitiesScreen(host: CommunitiesHost) {
         }
         return
     }
-    var signedIn by remember { mutableStateOf(Dore.uid != null) }
-    if (!signedIn) { WelcomePage(host.back) { signedIn = true }; return }
     val stack = remember { mutableStateListOf<Page>(Page.Home) }
     fun go(p: Page) { stack += p }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) else host.back() }
@@ -115,34 +114,33 @@ internal fun CommunitiesScreen(host: CommunitiesHost) {
     }
 }
 
-// ------------------------------------------------------------------ first visit: sign in
+// ------------------------------------------------------------------ app start: sign in
 
-/** The first time Communities opens: Google sign-in, or browse as a guest (can upgrade later, same account). */
+/** First launch: Google sign-in for everyone (user decision). Documents still stay on the phone. */
 @Composable
-private fun WelcomePage(back: () -> Unit, done: () -> Unit) {
+internal fun SignInScreen(done: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    BackHandler(onBack = back)
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
-        Header("Communities", back)
-        Spacer(Modifier.height(32.dp))
-        Text("Follow your school, coaching centre or society", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
+        Text("DoRe", fontSize = 40.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Get their notices on your phone, read or listen to them, and ask questions. " +
-                "Your own documents stay private on this phone and never need an account.",
-            color = Muted, modifier = Modifier.padding(top = 10.dp),
+            "Ask your documents anything, and follow your school, coaching centre or society.",
+            fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp),
         )
-        Spacer(Modifier.height(28.dp))
-        PillButton("Continue with Google", enabled = !busy) {
-            scope.work({ busy = it }, { error = it }) { Dore.ensureSignedIn(); Dore.signInWithGoogle(context); done() }
+        Text(
+            "Your own documents stay private on this phone. Signing in is needed once, with an internet connection.",
+            fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 12.dp),
+        )
+        Spacer(Modifier.height(32.dp))
+        PillButton("Continue with Google", modifier = Modifier.fillMaxWidth(), enabled = !busy) {
+            scope.work({ busy = it }, { error = it }) {
+                Dore.ensureSignedIn()
+                Dore.signInWithGoogle(context)
+                if (!Dore.isGuest) done() else error = "Google sign-in didn't finish. Try again."
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        TextButton(enabled = !busy, onClick = {
-            scope.work({ busy = it }, { error = it }) { Dore.ensureSignedIn(); PushTokens.register(); done() }
-        }) { Text("Browse as a guest") }
-        Text("Guests can follow and ask. To start a community you'll sign in with Google.", fontSize = 13.sp, color = Muted)
         if (busy) CircularProgressIndicator(Modifier.padding(top = 16.dp).size(22.dp), strokeWidth = 2.dp)
         Status(error, true)
     }

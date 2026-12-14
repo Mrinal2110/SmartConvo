@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
             SmartConvoTheme(dark) {
                 Surface(Modifier.fillMaxSize(), color = Bg) {
                     // Opens straight into the Library (no start screen, no Merchant side).
-                    MainScreen(vm)
+                    app.smartconvo.communities.CommunitiesEntry.StartGate { MainScreen(vm) }
                 }
             }
         }
