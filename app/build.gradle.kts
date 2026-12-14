@@ -29,7 +29,10 @@ val firebaseIds: Map<String, String> = run {
         "BUCKET" to (info["storage_bucket"] ?: "").toString(),
         "APP_ID" to (client["client_info"] as Map<*, *>)["mobilesdk_app_id"].toString(),
         "API_KEY" to ((client["api_key"] as List<Map<*, *>>).first()["current_key"]).toString(),
-        "WEB_CLIENT_ID" to (oauth.firstOrNull { it["client_type"].toString() == "3" }?.get("client_id") ?: "").toString(),
+        // The web client id (public, it ships inside every APK); a file downloaded before Google
+        // sign-in was turned on has none, so -Pdore.webClientId can supply it.
+        "WEB_CLIENT_ID" to ((oauth.firstOrNull { it["client_type"].toString() == "3" }?.get("client_id") ?: "").toString()
+            .ifEmpty { (findProperty("dore.webClientId") as String?).orEmpty() }),
     )
 }
 
