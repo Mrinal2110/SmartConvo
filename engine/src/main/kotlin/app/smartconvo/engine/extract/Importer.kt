@@ -16,6 +16,8 @@ data class PdfText(
     val unreadScanPages: List<Int> = emptyList(),
     /** Amounts, dates and IDs the reader was not sure of; answers using them say so. */
     val unclearWords: List<String> = emptyList(),
+    /** 1-based OCR page to the reader's mean word confidence on it (0..1). */
+    val ocrConfidence: Map<Int, Float> = emptyMap(),
 )
 
 fun interface PdfTextSource {
@@ -25,6 +27,22 @@ fun interface PdfTextSource {
 
 /** Identifies the format and extracts text locally. */
 object Importer {
+    /**
+     * Blocks on scanned pages say they came from OCR, with the page's mean confidence; a block holding a
+     * word the reader was unsure of gets that word's low confidence instead, so answers can say so.
+     */
+    internal fun markOcr(doc: ExtractedDocument, text: PdfText): ExtractedDocument {
+        if (text.ocrPages.isEmpty()) return doc
+        val pages = text.ocrPages.toSet()
+        return doc.copy(blocks = doc.blocks.map { b ->
+            val page = b.locator.page
+            if (page == null || page !in pages) b else {
+                val unsure = text.unclearWords.any { it.isNotBlank() && it in b.text }
+                b.copy(origin = app.smartconvo.engine.Origin.OCR, confidence = if (unsure) OcrPages.UNCLEAR / 2 else text.ocrConfidence[page])
+            }
+        })
+    }
+
     const val UNREAD_SCAN = "This looks like a scan I can't read yet. I read printed English; handwriting and other scripts aren't supported yet."
 
     fun extract(fileName: String, bytes: ByteArray, pdf: PdfTextSource?): ExtractedDocument {
@@ -54,7 +72,8 @@ object Importer {
                     if (text.unreadScanPages.isNotEmpty()) add("Couldn't read the scan on page ${text.unreadScanPages.joinToString(", ")}. It may be handwriting or a language other than English.")
                     if (text.unclearWords.isNotEmpty()) add(OcrPages.UNCLEAR_NOTE + text.unclearWords.joinToString(", "))
                 }
-                if (notes.isEmpty()) doc else doc.copy(notes = doc.notes.copy(warnings = doc.notes.warnings + notes))
+                val marked = markOcr(doc, text)
+                if (notes.isEmpty()) marked else marked.copy(notes = marked.notes.copy(warnings = marked.notes.warnings + notes))
             }
         }
     }

@@ -59,7 +59,16 @@ data class Block(
     /** CELL only: the column's header text, and HEADER / GROUP / TOTAL for rows that are not data. */
     val header: String? = null,
     val role: String? = null,
+    /** HEADING only: 1 for a top-level title, 2 for a sub-heading, and so on, as the reader saw it. */
+    val level: Int? = null,
+    /** How the text was read: from the file's own text, by OCR on the phone, or by the cloud helper. */
+    val origin: Origin = Origin.TYPED,
+    /** The reader's confidence, 0..1, when it gave one (OCR). Null means read from the file's own text. */
+    val confidence: Float? = null,
 )
+
+/** How a block's text was read. */
+enum class Origin { TYPED, OCR, CLOUD }
 
 /** Pages of a PDF that yielded no usable text (e.g. scanned images) or whose order is uncertain. */
 data class ExtractionNotes(

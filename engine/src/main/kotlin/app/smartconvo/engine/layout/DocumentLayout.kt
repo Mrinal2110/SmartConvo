@@ -50,6 +50,7 @@ object DocumentLayout {
         val furniture = furniture(pages, lines)
         val sections = sections(pages, lines, furniture, bodySize)
         val blocks = mutableListOf<Block>()
+        val headingStyles = HashMap<Int, HeadingStyle>()
         val skipped = mutableListOf<Int>()
         var tableNo = -1
         var openTable: Region.Table? = null
@@ -60,9 +61,9 @@ object DocumentLayout {
             val body = pageLines.filter { it !in furniture[i] }
             var heading: String? = null
             var para = 0
-            fun add(kind: BlockKind, text: String, box: Box?, fields: List<FieldSpan> = emptyList(), table: Int? = null, row: Int? = null, col: Int? = null, header: String? = null, role: String? = null) {
+            fun add(kind: BlockKind, text: String, box: Box?, fields: List<FieldSpan> = emptyList(), table: Int? = null, row: Int? = null, col: Int? = null, header: String? = null, role: String? = null, style: HeadingStyle? = null) {
                 if (text.isBlank()) return
-                if (kind == BlockKind.HEADING) heading = text
+                if (kind == BlockKind.HEADING) { heading = text; style?.let { headingStyles[blocks.size] = it } }
                 blocks += Block(
                     blocks.size, kind, text,
                     SourceLocator(page = pageNo, heading = heading, paragraph = if (table == null) para++ else null, table = table, row = row, column = col),
@@ -70,7 +71,7 @@ object DocumentLayout {
                 )
             }
             for (region in Regions.of(body)) when (region) {
-                is Region.Text -> for (p in paragraphs(region.lines, bodySize, typedFonts)) add(p.kind, p.text, p.box, p.fields)
+                is Region.Text -> for (p in paragraphs(region.lines, bodySize, typedFonts)) add(p.kind, p.text, p.box, p.fields, style = HeadingStyle(p.size, p.bold))
                 is Region.Grid -> for ((label, value) in region.pairs) {
                     val l = label.text.replace('\n', ' ').trim().trimEnd(':').trim()
                     val v = value.text
@@ -108,8 +109,44 @@ object DocumentLayout {
             // Headers and footers last, so they never interrupt a table or a paragraph.
             for (l in furniture[i]) blocks += Block(blocks.size, BlockKind.FURNITURE, l.text, SourceLocator(page = pageNo), box(l.words), section = section)
         }
-        return Result(runningTitles(repeatedAsFurniture(blocks, pages.size), pages.size), skipped, sections)
+        val levelled = headingLevels(blocks, headingStyles)
+        return Result(runningTitles(repeatedAsFurniture(levelled, pages.size), pages.size), skipped, sections)
     }
+
+    /** Size and weight of a heading's first line, which rank the heading against the document's other headings. */
+    data class HeadingStyle(val size: Float, val bold: Boolean)
+
+    /**
+     * Heading levels from how headings look, in reading order. The first heading is level 1. A heading in a
+     * smaller style than the one above it goes one level deeper; one in a larger or equal style closes the
+     * deeper parts and sits beside the heading of that style. A style keeps the level it first got. Sizes
+     * within half a point are one style; at one size, bold ranks above regular. A numbered heading
+     * ("4.2 Late fees") is at least as deep as its number says.
+     */
+    internal fun headingLevels(blocks: List<Block>, styles: Map<Int, HeadingStyle>): List<Block> {
+        if (styles.isEmpty()) return blocks
+        fun key(s: HeadingStyle) = Math.round(s.size * 2) * 2 + if (s.bold) 1 else 0
+        val seen = HashMap<Int, Int>()
+        val stack = ArrayList<Int>() // style keys of the open headings, outermost first
+        return blocks.mapIndexed { i, b ->
+            if (b.kind != BlockKind.HEADING) return@mapIndexed b
+            val s = styles[i] ?: return@mapIndexed b.copy(level = (stack.size + 1).coerceAtMost(6))
+            val k = key(s)
+            val known = seen[k]
+            if (known != null && known <= stack.size + 1) {
+                while (stack.size >= known) stack.removeAt(stack.size - 1)
+            } else {
+                while (stack.isNotEmpty() && stack.last() <= k) stack.removeAt(stack.size - 1)
+            }
+            stack += k
+            val byLook = stack.size.coerceAtMost(6)
+            seen.putIfAbsent(k, byLook)
+            val byNumber = NUMBER_DEPTH.find(b.text.trimStart())?.groupValues?.get(1)?.count { it == '.' }?.plus(1) ?: 1
+            b.copy(level = maxOf(byLook, byNumber).coerceAtMost(6))
+        }
+    }
+
+    private val NUMBER_DEPTH = Regex("^(\\d{1,2}(?:\\.\\d{1,2}){1,3})\\b")
 
     /**
      * A title printed at the top of many pages ("Payment of Gratuity Act, 1972") is a running header, even when
@@ -209,7 +246,7 @@ object DocumentLayout {
 
     // ------------------------------------------------------------------ running text
 
-    class Para(val kind: BlockKind, val text: String, val box: Box?, val fields: List<FieldSpan>)
+    class Para(val kind: BlockKind, val text: String, val box: Box?, val fields: List<FieldSpan>, val size: Float = 0f, val bold: Boolean = false)
 
     /**
      * Joins lines of one column into paragraphs. A new paragraph starts after a wider gap, at a heading
@@ -252,7 +289,7 @@ object DocumentLayout {
                     if (big && buf.isEmpty() && prev != null && prev.kind == BlockKind.HEADING && i > 0 && abs(lines[i - 1].size - l.size) < 0.5f && gapBefore < 2.2f * l.size &&
                         lines[i - 1].text == prev.text.substringAfterLast('\n')
                     ) {
-                        out[out.size - 1] = Para(BlockKind.HEADING, prev.text + "\n" + text, prev.box?.let { b -> box(l.words)?.let { b.union(it) } }, emptyList())
+                        out[out.size - 1] = Para(BlockKind.HEADING, prev.text + "\n" + text, prev.box?.let { b -> box(l.words)?.let { b.union(it) } }, emptyList(), prev.size, prev.bold)
                     } else { flush(); out += para(BlockKind.HEADING, listOf(l), typedFonts) }
                 }
                 labelLine(text) && !CLAUSE.containsMatchIn(text) || Timeline.isEntryLine(text) -> {
@@ -266,7 +303,7 @@ object DocumentLayout {
                         // "6. RENT AND CHARGES. Unless modified…": the clause title is a heading of its own.
                         val m = CLAUSE.find(text)!!
                         flush()
-                        out += Para(BlockKind.HEADING, m.value.trim().trimEnd('.'), box(l.words), emptyList())
+                        out += Para(BlockKind.HEADING, m.value.trim().trimEnd('.'), box(l.words), emptyList(), l.size, l.words.all { BOLD.containsMatchIn(it.font) })
                     }
                     buf += l
                 }
@@ -329,7 +366,7 @@ object DocumentLayout {
             if (text.substring(start, end).any { it.isLetterOrDigit() }) fields += FieldSpan(label.trim().trimEnd(',', ';'), start, end, typed = true)
             i = j + 1
         }
-        return Para(kind, text, box(words), fields)
+        return Para(kind, text, box(words), fields, ls.first().size, ls.first().words.all { BOLD.containsMatchIn(it.font) })
     }
 
     // ------------------------------------------------------------------ headers, footers, page numbers, sections
