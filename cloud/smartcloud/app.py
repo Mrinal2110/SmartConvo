@@ -99,6 +99,11 @@ class SignalIn(BaseModel):
     confidence: float = -1.0
 
 
+if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off until the project exists
+    from .communities.api import router as communities_router
+    app.include_router(communities_router)
+
+
 @app.get("/healthz")
 def health() -> dict:
     return {"ok": True}

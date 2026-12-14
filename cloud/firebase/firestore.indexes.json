@@ -1,0 +1,18 @@
+{
+  "indexes": [
+    { "collectionGroup": "publications", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "community_id", "order": "ASCENDING" }, { "fieldPath": "status", "order": "ASCENDING" },
+      { "fieldPath": "published_at", "order": "DESCENDING" } ] },
+    { "collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "community_id", "order": "ASCENDING" }, { "fieldPath": "status", "order": "ASCENDING" },
+      { "fieldPath": "created_at", "order": "DESCENDING" } ] },
+    { "collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "requester_uid", "order": "ASCENDING" }, { "fieldPath": "created_at", "order": "DESCENDING" } ] }
+  ],
+  "fieldOverrides": [
+    { "collectionGroup": "counters", "fieldPath": "expire_at", "ttl": true, "indexes": [] },
+    { "collectionGroup": "requests", "fieldPath": "expire_at", "ttl": true, "indexes": [] },
+    { "collectionGroup": "outbox", "fieldPath": "expire_at", "ttl": true, "indexes": [] },
+    { "collectionGroup": "push_tokens", "fieldPath": "expire_at", "ttl": true, "indexes": [] }
+  ]
+}
