@@ -35,21 +35,21 @@ class FolderTest {
         val l = library("HR.txt" to hr, "Invoice.txt" to invoice, "Old-HR.txt" to oldHr)
         val store = InMemoryFolderStore()
         val f = Folders(l.id, store)
-        assertEquals("New folder", f.suggestName())
+        assertEquals("New stack", f.suggestName())
         val hrFolder = f.create("", listOf(l.id("HR.txt"), l.id("Old-HR.txt")))
-        assertEquals("New folder", hrFolder.name)
-        assertEquals("New folder 2", f.suggestName())
+        assertEquals("New stack", hrFolder.name)
+        assertEquals("New stack 2", f.suggestName())
         assertTrue(f.rename(hrFolder.id, "  Office   papers "))
         assertEquals("Office papers", f.find(hrFolder.id)!!.name)
         assertFalse(f.rename(hrFolder.id, "   "), "a blank name is refused")
 
-        // A document is in one folder: adding it elsewhere moves it.
+        // A document can be in several stacks: adding it to another keeps it in the first.
         val money = f.create("Money", listOf(l.id("Invoice.txt")))
         f.add(money.id, listOf(l.id("Old-HR.txt")))
-        assertEquals(listOf(l.id("HR.txt")), f.find(hrFolder.id)!!.docIds)
-        assertEquals(money.id, f.folderOf(l.id("Old-HR.txt"))!!.id)
+        assertEquals(listOf(l.id("HR.txt"), l.id("Old-HR.txt")), f.find(hrFolder.id)!!.docIds)
+        assertEquals(listOf(hrFolder.id, money.id), f.stacksOf(l.id("Old-HR.txt")).map { it.id })
         f.remove(money.id, listOf(l.id("Old-HR.txt")))
-        assertNull(f.folderOf(l.id("Old-HR.txt")))
+        assertEquals(listOf(hrFolder.id), f.stacksOf(l.id("Old-HR.txt")).map { it.id })
 
         // Deleting a folder never deletes its documents.
         f.delete(money.id)

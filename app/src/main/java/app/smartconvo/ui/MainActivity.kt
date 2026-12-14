@@ -184,7 +184,7 @@ private fun DeviceSheet(connected: Boolean, dark: Boolean, onDark: (Boolean) -> 
             Icon(if (connected) Icons.Default.BluetoothConnected else Icons.Default.BluetoothDisabled, null, tint = if (connected) OnAccent else Muted)
         }
         Text(if (connected) "Device connected" else "Device not connected", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-        Text(if (connected) "Ask out loud through your SmartConvo device." else "Your SmartConvo voice device will show here.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+        Text(if (connected) "Ask out loud through your DoRe device." else "Your DoRe voice device will show here.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
         Row(
             Modifier.fillMaxWidth().padding(top = 24.dp).clip(RoundedCornerShape(16.dp)).background(Card2)
                 .toggleable(value = dark, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onDark)
@@ -357,6 +357,6 @@ private fun SourcePassage(vm: AppViewModel, c: Citation, accent: Color, manyDocs
 
 internal fun copy(context: Context, value: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("SmartConvo value", value))
+    cm.setPrimaryClip(ClipData.newPlainText("DoRe value", value))
     Toast.makeText(context, "Copied $value", Toast.LENGTH_SHORT).show()
 }

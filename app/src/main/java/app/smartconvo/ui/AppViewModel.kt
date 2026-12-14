@@ -225,14 +225,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The documents the current scope covers, or null for all. A removed folder or document falls back to all. */
     private fun scopeDocIds(): Set<String>? = when (val s = scope) {
         Scope.All -> null
-        Scope.Loose -> documents.map { it.docId }.filter { id -> folders.none { id in it.docIds } }.toSet()
+        // The Library asks every document: with Stacks a document can sit in several stacks, so "outside" means nothing.
+        Scope.Loose -> null
         is Scope.InFolder -> folders.firstOrNull { it.id == s.folderId }?.docIds?.toSet()
         is Scope.OneDocument -> setOf(s.docId).takeIf { documents.any { d -> d.docId == s.docId } }
     }
 
     private fun applyScope() {
         val ids = scopeDocIds()
-        if (ids == null && scope != Scope.All) scope = Scope.Loose
+        if (ids == null && scope != Scope.All && scope != Scope.Loose) scope = Scope.Loose
         val eng = engine ?: return
         viewModelScope.launch(Dispatchers.Default) { eng.setScope(ids) }
     }
@@ -307,7 +308,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun folderOf(docId: String): Folder? = folders.firstOrNull { docId in it.docIds }
 
-    fun suggestFolderName(): String = folderBook?.suggestName() ?: "New folder"
+    /** Every stack the document is in (a document can be in several). */
+    fun stacksOf(docId: String): List<Folder> = folders.filter { docId in it.docIds }
+
+    fun suggestFolderName(): String = folderBook?.suggestName() ?: "New stack"
 
     private fun editFolders(change: (Folders) -> Unit) {
         val book = folderBook ?: return

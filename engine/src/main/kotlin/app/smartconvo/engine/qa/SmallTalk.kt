@@ -19,7 +19,7 @@ object SmallTalk {
             HOW_ARE_YOU.matches(m) -> "I'm doing well, thanks for asking. What would you like to know from your documents?"
             THERE.matches(m) -> "Yes, I'm here. What would you like to know?"
             GREETING.matches(m) -> "Hi! Ask me anything about your documents."
-            ABOUT.matches(m) -> "I'm SmartConvo. I answer questions from the documents on your phone, without the internet. Ask me about a date, an amount, a name or a rule in them."
+            ABOUT.matches(m) -> "I'm DoRe. I answer questions from the documents on your phone, without the internet. Ask me about a date, an amount, a name or a rule in them."
             OK.matches(m) -> "Okay. Anything else you'd like to know?"
             RUDE.containsMatchIn(m) -> "Sorry that wasn't helpful. Try asking another way, for example with a word you can see in the document."
             OPINION.containsMatchIn(m) -> "I'd rather not give an opinion, because I only go by what your documents say. I can give you the facts, though, like prices, dates and terms, so you can decide."

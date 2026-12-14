@@ -150,20 +150,20 @@ class ScreenshotTourTest {
         rule.onNodeWithText("Warranty Card").performClick()
         rule.waitUntilAtLeastOneExists(hasText("2 selected"), 5_000)
         shot("select-documents")
-        rule.onNodeWithText("Group").performClick()
-        rule.waitUntilAtLeastOneExists(hasText("Create folder"), 5_000)
-        rule.onNode(hasSetTextAction() and hasText("New folder")).performTextReplacement("Pump papers")
+        rule.onNodeWithText("New stack").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Create stack"), 5_000)
+        rule.onNode(hasSetTextAction() and hasText("New stack")).performTextReplacement("Pump papers")
         shot("name-folder")
-        rule.onNodeWithText("Create folder").performClick()
+        rule.onNodeWithText("Create stack").performClick()
         rule.waitUntil(10_000) { rule.activity.vm.folders.any { it.name == "Pump papers" && it.docIds.size == 2 } }
         rule.waitUntilAtLeastOneExists(hasText("Pump papers"), 5_000)
         shot("folders")
         rule.onNodeWithText("Pump papers").performClick()
-        rule.waitUntilAtLeastOneExists(hasContentDescription("Ask in this folder"), 5_000)
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Ask in this stack"), 5_000)
         // Opening a folder points Chat at that folder; the Library itself means all documents.
         rule.waitUntil(5_000) { rule.activity.vm.scope is app.smartconvo.ui.Scope.InFolder }
         shot("folder-view")
-        rule.onNodeWithContentDescription("Ask in this folder").performClick()
+        rule.onNodeWithContentDescription("Ask in this stack").performClick()
         rule.waitForIdle()
         ask("When does the warranty expire?", "15 January 2027")
         ask("How often should I clean the inlet filter?", "every 3 months")
@@ -173,7 +173,7 @@ class ScreenshotTourTest {
         rule.waitUntilAtLeastOneExists(hasText("Ask in"), 5_000)
         shot("scope-selector")
         rule.onNodeWithText("All documents").performClick()
-        rule.waitUntil(5_000) { rule.activity.vm.scope == app.smartconvo.ui.Scope.All }
+        rule.waitUntil(5_000) { rule.activity.vm.scope.let { it == app.smartconvo.ui.Scope.All || it == app.smartconvo.ui.Scope.Loose } }
         rule.waitForIdle()
 
         ask("When was Ravi born?", "Ravi was born on 15 August 1995.")
@@ -209,7 +209,7 @@ class ScreenshotTourTest {
         // Paste text: saved as a TXT document and asked about like any file.
         rule.onNodeWithContentDescription("Documents").performClick()
         rule.waitForIdle()
-        assertTrue("Library should ask in the documents outside folders", rule.activity.vm.scope == app.smartconvo.ui.Scope.Loose)
+        assertTrue("Library should ask in every document", rule.activity.vm.scope == app.smartconvo.ui.Scope.Loose)
         shot("library-dark")
         // Voice device status in the header: not connected until the device link is built.
         rule.onNodeWithContentDescription("Device not connected").performClick()
@@ -218,7 +218,7 @@ class ScreenshotTourTest {
         device.pressBack()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Device not connected").fetchSemanticsNodes().isEmpty() }
         // The segmented filter.
-        rule.onNodeWithText("Grouped").performClick()
+        rule.onNodeWithText("Stacks").performClick()
         rule.waitForIdle()
         shot("library-folders")
         rule.onNodeWithText("Documents").performClick()
