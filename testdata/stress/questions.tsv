@@ -155,3 +155,7 @@ pronoun	how many people does Northwind Labs employ?	140
 pronoun	when was Northwind Labs founded?	2015
 pronoun	what does Ravi approve?	50,000
 pronoun	where is Ravi's office?	second floor
+== Elaborate @ Lease-Clauses.txt
+basic	what is the notice period?	two months
+followup	elaborate	email||registered post||starts on the day
+followup	tell me more	deposit||keys||inspection
