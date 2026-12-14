@@ -136,7 +136,8 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:${providers.gradleProperty("onnxruntime.version").get()}")
 
     if (communities) {
-        implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+        // BoM 34.0.0: newer Firebase libraries are built with Kotlin 2.4 metadata; this app compiles with Kotlin 2.2.
+        implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
         implementation("com.google.firebase:firebase-auth")
         implementation("com.google.firebase:firebase-messaging")
         implementation("com.google.firebase:firebase-appcheck-playintegrity")
