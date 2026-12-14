@@ -32,6 +32,7 @@ import app.smartconvo.engine.qa.ChatMessage
 import app.smartconvo.engine.qa.ChatMessages
 import app.smartconvo.engine.structure.Corrections
 import app.smartconvo.engine.structure.DocMap
+import app.smartconvo.security.Originals
 import app.smartconvo.security.Vault
 import app.smartconvo.engine.semantic.SemanticIndex
 import app.smartconvo.semantic.AnswerReader
@@ -107,6 +108,8 @@ enum class ImportStage(val title: String, val working: String) {
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SqliteLibraryStore(app)
     private val pageOcr = PageOcr(app)
+    /** Encrypted copies of the imported files, for View. */
+    val originals = Originals(app).also { it.clearViewCopies() }
     // Typed text first; pages that are scans are then read on the phone by OCR.
     private val prefs = app.getSharedPreferences("settings", 0)
 
@@ -375,6 +378,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     stage(ImportStage.INDEX)
                     when (val r = if (replaceDocId != null) lib.replace(replaceDocId, extracted) else lib.add(extracted)) {
                         is CommitResult.Committed -> {
+                            // Keep the file itself (encrypted) so View shows the original; a failure here only costs that.
+                            runCatching { originals.save(r.revision.docId, bytes) }
                             if (scanLater) readScansLater(r.revision.docId, name, bytes)
                             ImportStatus(
                                 name, if (replaceDocId != null) "Replaced (revision ${r.revision.revision})" else "Imported", true,
@@ -465,6 +470,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val lib = library ?: return
         viewModelScope.launch(Dispatchers.IO) {
             lib.delete(docId)
+            originals.delete(docId)
             withContext(Dispatchers.Main) {
                 refresh()
                 // The document's own chat is deleted with it; other chats keep their text but lose the source link.
