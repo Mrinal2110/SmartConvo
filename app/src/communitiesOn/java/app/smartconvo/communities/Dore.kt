@@ -20,6 +20,9 @@ import kotlinx.coroutines.tasks.await
 object Dore {
     @Volatile var app: FirebaseApp? = null; private set
 
+    /** True while a Google account is signed in; the start screen watches it. */
+    val signedIn = androidx.compose.runtime.mutableStateOf(false)
+
     val configured: Boolean get() = BuildConfig.FIREBASE_APP_ID.isNotEmpty() && BuildConfig.DORE_API_URL.isNotEmpty()
 
     fun init(context: Application) {
@@ -44,6 +47,7 @@ object Dore {
             checks.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
         }
         app = fb
+        signedIn.value = FirebaseAuth.getInstance(fb).currentUser?.let { !it.isAnonymous } ?: false
     }
 
     private fun auth(): FirebaseAuth = FirebaseAuth.getInstance(app ?: error("Communities isn't set up"))
@@ -51,6 +55,8 @@ object Dore {
     val uid: String? get() = app?.let { auth().currentUser?.uid }
     val isGuest: Boolean get() = app?.let { auth().currentUser?.isAnonymous ?: true } ?: true
     val displayName: String? get() = app?.let { auth().currentUser?.displayName }
+    val email: String? get() = app?.let { auth().currentUser?.email }
+    val photoUrl: String? get() = app?.let { auth().currentUser?.photoUrl?.toString() }
 
     /** A signed-in account (guest if needed). */
     suspend fun ensureSignedIn() {
@@ -81,10 +87,28 @@ object Dore {
             a.signInWithCredential(credential).await()
         }
         PushTokens.register()
+        signedIn.value = !isGuest
     }
 
-    fun signOut() {
-        app?.let { auth().signOut() }
+    /**
+     * Sign out: this phone stops getting the account's pushes (token removed on the server and on the
+     * phone, which also drops its topic subscriptions), Google forgets the chosen account, then Firebase
+     * signs out. Documents in the library are not touched: they belong to the phone, not the account.
+     */
+    suspend fun signOut(context: Context) {
+        val fb = app ?: return
+        runCatching {
+            val m = messaging()
+            val token = m?.token?.await()
+            if (token != null) Api.unregisterPushToken(token)
+            m?.deleteToken()?.await()
+        }
+        runCatching {
+            androidx.credentials.CredentialManager.create(context)
+                .clearCredentialState(androidx.credentials.ClearCredentialStateRequest())
+        }
+        FirebaseAuth.getInstance(fb).signOut()
+        signedIn.value = false
     }
 
     fun messaging(): FirebaseMessaging? = app?.let { it.get(FirebaseMessaging::class.java) }

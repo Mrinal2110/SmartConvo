@@ -691,3 +691,48 @@ private fun ReportDialog(target: String, id: String, close: () -> Unit) {
         dismissButton = { if (!sent) TextButton(onClick = close) { Text("Cancel") } },
     )
 }
+
+// ------------------------------------------------------------------ profile
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun ProfileSheet(close: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = close, containerColor = Card, contentColor = TextHi) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val name = Dore.displayName.orEmpty().ifEmpty { Dore.email.orEmpty() }
+                Box(Modifier.size(52.dp).clip(CircleShape).background(Blue), contentAlignment = Alignment.Center) {
+                    Text(name.take(1).uppercase().ifEmpty { "?" }, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = app.smartconvo.ui.OnAccent)
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(Dore.displayName ?: "Your account", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Dore.email?.let { Text(it, color = Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+            Text("Signed in with Google", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 14.dp))
+            Text(
+                "Your documents and chats stay on this phone. Your account is used only for Communities: who you follow, questions you send to publishers, and their replies.",
+                fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp),
+            )
+            Spacer(Modifier.height(20.dp))
+            if (!confirm) {
+                PillButton("Sign out", modifier = Modifier.fillMaxWidth(), enabled = !busy) { confirm = true }
+            } else {
+                Text("Sign out of ${Dore.email ?: "this account"}? Notifications from your communities stop on this phone.", fontSize = 14.sp)
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TextButton(onClick = { confirm = false }, enabled = !busy) { Text("Cancel") }
+                    TextButton(enabled = !busy, onClick = {
+                        scope.work({ busy = it }, { error = it }) { Dore.signOut(context); close() }
+                    }) { Text("Sign out", color = Danger) }
+                }
+            }
+            Status(error, true)
+        }
+    }
+}

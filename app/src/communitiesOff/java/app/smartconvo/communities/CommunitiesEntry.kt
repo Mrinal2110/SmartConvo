@@ -13,5 +13,6 @@ object CommunitiesEntry {
     /** No account in the offline build: the app opens straight away. */
     @Composable fun StartGate(content: @Composable () -> Unit) = content()
     @Composable fun Screen(host: CommunitiesHost) {}
+    @Composable fun AccountButton() {}
     @Composable fun AnswerFooter(vm: AppViewModel, question: String, answer: AnswerRecord) {}
 }
