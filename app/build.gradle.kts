@@ -83,12 +83,27 @@ android {
     // The MiniLM model is opened by path after a one-time copy; keep it uncompressed in the APK.
     androidResources { noCompress += listOf("onnx") }
 
+    // One fixed key for every APK when CI provides it (GitHub secrets DORE_KEYSTORE_*), so Google sign-in,
+    // App Check and updates keep working. Without it, builds use the usual throwaway debug key.
+    val doreKeystore = System.getenv("DORE_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    if (doreKeystore != null) {
+        signingConfigs.create("dore") {
+            storeFile = doreKeystore
+            storePassword = System.getenv("DORE_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("DORE_KEY_ALIAS") ?: "dore"
+            keyPassword = System.getenv("DORE_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
+        debug {
+            if (doreKeystore != null) signingConfig = signingConfigs.getByName("dore")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             // Installable test build: signed with the debug key until a release key exists.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (doreKeystore != null) "dore" else "debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

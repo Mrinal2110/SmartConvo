@@ -32,7 +32,15 @@ jobs:
       - name: Communities build compiles (flag on)
         env:
           GOOGLE_SERVICES: ${{ vars.DORE_GOOGLE_SERVICES_JSON }}
+          KEYSTORE_B64: ${{ secrets.DORE_KEYSTORE_B64 }}
+          DORE_KEYSTORE_PASSWORD: ${{ secrets.DORE_KEYSTORE_PASSWORD }}
+          DORE_KEY_ALIAS: ${{ secrets.DORE_KEY_ALIAS }}
         run: |
+          # The fixed signing key (only when the secrets exist), written outside the repo and never logged.
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dore.jks"
+            export DORE_KEYSTORE_FILE="$RUNNER_TEMP/dore.jks"
+          fi
           # Firebase app ids (public, but the repo is public too, so they live in a repository variable).
           if [ -n "$GOOGLE_SERVICES" ]; then printf '%s' "$GOOGLE_SERVICES" > app/google-services.json; fi
           ./gradlew :app:assembleDebug --console=plain -Pdore.communities=true -Pdore.apiUrl="${{ inputs.api_url }}"
@@ -42,3 +50,5 @@ jobs:
           "$aapt2" dump permissions "$apk" | grep -q "android.permission.INTERNET"
           "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -q "PushService"
           ls -l offline-debug.apk "$apk"
+          # Which key signed it (public fingerprint), to compare with Firebase's app settings.
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs "$apk" | grep -i "SHA-256" || true
