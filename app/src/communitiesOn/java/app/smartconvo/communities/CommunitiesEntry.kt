@@ -1,6 +1,7 @@
 package app.smartconvo.communities
 
 import android.app.Application
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -42,8 +43,7 @@ object CommunitiesEntry {
      */
     @Composable
     fun StartGate(content: @Composable () -> Unit) {
-        var ok by remember { mutableStateOf(!Dore.configured || (Dore.uid != null && !Dore.isGuest)) }
-        if (ok) content() else SignInScreen { ok = true }
+        if (!Dore.configured || Dore.signedIn.value) content() else SignInScreen {}
     }
 
     /**
@@ -51,6 +51,15 @@ object CommunitiesEntry {
      * question privately to the publisher. Only for "not in the document" answers, never for chit-chat,
      * clarifications or answers that were found.
      */
+    /** Round account button for the Library header: opens the profile sheet (name, email, sign out). */
+    @Composable
+    fun AccountButton() {
+        if (!Dore.configured) return
+        var open by remember { mutableStateOf(false) }
+        app.smartconvo.ui.RoundIcon(androidx.compose.material.icons.Icons.Default.AccountCircle, "Profile") { open = true }
+        if (open) ProfileSheet { open = false }
+    }
+
     @Composable
     fun AnswerFooter(vm: AppViewModel, question: String, answer: AnswerRecord) {
         val scope = vm.scope as? Scope.OneDocument ?: return

@@ -191,6 +191,7 @@ object Api {
     }
 
     suspend fun registerPushToken(token: String) { call("POST", "/me/push-token", JSONObject().put("token", token)) }
+    suspend fun unregisterPushToken(token: String) { call("DELETE", "/me/push-token", JSONObject().put("token", token)) }
 
     // ---------------------------------------------------------------- signed links
 

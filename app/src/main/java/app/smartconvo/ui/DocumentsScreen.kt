@@ -185,6 +185,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                 if (folder == null) {
                     item {
                         ScreenHeader("Library", Modifier.riseIn(0)) {
+                            app.smartconvo.communities.CommunitiesEntry.AccountButton()
                             if (app.smartconvo.communities.CommunitiesEntry.ENABLED) RoundIcon(Icons.Default.Groups, "Communities", LocalShell.current.onCommunities)
                             RoundIcon(Icons.Default.Add, "Add documents", LocalShell.current.onAdd)
                             RoundIcon(Icons.Default.ChatBubbleOutline, "Ask", LocalShell.current.onChat)
