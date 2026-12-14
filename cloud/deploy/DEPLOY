@@ -2,3 +2,4 @@ Bump this file on the Communities branch to deploy (see .github/workflows/deploy
 2026-12-14T03:48Z first deploy
 2026-12-14T03:52Z deploy (env var separator fix)
 redeploy 2026-12-14T04:00:45Z rules+indexes
+redeploy 2026-12-14T04:05:25Z firestore first
