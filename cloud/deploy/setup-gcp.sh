@@ -50,7 +50,7 @@ fi
 
 # What GitHub Actions may do: build the image and deploy the service as dore-run.
 for role in roles/run.admin roles/artifactregistry.writer roles/cloudbuild.builds.editor roles/serviceusage.serviceUsageConsumer \
-            roles/firebaserules.admin roles/datastore.indexAdmin roles/firebase.viewer; do  # last three: rules + indexes deploy
+            roles/firebaserules.admin roles/datastore.indexAdmin roles/datastore.viewer roles/firebase.viewer; do  # last four: rules + indexes deploy
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$DEPLOY_SA" --role "$role" --condition None >/dev/null
 done
 gcloud iam service-accounts add-iam-policy-binding "$RUN_SA" --member "serviceAccount:$DEPLOY_SA" \
