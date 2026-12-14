@@ -17,7 +17,8 @@ NUM=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
 echo "== APIs"
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com \
   iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com firestore.googleapis.com \
-  secretmanager.googleapis.com cloudscheduler.googleapis.com fcm.googleapis.com \
+  secretmanager.googleapis.com cloudscheduler.googleapis.com fcm.googleapis.com firebaserules.googleapis.com \
+  firebasestorage.googleapis.com firebase.googleapis.com \
   firebaseappcheck.googleapis.com identitytoolkit.googleapis.com
 
 echo "== Artifact Registry (container images)"
@@ -48,7 +49,8 @@ else
 fi
 
 # What GitHub Actions may do: build the image and deploy the service as dore-run.
-for role in roles/run.admin roles/artifactregistry.writer roles/cloudbuild.builds.editor roles/serviceusage.serviceUsageConsumer; do
+for role in roles/run.admin roles/artifactregistry.writer roles/cloudbuild.builds.editor roles/serviceusage.serviceUsageConsumer \
+            roles/firebaserules.admin roles/datastore.indexAdmin roles/firebase.viewer; do  # last three: rules + indexes deploy
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$DEPLOY_SA" --role "$role" --condition None >/dev/null
 done
 gcloud iam service-accounts add-iam-policy-binding "$RUN_SA" --member "serviceAccount:$DEPLOY_SA" \
