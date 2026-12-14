@@ -49,7 +49,11 @@ jobs:
         working-directory: cloud/firebase
         run: |
           npm i -g firebase-tools@15.39.0
-          firebase deploy --project "$PROJECT" --only firestore:rules,firestore:indexes,storage --non-interactive
+          firebase deploy --project "$PROJECT" --only firestore:rules,firestore:indexes --non-interactive
+          # Storage rules are deny-all, the same as a new bucket's default, so a bucket that
+          # isn't set up yet only warns here; uploads need it, the rest of the service doesn't.
+          firebase deploy --project "$PROJECT" --only storage --non-interactive \
+            || echo "::warning::Storage rules not deployed: open Firebase console > Storage > Get started"
       - name: Smoke test
         run: |
           URL=$(gcloud run services describe dore-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
