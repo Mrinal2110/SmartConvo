@@ -259,6 +259,7 @@ def lease():
     footer(1, 3); c.showPage()
     # page 2: running text, two columns
     y1 = para(c, L, H - 60, ["6. UTILITIES. You'll pay for all utilities, services and", "charges, if any, made by the utility provider.", "", "7. PETS. No animal is allowed anywhere in the", "apartment without our written permission."])
+    para(c, L, y1 - 14, ["10. AMENITIES. Residents assume all risks related to", "their use of the amenities at the community. Only", "residents and guests may use the recreational", "facilities and amenities in the community, including,", "without limitation, the gym, rooftop garden, swimming", "pool, children's play area and party hall, if any", "(together, \"Facilities\")."])
     para(c, R, H - 60, ["8. MOVE-OUT NOTICE. Before moving out, you must give", "our representative advance written move-out notice", "as provided below."])
     footer(2, 3); c.showPage()
     para(c, L, H - 60, ["9. SIGNATURES. This Lease Contract is signed by all", "residents and the owner."])
