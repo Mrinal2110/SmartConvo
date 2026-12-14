@@ -100,14 +100,16 @@ ninth of the free allowance. These are estimates, not measurements. Measure afte
 
 ## Deploy
 
-Project `dore-2b071`, region `asia-south1`. The plan is keyless deploys from GitHub Actions (Workload
+Project `dore-2b071`. Region comes from the GitHub variable `GCP_REGION` (us-central1 while testing; a
+named Firestore database and bucket in asia-south1 before real data). The Firestore database comes from
+`SC_FIRESTORE_DB` (default `(default)`). The plan is keyless deploys from GitHub Actions (Workload
 Identity Federation), shared with Communities: one Cloud Run service `dore-api` (Communities switched on
 with `SC_COMMUNITIES=1`), workflow `deploy-cloud.yml` (manual run only) and `deploy/setup-gcp.sh`, both
 kept on the Communities branch. `cloud.yml` here stays test-only. By hand it is:
 
 ```sh
 cd cloud
-gcloud run deploy dore-api --project dore-2b071 --source . --region asia-south1 \
+gcloud run deploy dore-api --project dore-2b071 --source . --region "$GCP_REGION" \
   --allow-unauthenticated --max-instances 2 --concurrency 4 --memory 1Gi --cpu 1 --timeout 60 \
   --set-env-vars SC_SIGNAL_STORE=firestore,SC_APPCHECK_PROJECT_NUMBER=<project number>,SC_USER_AGENT="DoRe/1.0 (<contact>)"
 ```

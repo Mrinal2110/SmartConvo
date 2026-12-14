@@ -82,7 +82,7 @@ class FirestoreStore:
     def __init__(self, client=None, collection: str = "signals"):
         if client is None:
             from google.cloud import firestore
-            client = firestore.Client()
+            client = firestore.Client(database=os.environ.get("SC_FIRESTORE_DB", "(default)"))
         self.col = client.collection(collection)
 
     def add(self, s: Signal) -> None:
