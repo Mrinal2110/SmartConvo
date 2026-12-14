@@ -5,3 +5,4 @@ redeploy 2026-12-14T04:00:45Z rules+indexes
 redeploy 2026-12-14T04:05:25Z firestore first
 redeploy 2026-12-14T04:11:51Z after console setup
 redeploy 2026-12-14T04:17:32Z /health smoke
+redeploy 2026-12-14T13:45:02Z app check monitor mode for phone tests

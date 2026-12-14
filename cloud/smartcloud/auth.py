@@ -1,6 +1,7 @@
 """Who may call: only the real app (Firebase App Check token, when configured), within rate limits,
 and only for what the user agreed to (consent scopes sent by the app)."""
 
+import logging
 import os
 import threading
 import time
@@ -9,6 +10,10 @@ import jwt
 from fastapi import Header, HTTPException, Request
 
 APPCHECK_PROJECT = os.environ.get("SC_APPCHECK_PROJECT_NUMBER", "")  # empty = off (local runs only)
+# "enforce" rejects calls without a valid token; "monitor" (phone testing with sideloaded builds)
+# logs them and lets them through. Firebase sign-in is still checked on every Communities call.
+APPCHECK_MODE = os.environ.get("SC_APPCHECK_MODE", "enforce")
+_log = logging.getLogger("smartcloud.appcheck")
 _JWKS_URL = "https://firebaseappcheck.googleapis.com/v1/jwks"
 _jwks_client = jwt.PyJWKClient(_JWKS_URL, cache_keys=True, lifespan=6 * 3600) if APPCHECK_PROJECT else None
 
@@ -24,12 +29,20 @@ def check_app(token: str, project_number: str = APPCHECK_PROJECT, jwks_client=No
 async def require_app(x_firebase_appcheck: str | None = Header(default=None)) -> None:
     if not APPCHECK_PROJECT:
         return
+    problem = None
     if not x_firebase_appcheck:
-        raise HTTPException(401, "app check token missing")
-    try:
-        check_app(x_firebase_appcheck)
-    except Exception:
-        raise HTTPException(401, "app check token invalid")
+        problem = "app check token missing"
+    else:
+        try:
+            check_app(x_firebase_appcheck)
+        except Exception:
+            problem = "app check token invalid"
+    if problem is None:
+        return
+    if APPCHECK_MODE == "monitor":
+        _log.warning("allowed in monitor mode: %s", problem)
+        return
+    raise HTTPException(401, problem)
 
 
 def consent(scope: str):

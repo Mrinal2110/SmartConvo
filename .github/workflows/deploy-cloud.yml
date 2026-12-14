@@ -44,7 +44,7 @@ jobs:
           gcloud run deploy dore-api --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
             --service-account "${{ vars.GCP_RUN_SA }}" --allow-unauthenticated \
             --max-instances 2 --concurrency 4 --memory 1Gi --cpu 1 --timeout 60 \
-            --set-env-vars "^##^SC_SIGNAL_STORE=firestore##SC_APPCHECK_PROJECT_NUMBER=${{ vars.GCP_PROJECT_NUMBER }}##SC_USER_AGENT=DoRe/1.0 (${{ vars.DORE_CONTACT }})##SC_FIREBASE_PROJECT=$PROJECT##SC_FIRESTORE_DB=${{ vars.DORE_FIRESTORE_DB || '(default)' }}##SC_COMMUNITY_BUCKET=${{ vars.DORE_BUCKET }}##SC_SIGNER_EMAIL=${{ vars.GCP_RUN_SA }}##SC_COMMUNITIES=${{ (github.event_name == 'push' || inputs.communities) && '1' || '0' }}"
+            --set-env-vars "^##^SC_SIGNAL_STORE=firestore##SC_APPCHECK_PROJECT_NUMBER=${{ vars.GCP_PROJECT_NUMBER }}##SC_APPCHECK_MODE=${{ vars.DORE_APPCHECK_MODE || 'monitor' }}##SC_USER_AGENT=DoRe/1.0 (${{ vars.DORE_CONTACT }})##SC_FIREBASE_PROJECT=$PROJECT##SC_FIRESTORE_DB=${{ vars.DORE_FIRESTORE_DB || '(default)' }}##SC_COMMUNITY_BUCKET=${{ vars.DORE_BUCKET }}##SC_SIGNER_EMAIL=${{ vars.GCP_RUN_SA }}##SC_COMMUNITIES=${{ (github.event_name == 'push' || inputs.communities) && '1' || '0' }}"
       - name: Firestore rules, indexes and Storage rules
         working-directory: cloud/firebase
         run: |

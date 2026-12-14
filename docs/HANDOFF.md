@@ -81,6 +81,7 @@ GitHub Actions settings (names only, never put values in code or chat):
 | Variable | `DORE_FIRESTORE_DB`, `DORE_BUCKET` | Database and bucket the server uses |
 | Variable | `DORE_CONTACT` | Contact in the server's User-Agent for Wikimedia etc. |
 | Variable | `DORE_GOOGLE_SERVICES_JSON` | Contents of `google-services.json` for the Communities build |
+| Variable (optional) | `DORE_APPCHECK_MODE` | `monitor` (default while phone-testing sideloaded builds: missing App Check tokens are logged, not refused) or `enforce` (set before real users) |
 | Variable (optional) | `DORE_API_URL`, `DORE_WEB_CLIENT_ID` | Override the server URL and Google web client id in the app build |
 | Secret | `DORE_KEYSTORE_B64`, `DORE_KEYSTORE_PASSWORD`, `DORE_KEY_ALIAS` | The DoRe signing key (base64 of `dore.jks`) |
 
