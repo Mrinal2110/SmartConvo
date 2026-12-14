@@ -1,0 +1,44 @@
+name: Cloud helper
+
+on:
+  push:
+    branches: [ main, "claude/**" ]
+    paths: [ "cloud/**", ".github/workflows/cloud.yml" ]
+  pull_request:
+    paths: [ "cloud/**", ".github/workflows/cloud.yml" ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: cloud
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 fonts-dejavu-core fonts-noto-core \
+            tesseract-ocr tesseract-ocr-osd tesseract-ocr-hin tesseract-ocr-tel tesseract-ocr-tam tesseract-ocr-kan tesseract-ocr-ben
+          pip install -r requirements-dev.txt
+          mkdir -p ~/nltk_data/corpora
+          curl -fsSL -o ~/nltk_data/corpora/wordnet.zip https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip
+          mkdir -p ~/reader && cd ~/reader
+          REV=7c9f69b7e6228375169a4553bcfa6639152e3a69
+          curl -fsSL -o model_int8.onnx https://huggingface.co/onnx-community/tinyroberta-squad2-ONNX/resolve/$REV/onnx/model_int8.onnx
+          curl -fsSL -o tokenizer.json https://huggingface.co/onnx-community/tinyroberta-squad2-ONNX/resolve/$REV/tokenizer.json
+          echo "4db70e7a019e32bf652fb9d30a5c24d18b6949fae2f1dd00d9fe6d43052b77cd  model_int8.onnx" | sha256sum -c -
+      - name: Tests
+        run: SC_READER_DIR=$HOME/reader python -m pytest -q tests
+      - name: Container builds and answers
+        run: |
+          docker build -t smartconvo-cloud .
+          docker run -d --name sc -p 8080:8080 smartconvo-cloud
+          for i in $(seq 1 30); do curl -fs localhost:8080/healthz && break; sleep 1; done
+          curl -fs -X POST localhost:8080/v1/verify -H 'content-type: application/json' -H 'X-SC-Consent: document' \
+            -d '{"answer":"All treatment is excluded for 30 days","evidence":["Treatment is excluded for the first 30 days, except for accidental injuries."]}'
+          docker logs sc
