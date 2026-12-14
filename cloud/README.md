@@ -85,6 +85,9 @@ ninth of the free allowance. These are estimates, not measurements. Measure afte
 ## What the user needs to do (the service can't do these itself)
 
 1. **Google Cloud / Firebase project** with billing turned on (Blaze), region asia-south1, and a budget alert.
+   Done 2026-12-14: project **`dore-2b071`**. Communities and this helper deploy to this one project; the
+   step-by-step setup list (Firestore, Storage, FCM, App Check, keyless GitHub deploy) is kept by the
+   Communities work so there is only one list.
 2. **Firestore** (Native mode, asia-south1) with a **TTL policy** on collection `signals`, field `expire_at`.
 3. **App Check**: register the Android app in Firebase and turn on the Play Integrity provider. This
    needs the app in Play Console; use the debug provider while testing.
@@ -95,14 +98,20 @@ ninth of the free allowance. These are estimates, not measurements. Measure afte
 6. **A contact for the Wikimedia User-Agent** (`SC_USER_AGENT`, for example a support email or the
    Play Store page). Wikimedia asks automated clients to include one.
 
-## Deploy (once the project exists)
+## Deploy
+
+Project `dore-2b071`, region `asia-south1`. The plan is keyless deploys from GitHub Actions (Workload
+Identity Federation), shared with Communities. By hand it is:
 
 ```sh
 cd cloud
-gcloud run deploy smartconvo-cloud --source . --region asia-south1 \
+gcloud run deploy smartconvo-cloud --project dore-2b071 --source . --region asia-south1 \
   --allow-unauthenticated --max-instances 2 --concurrency 4 --memory 1Gi --cpu 1 --timeout 60 \
-  --set-env-vars SC_SIGNAL_STORE=firestore,SC_APPCHECK_PROJECT_NUMBER=<project number>,SC_USER_AGENT="SmartConvo/1.0 (<contact>)"
+  --set-env-vars SC_SIGNAL_STORE=firestore,SC_APPCHECK_PROJECT_NUMBER=<project number>,SC_USER_AGENT="DoRe/1.0 (<contact>)"
 ```
+
+The running service never needs the pack signing key: packs are signed by `tools/packtool.py` in a
+separate step, so the key stays out of the public service.
 
 `--allow-unauthenticated` is right here: App Check is the gate, because a phone app can't hold a
 Google service account.
