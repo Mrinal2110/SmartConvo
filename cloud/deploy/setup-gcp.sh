@@ -5,10 +5,11 @@
 set -euo pipefail
 
 PROJECT=dore-2b071
-REGION=asia-south1
+REGION="${REGION:-us-central1}"          # Cloud Run region: keep it next to Firestore (US for testing;
+                                        # later: REGION=asia-south1 bash setup-gcp.sh)
 REPO_GH=Mrinal2110/SmartConvo           # only this GitHub repository may deploy
 SERVICE=dore-api                        # one Cloud Run service: answer helper + Communities
-BUCKET="${PROJECT}.firebasestorage.app" # Firebase's default bucket for new projects
+BUCKET="${BUCKET:-${PROJECT}.firebasestorage.app}" # default bucket now; later the asia-south1 one
 
 gcloud config set project "$PROJECT" >/dev/null
 NUM=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
@@ -81,4 +82,6 @@ Done. Add these in GitHub: repository Settings > Secrets and variables > Actions
   GCP_DEPLOY_SA      = $DEPLOY_SA
   GCP_RUN_SA         = $RUN_SA
   GCP_SCHEDULER_SA   = $SCHED_SA
+  DORE_FIRESTORE_DB  = (default)
+  DORE_BUCKET        = $BUCKET
 OUT

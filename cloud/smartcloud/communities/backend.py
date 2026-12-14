@@ -9,6 +9,9 @@ from urllib.parse import quote
 
 PROJECT = os.environ.get("SC_FIREBASE_PROJECT", os.environ.get("GOOGLE_CLOUD_PROJECT", "demo-dore"))
 BUCKET = os.environ.get("SC_COMMUNITY_BUCKET", f"{PROJECT}.firebasestorage.app")
+# Which Firestore database: "(default)" now (US, for testing); later a named database in asia-south1,
+# switched here without code changes before any real data exists.
+DATABASE = os.environ.get("SC_FIRESTORE_DB", "(default)")
 SIGNER_EMAIL = os.environ.get("SC_SIGNER_EMAIL", "")  # Cloud Run service account; signs URLs via IAM
 SIGNED_URL_MINUTES = 10
 
@@ -64,7 +67,7 @@ class Backend:
                             return AnonymousCredentials()
                     cred = _EmuCred()
                 self.app = firebase_admin.initialize_app(cred, opts, name="dore")
-        self.db = firestore.client(self.app)
+        self.db = firestore.client(self.app, database_id=DATABASE)
         if os.environ.get("STORAGE_EMULATOR_HOST"):
             from google.auth.credentials import AnonymousCredentials
             self.gcs = storage.Client(project=PROJECT, credentials=AnonymousCredentials())
