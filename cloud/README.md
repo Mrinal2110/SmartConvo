@@ -101,11 +101,13 @@ ninth of the free allowance. These are estimates, not measurements. Measure afte
 ## Deploy
 
 Project `dore-2b071`, region `asia-south1`. The plan is keyless deploys from GitHub Actions (Workload
-Identity Federation), shared with Communities. By hand it is:
+Identity Federation), shared with Communities: one Cloud Run service `dore-api` (Communities switched on
+with `SC_COMMUNITIES=1`), workflow `deploy-cloud.yml` (manual run only) and `deploy/setup-gcp.sh`, both
+kept on the Communities branch. `cloud.yml` here stays test-only. By hand it is:
 
 ```sh
 cd cloud
-gcloud run deploy smartconvo-cloud --project dore-2b071 --source . --region asia-south1 \
+gcloud run deploy dore-api --project dore-2b071 --source . --region asia-south1 \
   --allow-unauthenticated --max-instances 2 --concurrency 4 --memory 1Gi --cpu 1 --timeout 60 \
   --set-env-vars SC_SIGNAL_STORE=firestore,SC_APPCHECK_PROJECT_NUMBER=<project number>,SC_USER_AGENT="DoRe/1.0 (<contact>)"
 ```
