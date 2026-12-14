@@ -1,0 +1,60 @@
+package app.smartconvo.communities
+
+import android.app.Application
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.smartconvo.engine.AnswerRecord
+import app.smartconvo.engine.Outcome
+import app.smartconvo.ui.AppViewModel
+import app.smartconvo.ui.Blue
+import app.smartconvo.ui.CommunitiesHost
+import app.smartconvo.ui.Scope
+
+/** DoRe Communities, built into this APK (-Pdore.communities=true). */
+object CommunitiesEntry {
+    const val ENABLED = true
+
+    fun init(app: Application) {
+        Links.init(app)
+        Dore.init(app)
+        PushTokens.register()
+    }
+
+    @Composable
+    fun Screen(host: CommunitiesHost) = CommunitiesScreen(host)
+
+    /**
+     * Under an answer about a community publication that the phone could not find: offer to send the
+     * question privately to the publisher. Only for "not in the document" answers, never for chit-chat,
+     * clarifications or answers that were found.
+     */
+    @Composable
+    fun AnswerFooter(vm: AppViewModel, question: String, answer: AnswerRecord) {
+        val scope = vm.scope as? Scope.OneDocument ?: return
+        val link = Links.byDoc[scope.docId] ?: return
+        if (!Forwarding.offer(answer.outcome)) return
+        var open by remember { mutableStateOf(false) }
+        Text(
+            "Ask ${link.communityName} privately", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Blue,
+            modifier = Modifier.padding(top = 2.dp).clip(CircleShape).clickable { open = true }.padding(horizontal = 6.dp, vertical = 8.dp),
+        )
+        if (open) AskPublisherDialog(link, question) { open = false }
+    }
+}
+
+/** When a question may go to the publisher (the server checks again on its side). */
+object Forwarding {
+    fun offer(outcome: Outcome): Boolean = outcome == Outcome.MISSING
+}

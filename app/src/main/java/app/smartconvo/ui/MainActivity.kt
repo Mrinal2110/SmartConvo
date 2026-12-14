@@ -119,9 +119,17 @@ internal val MIMES = arrayOf(
 /** Actions the screen headers share: the add sheet and the device sheet, plus the device state. */
 internal class Shell(
     val deviceConnected: Boolean, val onAdd: () -> Unit, val onDevice: () -> Unit,
-    val onLibrary: () -> Unit = {}, val onChat: () -> Unit = {},
+    val onLibrary: () -> Unit = {}, val onChat: () -> Unit = {}, val onCommunities: () -> Unit = {},
 )
 internal val LocalShell = staticCompositionLocalOf { Shell(false, {}, {}) }
+
+/** What the Communities screens may do in the rest of the app (the module itself is behind a build flag). */
+class CommunitiesHost(
+    val vm: AppViewModel,
+    val openChat: (docId: String) -> Unit,
+    val openDocument: (docId: String) -> Unit,
+    val back: () -> Unit,
+)
 
 /** Space the floating navigation takes at the bottom of each screen. */
 internal val NAV_SPACE = 16.dp
@@ -229,7 +237,7 @@ fun MainScreen(vm: AppViewModel) {
     val reduce = LocalReduceMotion.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
 
-    CompositionLocalProvider(LocalShell provides Shell(vm.deviceConnected, { adding = true }, { deviceSheet = true }, onLibrary = { tab = 0 }, onChat = { tab = 1 })) {
+    CompositionLocalProvider(LocalShell provides Shell(vm.deviceConnected, { adding = true }, { deviceSheet = true }, onLibrary = { tab = 0 }, onChat = { tab = 1 }, onCommunities = { tab = 2 })) {
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         if (vm.busy) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Pill)
         else AnimatedContent(
@@ -244,6 +252,12 @@ fun MainScreen(vm: AppViewModel) {
             label = "tab",
         ) { t ->
             if (t == 0) DocumentsScreen(vm, onAsk = { scope -> vm.chooseScope(scope); tab = 1 }, onRead = { if (vm.originals.has(it)) viewing = it else reading = it to null })
+            else if (t == 2 && app.smartconvo.communities.CommunitiesEntry.ENABLED) app.smartconvo.communities.CommunitiesEntry.Screen(
+                CommunitiesHost(
+                    vm, openChat = { vm.chooseScope(Scope.OneDocument(it)); tab = 1 },
+                    openDocument = { if (vm.originals.has(it)) viewing = it else reading = it to null }, back = { tab = 0 },
+                ),
+            )
             else AskScreen(vm) { source = it }
         }
     }

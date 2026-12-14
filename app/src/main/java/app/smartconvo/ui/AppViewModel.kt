@@ -331,11 +331,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteFolder(id: String) = editFolders { it.delete(id) }
 
     fun import(uris: List<Uri>, replaceDocId: String? = null) {
-        val lib = library ?: return
         val resolver = getApplication<Application>().contentResolver
+        for (uri in uris) importOne(displayName(uri), { fileSize(uri) }, { resolver.openInputStream(uri) }, replaceDocId, null)
+    }
+
+    /** Imports a file that arrived as bytes (a community publication). [onDone] gets the new document id, or null. */
+    fun importBytes(name: String, bytes: ByteArray, onDone: (String?) -> Unit) =
+        importOne(name, { bytes.size.toLong() }, { bytes.inputStream() }, null, onDone)
+
+    private fun importOne(name: String, sizeOf: () -> Long, open: () -> java.io.InputStream?, replaceDocId: String?, onDone: ((String?) -> Unit)?) {
+        val lib = library ?: run { onDone?.invoke(null); return }
         if (imports.none { it.ok == null }) batchStart = imports.size
-        for (uri in uris) {
-            val name = displayName(uri)
+        run {
             val pos = imports.size
             imports += ImportStatus(name, "Uploading", null)
             // Progress for the card: posted to the main thread, never moving backwards past a finished file.
@@ -346,9 +353,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             viewModelScope.launch(Dispatchers.IO) {
+                var newDocId: String? = null
                 val status = try {
-                    val size = fileSize(uri)
-                    val bytes = resolver.openInputStream(uri)?.use { input ->
+                    val size = sizeOf()
+                    val bytes = open()?.use { input ->
                         val out = ByteArrayOutputStream()
                         val buf = ByteArray(64 * 1024)
                         var total = 0L
@@ -378,6 +386,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     stage(ImportStage.INDEX)
                     when (val r = if (replaceDocId != null) lib.replace(replaceDocId, extracted) else lib.add(extracted)) {
                         is CommitResult.Committed -> {
+                            newDocId = r.revision.docId
                             // Keep the file itself (encrypted) so View shows the original; a failure here only costs that.
                             runCatching { originals.save(r.revision.docId, bytes) }
                             if (scanLater) readScansLater(r.revision.docId, name, bytes)
@@ -399,6 +408,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (pos < imports.size) imports[pos] = status
                     refresh()
                     indexMeanings()
+                    onDone?.invoke(newDocId)
                 }
             }
         }
@@ -443,16 +453,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrDefault(-1L)
 
     /** Saves pasted text as a TXT document in the active library, with the same checks as a file import. */
-    fun importText(name: String, text: String) {
-        val lib = library ?: return
+    fun importText(name: String, text: String, onDone: ((String?) -> Unit)? = null) {
+        val lib = library ?: run { onDone?.invoke(null); return }
         val fileName = name.trim().ifEmpty { "Pasted text" }.let { if (it.lowercase().endsWith(".txt")) it else "$it.txt" }
         if (imports.none { it.ok == null }) batchStart = imports.size
         val pos = imports.size
         imports += ImportStatus(fileName, "Indexing for answers", null, stage = ImportStage.INDEX)
         viewModelScope.launch(Dispatchers.IO) {
+            var newDocId: String? = null
             val status = try {
                 when (val r = lib.add(TxtExtractor.extract(fileName, text.toByteArray(Charsets.UTF_8)))) {
-                    is CommitResult.Committed -> ImportStatus(fileName, "Imported", true)
+                    is CommitResult.Committed -> { newDocId = r.revision.docId; ImportStatus(fileName, "Imported", true) }
                     is CommitResult.Rejected -> ImportStatus(fileName, "Not imported", false, r.reason)
                 }
             } catch (e: ImportException) {
@@ -462,6 +473,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (pos < imports.size) imports[pos] = status
                 refresh()
                 indexMeanings()
+                onDone?.invoke(newDocId)
             }
         }
     }
