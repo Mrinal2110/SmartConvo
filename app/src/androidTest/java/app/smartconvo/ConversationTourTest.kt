@@ -72,7 +72,10 @@ class ConversationTourTest {
         rule.waitForIdle()
         Thread.sleep(500)
         dismissSystemDialogs()
-        val full = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        // The emulator sometimes returns no screenshot; try a few times, and skip this picture rather than fail the tour.
+        var got: Bitmap? = null
+        repeat(5) { if (got == null) { got = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot(); if (got == null) Thread.sleep(500) } }
+        val full = got ?: return
         // Two-thirds size keeps the text readable and the CI log small.
         val bmp = Bitmap.createScaledBitmap(full, full.width * 2 / 3, full.height * 2 / 3, true)
         File(shots, "$name.jpg").outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }

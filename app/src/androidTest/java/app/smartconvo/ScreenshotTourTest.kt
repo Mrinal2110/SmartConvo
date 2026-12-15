@@ -60,7 +60,10 @@ class ScreenshotTourTest {
         rule.waitForIdle()
         Thread.sleep(600)
         dismissSystemDialogs()
-        val bmp: Bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        // The emulator sometimes returns no screenshot right after boot; try a few times before failing.
+        var shotOrNull: Bitmap? = null
+        repeat(5) { if (shotOrNull == null) { shotOrNull = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot(); if (shotOrNull == null) Thread.sleep(500) } }
+        val bmp: Bitmap = shotOrNull ?: error("The emulator returned no screenshot for $name")
         val dir = File(ctx.filesDir, "shots").apply { mkdirs() }
         n++
         File(dir, "%02d-%s.png".format(n, name)).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
