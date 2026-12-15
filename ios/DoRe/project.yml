@@ -37,7 +37,7 @@ targets:
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         "UISupportedInterfaceOrientations~ipad": [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        UIAppFonts: [inter_regular.ttf, inter_medium.ttf, inter_semibold.ttf, display_serif.ttf, wordmark_script.ttf]
+        UIAppFonts: [inter_regular.ttf, inter_medium.ttf, inter_semibold.ttf, display_serif.ttf, wordmark.ttf]
         NSMicrophoneUsageDescription: DoRe listens when you tap the mic, so you can ask by voice.
         NSSpeechRecognitionUsageDescription: Your question is turned into text on this iPhone. Nothing is sent anywhere.
         ITSAppUsesNonExemptEncryption: false

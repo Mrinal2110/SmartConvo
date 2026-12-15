@@ -52,8 +52,8 @@ enum Typo {
     }
     static func serif(_ size: CGFloat, relativeTo style: Font.TextStyle = .title) -> Font { .custom("InstrumentSerif-Regular", size: size, relativeTo: style) }
 
-    /** The lowercase "dore" wordmark (Pinyon Script, OFL), same as Android: 34 pt in the chat header, 72 on sign-in. */
-    static func wordmark(_ size: CGFloat) -> Font { .custom("PinyonScript-Regular", size: size, relativeTo: .largeTitle) }
+    /** The lowercase "dore" wordmark in Carlito (OFL, metric-compatible with Calibri), same as Android. */
+    static func wordmark(_ size: CGFloat) -> Font { .custom("Carlito-Regular", size: size, relativeTo: .largeTitle) }
 
     static let display = serif(40, relativeTo: .largeTitle)   // 40/44, -0.02 em
     static let title = serif(28, relativeTo: .title)          // 28/32, -0.01 em

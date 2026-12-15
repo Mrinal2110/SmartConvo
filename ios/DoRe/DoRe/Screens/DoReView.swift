@@ -28,7 +28,7 @@ struct DoReView: View {
             .background(Palette.canvas)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) { Wordmark(size: 34) }
+                ToolbarItem(placement: .principal) { Wordmark(size: 26) }
                 ToolbarItem(placement: .topBarLeading) {
                     Button { model.newChat() } label: { Image(systemName: "square.and.pencil") }
                         .accessibilityLabel("New chat").disabled(model.turns.isEmpty)
