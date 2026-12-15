@@ -110,6 +110,31 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /**
+     * A publication the publisher lets readers keep: saved into My Space once, then read offline. Returns the
+     * document, reusing the saved copy when the publication hasn't changed.
+     */
+    func savedPublication(_ p: Publication) async throws -> DocumentRevision {
+        let links = UserDefaults.standard.dictionary(forKey: "publication_links") as? [String: [String]] ?? [:]
+        if let link = links[p.id], link.count == 2, link[1] == p.sha256, let doc = library.find(link[0]) { return doc }
+        let bytes = try await CommunityApi.download(p)
+        let name = CommunityApi.fileName(p)
+        let library = self.library, store = self.store
+        let rev: DocumentRevision = try await Task.detached(priority: .userInitiated) {
+            let doc = try Importer.extract(name, bytes, pdf: PdfKitTextSource())
+            switch library.add(doc) {
+            case let .committed(rev): store.saveOriginal(rev.docId, bytes); return rev
+            case let .rejected(reason): throw ImportError(reason)
+            }
+        }.value
+        var updated = links
+        updated[p.id] = [rev.docId, p.sha256]
+        UserDefaults.standard.set(updated, forKey: "publication_links")
+        documents = library.documents
+        Analytics.shared.log(.import_success)
+        return rev
+    }
+
     func delete(_ doc: DocumentRevision) {
         _ = library.delete(doc.docId)
         nicknameBook.forget(doc.docId)
@@ -174,6 +199,14 @@ final class AppModel: ObservableObject {
                 Analytics.shared.log(UsageEvent.answer(answer.outcome))
             }
         }
+    }
+
+    /** One question about specific documents, outside the chat (Community publication pages). */
+    func askOnce(_ q: String, docIds: Set<String>) async -> AnswerRecord? {
+        let asker = self.asker, library = self.library
+        let a = await Task.detached(priority: .userInitiated) { asker.ask(q, scopeDocIds: docIds, sourcesVersion: { library.generation }) }.value
+        if let a { Analytics.shared.log(UsageEvent.answer(a.outcome)) }
+        return a
     }
 
     func newChat() {
