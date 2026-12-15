@@ -1,7 +1,8 @@
 name: Windows desktop
 
 # Builds and tests the dore Windows app on a real Windows runner (DPAPI included) and packages the MSI and EXE
-# installers as a build artifact. Nothing is published: a release needs the owner's OK, as with the APK.
+# installers. On pushes to the Windows branch or dore/beta they also go to a GitHub pre-release (as the APK does),
+# so testers get a direct download link. Bump design/version.json for a new version.
 on:
   push:
     branches: [ main, dore/beta, "claude/**" ]
@@ -14,6 +15,8 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 40
+    permissions:
+      contents: write   # only for the test pre-release below
     env:
       # Sign-in settings (none is confidential; see docs/WINDOWS.md). Builds without them show "Sign-in isn't set up".
       DORE_DESKTOP_CLIENT_ID: ${{ vars.DORE_DESKTOP_CLIENT_ID }}
@@ -33,7 +36,24 @@ jobs:
         run: ./gradlew :desktop:test --tests "*Screenshots*" "-Pdore.shotsDir=${{ github.workspace }}/desktop-screens" --console=plain
       - name: Package MSI and EXE
         run: ./gradlew :desktop:packageMsi :desktop:packageExe --console=plain
+      - name: Publish the installers as a pre-release (direct download links)
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/claude/project-thread-vuvt2j' || github.ref == 'refs/heads/dore/beta')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(python -c "import json;print(json.load(open('design/version.json'))['versionName'])")
+          name=$(python -c "import json;print(json.load(open('design/version.json'))['name'])")
+          tag="dore-${ver}-windows-${GITHUB_SHA::7}"
+          mkdir -p out
+          cp desktop/build/compose/binaries/main/msi/*.msi "out/dore-${ver}-windows.msi"
+          cp desktop/build/compose/binaries/main/exe/*.exe "out/dore-${ver}-windows-setup.exe"
+          gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+            --title "${name} for Windows (${GITHUB_SHA::7})" \
+            --notes "${name} for Windows: My Space (add files, Stacks, nicknames), Ask dore with @ for a file and # for a stack, encrypted storage (DPAPI), Google sign-in at start, opt-in usage stats. Test build, not code-signed: Windows SmartScreen may say \"Windows protected your PC\"; choose More info, then Run anyway. The MSI installs for the current user; the EXE is the same app with a setup wizard."
+          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: dore-windows-installers
           path: |
