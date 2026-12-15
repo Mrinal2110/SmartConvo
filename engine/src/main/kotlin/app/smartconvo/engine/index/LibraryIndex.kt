@@ -50,7 +50,20 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
         val sections = mutableListOf<Pair<Block?, MutableList<Block>>>()
         var current: Pair<Block?, MutableList<Block>> = null to mutableListOf()
         sections += current
+        var hasName = false
+        var page: Int? = null
         for (b in doc.blocks) {
+            val label = FieldPatterns.LABEL_VALUE.find(b.text)?.groupValues?.get(1)
+            val isName = label != null && Text.normalize(label.trim()) in NAME_LABELS
+            // A PDF page or repeated identity field may begin a new record without a heading.
+            if (b.locator.page != page || (isName && hasName)) {
+                current = null to mutableListOf()
+                sections += current
+                hasName = false
+            }
+            page = b.locator.page
+            if (b.kind == BlockKind.HEADING) hasName = false
+            if (isName) hasName = true
             if (b.kind == BlockKind.HEADING) { current = b to mutableListOf(); sections += current }
             else current.second += b
         }
@@ -77,7 +90,7 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
                 else -> null
             }
             val subjectKey = subjectName?.let { "${doc.docId}#$si" }
-            if (subjectKey != null && subjectName != null) {
+            if (subjectKey != null) {
                 subjects += Subject(subjectKey, subjectName, doc.docId, aliasesFor(subjectName))
             }
             for ((label, b, r) in sectionFields) {
@@ -97,10 +110,15 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
             val width = tcells.maxOf { it.locator.column!! } + 1
             if (width == 2) {
                 // Label | value pairs about the section subject.
-                for ((_, r) in rows) {
+                var record = sectionSubject
+                for ((row, r) in rows) {
                     val label = r.firstOrNull { it.locator.column == 0 } ?: continue
                     val value = r.firstOrNull { it.locator.column == 1 } ?: continue
-                    fields += Field(sectionSubject, label.text.trimEnd(':', ' '), Text.contentTokens(label.text), cite(doc, value, 0, value.text.length))
+                    if (Text.normalize(label.text.trimEnd(':', ' ')) in NAME_LABELS) {
+                        record = "${doc.docId}#t${value.locator.table}r$row"
+                        subjects += Subject(record, value.text, doc.docId, aliasesFor(value.text))
+                    }
+                    fields += Field(record, label.text.trimEnd(':', ' '), Text.contentTokens(label.text), cite(doc, value, 0, value.text.length))
                 }
             } else if (width >= 3 && rows.size >= 2) {
                 // Header row + one record per row; first column names the record.

@@ -1,0 +1,55 @@
+name: DoRe friends beta
+on:
+  push:
+    branches: ["beta/dore-friends-03"]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Verify offline edition
+        run: ./gradlew :engine:test :app:testDebugUnitTest :app:assembleDebug --console=plain
+      - name: Configure connected edition
+        env:
+          GOOGLE_SERVICES: ${{ vars.DORE_GOOGLE_SERVICES_JSON }}
+        run: |
+          umask 077
+          test -n "$GOOGLE_SERVICES"
+          printf '%s' "$GOOGLE_SERVICES" > app/google-services.json
+      - name: Check connected edition
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug -Pdore.communities=true --console=plain
+      - name: Sign and verify friends APK
+        env:
+          KEYSTORE_B64: ${{ secrets.DORE_KEYSTORE_B64 }}
+          DORE_KEYSTORE_PASSWORD: ${{ secrets.DORE_KEYSTORE_PASSWORD }}
+          DORE_KEY_ALIAS: ${{ secrets.DORE_KEY_ALIAS }}
+          WEB_ID: ${{ vars.DORE_WEB_CLIENT_ID || '27191889478-69nan5dml1kd8jk319s31nvoqj79bt7k.apps.googleusercontent.com' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export DORE_KEYSTORE_FILE="$RUNNER_TEMP/dore.jks"
+          trap 'rm -f "$DORE_KEYSTORE_FILE"' EXIT
+          test -n "$KEYSTORE_B64" && test -n "$DORE_KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$DORE_KEYSTORE_FILE"
+          unset KEYSTORE_B64
+          ./gradlew :app:assembleRelease -Pdore.communities=true -Pdore.webClientId="$WEB_ID" --console=plain
+          cp app/build/outputs/apk/release/app-release.apk DoRe-Friends-03.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs DoRe-Friends-03.apk > "$RUNNER_TEMP/certs"
+          grep -Fi 'certificate SHA-1 digest: b801ed31c75d8362d45238e79d556a2754c556df' "$RUNNER_TEMP/certs"
+          sha256sum DoRe-Friends-03.apk > DoRe-Friends-03.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DoRe-Friends-03
+          path: DoRe-Friends-03.*
+          if-no-files-found: error

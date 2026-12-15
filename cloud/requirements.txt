@@ -1,0 +1,15 @@
+# Runtime (all CPU-only, no generative models)
+fastapi==0.168.0
+uvicorn==0.40.0
+python-multipart==0.0.20
+httpx==0.28.1
+pypdfium2==5.15.2           # PDF text + page images (Apache-2.0 / BSD-3)
+rapidocr-onnxruntime==1.2.3 # OCR for scans, ONNX on CPU (Apache-2.0)
+symspellpy==6.10.2          # spelling correction (MIT)
+nltk==3.10.4                # WordNet reader only (Apache-2.0); WordNet data is fetched at image build
+pynacl==1.6.2               # Ed25519 signing of update packs (Apache-2.0)
+pyjwt[crypto]==2.15.1       # Firebase App Check token check
+sympy==1.14.0               # algebra/calculus for /v1/solve (BSD)
+river==0.27.0               # online learning for pack proposals (BSD-3)
+tokenizers==0.23.3          # tokenizer for the answer reader (Apache-2.0)
+firebase-admin==7.8.0       # Communities: Auth token check, Firestore, Storage, FCM (Apache-2.0)

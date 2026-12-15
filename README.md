@@ -1,8 +1,15 @@
-# SmartConvo
+# DoRe
 
-Offline conversational document assistant for Android (V1, Level 2 handoff). Import a manual,
-policy or record, ask in your own words, and get a short answer with a source you can open.
-Everything runs on the phone: the app has no INTERNET permission and is excluded from backups.
+DoRe is an Android app for reading and asking questions about your own material.
+The application ID remains `app.smartconvo` to preserve existing libraries.
+It answers typed questions about imported documents using local search, calculations and English templates.
+The default edition has no internet permission. Both editions exclude app data from backups.
+
+Swipe right from **DoRe** to **My Space** and choose **Add reading**. Open a reading and
+tap **Ask about this reading**, or choose a source on Home. Tap a citation to check the original text.
+New installations start in Personal. Use the library switch at the top to open Merchant.
+Swipe left from Home for **Communities**. The [connected friends beta](docs/Beta-03.md) supports public readings, private publisher questions and optional analytics. Weather and scanning are unavailable. The HTML study in docs uses simulated data.
+Chat history is held in memory. Imported text persists locally until replaced or removed.
 
 ## What works in this build
 
@@ -20,22 +27,20 @@ Everything runs on the phone: the app has no INTERNET permission and is excluded
 | Conversation | Last 10 turns, pronoun and "what about…" follow-ups, "I meant the controller" corrections, clarification replies, reset on library change |
 | Math | Decimal arithmetic, per-period averages, percentages, age / tenure (completed years, phone's local date), calendar date addition, range and threshold checks |
 | Responses | Outcomes: answered, calculated, clarification, missing, unsupported, conflicting; reviewed English templates |
-| Identifiers | Exact-case display and copy; spelled readback ("A, B, hyphen, zero…"); near matches (case, dash, O/0, I/1) are offered as candidates, never used silently |
-| Voice | Android on-device speech recognition (editable transcript) and TextToSpeech |
+| Identifiers | Exact-case display and copy; near matches (case, dash, O/0, I/1) are offered as candidates, never used silently |
 
 ## Not yet in this build
 
 - MiniLM embeddings and the neural QA reader (needs model export, tokenizer verification and on-device benchmarks).
-- SQLite FTS5 search path: FTS5 availability is probed and shown, search currently uses the built-in BM25 index.
+- SQLite FTS5 search path: FTS5 availability is probed, search currently uses the built-in BM25 index.
 - Encryption at rest with Android Keystore.
-- ESP32-S3 companion (BLE pairing, Wi-Fi audio), sherpa-onnx speech packs, non-English language packs.
 - The 700-question benchmark and device measurements. Accuracy and latency figures are targets, not results.
 
 ## Layout
 
 ```
 engine/   Pure Kotlin/JVM: extraction, library + quota, index, QA engine, math, templates (unit tested)
-app/      Android app: Compose UI, PDFBox-Android, SQLite storage, voice
+app/      Android app: Compose UI, PDFBox-Android, SQLite storage
 ```
 
 ## Build
@@ -45,4 +50,4 @@ app/      Android app: Compose UI, PDFBox-Android, SQLite storage, voice
 ./gradlew :app:assembleDebug    # needs an Android SDK (ANDROID_HOME or local.properties)
 ```
 
-GitHub Actions builds the debug APK on every push and uploads it as the `smartconvo-debug-apk` artifact.
+GitHub Actions builds the debug APK on pushes to main and claude/** branches and on pull requests and uploads it as the `smartconvo-debug-apk` artifact.

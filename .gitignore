@@ -33,10 +33,3 @@ google-services.json
 
 # Android Profiling
 *.hprof
-
-# ESP-IDF
-firmware/esp32-companion/build/
-firmware/esp32-companion/managed_components/
-firmware/esp32-companion/sdkconfig
-firmware/esp32-companion/sdkconfig.old
-firmware/esp32-companion/dependencies.lock

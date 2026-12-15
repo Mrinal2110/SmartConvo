@@ -10,7 +10,6 @@ import app.smartconvo.engine.library.InMemoryStore
 import app.smartconvo.engine.library.Library
 import app.smartconvo.engine.library.LibraryStore
 import app.smartconvo.engine.library.Quota
-import app.smartconvo.engine.math.Spelling
 import app.smartconvo.engine.qa.AnswerEngine
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
@@ -107,12 +106,11 @@ class EngineTest {
         assertEquals(Outcome.MISSING, e.ask("Find EMP-99999").outcome)
     }
 
-    @Test fun `identifier spelling preserves every character`() {
-        assertEquals("A, B, hyphen, zero, zero, nine, two, four", Spelling.spell("AB-00924"))
-        assertTrue(Spelling.isIdentifier("AB-00924"))
+    @Test fun `serial number lookup preserves every character`() {
         val l = lib("Pump.txt" to "Serial number: AB-00924\nModel: P-200\n".toByteArray())
         val e = AnswerEngine(l, { today })
         val a = e.ask("What is the serial number?")
+        assertTrue(a.isIdentifier)
         assertEquals("AB-00924", a.rawValue)
         assertEquals("AB-00924", a.citations.single().spanText)
         // AB–00924 (en dash) and AB-0092A are different identifiers.

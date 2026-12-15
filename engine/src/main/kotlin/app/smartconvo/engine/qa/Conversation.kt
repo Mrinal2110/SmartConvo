@@ -3,11 +3,10 @@ package app.smartconvo.engine.qa
 import app.smartconvo.engine.AnswerRecord
 import app.smartconvo.engine.index.Field
 import app.smartconvo.engine.index.Subject
-import app.smartconvo.engine.index.Text
 
-/** A real-world thing the user can talk about; the same name in several documents is one entity. */
+/** A real-world thing the user can talk about; a name alone never links two records. */
 data class Entity(val name: String, val subjects: List<Subject>) {
-    val key: String get() = Text.normalize(name).trim()
+    val key: String get() = subjects.single().key
     val keys: Set<String> get() = subjects.map { it.key }.toSet()
 }
 
@@ -26,7 +25,6 @@ class ConversationState(private val maxTurns: Int = 10) {
     var lastQuestion: String? = null
     var pending: Pending? = null
     val recentEntities = ArrayDeque<Entity>()
-    var libraryGeneration: Long = -1
 
     fun remember(question: String, answer: AnswerRecord) {
         turns.addLast(question to answer)
@@ -34,8 +32,9 @@ class ConversationState(private val maxTurns: Int = 10) {
     }
 
     fun focus(e: Entity, aliasUsed: String?) {
+        if (entity?.key != e.key) { lastField = null; alias = null }
         entity = e
-        alias = aliasUsed ?: alias?.takeIf { entity?.key == e.key } ?: shortName(e.name)
+        alias = aliasUsed ?: alias ?: shortName(e.name)
         recentEntities.removeAll { it.key == e.key }
         recentEntities.addLast(e)
         while (recentEntities.size > 3) recentEntities.removeFirst()

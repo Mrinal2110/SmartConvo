@@ -1,5 +1,7 @@
 package app.smartconvo.ui
 
+import app.smartconvo.communities.CommunitiesEntry
+import app.smartconvo.communities.Event
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -11,14 +13,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.smartconvo.data.PdfBoxTextSource
 import app.smartconvo.data.SqliteLibraryStore
-import app.smartconvo.engine.AnswerRecord
 import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.extract.ImportException
 import app.smartconvo.engine.extract.Importer
 import app.smartconvo.engine.extract.Limits
 import app.smartconvo.engine.library.CommitResult
 import app.smartconvo.engine.library.Library
-import app.smartconvo.engine.qa.AnswerEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -29,8 +29,6 @@ enum class Mode(val libraryId: String, val title: String) {
     PERSONAL("personal", "Personal"),
 }
 
-data class ChatTurn(val question: String, val answer: AnswerRecord?)
-
 data class ImportStatus(val name: String, val state: String, val ok: Boolean?, val detail: String? = null)
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -38,17 +36,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val pdf = PdfBoxTextSource()
     private val prefs = app.getSharedPreferences("settings", 0)
 
-    var mode by mutableStateOf<Mode?>(prefs.getString("mode", null)?.let { runCatching { Mode.valueOf(it) }.getOrNull() })
+    var mode by mutableStateOf<Mode?>(prefs.getString("mode", null)?.let { runCatching { Mode.valueOf(it) }.getOrNull() } ?: Mode.PERSONAL)
         private set
     var documents by mutableStateOf<List<DocumentRevision>>(emptyList()); private set
     var textBytes by mutableStateOf(0L); private set
     var busy by mutableStateOf(false); private set
     var fts5Available by mutableStateOf<Boolean?>(null); private set
     val imports = mutableStateListOf<ImportStatus>()
-    val chat = mutableStateListOf<ChatTurn>()
+    val session = AskSession(viewModelScope)
+    val chat get() = session.chat
 
     private var library: Library? = null
-    private var engine: AnswerEngine? = null
+    private var opening = 0L
 
     init {
         mode?.let { open(it) }
@@ -67,18 +66,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun switchMode() {
         prefs.edit().remove("mode").apply()
         mode = null
-        library = null; engine = null
-        chat.clear(); imports.clear()
+        opening++
+        library = null
+        documents = emptyList()
+        session.update(null)
+        imports.clear()
     }
 
     private fun open(m: Mode) {
         busy = true
-        chat.clear(); imports.clear()
+        val request = ++opening
+        imports.clear()
         viewModelScope.launch(Dispatchers.IO) {
             val lib = Library(m.libraryId, store)
-            val eng = AnswerEngine(lib)
             withContext(Dispatchers.Main) {
-                library = lib; engine = eng
+                if (opening != request) return@withContext
+                library = lib
                 refresh(); busy = false
             }
         }
@@ -86,8 +89,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refresh() {
         val lib = library ?: return
-        documents = lib.documents
-        textBytes = lib.textBytes
+        session.update(lib)
+        documents = lib.index.docs
+        textBytes = documents.sumOf { it.textBytes }
     }
 
     fun import(uris: List<Uri>, replaceDocId: String? = null) {
@@ -116,7 +120,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         is CommitResult.Committed -> ImportStatus(
                             name, if (replaceDocId != null) "Replaced (revision ${r.revision.revision})" else "Imported", true,
                             r.revision.notes.warnings.joinToString(" ").ifBlank { null },
-                        )
+                        ).also { CommunitiesEntry.event(Event.IMPORT_SUCCESS) }
                         is CommitResult.Rejected -> ImportStatus(name, "Not imported", false, r.reason)
                     }
                 } catch (e: ImportException) {
@@ -127,6 +131,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     ImportStatus(name, "Not imported", false, "Unexpected error while reading the file.")
                 }
                 withContext(Dispatchers.Main) {
+                    if (library !== lib) return@withContext
                     if (pos < imports.size) imports[pos] = status
                     refresh()
                 }
@@ -139,28 +144,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             lib.delete(docId)
             withContext(Dispatchers.Main) {
-                refresh()
-                // Deleting evidence invalidates citations in the visible conversation too.
-                chat.clear()
+                if (library === lib) refresh()
             }
         }
     }
 
-    fun ask(question: String) {
-        val eng = engine ?: return
-        if (question.isBlank()) return
-        val pos = chat.size
-        chat += ChatTurn(question.trim(), null)
-        viewModelScope.launch(Dispatchers.Default) {
-            val a = eng.ask(question)
-            withContext(Dispatchers.Main) { if (pos < chat.size) chat[pos] = ChatTurn(question.trim(), a) }
-        }
-    }
-
-    fun newConversation() {
-        engine?.newConversation()
-        chat.clear()
-    }
+    fun newConversation() = session.reset()
 
     fun blockText(docId: String, revision: Int, ordinal: Int): String? =
         library?.find(docId)?.takeIf { it.revision == revision }?.blocks?.getOrNull(ordinal)?.text

@@ -1,0 +1,141 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>DoRe · Home study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e0e6df;color:#173e37;font:16px/1.45 system-ui;display:grid;place-items:center;min-height:100dvh}main{background:#fcfaf3;width:min(100%,410px);min-height:min(820px,100dvh);display:flex;flex-direction:column;overflow:hidden;position:relative}button,input,select{font:inherit;color:inherit;background:none;border:0}button,select{cursor:pointer}button{padding:12px}button:hover{color:#bb4826}header,nav,form,.row{display:flex;align-items:center;justify-content:space-between}header{padding:24px 24px 0;font-weight:650;letter-spacing:-1px;font-size:22px}header button{font:600 14px system-ui;background:#f3debf;border-radius:50%;width:44px;height:44px}section{padding:22px 24px;flex:1;animation:enter .24s ease-out}h1,h2{font:normal 39px/1.09 Georgia;letter-spacing:-1.5px;margin:14px 0}h2{font-size:29px}p,small{color:#536962}small{font-size:13px}svg{margin:38px -24px 8px;width:calc(100% + 48px)}.thread{stroke-dasharray:1300;animation:draw 1.6s ease-out} @keyframes draw{from{stroke-dashoffset:1300}}@keyframes enter{from{opacity:0;transform:translateY(7px)}}.center{text-align:center}.note{border-block:1px solid #dedfd4;width:100%;text-align:left;padding:17px 0;margin-top:36px;display:block}.note b{display:block;margin:5px 0;font-weight:550}.warm{color:#aa4928}form{margin:8px 20px 18px;border-radius:29px;background:white;border:1px solid #dedfd4;padding:6px;box-shadow:0 4px 12px #173e3709}input{min-width:0;flex:1;padding:8px}form button{font-size:23px;line-height:20px}.go,.primary{background:#155947;color:white;border-radius:32px}.go{width:44px}.go:hover,.primary:hover{color:#ffd4ab}nav{margin:0 18px 18px;border-top:1px solid #dedfd4;padding-top:12px}nav button{font-size:14px;flex:1;padding:13px 2px;border-radius:25px}nav .on{background:#e2ece3;font-weight:650}aside{font-size:13px;display:flex;gap:16px;align-items:center;padding:18px}select{border-bottom:1px solid;padding:5px}dialog{width:min(365px,92%);border:0;border-radius:24px;padding:22px;color:inherit;background:#fcfaf3}dialog::backdrop{background:#132e2855}dialog button{display:block;width:100%;text-align:left}dialog .primary{text-align:center}dialog input{width:100%;border-bottom:1px solid;margin:15px 0}.paper{background:white;box-shadow:0 6px 20px #1232;margin:24px auto;padding:32px 18px;transform:rotate(-3deg);width:80%;font:17px/1.6 Georgia}.q{overflow-wrap:anywhere;background:#e2ece3;padding:12px;border-radius:16px;margin-left:30px}.link{text-decoration:underline;font-size:14px}@media(min-width:500px){main{margin-top:18px;border-radius:34px;box-shadow:0 22px 50px #22352f1f}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.camera svg{display:block;width:24px;height:24px;margin:0}
+
+main{height:min(830px,100dvh);min-height:0}
+section{min-height:0;overflow:auto;touch-action:pan-y pinch-zoom;overflow-wrap:anywhere}
+header,nav,form{flex-shrink:0}
+header .weather{margin-left:auto;margin-right:16px;font:14px system-ui;letter-spacing:0;color:#536962}
+.weather span{color:#aa4928;font-size:20px;vertical-align:middle}
+button:focus-visible,input:focus-visible{outline:2px solid #17634f;outline-offset:2px}
+nav button{min-height:46px}
+nav{margin-bottom:max(12px,env(safe-area-inset-bottom))}
+article p,blockquote{font:20px/1.6 Georgia;color:#173e37}
+blockquote{margin:24px 0 8px;padding-left:16px;border-left:3px solid #d8683f}
+article .cited{background:#f9e5c2;box-shadow:0 0 0 6px #f9e5c2;border-radius:3px}
+article h1{font-size:34px}
+.link{padding:12px 0;text-align:left}
+.note{margin-top:26px}
+.note b{font-size:17px}
+.note small{display:block}
+.unread:before{content:"";display:inline-block;width:7px;height:7px;background:#d8683f;border-radius:50%;margin-right:7px}
+.center svg{margin-top:clamp(4px,5vh,42px)}
+@media(max-height:740px){.center svg{margin-block:0;max-height:108px}h1{font-size:32px;margin:8px 0}section{padding-block:12px}header{padding-top:12px}.note{padding:12px 0;margin-top:14px}form{margin-block:4px 10px}}
+@media(max-width:365px){nav{margin-inline:6px}nav button{font-size:13px}header .weather{font-size:12px}}
+</style>
+<main><header>DoRe<div class=weather id=weather><span aria-hidden=true>☀</span> 22°C · Sample</div><button aria-label="Edit greeting" id=avatar onclick="profile()">A</button></header>
+<template id=art><svg viewBox="0 0 410 148" fill="none" stroke="#17634f" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-label="A thread spells DoRe and curls into a smiling loop" role=img>
+<circle cx="296" cy="72" r="50" fill="#f9e5c2" stroke="none"/>
+<path pathLength="1300" class=thread d="M-4 100 C48 145 109 38 70 55 C58 63 67 110 63 107 C31 85 79 18 111 51 C139 82 78 121 76 103 Q77 96 119 86 C146 49 105 68 118 94 C131 114 148 78 133 74 Q140 89 161 71 Q169 23 154 55 L150 104 Q135 83 151 57 C172 18 216 57 159 77 C183 82 169 125 201 86 C224 59 187 59 193 89 C202 122 247 74 267 62 C310 31 351 84 315 105 C276 130 241 74 278 57 C324 32 330 88 361 97 Q390 106 418 79"/>
+<g stroke="#183b35" stroke-width="4"><path d="M283 74v4m17-6v4"/><path d="M286 86q6 6 12-1" stroke-width="2.4"/></g>
+<path stroke="#d8683f" d="M278 35l-6-9m18 6 1-14m11 15 6-9"/></svg></template>
+<section id=panel aria-label="DoRe" tabindex="0"></section>
+<form id=ask><button type=button aria-label="Add a source" onclick="add()">＋</button><input id=entry placeholder="Ask DoRe…" aria-label="Ask DoRe"><button class=go aria-label=Send>↑</button></form>
+<nav><button onclick="show('space')">My Space</button><button onclick="show('home')">DoRe</button><button onclick="show('community')">Communities</button></nav></main>
+<aside>Demo <select id=state aria-label="Home state" onchange="replay()"><option>New update</option><option>Quiet day</option><option>Offline</option></select><button onclick="replay()">Replay</button></aside>
+<dialog id=sheet></dialog>
+<script>
+let user='Ananya',page='home',saved=false,follow=false
+const buttons=document.querySelectorAll('nav button'),el=id=>document.getElementById(id),panel=el('panel'),sheet=el('sheet'),entry=el('entry'),state=el('state')
+
+const pages=['space','home','community']
+const stories={
+ garden:{title:'A garden above the street',source:'My Space · Sample reading',body:[
+ 'On the roof, the morning started a little earlier. By the time the shops below rolled up their shutters, the mint was already warm in the sun.',
+ 'We planted basil in spring, after the last cold night. A cracked teapot became a watering can. In a week, the smallest leaves smelled like the whole summer.',
+ 'By June, the neighbours had started leaving empty pots by the stairs. Each came with a little note about what to grow next.'
+ ],question:'When did they plant basil?',index:1},
+ post:{title:'The school play has a new date',source:'Greenwood School · Sample update',body:[
+ 'The school play will take place on Saturday, 14 March at 5 pm in the main hall.',
+ 'Doors open at 4:30 pm. Please bring your tickets and leave the front row free for families who need step-free access.'
+ ],question:'When is the school play?',index:0},
+ scan:{title:'Rooftop garden',source:'My Space · Sample scan',body:['Plant basil in spring.'],question:'When should I plant basil?',index:0}
+}
+let read=false, draft='', origin='home'
+function note(id,meta,detail){
+ return '<button class=note onclick="show(\''+id+'\')"><small class="warm '+(id==='post'&&!read?'unread':'')+'">'+meta+'</small><b>'+stories[id].title+' ↗</b><small>'+detail+'</small></button>'
+}
+function update(){return note('post','Greenwood School · '+(read?'Seen':'Just now'),'Saturday, 14 March · 5 pm')}
+function show(p){
+ page=p
+ const tab=p==='chat'?origin:p
+ const active=tab==='post'?'community':stories[tab]?'space':tab
+ buttons.forEach((b,i)=>{
+   b.className=pages[i]===active?'on':''
+   b.setAttribute('aria-current',pages[i]===active?'page':'false')
+ })
+ el('weather').hidden=p!=='home'||state.selectedIndex===2
+ entry.placeholder=stories[p]?'Ask about this passage…':'Ask DoRe…'
+ panel.scrollTop=0
+ if(p==='home'){
+  const h=new Date().getHours()
+  panel.innerHTML='<div class=center>'+el('art').innerHTML+'<h1>Good '+(h<12?'morning':h<17?'afternoon':'evening')+',<br><span id=person></span></h1><p>What’s on your mind?</p></div>'+(state.selectedIndex===0&&!read?update():'')
+  el('person').textContent=user+'.'
+ }else if(p==='space'){
+  panel.innerHTML='<small>Only on this device</small><div class=row><h1>My Space</h1><button class=camera onclick="scan()" aria-label="Scan with camera" title="Scan with camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5H7L9 3.5H15L17 6.5H20.5Q22 6.5 22 8V19Q22 20.5 20.5 20.5H3.5Q2 20.5 2 19V8Q2 6.5 3.5 6.5Z"/><circle cx="12" cy="13" r="4"/></svg></button></div>'
+   +note('garden','Continue reading','A short story · 1 min')
+   +(saved?note('scan','Saved scan',count+' page(s)'):'')
+ }else if(p==='community'){
+  panel.innerHTML='<h1>Communities</h1>'+(state.selectedIndex===2?'<p>Connect to see updates.</p>':state.selectedIndex===1?'<p>You’re all caught up.</p>':update())
+ }else if(stories[p]){
+  if(p==='post')read=true
+  const story=stories[p]
+  panel.innerHTML='<button class=link onclick="show(\''+active+'\')">← '+(p==='post'?'Communities':'My Space')+'</button><article><small>'+story.source+'</small><h1>'+story.title+'</h1>'+story.body.map(t=>'<p>'+t+'</p>').join('')+'</article><button class=note onclick="example()"><small class=warm>Ask DoRe</small><b>'+story.question+'</b></button>'+(p==='post'?'<button class=link onclick="discussion()">Discuss this passage</button>':'')
+ }else{
+  const story=stories[origin]
+  panel.innerHTML='<button class=link onclick="show(origin)">← Back</button><h2>Ask DoRe</h2><small id=scope></small><div id=question class=q></div><div id=reply></div>'
+  el('question').textContent=draft
+  el('scope').textContent=story?story.source:'Demo conversation'
+  if(story&&draft.toLowerCase().replace(/[?!.]+$/,'')===story.question.toLowerCase().slice(0,-1)){
+   el('reply').innerHTML='<blockquote>'+story.body[story.index]+'</blockquote><button class=link onclick="openEvidence()">'+story.title+' · Paragraph '+(story.index+1)+'</button>'
+  }else{
+   el('reply').innerHTML='<p>This preview only answers the example question for each reading.</p>'+(story?'<button class=link onclick="example()">'+story.question+'</button>':'<button class=link onclick="show(\'garden\')">Open a sample reading</button>')
+  }
+ }
+}
+function openEvidence(){
+ show(origin)
+ const paragraph=panel.querySelectorAll('article p')[stories[origin].index]
+ paragraph.classList.add('cited')
+ paragraph.tabIndex=-1
+ paragraph.focus({preventScroll:true})
+ panel.scrollTop+=paragraph.getBoundingClientRect().top-panel.getBoundingClientRect().top-36
+}
+function chat(){
+ if(page!=='chat')origin=page
+ draft=entry.value.trim()
+ entry.value=''
+ show('chat')
+}
+function example(){entry.value=stories[page==='chat'?origin:page].question;chat()}
+el('ask').onsubmit=e=>{e.preventDefault();if(entry.value.trim())chat()}
+let start
+panel.addEventListener('touchstart',e=>{
+ start=e.touches.length===1&&pages.includes(page)?e.touches[0]:null
+},{passive:true})
+panel.addEventListener('touchcancel',()=>{start=null})
+panel.addEventListener('touchend',e=>{
+ if(!start)return
+ const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY
+ start=null
+ if(Math.abs(dx)<55||Math.abs(dx)<1.6*Math.abs(dy))return
+ const next=pages[pages.indexOf(page)+(dx<0?1:-1)]
+ if(next)show(next)
+},{passive:true})
+panel.addEventListener('keydown',e=>{
+ if(!pages.includes(page)||!['ArrowRight','ArrowLeft'].includes(e.key))return
+ const next=pages[pages.indexOf(page)+(e.key==='ArrowRight'?1:-1)]
+ if(next)show(next)
+})
+function replay(){read=false;show('home')}
+function pop(s){sheet.innerHTML=s+'<button onclick="sheet.close()">Close</button>';if(!sheet.open)sheet.showModal()}
+function profile(){pop('<h2>Your greeting</h2><input id=nickname maxlength=20 aria-label="First name"><button class=primary onclick="rename()">Save</button>');el('nickname').value=user}
+function rename(){user=el('nickname').value.trim()||user;el('avatar').textContent=user[0].toUpperCase();sheet.close();if(page==='home')show(page)}
+function add(){pop('<h2>Bring something in</h2><button onclick="sheet.close();show(\'space\')">My Space</button><button onclick="sheet.close();show(\'community\')">Communities</button>')}
+let count=1
+function scan(n=1){count=n;pop('<small>Camera simulation · '+n+' page(s)</small><div class=paper>ROOFTOP GARDEN<br>Plant basil in spring.</div><button onclick="scan(count+1)">＋ Add another page</button><button class=primary onclick="saveScan()">Save to My Space</button>')}
+function saveScan(){saved=true;sheet.close();show('space')}
+function discussion(){pop('<small>Sample discussion · Greenwood School</small><h2>Will buses run after the play?</h2><p>'+(follow?'19':'18')+' people following</p><button class=primary onclick="follow=!follow;discussion()">'+(follow?'Following · Turn off updates':'Notify me when answered')+'</button>')}
+show('home')
+</script></html>

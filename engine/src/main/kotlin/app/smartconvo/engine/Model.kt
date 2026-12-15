@@ -91,14 +91,12 @@ enum class Outcome { ANSWERED, CALCULATED, CLARIFICATION, MISSING, UNSUPPORTED, 
 data class AnswerRecord(
     val outcome: Outcome,
     val display: String,
-    val speech: String,
     val subject: String? = null,
     val field: String? = null,
     val rawValue: String? = null,
     val citations: List<Citation> = emptyList(),
     val calculation: List<String> = emptyList(),
     val options: List<String> = emptyList(),
-    /** True when rawValue is an identifier the UI should offer copy/spell actions for. */
+    /** True when rawValue is an identifier the UI should offer to copy. */
     val isIdentifier: Boolean = false,
-    val spelledValue: String? = null,
 )

@@ -10,7 +10,7 @@ import app.smartconvo.engine.math.Numbers
 import app.smartconvo.engine.math.ParsedDate
 import app.smartconvo.engine.math.Quantity
 import app.smartconvo.engine.math.Range
-import app.smartconvo.engine.math.Spelling
+import app.smartconvo.engine.math.Identifiers
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -19,8 +19,8 @@ import java.time.LocalDate
  * recorded calculation. Another language pack would supply its own implementation.
  */
 object Templates {
-    private fun rec(outcome: Outcome, text: String, speech: String = text, block: AnswerRecord.() -> AnswerRecord = { this }) =
-        AnswerRecord(outcome, text, speech).block()
+    private fun rec(outcome: Outcome, text: String, block: AnswerRecord.() -> AnswerRecord = { this }) =
+        AnswerRecord(outcome, text).block()
 
     fun empty() = rec(Outcome.CLARIFICATION, "Ask me something about your documents.")
     fun noDocuments() = rec(Outcome.MISSING, "Your library is empty. Import a PDF, DOCX or TXT file first.")
@@ -34,8 +34,10 @@ object Templates {
     fun needSubject(what: String) = rec(Outcome.CLARIFICATION, "Whose $what do you mean? Please include a name.")
     fun needOperand(what: String) = rec(Outcome.CLARIFICATION, "Which value should I use for $what?")
 
-    fun whichEntity(options: List<app.smartconvo.engine.qa.Entity>, field: String?): AnswerRecord {
-        val names = options.map { it.name }
+    fun whichEntity(options: List<Entity>, field: String?, names: List<String>): AnswerRecord {
+        if (names != options.map { it.name }) {
+            return rec(Outcome.CLARIFICATION, "Which record do you mean?") { copy(options = names) }
+        }
         val list = orList(names.map { "the $it".replace("the the ", "the ") })
         val text = if (field != null) "Do you mean the ${field.lowercase()} for $list?" else "Do you mean $list?"
         return rec(Outcome.CLARIFICATION, text) { copy(options = names) }
@@ -58,11 +60,11 @@ object Templates {
             subject != null -> "${possessiveOf(subject)} $label is $value."
             else -> "The $label is $value."
         }
-        val ident = Spelling.isIdentifier(value, f.label)
+        val ident = Identifiers.isIdentifier(value, f.label)
         return rec(Outcome.ANSWERED, text) {
             copy(
                 subject = subject, field = f.label, rawValue = value, citations = listOf(f.citation),
-                isIdentifier = ident, spelledValue = if (ident) Spelling.spell(value, value.any { it.isLowerCase() }) else null,
+                isIdentifier = ident,
             )
         }
     }
@@ -70,20 +72,22 @@ object Templates {
     fun identifierOwner(raw: String, f: Field, subject: String?): AnswerRecord {
         val text = if (subject != null) "$raw is the ${labelPhrase(f.label)} of $subject." else "$raw is listed as the ${labelPhrase(f.label)} in ${f.citation.docName}."
         return rec(Outcome.ANSWERED, text) {
-            copy(subject = subject, field = f.label, rawValue = raw, citations = listOf(f.citation), isIdentifier = true, spelledValue = Spelling.spell(raw))
+            copy(subject = subject, field = f.label, rawValue = raw, citations = listOf(f.citation), isIdentifier = true)
         }
     }
 
     fun prose(span: ReaderSpan): AnswerRecord {
         val sentence = span.citation.spanText.trim()
-        return rec(Outcome.ANSWERED, "According to ${span.citation.docName}: “$sentence”", sentence) {
+        return rec(Outcome.ANSWERED, "According to ${span.citation.docName}: “$sentence”") {
             copy(rawValue = sentence, citations = listOf(span.citation))
         }
     }
 
     fun conflicting(fields: List<Field>): AnswerRecord {
         val parts = fields.map { "${it.citation.docName} lists ${it.value}" }
-        val text = "${joinAnd(parts).replaceFirstChar { it.uppercase() }}. Which document should I use?"
+        val text = if (fields.map { it.citation.docId }.distinct().size == 1) {
+            "I found different values for ${fields.first().label.lowercase()}: ${joinAnd(fields.map { it.value })}. Please check the source."
+        } else "${joinAnd(parts).replaceFirstChar { it.uppercase() }}. Which document should I use?"
         return rec(Outcome.CONFLICTING, text) {
             copy(field = fields.first().label, citations = fields.map { it.citation }, options = fields.map { it.citation.docName })
         }
@@ -104,7 +108,7 @@ object Templates {
         val note = if (skipped.isEmpty()) "" else " Note: " + skipped.joinToString(" ") {
             "${it.notes.skippedPages.size} page(s) of ${it.name} had no readable text, so the answer may be on a page I couldn't read."
         }
-        return rec(Outcome.MISSING, "I couldn't find $what$forWho in $where.$note", "I couldn't find $what$forWho in $where.") {
+        return rec(Outcome.MISSING, "I couldn't find $what$forWho in $where.$note") {
             copy(subject = subject, field = field)
         }
     }
@@ -179,7 +183,7 @@ object Templates {
     }
 
     fun expiry(f: Field, anchor: Field, start: LocalDate, end: LocalDate, amount: Long, unit: String): AnswerRecord {
-        val text = "The ${labelPhrase(f.label)} runs until ${Dates.display(end)}, which is $amount $unit after the ${labelPhrase(anchor.label)} of ${Dates.display(start)}."
+        val text = "Calculated end date: ${Dates.display(end)}. The source gives “${f.value}” and “${anchor.value}”."
         return rec(Outcome.CALCULATED, text) {
             copy(
                 field = f.label, rawValue = Dates.display(end), citations = listOf(f.citation, anchor.citation),

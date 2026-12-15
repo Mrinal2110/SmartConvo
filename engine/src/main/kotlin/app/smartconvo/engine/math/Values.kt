@@ -159,24 +159,7 @@ object Dates {
     }
 }
 
-object Spelling {
-    private val DIGITS = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
-    private val SYMBOLS = mapOf(
-        '-' to "hyphen", '–' to "en dash", '—' to "em dash", '/' to "slash", '\\' to "backslash", '.' to "dot",
-        '_' to "underscore", ' ' to "space", '#' to "hash", ':' to "colon", '+' to "plus", '@' to "at", '&' to "and",
-    )
-
-    /** Spoken spelling, e.g. "AB-00924" -> "A, B, hyphen, zero, zero, nine, two, four". */
-    fun spell(value: String, explicitCase: Boolean = false): String = value.map { c ->
-        when {
-            c.isDigit() && c.code < 128 -> DIGITS[c - '0']
-            c.isLetter() && explicitCase && c.isLowerCase() -> "lowercase ${c}"
-            c.isLetter() && explicitCase && c.isUpperCase() -> "capital $c"
-            c.isLetter() -> c.uppercaseChar().toString()
-            else -> SYMBOLS[c] ?: "symbol U+%04X".format(c.code)
-        }
-    }.joinToString(", ")
-
+object Identifiers {
     fun isIdentifier(value: String, label: String? = null): Boolean {
         val v = value.trim()
         if (v.isEmpty() || v.length > 40) return false

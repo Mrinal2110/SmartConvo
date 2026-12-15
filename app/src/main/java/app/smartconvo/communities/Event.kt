@@ -1,0 +1,14 @@
+package app.smartconvo.communities
+
+import app.smartconvo.engine.Outcome
+
+enum class Event {
+    BETA_OPEN, BETA_OPT_IN, READING_OPEN, IMPORT_SUCCESS, SOURCE_OPEN,
+    QUESTION_ANSWERED, QUESTION_CALCULATED, QUESTION_CLARIFICATION, QUESTION_MISSING,
+    QUESTION_UNSUPPORTED, QUESTION_CONFLICTING, COMMUNITY_OPEN, COMMUNITY_FOLLOW,
+    COMMUNITY_CREATE, PUBLICATION_OPEN, PUBLICATION_PUBLISH, NOTE_SENT, NOTE_REPLIED;
+
+    companion object {
+        fun answer(outcome: Outcome) = valueOf("QUESTION_${outcome.name}")
+    }
+}
