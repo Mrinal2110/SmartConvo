@@ -239,9 +239,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
         }
     }
 
-    // Back goes to the Library (there is no bottom bar).
-    val shellNav = LocalShell.current
-    androidx.activity.compose.BackHandler { shellNav.onLibrary() }
+    // Back from DoRe leaves the app, like any home tab; My Space and Community come back here first.
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
         ChatHeader(vm, onChoose = { choosingScope = true }, onHistory = { vm.loadHistory(); showingHistory = true })
         WorkCard(vm, Modifier.padding(horizontal = 6.dp))
@@ -287,7 +285,8 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
         // on the left; the microphone and one round dark send button on the right, which stops the voice while
         // an answer is being read aloud).
         val shell = LocalShell.current
-        fun send() { if (input.isNotBlank()) { vm.ask(input); input = ""; voiceNote = null } }
+        val sendHaptics = LocalHapticFeedback.current
+        fun send() { if (input.isNotBlank()) { sendHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.ask(input); input = ""; voiceNote = null } }
         Column(
             Modifier.fillMaxWidth().padding(top = 6.dp, bottom = if (imeVisible) 8.dp else NAV_SPACE - 8.dp).navigationBarsPadding()
                 .clip(RoundedCornerShape(24.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(24.dp))
@@ -557,7 +556,7 @@ fun TurnView(
                         if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) Row(
                             Modifier.padding(top = 10.dp).clip(CircleShape)
                                 .border(0.5.dp, Line, CircleShape)
-                                .pressable(label = "More detail") { onOpenSource(a) }
+                                .pressable(label = "More detail") { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenSource(a) }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

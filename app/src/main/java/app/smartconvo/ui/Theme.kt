@@ -32,6 +32,7 @@ import app.smartconvo.R
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
+/* Values mirror design/tokens.json (the shared source for iOS and Windows). */
 /**
  * The app's colours: ink on ivory. Warm neutrals, one ink main button, hairline borders instead of shadows,
  * and quiet, desaturated accents (sand, sage, mist, clay) so nothing shouts. [gold] is the one jewel tone,
