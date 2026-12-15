@@ -369,8 +369,8 @@ private fun RoundAction(icon: ImageVector, description: String, background: Colo
 private fun ChatHeader(vm: AppViewModel, onChoose: () -> Unit, onHistory: () -> Unit) {
     val shell = LocalShell.current
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-        HeaderIcon(Icons.AutoMirrored.Filled.ArrowBack, "Documents", shell.onLibrary)
-        Spacer(Modifier.width(44.dp)) // same width on both sides, so the title sits in the centre
+        // No back arrow: DoRe is a home place, and My Space is one tap away in the bottom bar.
+        Spacer(Modifier.width(88.dp)) // same width as the two buttons on the right, so the title sits in the centre
         Row(
             Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onChoose)
                 .semantics(mergeDescendants = true) { contentDescription = "Choose what to ask in" }.padding(vertical = 8.dp),
