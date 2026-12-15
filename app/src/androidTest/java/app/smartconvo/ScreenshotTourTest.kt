@@ -267,6 +267,26 @@ class ScreenshotTourTest {
         rule.runOnUiThread { rule.activity.vm.newConversation() }
         ask("What is the refund window?", "older version")
         shot("ask-conflict")
+
+        // Saved chats (the clock button at the top of DoRe).
+        rule.onNodeWithContentDescription("Chats").performClick()
+        rule.waitUntilAtLeastOneExists(hasText("New chat"), 5_000)
+        shot("chats")
+        device.pressBack()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("New chat").fetchSemanticsNodes().isEmpty() }
+
+        // The reader: open a document from My Space.
+        openMySpace()
+        rule.onNodeWithText("Pump Manual").performClick()
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Close document"), 5_000)
+        shot("reader")
+        rule.onNodeWithContentDescription("Close document").performClick()
+        rule.waitForIdle()
+
+        // Light look again, for the record.
+        rule.runOnUiThread { rule.activity.vm.updateDarkMode(false) }
+        rule.waitForIdle()
+        shot("library-light")
     }
 
     private fun sampleFile(name: String, bytes: ByteArray): Uri {
