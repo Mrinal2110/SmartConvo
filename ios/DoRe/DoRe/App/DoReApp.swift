@@ -1,3 +1,4 @@
+import GoogleSignIn
 import SwiftUI
 
 @main
@@ -5,20 +6,33 @@ struct DoReApp: App {
     @StateObject private var model = AppModel()
     @StateObject private var voice = Voice()
     @StateObject private var analytics = Analytics.shared
+    @StateObject private var account = Account.shared
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            Gate()
+                .environmentObject(account)
                 .environmentObject(model)
                 .environmentObject(voice)
                 .environmentObject(analytics)
                 .tint(Palette.ink)
+                .onOpenURL { GIDSignIn.sharedInstance.handle($0) }
         }
         .onChange(of: phase) { _, now in
             if now == .background { Task { await Analytics.shared.flush() } }
             if now != .active { voice.stopListening() }
         }
+    }
+}
+
+/** DoRe opens only after Google sign-in (same rule as Android). */
+struct Gate: View {
+    @EnvironmentObject private var account: Account
+    var body: some View {
+        if !account.configured { SignInMissingView() }
+        else if account.signedIn { RootView() }
+        else { SignInView() }
     }
 }
 

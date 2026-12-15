@@ -24,17 +24,15 @@ final class Analytics: ObservableObject {
     static let shared = Analytics()
     let queue: UsageQueue
     @Published private(set) var sharing: Bool
-    /** Supplies the Firebase ID token and App Check token once Community sign-in exists; nil until then. */
-    var authHeaders: () async -> [String: String]? = { nil }
+    /** The Firebase ID token and App Check token of the signed-in account; nil when signed out. */
+    var authHeaders: () async -> [String: String]? = { await Account.shared.headers() }
     private var timer: Timer?
 
     private init() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         queue = UsageQueue(settings: DefaultsUsageSettings(), appVersion: version)
         sharing = queue.enabled
-        #if canImport(FirebaseCore)
-        if FirebaseApp.app() == nil, Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil { FirebaseApp.configure() }
-        #endif
+        FirebaseSetup.start()
         #if canImport(FirebaseAnalytics)
         let firebase = { FirebaseApp.app() != nil }
         queue.logLocal = { e in if firebase() { FirebaseAnalytics.Analytics.logEvent(e.rawValue, parameters: nil) } }

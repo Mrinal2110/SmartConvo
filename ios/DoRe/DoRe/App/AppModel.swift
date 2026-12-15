@@ -6,6 +6,8 @@ import SwiftUI
 struct ChatTurn: Identifiable, Equatable {
     let id = UUID()
     let question: String
+    /** The "@" file the question was scoped to, if any. */
+    var scopeName: String? = nil
     var answer: AnswerRecord?
 }
 
@@ -20,10 +22,15 @@ final class AppModel: ObservableObject {
     @Published private(set) var importing: String? = nil
     @Published private(set) var thinking = false
     @Published var notice: String? = nil
+    /** docId → the person's nickname for it. */
+    @Published private(set) var nicknames: [String: String] = [:]
+    /** The file chosen with "@": questions go to it alone until the chip is removed. */
+    @Published var scope: DocumentRevision? = nil
 
     let store: EncryptedLibraryStore
     let library: Library
     private let asker: AskQueue
+    private let nicknameBook: Nicknames
     private var chatEpoch = 0
 
     init() {
@@ -31,7 +38,9 @@ final class AppModel: ObservableObject {
         self.store = store
         library = Library(id: "personal", store: store)
         asker = AskQueue(AnswerEngine(library: library))
+        nicknameBook = Nicknames(libraryId: "personal", store: EncryptedNicknameStore())
         documents = library.documents
+        nicknames = nicknameBook.all
     }
 
     var usedText: String { "\(documents.count) of \(Quota.MAX_DOCUMENTS) documents · \(Library.fmtBytes(library.textBytes)) of \(Library.fmtBytes(Quota.MAX_TEXT_BYTES))" }
@@ -90,8 +99,23 @@ final class AppModel: ObservableObject {
 
     func delete(_ doc: DocumentRevision) {
         _ = library.delete(doc.docId)
+        nicknameBook.forget(doc.docId)
+        nicknames = nicknameBook.all
+        if scope?.docId == doc.docId { scope = nil }
         documents = library.documents
     }
+
+    /** What the app shows for a file: its nickname, else the original file name. */
+    func title(_ doc: DocumentRevision) -> String { nicknames[doc.docId] ?? doc.name }
+
+    /** Sets or clears a nickname; returns a message to show when it can't be used. */
+    func setNickname(_ doc: DocumentRevision, _ raw: String) -> String? {
+        let problem = nicknameBook.set(doc.docId, raw)
+        nicknames = nicknameBook.all
+        return problem
+    }
+
+    func suggestions(_ query: String) -> [DocumentRevision] { Mentions.suggest(query, documents, nicknames) }
 
     func original(_ doc: DocumentRevision) -> Data? { store.original(doc.docId) }
 
@@ -101,13 +125,14 @@ final class AppModel: ObservableObject {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
         Haptics.light()
-        turns.append(ChatTurn(question: q))
+        turns.append(ChatTurn(question: q, scopeName: scope.map(title)))
         let id = turns[turns.count - 1].id
         let epoch = chatEpoch
         thinking = true
         let asker = self.asker, library = self.library
+        let scopeIds: Set<String>? = scope.map { [$0.docId] }
         Task.detached(priority: .userInitiated) {
-            let answer = asker.ask(q, scopeDocIds: nil, sourcesVersion: { library.generation })
+            let answer = asker.ask(q, scopeDocIds: scopeIds, sourcesVersion: { library.generation })
             await MainActor.run {
                 self.thinking = false
                 guard self.chatEpoch == epoch, let answer, let i = self.turns.firstIndex(where: { $0.id == id }) else { return }

@@ -6,6 +6,7 @@ struct ReaderView: View {
     let doc: DocumentRevision
     let highlight: Citation?
     @EnvironmentObject private var voice: Voice
+    @EnvironmentObject private var model: AppModel
 
     private var blocks: [Block] { doc.blocks.filter { $0.kind != .FURNITURE } }
 
@@ -26,7 +27,7 @@ struct ReaderView: View {
             }
         }
         .background(Palette.canvas)
-        .navigationTitle(doc.name)
+        .navigationTitle(model.title(doc))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

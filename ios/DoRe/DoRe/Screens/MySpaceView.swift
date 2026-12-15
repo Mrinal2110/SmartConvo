@@ -8,8 +8,9 @@ struct MySpaceView: View {
     @Binding var showProfile: Bool
     @State private var picking = false
     @State private var pasting = false
+    @State private var settingsFor: DocumentRevision? = nil
 
-    private static let types: [UTType] = [.pdf, .plainText, .text] + ["docx", "md", "csv"].compactMap { UTType(filenameExtension: $0) }
+    static let types: [UTType] = [.pdf, .plainText, .text] + ["docx", "md", "csv"].compactMap { UTType(filenameExtension: $0) }
 
     var body: some View {
         NavigationStack {
@@ -36,6 +37,7 @@ struct MySpaceView: View {
             if case let .success(urls) = result { urls.forEach(model.importFile(at:)) }
         }
         .sheet(isPresented: $pasting) { PasteSheet() }
+        .sheet(item: $settingsFor) { DocumentSettingsSheet(doc: $0) }
     }
 
     private var empty: some View {
@@ -60,8 +62,15 @@ struct MySpaceView: View {
             }
             Section {
                 ForEach(model.documents, id: \.docId) { doc in
-                    NavigationLink(value: doc.docId) { DocumentRow(doc: doc) }
+                    NavigationLink(value: doc.docId) { DocumentRow(doc: doc, nickname: model.nicknames[doc.docId]) }
                         .listRowBackground(Palette.canvas)
+                        .contextMenu {
+                            Button { settingsFor = doc } label: { Label("Nickname and details", systemImage: "info.circle") }
+                            Button(role: .destructive) { model.delete(doc) } label: { Label("Remove", systemImage: "trash") }
+                        }
+                        .swipeActions(edge: .leading) {
+                            Button { settingsFor = doc } label: { Label("Nickname", systemImage: "at") }.tint(Palette.gold)
+                        }
                 }
                 .onDelete { idx in idx.map { model.documents[$0] }.forEach(model.delete) }
             } footer: {
@@ -73,8 +82,11 @@ struct MySpaceView: View {
     }
 }
 
+extension DocumentRevision: Identifiable { public var id: String { docId } }
+
 struct DocumentRow: View {
     let doc: DocumentRevision
+    var nickname: String? = nil
     var body: some View {
         HStack(spacing: Space.m) {
             Text(doc.format.rawValue)
@@ -83,7 +95,8 @@ struct DocumentRow: View {
                 .frame(width: 44, height: 44)
                 .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.accents[doc.docId.utf8.reduce(0) { ($0 + Int($1)) % 997 } % Palette.accents.count]))
             VStack(alignment: .leading, spacing: 2) {
-                Text(doc.name).font(Typo.sans(16, .medium)).foregroundStyle(Palette.ink).lineLimit(2)
+                Text(nickname.map { "@" + $0 } ?? doc.name).font(Typo.sans(16, .medium)).foregroundStyle(Palette.ink).lineLimit(2)
+                if nickname != nil { Text(doc.name).font(Typo.small).foregroundStyle(Palette.inkMuted).lineLimit(1) }
                 Text(detail).font(Typo.small).foregroundStyle(Palette.inkMuted)
             }
         }
@@ -122,5 +135,49 @@ struct PasteSheet: View {
                 }
                 .onAppear { if let s = UIPasteboard.general.string, text.isEmpty { text = s } }
         }
+    }
+}
+
+/** A file's settings: its nickname for "@" on the DoRe screen, with the original name kept as it is. */
+struct DocumentSettingsSheet: View {
+    let doc: DocumentRevision
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var nickname = ""
+    @State private var problem: String? = nil
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("For example: lease", text: $nickname)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onSubmit(save)
+                } header: { Text("Nickname") } footer: {
+                    Text(problem ?? "Type @\(nickname.isEmpty ? "nickname" : Nicknames.clean(nickname)) on the DoRe screen to ask this file only. Up to \(Nicknames.MAX) letters, numbers, spaces, dots, dashes or underscores.")
+                        .foregroundStyle(problem == nil ? Palette.inkMuted : Palette.danger)
+                }
+                Section("Original file") {
+                    LabeledContent("Name", value: doc.name)
+                    LabeledContent("Type", value: doc.format.rawValue)
+                    if let p = doc.pageCount { LabeledContent("Pages", value: "\(p)") }
+                    LabeledContent("Text", value: Library.fmtBytes(doc.textBytes))
+                }
+            }
+            .navigationTitle("File settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
+            }
+            .onAppear { nickname = model.nicknames[doc.docId] ?? "" }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        problem = model.setNickname(doc, nickname)
+        if problem == nil { dismiss() }
     }
 }
