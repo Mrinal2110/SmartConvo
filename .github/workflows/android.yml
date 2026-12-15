@@ -71,14 +71,8 @@ jobs:
           unzip -l "$rel" | grep -E "assets/(minilm|mobilebert)/model.onnx"
           python3 scripts/apk-size.py app/build/outputs/apk/debug/*.apk "$rel"
           ls -l app/build/outputs/apk/*/*.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: smartconvo-release-apk
-          path: app/build/outputs/apk/release/*.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: smartconvo-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+      # The offline (no sign-in) APKs are built and checked here, never uploaded: the only build handed out
+      # is the signed Community build with Google sign-in (communities-app.yml, user decision 2026-12-15).
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -7,7 +7,8 @@ import { collection, doc, getDoc, getDocs, limit, query, setDoc, updateDoc, wher
 import { getBytes, ref, uploadString } from "firebase/storage";
 
 let env;
-const as = (uid) => env.authenticatedContext(uid).firestore();
+const as = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: "google.com" } }).firestore();
+const asGuest = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: "anonymous" } }).firestore();
 
 before(async () => {
   env = await initializeTestEnvironment({
@@ -35,6 +36,12 @@ test("signed-out phones read nothing", async () => {
   const db = env.unauthenticatedContext().firestore();
   await assertFails(getDoc(doc(db, "communities/c1")));
   await assertFails(getDoc(doc(db, "publications/p1")));
+});
+
+test("guest (anonymous) accounts read nothing, not even their own follows", async () => {
+  await assertFails(getDoc(doc(asGuest("follower"), "communities/c1")));
+  await assertFails(getDoc(doc(asGuest("follower"), "publications/p1")));
+  await assertFails(getDoc(doc(asGuest("follower"), "follows/follower_c1")));
 });
 
 test("active communities and ready publications are readable when signed in", async () => {
