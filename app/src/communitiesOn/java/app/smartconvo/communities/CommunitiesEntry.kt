@@ -71,12 +71,16 @@ object CommunitiesEntry {
 
     /**
      * User decision 2026-12-14: everyone signs in with Google when the app first starts. The sign-in is
-     * remembered on the phone, so after that the app opens offline as before. Builds without Firebase ids
-     * (not set up yet) skip it.
+     * remembered on the phone, so after that the app opens offline as before. No skip: a build without
+     * its Firebase ids can't sign in, so it stops at a notice instead of opening (user decision, 2026-12-15).
      */
     @Composable
     fun StartGate(content: @Composable () -> Unit) {
-        if (!Dore.configured || Dore.signedIn.value) content() else SignInScreen {}
+        when {
+            !Dore.configured -> SignInMissingScreen()
+            Dore.signedIn.value -> content()
+            else -> SignInScreen {}
+        }
     }
 
     /**
