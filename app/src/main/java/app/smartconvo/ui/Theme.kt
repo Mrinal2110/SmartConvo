@@ -4,6 +4,9 @@ import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -38,21 +41,23 @@ import kotlinx.coroutines.delay
 class Palette(
     val bg: Color, val card: Color, val card2: Color, val textHi: Color, val muted: Color, val bar: Color,
     val line: Color, val pill: Color, val onPill: Color, val yellow: Color, val green: Color, val blue: Color, val pink: Color,
-    val danger: Color, val gold: Color, val dark: Boolean,
+    val danger: Color, val gold: Color, val goldText: Color, val dark: Boolean,
 )
 
+// DoRe token sheet (light): ivory canvas, ink about 16:1, warm greys, an 8% ink hairline, and gold for
+// marks only (3.3:1); goldText (about 6:1) is the gold that may carry words.
 val LightPalette = Palette(
-    bg = Color(0xFFF7F5F0), card = Color(0xFFEFECE5), card2 = Color(0xFFE5E1D7), textHi = Color(0xFF17161A),
-    muted = Color(0xFF6B6860), bar = Color(0xFFFFFFFF), line = Color(0x1F17161A), pill = Color(0xFF17161A), onPill = Color(0xFFF7F5F0),
+    bg = Color(0xFFFAF8F3), card = Color(0xFFF3F0E8), card2 = Color(0xFFECE8DD), textHi = Color(0xFF1C1A17),
+    muted = Color(0xFF5E5D59), bar = Color(0xFFFFFDF8), line = Color(0x141C1A17), pill = Color(0xFF1C1A17), onPill = Color(0xFFFAF8F3),
     yellow = Color(0xFFEADFC0), green = Color(0xFFD5E2D3), blue = Color(0xFFD6DEE8), pink = Color(0xFFEAD9D6),
-    danger = Color(0xFFA8423D), gold = Color(0xFF9C7A3C), dark = false,
+    danger = Color(0xFFA8423D), gold = Color(0xFFA8843A), goldText = Color(0xFF8A6A2B), dark = false,
 )
 
 val DarkPalette = Palette(
     bg = Color(0xFF141414), card = Color(0xFF1E1E1D), card2 = Color(0xFF2A2A28), textHi = Color(0xFFF2F0EA),
-    muted = Color(0xFF9A978F), bar = Color(0xFF1E1E1D), line = Color(0x1FF2F0EA), pill = Color(0xFFF2F0EA), onPill = Color(0xFF141414),
+    muted = Color(0xFF9A978F), bar = Color(0xFF1A1A19), line = Color(0x1AF2F0EA), pill = Color(0xFFF2F0EA), onPill = Color(0xFF141414),
     yellow = Color(0xFFD9C48A), green = Color(0xFFA8C3AA), blue = Color(0xFFA9BBD3), pink = Color(0xFFD4B2AE),
-    danger = Color(0xFFE08A84), gold = Color(0xFFCDAE6E), dark = true,
+    danger = Color(0xFFE08A84), gold = Color(0xFFCDAE6E), goldText = Color(0xFFD8BC80), dark = true,
 )
 
 /** The palette in use; set by [SmartConvoTheme] from the phone's light/dark setting (a change recreates the screen). */
@@ -77,10 +82,43 @@ val Pink get() = Colors.p.pink
 val Danger get() = Colors.p.danger
 /** The one jewel tone: small marks only (the current place, a live state). Never a fill behind text. */
 val Gold get() = Colors.p.gold
+/** Gold that may carry words (passes WCAG AA on the canvas). Keep gold to 5% of a screen or less. */
+val GoldText get() = Colors.p.goldText
 val Accents get() = listOf(Yellow, Green, Blue, Pink)
 
 /** Fast start, soft landing: the easing used for screen and row entrances. */
 val Smooth = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+/** Motion tokens: exact durations, one curve per job, no overshoot. [LocalReduceMotion] turns them off. */
+object Motion {
+    const val PRESS = 90; const val OUT = 120; const val HOVER = 150; const val PANEL = 200
+    const val INDICATOR = 240; const val SHEET = 300; const val IMAGE = 600
+    /** Everyday UI changes (colour, size). */
+    val Ui = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+    /** Things arriving. */
+    val Enter = Smooth
+    /** Bottom sheets. */
+    val Sheet = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+    /** Something travelling from one place to another. */
+    val Move = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
+}
+
+/** Press feedback: the control settles to 98.5% and 1 dp down while held, in [Motion.PRESS] ms. */
+@Composable
+fun Modifier.pressFeel(source: androidx.compose.foundation.interaction.InteractionSource): Modifier {
+    if (LocalReduceMotion.current) return this
+    val pressed by source.collectIsPressedAsState()
+    val t by androidx.compose.animation.core.animateFloatAsState(if (pressed) 1f else 0f, tween(Motion.PRESS, easing = Motion.Ui), label = "press")
+    val down = with(LocalDensity.current) { 1.dp.toPx() }
+    return graphicsLayer { val k = 1f - 0.015f * t; scaleX = k; scaleY = k; translationY = down * t }
+}
+
+/** A clickable with the press feel, for buttons, rows and tabs. */
+@Composable
+fun Modifier.pressable(enabled: Boolean = true, label: String? = null, onClick: () -> Unit): Modifier {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    return pressFeel(source).clickable(source, androidx.compose.material3.ripple(), enabled = enabled, onClickLabel = label, onClick = onClick)
+}
 
 private fun scheme(p: Palette) = (if (p.dark) darkColorScheme() else lightColorScheme()).copy(
     primary = p.pill, onPrimary = p.onPill,
@@ -108,16 +146,18 @@ val Serif = FontFamily(Font(R.font.display_serif, FontWeight.Normal))
 
 /** The few text sizes the app uses, by role. */
 object Type {
-    /** Screen titles and the greeting: serif, large, slightly tight. */
-    val display = TextStyle(fontFamily = Serif, fontSize = 36.sp, lineHeight = 40.sp, letterSpacing = (-0.3).sp)
+    // Scale (sp): 12 · 14 · 16 · 20 · 28 · 40 · 56. Body leading 1.5, display 1.1 to 1.2.
+    /** Screen titles and the greeting: serif, large, tracked in (-0.02 em). */
+    val display = TextStyle(fontFamily = Serif, fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-0.8).sp)
     /** Sheet and page titles. */
-    val title = TextStyle(fontFamily = Serif, fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-0.2).sp)
-    /** Small caps-style labels over groups ("RECENT", "STACKS"). */
-    val overline = TextStyle(fontFamily = Sans, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
+    val title = TextStyle(fontFamily = Serif, fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-0.3).sp)
+    /** Small caps labels over groups ("RECENT", "STACKS"): tracked out (+0.08 em). */
+    val overline = TextStyle(fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
 }
 
 private val typography = Typography().let { t ->
-    fun TextStyle.sans() = copy(fontFamily = Sans)
+    // Tabular figures, so amounts and dates line up.
+    fun TextStyle.sans() = copy(fontFamily = Sans, fontFeatureSettings = "tnum")
     Typography(
         displayLarge = t.displayLarge.copy(fontFamily = Serif), displayMedium = t.displayMedium.copy(fontFamily = Serif),
         displaySmall = t.displaySmall.copy(fontFamily = Serif), headlineLarge = t.headlineLarge.copy(fontFamily = Serif),
@@ -133,7 +173,7 @@ private val shapes = Shapes(
     small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(20.dp),
     large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraLarge = RoundedCornerShape(24.dp), // never above 24
 )
 
 /** True when the phone's animations are off (Settings › Accessibility › Remove animations). */
