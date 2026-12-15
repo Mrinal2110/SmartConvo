@@ -19,7 +19,7 @@ This first version is **My Space only**: add files, ask about them, nicknames, S
 
 ```
 ./gradlew :desktop:test                                  # tests (DPAPI test runs on Windows only)
-./gradlew :desktop:run -Pdore.devSkipSignIn=true         # local run without sign-in (never in packages)
+./gradlew :desktop:run -Pdore.googleClientId=... -Pdore.googleClientSecret=... -Pdore.firebaseApiKey=...   # local run (sign-in is always required)
 ./gradlew :desktop:packageMsi :desktop:packageExe        # installers, on Windows
 ./gradlew :desktop:test --tests "*Screenshots*" -Pdore.shotsDir=out   # render the screens to PNGs
 ```

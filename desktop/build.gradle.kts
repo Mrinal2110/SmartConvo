@@ -66,8 +66,6 @@ compose.desktop {
             "-Ddore.apiUrl=${prop("dore.apiUrl", "DORE_API_URL")}",
             "-Ddore.version=${sharedVersion["versionName"]}",
         )
-        // Local runs only: ./gradlew :desktop:run -Pdore.devSkipSignIn=true opens without sign-in. Never in packages.
-        if (providers.gradleProperty("dore.devSkipSignIn").isPresent) jvmArgs += "-Ddore.devSkipSignIn=true"
         providers.gradleProperty("dore.dataDir").orNull?.let { jvmArgs += "-Ddore.dataDir=$it" }
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)

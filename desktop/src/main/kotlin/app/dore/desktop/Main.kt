@@ -62,7 +62,6 @@ fun main() {
         settings, apiUrl = System.getProperty(API_URL_PROPERTY).orEmpty(), appVersion = System.getProperty("dore.version") ?: "dev",
         idToken = { auth.idToken() },
     )
-    val devSkip = System.getProperty("dore.devSkipSignIn") == "true"
 
     application {
         val win = rememberWindowState(size = DpSize(1180.dp, 780.dp))
@@ -77,7 +76,7 @@ fun main() {
         val frame = remember { arrayOfNulls<java.awt.Frame>(1) }
 
         LaunchedEffect(Unit) {
-            if (session != null || devSkip) usage.record("beta_open")
+            if (session != null) usage.record("beta_open")
             // Send queued usage events in the background, at most every 30 seconds, only when switched on.
             while (true) { withContext(Dispatchers.IO) { usage.flush() }; delay(30_000) }
         }
@@ -108,7 +107,7 @@ fun main() {
                         e.acceptDrop(DnDConstants.ACTION_COPY)
                         @Suppress("UNCHECKED_CAST")
                         val files = runCatching { e.transferable.getTransferData(DataFlavor.javaFileListFlavor) as List<File> }.getOrDefault(emptyList())
-                        if (files.isNotEmpty() && (session != null || devSkip)) { state.importFiles(files.filter { it.isFile }); place = Place.SPACE }
+                        if (files.isNotEmpty() && session != null) { state.importFiles(files.filter { it.isFile }); place = Place.SPACE }
                         e.dropComplete(true)
                     }
                 }
@@ -119,7 +118,8 @@ fun main() {
             }
 
             DoreTheme(state.dark) {
-                if (session == null && !devSkip) {
+                // Sign-in is required: there is no way past this screen without a Google account (no guest, no skip).
+                if (session == null) {
                     SignInScreen(AuthConfig.fromSystem().complete, signingIn, signInError) {
                         signingIn = true; signInError = null
                         ui.launch(Dispatchers.IO) {
