@@ -56,6 +56,37 @@ done
 gcloud iam service-accounts add-iam-policy-binding "$RUN_SA" --member "serviceAccount:$DEPLOY_SA" \
   --role roles/iam.serviceAccountUser >/dev/null
 
+echo "== DoRe Console: its own service account (dore-admin), Hosting deploys, scheduler jobs"
+ADMIN_SA="dore-admin@$PROJECT.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$ADMIN_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create dore-admin --display-name "DoRe Console API"
+# Firestore, Auth admin (roles, disable, delete accounts), and its own signed links for previews.
+for role in roles/datastore.user roles/firebaseauth.admin; do
+  gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$ADMIN_SA" --role "$role" --condition None >/dev/null
+done
+gcloud iam service-accounts add-iam-policy-binding "$ADMIN_SA" --member "serviceAccount:$ADMIN_SA" \
+  --role roles/iam.serviceAccountTokenCreator >/dev/null
+if gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1; then
+  gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccount:$ADMIN_SA" \
+    --role roles/storage.objectAdmin >/dev/null
+fi
+gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$DEPLOY_SA" \
+  --role roles/firebasehosting.admin --condition None >/dev/null
+gcloud iam service-accounts add-iam-policy-binding "$ADMIN_SA" --member "serviceAccount:$DEPLOY_SA" \
+  --role roles/iam.serviceAccountUser >/dev/null
+npx -y firebase-tools@15.39.0 hosting:sites:create "${PROJECT}-console" --project "$PROJECT" >/dev/null 2>&1 || true  # already there is fine
+ADMIN_URL=$(gcloud run services describe dore-admin-api --region "$REGION" --format 'value(status.url)' 2>/dev/null || true)
+if [ -n "$ADMIN_URL" ]; then
+  for job in "rollup|30 0 * * *|/v1/admin/internal/rollup" "purge|15 1 * * *|/v1/admin/internal/purge"; do
+    IFS='|' read -r name cron path <<<"$job"
+    gcloud scheduler jobs describe "dore-$name" --location "$REGION" >/dev/null 2>&1 || \
+      gcloud scheduler jobs create http "dore-$name" --location "$REGION" --schedule "$cron" --time-zone UTC \
+        --uri "$ADMIN_URL$path" --http-method POST --oidc-service-account-email "$SCHED_SA" --oidc-token-audience "$ADMIN_URL" >/dev/null
+  done
+else
+  echo "!! dore-admin-api not deployed yet: run the Deploy DoRe Console workflow, then run this again for the jobs."
+fi
+
 echo "== Workload Identity Federation (keyless GitHub deploy)"
 gcloud iam workload-identity-pools describe github --location global >/dev/null 2>&1 || \
   gcloud iam workload-identity-pools create github --location global --display-name "GitHub"
@@ -68,7 +99,7 @@ gcloud iam service-accounts add-iam-policy-binding "$DEPLOY_SA" --role roles/iam
   --member "principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.repository/$REPO_GH" >/dev/null
 
 echo "== Firestore TTL (old counters, retries, pushes, tokens and learning signals delete themselves)"
-for group in counters requests outbox push_tokens signals usage; do
+for group in counters requests outbox push_tokens signals usage admin_audit; do
   gcloud firestore fields ttls update expire_at --collection-group "$group" --enable-ttl --async >/dev/null 2>&1 || \
     echo "!! TTL for $group not set (create the Firestore database first, then run again)"
 done
@@ -84,6 +115,7 @@ Done. Add these in GitHub: repository Settings > Secrets and variables > Actions
   GCP_DEPLOY_SA      = $DEPLOY_SA
   GCP_RUN_SA         = $RUN_SA
   GCP_SCHEDULER_SA   = $SCHED_SA
+  GCP_ADMIN_SA       = $ADMIN_SA
   DORE_FIRESTORE_DB  = (default)
   DORE_BUCKET        = $BUCKET
 OUT

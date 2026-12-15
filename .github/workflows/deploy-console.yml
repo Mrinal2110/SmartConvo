@@ -1,0 +1,60 @@
+name: Deploy DoRe Console
+
+# Manual only. Deploys the console API (Cloud Run dore-admin-api, the same image as dore-api started with
+# SC_APP=smartcloud.admin_app:app) and the console web app (Firebase Hosting site <project>-console).
+# Keyless, like deploy-cloud.yml. One-time setup: cloud/deploy/setup-gcp.sh and console/README.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/dore/dore-api:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24", cache: npm, cache-dependency-path: console/package-lock.json }
+      - name: Test and build the web app
+        working-directory: console
+        env:
+          VITE_RECAPTCHA_ENTERPRISE_KEY: ${{ vars.DORE_CONSOLE_RECAPTCHA_KEY }}
+          VITE_GA4_URL: ${{ vars.DORE_GA4_URL }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" cloud
+          docker push "$IMAGE"
+      - name: Deploy Cloud Run service dore-admin-api
+        run: |
+          gcloud run deploy dore-admin-api --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
+            --service-account "${{ vars.GCP_ADMIN_SA }}" --allow-unauthenticated \
+            --max-instances 2 --concurrency 8 --memory 1Gi --cpu 1 --timeout 120 \
+            --set-env-vars "^##^SC_APP=smartcloud.admin_app:app##SC_APPCHECK_PROJECT_NUMBER=${{ vars.GCP_PROJECT_NUMBER }}##SC_APPCHECK_MODE=${{ vars.DORE_CONSOLE_APPCHECK_MODE || 'monitor' }}##SC_FIREBASE_PROJECT=$PROJECT##SC_FIRESTORE_DB=${{ vars.DORE_FIRESTORE_DB || '(default)' }}##SC_COMMUNITY_BUCKET=${{ vars.DORE_BUCKET }}##SC_SIGNER_EMAIL=${{ vars.GCP_ADMIN_SA }}##SC_SCHEDULER_EMAIL=${{ vars.GCP_SCHEDULER_SA }}"
+          URL=$(gcloud run services describe dore-admin-api --project "$PROJECT" --region "$REGION" --format 'value(status.url)')
+          gcloud run services update dore-admin-api --project "$PROJECT" --region "$REGION" --update-env-vars "SC_SCHEDULER_AUDIENCE=$URL"
+          curl -fsS "$URL/health"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/v1/admin/me")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/v1/c/search?q=x")" = 404   # app routes are not on this service
+      - name: Deploy Firebase Hosting (console)
+        working-directory: console
+        run: |
+          sed -i "s/\"region\": \"us-central1\"/\"region\": \"$REGION\"/" firebase.json
+          npx -y firebase-tools@15.39.0 target:apply hosting console "$PROJECT-console" --project "$PROJECT"
+          npx -y firebase-tools@15.39.0 deploy --only hosting:console --project "$PROJECT" --non-interactive
