@@ -2,7 +2,7 @@ name: Communities app build
 
 on:
   push:
-    branches: [ main, "claude/**" ]
+    branches: [ main, "claude/**", "dore/**" ]
     paths: [ "app/**", "engine/**", ".github/workflows/communities-app.yml" ]
   pull_request:
     paths: [ "app/**", "engine/**", ".github/workflows/communities-app.yml" ]
@@ -55,14 +55,22 @@ jobs:
           # Which key signed it (public fingerprint), to compare with Firebase's app settings.
           "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs "$apk" | grep -i "SHA-256" || true
           mkdir -p out && cp "$apk" out/dore-communities-test.apk
+      - name: Secret scan of the APK (apkleaks)
+        continue-on-error: true
+        run: |
+          pip install --quiet apkleaks==2.6.3
+          apkleaks -f out/dore-communities-test.apk -o "$RUNNER_TEMP/apkleaks.txt" || true
+          { echo "### apkleaks (secret scan of the Community test APK)"; echo '```'; cat "$RUNNER_TEMP/apkleaks.txt" 2>/dev/null || echo "no report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/apkleaks.txt" 2>/dev/null || true
       - name: Keep the Communities test APK (debug build, DoRe key)
         uses: actions/upload-artifact@v4
+        continue-on-error: true # artifact storage can be full; the pre-release below still carries the APK
         with:
           name: dore-communities-test-apk
           path: out/dore-communities-test.apk
           retention-days: 30
       - name: Publish the test APK as a pre-release (private repo; easy to download on a phone)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/claude/project-thread-goc8kt'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/claude/project-thread-goc8kt' || github.ref == 'refs/heads/dore/beta')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
