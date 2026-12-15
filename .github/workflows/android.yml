@@ -61,7 +61,7 @@ jobs:
           unzip -l "$apk" | grep -E "lib/.*/libonnxruntime.so"
           ls -l "$apk"
       - name: Build the shrunk release APK (arm64, R8, signed with the debug key)
-        run: ./gradlew :app:assembleRelease --console=plain
+        run: ./gradlew :app:assembleRelease --console=plain -Pdore.offlineCheck=true
       - name: APK size breakdown
         run: |
           rel=$(ls app/build/outputs/apk/release/*.apk | head -1)

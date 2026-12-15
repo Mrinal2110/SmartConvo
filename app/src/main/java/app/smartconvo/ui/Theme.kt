@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Typography
 import app.smartconvo.R
 import androidx.compose.ui.unit.dp
@@ -144,6 +146,21 @@ val Sans = FontFamily(
     Font(R.font.inter_semibold, FontWeight.Bold),
 )
 val Serif = FontFamily(Font(R.font.display_serif, FontWeight.Normal))
+
+/**
+ * The name only: plain lowercase "dore" in Carlito (SIL OFL), the free metric match for Calibri, which
+ * can't be bundled (user decision 2026-12-15; the logo comes later). design/tokens.json font.wordmark.
+ */
+val WordmarkFont = FontFamily(Font(R.font.wordmark, FontWeight.Normal))
+
+/** The wordmark: "dore", ink colour. [sizeSp] 26 in headers, 56 on sign-in. */
+@androidx.compose.runtime.Composable
+fun Wordmark(sizeSp: Float, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+    androidx.compose.material3.Text(
+        "dore", modifier.semantics { contentDescription = "dore" },
+        style = androidx.compose.ui.text.TextStyle(fontFamily = WordmarkFont, fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.2f).sp, color = TextHi),
+    )
+}
 
 /** The few text sizes the app uses, by role. */
 object Type {
