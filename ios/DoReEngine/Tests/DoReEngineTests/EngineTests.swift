@@ -217,3 +217,46 @@ final class UsageTests: XCTestCase {
         XCTAssertEqual(q.nextBatch()?.events.count, 50)
     }
 }
+
+final class NicknameTests: XCTestCase {
+    private func doc(_ name: String) -> ExtractedDocument {
+        ExtractedDocument(name, .TXT, [Block(0, .PARAGRAPH, "Rent is 1200 dollars.", SourceLocator(paragraph: 0))])
+    }
+
+    func testCleanAndRules() {
+        XCTAssertEqual(Nicknames.clean("  @lease   2024 "), "lease 2024")
+        XCTAssertEqual(Nicknames.clean("#tax"), "tax")
+        let store = InMemoryNicknameStore()
+        let n = Nicknames(libraryId: "t", store: store)
+        XCTAssertNil(n.set("a", "@Lease"))
+        XCTAssertEqual(n.of("a"), "Lease")
+        XCTAssertNotNil(n.set("b", "lease"), "unique ignoring case")
+        XCTAssertNotNil(n.set("b", String(repeating: "x", count: 33)))
+        XCTAssertNotNil(n.set("b", "rent/2024"))
+        XCTAssertNil(n.set("b", "rent_2024-v1.2"))
+        XCTAssertEqual(Nicknames(libraryId: "t", store: store).of("a"), "Lease", "persists")
+        XCTAssertNil(n.set("a", "  "))
+        XCTAssertNil(n.of("a"))
+        n.forget("b")
+        XCTAssertTrue(n.all.isEmpty)
+    }
+
+    func testMentionToken() {
+        XCTAssertEqual(Mentions.token("@lea"), Mentions.Token(start: 0, query: "lea"))
+        XCTAssertEqual(Mentions.token("what is @"), Mentions.Token(start: 8, query: ""))
+        XCTAssertNil(Mentions.token("mail bru@example"))
+        XCTAssertNil(Mentions.token("no mention"))
+    }
+
+    func testSuggestOrder() {
+        let lib = Library(id: "m", store: InMemoryStore())
+        guard case let .committed(a) = lib.add(doc("Insurance policy.txt")), case let .committed(b) = lib.add(doc("payslip.txt")),
+              case let .committed(c) = lib.add(doc("my lease.txt")) else { return XCTFail() }
+        let nicks = [b.docId: "salary", c.docId: "lease"]
+        XCTAssertEqual(Mentions.suggest("sal", lib.documents, nicks).map(\.docId), [b.docId])
+        XCTAssertEqual(Mentions.suggest("pol", lib.documents, nicks).map(\.docId), [a.docId], "a word starts with")
+        XCTAssertEqual(Mentions.suggest("lease", lib.documents, nicks).first?.docId, c.docId)
+        XCTAssertEqual(Mentions.suggest("", lib.documents, nicks).count, 3)
+        XCTAssertEqual(Mentions.suggest("s", lib.documents, nicks).map(\.docId), [b.docId, c.docId, a.docId], "starts-with, then nickname contains, then name contains")
+    }
+}

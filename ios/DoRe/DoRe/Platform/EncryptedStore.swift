@@ -40,3 +40,21 @@ final class EncryptedLibraryStore: LibraryStore {
         return try? Vault.shared.open(sealed)
     }
 }
+
+/** Nicknames for a library, sealed in one small file next to the library. */
+final class EncryptedNicknameStore: NicknameStore {
+    private let dir = PrivateFiles.directory("library")
+    private func file(_ libraryId: String) -> URL { dir.appendingPathComponent("\(libraryId).nicknames") }
+
+    func loadNicknames(_ libraryId: String) -> [String: String] {
+        guard let sealed = try? Data(contentsOf: file(libraryId)), let plain = try? Vault.shared.open(sealed),
+              let map = try? JSONDecoder().decode([String: String].self, from: plain) else { return [:] }
+        return map
+    }
+
+    func saveNickname(_ libraryId: String, _ docId: String, _ nickname: String?) throws {
+        var map = loadNicknames(libraryId)
+        map[docId] = nickname
+        try PrivateFiles.write(try Vault.shared.seal(try JSONEncoder().encode(map)), to: file(libraryId))
+    }
+}

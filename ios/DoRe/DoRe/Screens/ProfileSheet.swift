@@ -4,6 +4,7 @@ import SwiftUI
 struct ProfileSheet: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var analytics: Analytics
+    @EnvironmentObject private var account: Account
     @Environment(\.dismiss) private var dismiss
 
     private var version: String {
@@ -15,6 +16,11 @@ struct ProfileSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Account") {
+                    if let n = account.name { Text(n).font(Typo.sans(16, .medium)) }
+                    if let e = account.email { Text(e).font(Typo.small).foregroundStyle(Palette.inkMuted) }
+                    Button("Sign out", role: .destructive) { dismiss(); account.signOut() }
+                }
                 Section("My Space") {
                     Text(model.usedText).font(Typo.small)
                     Text("Your documents and chats stay on this iPhone, encrypted, and are left out of iCloud and device backups.")
