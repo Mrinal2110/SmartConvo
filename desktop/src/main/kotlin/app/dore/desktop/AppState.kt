@@ -23,6 +23,7 @@ import app.smartconvo.engine.library.CommitResult
 import app.smartconvo.engine.library.Folder
 import app.smartconvo.engine.library.Folders
 import app.smartconvo.engine.library.Library
+import app.smartconvo.engine.library.Nicknames
 import app.smartconvo.engine.qa.AnswerEngine
 import app.smartconvo.engine.qa.AskQueue
 import kotlinx.coroutines.CoroutineDispatcher
@@ -91,6 +92,7 @@ class AppState(
     private val libraryId = "personal"
     private val library = Library(libraryId, store)
     private val folderBook = Folders(libraryId, store)
+    private val nicknameBook = Nicknames(libraryId, store)
     private val engine = AnswerEngine(library)
     private val queue = AskQueue(engine)
 
@@ -122,7 +124,8 @@ class AppState(
         documents = library.documents.sortedByDescending { it.importedAtMillis }
         folderBook.sync(documents.map { it.docId }.toSet())
         folders = folderBook.all
-        nicknames = runCatching { store.loadNicknames(libraryId) }.getOrDefault(emptyMap()).filterKeys { id -> documents.any { it.docId == id } }
+        nicknameBook.sync(documents.map { it.docId }.toSet())
+        nicknames = nicknameBook.all
         if (!exists(current)) current = Scope.All
     }
 
@@ -136,20 +139,17 @@ class AppState(
         documents.map { Mentionable(it.docId, title(it), nicknames[it.docId]) } +
             folders.map { Mentionable("stack:${it.id}", it.name, null, it.docIds.toSet()) }
 
-    /** Why a nickname can't be used, or null when it can: at most 32 characters, unique in My Space. */
+    /** Why a nickname can't be used, or null when it can. The rules are the engine's (shared with Android). */
     fun nicknameProblem(docId: String, nickname: String): String? {
-        val n = nickname.trim()
-        if (n.isEmpty()) return null
-        if (n.length > 32) return "Keep nicknames to 32 characters."
-        if (n.any { it == '@' || it == '#' }) return "Nicknames can't contain @ or #."
-        val taken = nicknames.any { (id, nick) -> id != docId && nick.equals(n, ignoreCase = true) }
-        return if (taken) "Another file already has this nickname." else null
+        val clean = Nicknames.clean(nickname) ?: return null
+        if (clean.length > Nicknames.MAX) return "Keep it under ${Nicknames.MAX} characters."
+        if (!clean.all { it.isLetterOrDigit() || it == ' ' || it == '-' || it == '_' || it == '.' }) return "Use letters, numbers, spaces, dots, dashes or underscores."
+        return if (nicknames.any { (id, n) -> id != docId && n.equals(clean, ignoreCase = true) }) "Another file already has this nickname." else null
     }
 
     fun setNickname(docId: String, nickname: String?) {
-        if (nickname != null && nicknameProblem(docId, nickname) != null) return
         scope.launch(io) {
-            runCatching { store.saveNickname(libraryId, docId, nickname) }
+            runCatching { nicknameBook.set(docId, nickname) }
             withContext(main) { refresh() }
         }
     }
