@@ -1,0 +1,219 @@
+import XCTest
+@testable import DoReEngine
+
+/** A stored (uncompressed) ZIP holding the given parts, enough for the DOCX reader. */
+func storedZip(_ parts: [(String, String)]) -> [UInt8] {
+    var out = [UInt8](), central = [UInt8]()
+    func le16(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF)] }
+    func le32(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF), UInt8((v >> 16) & 0xFF), UInt8((v >> 24) & 0xFF)] }
+    for (name, text) in parts {
+        let n = Array(name.utf8), d = Array(text.utf8), offset = out.count
+        out += le32(0x04034b50) + le16(10) + le16(0) + le16(0) + le16(0) + le16(0) + le32(0) + le32(d.count) + le32(d.count) + le16(n.count) + le16(0) + n + d
+        central += le32(0x02014b50) + le16(20) + le16(10) + le16(0) + le16(0) + le16(0) + le16(0) + le32(0) + le32(d.count) + le32(d.count)
+            + le16(n.count) + le16(0) + le16(0) + le16(0) + le16(0) + le32(0) + le32(offset) + n
+    }
+    let cdOffset = out.count
+    out += central
+    out += le32(0x06054b50) + le16(0) + le16(0) + le16(parts.count) + le16(parts.count) + le32(central.count) + le32(cdOffset) + le16(0)
+    return out
+}
+
+/** Port of EngineTest.kt's docx() helper. */
+func docx(_ paragraphs: [(String?, String)], tableRows: [[String]] = []) -> [UInt8] {
+    var body = ""
+    for (style, text) in paragraphs {
+        body += "<w:p>"
+        if let s = style { body += "<w:pPr><w:pStyle w:val=\"\(s)\"/></w:pPr>" }
+        body += "<w:r><w:t xml:space=\"preserve\">\(text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;"))</w:t></w:r></w:p>"
+    }
+    if !tableRows.isEmpty {
+        body += "<w:tbl>"
+        for r in tableRows { body += "<w:tr>" + r.map { "<w:tc><w:p><w:r><w:t>\($0)</w:t></w:r></w:p></w:tc>" }.joined() + "</w:tr>" }
+        body += "</w:tbl>"
+    }
+    let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>\(body)</w:body></w:document>"
+    return storedZip([("[Content_Types].xml", "<Types/>"), ("word/document.xml", xml)])
+}
+
+let testdata = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../testdata").standardized
+
+func lib(_ docs: [(String, [UInt8])]) throws -> Library {
+    let l = Library(id: "personal", store: InMemoryStore())
+    for (n, b) in docs {
+        guard case .committed = l.add(try Importer.extract(n, b, pdf: nil)) else { XCTFail("not committed: \(n)"); continue }
+    }
+    return l
+}
+
+func bytes(_ s: String) -> [UInt8] { Array(s.utf8) }
+
+final class EngineTests: XCTestCase {
+    let staff = docx([
+        ("Heading1", "Ravi Kumar"), (nil, "Employee ID: EMP-00281"), (nil, "Date of birth: 15 August 1995"), (nil, "Annual leave: 24 days"),
+        ("Heading1", "Priya Sharma"), (nil, "Employee ID: EMP-00305"), (nil, "Date of birth: 2 March 1990"), (nil, "Address: 14 Lake Road, Pune"),
+    ])
+
+    func testDocxBlocksAndHeadings() throws {
+        let d = try Importer.extract("Staff.docx", staff, pdf: nil)
+        XCTAssertEqual(d.format, .DOCX)
+        XCTAssertEqual(d.blocks.first?.kind, .HEADING)
+        XCTAssertEqual(d.blocks.first?.level, 1)
+        XCTAssertEqual(d.blocks[1].text, "Employee ID: EMP-00281")
+        XCTAssertEqual(d.blocks[1].locator.heading, "Ravi Kumar")
+    }
+
+    func testRealDocxFromTestdata() throws {
+        let data = try Data(contentsOf: testdata.appendingPathComponent("Invoice-INV-2026-0417.docx"))
+        let d = try Importer.extract("Invoice-INV-2026-0417.docx", Array(data), pdf: nil)
+        XCTAssertFalse(d.blocks.isEmpty)
+        XCTAssertTrue(d.blocks.contains { $0.text.contains("INV-2026-0417") })
+    }
+
+    func testTxtLinesAndFields() throws {
+        let data = try Data(contentsOf: testdata.appendingPathComponent("Leave-Policy.txt"))
+        let d = try Importer.extract("Leave-Policy.txt", Array(data), pdf: nil)
+        XCTAssertEqual(d.blocks[0].kind, .HEADING)
+        XCTAssertEqual(d.blocks[0].text, "ACME LEAVE POLICY")
+        XCTAssertTrue(d.blocks.contains { $0.text == "Annual leave: 24 days per year" && $0.locator.lineStart == $0.locator.lineEnd })
+    }
+
+    func testIdentifierSpellingPreservesEveryCharacter() throws {
+        XCTAssertEqual(Spelling.spell("AB-00924"), "A, B, hyphen, zero, zero, nine, two, four")
+        XCTAssertTrue(Spelling.isIdentifier("AB-00924"))
+        let e = AnswerEngine(library: try lib([("Pump.txt", bytes("Serial number: AB-00924\nModel: P-200\n"))]))
+        let a = e.ask("What is the serial number?")
+        XCTAssertEqual(a.rawValue, "AB-00924")
+        XCTAssertEqual(a.citations.first?.spanText, "AB-00924")
+        XCTAssertEqual(e.ask("Whose is AB–00924?").outcome, .CLARIFICATION)
+        XCTAssertEqual(e.ask("Whose is AB-0092A?").outcome, .MISSING)
+    }
+
+    func testExactIdentifierLookup() throws {
+        let e = AnswerEngine(library: try lib([("Staff.docx", staff)]))
+        XCTAssertEqual(e.ask("Whose ID is EMP-00281?").display, "EMP-00281 is the employee ID of Ravi Kumar.")
+        let near = e.ask("Who has emp-00281?")
+        XCTAssertEqual(near.outcome, .CLARIFICATION)
+        XCTAssertEqual(near.options, ["EMP-00281"])
+        XCTAssertEqual(e.ask("Find EMP-99999").outcome, .MISSING)
+    }
+
+    func testConflictingDocumentsShowBothCitations() throws {
+        let e = AnswerEngine(library: try lib([("Manual.txt", bytes("Warranty: 24 months\n")), ("Card.txt", bytes("Warranty: 36 months\n"))]))
+        let a = e.ask("How long is the warranty?")
+        XCTAssertEqual(a.outcome, .CONFLICTING)
+        XCTAssertEqual(a.citations.count, 2)
+    }
+
+    func testUnsupportedAndMissing() throws {
+        let e = AnswerEngine(library: try lib([("Staff.docx", staff)]))
+        XCTAssertEqual(e.ask("Forecast next month's sales").outcome, .UNSUPPORTED)
+        XCTAssertEqual(e.ask("What is the refund policy?").outcome, .MISSING)
+    }
+
+    func testProseAnswerFromExtractiveReader() throws {
+        let policy = "Leave Policy\n\nEmployees must apply for leave at least 7 days in advance through the HR portal. Sick leave does not need advance notice.\n"
+        let e = AnswerEngine(library: try lib([("Policy.txt", bytes(policy))]))
+        let a = e.ask("How far in advance must employees apply for leave?")
+        XCTAssertEqual(a.outcome, .ANSWERED)
+        XCTAssertTrue(a.citations.first!.spanText.hasPrefix("Employees must apply"), a.display)
+    }
+
+    func testPastedShopNotice() throws {
+        let notice = "SHOP NOTICE\nOpening hours: 9 AM to 8 PM\nWeekly holiday: Tuesday\nRefund window: 7 days from the bill date\n"
+        let e = AnswerEngine(library: try lib([("Shop-Notice.txt", bytes(notice))]))
+        XCTAssertEqual(e.ask("What is the weekly holiday?").rawValue, "Tuesday")
+        XCTAssertEqual(e.ask("What is the refund window?").display, "The refund window is 7 days from the bill date.")
+        XCTAssertEqual(e.ask("What are the opening hours?").rawValue, "9 AM to 8 PM")
+    }
+
+    func testCleaningFilterProse() throws {
+        let m2 = "PUMP P-200 MANUAL\n\nSerial number: AB-00924\n\nMAINTENANCE\nClean the inlet filter every 3 months. Replace the seal kit once a year.\n"
+        let e = AnswerEngine(library: try lib([("Pump-Manual.txt", bytes(m2))]))
+        XCTAssertTrue(e.ask("How often should I clean the inlet filter?").display.contains("every 3 months"))
+    }
+
+    func testPipeTablesAreCells() throws {
+        let d = try TxtExtractor.extract("t.txt", bytes("Prices\n| Item | Qty |\n|---|---|\n| Tea | 2 |\n"))
+        let cells = d.blocks.filter { $0.kind == .CELL }
+        XCTAssertEqual(cells.map(\.text), ["Item", "Qty", "Tea", "2"])
+        XCTAssertEqual(cells[0].role, "HEADER")
+        XCTAssertEqual(cells[2].locator.row, 1)
+    }
+
+    func testTimelineRanges() throws {
+        let d = try TxtExtractor.extract("cv.txt", bytes("Senior Analyst | Google [Aug 2019 – Mar 2023]\nIntern, Acme 03/2018 to 06/2018\n"))
+        let rev = DocumentRevision(docId: "d", revision: 1, name: "cv.txt", format: .TXT, blocks: d.blocks, notes: d.notes, textBytes: 0, importedAtMillis: 0)
+        let t = Timeline.extract([rev])
+        XCTAssertEqual(t.map(\.rangeText), ["Aug 2019 – Mar 2023", "Mar 2018 – Jun 2018"])
+        XCTAssertEqual(t.first?.title, "Senior Analyst | Google")
+    }
+
+    func testCitationOffsetsAreUtf16LikeKotlin() throws {
+        // "₹" and "😀" sit before the value: offsets must count UTF-16 units, as the Kotlin engine does.
+        let e = AnswerEngine(library: try lib([("Fees.txt", bytes("😀 Price note\nFee: ₹500 per month\n"))]))
+        let a = e.ask("What is the fee?")
+        XCTAssertEqual(a.rawValue, "₹500 per month")
+        XCTAssertEqual(a.citations.first?.start, 5)
+    }
+
+    func testQuotaRejectsTheTwentyFirstDocument() throws {
+        let l = Library(id: "p", store: InMemoryStore())
+        for i in 0 ..< Quota.MAX_DOCUMENTS { _ = l.add(try TxtExtractor.extract("d\(i).txt", bytes("Note \(i): hello"))) }
+        guard case .rejected = l.add(try TxtExtractor.extract("x.txt", bytes("Note: x"))) else { return XCTFail("should be rejected") }
+    }
+
+    func testAskQueueSourcesChanged() throws {
+        let l = try lib([("Shop.txt", bytes("Weekly holiday: Tuesday\n"))])
+        let q = AskQueue(AnswerEngine(library: l))
+        var v: Int64 = 1
+        let a = q.ask("What is the weekly holiday?", scopeDocIds: nil, sourcesVersion: { defer { v += 1 }; return v })
+        XCTAssertEqual(a?.display, AskQueue.SOURCES_CHANGED)
+        XCTAssertNil(q.ask("x", scopeDocIds: nil, stillWanted: { false }))
+    }
+}
+
+final class UsageTests: XCTestCase {
+    final class Mem: UsageSettings { var shareUsage = false; var installId: String? = nil }
+
+    func testEventNamesMatchTheSharedContract() throws {
+        let data = try Data(contentsOf: testdata.appendingPathComponent("../design/analytics.json").standardized)
+        let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        let names = (json["events"] as! [[String: Any]]).map { $0["name"] as! String }
+        XCTAssertEqual(names, UsageEvent.allCases.map(\.rawValue))
+    }
+
+    func testNothingIsQueuedUntilOptIn() {
+        let s = Mem()
+        let q = UsageQueue(settings: s, appVersion: "0.1.0")
+        q.log(.import_success)
+        XCTAssertEqual(q.queuedCount, 0)
+        XCTAssertNil(q.nextBatch())
+        q.setSharing(true)
+        q.log(.question_answered)
+        let b = q.nextBatch()!
+        XCTAssertEqual(b.platform, "ios")
+        XCTAssertEqual(b.events.map(\.name), ["beta_opt_in", "question_answered"])
+    }
+
+    func testOptOutDropsQueueAndInstallId() {
+        let s = Mem()
+        let q = UsageQueue(settings: s, appVersion: "0.1.0")
+        q.setSharing(true)
+        let first = s.installId
+        q.log(.source_open)
+        q.setSharing(false)
+        XCTAssertEqual(q.queuedCount, 0)
+        XCTAssertNil(s.installId)
+        q.setSharing(true)
+        XCTAssertNotEqual(s.installId, first)
+    }
+
+    func testQueueKeepsAtMost200AndBatchesOf50() {
+        let s = Mem()
+        let q = UsageQueue(settings: s, appVersion: "0.1.0")
+        q.setSharing(true)
+        for _ in 0 ..< 250 { q.log(.reading_open) }
+        XCTAssertEqual(q.queuedCount, 200)
+        XCTAssertEqual(q.nextBatch()?.events.count, 50)
+    }
+}
