@@ -90,7 +90,7 @@ private fun ScopeBar(state: AppState) {
 @Composable
 private fun Greeting(state: AppState) {
     Column(Modifier.widthIn(max = 720.dp).padding(top = 96.dp, start = 24.dp, end = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("dore", style = Type.wordmark.copy(fontSize = 64.sp, lineHeight = 72.sp), color = P.textHi)
+        Text("dore", style = Type.wordmark.copy(fontSize = 56.sp, lineHeight = 64.sp), color = P.textHi)
         Spacer(Modifier.size(8.dp))
         Text(
             if (state.documents.isEmpty()) "Add files to My Space, then ask anything about them."
