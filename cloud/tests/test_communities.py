@@ -211,6 +211,18 @@ def test_feed_shows_followed_publications_only(world):
     assert world["stranger"].get("/feed").json()["items"] == []
 
 
+def test_saving_is_off_unless_the_publisher_allows_it(world):
+    assert world["follower"].get(f"/publications/{world['pid']}").json()["publication"]["allow_saving"] is False
+    r = world["owner"].post(f"/communities/{world['cid']}/publications",
+                            {"title": "Bus timings", "kind": "text", "text": "Bus leaves at 7:40.",
+                             "rights_confirmed": True, "allow_saving": True})
+    assert r.status_code == 201, r.text
+    pid = r.json()["publication"]["id"]
+    assert r.json()["publication"]["allow_saving"] is True
+    assert world["owner"].post(f"/publications/{pid}/publish").status_code == 200
+    assert world["follower"].get(f"/publications/{pid}").json()["publication"]["allow_saving"] is True
+
+
 def test_publish_pushes_once_to_topic(world):
     topics = [t for t in world["pusher"].topics if t[0] == f"c_{world['cid']}"]
     assert len(topics) == 1

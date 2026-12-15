@@ -3,6 +3,7 @@ package app.smartconvo.communities
 import app.smartconvo.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -24,7 +25,12 @@ data class Publication(
     val id: String, val communityId: String, val communityHandle: String, val communityName: String,
     val verified: Boolean, val title: String, val kind: String, val mime: String?, val size: Long,
     val sha256: String, val status: String, val publishedAt: String?,
+    /** The publisher lets readers keep a copy in their own library. Otherwise it is read in memory only. */
+    val allowSaving: Boolean = false,
 )
+
+/** An inbox item: a new private question for a publisher, or a reply for the reader who asked. */
+data class Notice(val id: String, val title: String, val communityId: String, val kind: String, val read: Boolean)
 
 data class Note(
     val id: String, val publicationId: String, val publicationTitle: String, val communityId: String,
@@ -43,13 +49,15 @@ object Api {
     private val base get() = BuildConfig.DORE_API_URL.trimEnd('/') + "/v1/c"
 
     private suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
-        val token = Dore.idToken()
+        // A stuck Google Play services call must not hang the screen (friends beta).
+        val token = withTimeoutOrNull(45_000L) { Dore.idToken() }
+            ?: throw ApiError(0, "Sign-in timed out. Check Google Play services and tap Refresh.")
         val check = Dore.appCheckToken()
-        val conn = URL(base + path).openConnection() as HttpURLConnection
+        val conn = https(base + path)
         try {
             conn.requestMethod = method
             conn.connectTimeout = 15_000
-            conn.readTimeout = 30_000
+            conn.readTimeout = 75_000 // Cloud Run cold starts
             conn.setRequestProperty("Authorization", "Bearer $token")
             if (check != null) conn.setRequestProperty("X-Firebase-AppCheck", check)
             conn.setRequestProperty("Accept", "application/json")
@@ -98,6 +106,7 @@ object Api {
         o.getString("id"), o.getString("community_id"), o.optString("community_handle"), o.optString("community_name"),
         o.optBoolean("verified"), o.getString("title"), o.getString("kind"), o.optString("mime").ifEmpty { null },
         o.optLong("size"), o.optString("sha256"), o.optString("status"), o.optString("published_at").ifEmpty { null },
+        o.optBoolean("allow_saving"),
     )
 
     private fun note(o: JSONObject) = Note(
@@ -145,10 +154,10 @@ object Api {
     suspend fun publication(id: String) = publication(call("GET", "/publications/$id").getJSONObject("publication"))
 
     /** Draft + signed upload (file) or direct text, then publish. Returns the published item. */
-    suspend fun publishFile(communityId: String, title: String, mime: String, bytes: ByteArray): Publication {
+    suspend fun publishFile(communityId: String, title: String, mime: String, bytes: ByteArray, allowSaving: Boolean = false): Publication {
         val sha = sha256(bytes)
         val body = JSONObject().put("title", title).put("kind", "file").put("mime", mime).put("size", bytes.size)
-            .put("sha256", sha).put("rights_confirmed", true).put("request_id", UUID.randomUUID().toString())
+            .put("sha256", sha).put("rights_confirmed", true).put("allow_saving", allowSaving).put("request_id", UUID.randomUUID().toString())
         val draft = call("POST", "/communities/$communityId/publications", body)
         val pub = publication(draft.getJSONObject("publication"))
         val upload = draft.getJSONObject("upload")
@@ -156,9 +165,9 @@ object Api {
         return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication"))
     }
 
-    suspend fun publishText(communityId: String, title: String, text: String): Publication {
+    suspend fun publishText(communityId: String, title: String, text: String, allowSaving: Boolean = false): Publication {
         val body = JSONObject().put("title", title).put("kind", "text").put("text", text)
-            .put("rights_confirmed", true).put("request_id", UUID.randomUUID().toString())
+            .put("rights_confirmed", true).put("allow_saving", allowSaving).put("request_id", UUID.randomUUID().toString())
         val pub = publication(call("POST", "/communities/$communityId/publications", body).getJSONObject("publication"))
         return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication"))
     }
@@ -169,7 +178,8 @@ object Api {
     suspend fun download(p: Publication): ByteArray {
         val o = call("GET", "/publications/${p.id}/download")
         val bytes = if (o.getString("kind") == "text") o.getString("text").toByteArray() else get(o.getString("url"))
-        if (sha256(bytes) != o.getString("sha256")) throw ApiError(0, "The download was damaged, try again")
+        // The file must match both the version listed and the version the server hands out.
+        if (p.sha256 != o.getString("sha256") || sha256(bytes) != o.getString("sha256")) throw ApiError(0, "The download was damaged, try again")
         return bytes
     }
 
@@ -186,6 +196,12 @@ object Api {
     suspend fun reply(noteId: String, text: String) = note(call("POST", "/notes/$noteId/reply", JSONObject().put("text", text)).getJSONObject("note"))
     suspend fun myQuestions() = call("GET", "/me/questions").optJSONArray("questions").map(::note)
 
+    suspend fun inbox() = call("GET", "/me/inbox").optJSONArray("items").map {
+        Notice(it.getString("id"), it.optString("title"), it.getString("community_id"), it.getString("kind"), it.optBoolean("read"))
+    }
+
+    suspend fun readNotice(id: String) { call("POST", "/me/inbox/${enc(id)}/read") }
+
     suspend fun report(target: String, id: String, reason: String) {
         call("POST", "/reports", JSONObject().put("target", target).put("id", id).put("reason", reason))
     }
@@ -195,8 +211,15 @@ object Api {
 
     // ---------------------------------------------------------------- signed links
 
+    /** HTTPS only, and no redirects: a link is used exactly as the server gave it (friends beta). */
+    private fun https(url: String): HttpURLConnection {
+        val u = URL(url)
+        require(u.protocol == "https") { "Only secure links are used" }
+        return (u.openConnection() as HttpURLConnection).also { it.instanceFollowRedirects = false }
+    }
+
     private suspend fun put(url: String, headers: JSONObject, bytes: ByteArray) = withContext(Dispatchers.IO) {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val conn = https(url)
         try {
             conn.requestMethod = "PUT"
             conn.doOutput = true
@@ -212,7 +235,7 @@ object Api {
     }
 
     private suspend fun get(url: String): ByteArray = withContext(Dispatchers.IO) {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        val conn = https(url)
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 120_000

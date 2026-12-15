@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VolumeUp
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -229,26 +231,38 @@ private fun HomePage(go: (Page) -> Unit, back: () -> Unit) {
     var following by remember { mutableStateOf<List<Community>>(emptyList()) }
     var owned by remember { mutableStateOf<List<Community>>(emptyList()) }
     var questions by remember { mutableStateOf<List<Note>>(emptyList()) }
+    var inbox by remember { mutableStateOf<List<Notice>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    var refresh by remember { mutableStateOf(0) }
 
-    LaunchedEffect(query) {
+    LaunchedEffect(query, refresh) {
+        searchError = null
         if (query.trim().length < 2) { results = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(300)
-        runCatching { results = Api.search(query.trim()) }
+        try { results = Api.search(query.trim()) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { results = emptyList(); searchError = "Search failed. Check your connection." }
     }
-    LaunchedEffect(tab) {
+    LaunchedEffect(tab, refresh) {
         error = null
         scope.work({ busy = it }, { error = it }) {
             when (tab) {
                 0 -> feed = Api.feed().first
                 1 -> Api.following().let { following = it.first; owned = it.second }
-                else -> questions = Api.myQuestions()
+                // Inbox: new questions for publishers and replies for readers, then the questions you sent.
+                else -> { inbox = Api.inbox(); questions = Api.myQuestions() }
             }
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
-        item { Header("Communities", back) { RoundIcon(Icons.Default.Add, "Create community") { go(Page.Create) } } }
+        item {
+            Header("Communities", back) {
+                RoundIcon(Icons.Default.Refresh, "Refresh") { refresh++ }
+                RoundIcon(Icons.Default.Add, "Create community") { go(Page.Create) }
+            }
+        }
         item {
             OutlinedTextField(
                 query, { query = it.take(60) }, Modifier.fillMaxWidth().padding(bottom = 10.dp), singleLine = true,
@@ -257,10 +271,10 @@ private fun HomePage(go: (Page) -> Unit, back: () -> Unit) {
             )
         }
         if (query.trim().length >= 2) {
-            if (results.isEmpty()) item { Status("No communities found") }
+            if (results.isEmpty()) item { Status(searchError ?: "No communities found") }
             items(results, key = { "r" + it.id }) { c -> CommunityRow(c) { go(Page.OneCommunity(c.id)) } }
         } else {
-            item { Segmented(listOf("Feed", "Following", "My questions"), tab, { tab = it }, Modifier.padding(bottom = 10.dp)) }
+            item { Segmented(listOf("Feed", "Following", "Inbox"), tab, { tab = it }, Modifier.padding(bottom = 10.dp)) }
             if (busy) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             item { Status(error, true) }
             when (tab) {
@@ -276,7 +290,19 @@ private fun HomePage(go: (Page) -> Unit, back: () -> Unit) {
                     if (!busy && owned.isEmpty() && following.isEmpty() && error == null) item { Status("Search above to find a school, society or coaching centre.") }
                 }
                 else -> {
-                    if (!busy && questions.isEmpty() && error == null) item { Status("Questions you send to publishers show up here with their replies.") }
+                    val unread = inbox.filterNot { it.read }
+                    items(unread, key = { "i" + it.id }) { notice ->
+                        TextButton(onClick = {
+                            scope.work({ busy = it }, { error = it }) {
+                                val community = if (notice.kind == "new_note") Api.community(notice.communityId) else null
+                                Api.readNotice(notice.id)
+                                inbox = inbox.filterNot { it.id == notice.id }
+                                if (community != null) go(Page.Notes(community))
+                            }
+                        }) { Text((if (notice.kind == "new_note") "New question · " else "Reply received · ") + notice.title) }
+                    }
+                    if (questions.isNotEmpty()) item { Text("My questions", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 6.dp)) }
+                    if (!busy && questions.isEmpty() && unread.isEmpty() && error == null) item { Status("Questions you send to publishers, and their replies, show up here.") }
                     items(questions, key = { "q" + it.id }) { n -> NoteCard(n) }
                 }
             }
@@ -309,6 +335,7 @@ private fun CommunityPage(id: String, go: (Page) -> Unit, back: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var reporting by remember { mutableStateOf(false) }
+    var withdrawing by remember { mutableStateOf<Publication?>(null) }
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     fun load() = scope.work({ busy = it }, { error = it }) {
@@ -338,7 +365,7 @@ private fun CommunityPage(id: String, go: (Page) -> Unit, back: () -> Unit) {
                     } else {
                         PillButton("Follow", Icons.Default.Add) {
                             if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            scope.work({ busy = it }, { error = it }) { PushTokens.subscribe(Api.follow(cur.id), true); PushTokens.register(); load() }
+                            scope.work({ busy = it }, { error = it }) { PushTokens.subscribe(Api.follow(cur.id), true); PushTokens.enable(); load() }
                         }
                     }
                 }
@@ -351,12 +378,29 @@ private fun CommunityPage(id: String, go: (Page) -> Unit, back: () -> Unit) {
             items(drafts, key = { "d" + it.id }) { p ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { PublicationRow(p, false) {} }
-                    TextButton(onClick = { scope.work({ busy = it }, { error = it }) { Api.withdraw(p.id); load() } }) { Text("Discard") }
+                    TextButton(onClick = { withdrawing = p }) { Text("Discard") }
                 }
             }
         }
         if (cur != null && pubs.isEmpty() && !busy) item { Status("No publications yet.") }
-        items(pubs, key = { "p" + it.id }) { p -> PublicationRow(p, false) { go(Page.OnePublication(p)) } }
+        items(pubs, key = { "p" + it.id }) { p ->
+            PublicationRow(p, false) { go(Page.OnePublication(p)) }
+            if (cur?.isAdmin == true) TextButton(onClick = { withdrawing = p }) { Text("Withdraw…") }
+        }
+    }
+    withdrawing?.let { post ->
+        AlertDialog(
+            onDismissRequest = { withdrawing = null },
+            title = { Text("Remove “${post.title}”?") },
+            text = { Text("This removes the publication from feeds and stops new downloads and questions. Replies already sent and copies readers saved can remain.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    withdrawing = null
+                    scope.work({ busy = it }, { error = it }) { Api.withdraw(post.id); load() }
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { withdrawing = null }) { Text("Cancel") } },
+        )
     }
     if (reporting && cur != null) ReportDialog("community", cur.id) { reporting = false }
 }
@@ -365,6 +409,8 @@ private fun CommunityPage(id: String, go: (Page) -> Unit, back: () -> Unit) {
 
 @Composable
 private fun PublicationPage(host: CommunitiesHost, p: Publication, back: () -> Unit) {
+    // Saved into My Space only when the publisher allows it; otherwise read in memory.
+    if (!p.allowSaving) { MemoryPublicationPage(p, back); return }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var busy by remember { mutableStateOf(false) }
@@ -403,6 +449,7 @@ private fun PublicationPage(host: CommunitiesHost, p: Publication, back: () -> U
                 else withDocument { id -> listener.play(host.vm.document(id)?.blocks?.map { it.text }.orEmpty()) }
             }
         }
+        NowReading(listener)
         Spacer(Modifier.height(10.dp))
         PillButton("Ask about it", Icons.Default.ChatBubbleOutline, enabled = !busy) { withDocument { host.openChat(it) } }
         if (busy) Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -411,7 +458,7 @@ private fun PublicationPage(host: CommunitiesHost, p: Publication, back: () -> U
         }
         Status(error, true)
         Text(
-            "Opened publications are kept on this phone like your own documents, so reading, listening and questions work offline. " +
+            "${p.communityName} lets you keep this publication: once opened it is saved on this phone like your own documents, so reading, listening and questions work offline. " +
                 "If the answer isn't in it, you can send your question privately to ${p.communityName}.",
             fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 20.dp),
         )
@@ -427,11 +474,136 @@ private fun fileName(p: Publication): String {
     return p.title.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().take(80) + "." + ext
 }
 
-/** Reads a publication aloud, paragraph after paragraph, with an offline voice when the phone has one. */
+/** The paragraph being read aloud, with the word being spoken highlighted (karaoke style). */
+@Composable
+private fun NowReading(listener: Listener) {
+    if (!listener.speaking) return
+    val text = listener.paragraphs.getOrNull(listener.paragraph) ?: return
+    val w = listener.word?.takeIf { it.first >= 0 && it.last < text.length }
+    val shown = androidx.compose.ui.text.buildAnnotatedString {
+        if (w == null) append(text) else {
+            append(text.substring(0, w.first))
+            withStyle(androidx.compose.ui.text.SpanStyle(background = Blue.copy(alpha = 0.25f), fontWeight = FontWeight.Bold)) { append(text.substring(w.first, w.last + 1)) }
+            append(text.substring(w.last + 1))
+        }
+    }
+    Text(
+        shown, fontSize = 18.sp, lineHeight = 27.sp,
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(14.dp),
+    )
+}
+
+/**
+ * A publication whose publisher didn't allow saving: read, heard and asked about in memory only, in its own
+ * small library, so it never mixes with My Space and is gone when the page closes (friends beta).
+ */
+@Composable
+private fun MemoryPublicationPage(p: Publication, back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val listener = remember { Listener(context) }
+    DisposableEffect(Unit) { onDispose { listener.shutdown() } }
+    var doc by remember { mutableStateOf<app.smartconvo.engine.DocumentRevision?>(null) }
+    var engine by remember { mutableStateOf<app.smartconvo.engine.qa.AnswerEngine?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var retry by remember { mutableStateOf(0) }
+    var reading by remember { mutableStateOf(false) }
+    var question by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf<app.smartconvo.engine.AnswerRecord?>(null) }
+    var asking by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
+    LaunchedEffect(retry) {
+        error = null
+        try {
+            val opened = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val bytes = Api.download(p)
+                val lib = app.smartconvo.engine.library.Library("community", app.smartconvo.engine.library.InMemoryStore())
+                val name = if (p.kind == "text") "${p.title.take(80)}.txt" else fileName(p)
+                val extracted = app.smartconvo.engine.extract.Importer.extract(
+                    name, bytes, app.smartconvo.engine.extract.PdfTextSource { b -> app.smartconvo.data.PdfBoxTextSource().read(b) },
+                )
+                when (val r = lib.add(extracted)) {
+                    is app.smartconvo.engine.library.CommitResult.Committed -> r.revision to app.smartconvo.engine.qa.AnswerEngine(lib)
+                    is app.smartconvo.engine.library.CommitResult.Rejected -> throw app.smartconvo.engine.extract.ImportException(r.reason)
+                }
+            }
+            doc = opened.first; engine = opened.second
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: app.smartconvo.engine.extract.ImportException) { error = e.message }
+        catch (e: ApiError) { error = if (e.code == 403) "Follow this community to read it." else e.message }
+        catch (_: Exception) { error = "Couldn't open this publication." }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+        item {
+            Header("", back) { RoundIcon(Icons.Default.Flag, "Report") { reporting = true } }
+            Text(p.title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(p.communityName, color = Muted); Spacer(Modifier.width(4.dp)); Badge(p.verified)
+                Text(" · ${shortDate(p.publishedAt)}", color = Muted)
+            }
+        }
+        val d = doc
+        val e = engine
+        if (d == null || e == null) {
+            item {
+                if (error == null) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                else { Status(error, true); TextButton(onClick = { retry++ }) { Text("Try again") } }
+            }
+        } else {
+            item {
+                Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillButton(if (reading) "Hide" else "Read", Icons.Default.Description) { reading = !reading }
+                    PillButton(if (listener.speaking) "Stop" else "Listen", Icons.Default.VolumeUp) {
+                        if (listener.speaking) listener.stop() else listener.play(d.blocks.map { it.text })
+                    }
+                }
+                NowReading(listener)
+                OutlinedTextField(
+                    question, { question = it.take(500); answer = null }, Modifier.fillMaxWidth().padding(top = 16.dp),
+                    enabled = !asking, label = { Text("Ask about it") },
+                )
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillButton(if (asking) "Checking…" else "Ask", Icons.Default.ChatBubbleOutline, enabled = !asking && question.isNotBlank()) {
+                        asking = true
+                        scope.launch {
+                            answer = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { e.ask(question.trim()) } }
+                            catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { null }
+                            if (answer == null) error = "Couldn't check this question."
+                            asking = false
+                        }
+                    }
+                    TextButton(enabled = question.isNotBlank() && !asking, onClick = { sending = true }) { Text("Ask the publisher privately") }
+                }
+                answer?.let { a ->
+                    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(14.dp)) {
+                        Text(a.display, fontSize = 16.sp)
+                        a.citations.forEach { c -> Text("“${c.spanText}”", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp)) }
+                    }
+                }
+                Text(
+                    "${p.communityName} keeps this publication online only, so it isn't saved on your phone.",
+                    fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                )
+            }
+            if (reading) items(d.blocks) { b -> Text(b.text, fontSize = 17.sp, lineHeight = 26.sp, modifier = Modifier.padding(vertical = 6.dp)) }
+        }
+    }
+    if (sending) AskPublisherDialog(Link(p.id, "", p.sha256, p.title, p.communityName), question.trim()) { sending = false }
+    if (reporting) ReportDialog("publication", p.id) { reporting = false }
+}
+
+/**
+ * Reads a publication aloud, paragraph after paragraph, with an offline voice when the phone has one.
+ * [paragraph] and [word] follow the voice, so the screen can highlight each word as it is spoken.
+ */
 private class Listener(context: Context) : TextToSpeech.OnInitListener {
     private val tts = TextToSpeech(context.applicationContext, this)
     private var ready = false
     var speaking by mutableStateOf(false); private set
+    var paragraphs by mutableStateOf<List<String>>(emptyList()); private set
+    var paragraph by mutableStateOf(-1); private set
+    var word by mutableStateOf<IntRange?>(null); private set
 
     override fun onInit(status: Int) {
         ready = status == TextToSpeech.SUCCESS && tts.setLanguage(Locale.ENGLISH) >= TextToSpeech.LANG_AVAILABLE
@@ -439,24 +611,28 @@ private class Listener(context: Context) : TextToSpeech.OnInitListener {
         runCatching { tts.voices.orEmpty().filter { it.locale.language == "en" && !it.isNetworkConnectionRequired }.maxByOrNull { it.quality } }
             .getOrNull()?.let { tts.voice = it }
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) {}
-            override fun onDone(id: String?) { if (id == "last") speaking = false }
+            override fun onStart(id: String?) { paragraph = id?.removePrefix("p")?.toIntOrNull() ?: -1; word = null }
+            override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) {
+                id?.removePrefix("p")?.toIntOrNull()?.let { paragraph = it }
+                word = start until end
+            }
+            override fun onDone(id: String?) { if (id == "p${paragraphs.lastIndex}") { speaking = false; word = null } }
             @Deprecated("Deprecated in Java") override fun onError(id: String?) { speaking = false }
             override fun onStop(id: String?, interrupted: Boolean) { speaking = false }
         })
     }
 
-    fun play(paragraphs: List<String>) {
-        if (!ready || paragraphs.isEmpty()) return
+    fun play(text: List<String>) {
+        val parts = text.map { it.take(TextToSpeech.getMaxSpeechInputLength() - 1) }.filter { it.isNotBlank() }
+        if (!ready || parts.isEmpty()) return
         tts.stop()
-        paragraphs.forEachIndexed { i, t ->
-            tts.speak(t.take(TextToSpeech.getMaxSpeechInputLength() - 1), if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null,
-                if (i == paragraphs.lastIndex) "last" else "p$i")
-        }
+        paragraphs = parts
+        paragraph = 0; word = null
+        parts.forEachIndexed { i, t -> tts.speak(t, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "p$i") }
         speaking = true
     }
 
-    fun stop() { tts.stop(); speaking = false }
+    fun stop() { tts.stop(); speaking = false; word = null }
     fun shutdown() { tts.stop(); tts.shutdown() }
 }
 
@@ -491,7 +667,7 @@ private fun CreatePage(back: () -> Unit, created: (Community) -> Unit) {
             OutlinedTextField(about, { about = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("About (optional)") }, minLines = 2)
             Spacer(Modifier.height(16.dp))
             PillButton("Create", enabled = !busy && name.trim().length >= 2 && handle.length >= 3) {
-                scope.work({ busy = it }, { error = it }) { created(Api.create(handle, name.trim(), about.trim())) }
+                scope.work({ busy = it }, { error = it }) { created(Api.create(handle, name.trim(), about.trim())); PushTokens.enable() }
             }
         }
         Status(error, true)
@@ -513,6 +689,7 @@ private fun PublishPage(c: Community, back: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var file by remember { mutableStateOf<Triple<String, String, ByteArray>?>(null) } // name, mime, bytes
     var rights by remember { mutableStateOf(false) }
+    var allowSaving by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf(false) }
@@ -556,11 +733,16 @@ private fun PublishPage(c: Community, back: () -> Unit) {
             Checkbox(rights, { rights = it })
             Text("I own this or have the right to share it.", fontSize = 14.sp)
         }
+        // The publisher decides whether readers may keep a copy (offline, in their own library). Off by default.
+        Row(Modifier.padding(top = 4.dp).clickable { allowSaving = !allowSaving }, verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(allowSaving, { allowSaving = it })
+            Text("Let readers save a copy on their phone for offline use.", fontSize = 14.sp)
+        }
         Spacer(Modifier.height(12.dp))
         PillButton("Publish", enabled = !busy && rights && title.trim().length >= 2 && (file != null || text.isNotBlank())) {
             scope.work({ busy = it }, { error = it }) {
                 val f = file
-                if (f != null) Api.publishFile(c.id, title.trim(), f.second, f.third) else Api.publishText(c.id, title.trim(), text.trim())
+                if (f != null) Api.publishFile(c.id, title.trim(), f.second, f.third, allowSaving) else Api.publishText(c.id, title.trim(), text.trim(), allowSaving)
                 done = true
             }
         }
@@ -619,7 +801,7 @@ internal fun AskPublisherDialog(link: Link, question: String, close: () -> Unit)
         busy = true; error = null
         try {
             Api.askPublisher(link.publicationId, question, link.sha256, confirmed, requestId)
-            result = "Sent. ${link.communityName} will reply privately; you'll find it under Communities > My questions."
+            result = "Sent. ${link.communityName} will reply privately; you'll find it under Communities > Inbox."
         } catch (e: ApiError) {
             val code = e.detail?.optString("code")
             when {
