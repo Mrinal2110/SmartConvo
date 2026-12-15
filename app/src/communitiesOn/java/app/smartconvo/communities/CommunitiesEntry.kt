@@ -33,7 +33,7 @@ object CommunitiesEntry {
     var analytics by mutableStateOf(false)
         private set
 
-    fun setAnalytics(on: Boolean) {
+    fun shareUsage(on: Boolean) {
         val app = context ?: return
         analytics = on
         app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).edit().putBoolean("analytics", on).apply()
