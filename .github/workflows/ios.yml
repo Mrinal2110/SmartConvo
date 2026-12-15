@@ -1,0 +1,59 @@
+name: iOS build
+
+# The Swift engine is tested on Linux (cheap) on every push. The iPhone app is built on macOS only for pull
+# requests and by hand, because macOS minutes cost about ten times Linux minutes on a private repository.
+on:
+  push:
+    branches: [ main, "claude/**" ]
+    paths: [ "ios/**", "testdata/**", "design/analytics.json", ".github/workflows/ios.yml" ]
+  pull_request:
+    paths: [ "ios/**", "testdata/**", "design/analytics.json", ".github/workflows/ios.yml" ]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    name: Swift engine tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: swift:6.2-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: zlib headers
+        run: apt-get update && apt-get install -y --no-install-recommends zlib1g-dev
+      - name: Test
+        working-directory: ios/DoReEngine
+        run: swift test
+
+  app:
+    name: iPhone app build (macOS)
+    if: github.event_name != 'push'
+    needs: engine
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        working-directory: ios/DoRe
+        run: xcodegen generate
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData/**/SourcePackages
+          key: spm-${{ hashFiles('ios/DoRe/project.yml') }}
+      - name: Build for the iOS Simulator (no signing)
+        working-directory: ios/DoRe
+        run: |
+          set -o pipefail
+          xcodebuild build -project DoRe.xcodeproj -scheme DoRe \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E "error:|warning: .*DoRe/|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
