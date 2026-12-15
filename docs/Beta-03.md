@@ -24,4 +24,4 @@ Use the linked Analytics property's Realtime view with a consenting tester befor
 
 Use JDK 17 and Android SDK 36. For the connected variant supply the registered app configuration in ignored app/google-services.json and run
 `./gradlew -Pdore.communities=true :engine:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`.
-The beta workflow signs release builds with existing GitHub secrets and checks the registered certificate before uploading the APK and SHA-256 checksum. A locally debug-signed build cannot verify the Google account flow.
+The beta workflow signs release builds with existing GitHub secrets and checks the registered certificate before storing the APK and SHA-256 checksum as a private draft in GitHub Releases. A locally debug-signed build cannot verify the Google account flow.

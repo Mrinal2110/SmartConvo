@@ -44,7 +44,8 @@ object Api {
     private val base get() = "https://dore-api-27191889478.us-central1.run.app/v1/c"
 
     private suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
-        val token = Dore.idToken()
+        val token = kotlinx.coroutines.withTimeoutOrNull(45_000L) { Dore.idToken() }
+            ?: throw ApiError(0, "Sign-in timed out. Check Google Play services and tap Refresh.")
         val check = Dore.appCheckToken()
         val conn = URL(base + path).openConnection() as HttpURLConnection
         try {

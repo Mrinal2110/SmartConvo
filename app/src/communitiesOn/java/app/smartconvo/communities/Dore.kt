@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import android.content.Context
@@ -45,7 +46,16 @@ object Dore {
     }
 
     suspend fun appCheckToken(): String? =
-        runCatching { FirebaseAppCheck.getInstance(app!!).getAppCheckToken(false).await().token }.getOrNull()
+        withTimeoutOrNull(12_000L) {
+            try {
+                FirebaseAppCheck.getInstance(app!!).getAppCheckToken(false).await().token
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // The service enforces its configured App Check policy.
+                null
+            }
+        }
 
     /** Google sign-in: links to the guest account so its follows and questions are kept. */
     suspend fun signInWithGoogle(context: Context) {

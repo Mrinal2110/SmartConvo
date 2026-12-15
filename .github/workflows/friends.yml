@@ -3,7 +3,7 @@ on:
   push:
     branches: ["beta/dore-friends-03"]
 permissions:
-  contents: read
+  contents: write
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -48,8 +48,15 @@ jobs:
           "$signer" verify --print-certs DoRe-Friends-03.apk > "$RUNNER_TEMP/certs"
           grep -Fi 'certificate SHA-1 digest: b801ed31c75d8362d45238e79d556a2754c556df' "$RUNNER_TEMP/certs"
           sha256sum DoRe-Friends-03.apk > DoRe-Friends-03.sha256
-      - uses: actions/upload-artifact@v4
-        with:
-          name: DoRe-Friends-03
-          path: DoRe-Friends-03.*
-          if-no-files-found: error
+      - name: Save signed build in a private draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh repo view --json visibility --jq .visibility)" = PRIVATE
+          tag="friends-03-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
+            --title "DoRe Friends 03 · ${GITHUB_SHA:0:8}" \
+            --notes "Internal Android beta from $GITHUB_SHA. Verify the APK against the attached SHA-256 checksum. No server deployment." \
+            DoRe-Friends-03.apk DoRe-Friends-03.sha256
+          cat DoRe-Friends-03.sha256
