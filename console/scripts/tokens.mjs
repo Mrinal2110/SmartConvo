@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const tokens = JSON.parse(readFileSync(resolve(here, "../../design/tokens.json"), "utf8"));
 
-// The wordmark: lowercase "dore" in a script face, ink colour. design/tokens.json font.wordmark wins.
-const wordmark = { family: "Pinyon Script", weights: [400], text: "dore", ...(tokens.font.wordmark ?? {}) };
+// The wordmark: plain lowercase "dore" (Carlito, the open Calibri-metric face), ink colour. design/tokens.json font.wordmark wins.
+const wordmark = { family: "Carlito", weights: [400], text: "dore", ...(tokens.font.wordmark ?? {}) };
 
 const hex8 = (h) => {
   // #RRGGBBAA -> rgb(r g b / a)
@@ -67,7 +67,7 @@ ${theme("dore-dark", D, true)}
   --dore-ink-muted: ${L.inkMuted};
   --dore-font-sans: "${tokens.font.sans.family}", ui-sans-serif, system-ui, sans-serif;
   --dore-font-serif: "${tokens.font.serif.family}", ui-serif, Georgia, serif;
-  --dore-font-wordmark: "${wordmark.family}", cursive;
+  --dore-font-wordmark: "${wordmark.family}", Carlito, Calibri, ui-sans-serif, sans-serif;
   --dore-hover: ${m.durationMs.hover}ms;
   --dore-panel: ${m.durationMs.panel}ms;
   --dore-ease: cubic-bezier(${m.easing.ui.join(", ")});
