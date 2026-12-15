@@ -129,4 +129,4 @@ To merge everything, merge #2, #7, #8 and #9 in order (or merge #9's branch stra
 - UI: light Claude-style chat by default. Each document has only View, Chat and Delete. Stacks group documents into one chat. Actions live in the long-press menu, with no icon row under answers.
 - Communities build: Google sign-in at app start, plus a profile sheet with sign out. The offline build has no sign-in.
 - No release APK without the owner's OK.
-- Roadmap: core app, then Communities, then one shared cloud, then market. Beta is one user, one app: the DoRe intelligence engine and companion. The ESP32 accessory and the Merchant/Personal split were removed for beta (code kept in tag `backup/2026-12-15/claude-wx4hsf`).
+- Roadmap: core app, then Communities, then one shared cloud, then market. Beta is one user, one app: the DoRe intelligence engine and companion. The ESP32 accessory and the Merchant/Personal split were removed for beta (the code stays on branch `claude/project-thread-wx4hsf`).
