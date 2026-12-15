@@ -218,7 +218,7 @@ internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions:
 fun MainScreen(vm: AppViewModel) {
     // Three places in a bottom bar, like the apps people already know: My Space (the Library), DoRe (the
     // companion chat, the front door) and Community. Pages do not swipe, so swipes stay with the content.
-    val places = if (app.smartconvo.communities.CommunitiesEntry.ENABLED) listOf("My Space", "DoRe", "Community") else listOf("My Space", "DoRe")
+    val places = if (app.smartconvo.communities.CommunitiesEntry.ENABLED) listOf("My Space", "dore", "Community") else listOf("My Space", "dore")
     val pager = rememberPagerState(initialPage = 1) { places.size }
     val scope = rememberCoroutineScope()
     val reduce = LocalReduceMotion.current

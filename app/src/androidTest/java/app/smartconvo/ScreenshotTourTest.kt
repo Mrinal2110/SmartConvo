@@ -223,7 +223,8 @@ class ScreenshotTourTest {
         // Paste text: saved as a TXT document and asked about like any file.
         openMySpace()
         rule.waitForIdle()
-        assertTrue("Library should ask in every document", rule.activity.vm.scope == app.smartconvo.ui.Scope.Loose)
+        // Back in My Space the question place stays what was last chosen ("All documents" above): every document.
+        assertTrue("Library should ask in every document", rule.activity.vm.scope.let { it == app.smartconvo.ui.Scope.All || it == app.smartconvo.ui.Scope.Loose })
         shot("library-dark")
         // Settings from the header gear.
         rule.onAllNodesWithContentDescription("Settings").onFirst().performClick()
@@ -282,6 +283,23 @@ class ScreenshotTourTest {
         shot("reader")
         rule.onNodeWithContentDescription("Close document").performClick()
         rule.waitForIdle()
+
+        // Nicknames: "@pump" on the DoRe screen calls up the Pump Manual and asks in it alone.
+        val pump = rule.activity.vm.documents.first { it.name.contains("Pump", ignoreCase = true) && it.name.contains("Manual", ignoreCase = true) }
+        rule.runOnUiThread { assertTrue(rule.activity.vm.setNickname(pump.docId, "pump") == null) }
+        rule.waitForIdle()
+        shot("nickname-in-my-space")
+        rule.onNodeWithContentDescription("Ask").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction()).performTextInput("@pu")
+        rule.waitUntilAtLeastOneExists(hasText("pump"), 5_000)
+        shot("mention-suggestions", keepKeyboard = true)
+        rule.onAllNodesWithText("pump").onFirst().performClick()
+        rule.waitUntil(5_000) { rule.activity.vm.scope == app.smartconvo.ui.Scope.OneDocument(pump.docId) }
+        ask("When does the warranty expire?", "15 January 2027")
+        shot("ask-with-nickname")
+        rule.onNodeWithContentDescription("Ask all documents").performClick()
+        rule.waitUntil(5_000) { rule.activity.vm.scope == app.smartconvo.ui.Scope.All }
 
         // Light look again, for the record.
         rule.runOnUiThread { rule.activity.vm.updateDarkMode(false) }
