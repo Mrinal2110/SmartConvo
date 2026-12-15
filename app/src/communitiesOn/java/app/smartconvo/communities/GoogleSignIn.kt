@@ -14,7 +14,15 @@ internal object GoogleSignIn {
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(GetSignInWithGoogleOption.Builder(webClientId).build())
             .build()
-        val result = CredentialManager.create(context).getCredential(context, request)
+        val result = try {
+            CredentialManager.create(context).getCredential(context, request)
+        } catch (_: androidx.credentials.exceptions.NoCredentialException) {
+            throw ApiError(0, "Add a Google account to this device, then try again.")
+        } catch (_: androidx.credentials.exceptions.GetCredentialCancellationException) {
+            throw ApiError(0, "Google sign-in cancelled.")
+        } catch (_: androidx.credentials.exceptions.GetCredentialException) {
+            throw ApiError(0, "Google sign-in failed. Check Google Play services and try again.")
+        }
         val c = result.credential
         if (c is CustomCredential && c.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
             return GoogleIdTokenCredential.createFrom(c.data).idToken

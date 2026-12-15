@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import app.smartconvo.R
 import app.smartconvo.ui.MainActivity
@@ -43,9 +42,7 @@ class PushService : FirebaseMessagingService() {
 
         fun show(context: Context, type: String, title: String, body: String) {
             val nm = context.getSystemService(NotificationManager::class.java)
-            if (Build.VERSION.SDK_INT >= 26) {
-                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Communities", NotificationManager.IMPORTANCE_DEFAULT))
-            }
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Communities", NotificationManager.IMPORTANCE_DEFAULT))
             val open = PendingIntent.getActivity(
                 context, type.hashCode(), Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

@@ -19,7 +19,7 @@ import com.google.firebase.analytics.FirebaseAnalytics
 import kotlinx.coroutines.launch
 
 object CommunitiesEntry {
-    private lateinit var context: Context
+    private lateinit var context: Application
     private val prefs get() = context.getSharedPreferences("beta_choices", Context.MODE_PRIVATE)
     private var analytics by mutableStateOf(false)
     private var connected by mutableStateOf(false)
@@ -60,13 +60,19 @@ object CommunitiesEntry {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { profile = true }) { Text("Privacy & stats") }
                 if (connected) {
+                    var alerts by remember { mutableStateOf(Dore.messaging()?.isAutoInitEnabled == true) }
                     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-                        if (it) PushTokens.enable()
+                        if (it) { PushTokens.enable(); alerts = true }
                     }
                     TextButton(onClick = {
-                        if (android.os.Build.VERSION.SDK_INT >= 33) notify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                        else PushTokens.enable()
-                    }) { Text("Enable alerts") }
+                        if (alerts) {
+                            val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(intent)
+                        } else if (android.os.Build.VERSION.SDK_INT >= 33) notify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        else { PushTokens.enable(); alerts = true }
+                    }) { Text(if (alerts) "Alert settings" else "Enable alerts") }
                 }
             }
             if (!connected) {

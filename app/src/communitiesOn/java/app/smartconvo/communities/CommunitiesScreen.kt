@@ -321,12 +321,14 @@ private fun CommunityPage(id: String, go: (Page) -> Unit, back: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var reporting by remember { mutableStateOf(false) }
+    var withdrawing by remember { mutableStateOf<Publication?>(null) }
     var topic by remember { mutableStateOf<String?>(null) }
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) topic?.let { PushTokens.enable(it) }
     }
 
     fun load() = scope.work({ busy = it }, { error = it }) {
+        error = null
         c = Api.community(id)
         Api.publications(id).let { pubs = it.first; drafts = it.second }
     }
@@ -378,12 +380,29 @@ private fun CommunityPage(id: String, go: (Page) -> Unit, back: () -> Unit) {
             items(drafts, key = { "d" + it.id }) { p ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { PublicationRow(p, false) {} }
-                    TextButton(onClick = { scope.work({ busy = it }, { error = it }) { Api.withdraw(p.id); load() } }) { Text("Discard") }
+                    TextButton(onClick = { withdrawing = p }) { Text("Discard") }
                 }
             }
         }
         if (cur != null && pubs.isEmpty() && !busy) item { Status("No publications yet.") }
-        items(pubs, key = { "p" + it.id }) { p -> PublicationRow(p, false) { go(Page.OnePublication(p)) } }
+        items(pubs, key = { "p" + it.id }) { p ->
+            PublicationRow(p, false) { go(Page.OnePublication(p)) }
+            if (cur?.isAdmin == true) TextButton(onClick = { withdrawing = p }) { Text("Withdraw…") }
+        }
+    }
+    withdrawing?.let { post ->
+        AlertDialog(
+            onDismissRequest = { withdrawing = null },
+            title = { Text("Remove “${post.title}”?") },
+            text = { Text("This removes the publication from feeds and stops new downloads and questions. Existing replies and downloaded copies can remain.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    withdrawing = null
+                    scope.work({ busy = it }, { error = it }) { Api.withdraw(post.id); load() }
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { withdrawing = null }) { Text("Cancel") } },
+        )
     }
     if (reporting && cur != null) ReportDialog("community", cur.id) { reporting = false }
 }
