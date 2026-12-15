@@ -5,6 +5,11 @@ name: Deploy DoRe Console
 # Keyless, like deploy-cloud.yml. One-time setup: cloud/deploy/setup-gcp.sh and console/README.md.
 on:
   workflow_dispatch:
+    inputs:
+      hosting:
+        description: "Also deploy the web console (Firebase Hosting). Off = API only, for the Admin DORE app."
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -21,8 +26,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
+        if: inputs.hosting
         with: { node-version: "24", cache: npm, cache-dependency-path: console/package-lock.json }
       - name: Test and build the web app
+        if: inputs.hosting
         working-directory: console
         env:
           VITE_RECAPTCHA_ENTERPRISE_KEY: ${{ vars.DORE_CONSOLE_RECAPTCHA_KEY }}
@@ -53,6 +60,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/v1/admin/me")" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/v1/c/search?q=x")" = 404   # app routes are not on this service
       - name: Deploy Firebase Hosting (console)
+        if: inputs.hosting
         working-directory: console
         run: |
           sed -i "s/\"region\": \"us-central1\"/\"region\": \"$REGION\"/" firebase.json
