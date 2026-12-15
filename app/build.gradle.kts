@@ -47,10 +47,21 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
             "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />",
             "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n" +
                 "    <uses-permission android:name=\"android.permission.INTERNET\" />\n" +
-                "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />",
+                "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n" +
+                "    <uses-permission android:name=\"com.google.android.gms.permission.AD_ID\" tools:node=\"remove\" />\n" +
+                "    <uses-permission android:name=\"android.permission.ACCESS_ADSERVICES_AD_ID\" tools:node=\"remove\" />\n" +
+                "    <uses-permission android:name=\"android.permission.ACCESS_ADSERVICES_ATTRIBUTION\" tools:node=\"remove\" />",
         )
         .replace(
             "    </application>",
+            // Usage analytics are off until the person opts in (friends beta); no advertising IDs ever.
+            "        <meta-data android:name=\"firebase_analytics_collection_enabled\" android:value=\"false\" />\n" +
+                "        <meta-data android:name=\"google_analytics_adid_collection_enabled\" android:value=\"false\" />\n" +
+                "        <meta-data android:name=\"google_analytics_ssaid_collection_enabled\" android:value=\"false\" />\n" +
+                "        <meta-data android:name=\"google_analytics_automatic_screen_reporting_enabled\" android:value=\"false\" />\n" +
+                "        <meta-data android:name=\"google_analytics_default_allow_ad_storage\" android:value=\"false\" />\n" +
+                "        <meta-data android:name=\"google_analytics_default_allow_ad_user_data\" android:value=\"false\" />\n" +
+                "        <meta-data android:name=\"google_analytics_default_allow_ad_personalization_signals\" android:value=\"false\" />\n" +
             "        <service android:name=\"app.smartconvo.communities.PushService\" android:exported=\"false\">\n" +
                 "            <intent-filter><action android:name=\"com.google.firebase.MESSAGING_EVENT\" /></intent-filter>\n" +
                 "        </service>\n    </application>",
@@ -158,6 +169,7 @@ dependencies {
         implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
         implementation("com.google.firebase:firebase-auth")
         implementation("com.google.firebase:firebase-messaging")
+        implementation("com.google.firebase:firebase-analytics")
         implementation("com.google.firebase:firebase-appcheck-playintegrity")
         debugImplementation("com.google.firebase:firebase-appcheck-debug")
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")

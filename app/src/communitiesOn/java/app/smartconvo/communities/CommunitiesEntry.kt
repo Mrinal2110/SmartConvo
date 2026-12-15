@@ -27,10 +27,35 @@ import app.smartconvo.ui.Scope
 object CommunitiesEntry {
     const val ENABLED = true
 
+    private var context: Application? = null
+
+    /** Opt-in usage analytics (friends beta): off until the person turns it on in the profile sheet. */
+    var analytics by mutableStateOf(false)
+        private set
+
+    fun setAnalytics(on: Boolean) {
+        val app = context ?: return
+        analytics = on
+        app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).edit().putBoolean("analytics", on).apply()
+        val client = runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app) }.getOrNull() ?: return
+        client.setAnalyticsCollectionEnabled(on)
+        if (on) event(Event.BETA_OPT_IN) else client.resetAnalyticsData()
+    }
+
+    /** Logs one fixed event name, with no parameters, only when analytics is on. */
+    fun event(event: Event?) {
+        val app = context ?: return
+        if (!analytics || event == null || !Dore.configured) return
+        runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app).logEvent(event.name.lowercase(), null) }
+    }
+
     fun init(app: Application) {
+        context = app
         Links.init(app)
         PushTokens.init(app)
         Dore.init(app)
+        analytics = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).getBoolean("analytics", false)
+        if (analytics) event(Event.BETA_OPEN)
         PushTokens.register()
     }
 
