@@ -260,3 +260,51 @@ final class NicknameTests: XCTestCase {
         XCTAssertEqual(Mentions.suggest("s", lib.documents, nicks).map(\.docId), [b.docId, c.docId, a.docId], "starts-with, then nickname contains, then name contains")
     }
 }
+
+final class OfficeTests: XCTestCase {
+    func testXlsxCellsWithHeaders() throws {
+        let zip = storedZip([
+            ("xl/workbook.xml", #"<workbook><sheets><sheet name="Fees" sheetId="1" r:id="rId1"/></sheets></workbook>"#),
+            ("xl/_rels/workbook.xml.rels", #"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#),
+            ("xl/sharedStrings.xml", #"<sst><si><t>Item</t></si><si><t>Amount</t></si><si><t>Tuition &amp; books</t></si></sst>"#),
+            ("xl/worksheets/sheet1.xml", #"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>1200</v></c></row></sheetData></worksheet>"#),
+        ])
+        let doc = try Importer.extract("fees.xlsx", zip, pdf: nil)
+        XCTAssertEqual(doc.format, .XLSX)
+        let amount = doc.blocks.first { $0.text == "1200" }
+        XCTAssertEqual(amount?.header, "Amount")
+        XCTAssertEqual(amount?.locator.row, 1)
+        XCTAssertTrue(doc.blocks.contains { $0.text == "Tuition & books" && $0.kind == .CELL })
+        XCTAssertEqual(doc.blocks.first?.kind, .HEADING)
+        XCTAssertEqual(doc.blocks.map(\.ordinal), Array(0 ..< doc.blocks.count))
+    }
+
+    func testPptxTitleAndBody() throws {
+        let slide = #"<p:sld><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Annual Day</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:txBody><a:p><a:r><a:t>The event starts at 5 pm in the main hall.</a:t></a:r></a:p></p:txBody></p:sp></p:sld>"#
+        let doc = try Importer.extract("deck.pptx", storedZip([("ppt/presentation.xml", "<p:presentation/>"), ("ppt/slides/slide1.xml", slide)]), pdf: nil)
+        XCTAssertEqual(doc.blocks.first?.text, "Annual Day")
+        XCTAssertEqual(doc.blocks.first?.kind, .HEADING)
+        let body = doc.blocks.first { $0.text.hasPrefix("The event") }
+        XCTAssertEqual(body?.locator.page, 1)
+        XCTAssertEqual(body?.locator.heading, "Annual Day")
+    }
+
+    func testOdtAndEpub() throws {
+        let odt = storedZip([
+            ("mimetype", "application/vnd.oasis.opendocument.text"),
+            ("content.xml", #"<office:document-content><office:body><office:text><text:h text:outline-level="1">Rules</text:h><text:p>Gates close at<text:s/>9 pm.</text:p></office:text></office:body></office:document-content>"#),
+        ])
+        let d = try Importer.extract("rules.odt", odt, pdf: nil)
+        XCTAssertEqual(d.blocks.map(\.text), ["Rules", "Gates close at 9 pm."])
+        XCTAssertEqual(d.blocks[1].locator.heading, "Rules")
+
+        let epub = storedZip([
+            ("META-INF/container.xml", #"<container><rootfiles><rootfile full-path="OEBPS/book.opf"/></rootfiles></container>"#),
+            ("OEBPS/book.opf", #"<package><manifest><item id="c1" href="ch1.xhtml"/></manifest><spine><itemref idref="c1"/></spine></package>"#),
+            ("OEBPS/ch1.xhtml", #"<html><head><style>p{}</style></head><body><h1>Chapter One</h1><p>It was a quiet town.</p><script>x()</script></body></html>"#),
+        ])
+        let e = try Importer.extract("book.epub", epub, pdf: nil)
+        XCTAssertEqual(e.blocks.map(\.text), ["Chapter One", "It was a quiet town."])
+        XCTAssertEqual(e.blocks[1].locator.page, 1)
+    }
+}

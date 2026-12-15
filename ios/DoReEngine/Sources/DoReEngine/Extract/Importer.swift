@@ -32,9 +32,12 @@ public enum Importer {
         switch try FormatDetector.detect(bytes, fileName) {
         case .TXT: return try TxtExtractor.extract(fileName, bytes)
         case .DOCX: return try DocxExtractor.extract(fileName, bytes)
-        case .XLSX, .PPTX, .ODT, .ODS, .ODP, .EPUB:
-            // OfficeReaders.kt is next in the port; until then say so plainly.
-            throw ImportError("Excel, PowerPoint, OpenDocument and EPUB files are coming to DoRe on iPhone soon. PDF, Word and text files work now.")
+        case .XLSX: return try OfficeReaders.extract(fileName, bytes, .XLSX)
+        case .PPTX: return try OfficeReaders.extract(fileName, bytes, .PPTX)
+        case .ODT: return try OfficeReaders.extract(fileName, bytes, .ODT)
+        case .ODS: return try OfficeReaders.extract(fileName, bytes, .ODS)
+        case .ODP: return try OfficeReaders.extract(fileName, bytes, .ODP)
+        case .EPUB: return try OfficeReaders.extract(fileName, bytes, .EPUB)
         case .PDF:
             guard let source = pdf else { throw ImportError("PDF support is not available in this build.") }
             let text = try source.read(bytes)

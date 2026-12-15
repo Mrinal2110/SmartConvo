@@ -42,6 +42,17 @@ jobs:
           xcodebuild -version
       - name: XcodeGen
         run: brew install xcodegen
+      - name: Firebase config (optional secret; without it the app stops at "built without sign-in")
+        working-directory: ios/DoRe
+        env:
+          GOOGLE_SERVICE_INFO_B64: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_B64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICE_INFO_B64" ]; then
+            printf '%s' "$GOOGLE_SERVICE_INFO_B64" | base64 --decode > DoRe/GoogleService-Info.plist
+            echo "REVERSED=$(/usr/libexec/PlistBuddy -c 'Print :REVERSED_CLIENT_ID' DoRe/GoogleService-Info.plist)" >> "$GITHUB_ENV"
+          else
+            echo "REVERSED=com.googleusercontent.apps.unset" >> "$GITHUB_ENV"
+          fi
       - name: Generate project
         working-directory: ios/DoRe
         run: xcodegen generate
@@ -57,3 +68,20 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E "error:|warning: .*DoRe/|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
+      - name: Unsigned device build (.ipa, for sideloading with your own Apple ID)
+        working-directory: ios/DoRe
+        run: |
+          set -o pipefail
+          xcodebuild build -project DoRe.xcodeproj -scheme DoRe -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            GOOGLE_REVERSED_CLIENT_ID="$REVERSED" | tail -5
+          mkdir -p build/ipa/Payload
+          cp -R build/dd/Build/Products/Release-iphoneos/DoRe.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../DoRe-unsigned.ipa Payload)
+          ls -la build/DoRe-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DoRe-iOS-unsigned-ipa
+          path: ios/DoRe/build/DoRe-unsigned.ipa
+          retention-days: 14
