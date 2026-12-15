@@ -7,7 +7,7 @@ struct SignInView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.l) {
             Spacer()
-            Wordmark(size: 72)
+            Wordmark(size: 64)
             Text("Ask your documents anything, and follow your school, coaching centre or society.")
                 .font(Typo.answer).foregroundStyle(Palette.ink)
             Text("Your own documents stay private on this phone. Signing in is needed once, with an internet connection.")
@@ -31,7 +31,7 @@ struct SignInView: View {
 struct SignInMissingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            Wordmark(size: 72)
+            Wordmark(size: 64)
             Text("This copy of DoRe was built without sign-in, so it can't open. Install the latest DoRe build.")
                 .font(Typo.answer).foregroundStyle(Palette.ink)
         }
