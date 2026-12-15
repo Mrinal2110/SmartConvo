@@ -54,7 +54,7 @@ function SignIn({ problem }: { problem?: string }) {
   return (
     <main className="min-h-screen grid place-items-center p-6">
       <div className="w-full max-w-sm text-center">
-        <Wordmark size={64} />
+        <Wordmark size={72} />
         <p className="eyebrow mt-2">console</p>
         <p className="text-sm muted mt-6">For DoRe staff. Sign in with the Google account your admin added.</p>
         {problem && <div className="mt-4"><ErrorBox error={new Error(problem)} /></div>}
@@ -86,7 +86,7 @@ function Denied({ message }: { message: string }) {
   return (
     <main className="min-h-screen grid place-items-center p-6">
       <div className="w-full max-w-sm text-center">
-        <Wordmark size={64} />
+        <Wordmark size={72} />
         <div className="mt-6"><ErrorBox error={new Error(message)} /></div>
         <button className="btn btn-ghost btn-sm mt-6" onClick={() => signOut()}>Use another account</button>
       </div>
