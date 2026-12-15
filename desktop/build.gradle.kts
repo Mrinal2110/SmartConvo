@@ -49,7 +49,9 @@ tasks.withType<Test>().configureEach {
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
-val appVersion = providers.gradleProperty("dore.desktopVersion").getOrElse("0.8.0")
+// One version for every dore app: design/version.json. Windows installers take the numeric part ("0.8.0").
+val sharedVersion = groovy.json.JsonSlurper().parse(rootProject.file("design/version.json")) as Map<*, *>
+val appVersion = providers.gradleProperty("dore.desktopVersion").getOrElse(sharedVersion["version"].toString())
 
 compose.desktop {
     application {
@@ -62,7 +64,7 @@ compose.desktop {
             "-Ddore.googleClientSecret=${prop("dore.googleClientSecret", "DORE_DESKTOP_CLIENT_SECRET")}",
             "-Ddore.firebaseApiKey=${prop("dore.firebaseApiKey", "DORE_FIREBASE_API_KEY")}",
             "-Ddore.apiUrl=${prop("dore.apiUrl", "DORE_API_URL")}",
-            "-Ddore.version=$appVersion",
+            "-Ddore.version=${sharedVersion["versionName"]}",
         )
         // Local runs only: ./gradlew :desktop:run -Pdore.devSkipSignIn=true opens without sign-in. Never in packages.
         if (providers.gradleProperty("dore.devSkipSignIn").isPresent) jvmArgs += "-Ddore.devSkipSignIn=true"
