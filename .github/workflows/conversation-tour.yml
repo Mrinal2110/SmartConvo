@@ -2,13 +2,16 @@ name: Conversation tour
 
 # Imports the sample documents in testdata/ on an emulator with MiniLM + MobileBERT bundled, asks every
 # question in testdata/questions.tsv through the app's UI, and saves a screenshot of each answer.
+# Emulator runs are slow and use many Actions minutes: only on demand. Run it from the Actions tab, or
+# add the label "run-tours" to the pull request (remove and add it again to run once more).
 on:
-  push:
-    branches: [ "claude/**", "dore/**" ]
+  pull_request:
+    types: [ labeled ]
   workflow_dispatch:
 
 jobs:
   tour:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-tours'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
