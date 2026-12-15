@@ -49,8 +49,8 @@ def _fs():
 # ---------------------------------------------------------------- caller
 
 class Caller:
-    def __init__(self, uid: str, anonymous: bool, moderator: bool):
-        self.uid, self.anonymous, self.moderator = uid, anonymous, moderator
+    def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False):
+        self.uid, self.anonymous, self.moderator, self.unverified = uid, anonymous, moderator, unverified
 
 
 def caller(authorization: str | None = Header(default=None)) -> Caller:
@@ -64,18 +64,21 @@ def caller(authorization: str | None = Header(default=None)) -> Caller:
     except Exception:
         raise HTTPException(401, "sign-in expired, sign in again")
     provider = (claims.get("firebase") or {}).get("sign_in_provider", "")
-    # Google accounts only: no guests (user decision 2026-12-15). SC_SIGN_IN_PROVIDERS widens it for the
-    # emulator tests, which sign in with email and password.
-    allowed = {p.strip() for p in os.environ.get("SC_SIGN_IN_PROVIDERS", "google.com").split(",") if p.strip()}
+    # Google, or email and password (0.9.0); no guests. SC_SIGN_IN_PROVIDERS can narrow it.
+    allowed = {p.strip() for p in os.environ.get("SC_SIGN_IN_PROVIDERS", "google.com,password").split(",") if p.strip()}
     if provider not in allowed:
-        raise HTTPException(403, "sign in with Google")
-    return Caller(claims["uid"], provider == "anonymous", bool(claims.get("moderator")))
+        raise HTTPException(403, "sign in with Google or your email")
+    unverified = provider == "password" and not claims.get("email_verified", False)
+    return Caller(claims["uid"], provider == "anonymous", bool(claims.get("moderator")), unverified)
 
 
 def full_account(c: Caller = Depends(caller)) -> Caller:
     """Creating and publishing need a real account (phone or Google), not a guest one."""
     if c.anonymous:
-        raise HTTPException(403, "sign in with your phone number or Google account to publish")
+        raise HTTPException(403, "sign in with your Google account or email to publish")
+    # Email accounts take part in Community once the address is confirmed (keeps throwaway accounts out).
+    if c.unverified and not os.environ.get("SC_ALLOW_UNVERIFIED"):
+        raise HTTPException(403, "confirm your email first: open the link we sent you")
     return c
 
 
@@ -251,7 +254,7 @@ def get_community(cid: str, c: Caller = Depends(caller)) -> dict:
 def by_handle(handle: str, c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     snap = db.collection("handles").document(rules.clean_handle(handle)[:31]).get()
-    if not snap.exists:
+    if not snap.exists or "community_id" not in snap.to_dict():
         raise HTTPException(404, "community not found")
     return get_community(snap.to_dict()["community_id"], c)
 
@@ -493,6 +496,40 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         url, headers = be.upload_url(path, body.mime, body.size)
         out["upload"] = {"url": url, "method": "PUT", "headers": headers, "expires_in": backend.SIGNED_URL_MINUTES * 60}
     return out
+
+
+class UploadErrorIn(BaseModel):
+    status: int = Field(ge=0, le=999)
+    code: str = Field(default="", max_length=80)
+    message: str = Field(default="", max_length=300)
+
+
+@router.post("/publications/{pid}/upload-error", status_code=202)
+def upload_error(pid: str, body: UploadErrorIn, c: Caller = Depends(full_account)) -> dict:
+    """The phone reports why storage refused a signed upload (its XML error code), so the cause is in the logs."""
+    log.warning("signed upload refused pid=%s status=%s code=%s message=%s", pid, body.status, body.code, body.message)
+    return {"ok": True}
+
+
+@router.put("/publications/{pid}/content")
+async def upload_content(pid: str, request: Request, c: Caller = Depends(full_account)) -> dict:
+    """Fallback when the signed upload link is refused: the file comes through the API and is written to the
+    same storage path. Only the draft's own admins, only the declared size (Cloud Run takes up to 32 MB)."""
+    be = backend.get()
+    db = be.db
+    snap = db.collection("publications").document(pid).get()
+    if not snap.exists:
+        raise HTTPException(404, "publication not found")
+    p = snap.to_dict()
+    if not _is_admin(_community(db, p["community_id"]), c.uid):
+        raise HTTPException(404, "publication not found")
+    if p["status"] != "draft" or p["kind"] != "file":
+        raise HTTPException(409, "this publication isn't waiting for a file")
+    data = await request.body()
+    if len(data) != p["size"] or hashlib.sha256(data).hexdigest() != p["sha256"]:
+        raise HTTPException(422, "the file doesn't match what was declared")
+    be.write_blob(p["storage_path"], data, p["mime"])
+    return {"ok": True}
 
 
 @router.post("/publications/{pid}/publish")
@@ -889,6 +926,134 @@ def open_reports(c: Caller = Depends(moderator)) -> dict:
     return {"reports": [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v)
                                         for k, v in s.to_dict().items() if k != "reporter_uid"}}
                         for s in q.stream()]}
+
+
+# ---------------------------------------------------------------- answer reports (admin Answer review)
+
+class AnswerReportIn(BaseModel):
+    reports: list[dict] = Field(max_length=50)
+
+
+_REPORT_KEYS = {"question": 300, "answer": 300, "outcome": 20, "confidence": 10, "expected": 10, "reason": 60, "app_version": 20}
+
+
+@router.post("/answer-reports", status_code=202)
+def answer_reports(body: AnswerReportIn, c: Caller = Depends(full_account)) -> dict:
+    """Answers people marked wrong from the long-press menu: the question, the answer, the kind of value asked
+    for and the four check results. Never document text. Read by moderators on the Answer review page."""
+    db = backend.get().db
+    for r in body.reports:
+        row = {k: str(r.get(k, ""))[:n] for k, n in _REPORT_KEYS.items()}
+        checks = [{"name": str(x.get("name", ""))[:20], "passed": x.get("passed") if isinstance(x.get("passed"), bool) else None,
+                   "note": str(x.get("note", ""))[:120]} for x in (r.get("checks") or [])[:6] if isinstance(x, dict)]
+        failed = next((x["name"] for x in checks if x["passed"] is False), "none")
+        db.collection("answer_reports").add({**row, "checks": checks, "failed_check": failed, "status": "open",
+                                             "reporter_uid": c.uid, "created_at": _now()})
+    return {"ok": True}
+
+
+@router.get("/answer-reports")
+def answer_review(c: Caller = Depends(moderator)) -> dict:
+    """The Answer review page: open reports, newest first, and counts by kind of question and failing check."""
+    db = backend.get().db
+    q = db.collection("answer_reports").where(filter=_fs().FieldFilter("status", "==", "open")).limit(300)
+    rows = [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items() if k != "reporter_uid"}}
+            for s in q.stream()]
+    rows.sort(key=lambda r: r.get("created_at") or "", reverse=True)
+    by_kind: dict[str, dict] = {}
+    for r in rows:
+        k = by_kind.setdefault(r.get("expected") or "other", {"reports": 0, "checks": {}})
+        k["reports"] += 1
+        k["checks"][r.get("failed_check", "none")] = k["checks"].get(r.get("failed_check", "none"), 0) + 1
+    return {"reports": rows[:100], "by_kind": by_kind}
+
+
+class ReviewIn(BaseModel):
+    verdict: str = Field(pattern="^(bug|right|rule)$")
+
+
+@router.post("/answer-reports/{rid}/review")
+def review_answer(rid: str, body: ReviewIn, c: Caller = Depends(moderator)) -> dict:
+    """A person's verdict: a real bug (becomes a regression test), right after all, or needs a new rule."""
+    ref = backend.get().db.collection("answer_reports").document(rid[:60])
+    if not ref.get().exists:
+        raise HTTPException(404, "report not found")
+    ref.update({"status": "closed", "verdict": body.verdict, "reviewed_by": c.uid, "reviewed_at": _now()})
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- delete my account (DPDP erasure)
+
+class ProfileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    username: str = Field(max_length=31)
+
+
+@router.put("/me/profile")
+def set_profile(body: ProfileIn, c: Caller = Depends(full_account)) -> dict:
+    """The name and @username chosen on the setup page. Usernames share the handle namespace with communities,
+    so a person can't take a community's handle or the other way round."""
+    db = backend.get().db
+    username = rules.clean_handle(body.username)
+    problem = rules.handle_problem(username)
+    if problem:
+        raise HTTPException(422, problem.replace("Handles", "Usernames").replace("handle", "username"))
+    name = " ".join(body.name.split())
+    if rules.abusive(name) or rules.abusive(username):
+        raise HTTPException(422, "choose a different name")
+    user_ref = db.collection("users").document(c.uid)
+    handle_ref = db.collection("handles").document(username)
+    fs = _fs()
+
+    @fs.transactional
+    def run(txn):
+        held = handle_ref.get(transaction=txn)
+        if held.exists and held.to_dict().get("user_uid") != c.uid:
+            raise HTTPException(409, "this username is taken")
+        old = (user_ref.get(transaction=txn).to_dict() or {}).get("username")
+        if old and old != username:
+            txn.delete(db.collection("handles").document(old))
+        txn.set(handle_ref, {"user_uid": c.uid, "created_at": _now()})
+        txn.set(user_ref, {"name": name, "username": username}, merge=True)
+        return {"name": name, "username": username}
+
+    return run(db.transaction())
+
+
+@router.delete("/me")
+def delete_me(c: Caller = Depends(caller)) -> dict:
+    """Erases this account's data: follows, inbox, push tokens, questions asked, communities owned with their
+    publications and files, the handle, and the profile. The app then deletes the sign-in itself."""
+    be = backend.get()
+    db = be.db
+    fs = _fs()
+    for f in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream():
+        f.reference.delete()
+    for t in db.collection("push_tokens").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(50).stream():
+        t.reference.delete()
+    user = db.collection("users").document(c.uid)
+    for i in user.collection("inbox").limit(500).stream():
+        i.reference.delete()
+    for n in db.collection("notes").where(filter=fs.FieldFilter("requester_uid", "==", c.uid)).limit(500).stream():
+        n.reference.delete()
+    for com in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(50).stream():
+        d = com.to_dict()
+        for p in db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", com.id)).limit(500).stream():
+            if p.to_dict().get("storage_path"):
+                be.delete_blob(p.to_dict()["storage_path"])
+            be.delete_blob(f"communities/{com.id}/publications/{p.id}/blocks.json")
+            p.reference.delete()
+        if d.get("handle"):
+            db.collection("handles").document(d["handle"]).delete()
+        com.reference.delete()
+    for r in db.collection("answer_reports").where(filter=fs.FieldFilter("reporter_uid", "==", c.uid)).limit(500).stream():
+        r.reference.update({"reporter_uid": None})
+    username = (user.get().to_dict() or {}).get("username")
+    if username:
+        db.collection("handles").document(username).delete()
+    user.delete()
+    log.info("account data deleted uid=%s", c.uid[:6])
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- push outbox

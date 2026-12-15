@@ -100,7 +100,7 @@ private fun readItems(doc: DocumentRevision): List<ReadItem> {
  */
 @Composable
 fun ReaderScreen(doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, onClose: () -> Unit) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    FullScreen {
         val items = remember(doc.docId, doc.revision) { readItems(doc) }
         val state = rememberLazyListState()
         LaunchedEffect(focus, items) {

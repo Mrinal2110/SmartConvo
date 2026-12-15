@@ -70,6 +70,7 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -145,7 +146,12 @@ private val FILTERS = listOf("Documents", "Stacks")
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -> Unit = {}) {
+fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
+    val shell = LocalShell.current
+    val nav = LocalNav.current
+    // A file opens its own chat; a stack is asked on the dore screen with the stack already picked.
+    val onAsk: (Scope) -> Unit = { s -> if (s is Scope.OneDocument) onOpen(s.docId) else { vm.pendingTarget = s; shell.onChat() } }
+    val onRead: (String) -> Unit = { id -> if (vm.originals.has(id)) nav.push(Dest.FileView(id)) else nav.push(Dest.WhatDoreRead(id)) }
     var openFolderId by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var sheet by remember { mutableStateOf<DocSheet?>(null) }
@@ -161,14 +167,6 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
         if (selected.isNotEmpty()) selected = emptySet() else openFolderId = null
     }
     fun toggle(id: String) { selected = if (id in selected) selected - id else selected + id }
-    // Chat follows where you are: inside a stack it asks only that stack; in the Library, every document.
-    // Opening or closing a stack points the chat at it. Coming back to My Space (the bottom bar) changes
-    // nothing: the place chosen on the dore screen, by @, # or the header, stays.
-    var pointedAt by rememberSaveable { mutableStateOf(openFolderId) }
-    LaunchedEffect(openFolder?.id) {
-        val id = openFolder?.id
-        if (id != pointedAt) { pointedAt = id; vm.chooseScope(id?.let { Scope.InFolder(it) } ?: Scope.Loose) }
-    }
 
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
@@ -193,9 +191,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                 if (folder == null) {
                     item {
                         ScreenHeader("My Space", Modifier.riseIn(0)) {
-                            app.smartconvo.communities.CommunitiesEntry.AccountButton()
-                            RoundIcon(Icons.Default.Add, "Add documents", LocalShell.current.onAdd)
-                            RoundIcon(Icons.Default.ChatBubbleOutline, "Ask", LocalShell.current.onChat)
+                            RoundIcon(Icons.Default.Settings, "Settings", shell.onSettings)
                         }
                     }
                     item { WorkCard(vm, Modifier.padding(top = 4.dp)) }
@@ -238,15 +234,11 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                     }
                 }
                 if (showDocs) itemsIndexed(docs, key = { _, d -> d.docId }) { i, d ->
-                    SwipeToAct(
-                        label = if (folder == null) "Delete" else "Remove",
-                        onSwipe = { if (folder == null) confirmDelete = d else vm.removeFromFolder(folder.id, listOf(d.docId)) },
-                        modifier = Modifier.riseIn(5 + i),
-                    ) {
+                    Box(Modifier.riseIn(5 + i)) {
                         DocumentRow(
                             d, nickname = vm.nicknames[d.docId], folderName = if (folder == null) vm.stacksOf(d.docId).joinToString(", ") { it.name }.ifEmpty { null } else null,
                             selecting = selected.isNotEmpty(), selected = d.docId in selected,
-                            onClick = { if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
+                            onClick = { if (selected.isNotEmpty()) toggle(d.docId) else onOpen(d.docId) },
                             onLongClick = { toggle(d.docId) },
                             onMore = { sheet = DocSheet.Actions(d) },
                             onAsk = { onAsk(Scope.OneDocument(d.docId)) },
@@ -256,6 +248,12 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                 }
             }
         }
+        // Add: one round button in the corner, out of the way of the list.
+        if (selected.isEmpty() && vm.documents.isNotEmpty()) Box(
+            Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp).size(58.dp).clip(CircleShape).background(Pill)
+                .pressable(label = "Add to My Space", onClick = shell.onAdd),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Default.Add, null, tint = OnPill, modifier = Modifier.size(26.dp)) }
         // Selection bar: slides up above the navigation while documents are selected.
         AnimatedVisibility(
             visible = selected.isNotEmpty(), modifier = Modifier.align(Alignment.BottomCenter),
@@ -477,11 +475,13 @@ private fun DocumentRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(displayTitle(d.name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 // The nickname, as it is typed on the DoRe screen.
-                if (nickname != null) Text("  @$nickname", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = GoldText, maxLines = 1)
             }
+            // Tags: the nickname to type after @, and the stacks it is in (#).
+            val tags = listOfNotNull(nickname?.let { "@$it" }) + folderName?.split(", ").orEmpty().filter { it.isNotBlank() }.map { "#$it" }
+            if (tags.isNotEmpty()) Text(tags.joinToString("  "), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = GoldText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // The tile already shows the type, so the line under the name says only size and place,
             // plus a quiet note when some pages had no readable text (scans).
-            val meta = listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, folderName)
+            val meta = listOfNotNull(formatTag(d.format), d.pageCount?.let { partCount(d.format, it) }, shortDate(d.importedAtMillis))
             val unread = if (reading != null) 0 else d.notes.skippedPages.size
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (meta.isNotEmpty()) Text(meta.joinToString(" · "), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -505,41 +505,6 @@ private fun DocumentRow(
             Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onMore).semantics { contentDescription = "Options for ${displayTitle(d.name)}" },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Default.MoreHoriz, null, tint = Muted) }
-    }
-}
-
-/** Swipe a row left past a third of its width to act; it springs back either way. Light: no extra library. */
-@Composable
-private fun SwipeToAct(label: String, onSwipe: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val offset = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    var width by remember { mutableIntStateOf(1) }
-    Box(modifier.fillMaxWidth()) {
-        if (offset.value < 0f) {
-            Box(
-                Modifier.matchParentSize().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(Danger.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Row(Modifier.padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (label == "Delete") Icons.Default.Delete else Icons.Default.FolderOff, null, tint = Danger)
-                    Text(" $label", color = Danger, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-        Box(
-            Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }
-                .pointerInput(Unit) {
-                    width = size.width
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            val acted = offset.value < -width / 3f
-                            scope.launch { offset.animateTo(0f, spring(dampingRatio = 0.7f)) }
-                            if (acted) onSwipe()
-                        },
-                        onDragCancel = { scope.launch { offset.animateTo(0f) } },
-                    ) { _, drag -> scope.launch { offset.snapTo((offset.value + drag).coerceIn(-width * 0.6f, 0f)) } }
-                },
-        ) { content() }
     }
 }
 
@@ -713,4 +678,12 @@ fun PasteTextDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
         confirmButton = { TextButton(onClick = { onSave(name, text) }, enabled = text.isNotBlank()) { Text("Save as document", color = if (text.isNotBlank()) TextHi else Muted) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Muted) } },
     )
+}
+
+/** "12 Mar" this year, "12 Mar 2025" before. */
+internal fun shortDate(millis: Long): String {
+    val then = java.util.Calendar.getInstance().apply { timeInMillis = millis }
+    val now = java.util.Calendar.getInstance()
+    val f = if (then.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR)) "d MMM" else "d MMM yyyy"
+    return java.text.SimpleDateFormat(f, java.util.Locale.getDefault()).format(java.util.Date(millis))
 }

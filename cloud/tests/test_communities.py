@@ -20,6 +20,7 @@ PROJECT = "demo-dore"
 os.environ.setdefault("SC_FIREBASE_PROJECT", PROJECT)
 os.environ["SC_COMMUNITIES"] = "1"
 os.environ["SC_SIGN_IN_PROVIDERS"] = "google.com,password"  # the emulator accounts use email + password
+os.environ["SC_ALLOW_UNVERIFIED"] = "1"  # emulator accounts never confirm their email
 os.environ.setdefault("SC_COMMUNITY_BUCKET", f"{PROJECT}.appspot.com")
 
 FLYER = ("Green Valley School annual day\n\nThe annual day is on 20 January 2027 at 5 pm in the main hall.\n\n"
@@ -462,3 +463,31 @@ def test_push_token_belongs_to_current_account(world):
 
 def test_scheduler_job_refuses_without_google_token(world):
     assert world["client"].post("/v1/c/internal/outbox").status_code == 403
+
+
+def test_upload_through_the_api_when_the_signed_link_is_refused(world):
+    o = world["owner"]
+    pdf = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+    r = o.post(f"/communities/{world['cid']}/publications",
+               {"title": "Fallback upload", "kind": "file", "mime": "application/pdf", "size": len(pdf),
+                "sha256": hashlib.sha256(pdf).hexdigest(), "rights_confirmed": True})
+    pid = r.json()["publication"]["id"]
+    assert o.post(f"/publications/{pid}/upload-error", {"status": 403, "code": "SignatureDoesNotMatch"}).status_code == 202
+    bad = o.client.put(f"/v1/c/publications/{pid}/content", headers={**o.h(), "Content-Type": "application/pdf"}, content=b"other")
+    assert bad.status_code == 422
+    assert world["follower"].client.put(f"/v1/c/publications/{pid}/content", headers=world["follower"].h(),
+                                        content=pdf).status_code == 404
+    ok = o.client.put(f"/v1/c/publications/{pid}/content", headers={**o.h(), "Content-Type": "application/pdf"}, content=pdf)
+    assert ok.status_code == 200
+    assert o.post(f"/publications/{pid}/publish").status_code == 200
+
+
+def test_username_is_unique_across_people_and_communities(world):
+    o, f = world["owner"], world["follower"]
+    taken = o.get(f"/communities/{world['cid']}").json()["handle"]
+    assert o.client.put("/v1/c/me/profile", headers=o.h(), json={"name": "Owner", "username": taken}).status_code == 409
+    assert o.client.put("/v1/c/me/profile", headers=o.h(), json={"name": "Owner", "username": "owner_one"}).status_code == 200
+    assert f.client.put("/v1/c/me/profile", headers=f.h(), json={"name": "Reader", "username": "@Owner_One"}).status_code == 409
+    assert o.client.put("/v1/c/me/profile", headers=o.h(), json={"name": "Owner", "username": "owner_two"}).status_code == 200
+    assert f.client.put("/v1/c/me/profile", headers=f.h(), json={"name": "Reader", "username": "owner_one"}).status_code == 200
+    assert o.client.get("/v1/c/handles/owner_two", headers=o.h()).status_code == 404

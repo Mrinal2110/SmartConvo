@@ -51,7 +51,7 @@ object Api {
     private suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
         // A stuck Google Play services call must not hang the screen (beta).
         val token = withTimeoutOrNull(45_000L) { Dore.idToken() }
-            ?: throw ApiError(0, "Sign-in timed out. Check Google Play services and tap Refresh.")
+            ?: throw ApiError(0, "Sign-in timed out. Check Google Play services and pull down to refresh.")
         val check = Dore.appCheckToken()
         val conn = https(base + path)
         try {
@@ -97,22 +97,22 @@ object Api {
     // ---------------------------------------------------------------- parsing
 
     private fun community(o: JSONObject) = Community(
-        o.getString("id"), o.getString("handle"), o.getString("name"), o.optString("description"),
+        o.getString("id"), o.getString("handle"), o.getString("name"), o.str("description").orEmpty(),
         o.optBoolean("verified"), o.optInt("followers"), o.optInt("publications"), o.optBoolean("following"),
         o.optBoolean("muted"), o.optString("role", "reader"),
     )
 
     private fun publication(o: JSONObject) = Publication(
-        o.getString("id"), o.getString("community_id"), o.optString("community_handle"), o.optString("community_name"),
-        o.optBoolean("verified"), o.getString("title"), o.getString("kind"), o.optString("mime").ifEmpty { null },
-        o.optLong("size"), o.optString("sha256"), o.optString("status"), o.optString("published_at").ifEmpty { null },
+        o.getString("id"), o.getString("community_id"), o.str("community_handle").orEmpty(), o.str("community_name").orEmpty(),
+        o.optBoolean("verified"), o.getString("title"), o.getString("kind"), o.str("mime"),
+        o.optLong("size"), o.str("sha256").orEmpty(), o.str("status").orEmpty(), o.str("published_at"),
         o.optBoolean("allow_saving"),
     )
 
     private fun note(o: JSONObject) = Note(
-        o.getString("id"), o.getString("publication_id"), o.optString("publication_title"), o.getString("community_id"),
-        o.getString("question"), o.getString("status"), o.optString("reply").takeIf { o.has("reply") && !o.isNull("reply") },
-        o.optString("created_at").ifEmpty { null }, o.optString("relevance").ifEmpty { null },
+        o.getString("id"), o.getString("publication_id"), o.str("publication_title").orEmpty(), o.getString("community_id"),
+        o.getString("question"), o.getString("status"), o.str("reply"),
+        o.str("created_at"), o.str("relevance"),
     )
 
     private inline fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> =
@@ -143,7 +143,7 @@ object Api {
 
     suspend fun feed(before: String? = null): Pair<List<Publication>, String?> {
         val o = call("GET", "/feed" + (before?.let { "?before=${enc(it)}" } ?: ""))
-        return o.optJSONArray("items").map(::publication) to o.optString("next_before").ifEmpty { null }.takeIf { !o.isNull("next_before") }
+        return o.optJSONArray("items").map(::publication) to o.str("next_before")
     }
 
     suspend fun publications(communityId: String): Pair<List<Publication>, List<Publication>> {
@@ -161,8 +161,21 @@ object Api {
         val draft = call("POST", "/communities/$communityId/publications", body)
         val pub = publication(draft.getJSONObject("publication"))
         val upload = draft.getJSONObject("upload")
-        put(upload.getString("url"), upload.getJSONObject("headers"), bytes)
-        return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication"))
+        try {
+            try {
+                put(upload.getString("url"), upload.getJSONObject("headers"), bytes)
+            } catch (e: UploadRefused) {
+                // Storage refused the signed link: say why in the server log, then send the file through the API.
+                runCatching { call("POST", "/publications/${pub.id}/upload-error", JSONObject().put("status", e.status).put("code", e.code).put("message", e.detail.take(300))) }
+                if (bytes.size > API_UPLOAD_LIMIT) throw ApiError(e.status, "Upload failed (${e.code.ifEmpty { "storage ${e.status}" }}). Try a smaller file.")
+                putThroughApi("/publications/${pub.id}/content", mime, bytes)
+            }
+            return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication"))
+        } catch (e: Exception) {
+            // Never leave a half-made draft behind.
+            runCatching { withdraw(pub.id) }
+            throw e
+        }
     }
 
     suspend fun publishText(communityId: String, title: String, text: String, allowSaving: Boolean = false): Publication {
@@ -171,6 +184,16 @@ object Api {
         val pub = publication(call("POST", "/communities/$communityId/publications", body).getJSONObject("publication"))
         return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication"))
     }
+
+    /** Answer reports for the admin Answer review page: question, answer, the kind of value and the checks. */
+    suspend fun reportAnswers(reports: org.json.JSONArray) { call("POST", "/answer-reports", JSONObject().put("reports", reports)) }
+
+    /** Deletes this account's data on the server (DPDP: erasure on request). */
+    suspend fun deleteMe() { call("DELETE", "/me") }
+
+    /** The name and @username from the setup page; 409 when the username is taken. */
+    suspend fun setProfile(name: String, username: String): JSONObject =
+        call("PUT", "/me/profile", JSONObject().put("name", name).put("username", username))
 
     suspend fun withdraw(publicationId: String) { call("DELETE", "/publications/$publicationId") }
 
@@ -197,7 +220,7 @@ object Api {
     suspend fun myQuestions() = call("GET", "/me/questions").optJSONArray("questions").map(::note)
 
     suspend fun inbox() = call("GET", "/me/inbox").optJSONArray("items").map {
-        Notice(it.getString("id"), it.optString("title"), it.getString("community_id"), it.getString("kind"), it.optBoolean("read"))
+        Notice(it.getString("id"), it.str("title").orEmpty(), it.getString("community_id"), it.getString("kind"), it.optBoolean("read"))
     }
 
     suspend fun readNotice(id: String) { call("POST", "/me/inbox/${enc(id)}/read") }
@@ -220,6 +243,30 @@ object Api {
         return (u.openConnection() as HttpURLConnection).also { it.instanceFollowRedirects = false }
     }
 
+    /** Storage refused a signed upload; [code] is its XML error code. */
+    class UploadRefused(val status: Int, val code: String, val detail: String) : Exception("upload refused: $status $code")
+
+    /** The file through the API itself (fallback; Cloud Run takes requests up to 32 MB). */
+    private suspend fun putThroughApi(path: String, mime: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
+        val token = withTimeoutOrNull(45_000L) { Dore.idToken() } ?: throw ApiError(0, "Sign-in timed out, try again")
+        val check = Dore.appCheckToken()
+        val conn = https(base + path)
+        try {
+            conn.requestMethod = "PUT"
+            conn.doOutput = true
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 120_000
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            if (check != null) conn.setRequestProperty("X-Firebase-AppCheck", check)
+            conn.setRequestProperty("Content-Type", mime)
+            conn.setFixedLengthStreamingMode(bytes.size)
+            conn.outputStream.use { it.write(bytes) }
+            if (conn.responseCode >= 300) throw ApiError(conn.responseCode, "Upload failed, try again")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private suspend fun put(url: String, headers: JSONObject, bytes: ByteArray) = withContext(Dispatchers.IO) {
         val conn = https(url)
         try {
@@ -230,7 +277,15 @@ object Api {
             headers.keys().forEach { conn.setRequestProperty(it, headers.getString(it)) }
             conn.setFixedLengthStreamingMode(bytes.size)
             conn.outputStream.use { it.write(bytes) }
-            if (conn.responseCode >= 300) throw ApiError(conn.responseCode, "Upload failed, try again")
+            val code = conn.responseCode
+            if (code >= 300) {
+                // Storage answers in XML: <Error><Code>SignatureDoesNotMatch</Code><Message>…</Message></Error>.
+                val body = runCatching { conn.errorStream?.use { it.readBytes().decodeToString() } }.getOrNull().orEmpty()
+                val gcsCode = Regex("<Code>([^<]+)</Code>").find(body)?.groupValues?.get(1).orEmpty()
+                val msg = Regex("<Message>([^<]+)</Message>").find(body)?.groupValues?.get(1).orEmpty()
+                android.util.Log.w("dore.upload", "signed upload refused: $code $gcsCode $msg")
+                throw UploadRefused(code, gcsCode, msg)
+            }
         } finally {
             conn.disconnect()
         }
@@ -258,6 +313,12 @@ object Api {
             conn.disconnect()
         }
     }
+
+    /** Files above this go only through the signed link: the API itself takes requests up to 32 MB. */
+    private const val API_UPLOAD_LIMIT = 30 * 1024 * 1024
+
+    /** A string field, or null when it is missing or JSON null (optString turns null into the word "null"). */
+    fun JSONObject.str(key: String): String? = if (!has(key) || isNull(key)) null else optString(key).ifEmpty { null }
 
     fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

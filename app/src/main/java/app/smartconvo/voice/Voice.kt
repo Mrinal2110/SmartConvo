@@ -91,6 +91,7 @@ class Speaker(context: Context, private val onSpeaking: (Boolean) -> Unit = {}) 
             tts.voices.orEmpty().filter { it.locale.language == "en" && !it.isNetworkConnectionRequired }.maxByOrNull { it.quality }
         }.getOrNull()
         if (offline != null) tts.voice = offline
+        tts.setSpeechRate(rate)
         offlineVoice = offline != null || tts.voice?.isNetworkConnectionRequired == false
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = onSpeaking(true)
@@ -99,6 +100,10 @@ class Speaker(context: Context, private val onSpeaking: (Boolean) -> Unit = {}) 
             override fun onStop(utteranceId: String?, interrupted: Boolean) = onSpeaking(false)
         })
     }
+
+    /** Voice speed from Settings (1.0 is normal); kept until the voice is ready. */
+    @Volatile var rate = 1.0f
+        set(v) { field = v; if (ready) tts.setSpeechRate(v) }
 
     fun speak(text: String) {
         if (ready) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "answer")

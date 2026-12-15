@@ -117,8 +117,12 @@ class AnswerEngine(
         return ask(question)
     }
 
+    /** The question as typed (trimmed), before everyday wording is rewritten. */
+    private var rawQuestion: String = ""
+
     @Synchronized fun ask(question: String): AnswerRecord {
         lastRoute = ""
+        rawQuestion = question.trim()
         if (state.libraryGeneration != library.generation) {
             // Library changed (import, replacement or deletion): earlier evidence may be stale.
             state.reset()
@@ -159,6 +163,8 @@ class AnswerEngine(
         answer = AnswerPolish.record(flagUnclearScan(answer))
         // Every citation must still match its source, and nearby conditions ("only", "unless") are quoted.
         answer = PassageProof.includeConditions(Evidence.check(answer, idx), idx)
+        // Type, evidence, math and confidence: a wrong kind of value is blocked, a doubtful one says "check page N".
+        answer = AnswerChecks.apply(q, answer, idx)
         // "50% of that" may only reuse an amount that was actually answered just before.
         if (answer.outcome != Outcome.ANSWERED && answer.outcome != Outcome.CALCULATED) state.lastField = null
         state.remember(q, answer)
@@ -273,6 +279,11 @@ class AnswerEngine(
             }
         }
 
+        // Whose document it is: the holder's name, address, phone and email from the profile read at import.
+        // Both read the words as typed too: everyday rewording ("interest rate" → "how much is the interest?") can hide the concept.
+        if (forced == null) (app.smartconvo.engine.structure.Holder.answer(q, idx.docs) ?: rawQuestion.takeIf { it != q }?.let { app.smartconvo.engine.structure.Holder.answer(it, idx.docs) })?.let { return routed("holder", it) }
+        // A statement's printed header fields (balances, totals, IFSC, period), by concept rather than by wording.
+        if (forced == null) (app.smartconvo.engine.structure.StatementFields.answer(q, idx.docs) ?: rawQuestion.takeIf { it != q }?.let { app.smartconvo.engine.structure.StatementFields.answer(it, idx.docs) })?.let { return routed("statement-field", it) }
         // Tax demand bills read their own "pay by" table (month rows, rebate) before the general table reader.
         if (forced == null) app.smartconvo.engine.structure.TaxBills.answer(q, idx.docs)?.let { return routed("tax-bill", it) }
         // Tables: statement transactions, a given row or column, invoice items, fee charts.

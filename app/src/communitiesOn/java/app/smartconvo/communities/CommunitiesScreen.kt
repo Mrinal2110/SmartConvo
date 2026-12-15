@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VolumeUp
@@ -120,35 +119,6 @@ internal fun CommunitiesScreen(host: CommunitiesHost) {
 
 // ------------------------------------------------------------------ app start: sign in
 
-/** First launch: Google sign-in for everyone (user decision). Documents still stay on the phone. */
-@Composable
-internal fun SignInScreen(done: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-        app.smartconvo.ui.Wordmark(56f)
-        Text(
-            "Ask your documents anything, and follow your school, coaching centre or society.",
-            fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp),
-        )
-        Text(
-            "Your own documents stay private on this phone. Signing in is needed once, with an internet connection.",
-            fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 12.dp),
-        )
-        Spacer(Modifier.height(32.dp))
-        PillButton("Continue with Google", modifier = Modifier.fillMaxWidth(), enabled = !busy) {
-            scope.work({ busy = it }, { error = it }) {
-                Dore.signInWithGoogle(context)
-                if (!Dore.isGuest) done() else error = "Google sign-in didn't finish. Try again."
-            }
-        }
-        if (busy) CircularProgressIndicator(Modifier.padding(top = 16.dp).size(22.dp), strokeWidth = 2.dp)
-        Status(error, true)
-    }
-}
-
 /** A build made without its Firebase ids: sign-in can't work, and the app never opens without it. */
 @Composable
 internal fun SignInMissingScreen() {
@@ -179,12 +149,12 @@ private fun Badge(verified: Boolean) {
 }
 
 @Composable
-private fun Status(text: String?, error: Boolean = false) {
+internal fun Status(text: String?, error: Boolean = false) {
     if (text != null) Text(text, fontSize = 13.sp, color = if (error) Danger else Muted, modifier = Modifier.padding(vertical = 8.dp))
 }
 
 /** Runs a server call, showing a spinner flag and a plain message on failure. */
-private fun CoroutineScope.work(busy: (Boolean) -> Unit, fail: (String) -> Unit, block: suspend () -> Unit) = launch {
+internal fun CoroutineScope.work(busy: (Boolean) -> Unit, fail: (String) -> Unit, block: suspend () -> Unit) = launch {
     busy(true)
     try { block() } catch (e: ApiError) { fail(e.message ?: "Something went wrong") } catch (e: Exception) {
         fail("Can't reach DoRe right now. Check your connection.")
@@ -278,10 +248,17 @@ private fun HomePage(go: (Page) -> Unit, back: () -> Unit) {
             }
         }
     }
+    // Pull down to refresh; the spinner shows only for a pull, the first load keeps its own.
+    var pulled by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) { if (!busy) pulled = false }
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = pulled && busy,
+        onRefresh = { pulled = true; refresh++ },
+        modifier = Modifier.fillMaxSize(),
+    ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
         item {
             Header("Community", back) {
-                RoundIcon(Icons.Default.Refresh, "Refresh") { refresh++ }
                 RoundIcon(Icons.Default.Add, "Create community") { go(Page.Create) }
             }
         }
@@ -297,7 +274,7 @@ private fun HomePage(go: (Page) -> Unit, back: () -> Unit) {
             items(results, key = { "r" + it.id }) { c -> CommunityRow(c) { go(Page.OneCommunity(c.id)) } }
         } else {
             item { Segmented(listOf("Feed", "Following", "Inbox"), tab, { tab = it }, Modifier.padding(bottom = 10.dp)) }
-            if (busy) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            if (busy && !pulled) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             item { Status(error, true) }
             when (tab) {
                 0 -> {
@@ -330,6 +307,7 @@ private fun HomePage(go: (Page) -> Unit, back: () -> Unit) {
             }
         }
     }
+}
 }
 
 @Composable

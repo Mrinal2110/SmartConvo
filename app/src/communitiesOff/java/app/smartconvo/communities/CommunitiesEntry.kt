@@ -12,8 +12,18 @@ object CommunitiesEntry {
     fun init(app: Application) {}
     fun event(event: Event?) {}
     /** No account in the offline build: the app opens straight away. */
-    @Composable fun StartGate(content: @Composable () -> Unit) = content()
+    @Composable fun StartGate(vm: AppViewModel, content: @Composable () -> Unit) = content()
     @Composable fun Screen(host: CommunitiesHost) {}
     @Composable fun AccountButton() {}
     @Composable fun AnswerFooter(vm: AppViewModel, question: String, answer: AnswerRecord) {}
+    /** Answer reports wait on the phone; this build has no account to send them with. */
+    fun reportAnswer(report: org.json.JSONObject) {}
+    val accountName: String? get() = null
+    val accountEmail: String? get() = null
+    val accountKind: String get() = "This phone only"
+    val usageShared: Boolean get() = false
+    fun shareUsage(on: Boolean) {}
+    suspend fun signOut(context: android.content.Context) {}
+    /** Deletes the account and everything it holds on the server. Nothing to delete without an account. */
+    suspend fun deleteAccount(context: android.content.Context) {}
 }
