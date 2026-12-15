@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,18 +112,19 @@ fun ReaderScreen(doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, o
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close document", tint = TextHi) }
                 Column(Modifier.weight(1f)) {
-                    Text(displayTitle(doc.name), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(displayTitle(doc.name), style = Type.title.copy(fontSize = 22.sp, lineHeight = 26.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull(formatTag(doc.format), doc.pageCount?.let { partCount(doc.format, it) }).joinToString(" · "), fontSize = 12.sp, color = Muted)
                 }
             }
-            LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
+            // A comfortable measure on wide screens: text never runs wider than a book page.
+            LazyColumn(state = state, modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
                 if (facts != null) item(key = "facts") { KeyFacts(facts) }
                 itemsIndexed(items, key = { i, it -> "${it.first}-$i" }) { _, item ->
                     when (item) {
                         is ReadItem.Page -> Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(item.label, fontSize = 11.sp, color = Muted)
-                            Spacer(Modifier.width(10.dp))
-                            HorizontalDivider(Modifier.weight(1f), color = Card2)
+                            Text(item.label.uppercase(), style = Type.overline, color = Muted)
+                            Spacer(Modifier.width(12.dp))
+                            HorizontalDivider(Modifier.weight(1f), thickness = 0.5.dp, color = Line)
                         }
                         is ReadItem.Text -> Passage(item.block, item.block.ordinal == focus)
                         is ReadItem.Table -> TableView(item.rows, focus != null && focus in item.ordinals)
@@ -136,19 +138,22 @@ fun ReaderScreen(doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, o
 
 @Composable
 private fun Passage(b: Block, marked: Boolean) {
-    val mod = Modifier.fillMaxWidth().padding(vertical = 4.dp).let {
-        if (marked) it.clip(RoundedCornerShape(12.dp)).background(Yellow.copy(alpha = if (Colors.p.dark) 0.18f else 0.55f)).padding(8.dp) else it
+    // The cited passage: a gold rule in the margin and the faintest gold wash, like a reader's pencil mark.
+    val mod = Modifier.fillMaxWidth().padding(vertical = 5.dp).let {
+        if (marked) it.clip(RoundedCornerShape(8.dp)).background(Gold.copy(alpha = if (Colors.p.dark) 0.12f else 0.08f))
+            .drawBehind { drawRect(Gold, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }
+            .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp) else it
     }
     when (b.kind) {
-        BlockKind.HEADING -> Text(b.text, mod.padding(top = 10.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, lineHeight = 25.sp)
-        else -> Text(b.text, mod, fontSize = 15.sp, lineHeight = 23.sp, color = TextHi.copy(alpha = 0.92f))
+        BlockKind.HEADING -> Text(b.text, mod.padding(top = 14.dp), style = Type.title.copy(fontSize = 24.sp, lineHeight = 30.sp), color = TextHi)
+        else -> Text(b.text, mod, fontSize = 16.sp, lineHeight = 26.sp, color = TextHi.copy(alpha = 0.92f))
     }
 }
 
 /** One quiet card in place of a map or plan page's scattered labels. */
 @Composable
 private fun PictureNote(kind: app.smartconvo.engine.structure.PageKinds.Kind) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(Card).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(16.dp)) {
         Text(kind.word.replaceFirstChar { it.uppercase() } + " page", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
         Text("This page is a picture. Its labels are kept for search, so you can still ask about it in chat.", fontSize = 13.sp, color = Muted, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
     }
@@ -158,11 +163,11 @@ private fun PictureNote(kind: app.smartconvo.engine.structure.PageKinds.Kind) {
 private fun TableView(rows: List<List<String>>, marked: Boolean) {
     if (rows.isEmpty()) return
     val cols = rows.maxOf { it.size }
-    val bg = if (marked) Yellow.copy(alpha = if (Colors.p.dark) 0.12f else 0.45f) else Card
+    val bg = if (marked) Gold.copy(alpha = if (Colors.p.dark) 0.14f else 0.12f) else Card
     // Narrow tables (up to three columns) reflow to the screen width and wrap their text, like a reader's
     // reflow mode (idea from KOReader, own code); wider tables keep sideways scrolling.
     if (cols <= REFLOW_COLUMNS) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(bg).padding(vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(bg).padding(vertical = 6.dp)) {
             rows.forEachIndexed { r, row ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
                     for (c in 0 until cols) {
@@ -173,13 +178,13 @@ private fun TableView(rows: List<List<String>>, marked: Boolean) {
                         )
                     }
                 }
-                if (r == 0 && rows.size > 1) HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = Card2)
+                if (r == 0 && rows.size > 1) HorizontalDivider(Modifier.padding(horizontal = 12.dp), thickness = 0.5.dp, color = Line)
             }
         }
         return
     }
     Box(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(16.dp))
             .background(bg).horizontalScroll(rememberScrollState()),
     ) {
         Column(Modifier.padding(vertical = 6.dp)) {
@@ -193,7 +198,7 @@ private fun TableView(rows: List<List<String>>, marked: Boolean) {
                         )
                     }
                 }
-                if (r == 0 && rows.size > 1) HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = Card2)
+                if (r == 0 && rows.size > 1) HorizontalDivider(Modifier.padding(horizontal = 12.dp), thickness = 0.5.dp, color = Line)
             }
         }
     }

@@ -509,7 +509,7 @@ fun TurnView(
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            Box(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(20.dp)).background(Card).padding(horizontal = 16.dp, vertical = 11.dp)) {
+            Box(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(horizontal = 16.dp, vertical = 11.dp)) {
                 Text(turn.question, fontSize = 16.sp, lineHeight = 22.sp)
             }
         }
@@ -523,7 +523,7 @@ fun TurnView(
                         Spacer(Modifier.width(10.dp))
                         Text(
                             "Retry", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = OnPill,
-                            modifier = Modifier.clip(CircleShape).background(Pill).clickable(onClick = onRetry)
+                            modifier = Modifier.clip(CircleShape).background(Pill).pressable(onClick = onRetry)
                                 .semantics { role = Role.Button }.padding(horizontal = 12.dp, vertical = 5.dp),
                         )
                     }
@@ -553,11 +553,18 @@ fun TurnView(
                         }
                         // Under the answer only the source hint (tap for the evidence). Copy, Share, Read aloud and Ask
                         // again live in the long-press menu, so the chat stays clean.
-                        if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) Text(
-                            sourceHint(a), fontSize = 11.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp).offset(x = (-6).dp).clip(CircleShape).clickable(onClickLabel = "More detail") { onOpenSource(a) }
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
-                        )
+                        // The source as one quiet capsule: a hairline, a small page mark and the source in gold words.
+                        if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) Row(
+                            Modifier.padding(top = 10.dp).clip(CircleShape)
+                                .border(0.5.dp, Line, CircleShape)
+                                .pressable(label = "More detail") { onOpenSource(a) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(if (a.citations.isNotEmpty()) Icons.Default.Description else Icons.Outlined.Info, null, Modifier.size(14.dp), tint = Gold)
+                            Spacer(Modifier.width(6.dp))
+                            Text(sourceHint(a), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = GoldText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         footer(a)
                 }
             }
@@ -700,7 +707,7 @@ internal fun RevealText(text: String, animate: Boolean) {
         }
     }
     val done = finished || progress.value >= end
-    if (done) { Text(text, fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.testTag("answer-shown")); return }
+    if (done) { Text(text, fontSize = 17.sp, lineHeight = 26.sp, modifier = Modifier.testTag("answer-shown")); return }
     val shown = buildAnnotatedString {
         append(text)
         // Words not yet "printed" are transparent; the last few fade in. Spaces and layout stay as final.
@@ -709,7 +716,7 @@ internal fun RevealText(text: String, animate: Boolean) {
             if (t < 1f) addStyle(SpanStyle(color = TextHi.copy(alpha = t)), r.first, r.last + 1)
         }
     }
-    Text(shown, fontSize = 16.sp, lineHeight = 24.sp, color = TextHi, modifier = Modifier.testTag("answer-revealing").clearAndSetSemantics { this.text = AnnotatedString(text) })
+    Text(shown, fontSize = 17.sp, lineHeight = 26.sp, color = TextHi, modifier = Modifier.testTag("answer-revealing").clearAndSetSemantics { this.text = AnnotatedString(text) })
 }
 
 /** Five thin bars that follow the microphone's loudness while listening (static bars when motion is reduced). */
