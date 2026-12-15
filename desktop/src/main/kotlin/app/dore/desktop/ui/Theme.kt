@@ -107,7 +107,7 @@ object Type {
     val answer get() = TextStyle(fontFamily = Sans, fontSize = 17.sp, lineHeight = 26.sp)
     val body get() = TextStyle(fontFamily = Sans, fontSize = 15.sp, lineHeight = 22.sp)
     val overline get() = TextStyle(fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
-    val wordmark get() = TextStyle(fontFamily = Wordmark, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp)
+    val wordmark get() = TextStyle(fontFamily = Wordmark, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.5).sp)
 }
 
 private fun scheme(p: Palette) = (if (p.dark) darkColorScheme() else lightColorScheme()).copy(

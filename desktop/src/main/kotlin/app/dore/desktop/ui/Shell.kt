@@ -136,7 +136,7 @@ private fun ToggleRow(title: String, body: String, on: Boolean, onChange: (Boole
 fun SignInScreen(configured: Boolean, busy: Boolean, error: String?, onSignIn: () -> Unit) {
     Box(Modifier.fillMaxSize().background(P.bg), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("dore", style = Type.wordmark.copy(fontSize = 72.sp, lineHeight = 80.sp), color = P.textHi)
+            Text("dore", style = Type.wordmark.copy(fontSize = 56.sp, lineHeight = 64.sp), color = P.textHi)
             Text("Answers from your own files, on this PC.", color = P.muted, style = Type.body)
             Spacer(Modifier.size(10.dp))
             when {
@@ -147,7 +147,7 @@ fun SignInScreen(configured: Boolean, busy: Boolean, error: String?, onSignIn: (
             error?.let { Text(it, color = P.danger, style = Type.body) }
             Text(
                 "Your files stay on this PC, encrypted. Signing in only identifies you to dore.",
-                color = P.muted, fontFamily = Sans, fontSize = 12.sp, modifier = Modifier.padding(top = 18.dp),
+                color = P.muted, fontFamily = Sans, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 18.dp),
             )
         }
     }
