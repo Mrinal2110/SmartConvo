@@ -81,6 +81,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -202,11 +210,11 @@ internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions:
 
 // ------------------------------------------------------------------------------------------ main
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(vm: AppViewModel) {
-    // Three places side by side, swiped like pages (beta): My Space (the Library), DoRe (the companion
-    // chat, the front door) and Communities. Tapping a name at the top goes there too.
+    // Three places in a bottom bar, like the apps people already know: My Space (the Library), DoRe (the
+    // companion chat, the front door) and Community. Pages do not swipe, so swipes stay with the content.
     val places = if (app.smartconvo.communities.CommunitiesEntry.ENABLED) listOf("My Space", "DoRe", "Community") else listOf("My Space", "DoRe")
     val pager = rememberPagerState(initialPage = 1) { places.size }
     val scope = rememberCoroutineScope()
@@ -223,11 +231,13 @@ fun MainScreen(vm: AppViewModel) {
     androidx.activity.compose.BackHandler(pager.currentPage != 1) { go(1) }
 
     CompositionLocalProvider(LocalShell provides Shell({ adding = true }, { settingsSheet = true }, onLibrary = { go(0) }, onChat = { go(1) }, onCommunities = { go(2) })) {
+    val typing = androidx.compose.foundation.layout.WindowInsets.isImeVisible
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        PlaceTabs(places, pager.currentPage) { go(it) }
-        Box(Modifier.weight(1f)) {
+        // While the bar shows, it owns the bottom system inset, so the pages do not pad for it twice.
+        val pages = if (typing) Modifier.weight(1f) else Modifier.weight(1f).consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars)
+        Box(pages) {
             if (vm.busy) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Pill)
-            else HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 0, key = { places[it] }) { page ->
+            else HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = false, beyondViewportPageCount = 0, key = { places[it] }) { page ->
                 when (page) {
                     0 -> DocumentsScreen(vm, onAsk = { s -> vm.chooseScope(s); go(1) }, onRead = { if (vm.originals.has(it)) viewing = it else reading = it to null })
                     2 -> app.smartconvo.communities.CommunitiesEntry.Screen(
@@ -240,6 +250,7 @@ fun MainScreen(vm: AppViewModel) {
                 }
             }
         }
+        if (!typing) PlaceBar(places, pager.currentPage) { go(it) }
     }
     }
     if (settingsSheet) {
@@ -283,28 +294,38 @@ fun MainScreen(vm: AppViewModel) {
 }
 
 /**
- * The places along the top as one quiet capsule: the current place is an ink segment, the others plain
- * text. The ink eases between segments so a swipe and a tap feel the same.
+ * The bottom bar: one icon and a short name per place. The current place is ink with a filled icon and a
+ * small gold mark above it; the others are quiet outlines. A hairline separates it from the page.
  */
 @Composable
-private fun PlaceTabs(places: List<String>, current: Int, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(CircleShape).background(Card).padding(4.dp),
-    ) {
-        places.forEachIndexed { i, name ->
-            val selected = i == current
-            val fill by androidx.compose.animation.animateColorAsState(if (selected) Pill else Color.Transparent, tween(260, easing = Smooth), label = "tab")
-            val ink by androidx.compose.animation.animateColorAsState(if (selected) OnPill else Muted, tween(260, easing = Smooth), label = "tabText")
-            Box(
-                Modifier.weight(1f).height(36.dp).clip(CircleShape).background(fill)
-                    .clickable(onClickLabel = "Open $name") { onSelect(i) }
-                    .semantics { role = Role.Tab; this.selected = selected },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(name, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = ink, maxLines = 1)
+private fun PlaceBar(places: List<String>, current: Int, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Bar)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            places.forEachIndexed { i, name ->
+                val selected = i == current
+                val ink by androidx.compose.animation.animateColorAsState(if (selected) TextHi else Muted, tween(220, easing = Smooth), label = "place")
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
+                        .clickable(onClickLabel = "Open $name") { onSelect(i) }
+                        .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = selected },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(Modifier.size(width = 16.dp, height = 2.dp).clip(CircleShape).background(if (selected) Gold else Color.Transparent))
+                    Spacer(Modifier.height(6.dp))
+                    Icon(placeIcon(name, selected), null, Modifier.size(24.dp), tint = ink)
+                    Spacer(Modifier.height(3.dp))
+                    Text(name, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = ink, maxLines = 1)
+                }
             }
         }
     }
+}
+
+private fun placeIcon(name: String, selected: Boolean): ImageVector = when (name) {
+    "My Space" -> if (selected) Icons.Filled.Folder else Icons.Outlined.Folder
+    "Community" -> if (selected) Icons.Filled.Groups else Icons.Outlined.Groups
+    else -> if (selected) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome
 }
 
 @Composable
