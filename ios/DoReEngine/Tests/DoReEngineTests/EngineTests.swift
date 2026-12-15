@@ -242,10 +242,14 @@ final class NicknameTests: XCTestCase {
     }
 
     func testMentionToken() {
-        XCTAssertEqual(Mentions.token("@lea"), Mentions.Token(start: 0, query: "lea"))
-        XCTAssertEqual(Mentions.token("what is @"), Mentions.Token(start: 8, query: ""))
-        XCTAssertNil(Mentions.token("mail bru@example"))
-        XCTAssertNil(Mentions.token("no mention"))
+        XCTAssertEqual(Mentions.active("@lea"), Mentions.Token(sigil: "@", query: "lea", start: 0, end: 4))
+        XCTAssertEqual(Mentions.active("what is #ta")?.sigil, "#")
+        XCTAssertEqual(Mentions.active("what is @")?.query, "")
+        XCTAssertNil(Mentions.active("mail bru@example"))
+        XCTAssertNil(Mentions.active("I like C#"))
+        XCTAssertNil(Mentions.active("no mention"))
+        let t = Mentions.active("@lease when is rent due", cursor: 6)!
+        XCTAssertEqual(Mentions.remove("@lease when is rent due", t), "when is rent due")
     }
 
     func testSuggestOrder() {
@@ -253,11 +257,31 @@ final class NicknameTests: XCTestCase {
         guard case let .committed(a) = lib.add(doc("Insurance policy.txt")), case let .committed(b) = lib.add(doc("payslip.txt")),
               case let .committed(c) = lib.add(doc("my lease.txt")) else { return XCTFail() }
         let nicks = [b.docId: "salary", c.docId: "lease"]
-        XCTAssertEqual(Mentions.suggest("sal", lib.documents, nicks).map(\.docId), [b.docId])
-        XCTAssertEqual(Mentions.suggest("pol", lib.documents, nicks).map(\.docId), [a.docId], "a word starts with")
-        XCTAssertEqual(Mentions.suggest("lease", lib.documents, nicks).first?.docId, c.docId)
-        XCTAssertEqual(Mentions.suggest("", lib.documents, nicks).count, 3)
-        XCTAssertEqual(Mentions.suggest("s", lib.documents, nicks).map(\.docId), [b.docId, c.docId, a.docId], "starts-with, then nickname contains, then name contains")
+        let cands = lib.documents.map { Mentions.file($0, nickname: nicks[$0.docId]) }
+        XCTAssertEqual(Mentions.suggest("sal", cands).map(\.id), [b.docId])
+        XCTAssertEqual(Mentions.suggest("pol", cands).map(\.id), [a.docId], "a word starts with")
+        XCTAssertEqual(Mentions.suggest("lease", cands).first?.id, c.docId)
+        XCTAssertEqual(Mentions.suggest("", cands).count, 3)
+        XCTAssertEqual(Mentions.suggest("s", cands).map(\.id), [b.docId, a.docId, c.docId], "same as Kotlin: ties keep library order")
+    }
+
+    func testStacks() {
+        let store = InMemoryFolderStore()
+        var t: Int64 = 0
+        let f = Folders(libraryId: "s", store: store, clock: { t += 1; return t })
+        let tax = f.create("  Tax   2026 ", ["a", "b"])
+        XCTAssertEqual(tax.name, "Tax 2026")
+        XCTAssertEqual(f.create("", ["a"]).name, "New stack")
+        XCTAssertEqual(f.suggestName(), "New stack 2")
+        XCTAssertEqual(f.stacksOf("a").count, 2, "a file can be in several stacks")
+        f.add(tax.id, ["b", "c"])
+        XCTAssertEqual(f.find(tax.id)?.docIds, ["a", "b", "c"])
+        f.sync(["a", "c"])
+        XCTAssertEqual(f.find(tax.id)?.docIds, ["a", "c"])
+        XCTAssertEqual(Folders(libraryId: "s", store: store).all.map(\.name), ["Tax 2026", "New stack"], "persists, oldest first")
+        XCTAssertEqual(Mentions.suggest("tax", f.candidates()).first?.label, "Tax 2026")
+        XCTAssertTrue(f.delete(tax.id))
+        XCTAssertEqual(f.all.count, 1)
     }
 }
 
