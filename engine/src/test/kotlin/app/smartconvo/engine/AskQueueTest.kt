@@ -20,10 +20,11 @@ class AskQueueTest {
         val q = AskQueue(engine())
         val done = Collections.synchronizedList(mutableListOf<Int>())
         val gate = CountDownLatch(1)
-        // Hold the queue with the first question, then line up the rest one by one.
-        val first = thread { q.ask("What is the employee ID?", null, stillWanted = { gate.await(); true }); done += 0 }
+        // Hold the queue with the first question, then line up the rest one by one. The order is recorded
+        // inside the queue (stillWanted runs when a question gets its turn), not after it returns.
+        val first = thread { q.ask("What is the employee ID?", null, stillWanted = { gate.await(); done += 0; true }) }
         Thread.sleep(50)
-        val rest = (1..4).map { i -> thread { q.ask("What is the employee ID?", null); done += i }.also { Thread.sleep(50) } }
+        val rest = (1..4).map { i -> thread { q.ask("What is the employee ID?", null, stillWanted = { done += i; true }) }.also { Thread.sleep(50) } }
         gate.countDown()
         (listOf(first) + rest).forEach { it.join() }
         assertEquals(listOf(0, 1, 2, 3, 4), done)
