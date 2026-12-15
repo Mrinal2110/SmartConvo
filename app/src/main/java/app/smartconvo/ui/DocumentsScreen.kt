@@ -162,7 +162,13 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
     }
     fun toggle(id: String) { selected = if (id in selected) selected - id else selected + id }
     // Chat follows where you are: inside a stack it asks only that stack; in the Library, every document.
-    LaunchedEffect(openFolder?.id) { vm.chooseScope(openFolder?.let { Scope.InFolder(it.id) } ?: Scope.Loose) }
+    // Opening or closing a stack points the chat at it. Coming back to My Space (the bottom bar) changes
+    // nothing: the place chosen on the dore screen, by @, # or the header, stays.
+    var pointedAt by rememberSaveable { mutableStateOf(openFolderId) }
+    LaunchedEffect(openFolder?.id) {
+        val id = openFolder?.id
+        if (id != pointedAt) { pointedAt = id; vm.chooseScope(id?.let { Scope.InFolder(it) } ?: Scope.Loose) }
+    }
 
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
