@@ -219,8 +219,8 @@ def test_saving_is_off_unless_the_publisher_allows_it(world):
     assert r.status_code == 201, r.text
     pid = r.json()["publication"]["id"]
     assert r.json()["publication"]["allow_saving"] is True
-    assert world["owner"].post(f"/publications/{pid}/publish").status_code == 200
-    assert world["follower"].get(f"/publications/{pid}").json()["publication"]["allow_saving"] is True
+    # Read back as a draft (publishing would push to followers, which other tests count).
+    assert world["owner"].get(f"/publications/{pid}").json()["publication"]["allow_saving"] is True
 
 
 def test_publish_pushes_once_to_topic(world):
