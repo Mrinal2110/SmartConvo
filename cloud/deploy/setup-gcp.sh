@@ -68,7 +68,7 @@ gcloud iam service-accounts add-iam-policy-binding "$DEPLOY_SA" --role roles/iam
   --member "principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.repository/$REPO_GH" >/dev/null
 
 echo "== Firestore TTL (old counters, retries, pushes, tokens and learning signals delete themselves)"
-for group in counters requests outbox push_tokens signals; do
+for group in counters requests outbox push_tokens signals usage; do
   gcloud firestore fields ttls update expire_at --collection-group "$group" --enable-ttl --async >/dev/null 2>&1 || \
     echo "!! TTL for $group not set (create the Firestore database first, then run again)"
 done

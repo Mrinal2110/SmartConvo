@@ -1,0 +1,138 @@
+"""Opt-in usage analytics for every DoRe app (Android, iOS, Windows), one contract: design/analytics.json.
+
+The apps send fixed event names only, and only after the person turns "Share usage stats" on. Each event
+is kept for SC_USAGE_DAYS (Firestore TTL on expire_at), counted per day and platform in usage_daily, and
+the account's users/{uid}.usage.{platform} keeps first and last seen. Windows has no Firebase Analytics
+SDK, so its events are forwarded to GA4 through the Measurement Protocol when the secret is configured.
+"""
+import logging
+import os
+import time
+from datetime import datetime, timedelta, timezone
+
+import httpx
+from fastapi import Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from . import backend
+from .api import Caller, _counter_ref, _fs, _now, caller, moderator, router
+
+log = logging.getLogger("dore.usage")
+
+# Same list, same order as design/analytics.json and the Android Event enum (checked by tests/test_usage.py).
+EVENTS = (
+    "beta_open", "beta_opt_in", "import_success", "reading_open", "source_open",
+    "question_answered", "question_calculated", "question_clarification", "question_missing",
+    "question_unsupported", "question_conflicting", "community_open", "community_follow",
+    "community_create", "publication_open", "publication_publish", "note_sent", "note_replied",
+)
+PLATFORMS = ("android", "ios", "windows")
+RETENTION_DAYS = int(os.environ.get("SC_USAGE_DAYS", "90"))
+CALLS_PER_DAY = 300          # per account; clients batch, so a normal day is a few dozen
+MAX_EVENTS = 50
+CLOCK_SKEW = 300             # seconds an event may claim to be in the future
+MAX_AGE = 7 * 86400          # older queued events are stamped "now" rather than trusted
+
+# GA4 Measurement Protocol, for platforms without the Firebase Analytics SDK.
+GA4_ID = os.environ.get("SC_GA4_MEASUREMENT_ID", "")
+GA4_SECRET = os.environ.get("SC_GA4_API_SECRET", "")
+GA4_PLATFORMS = {p for p in os.environ.get("SC_GA4_FORWARD_PLATFORMS", "windows").split(",") if p}
+GA4_URL = "https://www.google-analytics.com/mp/collect"
+
+
+class UsageEventIn(BaseModel):
+    name: str = Field(max_length=40)
+    at: float = 0.0
+
+
+class UsageIn(BaseModel):
+    install: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
+    platform: str = Field(max_length=10)
+    app_version: str = Field(default="", max_length=20)
+    events: list[UsageEventIn] = Field(min_length=1, max_length=MAX_EVENTS)
+
+
+def _stamp(at: float, now: float) -> float:
+    return at if now - MAX_AGE <= at <= now + CLOCK_SKEW else now
+
+
+def forward_ga4(install: str, platform: str, app_version: str, events: list[tuple[str, float]], post=None) -> bool:
+    """Best effort: a failure here never fails the call, the event is already stored."""
+    if not (GA4_ID and GA4_SECRET) or platform not in GA4_PLATFORMS:
+        return False
+    post = post or httpx.post
+    ok = True
+    for i in range(0, len(events), 25):  # Measurement Protocol takes at most 25 events per request
+        body = {"client_id": install, "non_personalized_ads": True,
+                "user_properties": {"platform": {"value": platform}, "app_version": {"value": app_version}},
+                "events": [{"name": n, "params": {"engagement_time_msec": 1}, "timestamp_micros": int(at * 1e6)}
+                           for n, at in events[i:i + 25]]}
+        try:
+            r = post(GA4_URL, params={"measurement_id": GA4_ID, "api_secret": GA4_SECRET}, json=body, timeout=3.0)
+            ok = ok and r.status_code < 300
+        except Exception as e:  # network trouble: keep the request fast
+            log.warning("ga4 forward failed: %s", e)
+            ok = False
+    return ok
+
+
+@router.post("/me/usage", status_code=202)
+def usage(body: UsageIn, c: Caller = Depends(caller)) -> dict:
+    """Stores a batch of opt-in usage events from one app install."""
+    if body.platform not in PLATFORMS:
+        raise HTTPException(422, "unknown platform")
+    unknown = sorted({e.name for e in body.events if e.name not in EVENTS})
+    if unknown:
+        raise HTTPException(422, f"unknown event: {', '.join(unknown)}")
+    db, fs = backend.get().db, _fs()
+    now = time.time()
+    events = [(e.name, _stamp(e.at, now)) for e in body.events]
+
+    counter = _counter_ref(db, c.uid, "usage")
+    snap = counter.get()
+    if snap.exists and (snap.to_dict() or {}).get("n", 0) >= CALLS_PER_DAY:
+        raise HTTPException(429, "daily limit reached, try again tomorrow")
+    counter.set({"n": fs.Increment(1), "expire_at": _now() + timedelta(days=2)}, merge=True)
+
+    expire = _now() + timedelta(days=RETENTION_DAYS)
+    batch = db.batch()
+    for name, at in events:
+        when = datetime.fromtimestamp(at, timezone.utc)
+        batch.set(db.collection("usage").document(), {
+            "uid": c.uid, "install": body.install, "platform": body.platform, "app_version": body.app_version,
+            "name": name, "at": when, "day": f"{when:%Y%m%d}", "expire_at": expire})
+    per_day: dict[str, dict[str, int]] = {}
+    for name, at in events:
+        day = f"{datetime.fromtimestamp(at, timezone.utc):%Y%m%d}"
+        per_day.setdefault(day, {})
+        per_day[day][name] = per_day[day].get(name, 0) + 1
+    for day, counts in per_day.items():
+        batch.set(db.collection("usage_daily").document(f"{day}_{body.platform}"),
+                  {"day": day, "platform": body.platform, **{k: fs.Increment(v) for k, v in counts.items()}},
+                  merge=True)
+    user = db.collection("users").document(c.uid)
+    seen = ((user.get().to_dict() or {}).get("usage") or {}).get(body.platform) or {}
+    batch.set(user, {"usage": {body.platform: {
+        "app_version": body.app_version, "first_seen": seen.get("first_seen") or _now(), "last_seen": _now()}}},
+        merge=True)
+    batch.commit()
+
+    forward_ga4(body.install, body.platform, body.app_version, events)
+    return {"accepted": len(events)}
+
+
+@router.get("/usage/summary")
+def usage_summary(days: int = 7, c: Caller = Depends(moderator)) -> dict:
+    """Moderators: event counts per day and platform, newest first, from usage_daily."""
+    days = max(1, min(days, 90))
+    db = backend.get().db
+    today = _now()
+    out = []
+    for d in range(days):
+        day = f"{today - timedelta(days=d):%Y%m%d}"
+        for p in PLATFORMS:
+            snap = db.collection("usage_daily").document(f"{day}_{p}").get()
+            if snap.exists:
+                counts = {k: v for k, v in snap.to_dict().items() if k in EVENTS}
+                out.append({"day": day, "platform": p, "events": counts, "total": sum(counts.values())})
+    return {"days": out}

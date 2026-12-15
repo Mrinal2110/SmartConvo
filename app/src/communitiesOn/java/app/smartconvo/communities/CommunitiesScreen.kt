@@ -353,7 +353,7 @@ private fun CommunityPage(id: String, go: (Page) -> Unit, back: () -> Unit) {
         c = Api.community(id)
         Api.publications(id).let { pubs = it.first; drafts = it.second }
     }
-    LaunchedEffect(id) { load() }
+    LaunchedEffect(id) { load(); CommunitiesEntry.event(Event.COMMUNITY_OPEN) }
     val cur = c
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
         item { Header(cur?.name ?: "", back) { if (cur != null && !cur.isAdmin) RoundIcon(Icons.Default.Flag, "Report") { reporting = true } } }
@@ -755,6 +755,7 @@ private fun PublishPage(c: Community, back: () -> Unit) {
             scope.work({ busy = it }, { error = it }) {
                 val f = file
                 if (f != null) Api.publishFile(c.id, title.trim(), f.second, f.third, allowSaving) else Api.publishText(c.id, title.trim(), text.trim(), allowSaving)
+                CommunitiesEntry.event(Event.PUBLICATION_PUBLISH)
                 done = true
             }
         }
@@ -790,7 +791,7 @@ private fun NotesPage(c: Community, back: () -> Unit) {
                 if (n.relevance == "asker_confirmed") Text("The reader said this is about the publication.", fontSize = 12.sp, color = Muted)
                 Row(Modifier.padding(top = 6.dp)) {
                     PillButton("Send reply", enabled = !busy && reply.isNotBlank()) {
-                        scope.work({ busy = it }, { error = it }) { Api.reply(n.id, reply.trim()); load() }
+                        scope.work({ busy = it }, { error = it }) { Api.reply(n.id, reply.trim()); CommunitiesEntry.event(Event.NOTE_REPLIED); load() }
                     }
                 }
             } else NoteCard(n)
@@ -813,6 +814,7 @@ internal fun AskPublisherDialog(link: Link, question: String, close: () -> Unit)
         busy = true; error = null
         try {
             Api.askPublisher(link.publicationId, question, link.sha256, confirmed, requestId)
+            CommunitiesEntry.event(Event.NOTE_SENT)
             result = "Sent. ${link.communityName} will reply privately; you'll find it under Community > Inbox."
         } catch (e: ApiError) {
             val code = e.detail?.optString("code")

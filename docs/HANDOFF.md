@@ -82,6 +82,7 @@ GitHub Actions settings (names only, never put values in code or chat):
 | Variable | `DORE_GOOGLE_SERVICES_JSON` | Contents of `google-services.json` for the Communities build |
 | Variable (optional) | `DORE_APPCHECK_MODE` | `monitor` (default while phone-testing sideloaded builds: missing App Check tokens are logged, not refused) or `enforce` (set before real users) |
 | Variable (optional) | `DORE_API_URL`, `DORE_WEB_CLIENT_ID` | Override the server URL and Google web client id in the app build |
+| Cloud Run env (optional) | `SC_GA4_MEASUREMENT_ID`, `SC_GA4_API_SECRET` (as a Secret Manager secret), `SC_GA4_FORWARD_PLATFORMS` (default `windows`), `SC_USAGE_DAYS` (default 90) | Opt-in usage analytics, see `design/analytics.json`. Without the GA4 pair, Windows events are still stored in Firestore, just not shown in GA4 |
 | Secret | `DORE_KEYSTORE_B64`, `DORE_KEYSTORE_PASSWORD`, `DORE_KEY_ALIAS` | The DoRe signing key (base64 of `dore.jks`) |
 
 The release key's public fingerprints are registered in Firebase:

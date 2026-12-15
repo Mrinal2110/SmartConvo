@@ -948,3 +948,6 @@ def outbox_job(authorization: str | None = Header(default=None)) -> dict:
     if claims.get("email") != SCHEDULER_EMAIL or not claims.get("email_verified"):
         raise HTTPException(403, "not allowed")
     return {"sent": drain_outbox(50)}
+
+
+from . import usage as _usage  # noqa: E402,F401  registers /me/usage and /usage/summary (opt-in analytics)

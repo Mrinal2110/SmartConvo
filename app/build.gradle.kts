@@ -170,6 +170,7 @@ dependencies {
         implementation("com.google.firebase:firebase-auth")
         implementation("com.google.firebase:firebase-messaging")
         implementation("com.google.firebase:firebase-analytics")
+        implementation("androidx.lifecycle:lifecycle-process:2.9.4") // send queued usage events when the app leaves the screen
         implementation("com.google.firebase:firebase-appcheck-playintegrity")
         debugImplementation("com.google.firebase:firebase-appcheck-debug")
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")

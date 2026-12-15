@@ -37,16 +37,22 @@ object CommunitiesEntry {
         val app = context ?: return
         analytics = on
         app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).edit().putBoolean("analytics", on).apply()
-        val client = runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app) }.getOrNull() ?: return
-        client.setAnalyticsCollectionEnabled(on)
-        if (on) event(Event.BETA_OPT_IN) else client.resetAnalyticsData()
+        if (!on) Usage.reset()
+        val client = runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app) }.getOrNull()
+        client?.setAnalyticsCollectionEnabled(on)
+        if (on) event(Event.BETA_OPT_IN) else client?.resetAnalyticsData()
     }
 
-    /** Logs one fixed event name, with no parameters, only when analytics is on. */
+    /**
+     * Logs one fixed event name, with no parameters, only when analytics is on: to Firebase Analytics (GA4)
+     * and to DoRe's own database (Usage), the same way iOS and Windows do (design/analytics.json).
+     */
     fun event(event: Event?) {
         val app = context ?: return
         if (!analytics || event == null || !Dore.configured) return
-        runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app).logEvent(event.name.lowercase(), null) }
+        val name = event.name.lowercase()
+        runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app).logEvent(name, null) }
+        Usage.add(name)
     }
 
     fun init(app: Application) {
@@ -54,6 +60,7 @@ object CommunitiesEntry {
         Links.init(app)
         PushTokens.init(app)
         Dore.init(app)
+        Usage.init(app)
         analytics = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).getBoolean("analytics", false)
         if (analytics) event(Event.BETA_OPEN)
         PushTokens.register()

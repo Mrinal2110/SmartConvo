@@ -407,6 +407,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (pos < imports.size) imports[pos] = status
                     refresh()
                     indexMeanings()
+                    if (newDocId != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.IMPORT_SUCCESS)
                     onDone?.invoke(newDocId)
                 }
             }
@@ -472,6 +473,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (pos < imports.size) imports[pos] = status
                 refresh()
                 indexMeanings()
+                if (newDocId != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.IMPORT_SUCCESS)
                 onDone?.invoke(newDocId)
             }
         }
