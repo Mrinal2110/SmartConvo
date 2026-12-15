@@ -19,6 +19,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), r
 PROJECT = "demo-dore"
 os.environ.setdefault("SC_FIREBASE_PROJECT", PROJECT)
 os.environ["SC_COMMUNITIES"] = "1"
+os.environ["SC_SIGN_IN_PROVIDERS"] = "google.com,password"  # the emulator accounts use email + password
 os.environ.setdefault("SC_COMMUNITY_BUCKET", f"{PROJECT}.appspot.com")
 
 FLYER = ("Green Valley School annual day\n\nThe annual day is on 20 January 2027 at 5 pm in the main hall.\n\n"
@@ -137,12 +138,16 @@ def test_no_token_or_bad_token_is_401(env):
     assert client.get("/v1/c/search?q=green", headers={"Authorization": "Bearer junk"}).status_code == 401
 
 
-def test_guest_can_read_and_follow_but_not_create(world):
+def test_guest_accounts_are_refused_everywhere(world):
+    """No guests: a Google account is needed for everything, reading included (user decision 2026-12-15)."""
     g = world["guest"]
     assert g.post("/communities", {"handle": "guestclub", "name": "Guest Club"}).status_code == 403
-    assert g.get("/search", params={"q": "green"}).status_code == 200
-    assert g.put(f"/communities/{world['cid']}/follow").status_code == 200
-    assert g.delete(f"/communities/{world['cid']}/follow").status_code == 200
+    assert g.get("/search", params={"q": "green"}).status_code == 403
+    assert g.get(f"/communities/{world['cid']}").status_code == 403
+    assert g.put(f"/communities/{world['cid']}/follow").status_code == 403
+    assert g.get("/feed").status_code == 403
+    assert g.post(f"/publications/{world['pid']}/notes", {"question": "Late fee?", "sha256": world["sha"]}).status_code == 403
+    assert g.post("/me/usage", {"install": "abcdef12", "platform": "android", "events": [{"name": "beta_open"}]}).status_code == 403
 
 
 # ------------------------------------------------------------------ handles
