@@ -58,3 +58,22 @@ final class EncryptedNicknameStore: NicknameStore {
         try PrivateFiles.write(try Vault.shared.seal(try JSONEncoder().encode(map)), to: file(libraryId))
     }
 }
+
+/** Stacks for a library, sealed in one small file next to the library. */
+final class EncryptedFolderStore: FolderStore {
+    private let dir = PrivateFiles.directory("library")
+    private func file(_ libraryId: String) -> URL { dir.appendingPathComponent("\(libraryId).stacks") }
+
+    private func load(_ libraryId: String) -> [String: Folder] {
+        guard let sealed = try? Data(contentsOf: file(libraryId)), let plain = try? Vault.shared.open(sealed),
+              let map = try? JSONDecoder().decode([String: Folder].self, from: plain) else { return [:] }
+        return map
+    }
+    private func save(_ libraryId: String, _ map: [String: Folder]) {
+        if let data = try? JSONEncoder().encode(map), let sealed = try? Vault.shared.seal(data) { try? PrivateFiles.write(sealed, to: file(libraryId)) }
+    }
+
+    func loadFolders(_ libraryId: String) -> [Folder] { Array(load(libraryId).values) }
+    func saveFolder(_ libraryId: String, _ folder: Folder) { var m = load(libraryId); m[folder.id] = folder; save(libraryId, m) }
+    func deleteFolder(_ libraryId: String, _ folderId: String) { var m = load(libraryId); m[folderId] = nil; save(libraryId, m) }
+}

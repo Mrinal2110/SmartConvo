@@ -2,11 +2,19 @@ import DoReEngine
 import Foundation
 import SwiftUI
 
+/** What a question is limited to: one file ("@") or one stack ("#"). */
+struct AskScope: Equatable {
+    let sigil: Character
+    let id: String
+    let label: String
+    var chip: String { String(sigil) + label }
+}
+
 /** One turn in the DoRe chat: the question, then the answer once it is ready. */
 struct ChatTurn: Identifiable, Equatable {
     let id = UUID()
     let question: String
-    /** The "@" file the question was scoped to, if any. */
+    /** "@file" or "#stack" the question was scoped to, if any. */
     var scopeName: String? = nil
     var answer: AnswerRecord?
 }
@@ -25,12 +33,15 @@ final class AppModel: ObservableObject {
     /** docId → the person's nickname for it. */
     @Published private(set) var nicknames: [String: String] = [:]
     /** The file chosen with "@": questions go to it alone until the chip is removed. */
-    @Published var scope: DocumentRevision? = nil
+    @Published var scope: AskScope? = nil
+    /** The person's stacks (light groups of files; a file can be in several). */
+    @Published private(set) var stacks: [Folder] = []
 
     let store: EncryptedLibraryStore
     let library: Library
     private let asker: AskQueue
     private let nicknameBook: Nicknames
+    private let folders: Folders
     private var chatEpoch = 0
 
     init() {
@@ -41,6 +52,8 @@ final class AppModel: ObservableObject {
         nicknameBook = Nicknames(libraryId: "personal", store: EncryptedNicknameStore())
         documents = library.documents
         nicknames = nicknameBook.all
+        folders = Folders(libraryId: "personal", store: EncryptedFolderStore())
+        stacks = folders.all
     }
 
     var usedText: String { "\(documents.count) of \(Quota.MAX_DOCUMENTS) documents · \(Library.fmtBytes(library.textBytes)) of \(Library.fmtBytes(Quota.MAX_TEXT_BYTES))" }
@@ -101,7 +114,9 @@ final class AppModel: ObservableObject {
         _ = library.delete(doc.docId)
         nicknameBook.forget(doc.docId)
         nicknames = nicknameBook.all
-        if scope?.docId == doc.docId { scope = nil }
+        folders.sync(Set(library.documents.map(\.docId)))
+        stacks = folders.all
+        if scope?.sigil == "@" && scope?.id == doc.docId { scope = nil }
         documents = library.documents
     }
 
@@ -115,7 +130,21 @@ final class AppModel: ObservableObject {
         return problem
     }
 
-    func suggestions(_ query: String) -> [DocumentRevision] { Mentions.suggest(query, documents, nicknames) }
+    /** "@" suggests files (nickname first), "#" suggests stacks. */
+    func suggestions(_ token: Mentions.Token) -> [Mentions.Candidate] {
+        let candidates = token.sigil == "#" ? folders.candidates() : documents.map { Mentions.file($0, nickname: nicknames[$0.docId]) }
+        return Mentions.suggest(token.query, candidates)
+    }
+
+    // MARK: Stacks
+
+    func suggestStackName() -> String { folders.suggestName() }
+    func createStack(_ name: String, _ docIds: [String]) { folders.create(name, docIds); stacks = folders.all }
+    func renameStack(_ s: Folder, _ name: String) { folders.rename(s.id, name); stacks = folders.all; if scope?.id == s.id { scope = nil } }
+    func deleteStack(_ s: Folder) { folders.delete(s.id); stacks = folders.all; if scope?.id == s.id { scope = nil } }
+    func add(_ doc: DocumentRevision, to s: Folder) { folders.add(s.id, [doc.docId]); stacks = folders.all }
+    func remove(_ doc: DocumentRevision, from s: Folder) { folders.remove(s.id, [doc.docId]); stacks = folders.all }
+    func documents(in s: Folder) -> [DocumentRevision] { s.docIds.compactMap { library.find($0) } }
 
     func original(_ doc: DocumentRevision) -> Data? { store.original(doc.docId) }
 
@@ -125,12 +154,17 @@ final class AppModel: ObservableObject {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
         Haptics.light()
-        turns.append(ChatTurn(question: q, scopeName: scope.map(title)))
+        turns.append(ChatTurn(question: q, scopeName: scope?.chip))
         let id = turns[turns.count - 1].id
         let epoch = chatEpoch
         thinking = true
         let asker = self.asker, library = self.library
-        let scopeIds: Set<String>? = scope.map { [$0.docId] }
+        let scopeIds: Set<String>?
+        switch scope {
+        case let s? where s.sigil == "#": scopeIds = Set(folders.find(s.id)?.docIds ?? [])
+        case let s?: scopeIds = [s.id]
+        case nil: scopeIds = nil
+        }
         Task.detached(priority: .userInitiated) {
             let answer = asker.ask(q, scopeDocIds: scopeIds, sourcesVersion: { library.generation })
             await MainActor.run {

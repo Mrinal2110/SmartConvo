@@ -24,6 +24,7 @@ struct MySpaceView: View {
                     Menu {
                         Button { picking = true } label: { Label("Import a file", systemImage: "doc.badge.plus") }
                         Button { pasting = true } label: { Label("Paste text", systemImage: "doc.on.clipboard") }
+                        Button { model.createStack(model.suggestStackName(), []) } label: { Label("New stack", systemImage: "square.stack") }
                     } label: { Image(systemName: "plus") }
                     .accessibilityLabel("Add a document")
                 }
@@ -32,6 +33,7 @@ struct MySpaceView: View {
             .navigationDestination(for: String.self) { docId in
                 if let doc = model.library.find(docId) { ReaderView(doc: doc, highlight: nil) }
             }
+            .navigationDestination(for: Folder.self) { stack in StackView(stackId: stack.id) }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: Self.types, allowsMultipleSelection: true) { result in
             if case let .success(urls) = result { urls.forEach(model.importFile(at:)) }
@@ -60,12 +62,29 @@ struct MySpaceView: View {
                 HStack(spacing: Space.m) { ProgressView(); Text(status).font(Typo.small).foregroundStyle(Palette.inkMuted) }
                     .listRowBackground(Palette.canvas)
             }
+            if !model.stacks.isEmpty {
+                Section("Stacks") {
+                    ForEach(model.stacks) { stack in
+                        NavigationLink(value: stack) {
+                            Label { Text(stack.name).font(Typo.sans(16, .medium)) + Text("  \(stack.docIds.count)").font(Typo.small).foregroundColor(Palette.inkMuted) }
+                                icon: { Image(systemName: "square.stack").foregroundStyle(Palette.gold) }
+                        }
+                        .listRowBackground(Palette.canvas)
+                    }
+                }
+            }
             Section {
                 ForEach(model.documents, id: \.docId) { doc in
                     NavigationLink(value: doc.docId) { DocumentRow(doc: doc, nickname: model.nicknames[doc.docId]) }
                         .listRowBackground(Palette.canvas)
                         .contextMenu {
                             Button { settingsFor = doc } label: { Label("Nickname and details", systemImage: "info.circle") }
+                            Menu {
+                                ForEach(model.stacks) { st in
+                                    Button(st.name) { model.add(doc, to: st) }.disabled(st.docIds.contains(doc.docId))
+                                }
+                                Button { model.createStack(model.suggestStackName(), [doc.docId]) } label: { Label("New stack", systemImage: "plus") }
+                            } label: { Label("Add to stack", systemImage: "square.stack") }
                             Button(role: .destructive) { model.delete(doc) } label: { Label("Remove", systemImage: "trash") }
                         }
                         .swipeActions(edge: .leading) {
@@ -179,5 +198,53 @@ struct DocumentSettingsSheet: View {
     private func save() {
         problem = model.setNickname(doc, nickname)
         if problem == nil { dismiss() }
+    }
+}
+
+extension Folder: Hashable { public func hash(into h: inout Hasher) { h.combine(id) } }
+
+/** One stack: its files, rename, and remove (the files stay in My Space). */
+struct StackView: View {
+    let stackId: String
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var renaming = false
+    @State private var name = ""
+
+    private var stack: Folder? { model.stacks.first { $0.id == stackId } }
+
+    var body: some View {
+        Group {
+            if let stack {
+                List {
+                    if stack.docIds.isEmpty {
+                        Text("No files yet. In My Space, press and hold a file and choose Add to stack.").font(Typo.small).foregroundStyle(Palette.inkMuted)
+                            .listRowBackground(Palette.canvas)
+                    }
+                    ForEach(model.documents(in: stack), id: \.docId) { doc in
+                        NavigationLink(value: doc.docId) { DocumentRow(doc: doc, nickname: model.nicknames[doc.docId]) }
+                            .listRowBackground(Palette.canvas)
+                    }
+                    .onDelete { idx in idx.map { model.documents(in: stack)[$0] }.forEach { model.remove($0, from: stack) } }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .navigationTitle(stack.name)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button { name = stack.name; renaming = true } label: { Label("Rename", systemImage: "pencil") }
+                            Button(role: .destructive) { model.deleteStack(stack); dismiss() } label: { Label("Remove stack", systemImage: "trash") }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                    }
+                }
+                .alert("Rename stack", isPresented: $renaming) {
+                    TextField("Name", text: $name)
+                    Button("Cancel", role: .cancel) {}
+                    Button("Save") { model.renameStack(stack, name) }
+                } message: { Text("Removing a stack never removes its files.") }
+            }
+        }
+        .background(Palette.canvas)
     }
 }

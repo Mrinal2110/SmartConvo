@@ -55,7 +55,7 @@ public final class Nicknames: @unchecked Sendable {
             byDoc[docId] = nil
             return nil
         }
-        if nick.count > Nicknames.MAX { return "Keep the nickname to \(Nicknames.MAX) characters or fewer." }
+        if nick.count > Nicknames.MAX { return "Keep it under \(Nicknames.MAX) characters." }
         if !Nicknames.ALLOWED.matches(nick) { return "Use letters, numbers, spaces, dots, dashes or underscores." }
         if byDoc.contains(where: { $0.key != docId && $0.value.caseInsensitiveCompare(nick) == .orderedSame }) {
             return "Another file is already called \(nick)."
@@ -64,6 +64,12 @@ public final class Nicknames: @unchecked Sendable {
         do { try store.saveNickname(libraryId, docId, nick) } catch { return "Saving failed. Please try again." }
         byDoc[docId] = nick
         return nil
+    }
+
+    /** Drops nicknames of documents that no longer exist. */
+    public func sync(_ liveDocIds: Set<String>) {
+        lock.lock(); defer { lock.unlock() }
+        for id in byDoc.keys where !liveDocIds.contains(id) { try? store.saveNickname(libraryId, id, nil); byDoc[id] = nil }
     }
 
     /** A deleted document loses its nickname. */
@@ -75,49 +81,63 @@ public final class Nicknames: @unchecked Sendable {
     }
 }
 
-/** "@" suggestions on the DoRe screen. Mirrors Android's engine Mentions.kt. */
+/**
+ * "@" (a file, by nickname or name) and "#" (a stack) while typing a question. Port of Mentions in
+ * library/Nicknames.kt: pure text logic, so every app shows the same suggestions in the same order.
+ */
 public enum Mentions {
     public static let MAX_SUGGESTIONS = 6
 
-    /** An "@" token being typed at the end of [text]: its UTF-16 start (at the "@") and the query after it. */
-    public struct Token: Equatable, Sendable { public let start: Int; public let query: String }
+    /** The "@lea" or "#tax" being typed just before the cursor. Offsets are UTF-16. */
+    public struct Token: Equatable, Sendable { public let sigil: Character; public let query: String; public let start: Int; public let end: Int }
 
-    /**
-     * The "@" token at the end of [text], if any. It only counts at the start of the text or after a space,
-     * so email addresses don't trigger it; it runs to the end of the text, without a line break.
-     */
-    public static func token(_ text: String, marker: Character = "@") -> Token? {
-        let ns = text as NSString
-        let m = ns.range(of: String(marker), options: .backwards)
-        guard m.location != NSNotFound else { return nil }
-        if m.location > 0, let prev = Character(ns.substring(with: NSRange(location: m.location - 1, length: 1))) as Character?, !prev.isWhitespace { return nil }
-        let query = ns.substring(from: m.location + 1)
-        if query.contains(where: \.isNewline) || query.count > Nicknames.MAX || query.hasPrefix(" ") { return nil }
-        return Token(start: m.location, query: query)
+    /** Something that can be mentioned: [names] are matched (nickname first, then the file name). */
+    public struct Candidate: Equatable, Sendable {
+        public let id: String, label: String, detail: String?, names: [String]
+        public init(id: String, label: String, detail: String?, names: [String]) { self.id = id; self.label = label; self.detail = detail; self.names = names }
     }
 
-    /**
-     * Files for [query]: exact, then starts with, then a word starts with, then contains. On the same level a
-     * nickname match beats a file-name match; then library order. At most [limit].
-     */
-    public static func suggest(_ query: String, _ docs: [DocumentRevision], _ nicknames: [String: String], limit: Int = MAX_SUGGESTIONS) -> [DocumentRevision] {
-        let q = query.lowercased().kTrim
-        if q.isEmpty { return Array(docs.prefix(limit)) }
-        func level(_ s: String?) -> Int? {
-            guard let s = s?.lowercased() else { return nil }
-            if s == q { return 0 }
-            if s.hasPrefix(q) { return 1 }
-            if s.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { $0.hasPrefix(q) }) { return 2 }
-            if s.contains(q) { return 3 }
-            return nil
+    public static func active(_ text: String, cursor: Int? = nil) -> Token? {
+        let ns = text as NSString
+        let end = min(max(cursor ?? ns.length, 0), ns.length)
+        func ch(_ i: Int) -> Character { Character(ns.substring(with: NSRange(location: i, length: 1))) }
+        var i = end - 1
+        while i >= 0 && !ch(i).isWhitespace && ch(i) != "@" && ch(i) != "#" { i -= 1 }
+        if i < 0 || (ch(i) != "@" && ch(i) != "#") { return nil }
+        if i > 0 && !ch(i - 1).isWhitespace { return nil } // an email address or "C#", not a mention
+        return Token(sigil: ch(i), query: ns.substring(with: NSRange(location: i + 1, length: end - i - 1)), start: i, end: end)
+    }
+
+    /** Best matches first: exact, then starts-with, then a word starting with it, then contains. */
+    public static func suggest(_ query: String, _ candidates: [Candidate], limit: Int = MAX_SUGGESTIONS) -> [Candidate] {
+        let q = query.kTrim.lowercased()
+        if q.isEmpty { return Array(candidates.prefix(limit)) }
+        func score(_ c: Candidate) -> Int? {
+            c.names.enumerated().compactMap { idx, raw -> Int? in
+                let n = raw.lowercased()
+                let base: Int?
+                if n == q { base = 0 }
+                else if n.hasPrefix(q) { base = 1 }
+                else if n.split(whereSeparator: { " _-.".contains($0) }).contains(where: { $0.hasPrefix(q) }) { base = 2 }
+                else if n.contains(q) { base = 3 }
+                else { base = nil }
+                return base.map { $0 * 2 + min(idx, 1) } // the nickname wins over the file name at the same level
+            }.min()
         }
-        var ranked: [(Int, Int, Int, DocumentRevision)] = []
-        for (i, d) in docs.enumerated() {
-            let byNick = level(nicknames[d.docId]).map { ($0, 0) }
-            let byName = level(d.name).map { ($0, 1) }
-            guard let best = [byNick, byName].compactMap({ $0 }).min(by: { $0 < $1 }) else { continue }
-            ranked.append((best.0, best.1, i, d))
-        }
-        return ranked.sorted { ($0.0, $0.1, $0.2) < ($1.0, $1.1, $1.2) }.prefix(limit).map(\.3)
+        let scored = candidates.enumerated().compactMap { i, c in score(c).map { (c, $0, i) } }
+        return scored.sorted { ($0.1, $0.2) < ($1.1, $1.2) }.prefix(limit).map(\.0)
+    }
+
+    /** The question with the mention token taken out (the scope chip carries it instead). */
+    public static func remove(_ text: String, _ token: Token) -> String {
+        let ns = text as NSString
+        let rest = ns.substring(from: token.end).drop(while: { $0.isWhitespace })
+        let out = ns.substring(to: token.start) + rest
+        return token.start == 0 ? String(out.drop(while: { $0.isWhitespace })) : out
+    }
+
+    /** A file as a candidate: its nickname first, then its file name. */
+    public static func file(_ d: DocumentRevision, nickname: String?) -> Candidate {
+        Candidate(id: d.docId, label: nickname ?? d.name, detail: nickname == nil ? nil : d.name, names: [nickname, d.name].compactMap { $0 })
     }
 }

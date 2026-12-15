@@ -14,8 +14,8 @@ struct DoReView: View {
     @State private var pasting = false
     @FocusState private var focused: Bool
 
-    private var mention: Mentions.Token? { Mentions.token(input) }
-    private var suggestions: [DocumentRevision] { mention.map { model.suggestions($0.query) } ?? [] }
+    private var mention: Mentions.Token? { Mentions.active(input) }
+    private var suggestions: [Mentions.Candidate] { mention.map { model.suggestions($0) } ?? [] }
 
     var body: some View {
         NavigationStack {
@@ -50,7 +50,7 @@ struct DoReView: View {
             Text("Ask your documents").font(Typo.display).foregroundStyle(Palette.ink).multilineTextAlignment(.center)
             Text(model.documents.isEmpty
                  ? "Add a document to My Space first. DoRe answers only from your files and shows you where each answer is."
-                 : "DoRe answers only from your documents in My Space, and shows you where. Type @ to ask one file.")
+                 : "DoRe answers only from your documents in My Space, and shows you where. Type @ to ask one file, or # for a stack.")
                 .font(Typo.body).foregroundStyle(Palette.inkMuted).multilineTextAlignment(.center)
             if model.documents.isEmpty { Button("Go to My Space", action: openMySpace).buttonStyle(PrimaryButtonStyle()) }
             Spacer()
@@ -81,14 +81,14 @@ struct DoReView: View {
         }
     }
 
-    /** "@" suggestions: nickname first, original name under it. */
+    /** "@" file or "#" stack suggestions: nickname or stack name first, detail under it. */
     private var suggestionList: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(suggestions, id: \.docId) { d in
-                Button { choose(d) } label: {
+            ForEach(suggestions, id: \.id) { c in
+                Button { choose(c) } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("@" + model.title(d)).font(Typo.sans(16, .medium)).foregroundStyle(Palette.ink)
-                        if model.nicknames[d.docId] != nil { Text(d.name).font(Typo.small).foregroundStyle(Palette.inkMuted) }
+                        Text(String(mention?.sigil ?? "@") + c.label).font(Typo.sans(16, .medium)).foregroundStyle(Palette.ink)
+                        if let d = c.detail { Text(d).font(Typo.small).foregroundStyle(Palette.inkMuted) }
                     }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .padding(.horizontal, Space.l)
@@ -102,11 +102,11 @@ struct DoReView: View {
         .padding(.horizontal, Space.m).padding(.bottom, Space.xs)
     }
 
-    private func scopeChip(_ d: DocumentRevision) -> some View {
+    private func scopeChip(_ d: AskScope) -> some View {
         HStack {
             Button { model.scope = nil } label: {
                 HStack(spacing: Space.xs) {
-                    Text("@" + model.title(d)).font(Typo.small).lineLimit(1)
+                    Text(d.chip).font(Typo.small).lineLimit(1)
                     Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
                 }
                 .foregroundStyle(Palette.onAccent)
@@ -115,7 +115,7 @@ struct DoReView: View {
                 .frame(minHeight: 44)
             }
             .buttonStyle(PressStyle())
-            .accessibilityLabel("Asking \(model.title(d)) only. Remove to ask all documents.")
+            .accessibilityLabel("Asking \(d.label) only. Remove to ask all documents.")
             Spacer()
         }
         .padding(.horizontal, Space.m)
@@ -128,6 +128,9 @@ struct DoReView: View {
                 Button { picking = true } label: { Label("Import a file", systemImage: "doc.badge.plus") }
                 Button { pasting = true } label: { Label("Paste text", systemImage: "doc.on.clipboard") }
                 Button { input += (input.isEmpty || input.hasSuffix(" ") ? "@" : " @"); focused = true } label: { Label("Ask one file", systemImage: "at") }
+                if !model.stacks.isEmpty {
+                    Button { input += (input.isEmpty || input.hasSuffix(" ") ? "#" : " #"); focused = true } label: { Label("Ask one stack", systemImage: "number") }
+                }
             } label: { Image(systemName: "plus").font(.system(size: 17, weight: .medium)).frame(width: 40, height: 40) }
             .accessibilityLabel("Add")
             TextField(voice.listening ? "Listening…" : "Message", text: $input, axis: .vertical)
@@ -168,12 +171,12 @@ struct DoReView: View {
         .padding(.horizontal, Space.m).padding(.vertical, Space.s)
     }
 
-    /** Picking a file removes the "@" token from the text and scopes the next questions to that file. */
-    private func choose(_ d: DocumentRevision) {
+    /** Picking a file or stack removes the token from the text and scopes the next questions to it. */
+    private func choose(_ c: Mentions.Candidate) {
         Haptics.light()
-        if let t = mention { input = String((input as NSString).substring(to: t.start)).replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression) }
-        if !input.isEmpty { input += " " }
-        model.scope = d
+        guard let t = mention else { return }
+        input = Mentions.remove(input, t)
+        model.scope = AskScope(sigil: t.sigil, id: c.id, label: c.label)
         focused = true
     }
 
@@ -194,7 +197,7 @@ struct TurnView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             if let scope = turn.scopeName {
-                HStack { Spacer(); Text("@" + scope).font(Typo.small).foregroundStyle(Palette.inkMuted) }
+                HStack { Spacer(); Text(scope).font(Typo.small).foregroundStyle(Palette.inkMuted) }
             }
             HStack {
                 Spacer(minLength: Space.xxl)
