@@ -109,4 +109,4 @@ app/      Android app: Compose UI, PDFBox-Android, SQLite storage, voice
 ./gradlew :app:assembleDebug    # needs an Android SDK (ANDROID_HOME or local.properties)
 ```
 
-GitHub Actions builds the debug APK on every push and uploads it as the `smartconvo-debug-apk` artifact.
+The APK that people install is the signed Community build with Google sign-in, published by the "Communities app build" workflow as a pre-release named after `design/version.json` (for example `dore beta 0.8.0`). The offline build without sign-in exists only for the emulator tests and is never uploaded.

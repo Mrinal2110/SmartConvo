@@ -64,6 +64,11 @@ def caller(authorization: str | None = Header(default=None)) -> Caller:
     except Exception:
         raise HTTPException(401, "sign-in expired, sign in again")
     provider = (claims.get("firebase") or {}).get("sign_in_provider", "")
+    # Google accounts only: no guests (user decision 2026-12-15). SC_SIGN_IN_PROVIDERS widens it for the
+    # emulator tests, which sign in with email and password.
+    allowed = {p.strip() for p in os.environ.get("SC_SIGN_IN_PROVIDERS", "google.com").split(",") if p.strip()}
+    if provider not in allowed:
+        raise HTTPException(403, "sign in with Google")
     return Caller(claims["uid"], provider == "anonymous", bool(claims.get("moderator")))
 
 

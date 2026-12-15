@@ -140,7 +140,6 @@ internal fun SignInScreen(done: () -> Unit) {
         Spacer(Modifier.height(32.dp))
         PillButton("Continue with Google", modifier = Modifier.fillMaxWidth(), enabled = !busy) {
             scope.work({ busy = it }, { error = it }) {
-                Dore.ensureSignedIn()
                 Dore.signInWithGoogle(context)
                 if (!Dore.isGuest) done() else error = "Google sign-in didn't finish. Try again."
             }

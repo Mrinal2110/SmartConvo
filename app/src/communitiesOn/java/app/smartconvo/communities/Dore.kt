@@ -14,8 +14,8 @@ import kotlinx.coroutines.tasks.await
 
 /**
  * Firebase for Communities only, set up by hand from public app ids (no google-services plugin, no keys).
- * Sign-in starts as a guest (anonymous) account; Google sign-in upgrades the same account, so follows and
- * questions carry over. Every server call carries the sign-in token and an App Check token.
+ * Google sign-in is the only way in: no guest (anonymous) accounts, in the app, on the server or in the
+ * Firebase project. An old guest session is replaced at sign-in. Every server call carries the sign-in token and an App Check token.
  */
 object Dore {
     @Volatile var app: FirebaseApp? = null; private set
@@ -70,10 +70,10 @@ object Dore {
     val email: String? get() = app?.let { auth().currentUser?.email }
     val photoUrl: String? get() = app?.let { auth().currentUser?.photoUrl?.toString() }
 
-    /** A signed-in account (guest if needed). */
+    /** A Google account must be signed in: there are no guest accounts (user decision 2026-12-15). */
     suspend fun ensureSignedIn() {
-        val a = auth()
-        if (a.currentUser == null) a.signInAnonymously().await()
+        val u = auth().currentUser
+        if (u == null || u.isAnonymous) throw ApiError(401, "Sign in with Google")
     }
 
     suspend fun idToken(): String {
@@ -84,20 +84,11 @@ object Dore {
     suspend fun appCheckToken(): String? =
         runCatching { FirebaseAppCheck.getInstance(app!!).getAppCheckToken(false).await().token }.getOrNull()
 
-    /** Google sign-in: links to the guest account so its follows and questions are kept. */
+    /** Google sign-in, the only way in (no guest accounts; an old guest session is replaced). */
     suspend fun signInWithGoogle(context: Context) {
         val idToken = GoogleSignIn.idToken(context, BuildConfig.FIREBASE_WEB_CLIENT_ID)
         val credential = GoogleAuthProvider.getCredential(idToken, null)
-        val a = auth()
-        val user = a.currentUser
-        if (user != null && user.isAnonymous) {
-            runCatching { user.linkWithCredential(credential).await() }.getOrElse {
-                // This Google account is already in use: switch to it (the guest's follows stay with the guest).
-                a.signInWithCredential(credential).await()
-            }
-        } else {
-            a.signInWithCredential(credential).await()
-        }
+        auth().signInWithCredential(credential).await()
         PushTokens.register()
         signedIn.value = !isGuest
     }

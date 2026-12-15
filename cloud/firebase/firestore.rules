@@ -4,7 +4,8 @@ rules_version = '2';
 // questions, its own inbox. Notes are readable by the asker and by that community's owner and admins.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
+    // Google accounts only (user decision 2026-12-15: the app opens only after Google sign-in; no guests).
+    function signedIn() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'; }
     function community(cid) { return get(/databases/$(database)/documents/communities/$(cid)).data; }
     function isAdminOf(cid) {
       let c = community(cid);
