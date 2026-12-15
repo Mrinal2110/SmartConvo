@@ -12,6 +12,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.selected
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -227,38 +232,40 @@ internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(vm: AppViewModel) {
-    var tab by rememberSaveable { mutableStateOf(if (vm.documents.isEmpty()) 0 else 1) }
+    // Three places side by side, swiped like pages (friends beta): My Space (the Library), DoRe (the companion
+    // chat, the front door) and Communities. Tapping a name at the top goes there too.
+    val places = if (app.smartconvo.communities.CommunitiesEntry.ENABLED) listOf("My Space", "DoRe", "Communities") else listOf("My Space", "DoRe")
+    val pager = rememberPagerState(initialPage = 1) { places.size }
+    val scope = rememberCoroutineScope()
+    val reduce = LocalReduceMotion.current
+    fun go(page: Int) { scope.launch { if (reduce) pager.scrollToPage(page) else pager.animateScrollToPage(page) } }
     var source by remember { mutableStateOf<AnswerRecord?>(null) }
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
     var deviceSheet by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf<Pair<String, Int?>?>(null) } // document id, cited block
     var viewing by remember { mutableStateOf<String?>(null) } // document id shown as the original file
-    val reduce = LocalReduceMotion.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
+    // Back from My Space or Communities returns to DoRe.
+    androidx.activity.compose.BackHandler(pager.currentPage != 1) { go(1) }
 
-    CompositionLocalProvider(LocalShell provides Shell(vm.deviceConnected, { adding = true }, { deviceSheet = true }, onLibrary = { tab = 0 }, onChat = { tab = 1 }, onCommunities = { tab = 2 })) {
-    Box(Modifier.fillMaxSize().statusBarsPadding()) {
-        if (vm.busy) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Pill)
-        else AnimatedContent(
-            targetState = tab,
-            transitionSpec = {
-                // Direction-aware: the new screen comes in from the side of the tab that was tapped.
-                val dir = if (targetState > initialState) 1 else -1
-                if (reduce) fadeIn(snap()) togetherWith fadeOut(snap())
-                else (slideInHorizontally(tween(460, easing = Smooth)) { dir * it / 6 } + fadeIn(tween(280))) togetherWith
-                    (slideOutHorizontally(tween(460, easing = Smooth)) { -dir * it / 6 } + fadeOut(tween(200)))
-            },
-            label = "tab",
-        ) { t ->
-            if (t == 0) DocumentsScreen(vm, onAsk = { scope -> vm.chooseScope(scope); tab = 1 }, onRead = { if (vm.originals.has(it)) viewing = it else reading = it to null })
-            else if (t == 2 && app.smartconvo.communities.CommunitiesEntry.ENABLED) app.smartconvo.communities.CommunitiesEntry.Screen(
-                CommunitiesHost(
-                    vm, openChat = { vm.chooseScope(Scope.OneDocument(it)); tab = 1 },
-                    openDocument = { if (vm.originals.has(it)) viewing = it else reading = it to null }, back = { tab = 0 },
-                ),
-            )
-            else AskScreen(vm) { source = it }
+    CompositionLocalProvider(LocalShell provides Shell(vm.deviceConnected, { adding = true }, { deviceSheet = true }, onLibrary = { go(0) }, onChat = { go(1) }, onCommunities = { go(2) })) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        PlaceTabs(places, pager.currentPage) { go(it) }
+        Box(Modifier.weight(1f)) {
+            if (vm.busy) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Pill)
+            else HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 0, key = { places[it] }) { page ->
+                when (page) {
+                    0 -> DocumentsScreen(vm, onAsk = { s -> vm.chooseScope(s); go(1) }, onRead = { if (vm.originals.has(it)) viewing = it else reading = it to null })
+                    2 -> app.smartconvo.communities.CommunitiesEntry.Screen(
+                        CommunitiesHost(
+                            vm, openChat = { vm.chooseScope(Scope.OneDocument(it)); go(1) },
+                            openDocument = { if (vm.originals.has(it)) viewing = it else reading = it to null }, back = { go(1) },
+                        ),
+                    )
+                    else -> AskScreen(vm) { source = it }
+                }
+            }
         }
     }
     }
@@ -299,7 +306,25 @@ fun MainScreen(vm: AppViewModel) {
             FactsHook(vm.factsVersion, { vm.keyFacts(doc) }, { vm.factHistory(doc, it) }, { l, v -> vm.correctFact(doc, l, v) }, { vm.undoFact(doc, it) }),
         ) { reading = null }
     }
-    if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; tab = 0 }
+    if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; go(0) }
+}
+
+/** The three place names along the top; the current one is bold with a short bar under it. */
+@Composable
+private fun PlaceTabs(places: List<String>, current: Int, onSelect: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        places.forEachIndexed { i, name ->
+            val selected = i == current
+            Column(
+                Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open $name") { onSelect(i) }
+                    .semantics { role = Role.Tab; this.selected = selected }.padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(name, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, color = if (selected) TextHi else Muted)
+                Box(Modifier.padding(top = 4.dp).size(width = 18.dp, height = 3.dp).clip(CircleShape).background(if (selected) TextHi else Color.Transparent))
+            }
+        }
+    }
 }
 
 @Composable

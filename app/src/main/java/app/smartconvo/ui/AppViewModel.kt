@@ -40,6 +40,7 @@ import app.smartconvo.semantic.MeaningSearch
 import app.smartconvo.semantic.SqliteVectorStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
@@ -533,9 +534,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val lib = mode?.libraryId ?: return
         val key = scopeKey(scope)
         val ids = scopeDocIds() // read on the main thread with the scope the user sees
+        val gen = chatGen
         viewModelScope.launch(Dispatchers.Default) {
             runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, turn.question, null)) }
-            val a0 = try { eng.setScope(ids); eng.ask(turn.question) } catch (e: Exception) { null }
+            // One question at a time, in the order asked: a follow-up always sees the answer before it (friends beta).
+            val a0 = askOrder.withLock {
+                if (gen != chatGen) return@withLock null
+                val before = library?.generation
+                val answer = try { eng.setScope(ids); eng.ask(turn.question) } catch (e: Exception) { null }
+                // An import, replace or delete during the answer may have changed its sources.
+                if (answer != null && library?.generation != before) {
+                    eng.newConversation()
+                    AnswerRecord(Outcome.MISSING, SOURCES_CHANGED, SOURCES_CHANGED)
+                } else answer
+            }
+            if (gen != chatGen) return@launch // the chat was cleared or replaced meanwhile
             val a = a0?.let { stillReading(it, ids) }
             if (a != null) runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, turn.question, ChatCodec.encode(a))) }
             if (a != null) replies.tryEmit(ChatMessages.answer(a))
@@ -544,6 +557,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    private val askOrder = kotlinx.coroutines.sync.Mutex()
 
     private fun replace(t: ChatTurn) {
         val i = chat.indexOfFirst { it.seq == t.seq }
@@ -572,6 +587,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return uri.lastPathSegment ?: "document"
     }
 }
+
+private const val SOURCES_CHANGED = "Your sources changed. Please ask again."
 
 /** "Leave-Policy.txt" → "Leave Policy": a file name as a person would say it. */
 fun displayTitle(fileName: String): String =
