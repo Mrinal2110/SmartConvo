@@ -27,6 +27,8 @@ import app.smartconvo.engine.library.CommitResult
 import app.smartconvo.engine.library.Folder
 import app.smartconvo.engine.library.Folders
 import app.smartconvo.engine.library.Library
+import app.smartconvo.engine.library.Mentions
+import app.smartconvo.engine.library.Nicknames
 import app.smartconvo.engine.qa.AnswerEngine
 import app.smartconvo.engine.qa.ChatMessage
 import app.smartconvo.engine.qa.ChatMessages
@@ -129,6 +131,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Where the files being added now start in [imports]; the progress card counts only these. */
     var batchStart by mutableStateOf(0); private set
     var folders by mutableStateOf<List<Folder>>(emptyList()); private set
+    /** Nicknames by document id (the file names themselves never change). */
+    var nicknames by mutableStateOf<Map<String, String>>(emptyMap()); private set
+    private var nicknameBook: Nicknames? = null
     var scope by mutableStateOf<Scope>(Scope.Loose); private set
     val chat = mutableStateListOf<ChatTurn>()
     /** Past conversations in this profile, newest first (filled when the history sheet opens). */
@@ -177,10 +182,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val lib = Library(m.libraryId, store)
             val book = Folders(m.libraryId, store)
+            val names = Nicknames(m.libraryId, store)
             val sem = (meaning as? MeaningSearch.Availability.Ready)?.let { SemanticIndex(it.embedder, m.libraryId, vectorStore) }
             val eng = AnswerEngine(lib, semantic = sem, qa = sem?.let { answerReader }, corrections = corrections)
             withContext(Dispatchers.Main) {
-                library = lib; engine = eng; semantic = sem; folderBook = book; scope = Scope.Loose
+                library = lib; engine = eng; semantic = sem; folderBook = book; nicknameBook = names; scope = Scope.Loose
                 refresh(); busy = false
                 loadChat()
                 indexMeanings()
@@ -219,6 +225,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             book.sync(documents.map { it.docId }.toSet())
             folders = book.all
         }
+        nicknameBook?.let { book ->
+            book.sync(documents.map { it.docId }.toSet())
+            nicknames = book.all
+        }
         applyScope()
     }
 
@@ -238,6 +248,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (ids == null && scope != Scope.All && scope != Scope.Loose) scope = Scope.Loose
         val eng = engine ?: return
         viewModelScope.launch(Dispatchers.Default) { eng.setScope(ids) }
+    }
+
+    /** Sets (blank clears) a file's nickname. Returns a message for the person when it can't be saved. */
+    fun setNickname(docId: String, nickname: String): String? {
+        val book = nicknameBook ?: return "Your files are still opening. Try again in a moment."
+        val result = book.set(docId, nickname)
+        nicknames = book.all
+        return when (result) {
+            is Nicknames.Result.Saved -> null
+            is Nicknames.Result.Invalid -> result.reason
+            is Nicknames.Result.Taken -> "\"${Nicknames.clean(nickname)}\" is already the nickname of " +
+                (documents.firstOrNull { it.docId == result.docId }?.name?.let(::displayTitle) ?: "another file") + "."
+        }
+    }
+
+    /** What "@" (files, by nickname or name) or "#" (stacks) can call up while typing a question. */
+    fun mentionSuggestions(token: Mentions.Token): List<Pair<Scope, Mentions.Candidate>> {
+        val scopes = mutableMapOf<String, Scope>()
+        val candidates = if (token.sigil == '@') documents.map { d ->
+            val nick = nicknames[d.docId]
+            val title = displayTitle(d.name)
+            scopes[d.docId] = Scope.OneDocument(d.docId)
+            Mentions.Candidate(d.docId, nick ?: title, if (nick != null) title else null, listOfNotNull(nick, title, d.name))
+        } else folders.map { f ->
+            scopes[f.id] = Scope.InFolder(f.id)
+            Mentions.Candidate(f.id, f.name, "${f.docIds.size} files", listOf(f.name))
+        }
+        return Mentions.suggest(token.query, candidates).map { scopes.getValue(it.id) to it }
     }
 
     fun chooseScope(s: Scope) {
@@ -305,7 +343,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Scope.All -> "All documents"
         Scope.Loose -> "Library"
         is Scope.InFolder -> folders.firstOrNull { it.id == s.folderId }?.name ?: "All documents"
-        is Scope.OneDocument -> documents.firstOrNull { it.docId == s.docId }?.name?.let(::displayTitle) ?: "All documents"
+        is Scope.OneDocument -> nicknames[s.docId] ?: documents.firstOrNull { it.docId == s.docId }?.name?.let(::displayTitle) ?: "All documents"
     }
 
     fun folderOf(docId: String): Folder? = folders.firstOrNull { docId in it.docIds }
