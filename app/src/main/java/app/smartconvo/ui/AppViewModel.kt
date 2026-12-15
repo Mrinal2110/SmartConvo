@@ -68,6 +68,9 @@ data class ChatTurn(
     val seq: Long = 0,
     val askedAtMillis: Long = System.currentTimeMillis(),
     val state: TurnState = if (answer == null) TurnState.THINKING else TurnState.DONE,
+    /** Home only: the file or stack picked with @ or # for this one question ("@bank"), shown on the bubble. */
+    val mention: String? = null,
+    val target: Scope? = null,
 ) {
     /** The turn as role + typed-part messages: what the history, the voice and the device read. */
     val messages: List<ChatMessage> get() = ChatMessages.turn(question, answer)
@@ -116,8 +119,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("settings", 0)
 
     /** Light by default whatever the phone's setting; dark only when chosen in Settings. */
-    var darkMode by mutableStateOf(prefs.getBoolean("dark", false)); private set
-    fun updateDarkMode(on: Boolean) { darkMode = on; prefs.edit().putBoolean("dark", on).apply() }
+    /** Theme: "system" (follow the phone), "light" or "dark". Earlier builds kept a dark on/off switch. */
+    var theme by mutableStateOf(prefs.getString("theme", null) ?: if (prefs.contains("dark")) (if (prefs.getBoolean("dark", false)) "dark" else "light") else "system"); private set
+    fun updateTheme(t: String) { theme = t; prefs.edit().putString("theme", t).apply() }
+
+    /** Settings: read answers aloud, sources under answers, the testing view, text size. */
+    var readAloud by mutableStateOf(prefs.getBoolean("read_aloud", false)); private set
+    fun updateReadAloud(on: Boolean) { readAloud = on; prefs.edit().putBoolean("read_aloud", on).apply() }
+    var showSources by mutableStateOf(prefs.getBoolean("show_sources", true)); private set
+    fun updateShowSources(on: Boolean) { showSources = on; prefs.edit().putBoolean("show_sources", on).apply() }
+    var showWhatDoreRead by mutableStateOf(prefs.getBoolean("show_what_dore_read", false)); private set
+    fun updateShowWhatDoreRead(on: Boolean) { showWhatDoreRead = on; prefs.edit().putBoolean("show_what_dore_read", on).apply() }
+    var speechRate by mutableStateOf(prefs.getFloat("speech_rate", 1.0f)); private set
+    fun updateSpeechRate(r: Float) { speechRate = r; prefs.edit().putFloat("speech_rate", r).apply() }
+    var textScale by mutableStateOf(prefs.getFloat("text_scale", 1.0f)); private set
+    fun updateTextScale(r: Float) { textScale = r; prefs.edit().putFloat("text_scale", r).apply() }
+
+    /** The name the greeting uses (from the profile, or the Google account), set at setup. */
+    /**
+     * Where files are kept, chosen on the setup page (DPDP: no default, nothing preselected). "phone" or "cloud";
+     * null until chosen. Cloud backup is not switched on in 0.9.0: choosing it is remembered and nothing is uploaded.
+     */
+    var keepFiles by mutableStateOf(prefs.getString("keep_files", null)); private set
+    fun updateKeepFiles(where: String) { keepFiles = where; prefs.edit().putString("keep_files", where).apply() }
+    /** A file or stack picked outside dore (a stack's Ask in My Space): dore shows it as the chip for the next question. */
+    var pendingTarget by mutableStateOf<Scope?>(null)
+    var displayName by mutableStateOf(prefs.getString("display_name", "") ?: ""); private set
+    fun updateDisplayName(n: String) { displayName = n.trim(); prefs.edit().putString("display_name", displayName).apply() }
 
     var mode by mutableStateOf<Mode?>(Mode.PERSONAL)
         private set
@@ -278,6 +306,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return Mentions.suggest(token.query, candidates).map { scopes.getValue(it.id) to it }
     }
 
+    /** "@bank" for a file (its nickname, else its title), the stack's name for a stack. */
+    fun mentionLabel(s: Scope): String? = when (s) {
+        is Scope.OneDocument -> nicknames[s.docId] ?: documents.firstOrNull { it.docId == s.docId }?.let { displayTitle(it.name) }
+        is Scope.InFolder -> folders.firstOrNull { it.id == s.folderId }?.name
+        else -> null
+    }
+
+    private fun idsOf(s: Scope): Set<String>? = when (s) {
+        Scope.All, Scope.Loose -> null
+        is Scope.InFolder -> folders.firstOrNull { it.id == s.folderId }?.docIds?.toSet()
+        is Scope.OneDocument -> setOf(s.docId)
+    }
+
+    /** A saved home question "@bank what's my balance": the file it was asked in, its label, the question. */
+    private fun parseMention(stored: String): Triple<Scope?, String?, String> {
+        val m = Regex("^([@#])(\\S+(?: \\S+){0,5}?) (.+)$").find(stored) ?: return Triple(null, null, stored)
+        val (sigil, label, rest) = m.destructured
+        val target = if (sigil == "@") documents.firstOrNull { (nicknames[it.docId] ?: displayTitle(it.name)) == label }?.let { Scope.OneDocument(it.docId) }
+            else folders.firstOrNull { it.name == label }?.let { Scope.InFolder(it.id) }
+        return if (target == null) Triple(null, null, stored) else Triple(target, label, rest)
+    }
+
     fun chooseScope(s: Scope) {
         if (s == scope) return
         scope = s
@@ -300,7 +350,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val turns = runCatching { store.loadChat(lib, key) }.getOrDefault(emptyList()).map { t ->
                 val a = t.answerJson?.let(ChatCodec::decode)
-                ChatTurn(t.question, a, t.seq, t.askedAtMillis, if (a == null) TurnState.FAILED else TurnState.DONE)
+                val (target, label, question) = parseMention(t.question)
+                ChatTurn(question, a, t.seq, t.askedAtMillis, if (a == null) TurnState.FAILED else TurnState.DONE, mention = label, target = target)
             }
             withContext(Dispatchers.Main) {
                 if (gen == chatGen && scopeKey(scope) == key && mode?.libraryId == lib) {
@@ -334,6 +385,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (s == scope) { chatGen++; chat.clear(); engine?.newConversation() }
         history = history.filter { it.scopeKey != key }
         viewModelScope.launch(Dispatchers.IO) { store.clearChat(lib, key) }
+    }
+
+    /** Deletes every saved chat in this profile; the documents stay. */
+    fun clearAllChats() {
+        val lib = mode?.libraryId ?: return
+        chatGen++; chat.clear(); engine?.newConversation()
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { store.chatSummaries(lib) }.getOrDefault(emptyList()).forEach { store.clearChat(lib, it.scopeKey) }
+            withContext(Dispatchers.Main) { history = emptyList() }
+        }
     }
 
     /** "All documents", the folder's name or the document's name, for the scope selector. */
@@ -517,6 +578,60 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------------------------------------------ names, photos, checks, reports
+
+    /** A file's own title, or the name it was given in its chat menu (Rename). The file itself is not renamed. */
+    var titles by mutableStateOf(runCatching { org.json.JSONObject(prefs.getString("titles", "{}") ?: "{}") }.getOrDefault(org.json.JSONObject()).let { o -> o.keys().asSequence().associateWith { o.getString(it) } }); private set
+    fun titleOf(docId: String): String = titles[docId] ?: documents.firstOrNull { it.docId == docId }?.let { displayTitle(it.name) } ?: "File"
+    fun rename(docId: String, title: String) {
+        val t = title.trim()
+        titles = if (t.isEmpty()) titles - docId else titles + (docId to t.take(80))
+        prefs.edit().putString("titles", org.json.JSONObject(titles).toString()).apply()
+    }
+
+    /** Camera: the photo becomes a one-page PDF, so it is read (OCR on the phone) like any scanned page. */
+    fun importPhoto(photo: android.graphics.Bitmap) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val pdf = android.graphics.pdf.PdfDocument()
+            val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(photo.width, photo.height, 1).create())
+            page.canvas.drawBitmap(photo, 0f, 0f, null)
+            pdf.finishPage(page)
+            val out = java.io.ByteArrayOutputStream()
+            pdf.writeTo(out); pdf.close()
+            val name = "Photo " + java.text.SimpleDateFormat("d MMM yyyy, HH.mm", java.util.Locale.getDefault()).format(java.util.Date()) + ".pdf"
+            withContext(Dispatchers.Main) { importBytes(name, out.toByteArray()) {} }
+        }
+    }
+
+    /**
+     * "Did I make a mistake?": the same question asked again from scratch (no earlier chat to lean on) in the
+     * same file(s), with the four checks. Returns the fresh answer.
+     */
+    suspend fun recheck(turn: ChatTurn): AnswerRecord? = withContext(Dispatchers.Default) {
+        val lib = library ?: return@withContext null
+        val ids = turn.target?.let { idsOf(it) } ?: scopeDocIds()
+        runCatching { AnswerEngine(lib).also { it.setScope(ids) }.ask(turn.question) }.getOrNull()
+    }
+
+    /**
+     * Report: the question, the answer, the kind of value asked for and the four check results, never document
+     * text. Queued on the phone and sent with the account when Communities is on (the admin Answer review page).
+     */
+    fun reportAnswer(turn: ChatTurn, reason: String) {
+        val a = turn.answer ?: return
+        val report = org.json.JSONObject()
+            .put("question", turn.question.take(300))
+            .put("answer", a.display.take(300))
+            .put("outcome", a.outcome.name)
+            .put("confidence", a.confidence.name)
+            .put("expected", app.smartconvo.engine.qa.AnswerChecks.expect(turn.question)?.name ?: "")
+            .put("reason", reason)
+            .put("checks", org.json.JSONArray(a.checks.map { c -> org.json.JSONObject().put("name", c.name).put("passed", c.passed ?: org.json.JSONObject.NULL).put("note", c.note.take(120)) }))
+            .put("app_version", app.smartconvo.BuildConfig.VERSION_NAME)
+            .put("at", System.currentTimeMillis())
+        app.smartconvo.communities.CommunitiesEntry.reportAnswer(report)
+    }
+
     fun delete(docId: String) {
         val lib = library ?: return
         viewModelScope.launch(Dispatchers.IO) {
@@ -538,12 +653,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Every answer as a message, for an output other than the screen (read aloud, later the voice device). */
     val replies = kotlinx.coroutines.flow.MutableSharedFlow<ChatMessage>(extraBufferCapacity = 8)
 
-    fun ask(question: String) {
+    fun ask(question: String, target: Scope? = null) {
         val q = question.trim()
         if (q.isEmpty()) return
         // Time-based and increasing: unique even if a question is sent while saved history is still loading.
         val seq = maxOf((chat.maxOfOrNull { it.seq } ?: 0L) + 1, System.currentTimeMillis())
-        val turn = ChatTurn(q, null, seq)
+        val turn = ChatTurn(q, null, seq, mention = target?.let { mentionLabel(it) }, target = target)
         chat += turn
         answerTurn(turn)
     }
@@ -571,16 +686,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (eng == null) { replace(turn.copy(state = TurnState.FAILED)); return }
         val lib = mode?.libraryId ?: return
         val key = scopeKey(scope)
-        val ids = scopeDocIds() // read on the main thread with the scope the user sees
+        val ids = turn.target?.let { idsOf(it) } ?: scopeDocIds() // read on the main thread with the scope the user sees
         val gen = chatGen
         viewModelScope.launch(Dispatchers.Default) {
-            runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, turn.question, null)) }
+            val stored = turn.mention?.let { m -> "${if (turn.target is Scope.InFolder) "#" else "@"}$m ${turn.question}" } ?: turn.question
+            runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, stored, null)) }
             // One question at a time, in the order asked: a follow-up always sees the answer before it (beta).
             // The order and the sources-changed check live in the engine (AskQueue), shared with other platforms.
             val a0 = queueFor(eng).ask(turn.question, ids, stillWanted = { gen == chatGen }, sourcesVersion = { library?.generation })
             if (gen != chatGen) return@launch // the chat was cleared or replaced meanwhile
             val a = a0?.let { stillReading(it, ids) }
-            if (a != null) runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, turn.question, ChatCodec.encode(a))) }
+            if (a != null) runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, stored, ChatCodec.encode(a))) }
             if (a != null) replies.tryEmit(ChatMessages.answer(a))
             if (a != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.answer(a.outcome))
             withContext(Dispatchers.Main) {

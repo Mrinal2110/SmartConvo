@@ -95,7 +95,7 @@ import java.io.File
 @Composable
 fun OriginalViewer(originals: Originals, doc: DocumentRevision, onTextView: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    FullScreen {
         var noApp by remember { mutableStateOf(false) }
         val opened by produceState<Loaded>(Loaded.Loading, doc.docId, doc.revision) {
             value = withContext(Dispatchers.IO) { runCatching { load(originals, doc) }.getOrElse { Loaded.Failed } }

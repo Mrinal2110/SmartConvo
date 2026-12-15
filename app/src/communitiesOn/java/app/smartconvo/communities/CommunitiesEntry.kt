@@ -22,6 +22,8 @@ import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Blue
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.Scope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /** DoRe Communities, built into this APK (-Pdore.communities=true). */
 object CommunitiesEntry {
@@ -75,11 +77,13 @@ object CommunitiesEntry {
      * its Firebase ids can't sign in, so it stops at a notice instead of opening (user decision, 2026-12-15).
      */
     @Composable
-    fun StartGate(content: @Composable () -> Unit) {
+    fun StartGate(vm: AppViewModel, content: @Composable () -> Unit) {
         when {
             !Dore.configured -> SignInMissingScreen()
-            Dore.signedIn.value -> content()
-            else -> SignInScreen {}
+            !Dore.signedIn.value -> SignInScreen()
+            !Dore.verified.value -> VerifyEmailScreen()
+            !Dore.setupDone.value -> SetupScreen(vm)
+            else -> content()
         }
     }
 
@@ -96,6 +100,31 @@ object CommunitiesEntry {
         app.smartconvo.ui.RoundIcon(androidx.compose.material.icons.Icons.Default.AccountCircle, "Profile") { open = true }
         if (open) ProfileSheet { open = false }
     }
+
+    /** Answer reports go to the admin Answer review page; they wait on the phone until they are sent. */
+    fun reportAnswer(report: org.json.JSONObject) {
+        val app = context ?: return
+        val prefs = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE)
+        val queue = org.json.JSONArray(prefs.getString("answer_reports", "[]")).put(report)
+        prefs.edit().putString("answer_reports", queue.toString()).apply()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { sendReports() }
+    }
+
+    private val sending = kotlinx.coroutines.sync.Mutex()
+    private suspend fun sendReports() = sending.withLock {
+        val app = context ?: return@withLock
+        val prefs = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE)
+        val queue = org.json.JSONArray(prefs.getString("answer_reports", "[]"))
+        if (queue.length() == 0 || !Dore.configured || !Dore.signedIn.value) return@withLock
+        runCatching { Api.reportAnswers(queue) }.onSuccess { prefs.edit().putString("answer_reports", "[]").apply() }
+    }
+
+    val accountName: String? get() = if (Dore.configured) Dore.displayName else null
+    val accountEmail: String? get() = if (Dore.configured) Dore.email else null
+    val accountKind: String get() = if (Dore.isGoogle) "Google account" else "Email account"
+    val usageShared: Boolean get() = analytics
+    suspend fun signOut(context: android.content.Context) = Dore.signOut(context)
+    suspend fun deleteAccount(context: android.content.Context) = Dore.deleteAccount(context)
 
     @Composable
     fun AnswerFooter(vm: AppViewModel, question: String, answer: AnswerRecord) {

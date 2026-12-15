@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             // Status and navigation icons follow the app's own look (light unless dark is chosen), not the phone's.
-            val dark = vm.darkMode
+            val dark = when (vm.theme) { "dark" -> true; "light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }
             androidx.compose.runtime.LaunchedEffect(dark) {
                 val bar = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                 else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
@@ -163,7 +163,7 @@ class MainActivity : ComponentActivity() {
             SmartConvoTheme(dark) {
                 Surface(Modifier.fillMaxSize(), color = Bg) {
                     // Opens straight into the Library (no start screen, no Merchant side).
-                    app.smartconvo.communities.CommunitiesEntry.StartGate { MainScreen(vm) }
+                    app.smartconvo.communities.CommunitiesEntry.StartGate(vm) { MainScreen(vm) }
                 }
             }
         }
@@ -180,23 +180,6 @@ internal fun RoundIcon(icon: ImageVector, description: String, onClick: () -> Un
     ) { Icon(icon, null, Modifier.size(19.dp), tint = TextHi) }
 }
 
-/** Settings: the few choices DoRe has. Opened from the gear at the top of each place. */
-@Composable
-private fun SettingsSheet(dark: Boolean, onDark: (Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
-        Text("Settings", style = Type.title)
-        Row(
-            Modifier.fillMaxWidth().padding(top = 20.dp).clip(RoundedCornerShape(16.dp)).background(Card2)
-                .toggleable(value = dark, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onDark)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Dark look", fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Switch(checked = dark, onCheckedChange = null)
-        }
-    }
-}
-
 /** One line: the serif title on the left, then the round buttons and Settings on the right. */
 @Composable
 internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
@@ -210,100 +193,12 @@ internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions:
     }
 }
 
-// ------------------------------------------------------------------------------------------ main
-
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-fun MainScreen(vm: AppViewModel) {
-    // Three places in a bottom bar, like the apps people already know: My Space (the Library), DoRe (the
-    // companion chat, the front door) and Community. Pages do not swipe, so swipes stay with the content.
-    val places = if (app.smartconvo.communities.CommunitiesEntry.ENABLED) listOf("My Space", "dore", "Community") else listOf("My Space", "dore")
-    val pager = rememberPagerState(initialPage = 1) { places.size }
-    val scope = rememberCoroutineScope()
-    val reduce = LocalReduceMotion.current
-    fun go(page: Int) { scope.launch { if (reduce) pager.scrollToPage(page) else pager.animateScrollToPage(page) } }
-    var source by remember { mutableStateOf<AnswerRecord?>(null) }
-    var adding by remember { mutableStateOf(false) }
-    var pasting by remember { mutableStateOf(false) }
-    var settingsSheet by remember { mutableStateOf(false) }
-    var reading by remember { mutableStateOf<Pair<String, Int?>?>(null) } // document id, cited block
-    var viewing by remember { mutableStateOf<String?>(null) } // document id shown as the original file
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
-    // Opt-in usage events (design/analytics.json): only the fact that a reader or source opened, never what.
-    LaunchedEffect(reading?.first, viewing) { if (reading != null || viewing != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.READING_OPEN) }
-    LaunchedEffect(source) { if (source != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.SOURCE_OPEN) }
-    // Back from My Space or Communities returns to DoRe.
-    androidx.activity.compose.BackHandler(pager.currentPage != 1) { go(1) }
-
-    CompositionLocalProvider(LocalShell provides Shell({ adding = true }, { settingsSheet = true }, onLibrary = { go(0) }, onChat = { go(1) }, onCommunities = { go(2) })) {
-    val typing = androidx.compose.foundation.layout.WindowInsets.isImeVisible
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        // While the bar shows, it owns the bottom system inset, so the pages do not pad for it twice.
-        val pages = if (typing) Modifier.weight(1f) else Modifier.weight(1f).consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars)
-        Box(pages) {
-            if (vm.busy) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Pill)
-            else HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = false, beyondViewportPageCount = 0, key = { places[it] }) { page ->
-                when (page) {
-                    0 -> DocumentsScreen(vm, onAsk = { s -> vm.chooseScope(s); go(1) }, onRead = { if (vm.originals.has(it)) viewing = it else reading = it to null })
-                    2 -> app.smartconvo.communities.CommunitiesEntry.Screen(
-                        CommunitiesHost(
-                            vm, openChat = { vm.chooseScope(Scope.OneDocument(it)); go(1) },
-                            openDocument = { if (vm.originals.has(it)) viewing = it else reading = it to null }, back = { go(1) },
-                        ),
-                    )
-                    else -> AskScreen(vm) { source = it }
-                }
-            }
-        }
-        if (!typing) PlaceBar(places, pager.currentPage) { go(it) }
-    }
-    }
-    if (settingsSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { settingsSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-        ) { SettingsSheet(vm.darkMode, vm::updateDarkMode) }
-    }
-    source?.let { a ->
-        ModalBottomSheet(
-            onDismissRequest = { source = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-        ) { EvidenceSheet(vm, a, onClose = { source = null }) { docId, ordinal -> source = null; reading = docId to ordinal } }
-    }
-    if (adding) {
-        ModalBottomSheet(
-            onDismissRequest = { adding = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-        ) {
-            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-                Text("Add", style = Type.title)
-                Spacer(Modifier.height(14.dp))
-                AddChoice(Icons.Default.UploadFile, "Import files", "PDF, Word, Excel, slides, EPUB", Yellow) { adding = false; picker.launch(MIMES) }
-                Spacer(Modifier.height(10.dp))
-                AddChoice(Icons.Default.ContentPaste, "Paste text", "Keep copied text as a document", Green) { adding = false; pasting = true }
-            }
-        }
-    }
-    viewing?.let { docId ->
-        val doc = vm.document(docId)
-        if (doc == null) viewing = null else OriginalViewer(vm.originals, doc, onTextView = { viewing = null; reading = docId to null }) { viewing = null }
-    }
-    reading?.let { (docId, focus) ->
-        val doc = vm.document(docId)
-        if (doc == null) reading = null else ReaderScreen(
-            doc, focus,
-            FactsHook(vm.factsVersion, { vm.keyFacts(doc) }, { vm.factHistory(doc, it) }, { l, v -> vm.correctFact(doc, l, v) }, { vm.undoFact(doc, it) }),
-        ) { reading = null }
-    }
-    if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; go(0) }
-}
-
 /**
  * The bottom bar: one icon and a short name per place. The current place is ink with a filled icon and a
  * small gold mark above it; the others are quiet outlines. A hairline separates it from the page.
  */
 @Composable
-private fun PlaceBar(places: List<String>, current: Int, onSelect: (Int) -> Unit) {
+internal fun PlaceBar(places: List<String>, current: Int, onSelect: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Bar)) {
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(Line))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -335,7 +230,7 @@ private fun placeIcon(name: String, selected: Boolean): ImageVector = when (name
 }
 
 @Composable
-private fun AddChoice(icon: ImageVector, title: String, subtitle: String, accent: Color, onClick: () -> Unit) {
+internal fun AddChoice(icon: ImageVector, title: String, subtitle: String, accent: Color, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card2).clickable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,

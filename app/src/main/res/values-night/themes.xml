@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pure black behind the app while it starts, so dark mode never flashes grey or cream. -->
+    <style name="Theme.SmartConvo" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/dore_bg</item>
+    </style>
+</resources>

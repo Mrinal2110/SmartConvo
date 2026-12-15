@@ -128,6 +128,12 @@ data class Citation(
     }.joinToString(" · ").ifEmpty { "Source" }
 }
 
+/** How sure an answer is. */
+enum class Confidence { SURE, UNSURE }
+
+/** One check an answer went through: [passed] is null when the check did not apply to this answer. */
+data class AnswerCheck(val name: String, val passed: Boolean?, val note: String = "")
+
 enum class Outcome { ANSWERED, CALCULATED, CLARIFICATION, MISSING, UNSUPPORTED, CONFLICTING }
 
 /** The answer record returned for every turn. */
@@ -144,6 +150,10 @@ data class AnswerRecord(
     /** True when rawValue is an identifier the UI should offer copy/spell actions for. */
     val isIdentifier: Boolean = false,
     val spelledValue: String? = null,
+    /** How sure dore is: SURE shows the answer, UNSURE shows it with "check page N", and a blocked answer is MISSING. */
+    val confidence: Confidence = Confidence.SURE,
+    /** The checks this answer went through before it was shown, for "Did I make a mistake?" and the review page. */
+    val checks: List<AnswerCheck> = emptyList(),
 ) {
     /**
      * What to say aloud: the answer as shown, with an identifier read letter by letter and

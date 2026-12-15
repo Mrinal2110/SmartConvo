@@ -41,6 +41,9 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -155,9 +158,17 @@ import app.smartconvo.voice.Speaker
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
+fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> Unit, active: Boolean = true) {
     val context = LocalContext.current
+    val nav = LocalNav.current
+    // Home asks the whole library; a document's chat asks only that file. Set once this screen is the one shown
+    // (not while a back gesture is only previewing it).
+    LaunchedEffect(docId, active) { if (active) vm.chooseScope(docId?.let { Scope.OneDocument(it) } ?: Scope.All) }
     val scopeKeyNow = scopeKey(vm.scope)
+    // Home: the file or stack picked with @ or # for the next question, shown as a chip in the bar.
+    var target by remember { mutableStateOf<Scope?>(null) }
+    LaunchedEffect(vm.pendingTarget, active) { if (docId == null && active) vm.pendingTarget?.let { target = it; vm.pendingTarget = null } }
+    var checking by remember { mutableStateOf<ChatTurn?>(null) }
     // Text typed before an @ or # pick moves with it to the newly chosen file or stack.
     var carry by remember { mutableStateOf("") }
     var input by rememberSaveable(scopeKeyNow) { mutableStateOf(carry.also { carry = "" }) }
@@ -245,10 +256,11 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
 
     // Back from DoRe leaves the app, like any home tab; My Space and Community come back here first.
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
-        ChatHeader(vm, onChoose = { choosingScope = true }, onHistory = { vm.loadHistory(); showingHistory = true })
+        if (docId == null) HomeHeader(vm, onHistory = { vm.loadHistory(); showingHistory = true })
+        else DocHeader(vm, docId)
         WorkCard(vm, Modifier.padding(horizontal = 6.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (vm.chat.isEmpty()) EmptyChat(vm)
+            if (vm.chat.isEmpty()) { if (docId == null) Greeting(vm) else EmptyDocChat(vm, docId) }
             else LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 6.dp), state = listState, reverseLayout = true,
                 contentPadding = PaddingValues(vertical = 12.dp),
@@ -261,7 +273,9 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                         TurnView(
                             turn, onOpenSource, onSpeak = { speaker.speak(it) },
                             reveal = live[turn.seq] == true || (live.containsKey(turn.seq) && turn.state == TurnState.DONE && !speakAnswers && live[turn.seq] != false),
-                            onRetry = { vm.retry(turn.seq) }, onAskAgain = { vm.ask(turn.question) },
+                            onRetry = { vm.retry(turn.seq) }, onAskAgain = { vm.ask(turn.question, turn.target) },
+                            onShowPage = { a -> a.citations.firstOrNull()?.let { c -> if (vm.originals.has(c.docId)) nav.push(Dest.FileView(c.docId)) else nav.push(Dest.WhatDoreRead(c.docId, c.blockOrdinal)) } },
+                            onCheck = { checking = turn },
                             footer = { a -> app.smartconvo.communities.CommunitiesEntry.AnswerFooter(vm, turn.question, a) },
                         )
                     }
@@ -290,20 +304,21 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
         // an answer is being read aloud).
         val shell = LocalShell.current
         val sendHaptics = LocalHapticFeedback.current
-        fun send() { if (input.isNotBlank()) { sendHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.ask(input); input = ""; voiceNote = null } }
-        // @ (a file, by nickname or name) or # (a stack) just typed: suggestions above the bar.
-        val token = remember(input) { Mentions.active(input) }
+        fun send() { if (input.isNotBlank()) { sendHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.ask(input, target); input = ""; target = null; voiceNote = null } }
+        // Home only: @ (a file, by nickname or name) or # (a stack) just typed shows suggestions above the bar.
+        // Inside a document's chat there is nothing to pick: it already asks that file.
+        val token = remember(input, docId) { if (docId == null) Mentions.active(input) else null }
         val suggestions = remember(token, vm.documents, vm.folders, vm.nicknames) { token?.let { vm.mentionSuggestions(it) }.orEmpty() }
+        fun pickedTarget(t: Scope) { target = t }
         fun pick(target: Scope) {
             val t = token ?: return
             sendHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            carry = Mentions.remove(input, t)
-            if (target == vm.scope) { input = carry; carry = "" } else vm.chooseScope(target)
+            input = Mentions.remove(input, t)
+            pickedTarget(target)
         }
         Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = if (imeVisible) 8.dp else NAV_SPACE - 8.dp).navigationBarsPadding()) {
             if (token != null) MentionList(token.sigil, suggestions, ::pick)
-            val inside = vm.scope is Scope.OneDocument || vm.scope is Scope.InFolder
-            if (inside && token == null) ScopeChip(vm.scopeLabel(), vm.scope is Scope.InFolder) { vm.chooseScope(Scope.All) }
+            target?.let { t -> if (token == null) ScopeChip(vm.mentionLabel(t) ?: "", t is Scope.InFolder) { target = null } }
             // The message bar: one slim row, like any chat app: add, the text, voice, send.
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(26.dp)).background(Bar).border(0.5.dp, Line, RoundedCornerShape(26.dp))
@@ -314,7 +329,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                 TextField(
                     value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    placeholder = { Text(if (listening) "Listening…" else "Ask, or type @ for a file", color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text(if (listening) "Listening…" else if (docId != null) "Ask about this file" else "Ask dore, or type @", color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     maxLines = 4,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
@@ -326,26 +341,22 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                     ),
                 )
                 if (listening) { MicWave(micLevel); Spacer(Modifier.width(4.dp)) }
+                // Mic: dictation. What you say is typed into the box; you check it, then send.
                 if (input.isBlank() || listening) RoundAction(
-                    if (listening) Icons.Default.Stop else Icons.Default.Mic, if (listening) "Stop listening" else "Ask by voice",
+                    if (listening) Icons.Default.Stop else Icons.Default.Mic, if (listening) "Stop dictating" else "Dictate",
                     background = if (listening) Danger else Color.Transparent, tint = if (listening) OnPill else TextHi, size = 40.dp,
                 ) {
                     if (listening) { speech.stop(); listening = false; listenAfterSpeech = false }
                     else if (!speech.available) voiceNote = "Speech recognition isn't available on this phone. You can type your question."
-                    else {
-                        speakAnswers = true
-                        if (!speaker.ready) voiceNote = "No voice is installed for reading answers. Add one in Settings › Text-to-speech."
-                        else if (!speaker.offlineVoice) voiceNote = "Your phone's voice needs the internet. Download an offline English voice in Settings › Text-to-speech."
-                        if (micAllowed()) startListening() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                }
-                if (speaking) RoundAction(Icons.Default.Stop, "Stop speaking", background = Pill, tint = OnPill, size = 40.dp) {
-                    speaker.stop(); listenAfterSpeech = false
+                    else { speakAnswers = false; if (micAllowed()) startListening() else micPermission.launch(Manifest.permission.RECORD_AUDIO) }
                 }
                 else if (input.isNotBlank()) RoundAction(Icons.Default.ArrowUpward, "Send question", background = Pill, tint = OnPill, size = 40.dp) { send() }
+                // Voice chat: the waveform opens Talk to dore; its arrow holds the voice choices.
+                else TalkPill(vm, onTalk = { nav.push(Dest.Talk(docId)) })
             }
         }
     }
+    checking?.let { t -> AnswerCheckSheet(vm, t, onClose = { checking = null }) }
     if (choosingScope) {
         ModalBottomSheet(
             onDismissRequest = { choosingScope = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -359,7 +370,13 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
             onDismissRequest = { showingHistory = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
-            HistorySheet(vm, onOpen = { vm.chooseScope(it); showingHistory = false }, onNew = { vm.newChat(); input = ""; showingHistory = false })
+            HistorySheet(vm, onOpen = { s ->
+                showingHistory = false
+                when (s) {
+                    is Scope.OneDocument -> nav.push(Dest.DocChat(s.docId))
+                    else -> vm.chooseScope(s)
+                }
+            }, onNew = { vm.newChat(); input = ""; showingHistory = false })
         }
     }
 }
@@ -557,6 +574,7 @@ private fun EmptyChat(vm: AppViewModel) {
 fun TurnView(
     turn: ChatTurn, onOpenSource: (AnswerRecord) -> Unit, onSpeak: (String) -> Unit,
     reveal: Boolean = false, onRetry: () -> Unit = {}, onAskAgain: () -> Unit = {},
+    onShowPage: (AnswerRecord) -> Unit = {}, onCheck: () -> Unit = {},
     footer: @Composable (AnswerRecord) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -564,7 +582,9 @@ fun TurnView(
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            Box(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(horizontal = 16.dp, vertical = 11.dp)) {
+            Column(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(horizontal = 16.dp, vertical = 11.dp)) {
+                // Home: the file it was asked in ("@bank"), as a small gold tag over the question.
+                turn.mention?.let { m -> Text((if (turn.target is Scope.InFolder) "#" else "@") + m, fontSize = 12.sp, color = GoldText, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 2.dp)) }
                 Text(turn.question, fontSize = 16.sp, lineHeight = 22.sp)
             }
         }
@@ -591,17 +611,37 @@ fun TurnView(
                             ),
                         ) {
                             RevealText(keepTogether(a.display), reveal)
+                            // Long-press: Copy, Read aloud, Show page, then "Did I make a mistake?" and Report.
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Card2) {
-                                DropdownMenuItem(text = { Text("Copy answer") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { copy(context, a.display); menu = false })
+                                DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { copy(context, a.display); menu = false })
                                 if (a.isIdentifier && a.rawValue != null) {
                                     DropdownMenuItem(text = { Text("Copy ${a.rawValue}") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { copy(context, a.rawValue!!); menu = false })
                                     a.spelledValue?.let { sp -> DropdownMenuItem(text = { Text("Spell it out") }, leadingIcon = { Icon(Icons.Default.VolumeUp, null) }, onClick = { onSpeak(sp); menu = false }) }
                                 }
+                                DropdownMenuItem(text = { Text("Read aloud") }, leadingIcon = { Icon(Icons.Default.GraphicEq, null) }, onClick = { onSpeak(VoiceSession.spoken(app.smartconvo.engine.qa.ChatMessages.answer(a).spoken)); menu = false })
+                                a.citations.firstOrNull()?.let { c ->
+                                    DropdownMenuItem(text = { Text(c.locator.page?.let { "Show page $it" } ?: "Show in document") }, leadingIcon = { Icon(Icons.Default.Description, null) }, onClick = { onShowPage(a); menu = false })
+                                }
                                 DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Default.Share, null) }, onClick = { share(context, a.display); menu = false })
-                                DropdownMenuItem(text = { Text("Read aloud") }, leadingIcon = { Icon(Icons.Default.VolumeUp, null) }, onClick = { onSpeak(VoiceSession.spoken(app.smartconvo.engine.qa.ChatMessages.answer(a).spoken)); menu = false })
-                                if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) DropdownMenuItem(text = { Text("More detail") }, leadingIcon = { Icon(Icons.Outlined.Info, null) }, onClick = { onOpenSource(a); menu = false })
-                                DropdownMenuItem(text = { Text("Ask again") }, leadingIcon = { Icon(Icons.Default.Refresh, null) }, onClick = { onAskAgain(); menu = false })
+                                HorizontalDivider(color = Line)
+                                DropdownMenuItem(
+                                    text = { Column { Text("Did I make a mistake?"); Text("dore checks again and shows what it found", fontSize = 12.sp, color = Muted) } },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, null) }, onClick = { onCheck(); menu = false },
+                                )
+                                DropdownMenuItem(
+                                    text = { Column { Text("Report this answer", color = Danger); Text("Sends the question and answer for review", fontSize = 12.sp, color = Muted) } },
+                                    leadingIcon = { Icon(Icons.Outlined.Flag, null, tint = Danger) }, onClick = { onCheck(); menu = false },
+                                )
                             }
+                        }
+                        if (a.confidence == app.smartconvo.engine.Confidence.UNSURE) {
+                            val page = a.citations.firstOrNull()?.locator?.page
+                            Text(
+                                "Not sure · " + (page?.let { "check page $it" } ?: "check the source"), fontSize = 12.sp, color = GoldText,
+                                modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(GoldText.copy(alpha = 0.12f))
+                                    .border(0.5.dp, GoldText.copy(alpha = 0.5f), CircleShape).pressable(label = "Show the page") { onShowPage(a) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
                         }
                         if (a.options.isNotEmpty() && a.outcome == Outcome.CLARIFICATION) {
                             Text("Reply with one of: ${a.options.joinToString(" · ")}", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))

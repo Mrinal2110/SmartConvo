@@ -23,6 +23,27 @@ object Dore {
     /** True while a Google account is signed in; the start screen watches it. */
     val signedIn = androidx.compose.runtime.mutableStateOf(false)
 
+    /** False while an email account hasn't confirmed its address (Google accounts are always confirmed). */
+    val verified = androidx.compose.runtime.mutableStateOf(false)
+    /** True once this account went through the setup page on this phone (name, username, where files are kept). */
+    val setupDone = androidx.compose.runtime.mutableStateOf(false)
+    private var prefs: android.content.SharedPreferences? = null
+
+    /** Reads the account's state after any sign-in, sign-out or check. */
+    private fun syncState() {
+        val u = app?.let { FirebaseAuth.getInstance(it).currentUser }?.takeIf { !it.isAnonymous }
+        signedIn.value = u != null
+        verified.value = u != null && emailVerified
+        setupDone.value = u != null && prefs?.getBoolean("setup_" + u.uid, false) == true
+    }
+
+    /** The setup page is finished for this account; the app opens. */
+    fun finishSetup() {
+        val id = uid ?: return
+        prefs?.edit()?.putBoolean("setup_$id", true)?.apply()
+        setupDone.value = true
+    }
+
     val configured: Boolean get() = BuildConfig.FIREBASE_APP_ID.isNotEmpty() && BuildConfig.DORE_API_URL.isNotEmpty()
 
     fun init(context: Application) {
@@ -47,7 +68,8 @@ object Dore {
             checks.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
         }
         app = fb
-        signedIn.value = FirebaseAuth.getInstance(fb).currentUser?.let { !it.isAnonymous } ?: false
+        prefs = context.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE)
+        syncState()
     }
 
     /**
@@ -90,7 +112,7 @@ object Dore {
         val credential = GoogleAuthProvider.getCredential(idToken, null)
         auth().signInWithCredential(credential).await()
         PushTokens.register()
-        signedIn.value = !isGuest
+        syncState()
     }
 
     /**
@@ -111,7 +133,60 @@ object Dore {
                 .clearCredentialState(androidx.credentials.ClearCredentialStateRequest())
         }
         FirebaseAuth.getInstance(fb).signOut()
-        signedIn.value = false
+        syncState()
+    }
+
+    val isGoogle: Boolean get() = app?.let { auth().currentUser?.providerData?.any { it.providerId == GoogleAuthProvider.PROVIDER_ID } } ?: false
+    val emailVerified: Boolean get() = app?.let { auth().currentUser?.let { u -> u.isEmailVerified || u.providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID } } } ?: false
+
+    /** Email and password: a new account. A confirmation link goes to the address straight away. */
+    suspend fun createAccount(email: String, password: String) {
+        val r = runCatching { auth().createUserWithEmailAndPassword(email.trim(), password).await() }
+            .getOrElse { throw ApiError(0, authMessage(it)) }
+        runCatching { r.user?.sendEmailVerification()?.await() }
+        PushTokens.register()
+        syncState()
+    }
+
+    suspend fun signInWithEmail(email: String, password: String) {
+        runCatching { auth().signInWithEmailAndPassword(email.trim(), password).await() }.getOrElse { throw ApiError(0, authMessage(it)) }
+        PushTokens.register()
+        syncState()
+    }
+
+    suspend fun sendPasswordReset(email: String) {
+        runCatching { auth().sendPasswordResetEmail(email.trim()).await() }.getOrElse { throw ApiError(0, authMessage(it)) }
+    }
+
+    suspend fun resendVerification() { auth().currentUser?.sendEmailVerification()?.await() }
+
+    /** Checks again whether the address was confirmed (after the person taps the link in their mail). */
+    suspend fun refreshVerified(): Boolean {
+        runCatching { auth().currentUser?.reload()?.await() }
+        // A fresh token carries email_verified=true for the server.
+        if (emailVerified) runCatching { auth().currentUser?.getIdToken(true)?.await() }
+        syncState()
+        return emailVerified
+    }
+
+    private fun authMessage(e: Throwable): String = when (e) {
+        is com.google.firebase.auth.FirebaseAuthWeakPasswordException -> "Choose a stronger password."
+        is com.google.firebase.auth.FirebaseAuthUserCollisionException -> "That email already has an account. Sign in instead."
+        is com.google.firebase.auth.FirebaseAuthInvalidUserException -> "No account uses that email."
+        is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException -> "That email or password isn't right."
+        is com.google.firebase.FirebaseNetworkException -> "No connection. Check the internet and try again."
+        is com.google.firebase.FirebaseTooManyRequestsException -> "Too many tries. Wait a few minutes, then try again."
+        else -> "Sign-in failed. Try again."
+    }
+
+    /**
+     * Deletes the account: the server removes the profile, communities owned alone, publications, questions,
+     * follows and stored files, then the sign-in itself. Documents on this phone are not touched.
+     */
+    suspend fun deleteAccount(context: Context) {
+        Api.deleteMe()
+        runCatching { auth().currentUser?.delete()?.await() }
+        signOut(context)
     }
 
     fun messaging(): FirebaseMessaging? = app?.let { it.get(FirebaseMessaging::class.java) }

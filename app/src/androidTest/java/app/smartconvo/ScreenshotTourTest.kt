@@ -307,7 +307,7 @@ class ScreenshotTourTest {
         rule.waitUntil(5_000) { rule.activity.vm.scope == app.smartconvo.ui.Scope.All }
 
         // Light look again, for the record.
-        rule.runOnUiThread { rule.activity.vm.updateDarkMode(false) }
+        rule.runOnUiThread { rule.activity.vm.updateTheme("light") }
         rule.waitForIdle()
         shot("library-light")
     }

@@ -4,7 +4,9 @@ import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,8 +59,8 @@ val LightPalette = Palette(
 )
 
 val DarkPalette = Palette(
-    bg = Color(0xFF141414), card = Color(0xFF1E1E1D), card2 = Color(0xFF2A2A28), textHi = Color(0xFFF2F0EA),
-    muted = Color(0xFF9A978F), bar = Color(0xFF1A1A19), line = Color(0x1AF2F0EA), pill = Color(0xFFF2F0EA), onPill = Color(0xFF141414),
+    bg = Color(0xFF000000), card = Color(0xFF1E1E1D), card2 = Color(0xFF2A2A28), textHi = Color(0xFFF2F0EA),
+    muted = Color(0xFF9A978F), bar = Color(0xFF000000), line = Color(0x1AF2F0EA), pill = Color(0xFFF2F0EA), onPill = Color(0xFF000000),
     yellow = Color(0xFFD9C48A), green = Color(0xFFA8C3AA), blue = Color(0xFFA9BBD3), pink = Color(0xFFD4B2AE),
     danger = Color(0xFFE08A84), gold = Color(0xFFCDAE6E), goldText = Color(0xFFD8BC80), dark = true,
 )
@@ -137,19 +139,28 @@ private fun scheme(p: Palette) = (if (p.dark) darkColorScheme() else lightColorS
     error = p.danger,
 )
 
-/** Text: Inter for everything you read and tap; Instrument Serif only for titles, so the app reads like a
- *  well-set book rather than a form. Both are SIL OFL fonts bundled in res/font (licences in docs/third-party). */
+/** Three faces, all SIL OFL (Bru, 2026-12-15; licences in docs/third-party; files subset to Latin and ₹):
+ *  Carlito, the free metric match for Calibri, for everything you read ([Sans]); Nunito for headings, titles
+ *  and buttons ([Serif], kept under its old name); Pacifico for the "dore" name only ([WordmarkFont]).
+ *  Carlito has two weights, so Medium reads as Regular and SemiBold as Bold. */
 val Sans = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_semibold, FontWeight.Bold),
+    Font(R.font.carlito_regular, FontWeight.Normal),
+    Font(R.font.carlito_regular, FontWeight.Medium),
+    Font(R.font.carlito_bold, FontWeight.SemiBold),
+    Font(R.font.carlito_bold, FontWeight.Bold),
+    Font(R.font.carlito_italic, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
 )
-val Serif = FontFamily(Font(R.font.display_serif, FontWeight.Normal))
+/** Headings, titles and buttons: Nunito, rounded, in its 500 to 700 weights. */
+val Serif = FontFamily(
+    Font(R.font.nunito_medium, FontWeight.Normal),
+    Font(R.font.nunito_medium, FontWeight.Medium),
+    Font(R.font.nunito_semibold, FontWeight.SemiBold),
+    Font(R.font.nunito_bold, FontWeight.Bold),
+)
 
 /**
- * The name only: plain lowercase "dore" in Carlito (SIL OFL), the free metric match for Calibri, which
- * can't be bundled (user decision 2026-12-15; the logo comes later). design/tokens.json font.wordmark.
+ * The name only: lowercase "dore" in Pacifico (SIL OFL, docs/third-party/Pacifico-OFL.txt), subset to
+ * printable ASCII. Brand name and logo only, never body text. design/tokens.json font.wordmark.
  */
 val WordmarkFont = FontFamily(Font(R.font.wordmark, FontWeight.Normal))
 
@@ -165,10 +176,10 @@ fun Wordmark(sizeSp: Float, modifier: androidx.compose.ui.Modifier = androidx.co
 /** The few text sizes the app uses, by role. */
 object Type {
     // Scale (sp): 12 · 14 · 16 · 20 · 28 · 40 · 56. Body leading 1.5, display 1.1 to 1.2.
-    /** Screen titles and the greeting: serif, large, tracked in (-0.02 em). */
-    val display = TextStyle(fontFamily = Serif, fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-0.8).sp)
+    /** Screen titles and the greeting: Nunito Bold, large. */
+    val display = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 42.sp, letterSpacing = (-0.5).sp)
     /** Sheet and page titles. */
-    val title = TextStyle(fontFamily = Serif, fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-0.3).sp)
+    val title = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.2).sp)
     /** Small caps labels over groups ("RECENT", "STACKS"): tracked out (+0.08 em). */
     val overline = TextStyle(fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
 }
@@ -180,9 +191,10 @@ private val typography = Typography().let { t ->
         displayLarge = t.displayLarge.copy(fontFamily = Serif), displayMedium = t.displayMedium.copy(fontFamily = Serif),
         displaySmall = t.displaySmall.copy(fontFamily = Serif), headlineLarge = t.headlineLarge.copy(fontFamily = Serif),
         headlineMedium = t.headlineMedium.copy(fontFamily = Serif), headlineSmall = t.headlineSmall.copy(fontFamily = Serif),
-        titleLarge = t.titleLarge.sans(), titleMedium = t.titleMedium.sans(), titleSmall = t.titleSmall.sans(),
+        titleLarge = t.titleLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Bold), titleMedium = t.titleMedium.copy(fontFamily = Serif, fontWeight = FontWeight.SemiBold), titleSmall = t.titleSmall.sans(),
         bodyLarge = t.bodyLarge.sans(), bodyMedium = t.bodyMedium.sans(), bodySmall = t.bodySmall.sans(),
-        labelLarge = t.labelLarge.sans(), labelMedium = t.labelMedium.sans(), labelSmall = t.labelSmall.sans(),
+        // Buttons read their label from labelLarge.
+        labelLarge = t.labelLarge.copy(fontFamily = Serif, fontWeight = FontWeight.SemiBold), labelMedium = t.labelMedium.sans(), labelSmall = t.labelSmall.sans(),
     )
 }
 
@@ -221,4 +233,10 @@ fun Modifier.riseIn(index: Int): Modifier {
         p.animateTo(1f, tween(520, easing = Smooth))
     }
     return graphicsLayer { alpha = p.value; translationY = (1f - p.value) * lift }
+}
+
+/** A full screen in the back stack (was a dialog): the page colour under it, back handled by the navigation. */
+@androidx.compose.runtime.Composable
+internal fun FullScreen(content: @androidx.compose.runtime.Composable () -> Unit) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Bg)) { content() }
 }
