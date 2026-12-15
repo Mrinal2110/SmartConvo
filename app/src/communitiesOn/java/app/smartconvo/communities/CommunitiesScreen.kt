@@ -66,6 +66,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
+import app.smartconvo.ui.pressable
 import app.smartconvo.ui.Blue
 import app.smartconvo.ui.Card
 import app.smartconvo.ui.Card2
@@ -126,7 +128,7 @@ internal fun SignInScreen(done: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-        Text("DoRe", fontSize = 40.sp, fontWeight = FontWeight.Bold)
+        Text("DoRe", style = app.smartconvo.ui.Type.display.copy(fontSize = 56.sp, lineHeight = 60.sp, letterSpacing = (-1.2).sp))
         Text(
             "Ask your documents anything, and follow your school, coaching centre or society.",
             fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp),
@@ -162,7 +164,7 @@ private fun Header(title: String, onBack: () -> Unit, actions: @Composable () ->
 
 @Composable
 private fun Badge(verified: Boolean) {
-    if (verified) Icon(Icons.Default.Verified, null, Modifier.size(16.dp).semantics { contentDescription = "Verified publisher" }, tint = Blue)
+    if (verified) Icon(Icons.Default.Verified, null, Modifier.size(16.dp).semantics { contentDescription = "Verified publisher" }, tint = app.smartconvo.ui.Gold)
 }
 
 @Composable
@@ -181,9 +183,15 @@ private fun CoroutineScope.work(busy: (Boolean) -> Unit, fail: (String) -> Unit,
 @Composable
 private fun CommunityRow(c: Community, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Card).clickable(onClick = onClick).padding(14.dp),
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(app.smartconvo.ui.Bar)
+            .border(0.5.dp, app.smartconvo.ui.Line, RoundedCornerShape(16.dp)).pressable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // A monogram in serif, like a bookplate.
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Card2), contentAlignment = Alignment.Center) {
+            Text(c.name.take(1).uppercase(), style = app.smartconvo.ui.Type.title.copy(fontSize = 20.sp, lineHeight = 22.sp), color = TextHi)
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(c.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -197,10 +205,13 @@ private fun CommunityRow(c: Community, onClick: () -> Unit) {
 @Composable
 private fun PublicationRow(p: Publication, showCommunity: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Card).clickable(onClick = onClick).padding(14.dp),
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(app.smartconvo.ui.Bar)
+            .border(0.5.dp, app.smartconvo.ui.Line, RoundedCornerShape(16.dp)).pressable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.Description, null, Modifier.size(22.dp), tint = Muted)
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Card2), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Description, null, Modifier.size(20.dp), tint = TextHi)
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(p.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -436,7 +447,7 @@ private fun PublicationPage(host: CommunitiesHost, p: Publication, back: () -> U
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Header("", back) { RoundIcon(Icons.Default.Flag, "Report") { reporting = true } }
-        Text(p.title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(p.title, style = app.smartconvo.ui.Type.title)
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(p.communityName, color = Muted); Spacer(Modifier.width(4.dp)); Badge(p.verified)
             Text(" · ${shortDate(p.publishedAt)}", color = Muted)
@@ -483,7 +494,7 @@ private fun NowReading(listener: Listener) {
     val shown = androidx.compose.ui.text.buildAnnotatedString {
         if (w == null) append(text) else {
             append(text.substring(0, w.first))
-            withStyle(androidx.compose.ui.text.SpanStyle(background = Blue.copy(alpha = 0.25f), fontWeight = FontWeight.Bold)) { append(text.substring(w.first, w.last + 1)) }
+            withStyle(androidx.compose.ui.text.SpanStyle(background = app.smartconvo.ui.Gold.copy(alpha = 0.22f), color = TextHi)) { append(text.substring(w.first, w.last + 1)) }
             append(text.substring(w.last + 1))
         }
     }
@@ -538,7 +549,7 @@ private fun MemoryPublicationPage(p: Publication, back: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
         item {
             Header("", back) { RoundIcon(Icons.Default.Flag, "Report") { reporting = true } }
-            Text(p.title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(p.title, style = app.smartconvo.ui.Type.title)
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(p.communityName, color = Muted); Spacer(Modifier.width(4.dp)); Badge(p.verified)
                 Text(" · ${shortDate(p.publishedAt)}", color = Muted)
