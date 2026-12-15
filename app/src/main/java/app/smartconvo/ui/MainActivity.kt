@@ -116,7 +116,7 @@ import androidx.compose.ui.unit.sp
 import app.smartconvo.engine.AnswerRecord
 import app.smartconvo.engine.Citation
 
-internal val SHEET_SHAPE = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+internal val SHEET_SHAPE = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 internal val MIMES = arrayOf(
     "application/pdf", "text/plain",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
 internal fun RoundIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
         Modifier.size(40.dp).clip(CircleShape).background(Card)
-            .clickable(onClick = onClick).semantics { contentDescription = description; role = Role.Button },
+            .pressable(onClick = onClick).semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, Modifier.size(19.dp), tint = TextHi) }
 }
@@ -301,18 +301,19 @@ fun MainScreen(vm: AppViewModel) {
 @Composable
 private fun PlaceBar(places: List<String>, current: Int, onSelect: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Bar)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Line))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             places.forEachIndexed { i, name ->
                 val selected = i == current
-                val ink by androidx.compose.animation.animateColorAsState(if (selected) TextHi else Muted, tween(220, easing = Smooth), label = "place")
+                val ink by androidx.compose.animation.animateColorAsState(if (selected) TextHi else Muted, tween(Motion.HOVER, easing = Motion.Ui), label = "place")
+                val mark by androidx.compose.animation.core.animateDpAsState(if (selected) 40.dp else 24.dp, tween(100, easing = Motion.Ui), label = "mark")
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
-                        .clickable(onClickLabel = "Open $name") { onSelect(i) }
+                        .pressable(label = "Open $name") { onSelect(i) }
                         .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = selected },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Box(Modifier.size(width = 16.dp, height = 2.dp).clip(CircleShape).background(if (selected) Gold else Color.Transparent))
+                    Box(Modifier.size(width = mark, height = 3.dp).clip(CircleShape).background(if (selected) Gold else Color.Transparent))
                     Spacer(Modifier.height(6.dp))
                     Icon(placeIcon(name, selected), null, Modifier.size(24.dp), tint = ink)
                     Spacer(Modifier.height(3.dp))
