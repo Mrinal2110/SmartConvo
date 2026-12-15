@@ -81,6 +81,13 @@ object Dore {
         return auth().currentUser!!.getIdToken(false).await().token ?: error("no token")
     }
 
+    /** "admin" or "moderator" for DoRe staff (a custom claim set from DoRe Console), else null. */
+    suspend fun staffRole(): String? = runCatching {
+        val user = auth().currentUser ?: return null
+        if (user.isAnonymous) return null
+        user.getIdToken(false).await().claims["role"] as? String
+    }.getOrNull()?.takeIf { it == "admin" || it == "moderator" }
+
     suspend fun appCheckToken(): String? =
         runCatching { FirebaseAppCheck.getInstance(app!!).getAppCheckToken(false).await().token }.getOrNull()
 

@@ -100,6 +100,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         fun quoted(v: String?) = "\"" + (v ?: "").replace("\\", "").replace("\"", "") + "\""
         buildConfigField("String", "DORE_API_URL", quoted(findProperty("dore.apiUrl") as String?))
+        // DoRe Console (staff only): -Pdore.consoleUrl, else the project's Hosting site <project>-console.web.app.
+        buildConfigField("String", "DORE_CONSOLE_URL", quoted((findProperty("dore.consoleUrl") as String?)
+            ?: firebaseIds["PROJECT_ID"]?.takeIf { it.isNotEmpty() }?.let { "https://$it-console.web.app" }))
         for (k in listOf("PROJECT_ID", "SENDER_ID", "BUCKET", "APP_ID", "API_KEY", "WEB_CLIENT_ID")) {
             buildConfigField("String", "FIREBASE_$k", quoted(firebaseIds[k]))
         }
