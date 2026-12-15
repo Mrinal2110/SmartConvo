@@ -99,6 +99,24 @@ class AnswerEngine(
         return LibraryIndex(idx.docs.filter { it.docId in ids }).also { typeIndex = Triple(gen, ids, it) }
     }
 
+    /**
+     * Asks within [scope]. A source whose revision changed (replaced or deleted) is never widened to the
+     * whole library: the reader is asked to choose it again.
+     */
+    @Synchronized fun ask(question: String, scope: SearchScope): AnswerRecord {
+        when (scope) {
+            SearchScope.Library -> setScope(null)
+            is SearchScope.Source -> {
+                if (library.find(scope.docId)?.revision != scope.revision) {
+                    state.reset()
+                    return AnswerRecord(Outcome.MISSING, SOURCE_CHANGED, SOURCE_CHANGED)
+                }
+                setScope(setOf(scope.docId))
+            }
+        }
+        return ask(question)
+    }
+
     @Synchronized fun ask(question: String): AnswerRecord {
         lastRoute = ""
         if (state.libraryGeneration != library.generation) {
@@ -132,12 +150,17 @@ class AnswerEngine(
             }
         }
         // Before giving up (or passing off the wrong kind of value): other words, the right unit, whole exceptions.
-        if (idx.docs.isNotEmpty() && !RESET.containsMatchIn(q)) {
+        // A calculation that declined on purpose (inputs from another record, conflicting dates) stays declined.
+        if (idx.docs.isNotEmpty() && !RESET.containsMatchIn(q) && lastRoute !in CHECKED_ROUTES) {
             val route = lastRoute
             val improved = recovery.improve(q, answer, idx.docs, { stems(idx) }, previous = state.turns.lastOrNull()) { v -> answer(v, idx, forced = null) }
             if (improved !== answer) { answer = improved; if (lastRoute != route) lastRoute = "recovered:$lastRoute" } else lastRoute = route
         }
         answer = AnswerPolish.record(flagUnclearScan(answer))
+        // Every citation must still match its source, and nearby conditions ("only", "unless") are quoted.
+        answer = PassageProof.includeConditions(Evidence.check(answer, idx), idx)
+        // "50% of that" may only reuse an amount that was actually answered just before.
+        if (answer.outcome != Outcome.ANSWERED && answer.outcome != Outcome.CALCULATED) state.lastField = null
         state.remember(q, answer)
         return answer
     }
@@ -385,7 +408,16 @@ class AnswerEngine(
     private fun spreadOutside(token: String, subjectKey: String, idx: LibraryIndex): Int =
         idx.passages.count { p -> p.subjectKey != subjectKey && token in p.tokens }
 
+    /** A reader's span is only used when it points at real text in a searched source (friends beta). */
+    private fun validSpan(r: ReaderSpan, idx: LibraryIndex): Boolean =
+        Evidence.valid(r.citation, idx) && (r.answer == null || Evidence.valid(r.answer, idx))
+
     private fun chooseOption(q: String, options: List<Entity>): Entity? {
+        // Options with the same name are offered as "1. Ravi · file.txt": that label or its number picks one.
+        if (options.map { Text.normalize(it.name).trim() }.distinct().size < options.size) {
+            labels(options).indexOfFirst { it.equals(q.trim(), true) }.takeIf { it >= 0 }?.let { return options[it] }
+            q.trim().toIntOrNull()?.let { return options.getOrNull(it - 1) }
+        }
         ORDINALS.entries.firstOrNull { (w, _) -> Regex("\\b$w\\b", RegexOption.IGNORE_CASE).containsMatchIn(q) }?.let { (_, i) ->
             return options.getOrNull(if (i < 0) options.size - 1 else i)
         }
@@ -458,7 +490,13 @@ class AnswerEngine(
                     return Templates.whichEntity(entities, matches.first().first.label)
                 }
             }
+            // Two records with the same name ("Ravi" in two files) are two people until one is chosen.
+            sameNameRecords(c, matches.map { it.first })?.let { return it }
             var distinct = matches.distinctBy { it.first.value }
+            // One source giving two values for the same thing ("Rent: 18000", "Rent: 21000") is shown, not picked.
+            if (distinct.size > 1 && distinct.map { it.first.citation.docId to it.first.subjectKey }.distinct().size == 1) {
+                return Templates.conflicting(distinct.map { it.first }).also { state.lastField = null }
+            }
             var older: Field? = null
             if (distinct.size > 1) {
                 val docs = distinct.map { it.first.citation.docId }.toSet()
@@ -566,12 +604,12 @@ class AnswerEngine(
             else -> null
         }
         if (wants != null) {
-            val each = passages.mapNotNull { p -> reader.read(asked, listOf(p), idx) }
+            val each = passages.mapNotNull { p -> reader.read(asked, listOf(p), idx)?.takeIf { validSpan(it, idx) } }
             val top = each.maxOfOrNull { it.confidence }
             if (top != null) each.filter { it.confidence >= top - 1e-9 && wants(it.citation.spanText) }
                 .minWithOrNull(compareBy({ who && isHeading(it.citation, idx) }, { it.citation.spanText.length }))?.let { return it }
         }
-        return reader.read(asked, passages, idx)
+        return reader.read(asked, passages, idx)?.takeIf { validSpan(it, idx) }
     }
 
     /** "What are his skills?" → the lines under a SECTION TITLE such as "CORE SKILLS" or "EDUCATION". */
@@ -964,16 +1002,50 @@ class AnswerEngine(
 
     // ---------------------------------------------------------------- calculations
 
-    private fun dateField(c: Ctx, words: Set<String>): Field? {
+    /**
+     * Ranking picks candidates; identity and agreement decide whether they may be used (friends beta).
+     * Several subjects → ask which; different values → show the disagreement; inputs from different
+     * records → no calculation.
+     */
+    private fun ambiguity(c: Ctx, fields: List<Field>, calculation: Boolean = false): AnswerRecord? {
+        if (fields.size < 2) return null
+        val subjects = fields.mapNotNull { c.idx.subject(it.subjectKey) }.distinctBy { it.key }
+        if (subjects.size > 1 && fields.all { it.subjectKey != null }) {
+            val options = subjects.map { Entity(it.name, listOf(it)) }
+            state.pending = Pending(c.q, options)
+            return Templates.whichEntity(options, fields.first().label, labels(options))
+        }
+        val distinct = fields.distinctBy { it.value }
+        if (distinct.size > 1) return Templates.conflicting(distinct).also { state.lastField = null }
+        if (calculation && fields.any { !it.sameRecord(fields.first()) }) {
+            return Templates.needRecord()
+        }
+        return null
+    }
+
+    /** "1. Ravi · staff.txt" when names repeat, else just the names. */
+    private fun labels(options: List<Entity>): List<String> = options.mapIndexed { i, e ->
+        if (options.count { Text.normalize(it.name).trim() == Text.normalize(e.name).trim() } == 1) e.name
+        else "${i + 1}. ${e.name} · ${e.subjects.first().let { s -> library.find(s.docId)?.name ?: s.docId }}"
+    }
+
+    /** The named person or product has records in several sources with different values: ask which one. */
+    private fun sameNameRecords(c: Ctx, fields: List<Field>): AnswerRecord? {
         val e = c.entity ?: return null
-        return c.idx.fields.filter { it.subjectKey in e.keys && it.labelTokens.any { t -> t in words } }
-            .firstOrNull { Dates.find(it.value) != null }
+        if (e.subjects.size < 2 || fields.distinctBy { it.value }.size < 2) return null
+        val owners = fields.mapNotNull { f -> e.subjects.firstOrNull { it.key == f.subjectKey } }.distinctBy { it.key }
+        if (owners.size < 2 || owners.map { it.docId }.distinct().size < 2) return null
+        val options = owners.map { Entity(it.name, listOf(it)) }
+        state.pending = Pending(c.q, options)
+        return Templates.whichEntity(options, fields.first().label, labels(options))
     }
 
     private fun age(c: Ctx, tenure: Boolean): AnswerRecord {
         if (c.entity == null) return Templates.needSubject(if (tenure) "length of service" else "age")
         val words = if (tenure) Synonyms.expand("joining") + setOf("joining", "join", "joined", "hire", "start") else setOf("birth", "dob", "born", "birthdate")
-        val f = dateField(c, words) ?: return Templates.missing(c.alias, if (tenure) "joining date" else "date of birth", c.entity.subjects.mapNotNull { c.idx.docById[it.docId] }.distinct())
+        val candidates = c.idx.fields.filter { it.subjectKey in c.entity.keys && it.labelTokens.any { t -> t in words } && Dates.find(it.value) != null }
+        ambiguity(c, candidates, true)?.let { return it }
+        val f = candidates.firstOrNull() ?: return Templates.missing(c.alias, if (tenure) "joining date" else "date of birth", c.entity.subjects.mapNotNull { c.idx.docById[it.docId] }.distinct())
         val parsed = Dates.find(f.value)
         if (parsed is ParsedDate.Ambiguous) return Templates.ambiguousDate(f, parsed)
         val from = (parsed as ParsedDate.Exact).date
@@ -985,6 +1057,27 @@ class AnswerEngine(
         return Templates.age(c.alias ?: c.entity.name, years, from, ref, f, tenure)
     }
 
+    /**
+     * The one amount a calculation works on. The last answer's amount is reused only for "that / this / it"
+     * with no other field named ("50% of that salary" needs a salary). Several or conflicting amounts,
+     * dates, IDs and negative values are not used.
+     */
+    private fun quantityCalculation(c: Ctx, purpose: String, calculate: (Field, Quantity) -> AnswerRecord): AnswerRecord {
+        val fields = bestFields(c.idx, c.entity, c.fieldTokens).map { it.first }
+        ambiguity(c, fields, true)?.let { return it }
+        val f = fields.firstOrNull() ?: state.lastField?.takeIf {
+            REUSE_AMOUNT.containsMatchIn(c.q) && c.fieldTokens.none { t -> t.any(Char::isLetter) && t !in REUSE_WORDS } &&
+                (c.entity == null || it.subjectKey in c.entity.keys)
+        } ?: return Templates.needOperand(purpose)
+        val qty = Numbers.quantities(f.value).singleOrNull() ?: Numbers.firstQuantity(f.value)?.takeIf { Numbers.quantities(f.value).isEmpty() }
+        if (qty == null || Dates.find(f.value) != null || f.value.trimStart().startsWith("-") || ID_LABEL.containsMatchIn(f.label)) {
+            return Templates.cannotCalculate("I couldn't verify a single amount for ${f.label.lowercase()}.", f)
+        }
+        val period = Numbers.periodOf(f.value) ?: Numbers.periodOf(f.label)
+        return calculate(f, qty.copy(period = period))
+    }
+
+    /** The amount a per-period question is about, to tell a lookup from a conversion (no checks, no answer). */
     private fun sourceQuantity(c: Ctx): Pair<Field, Quantity>? {
         val f = bestFields(c.idx, c.entity, c.fieldTokens).firstOrNull()?.first ?: state.lastField ?: return null
         val qty = Numbers.firstQuantity(f.value) ?: return null
@@ -992,32 +1085,50 @@ class AnswerEngine(
         return f to qty.copy(period = period)
     }
 
-    private fun perPeriod(c: Ctx, target: String): AnswerRecord {
-        val (f, qty) = sourceQuantity(c) ?: return Templates.needOperand("the amount to average")
-        val from = qty.period ?: return Templates.cannotCalculate(
+    private fun perPeriod(c: Ctx, target: String) = quantityCalculation(c, "the amount to average") { f, qty ->
+        val from = qty.period ?: return@quantityCalculation Templates.cannotCalculate(
             "It gives ${f.value} for ${f.label.lowercase()} but doesn't say what period it covers.", f,
         )
         val factor = PERIOD_FACTORS[from to target]
-            ?: return Templates.cannotCalculate("I can't convert a per-$from amount into a per-$target average without a stated rule.", f)
+            ?: return@quantityCalculation Templates.cannotCalculate("I can't convert a per-$from amount into a per-$target average without a stated rule.", f)
         val (result, rounded) = if (factor.second) Numbers.divide(qty.amount, factor.first) else qty.amount.multiply(factor.first) to false
         state.lastField = f
         val unitShown = qty.unit
-        return Templates.perPeriod(c.alias ?: c.idx.subject(f.subjectKey)?.name, f, qty, result, unitShown, target, factor, rounded)
+        Templates.perPeriod(c.alias ?: c.idx.subject(f.subjectKey)?.name, f, qty, result, unitShown, target, factor, rounded)
     }
 
-    private fun percentOf(c: Ctx, pct: BigDecimal): AnswerRecord {
-        val (f, qty) = sourceQuantity(c) ?: return Templates.needOperand("the amount to take a percentage of")
+    private fun percentOf(c: Ctx, pct: BigDecimal) = quantityCalculation(c, "the amount to take a percentage of") { f, qty ->
         val result = qty.amount.multiply(pct).divide(BigDecimal(100))
         state.lastField = f
-        return Templates.percent(pct, f, qty, result)
+        Templates.percent(pct, f, qty, result)
     }
 
+    /**
+     * When something ends. A stated end date wins over arithmetic. A start date is used only from the same
+     * record as the term: never another product's receipt or another file (friends beta, fridge/laptop case).
+     */
     private fun expiry(c: Ctx): AnswerRecord? {
+        val pool = c.idx.fields.filter { c.entity == null || it.subjectKey in c.entity.keys }
         val candidates = bestFields(c.idx, c.entity, c.fieldTokens).map { it.first }
-            .ifEmpty { c.idx.fields.filter { f -> f.labelTokens.any { it in EXPIRY_LABELS } && (c.entity == null || f.subjectKey in c.entity.keys) } }
+            .ifEmpty { pool.filter { f -> f.labelTokens.any { it in EXPIRY_LABELS } } }
+        val stated = pool.filter { field ->
+            END_DATE_LABEL.matches(field.label.trim()) && Dates.find(field.value) != null &&
+                (field in candidates || candidates.isEmpty() || candidates.all { field.sameRecord(it) })
+        }
+        if (stated.isNotEmpty()) {
+            ambiguity(c, stated)?.let { return it }
+            val date = stated.first()
+            val record = pool.filter { date.sameRecord(it) }
+            if (record.groupBy { Text.normalize(it.label) }.any { it.value.size > 1 }) {
+                return Templates.unverifiedRecord()
+            }
+            return Templates.fact(c.alias, c.pronoun, date)
+        }
+        val terms = candidates.filter { Dates.find(it.value) == null }
+        if (terms.size > 1) ambiguity(c, terms, true)?.let { return it }
         val f = candidates.firstOrNull() ?: return null
         Dates.find(f.value)?.let { return null } // a stated date is a plain fact
-        val m = DURATION_FROM.find(f.value)
+        val m = DURATION_FROM.matchEntire(f.value.trim())
         if (m == null) {
             val q = Numbers.firstQuantity(f.value)
             if (q?.unit in setOf("days", "weeks", "months", "years")) return Templates.cannotCalculate(
@@ -1025,20 +1136,29 @@ class AnswerEngine(
             )
             return null
         }
-        val amount = m.groupValues[1].toLong()
+        val amount = m.groupValues[1].toLongOrNull() ?: return Templates.needOperand("the duration")
         val unit = Numbers.normalizeUnit(m.groupValues[2])!!
         val anchorWord = Text.stem(Text.normalize(m.groupValues[3]))
-        val anchors = c.idx.fields.filter { a -> anchorWord in a.labelTokens && Dates.find(a.value) != null }
-            .sortedByDescending { if (it.citation.docId == f.citation.docId) 1 else 0 }
-        val anchor = anchors.firstOrNull() ?: return Templates.cannotCalculate(
-            "${f.label} is ${f.value}, but I couldn't find the ${m.groupValues[3].lowercase()} date needed to work out when it ends.", f,
-        )
+        val anchors = c.idx.fields.filter { a ->
+            f.sameRecord(a) && anchorWord in a.labelTokens &&
+                a.labelTokens.all { it == anchorWord || it == "date" } && Dates.find(a.value) != null
+        }
+        ambiguity(c, anchors, true)?.let { return it }
+        val unmatched = "${f.label}: ${f.value}. I couldn't verify a matching ${m.groupValues[3].lowercase()} date."
+        val anchor = anchors.firstOrNull() ?: return Templates.cannotCalculate(unmatched, f)
+        // No subject alone proves nothing: an unnamed card counts only when the source holds just these two lines.
+        val doc = c.idx.docById.getValue(f.citation.docId)
+        val recordFields = pool.filter { f.sameRecord(it) }
+        val repeatedLabels = recordFields.groupBy { Text.normalize(it.label) }.any { it.value.size > 1 }
+        val anonymousPair = recordFields.size == 2 && doc.blocks.sumOf { b -> b.text.lines().count { it.isNotBlank() } } == 2
+        if (repeatedLabels || (f.subjectKey == null && !anonymousPair)) return Templates.cannotCalculate(unmatched, f)
         val start = when (val d = Dates.find(anchor.value)) {
             is ParsedDate.Exact -> d.date
             is ParsedDate.Ambiguous -> return Templates.ambiguousDate(anchor, d)
             null -> return null
         }
-        val end = Dates.add(start, amount, unit)
+        val end = runCatching { Dates.add(start, amount, unit) }.getOrNull()
+            ?: return Templates.cannotCalculate("The duration is outside the supported date range.", f)
         state.lastField = f
         return Templates.expiry(f, anchor, start, end, amount, unit)
     }
@@ -1056,12 +1176,11 @@ class AnswerEngine(
         val expanded = words.flatMap { Synonyms.expand(it) }.toSet()
         val ranked = withRanges.map { (p, r) -> Triple(p, r, p.tokens.count { it in expanded }) }.sortedByDescending { it.third }
         val top = ranked.filter { it.third == ranked.first().third }
-        val distinct = top.distinctBy { it.second.first().raw }
-        if (distinct.size > 1) {
-            return Templates.conflictingRanges(distinct.map { (p, r, _) -> cite(p, r.first().raw) })
-        }
-        val (p, ranges, _) = top.first()
-        val range = ranges.first()
+        // Every range in the best passages counts: "operating 5–45 °C and storage 1–55 °C" is two answers.
+        val ranges = top.flatMap { (p, list, _) -> list.map { p to it } }.distinctBy { (p, r) -> Triple(p.doc.docId, p.block.ordinal, r.raw) }
+        val distinct = ranges.distinctBy { it.second.raw }
+        if (distinct.size > 1) return Templates.conflictingRanges(distinct.map { (p, r) -> cite(p, r.raw) })
+        val (p, range) = ranges.first()
         val v = qty.amount
         val okLow = range.min == null || (if (range.inclusive) v >= range.min else v > range.min)
         val okHigh = range.max == null || (if (range.inclusive) v <= range.max else v < range.max)
@@ -1095,6 +1214,15 @@ class AnswerEngine(
     }
 
     companion object {
+        private const val SOURCE_CHANGED = "This source changed. Please select it again."
+        private val CHECKED_ROUTES = setOf("expiry", "percent", "per-period", "age", "tenure", "range")
+        private val REUSE_AMOUNT = Regex("\\b(that|this|it)\\b", RegexOption.IGNORE_CASE)
+        private val REUSE_WORDS = setOf("that", "this", "it", "amount", "figure", "number", "value")
+        private val ID_LABEL = Regex("(?i)\\b(id|serial|code|sku|account|number)\\b")
+        private val END_DATE_LABEL = Regex(
+            """(?:(?:warranty|guarantee|coverage) )?(?:(?:expiry|expiration|end)(?: date)?|expires|valid until)""",
+            RegexOption.IGNORE_CASE,
+        )
         /** Most names a "which one?" question offers. */
         const val MAX_CHOICES = 3
 

@@ -39,7 +39,15 @@ object Templates {
     fun needSubject(what: String) = rec(Outcome.CLARIFICATION, "Whose $what do you mean? Please include a name.")
     fun needOperand(what: String) = rec(Outcome.CLARIFICATION, "Which value should I use for $what?")
 
-    fun whichEntity(options: List<app.smartconvo.engine.qa.Entity>, field: String?): AnswerRecord {
+    fun needRecord() = rec(Outcome.CLARIFICATION, "Please choose one document or name the record to use for this calculation.")
+    fun unverifiedRecord() = rec(Outcome.MISSING, "I couldn't verify which record this date belongs to.")
+
+    /** [labels] tell options with the same name apart ("1. Ravi · staff.txt"). */
+    fun whichEntity(options: List<app.smartconvo.engine.qa.Entity>, field: String?, labels: List<String>? = null): AnswerRecord {
+        if (labels != null && labels.distinct().size == options.size && options.map { Text.normalize(it.name).trim() }.distinct().size < options.size) {
+            val text = (if (field != null) "Which one do you mean for the ${field.lowercase()}? " else "Which one do you mean? ") + labels.joinToString("; ")
+            return rec(Outcome.CLARIFICATION, text) { copy(options = labels) }
+        }
         val names = options.map { it.name }.distinctBy { Text.normalize(it).trim() }
         val list = orList(names.map { "the $it".replace("the the ", "the ") })
         val text = if (field != null) "Do you mean the ${field.lowercase()} for $list?" else "Do you mean $list?"

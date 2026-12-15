@@ -72,8 +72,13 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
         var current: Pair<Block?, MutableList<Block>> = null to mutableListOf()
         sections += current
         for (b in doc.blocks) {
-            if (b.kind == BlockKind.HEADING) { current = b to mutableListOf(); sections += current }
-            else current.second += b
+            if (b.kind == BlockKind.HEADING) { current = b to mutableListOf(); sections += current; continue }
+            // A second "Name:" / "Product:" line without a heading starts a new record (friends beta):
+            // "Product: Fridge … Product: Laptop" on one page is two products, not one.
+            if (b.kind != BlockKind.CELL && namesRecord(b.text) && current.second.any { it.kind != BlockKind.CELL && namesRecord(it.text) }) {
+                current = null to mutableListOf(); sections += current
+            }
+            current.second += b
         }
         // 2. Tables by (heading, table) for header-style tables whose rows are records.
         var carried: String? = null
@@ -115,6 +120,12 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
             }
             if (heading != null) passages += Passage(doc, heading, subjectKey, Text.tokens(heading.text))
         }
+    }
+
+    private fun namesRecord(text: String): Boolean {
+        val first = text.lineSequence().firstOrNull { it.isNotBlank() } ?: return false
+        val label = FieldPatterns.LABEL_VALUE.find(ListMarkers.strip(first).first)?.groupValues?.get(1) ?: return false
+        return Text.normalize(label.trim()) in NAME_LABELS
     }
 
     private fun indexTables(doc: DocumentRevision, cells: List<Block>, sectionSubject: String?) {
