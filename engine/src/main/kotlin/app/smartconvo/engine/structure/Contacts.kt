@@ -42,7 +42,7 @@ object Contacts {
                 else -> phones(t)
             }
         }
-        val subject = Text.contentTokens(q).filter { it !in CONTACT_WORDS && it.length > 2 }
+        val subject = Text.contentTokens(q).filter { it !in CONTACT_WORDS && it.length > 1 } // "HR" counts
         // "My phone" in a letter: the recipient block.
         if (MINE.containsMatchIn(q)) for (d in docs) {
             val r = Letters.recipient(d) ?: continue
@@ -50,13 +50,16 @@ object Contacts {
             find(text).firstOrNull()?.let { m -> return answered("${m.value.trim()}.", listOf(cite(d, r.block, r.block.text.indexOf(m.value).coerceAtLeast(0), (r.block.text.indexOf(m.value) + m.value.length).coerceAtLeast(m.value.length)))) }
         }
         val blocks = docs.flatMap { d -> d.blocks.filter { it.kind != BlockKind.FURNITURE }.map { d to it } }
+        // Documents that name the subject ("Mrinal's email": the résumé, not the HR policy's "contact HR at").
+        var about: Set<String>? = null
         if (subject.isNotEmpty()) {
             val named = blocks.filter { (_, b) -> val tt = Text.tokens(b.text); subject.all { it in tt } }
+            if (named.isNotEmpty()) about = named.map { it.first.docId }.toSet()
             for ((d, b) in named) find(b.text).firstOrNull()?.let { m -> return answered("${m.value.trim()}.", listOf(cite(d, b, m.range.first, m.range.last + 1))) }
             // The subject names a section of a brochure ("book a tent"): fall through to the document's numbers.
             if (named.isNotEmpty() && subject.size >= 2) return null
         }
-        val all = blocks.flatMap { (d, b) -> find(b.text).map { Triple(d, b, it) } }.distinctBy { it.third.value.filter(Char::isDigit).ifEmpty { it.third.value } }
+        val all = blocks.filter { (d, _) -> about == null || d.docId in about!! }.flatMap { (d, b) -> find(b.text).map { Triple(d, b, it) } }.distinctBy { it.third.value.filter(Char::isDigit).ifEmpty { it.third.value } }
         if (all.isEmpty() || all.size > 3) return null
         val shown = all.joinToString(" or ") { it.third.value.trim() }
         return answered("$shown.", all.map { (d, b, m) -> cite(d, b, m.range.first, m.range.last + 1) })
