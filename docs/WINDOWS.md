@@ -24,7 +24,7 @@ This first version is **My Space only**: add files, ask about them, nicknames, S
 ./gradlew :desktop:test --tests "*Screenshots*" -Pdore.shotsDir=out   # render the screens to PNGs
 ```
 
-CI: `.github/workflows/windows.yml` runs the tests on `windows-latest`, renders the screens and uploads the MSI and EXE as build artifacts. Nothing is published.
+CI: `.github/workflows/windows.yml` runs the tests on `windows-latest`, renders the screens, packages the MSI and EXE and publishes them as a GitHub pre-release (`dore-<version>-windows-<commit>`). Windows runners use Actions minutes at 2x, so it runs only when asked: start it from Actions > Windows desktop > Run workflow, or push a tag such as `windows-v0.8.0-beta`. It does not run on ordinary pushes or pull requests.
 
 ## Turning on sign-in (one-time, owner)
 

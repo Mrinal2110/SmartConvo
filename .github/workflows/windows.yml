@@ -1,15 +1,13 @@
 name: Windows desktop
 
 # Builds and tests the dore Windows app on a real Windows runner (DPAPI included) and packages the MSI and EXE
-# installers. On pushes to the Windows branch or dore/beta they also go to a GitHub pre-release (as the APK does),
-# so testers get a direct download link. Bump design/version.json for a new version.
+# installers, then publishes them as a GitHub pre-release so testers get a direct download link.
+# Windows runners use Actions minutes at 2x, so this runs only when asked: start it by hand (Actions > Windows
+# desktop > Run workflow) or push a tag such as windows-v0.8.0-beta. Bump design/version.json for a new version.
 on:
-  push:
-    branches: [ main, dore/beta, "claude/**" ]
-    paths: [ "desktop/**", "engine/**", "design/**", "app/src/main/res/font/**", "settings.gradle.kts", "gradle.properties", ".github/workflows/windows.yml" ]
-  pull_request:
-    paths: [ "desktop/**", "engine/**", "design/**", "app/src/main/res/font/**", "settings.gradle.kts", "gradle.properties", ".github/workflows/windows.yml" ]
   workflow_dispatch:
+  push:
+    tags: [ "windows-v*" ]
 
 jobs:
   windows:
@@ -37,7 +35,6 @@ jobs:
       - name: Package MSI and EXE
         run: ./gradlew :desktop:packageMsi :desktop:packageExe --console=plain
       - name: Publish the installers as a pre-release (direct download links)
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/claude/project-thread-vuvt2j' || github.ref == 'refs/heads/dore/beta')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
