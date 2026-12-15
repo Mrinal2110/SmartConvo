@@ -433,7 +433,7 @@ private fun ChatHeader(vm: AppViewModel, onChoose: () -> Unit, onHistory: () -> 
         ) {
             val inside = vm.scope is Scope.OneDocument || vm.scope is Scope.InFolder
             if (inside) Text(vm.scopeLabel(), style = Type.title.copy(fontSize = 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            else Wordmark(34f, Modifier.padding(bottom = 2.dp))
+            else Wordmark(26f)
             Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp), tint = Muted)
         }
         HeaderIcon(Icons.Default.History, "Chats", onHistory)
