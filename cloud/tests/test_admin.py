@@ -1,0 +1,415 @@
+"""DoRe Console API against the Firebase emulators: every admin route checked for each kind of caller,
+plus moderation (soft remove, restore, dismiss), settings, the rollup, the purge and account erasure.
+
+Run:  cd cloud/firebase && firebase emulators:exec --only auth,firestore,storage \
+        "cd .. && python -m pytest -q tests/test_admin.py"
+Skipped when the emulators are not running.
+"""
+
+import json
+import os
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import httpx
+import pytest
+
+pytestmark = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), reason="Firebase emulators not running")
+
+PROJECT = "demo-dore"
+os.environ.setdefault("SC_FIREBASE_PROJECT", PROJECT)
+os.environ.setdefault("SC_COMMUNITY_BUCKET", f"{PROJECT}.appspot.com")
+os.environ["SC_COMMUNITIES"] = "1"
+
+
+def _auth_url(path: str) -> str:
+    return f"http://{os.environ['FIREBASE_AUTH_EMULATOR_HOST']}/identitytoolkit.googleapis.com/v1/{path}?key=fake"
+
+
+class Person:
+    """A Google account in the Auth emulator (fake Google provider), or a password account."""
+
+    def __init__(self, api, app, name: str, google: bool = True):
+        self.api, self.app, self.name, self.google = api, app, name, google
+        self.email = f"{name}-{uuid.uuid4().hex[:6]}@example.test"
+        self.sub = uuid.uuid4().hex
+        self.sign_in()
+
+    def sign_in(self):
+        if self.google:
+            token = json.dumps({"sub": self.sub, "email": self.email, "email_verified": True, "name": self.name})
+            r = httpx.post(_auth_url("accounts:signInWithIdp"),
+                           json={"postBody": f"id_token={token}&providerId=google.com", "requestUri": "http://localhost",
+                                 "returnSecureToken": True, "returnIdpCredential": True}).json()
+        else:
+            r = httpx.post(_auth_url("accounts:signUp"), json={"email": self.email, "password": "secret123",
+                                                               "returnSecureToken": True}).json()
+        assert "idToken" in r, r
+        self.uid, self.token = r["localId"], r["idToken"]
+        return self
+
+    def h(self):
+        return {"Authorization": f"Bearer {self.token}"}
+
+    def get(self, path, **kw):
+        return self.api.get("/v1/admin" + path, headers=self.h(), **kw)
+
+    def post(self, path, json=None):
+        return self.api.post("/v1/admin" + path, headers=self.h(), json=json or {})
+
+    def put(self, path, json=None):
+        return self.api.put("/v1/admin" + path, headers=self.h(), json=json or {})
+
+    def delete(self, path, json=None):
+        return self.api.request("DELETE", "/v1/admin" + path, headers=self.h(), json=json or {})
+
+    # the public app API, for setting the scene
+    def c(self, method, path, json=None):
+        return self.app.request(method, "/v1/c" + path, headers=self.h(), json=json)
+
+
+@pytest.fixture(scope="module")
+def env():
+    from fastapi.testclient import TestClient
+
+    from smartcloud.communities import backend, config
+    backend.set_backend(backend.Backend(pusher=type("P", (), {"send_topic": lambda *a: None,
+                                                              "send_tokens": lambda *a: []})()))
+    host = os.environ["FIRESTORE_EMULATOR_HOST"]
+    httpx.delete(f"http://{host}/emulator/v1/projects/{PROJECT}/databases/(default)/documents")
+    httpx.delete(f"http://{os.environ['FIREBASE_AUTH_EMULATOR_HOST']}/emulator/v1/projects/{PROJECT}/accounts")
+    config.invalidate()
+    from smartcloud.admin import routes
+    routes.LIMIT.burst, routes.LIMIT.rate = 10_000, 10_000.0  # one test client address for every caller
+    from smartcloud.admin_app import app as admin_app
+    from smartcloud.app import app
+    return TestClient(admin_app), TestClient(app), backend.get()
+
+
+def _make_staff(be, p: Person, role: str):
+    from smartcloud.admin.routes import set_role
+    set_role(p.uid, role)
+    be.db.collection("staff").document(p.uid).set({"email": p.email, "role": role, "active": True,
+                                                   "granted_at": datetime.now(timezone.utc)})
+    p.sign_in()
+
+
+@pytest.fixture(scope="module")
+def w(env):
+    api, app, be = env
+    w = {"api": api, "app": app, "be": be}
+    for name in ("boss", "mod", "user", "owner", "victim"):
+        w[name] = Person(api, app, name)
+    w["pw"] = Person(api, app, "pw", google=False)
+    _make_staff(be, w["boss"], "admin")
+    _make_staff(be, w["mod"], "moderator")
+    # old accounts so daily limits don't get in the way
+    for n in ("owner", "user", "victim"):
+        be.db.collection("users").document(w[n].uid).set(
+            {"created_at": datetime.now(timezone.utc) - timedelta(days=90), "strikes": 0})
+    r = w["owner"].c("POST", "/communities", {"handle": "oak_school", "name": "Oak School"})
+    assert r.status_code == 201, r.text
+    w["cid"] = r.json()["community"]["id"]
+    r = w["owner"].c("POST", f"/communities/{w['cid']}/publications",
+                     {"title": "Term dates", "kind": "text", "text": "Term starts 6 January.", "rights_confirmed": True})
+    w["pid"] = r.json()["publication"]["id"]
+    assert w["owner"].c("POST", f"/publications/{w['pid']}/publish").status_code == 200
+    return w
+
+
+# ------------------------------------------------------------------ who may call
+
+ROUTES = [  # (method, path, body, roles allowed)
+    ("GET", "/me", None, {"admin", "moderator"}),
+    ("GET", "/overview", None, {"admin", "moderator"}),
+    ("GET", "/reports", None, {"admin", "moderator"}),
+    ("GET", "/library/communities", None, {"admin", "moderator"}),
+    ("GET", "/library/publications", None, {"admin", "moderator"}),
+    ("GET", "/audit", None, {"admin", "moderator"}),
+    ("GET", "/settings", None, {"admin", "moderator"}),
+    ("GET", "/users", None, {"admin"}),
+    ("GET", "/staff", None, {"admin"}),
+    ("PUT", "/settings", {}, {"admin"}),
+]
+
+
+def test_no_token_is_401_everywhere(w):
+    for method, path, body, _ in ROUTES:
+        assert w["api"].request(method, "/v1/admin" + path, json=body).status_code == 401, path
+        assert w["api"].request(method, "/v1/admin" + path, json=body,
+                                headers={"Authorization": "Bearer junk"}).status_code == 401, path
+
+
+def test_role_matrix(w):
+    callers = {"admin": w["boss"], "moderator": w["mod"], "user": w["user"], "password": w["pw"]}
+    for method, path, body, allowed in ROUTES:
+        for role, p in callers.items():
+            r = p.api.request(method, "/v1/admin" + path, headers=p.h(), json=body)
+            want = 200 if role in allowed else 403
+            assert r.status_code == want, (path, role, r.status_code, r.text)
+
+
+def test_claim_without_staff_doc_is_refused(w):
+    from smartcloud.admin.routes import set_role
+    p = Person(w["api"], w["app"], "claimonly")
+    set_role(p.uid, "admin")  # claim set, but no staff/{uid}
+    p.sign_in()
+    assert p.get("/me").status_code == 403
+
+
+def test_password_account_with_role_is_refused(w):
+    from smartcloud.admin.routes import set_role
+    p = w["pw"]
+    set_role(p.uid, "admin")
+    w["be"].db.collection("staff").document(p.uid).set({"role": "admin", "active": True})
+    p.token = httpx.post(_auth_url("accounts:signInWithPassword"),
+                         json={"email": p.email, "password": "secret123", "returnSecureToken": True}).json()["idToken"]
+    assert p.get("/me").status_code == 403
+    w["be"].db.collection("staff").document(p.uid).set({"active": False}, merge=True)
+    set_role(p.uid, None)
+
+
+def test_me(w):
+    assert w["boss"].get("/me").json()["role"] == "admin"
+    assert w["mod"].get("/me").json()["role"] == "moderator"
+
+
+# ------------------------------------------------------------------ moderation
+
+def _report(w, pid, n=5):
+    for i in range(n):
+        p = Person(w["api"], w["app"], f"rep{i}")
+        w["be"].db.collection("users").document(p.uid).set(
+            {"created_at": datetime.now(timezone.utc) - timedelta(days=90), "strikes": 0})
+        assert p.c("POST", "/reports", {"target": "publication", "id": pid, "reason": "spam",
+                                        "detail": f"looks like spam {i}"}).status_code == 201
+
+
+def test_reports_grouped_without_reporters(w):
+    _report(w, w["pid"], 5)
+    items = w["mod"].get("/reports").json()["items"]
+    item = next(i for i in items if i["id"] == w["pid"])
+    assert item["count"] == 5 and item["reasons"] == {"spam": 5} and item["auto_hidden"] is True
+    assert item["title"] == "Term dates" and item["owner"] == w["owner"].uid[:8]
+    assert "reporter_uid" not in json.dumps(items)
+
+
+def test_dismiss_brings_auto_hidden_item_back(w):
+    r = w["mod"].post("/moderation", {"target": "publication", "id": w["pid"], "action": "dismiss",
+                                      "reason_code": "not_upheld"})
+    assert r.status_code == 200 and r.json()["status"] == "ready" and r.json()["reports_closed"] == 5
+    assert not any(i["id"] == w["pid"] for i in w["mod"].get("/reports").json()["items"])
+    assert w["user"].c("GET", f"/publications/{w['pid']}").status_code == 200
+
+
+def test_remove_needs_a_reason_then_restore(w):
+    body = {"target": "publication", "id": w["pid"], "action": "remove"}
+    assert w["mod"].post("/moderation", body).status_code == 422
+    r = w["mod"].post("/moderation", {**body, "reason_code": "copyright", "strike": True})
+    assert r.status_code == 200 and r.json()["status"] == "removed"
+    assert w["user"].c("GET", f"/publications/{w['pid']}").status_code == 404
+    owner = w["be"].db.collection("users").document(w["owner"].uid).get().to_dict()
+    assert owner["strikes"] == 1
+    r = w["mod"].post("/moderation", {"target": "publication", "id": w["pid"], "action": "restore",
+                                      "reason_code": "other", "note": "mistake"})
+    assert r.status_code == 200 and r.json()["status"] == "ready"
+    assert w["user"].c("GET", f"/publications/{w['pid']}").status_code == 200
+
+
+def test_soft_removed_file_kept_until_purge(w):
+    be = w["be"]
+    owner = w["owner"]
+    data = b"Bus timings: 3:30 pm from Gate 2."
+    import hashlib
+    r = owner.c("POST", f"/communities/{w['cid']}/publications",
+                {"title": "Bus timings", "kind": "file", "mime": "text/plain", "size": len(data),
+                 "sha256": hashlib.sha256(data).hexdigest(), "rights_confirmed": True})
+    pid = r.json()["publication"]["id"]
+    path = f"communities/{w['cid']}/publications/{pid}/original"
+    be.write_blob(path, data, "text/plain")
+    assert owner.c("POST", f"/publications/{pid}/publish").status_code == 200
+    assert w["boss"].post("/moderation", {"target": "publication", "id": pid, "action": "remove",
+                                          "reason_code": "spam"}).status_code == 200
+    assert be.bucket.blob(path).exists()  # kept for the hold
+    from smartcloud.admin.routes import purge
+    assert purge() == 0  # not yet
+    assert purge(datetime.now(timezone.utc) + timedelta(days=31)) == 1
+    assert not be.bucket.blob(path).exists()
+    r = w["boss"].post("/moderation", {"target": "publication", "id": pid, "action": "restore", "reason_code": "other",
+                                       "note": "too late"})
+    assert r.status_code == 409
+
+
+def test_app_moderation_endpoint_still_works_and_is_audited(w):
+    r = w["mod"].c("POST", "/moderation", {"target": "community", "id": w["cid"], "action": "verify"})
+    assert r.status_code == 200, r.text
+    entries = w["boss"].get("/audit", params={"action": "moderation.verify"}).json()["items"]
+    assert entries and entries[0]["via"] == "app" and entries[0]["target_id"] == w["cid"]
+
+
+def test_preview_is_logged(w):
+    r = w["mod"].get(f"/publications/{w['pid']}/preview")
+    assert r.status_code == 200 and r.json()["text"] == "Term starts 6 January."
+    mine = w["mod"].get("/audit").json()["items"]
+    assert any(e["action"] == "publication.preview" for e in mine)
+
+
+def test_moderators_see_only_their_own_audit_entries(w):
+    actors = {e["actor"] for e in w["mod"].get("/audit").json()["items"]}
+    assert actors == {w["mod"].uid[:8]}
+    assert w["mod"].get("/audit", params={"actor": w["boss"].uid}).json()["items"] == [] or \
+        {e["actor"] for e in w["mod"].get("/audit", params={"actor": w["boss"].uid}).json()["items"]} == {w["mod"].uid[:8]}
+
+
+def test_library(w):
+    pubs = w["mod"].get("/library/publications", params={"status": "ready"}).json()["items"]
+    assert any(p["id"] == w["pid"] for p in pubs)
+    assert "text" not in pubs[0] and "author_uid" not in pubs[0]
+    comms = w["mod"].get("/library/communities").json()["items"]
+    assert any(c["id"] == w["cid"] and c["verified"] for c in comms)
+
+
+# ------------------------------------------------------------------ settings and switches
+
+def test_settings_change_thresholds_and_pause_publishing(w):
+    from smartcloud.communities import config
+    s = w["mod"].get("/settings").json()
+    assert s["editable"] is False and s["moderation"]["auto_hide_reports"] == 5
+    assert w["boss"].put("/settings", {"moderation": {"auto_hide_reports": 1}}).status_code == 422
+    assert w["boss"].put("/settings", {"switches": {"publishing_paused": True}, "reason": "test"}).status_code == 200
+    config.invalidate()
+    r = w["owner"].c("POST", "/communities", {"handle": "paused_club", "name": "Paused Club"})
+    assert r.status_code == 503
+    assert w["boss"].put("/settings", {"switches": {"publishing_paused": False}}).status_code == 200
+    config.invalidate()
+    assert w["owner"].c("POST", "/communities", {"handle": "paused_club", "name": "Paused Club"}).status_code == 201
+
+
+def test_usage_pause_drops_events(w):
+    from smartcloud.communities import config
+    w["boss"].put("/settings", {"switches": {"usage_paused": True}})
+    config.invalidate()
+    r = w["user"].c("POST", "/me/usage", {"install": "install-123456", "platform": "android",
+                                          "events": [{"name": "beta_open"}]})
+    assert r.status_code == 202 and r.json() == {"accepted": 0, "paused": True}
+    w["boss"].put("/settings", {"switches": {"usage_paused": False}})
+    config.invalidate()
+
+
+# ------------------------------------------------------------------ analytics
+
+def test_rollup_and_overview(w):
+    from smartcloud.admin import analytics
+    now = time.time()
+    people = [Person(w["api"], w["app"], f"u{i}") for i in range(6)]
+    for i, p in enumerate(people):
+        platform = "android" if i < 5 else "windows"
+        events = [{"name": "beta_open", "at": now}, {"name": "question_answered", "at": now}]
+        if i == 0:
+            events.append({"name": "question_missing", "at": now})
+        r = p.c("POST", "/me/usage", {"install": f"install-{p.uid[:10]}", "platform": platform,
+                                      "app_version": "1.2" if i < 4 else "1.1", "events": events})
+        assert r.status_code == 202, r.text
+    today = f"{datetime.now(timezone.utc):%Y%m%d}"
+    out = analytics.rollup(today)
+    assert out["people"]["android"] == 5 and out["people"]["windows"] == 1 and out["people"]["all"] == 6
+    roll = w["be"].db.collection("usage_rollup").document(f"{today}_all").get().to_dict()
+    assert "uids" not in roll and roll["people_by_event"]["question_answered"] == 6
+    ov = w["boss"].get("/overview", params={"days": 7}).json()
+    assert ov["headline"]["questions"] == 7 and ov["headline"]["found_rate"] == round(6 / 7, 3)
+    assert ov["series"][-1]["active"] == 6
+    versions = {v["version"]: v["people"] for v in ov["versions"]}
+    assert versions["android 1.2"] == -1 or versions["android 1.2"] >= 5  # 4 people: shown as "fewer than 5"
+    assert versions["android 1.2"] == -1 and versions["android 1.1"] == -1
+    assert ov["headline"]["opted_in"]["android"] >= 5
+    ov_win = w["boss"].get("/overview", params={"days": 7, "platform": "windows"}).json()
+    assert ov_win["series"][-1]["active"] == 1
+
+
+def test_jobs_need_the_scheduler_token(w):
+    assert w["api"].post("/v1/admin/internal/rollup").status_code == 403
+    assert w["api"].post("/v1/admin/internal/purge", headers=w["boss"].h()).status_code == 403
+
+
+# ------------------------------------------------------------------ accounts and staff
+
+def test_users_masked_and_reveal_is_logged(w):
+    rows = w["boss"].get("/users").json()["items"]
+    me = next(r for r in rows if r["uid"] == w["victim"].uid)
+    assert "@" in me["email_masked"] and w["victim"].email not in json.dumps(rows)
+    assert w["boss"].get("/users", params={"q": w["victim"].email}).json()["items"][0]["uid"] == w["victim"].uid
+    assert w["boss"].get("/users", params={"q": "victim"}).json()["items"] == []  # exact only
+    assert w["boss"].post(f"/users/{w['victim'].uid}/reveal-email").status_code == 422
+    r = w["boss"].post(f"/users/{w['victim'].uid}/reveal-email", {"reason": "erasure request"})
+    assert r.json()["email"] == w["victim"].email
+    assert w["boss"].get("/audit", params={"action": "user.reveal_email"}).json()["items"]
+
+
+def test_disable_and_enable(w):
+    v = w["victim"]
+    assert w["boss"].post(f"/users/{v.uid}/disable", {"reason": "abuse"}).status_code == 200
+    assert v.c("GET", "/me/following").status_code in (401, 403)
+    assert w["boss"].post(f"/users/{v.uid}/enable", {"reason": "appeal"}).status_code == 200
+    assert w["boss"].post(f"/users/{w['boss'].uid}/disable", {"reason": "x"}).status_code == 409
+
+
+def test_destructive_routes_need_a_fresh_sign_in(w, monkeypatch):
+    from smartcloud.admin import auth as staff_auth
+    monkeypatch.setattr(staff_auth, "FRESH_MINUTES", 0)
+    r = w["boss"].delete(f"/users/{w['victim'].uid}", {"confirm": w["victim"].uid})
+    assert r.status_code == 401 and r.json()["detail"] == "reauth"
+    assert w["boss"].post("/staff", {"email": w["user"].email, "role": "moderator"}).json()["detail"] == "reauth"
+
+
+def test_grant_and_revoke_roles(w):
+    b = w["boss"]
+    assert b.post("/staff", {"email": b.email, "role": "moderator"}).status_code == 409  # never your own
+    assert b.delete(f"/staff/{b.uid}").status_code == 409
+    r = b.post("/staff", {"email": w["user"].email, "role": "moderator"})
+    assert r.status_code == 200, r.text
+    w["user"].sign_in()
+    assert w["user"].get("/me").json()["role"] == "moderator"
+    assert b.delete(f"/staff/{w['user'].uid}").status_code == 200
+    assert w["user"].get("/me").status_code in (401, 403)  # tokens revoked / staff doc inactive
+    w["user"].sign_in()
+    assert w["user"].get("/me").status_code == 403
+    staff = b.get("/staff").json()["items"]
+    assert any(s["uid"] == w["mod"].uid and s["active"] for s in staff)
+
+
+def test_last_admin_stays(w):
+    b = w["boss"]
+    other = Person(w["api"], w["app"], "second")
+    assert b.post("/staff", {"email": other.email, "role": "admin"}).status_code == 200
+    other.sign_in()
+    assert other.delete(f"/staff/{b.uid}").status_code == 200   # two admins: one may go
+    b.sign_in()
+    assert b.get("/me").status_code == 403
+    assert other.post("/staff", {"email": b.email, "role": "admin"}).status_code == 200
+    b.sign_in()
+    assert b.delete(f"/staff/{other.uid}").status_code == 200
+    from smartcloud.admin.routes import _keep_one_admin
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException):
+        _keep_one_admin(w["be"].db, b.uid)
+
+
+def test_erase_account(w):
+    be = w["be"]
+    v = w["victim"].sign_in()  # tokens were revoked when the account was disabled
+    r = v.c("POST", "/communities", {"handle": "victim_club", "name": "Victim Club"})
+    cid = r.json()["community"]["id"]
+    v.c("PUT", f"/communities/{w['cid']}/follow")
+    v.c("POST", "/me/usage", {"install": "install-victim01", "platform": "ios", "events": [{"name": "beta_open"}]})
+    assert w["boss"].delete(f"/users/{v.uid}", {"confirm": "wrong"}).status_code == 422
+    r = w["boss"].delete(f"/users/{v.uid}", {"confirm": v.uid, "reason": "erasure request"})
+    assert r.status_code == 200, r.text
+    counts = r.json()["deleted"]
+    assert counts["communities"] == 1 and counts["follows"] == 1 and counts["usage"] >= 1 and counts["auth"] == 1
+    assert not be.db.collection("communities").document(cid).get().exists
+    assert not be.db.collection("handles").document("victim_club").get().exists
+    assert not be.db.collection("users").document(v.uid).get().exists
+    assert w["boss"].get(f"/users/{v.uid}").status_code == 404
+    entry = w["boss"].get("/audit", params={"action": "user.delete"}).json()["items"][0]
+    assert entry["target_id"] == v.uid and v.email not in json.dumps(entry)

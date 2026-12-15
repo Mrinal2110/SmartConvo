@@ -1,0 +1,26 @@
+"""Append-only record of every staff action (DoRe Console and the in-app moderation endpoint).
+
+Written only by the server; no endpoint edits or deletes an entry. Kept for a year (Firestore TTL on
+expire_at). Entries name items and accounts by id, never by content, and never carry an email address.
+"""
+
+from datetime import datetime, timedelta, timezone
+
+RETENTION_DAYS = 365
+ACTIONS = (
+    "moderation.remove", "moderation.restore", "moderation.dismiss", "moderation.verify", "moderation.unverify",
+    "publication.preview", "user.reveal_email", "user.disable", "user.enable", "user.strikes_reset", "user.delete",
+    "staff.grant", "staff.revoke", "settings.update", "job.rollup", "job.purge",
+)
+
+
+def write(db, actor_uid: str, role: str, action: str, target_kind: str = "", target_id: str = "",
+          reason: str = "", before=None, after=None, extra: dict | None = None, via: str = "console") -> str:
+    if action not in ACTIONS:
+        raise ValueError(f"unknown audit action {action}")
+    now = datetime.now(timezone.utc)
+    ref = db.collection("admin_audit").document()
+    ref.set({"at": now, "actor_uid": actor_uid, "role": role, "action": action, "target_kind": target_kind,
+             "target_id": target_id, "reason": reason[:300], "before": before, "after": after,
+             "extra": extra or {}, "via": via, "expire_at": now + timedelta(days=RETENTION_DAYS)})
+    return ref.id
