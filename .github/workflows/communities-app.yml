@@ -74,7 +74,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="communities-test-${GITHUB_SHA::7}"
-          gh release create "$tag" out/dore-communities-test.apk --repo "$GITHUB_REPOSITORY" --prerelease \
-            --target "$GITHUB_SHA" --title "DoRe Communities test build ${GITHUB_SHA::7}" \
-            --notes "Debug test build with Communities on, signed with the DoRe key. Not a release."
+          # One version for every app: design/version.json ("dore beta 0.8.0").
+          ver=$(python3 -c "import json;print(json.load(open('design/version.json'))['versionName'])")
+          name=$(python3 -c "import json;print(json.load(open('design/version.json'))['name'])")
+          tag="dore-${ver}-${GITHUB_SHA::7}"
+          cp out/dore-communities-test.apk "out/dore-${ver}.apk"
+          gh release create "$tag" "out/dore-${ver}.apk" --repo "$GITHUB_REPOSITORY" --prerelease \
+            --target "$GITHUB_SHA" --title "${name} (${GITHUB_SHA::7})" \
+            --notes "${name}: Google sign-in at start, Community, My Space nicknames with @ and # on the dore screen, slim message bar, script wordmark, opt-in usage stats. Test build signed with the DoRe key. Uninstall any earlier DoRe build first if Android refuses to install it."

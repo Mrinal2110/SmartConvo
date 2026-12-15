@@ -1,5 +1,6 @@
 package app.smartconvo.ui
 
+import app.smartconvo.engine.library.Mentions
 import android.Manifest
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -80,6 +81,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VolumeUp
@@ -156,7 +158,9 @@ import app.smartconvo.voice.Speaker
 fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
     val context = LocalContext.current
     val scopeKeyNow = scopeKey(vm.scope)
-    var input by rememberSaveable(scopeKeyNow) { mutableStateOf("") }
+    // Text typed before an @ or # pick moves with it to the newly chosen file or stack.
+    var carry by remember { mutableStateOf("") }
+    var input by rememberSaveable(scopeKeyNow) { mutableStateOf(carry.also { carry = "" }) }
     var listening by remember { mutableStateOf(false) }
     var voiceNote by remember { mutableStateOf<String?>(null) }
     var micLevel by remember { mutableFloatStateOf(0f) }
@@ -287,31 +291,44 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
         val shell = LocalShell.current
         val sendHaptics = LocalHapticFeedback.current
         fun send() { if (input.isNotBlank()) { sendHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.ask(input); input = ""; voiceNote = null } }
-        Column(
-            Modifier.fillMaxWidth().padding(top = 6.dp, bottom = if (imeVisible) 8.dp else NAV_SPACE - 8.dp).navigationBarsPadding()
-                .clip(RoundedCornerShape(24.dp)).background(Bar).border(1.dp, Line, RoundedCornerShape(24.dp))
-                .padding(start = 6.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
-        ) {
-            TextField(
-                value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                placeholder = { Text(if (listening) "Listening…" else "Message…", color = Muted, fontSize = 16.sp) }, maxLines = 5,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { send() }),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent, cursorColor = TextHi,
-                ),
-            )
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundAction(Icons.Default.Add, "Add a document", background = Color.Transparent, tint = TextHi, size = 40.dp, outlined = true) { shell.onAdd() }
-                Spacer(Modifier.weight(1f))
-                if (listening) { MicWave(micLevel); Spacer(Modifier.width(8.dp)) }
-                RoundAction(
+        // @ (a file, by nickname or name) or # (a stack) just typed: suggestions above the bar.
+        val token = remember(input) { Mentions.active(input) }
+        val suggestions = remember(token, vm.documents, vm.folders, vm.nicknames) { token?.let { vm.mentionSuggestions(it) }.orEmpty() }
+        fun pick(target: Scope) {
+            val t = token ?: return
+            sendHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            carry = Mentions.remove(input, t)
+            if (target == vm.scope) { input = carry; carry = "" } else vm.chooseScope(target)
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = if (imeVisible) 8.dp else NAV_SPACE - 8.dp).navigationBarsPadding()) {
+            if (token != null) MentionList(token.sigil, suggestions, ::pick)
+            val inside = vm.scope is Scope.OneDocument || vm.scope is Scope.InFolder
+            if (inside && token == null) ScopeChip(vm.scopeLabel(), vm.scope is Scope.InFolder) { vm.chooseScope(Scope.All) }
+            // The message bar: one slim row, like any chat app: add, the text, voice, send.
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(26.dp)).background(Bar).border(0.5.dp, Line, RoundedCornerShape(26.dp))
+                    .padding(start = 6.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RoundAction(Icons.Default.Add, "Add a document", background = Color.Transparent, tint = TextHi, size = 40.dp) { shell.onAdd() }
+                TextField(
+                    value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    placeholder = { Text(if (listening) "Listening…" else "Ask, or type @ for a file", color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    maxLines = 4,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent, cursorColor = TextHi,
+                    ),
+                )
+                if (listening) { MicWave(micLevel); Spacer(Modifier.width(4.dp)) }
+                if (input.isBlank() || listening) RoundAction(
                     if (listening) Icons.Default.Stop else Icons.Default.Mic, if (listening) "Stop listening" else "Ask by voice",
-                    background = if (listening) Danger else Color.Transparent, tint = if (listening) OnPill else TextHi, size = 44.dp,
+                    background = if (listening) Danger else Color.Transparent, tint = if (listening) OnPill else TextHi, size = 40.dp,
                 ) {
                     if (listening) { speech.stop(); listening = false; listenAfterSpeech = false }
                     else if (!speech.available) voiceNote = "Speech recognition isn't available on this phone. You can type your question."
@@ -322,14 +339,10 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
                         if (micAllowed()) startListening() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 }
-                Spacer(Modifier.width(6.dp))
                 if (speaking) RoundAction(Icons.Default.Stop, "Stop speaking", background = Pill, tint = OnPill, size = 40.dp) {
                     speaker.stop(); listenAfterSpeech = false
                 }
-                else RoundAction(
-                    Icons.Default.ArrowUpward, "Send question",
-                    background = if (input.isNotBlank()) Pill else Card2, tint = if (input.isNotBlank()) OnPill else Muted, enabled = input.isNotBlank(), size = 40.dp,
-                ) { send() }
+                else if (input.isNotBlank()) RoundAction(Icons.Default.ArrowUpward, "Send question", background = Pill, tint = OnPill, size = 40.dp) { send() }
             }
         }
     }
@@ -348,6 +361,48 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
         ) {
             HistorySheet(vm, onOpen = { vm.chooseScope(it); showingHistory = false }, onNew = { vm.newChat(); input = ""; showingHistory = false })
         }
+    }
+}
+
+/** Files (@) or stacks (#) matching what is typed after the sign; a tap asks in that one. */
+@Composable
+private fun MentionList(sigil: Char, items: List<Pair<Scope, app.smartconvo.engine.library.Mentions.Candidate>>, onPick: (Scope) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(Bar).border(0.5.dp, Line, RoundedCornerShape(16.dp))
+            .padding(vertical = 4.dp),
+    ) {
+        if (items.isEmpty()) Text(
+            if (sigil == '@') "No file matches. Give files a nickname in My Space." else "No stack matches.",
+            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+        items.forEach { (target, c) ->
+            Row(
+                Modifier.fillMaxWidth().pressable(label = c.label) { onPick(target) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("$sigil", color = GoldText, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(18.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(c.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    c.detail?.let { Text(it, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+        }
+    }
+}
+
+/** What the question is about (a file or a stack); the cross goes back to all documents. */
+@Composable
+private fun ScopeChip(label: String, stack: Boolean, onClear: () -> Unit) {
+    Row(
+        Modifier.padding(start = 4.dp, bottom = 6.dp).clip(CircleShape).border(0.5.dp, Line, CircleShape).background(Bar)
+            .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text((if (stack) "#" else "@") + label, color = GoldText, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
+        Box(
+            Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onClear).semantics { contentDescription = "Ask all documents"; role = Role.Button },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Default.Close, null, Modifier.size(14.dp), tint = Muted) }
     }
 }
 
@@ -377,7 +432,8 @@ private fun ChatHeader(vm: AppViewModel, onChoose: () -> Unit, onHistory: () -> 
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
             val inside = vm.scope is Scope.OneDocument || vm.scope is Scope.InFolder
-            Text(if (inside) vm.scopeLabel() else "DoRe", style = Type.title.copy(fontSize = 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (inside) Text(vm.scopeLabel(), style = Type.title.copy(fontSize = 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            else Wordmark(34f, Modifier.padding(bottom = 2.dp))
             Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp), tint = Muted)
         }
         HeaderIcon(Icons.Default.History, "Chats", onHistory)

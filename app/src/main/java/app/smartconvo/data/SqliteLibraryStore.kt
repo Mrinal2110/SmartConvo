@@ -19,6 +19,7 @@ import app.smartconvo.engine.library.Folder
 import app.smartconvo.engine.library.FolderReport
 import app.smartconvo.engine.library.FolderStore
 import app.smartconvo.engine.library.LibraryStore
+import app.smartconvo.engine.library.NicknameStore
 import app.smartconvo.security.Vault
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,7 +35,7 @@ import org.json.JSONObject
  * - The database lives in app-private storage, excluded from backups and device transfer.
  */
 class SqliteLibraryStore(context: Context) :
-    SQLiteOpenHelper(context, "smartconvo.db", null, 4), LibraryStore, FolderStore, ChatStore {
+    SQLiteOpenHelper(context, "smartconvo.db", null, 5), LibraryStore, FolderStore, ChatStore, NicknameStore {
 
     private val vault = Vault.get(context)
 
@@ -64,12 +65,23 @@ class SqliteLibraryStore(context: Context) :
         )
         createFolders(db)
         createChats(db)
+        createNicknames(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createFolders(db)
         if (oldVersion < 3) upgradeTo3(db)
         if (oldVersion < 4) upgradeTo4(db)
+        if (oldVersion < 5) createNicknames(db)
+    }
+
+    /** Nicknames (version 5): a short name the person gives a file; the file name itself never changes. */
+    private fun createNicknames(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS nicknames(
+                library_id TEXT NOT NULL, doc_id TEXT NOT NULL, nickname TEXT NOT NULL,
+                PRIMARY KEY(library_id, doc_id))""",
+        )
     }
 
     /**
@@ -174,6 +186,24 @@ class SqliteLibraryStore(context: Context) :
             put("library_id", libraryId); put("folder_id", folder.id); put("name", vault.seal(folder.name))
             put("doc_ids", folder.docIds.filter { it in own }.joinToString(",")); put("created_at", folder.createdAtMillis)
             folder.report?.let { put("report_text", vault.seal(it.text)); put("report_sources", it.sourceKeys.joinToString(",")); put("report_made_at", it.madeAtMillis) }
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    // ------------------------------------------------------------------ nicknames (sealed like file names)
+
+    override fun loadNicknames(libraryId: String): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        readableDatabase.rawQuery("SELECT doc_id, nickname FROM nicknames WHERE library_id = ?", arrayOf(libraryId)).use { c ->
+            while (c.moveToNext()) vault.open(c.str("nickname"))?.let { out[c.str("doc_id")!!] = it }
+        }
+        return out
+    }
+
+    override fun saveNickname(libraryId: String, docId: String, nickname: String?) {
+        val db = writableDatabase
+        if (nickname == null) db.delete("nicknames", "library_id = ? AND doc_id = ?", arrayOf(libraryId, docId))
+        else db.insertWithOnConflict("nicknames", null, ContentValues().apply {
+            put("library_id", libraryId); put("doc_id", docId); put("nickname", vault.seal(nickname))
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
@@ -288,6 +318,7 @@ class SqliteLibraryStore(context: Context) :
             db.delete("blocks", "library_id = ? AND doc_id = ?", arrayOf(libraryId, docId))
             db.delete("documents", "library_id = ? AND doc_id = ?", arrayOf(libraryId, docId))
             db.delete("chats", "library_id = ? AND scope_key = ?", arrayOf(libraryId, "doc:$docId"))
+            db.delete("nicknames", "library_id = ? AND doc_id = ?", arrayOf(libraryId, docId))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()

@@ -30,9 +30,9 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val type = message.data["type"] ?: return
         val (title, body) = when (type) {
-            "note_reply" -> "DoRe" to "A publisher replied to your question"
-            "new_note" -> "DoRe" to "A reader asked about one of your publications"
-            "publication" -> (message.notification?.title ?: "DoRe") to (message.notification?.body ?: "New publication")
+            "note_reply" -> "dore" to "A publisher replied to your question"
+            "new_note" -> "dore" to "A reader asked about one of your publications"
+            "publication" -> (message.notification?.title ?: "dore") to (message.notification?.body ?: "New publication")
             else -> return
         }
         show(this, type, title, body)
