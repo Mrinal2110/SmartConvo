@@ -1,0 +1,8 @@
+{
+  "$comment": "One version for every DoRe app (Android, iOS, Windows, admin console). Bump here; Android reads it at build time. versionCode = major*10000 + minor*100 + patch.",
+  "name": "dore beta 0.8.0",
+  "version": "0.8.0",
+  "channel": "beta",
+  "versionName": "0.8.0-beta",
+  "versionCode": 800
+}
