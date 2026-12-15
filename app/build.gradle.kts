@@ -95,8 +95,11 @@ android {
         applicationId = "app.smartconvo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // One version for every DoRe app: design/version.json ("dore beta 0.8.0").
+        @Suppress("UNCHECKED_CAST")
+        val shared = groovy.json.JsonSlurper().parse(rootProject.file("design/version.json")) as Map<String, Any?>
+        versionCode = (shared["versionCode"] as Number).toInt()
+        versionName = shared["versionName"].toString()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         fun quoted(v: String?) = "\"" + (v ?: "").replace("\\", "").replace("\"", "") + "\""
         buildConfigField("String", "DORE_API_URL", quoted(findProperty("dore.apiUrl") as String?))

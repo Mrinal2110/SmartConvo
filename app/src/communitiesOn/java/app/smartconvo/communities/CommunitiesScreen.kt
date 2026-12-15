@@ -128,7 +128,7 @@ internal fun SignInScreen(done: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-        Text("DoRe", style = app.smartconvo.ui.Type.display.copy(fontSize = 56.sp, lineHeight = 60.sp, letterSpacing = (-1.2).sp))
+        app.smartconvo.ui.Wordmark(72f)
         Text(
             "Ask your documents anything, and follow your school, coaching centre or society.",
             fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp),
@@ -154,7 +154,7 @@ internal fun SignInScreen(done: () -> Unit) {
 @Composable
 internal fun SignInMissingScreen() {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-        Text("DoRe", style = app.smartconvo.ui.Type.display.copy(fontSize = 56.sp, lineHeight = 60.sp, letterSpacing = (-1.2).sp))
+        app.smartconvo.ui.Wordmark(72f)
         Text(
             "This copy of DoRe was built without sign-in, so it can't open. Install the latest DoRe build.",
             fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp),
