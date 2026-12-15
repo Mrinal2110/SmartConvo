@@ -1,12 +1,14 @@
 name: iOS build
 
-# The Swift engine is tested on Linux (cheap) on every push. The iPhone app is built on macOS only for pull
-# requests and by hand, because macOS minutes cost about ten times Linux minutes on a private repository.
+# The Swift engine is tested on Linux (cheap) on every push. The iPhone app is built on macOS only by hand
+# (Run workflow) or when the "ios-build" label is added to a pull request, because macOS minutes cost ten times
+# Linux minutes on a private repository. Batch fixes, then trigger it once.
 on:
   push:
     branches: [ main, "claude/**" ]
     paths: [ "ios/**", "testdata/**", "design/analytics.json", ".github/workflows/ios.yml" ]
   pull_request:
+    types: [ opened, synchronize, reopened, labeled ]
     paths: [ "ios/**", "testdata/**", "design/analytics.json", ".github/workflows/ios.yml" ]
   workflow_dispatch:
 
@@ -30,7 +32,7 @@ jobs:
 
   app:
     name: iPhone app build (macOS)
-    if: github.event_name != 'push'
+    if: github.event_name == 'workflow_dispatch' || (github.event.action == 'labeled' && github.event.label.name == 'ios-build')
     needs: engine
     runs-on: macos-15
     timeout-minutes: 40
