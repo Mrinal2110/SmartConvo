@@ -10,7 +10,7 @@ struct MySpaceView: View {
     @State private var pasting = false
     @State private var settingsFor: DocumentRevision? = nil
 
-    static let types: [UTType] = [.pdf, .plainText, .text] + ["docx", "md", "csv"].compactMap { UTType(filenameExtension: $0) }
+    static let types: [UTType] = [.pdf, .plainText, .text] + ["docx", "md", "csv", "xlsx", "xlsm", "pptx", "ppsx", "odt", "ods", "odp", "epub"].compactMap { UTType(filenameExtension: $0) }
 
     var body: some View {
         NavigationStack {
@@ -44,7 +44,7 @@ struct MySpaceView: View {
         VStack(spacing: Space.l) {
             Spacer()
             Text("Your documents live here").font(Typo.title).foregroundStyle(Palette.ink)
-            Text("Add a PDF, Word or text file. It stays on this iPhone, encrypted, and DoRe answers only from what's in it.")
+            Text("Add a PDF, Word, Excel, PowerPoint, OpenDocument, EPUB or text file. It stays on this iPhone, encrypted, and DoRe answers only from what's in it.")
                 .font(Typo.body).foregroundStyle(Palette.inkMuted).multilineTextAlignment(.center)
             Button("Import a file") { picking = true }.buttonStyle(PrimaryButtonStyle())
             Button("Paste text") { pasting = true }.font(Typo.sans(16, .medium)).frame(minHeight: 44)
