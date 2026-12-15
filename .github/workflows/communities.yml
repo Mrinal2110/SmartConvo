@@ -33,6 +33,6 @@ jobs:
       - name: Security rules (direct phone access, fake accounts)
         working-directory: cloud/firebase
         run: firebase emulators:exec --project demo-dore-rules --only firestore,storage "cd rules-test && node --test rules.test.mjs"
-      - name: Server authorization (owner, admin, follower, stranger, rival, guest, moderator)
+      - name: Server authorization (Communities roles, and DoRe Console staff roles)
         working-directory: cloud/firebase
-        run: firebase emulators:exec --project demo-dore --only auth,firestore,storage "cd .. && SC_READER_DIR=$HOME/reader python -m pytest -v tests/test_communities.py"
+        run: firebase emulators:exec --project demo-dore --only auth,firestore,storage "cd .. && SC_READER_DIR=$HOME/reader python -m pytest -v tests/test_communities.py tests/test_admin.py"
