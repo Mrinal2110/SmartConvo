@@ -18,6 +18,7 @@ import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
+import java.io.File
 
 /**
  * dore's look on Windows, read at start-up from design/tokens.json: the same file Android's Theme.kt mirrors,
@@ -57,6 +58,9 @@ object Tokens {
     val light by lazy { palette("light") }
     val dark by lazy { palette("dark") }
 
+    /** The bundled wordmark font's file name in the shared font folder, from font.wordmark.file. */
+    fun wordmarkFile(): String? = json.optJSONObject("font")?.optJSONObject("wordmark")?.optString("file")?.substringAfterLast('/')?.ifBlank { null }
+
     fun motion(key: String): Int = json.getJSONObject("motion").getJSONObject("durationMs").getInt(key)
 }
 
@@ -85,8 +89,17 @@ val Sans: FontFamily by lazy {
 }
 val Serif: FontFamily by lazy { font("display_serif.ttf", FontWeight.Normal)?.let { FontFamily(it) } ?: FontFamily.Serif }
 
-/** The lowercase script wordmark "dore" (Pinyon Script, SIL OFL), falling back to the title serif. */
-val Wordmark: FontFamily by lazy { font("wordmark_script.ttf", FontWeight.Normal)?.let { FontFamily(it) } ?: Serif }
+/**
+ * The wordmark: plain lowercase "dore" in Calibri. Calibri ships with Windows, so it is read from the system's
+ * font folder (not bundled: its licence doesn't allow that). Elsewhere, or if it's missing, the wordmark font
+ * named in design/tokens.json (font.wordmark.file, e.g. the OFL look-alike Carlito) is used, then Inter.
+ */
+val Wordmark: FontFamily by lazy {
+    val windowsFonts = File(System.getenv("WINDIR") ?: "C:\\Windows", "Fonts")
+    val calibri = File(windowsFonts, "calibri.ttf").takeIf { it.isFile }?.let { Font("dore-calibri", it.readBytes(), FontWeight.Normal) }
+    val bundled = Tokens.wordmarkFile()?.let { font(it, FontWeight.Normal) }
+    (calibri ?: bundled)?.let { FontFamily(it) } ?: Sans
+}
 
 object Type {
     val display get() = TextStyle(fontFamily = Serif, fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-0.8).sp)
@@ -94,7 +107,7 @@ object Type {
     val answer get() = TextStyle(fontFamily = Sans, fontSize = 17.sp, lineHeight = 26.sp)
     val body get() = TextStyle(fontFamily = Sans, fontSize = 15.sp, lineHeight = 22.sp)
     val overline get() = TextStyle(fontFamily = Sans, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
-    val wordmark get() = TextStyle(fontFamily = Wordmark, fontSize = 34.sp, lineHeight = 40.sp)
+    val wordmark get() = TextStyle(fontFamily = Wordmark, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp)
 }
 
 private fun scheme(p: Palette) = (if (p.dark) darkColorScheme() else lightColorScheme()).copy(
