@@ -49,6 +49,11 @@ class ScreenshotTourTest {
     private fun openMySpace() {
         rule.onAllNodesWithText("My Space").onLast().performClick()
         rule.waitForIdle()
+        // My Space remembers an open stack (like any tab); the tour continues from the top level.
+        rule.onAllNodesWithContentDescription("Back to all documents").fetchSemanticsNodes().takeIf { it.isNotEmpty() }?.let {
+            rule.onNodeWithContentDescription("Back to all documents").performClick()
+            rule.waitForIdle()
+        }
     }
 
     private fun shot(name: String, keepKeyboard: Boolean = false) {
