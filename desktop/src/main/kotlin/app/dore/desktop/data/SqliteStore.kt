@@ -15,6 +15,7 @@ import app.smartconvo.engine.library.Folder
 import app.smartconvo.engine.library.FolderReport
 import app.smartconvo.engine.library.FolderStore
 import app.smartconvo.engine.library.LibraryStore
+import app.smartconvo.engine.library.NicknameStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -31,7 +32,7 @@ import java.sql.Types
  * - text that could identify a person is encrypted with [Vault] before it is written;
  * - the database lives in the user's local app data folder, not roamed to other PCs.
  */
-class SqliteStore(file: File, private val vault: Vault) : LibraryStore, FolderStore, ChatStore, AutoCloseable {
+class SqliteStore(file: File, private val vault: Vault) : LibraryStore, FolderStore, ChatStore, NicknameStore, AutoCloseable {
 
     private val conn: Connection = DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}").apply {
         createStatement().use { s ->
@@ -228,13 +229,13 @@ class SqliteStore(file: File, private val vault: Vault) : LibraryStore, FolderSt
 
     // ------------------------------------------------------------------ nicknames
 
-    /** Document id to nickname, for this profile. Nicknames are encrypted like names. */
-    fun loadNicknames(libraryId: String): Map<String, String> = synchronized(lock) {
+    /** Document id to nickname, for this profile (the engine's Nicknames applies the rules). Encrypted like names. */
+    override fun loadNicknames(libraryId: String): Map<String, String> = synchronized(lock) {
         query("SELECT doc_id, nickname FROM nicknames WHERE library_id = ?", libraryId) { r -> r.getString(1) to vault.open(r.getString(2))!! }.toMap()
     }
 
     /** Sets or, with a blank [nickname], clears a document's nickname. Only this profile's documents can have one. */
-    fun saveNickname(libraryId: String, docId: String, nickname: String?) = synchronized(lock) {
+    override fun saveNickname(libraryId: String, docId: String, nickname: String?) = synchronized(lock) {
         val clean = nickname?.trim()?.takeIf { it.isNotEmpty() }
         if (clean == null) { update("DELETE FROM nicknames WHERE library_id = ? AND doc_id = ?", libraryId, docId); return@synchronized }
         require(docId in ownedDocIds(libraryId)) { "Document belongs to another profile" }

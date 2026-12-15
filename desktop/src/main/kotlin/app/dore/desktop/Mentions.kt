@@ -1,5 +1,7 @@
 package app.dore.desktop
 
+import app.smartconvo.engine.library.Mentions as Engine
+
 /** Something @ or # can name: a file (by nickname or title) or, with #, a stack of files. */
 data class Mentionable(val docId: String, val title: String, val nickname: String?, val stackDocIds: Set<String>? = null)
 
@@ -10,21 +12,14 @@ data class Mentionable(val docId: String, val title: String, val nickname: Strin
 object Mentions {
     data class Typing(val mark: Char, val query: String)
 
-    /** The @ or # word being typed at the end of [text], or null when the caret isn't in one. */
-    fun typing(text: String): Typing? {
-        val at = text.indexOfLast { it == '@' || it == '#' }
-        if (at < 0 || (at > 0 && !text[at - 1].isWhitespace())) return null
-        val tail = text.substring(at + 1)
-        return Typing(text[at], tail).takeIf { '\n' !in tail && tail.length <= 40 && !tail.endsWith("  ") }
-    }
+    /** The @ or # word being typed just before the caret (the engine's rule, shared with Android and iOS). */
+    fun typing(text: String, cursor: Int = text.length): Typing? = Engine.active(text, cursor)?.let { Typing(it.sigil, it.query) }
 
-    /** Files whose nickname or title starts with (then contains) [query], best first. */
+    /** Best matches first, ranked by the engine (nickname before title at the same level). */
     fun suggest(query: String, docs: List<Mentionable>, limit: Int = 6): List<Mentionable> {
-        val q = norm(query)
-        fun keys(d: Mentionable) = listOfNotNull(d.nickname, d.title).map(::norm)
-        val starts = docs.filter { d -> keys(d).any { it.startsWith(q) || it.split(' ').any { w -> w.startsWith(q) } } }
-        val contains = docs.filter { d -> d !in starts && keys(d).any { q in it } }
-        return (starts + contains).take(limit)
+        val byId = docs.associateBy { it.docId }
+        val candidates = docs.map { Engine.Candidate(it.docId, it.nickname ?: it.title, it.title, listOfNotNull(it.nickname, it.title)) }
+        return Engine.suggest(query, candidates, limit).mapNotNull { byId[it.id] }
     }
 
     /** Replaces the mention being typed with the chosen handle and a space. */
