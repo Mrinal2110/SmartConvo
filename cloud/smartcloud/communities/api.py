@@ -149,7 +149,9 @@ def publication_out(pid: str, d: dict) -> dict:
             "community_name": d.get("community_name"), "verified": bool(d.get("verified")),
             "title": d["title"], "kind": d["kind"], "mime": d.get("mime"), "size": d.get("size"),
             "sha256": d.get("sha256"), "status": d["status"], "published_at": _iso(d.get("published_at")),
-            "document_date": d.get("document_date")}
+            "document_date": d.get("document_date"),
+            # The publisher's choice: readers may keep a copy in their own library (offline). Off unless chosen.
+            "allow_saving": bool(d.get("allow_saving"))}
 
 
 def _community(db, cid: str, include_hidden: bool = False) -> dict:
@@ -430,6 +432,7 @@ class PublicationIn(BaseModel):
     sha256: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     document_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     rights_confirmed: bool = False
+    allow_saving: bool = False
     request_id: str | None = Field(default=None, max_length=64)
 
 
@@ -473,7 +476,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
                 "storage_path": path if body.kind == "file" else None, "status": "draft",
                 "document_date": body.document_date, "rights_confirmed": True, "rights_confirmed_by": c.uid,
                 "rights_confirmed_at": now, "author_uid": c.uid, "created_at": now, "published_at": None,
-                "reports": 0}
+                "reports": 0, "allow_saving": body.allow_saving}
         if body.kind == "text":
             text = body.text.strip()
             data.update(text=text, size=len(text.encode()), sha256=hashlib.sha256(text.encode()).hexdigest())

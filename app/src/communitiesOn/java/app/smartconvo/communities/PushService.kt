@@ -62,9 +62,23 @@ class PushService : FirebaseMessagingService() {
 /** Sends this phone's push token to the server for the signed-in account. */
 object PushTokens {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var prefs: android.content.SharedPreferences? = null
+
+    /** Alerts are opt-in (friends beta): nothing is sent to the server until the person turns them on. */
+    val enabled: Boolean get() = prefs?.getBoolean("alerts", false) == true
+
+    fun init(context: Context) {
+        prefs = context.applicationContext.getSharedPreferences("dore_alerts", Context.MODE_PRIVATE)
+    }
+
+    /** Turns alerts on (following a community, or creating one) and registers this phone. */
+    fun enable() {
+        prefs?.edit()?.putBoolean("alerts", true)?.apply()
+        register()
+    }
 
     fun register(token: String? = null) {
-        if (Dore.app == null) return
+        if (Dore.app == null || !enabled) return
         scope.launch {
             runCatching {
                 val t = token ?: Dore.messaging()?.token?.await() ?: return@launch

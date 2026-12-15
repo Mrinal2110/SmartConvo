@@ -29,6 +29,7 @@ object CommunitiesEntry {
 
     fun init(app: Application) {
         Links.init(app)
+        PushTokens.init(app)
         Dore.init(app)
         PushTokens.register()
     }
