@@ -22,7 +22,6 @@ The helper and Communities run as one Cloud Run service, `dore-api`, on Firebase
 | `cloud/` | Python FastAPI service: `smartcloud/` (helper endpoints plus `communities/`), `firebase/` (Firestore/Storage rules, indexes, rules tests), `deploy/setup-gcp.sh` (one-time GCP setup), `packs/`, `tools/`, `tests/`. |
 | `testdata/` | Made-up look-alike documents and question sets. Real user documents are never committed. |
 | `scripts/` | Model fetch scripts (pinned sha256), APK size and security checks, document check script, look-alike generator. |
-| `firmware/`, `companion/`, `docs/companion-protocol.md` | ESP32 voice companion (optional accessory, on hold). |
 | `.github/workflows/` | CI. See section 6. |
 
 ## 3. Building locally
@@ -103,7 +102,6 @@ Work is stacked. Each branch builds on the one before it.
 | #8 | `claude/project-thread-11pcqf` | open, into m8j7nu | Next version: accuracy, offline OCR, security, Claude-style UI, recovery, viewer |
 | #9 | `claude/project-thread-goc8kt` | open, into 11pcqf | **Communities plus the deployed backend. This is the newest branch and contains everything above, plus the cloud helper.** |
 | #10 | `claude/project-thread-elia2w` | open, into main | Cloud helper (already merged into goc8kt) |
-| #5 | `claude/esp32-companion-android-…` | open, on hold | ESP32 Android link and firmware fixes |
 | none | `claude/project-thread-uove5q` | parked | Optional rephraser experiment (not used) |
 
 To merge everything, merge #2, #7, #8 and #9 in order (or merge #9's branch straight into main). Then close #3 and #10, since their work is already inside.
@@ -118,7 +116,6 @@ To merge everything, merge #2, #7, #8 and #9 in order (or merge #9's branch stra
 | `cloud.yml` | Cloud helper tests plus a Docker smoke test |
 | `deploy-cloud.yml` | Deploy to Cloud Run and Firebase |
 | `ui-screenshots.yml`, `conversation-tour.yml`, `semantic-emulator.yml` | Android emulator tours, scored question sets, OCR and viewer on the device |
-| `firmware.yml` | ESP32 firmware build |
 
 ## 7. Product rules (decided by the owner)
 
@@ -132,4 +129,4 @@ To merge everything, merge #2, #7, #8 and #9 in order (or merge #9's branch stra
 - UI: light Claude-style chat by default. Each document has only View, Chat and Delete. Stacks group documents into one chat. Actions live in the long-press menu, with no icon row under answers.
 - Communities build: Google sign-in at app start, plus a profile sheet with sign out. The offline build has no sign-in.
 - No release APK without the owner's OK.
-- Roadmap: core app, then Communities, then one shared cloud, then market. ESP32 is an optional add-on.
+- Roadmap: core app, then Communities, then one shared cloud, then market. Beta is one user, one app: the DoRe intelligence engine and companion. The ESP32 accessory and the Merchant/Personal split were removed for beta (code kept in tag `backup/2026-12-15/claude-wx4hsf`).

@@ -27,7 +27,7 @@ Everything runs on the phone: the app has no INTERNET permission and is excluded
 
 - SQLite FTS5 search path: FTS5 availability is probed and shown, search currently uses the built-in BM25 index.
 - Encryption at rest with Android Keystore.
-- ESP32-S3 companion (BLE pairing, Wi-Fi audio), sherpa-onnx speech packs, non-English language packs.
+- sherpa-onnx speech packs, non-English language packs.
 - The 700-question benchmark and device measurements. Accuracy and latency figures are targets, not results.
 
 ## Assumptions made in this build (please confirm)
