@@ -36,6 +36,22 @@ val firebaseIds: Map<String, String> = run {
     )
 }
 
+/*
+ * User decision 2026-12-15: the app opens only after Google sign-in, no skip. A release APK must therefore
+ * be the Communities build with its Firebase ids and web client id. The offline build stays for the
+ * emulator tests and CI's release check only (-Pdore.offlineCheck=true).
+ */
+val offlineCheck = (findProperty("dore.offlineCheck") as String?) == "true"
+tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRelease") }.configureEach {
+    doFirst {
+        if (!offlineCheck) check(communities && firebaseIds["APP_ID"].orEmpty().isNotEmpty() && firebaseIds["WEB_CLIENT_ID"].orEmpty().isNotEmpty()
+            && (findProperty("dore.apiUrl") as String?).orEmpty().isNotEmpty()) {
+            "A release APK needs Google sign-in: build with -Pdore.communities=true, app/google-services.json, " +
+                "-Pdore.webClientId and -Pdore.apiUrl (or -Pdore.offlineCheck=true for CI's offline check)."
+        }
+    }
+}
+
 /** The communities build's manifest: the main one with network access and the push service added. */
 val communitiesManifest: File = layout.buildDirectory.file("generated/communities/AndroidManifest.xml").get().asFile.also { out ->
     if (!communities) return@also
