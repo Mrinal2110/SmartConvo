@@ -18,16 +18,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ..auth import require_app
-from . import backend, rules
+from . import audit, backend, config, rules
 
 log = logging.getLogger("dore.communities")
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
-NEW_ACCOUNT_DAYS = 30
-LIMITS_NEW = {"community": 1, "publication": 5, "note": 10, "report": 10}      # per day, first 30 days
-LIMITS_OLD = {"community": 3, "publication": 30, "note": 30, "report": 30}
-STRICT_AFTER_STRIKES = 2  # upheld reports against an account: new-account limits again, whatever its age
-AUTO_HIDE_REPORTS = 5     # distinct reporters before a publication or community is hidden for review
+# Daily limits, the new-account window, strikes and the auto-hide threshold live in config.py (defaults there),
+# so staff can change them from DoRe Console without a deploy.
+REMOVED_HOLD_DAYS = 30    # a removed publication's file is kept this long, so a mistaken takedown can be undone
 FEED_PAGE = 20
 NOTE_MAX = 600
 REPLY_MAX = 2000
@@ -74,6 +72,12 @@ def full_account(c: Caller = Depends(caller)) -> Caller:
     return c
 
 
+def publishing_open() -> None:
+    """Staff can pause new communities and publications from DoRe Console (config/switches)."""
+    if config.get("switches")["publishing_paused"]:
+        raise HTTPException(503, "publishing is paused for maintenance, try again later")
+
+
 def moderator(c: Caller = Depends(caller)) -> Caller:
     if not c.moderator:
         raise HTTPException(403, "moderators only")
@@ -101,8 +105,9 @@ def _profile(db, uid: str) -> dict:
 
 def _limit_for(profile: dict, kind: str) -> int:
     created = profile.get("created_at") or _now()
-    new = (_now() - created) < timedelta(days=NEW_ACCOUNT_DAYS) or profile.get("strikes", 0) >= STRICT_AFTER_STRIKES
-    return (LIMITS_NEW if new else LIMITS_OLD)[kind]
+    m = config.get("moderation")
+    new = (_now() - created) < timedelta(days=m["new_account_days"]) or profile.get("strikes", 0) >= m["strict_after_strikes"]
+    return (m["limits_new"] if new else m["limits_old"])[kind]
 
 
 def _counter_ref(db, uid: str, kind: str):
@@ -189,7 +194,7 @@ def _verified_names(db) -> list[str]:
     return names
 
 
-@router.post("/communities", status_code=201)
+@router.post("/communities", status_code=201, dependencies=[Depends(publishing_open)])
 def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> dict:
     db = backend.get().db
     handle = rules.clean_handle(body.handle)
@@ -436,7 +441,7 @@ class PublicationIn(BaseModel):
     request_id: str | None = Field(default=None, max_length=64)
 
 
-@router.post("/communities/{cid}/publications", status_code=201)
+@router.post("/communities/{cid}/publications", status_code=201, dependencies=[Depends(publishing_open)])
 def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_account)) -> dict:
     """A draft. For a file, the reply carries a 10-minute signed upload link for exactly that file."""
     if not body.rights_confirmed:
@@ -490,7 +495,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
     return out
 
 
-@router.post("/publications/{pid}/publish")
+@router.post("/publications/{pid}/publish", dependencies=[Depends(publishing_open)])
 def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     """Checks the uploaded file (size, SHA-256, real file type), keeps its text for the question check,
     marks it ready and tells followers once through the community's push topic."""
@@ -830,7 +835,7 @@ def report(body: ReportIn, c: Caller = Depends(caller)) -> dict:
         txn.set(rref, {"reporter_uid": c.uid, "target": body.target, "target_id": body.id, "reason": body.reason,
                        "detail": body.detail, "status": "open", "created_at": _now()})
         update = {"reports": fs.Increment(1)}
-        if cur.get("reports", 0) + 1 >= AUTO_HIDE_REPORTS and not cur.get("verified"):
+        if cur.get("reports", 0) + 1 >= config.get("moderation")["auto_hide_reports"] and not cur.get("verified"):
             update["status"] = "hidden"
         txn.update(tref, update)
         return {"ok": True}
@@ -841,14 +846,18 @@ def report(body: ReportIn, c: Caller = Depends(caller)) -> dict:
 class ModerateIn(BaseModel):
     target: str = Field(pattern="^(community|publication)$")
     id: str = Field(max_length=40)
-    action: str = Field(pattern="^(remove|restore|verify|unverify)$")
+    action: str = Field(pattern="^(remove|restore|dismiss|verify|unverify)$")
     strike: bool = False  # count against the owner: new-account limits come back
+    reason: str = Field(default="", max_length=300)
 
 
-@router.post("/moderation")
-def moderate(body: ModerateIn, c: Caller = Depends(moderator)) -> dict:
-    """Takedown, restore and the verified badge. Moderators are Firebase accounts with the custom claim
-    "moderator": true, set only from the Admin SDK (see cloud/README)."""
+def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> dict:
+    """Takedown, restore, dismiss and the verified badge, shared by the app endpoint and DoRe Console.
+
+    remove: hidden from everyone at once; a publication's file is kept REMOVED_HOLD_DAYS and then purged by
+    the daily job, so restore works within the hold. dismiss: the reports were not upheld; an auto-hidden
+    item comes back and its report count starts again. Every action closes the item's open reports and is
+    written to the audit log."""
     be = backend.get()
     db = be.db
     fs = _fs()
@@ -858,23 +867,51 @@ def moderate(body: ModerateIn, c: Caller = Depends(moderator)) -> dict:
     if not snap.exists:
         raise HTTPException(404, "not found")
     cur = snap.to_dict()
+    live = "active" if body.target == "community" else "ready"
+    before = cur.get("status")
+    after = before
     if body.action in ("verify", "unverify"):
         if body.target != "community":
             raise HTTPException(422, "only communities carry the badge")
         ref.update({"verified": body.action == "verify"})
     elif body.action == "remove":
-        ref.update({"status": "removed", "removed_at": _now(), "removed_by": c.uid})
+        update = {"status": "removed", "removed_at": _now(), "removed_by": actor_uid, "removed_reason": body.reason,
+                  "status_before_removal": before}
         if body.target == "publication" and cur.get("storage_path"):
-            be.delete_blob(cur["storage_path"])
-    else:
-        ref.update({"status": "active" if body.target == "community" else "ready"})
-    if body.strike:
+            update["purge_after"] = _now() + timedelta(days=REMOVED_HOLD_DAYS)
+        ref.update(update)
+        after = "removed"
+    elif body.action == "restore":
+        if cur.get("purged_at"):
+            raise HTTPException(409, "the file was already deleted after the 30-day hold")
+        after = cur.get("status_before_removal") or live
+        if after in ("removed", "hidden"):
+            after = live
+        ref.update({"status": after, "purge_after": fs.DELETE_FIELD, "reports": 0})
+    else:  # dismiss
+        if before == "hidden":
+            after = live
+        ref.update({"status": after, "reports": 0})
+    if body.strike and body.action == "remove":
         owner = cur.get("owner_uid") or cur.get("author_uid")
         if owner:
             db.collection("users").document(owner).set({"strikes": fs.Increment(1)}, merge=True)
+    closed = 0
     for r in db.collection("reports").where(filter=fs.FieldFilter("target_id", "==", body.id)).limit(200).stream():
-        r.reference.update({"status": "closed", "closed_by": c.uid})
-    return {"ok": True}
+        if (r.to_dict() or {}).get("status") == "open":
+            r.reference.update({"status": "closed", "closed_by": actor_uid, "closed_at": _now(),
+                                "outcome": body.action})
+            closed += 1
+    audit.write(db, actor_uid, role, f"moderation.{body.action}", body.target, body.id, body.reason,
+                before=before, after=after, extra={"strike": body.strike, "reports_closed": closed}, via=via)
+    return {"ok": True, "status": after, "reports_closed": closed}
+
+
+@router.post("/moderation")
+def moderate(body: ModerateIn, c: Caller = Depends(moderator)) -> dict:
+    """Moderators are Firebase accounts with the custom claim "moderator": true, set only from the Admin SDK
+    (DoRe Console or cloud/deploy/grant-role.py)."""
+    return apply_moderation(c.uid, "moderator", body, via="app")
 
 
 @router.get("/moderation/reports")

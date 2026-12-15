@@ -40,4 +40,4 @@ RUN python -c "from rapidocr_onnxruntime import RapidOCR; RapidOCR()"
 RUN useradd --create-home --uid 10001 app
 USER app
 ENV PORT=8080 PYTHONUNBUFFERED=1
-CMD exec uvicorn smartcloud.app:app --host 0.0.0.0 --port ${PORT} --workers 1 --no-server-header
+CMD exec uvicorn ${SC_APP:-smartcloud.app:app} --host 0.0.0.0 --port ${PORT} --workers 1 --no-server-header
