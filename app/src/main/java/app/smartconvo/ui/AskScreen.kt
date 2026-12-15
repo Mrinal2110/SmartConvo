@@ -378,11 +378,11 @@ private fun ChatHeader(vm: AppViewModel, onChoose: () -> Unit, onHistory: () -> 
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
             val inside = vm.scope is Scope.OneDocument || vm.scope is Scope.InFolder
-            Text(if (inside) vm.scopeLabel() else "Chat", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(if (inside) vm.scopeLabel() else "DoRe", style = Type.title.copy(fontSize = 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp), tint = Muted)
         }
         HeaderIcon(Icons.Default.History, "Chats", onHistory)
-        HeaderIcon(Icons.Outlined.Settings, if (shell.deviceConnected) "Settings, device connected" else "Settings, device not connected", shell.onDevice)
+        HeaderIcon(Icons.Outlined.Settings, "Settings", shell.onSettings)
     }
 }
 
@@ -429,7 +429,7 @@ fun ScopeSheet(vm: AppViewModel, onChoose: (Scope) -> Unit) {
     LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
         item {
             Column(Modifier.padding(horizontal = 24.dp)) {
-                Text("Ask in", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Ask in", style = Type.title)
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -453,7 +453,7 @@ fun ScopeSheet(vm: AppViewModel, onChoose: (Scope) -> Unit) {
 
 @Composable
 internal fun SheetHeader(text: String) {
-    Text(text.uppercase(), Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelMedium, color = Muted)
+    Text(text.uppercase(), Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp), style = Type.overline, color = Muted)
 }
 
 @Composable
@@ -480,8 +480,14 @@ internal fun countLabel(n: Int) = if (n == 1) "1 document" else "$n documents"
 private fun EmptyChat(vm: AppViewModel) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(
-            if (vm.documents.isEmpty()) "Add a document to begin" else "What would you like to know?",
-            fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.riseIn(0),
+            if (vm.documents.isEmpty()) "Bring me something to read." else "What would you like to know?",
+            style = Type.display, color = TextHi, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 32.dp).riseIn(0),
+        )
+        Text(
+            if (vm.documents.isEmpty()) "Add a file in My Space. It stays on this phone." else "Every answer comes from your documents, with the source.",
+            fontSize = 14.sp, color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(start = 40.dp, end = 40.dp, top = 12.dp).riseIn(1),
         )
     }
 }
@@ -598,7 +604,7 @@ private fun HistorySheet(vm: AppViewModel, onOpen: (Scope) -> Unit, onNew: () ->
     var confirm by remember { mutableStateOf<Pair<Scope, Int>?>(null) }
     LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
         item {
-            Text("Chats", Modifier.padding(start = 24.dp, bottom = 8.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Chats", Modifier.padding(start = 24.dp, bottom = 8.dp), style = Type.title)
         }
         item {
             Row(

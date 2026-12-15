@@ -14,7 +14,7 @@ internal object GoogleSignIn {
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(GetSignInWithGoogleOption.Builder(webClientId).build())
             .build()
-        // Plain words for the usual failures (friends beta).
+        // Plain words for the usual failures (beta).
         val result = try {
             CredentialManager.create(context).getCredential(context, request)
         } catch (_: androidx.credentials.exceptions.NoCredentialException) {

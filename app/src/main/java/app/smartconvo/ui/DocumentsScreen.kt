@@ -184,9 +184,8 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = NAV_SPACE + 40.dp)) {
                 if (folder == null) {
                     item {
-                        ScreenHeader("Library", Modifier.riseIn(0)) {
+                        ScreenHeader("My Space", Modifier.riseIn(0)) {
                             app.smartconvo.communities.CommunitiesEntry.AccountButton()
-                            if (app.smartconvo.communities.CommunitiesEntry.ENABLED) RoundIcon(Icons.Default.Groups, "Communities", LocalShell.current.onCommunities)
                             RoundIcon(Icons.Default.Add, "Add documents", LocalShell.current.onAdd)
                             RoundIcon(Icons.Default.ChatBubbleOutline, "Ask", LocalShell.current.onChat)
                         }
@@ -411,7 +410,7 @@ private fun FolderHeader(f: Folder, accent: Color, onBack: () -> Unit, onAsk: ()
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(f.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(f.name, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(countLabel(f.docIds.size), color = Muted, fontSize = 14.sp)
             }
             Spacer(Modifier.width(12.dp))
@@ -566,7 +565,7 @@ private fun SheetAction(icon: ImageVector, text: String, color: Color = TextHi, 
 @Composable
 private fun SheetTitle(title: String, subtitle: String? = null) {
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
         subtitle?.let { Text(it, fontSize = 13.sp, color = Muted) }
     }
 }
@@ -599,7 +598,7 @@ private fun FolderMenu(f: Folder, inside: Boolean, onView: () -> Unit, onChat: (
 private fun NameFolderSheet(title: String, initial: String, action: String, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(title, style = Type.title)
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(
             value = name, onValueChange = { name = it.take(40) }, label = { Text("Stack name") }, singleLine = true,
@@ -653,7 +652,7 @@ private fun EmptyLibrary(onImport: () -> Unit) {
             }
         }
         Spacer(Modifier.height(18.dp))
-        Text("No documents yet", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text("Nothing here yet", style = Type.title)
         Spacer(Modifier.height(16.dp))
         PillButton("Import files", Icons.Default.UploadFile, onClick = onImport)
     }
@@ -666,7 +665,7 @@ fun PasteTextDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Card, shape = RoundedCornerShape(28.dp),
-        title = { Text("Paste text", fontWeight = FontWeight.Bold) },
+        title = { Text("Paste text", style = Type.title) },
         text = {
             Column {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Document name") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))

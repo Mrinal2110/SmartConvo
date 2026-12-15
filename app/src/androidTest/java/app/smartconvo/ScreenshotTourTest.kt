@@ -2,6 +2,7 @@ package app.smartconvo
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -211,12 +212,12 @@ class ScreenshotTourTest {
         rule.waitForIdle()
         assertTrue("Library should ask in every document", rule.activity.vm.scope == app.smartconvo.ui.Scope.Loose)
         shot("library-dark")
-        // Voice device status in the header: not connected until the device link is built.
-        rule.onNodeWithContentDescription("Device not connected").performClick()
-        rule.waitUntilAtLeastOneExists(hasText("Device not connected"), 5_000)
-        shot("device-status")
+        // Settings from the header gear.
+        rule.onAllNodesWithContentDescription("Settings").onFirst().performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Dark look"), 5_000)
+        shot("settings")
         device.pressBack()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Device not connected").fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Dark look").fetchSemanticsNodes().isEmpty() }
         // The segmented filter.
         rule.onNodeWithText("Stacks").performClick()
         rule.waitForIdle()

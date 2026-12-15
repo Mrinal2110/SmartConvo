@@ -80,9 +80,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.material.icons.filled.BluetoothDisabled
-import androidx.compose.material.icons.filled.BluetoothConnected
-import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -121,12 +119,12 @@ internal val MIMES = arrayOf(
     "application/epub+zip",
 )
 
-/** Actions the screen headers share: the add sheet and the device sheet, plus the device state. */
+/** Actions the screen headers share: the add sheet, Settings, and moving between places. */
 internal class Shell(
-    val deviceConnected: Boolean, val onAdd: () -> Unit, val onDevice: () -> Unit,
+    val onAdd: () -> Unit, val onSettings: () -> Unit,
     val onLibrary: () -> Unit = {}, val onChat: () -> Unit = {}, val onCommunities: () -> Unit = {},
 )
-internal val LocalShell = staticCompositionLocalOf { Shell(false, {}, {}) }
+internal val LocalShell = staticCompositionLocalOf { Shell({}, {}) }
 
 /** What the Communities screens may do in the rest of the app (the module itself is behind a build flag). */
 class CommunitiesHost(
@@ -172,34 +170,13 @@ internal fun RoundIcon(icon: ImageVector, description: String, onClick: () -> Un
     ) { Icon(icon, null, Modifier.size(19.dp), tint = TextHi) }
 }
 
-/**
- * Voice device status: a Bluetooth icon with a green dot when the device is connected and active,
- * grey when not. Driven by one value so it can be wired to the real link later.
- */
+/** Settings: the few choices DoRe has. Opened from the gear at the top of each place. */
 @Composable
-internal fun DeviceChip(connected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.height(40.dp).clip(CircleShape).background(Card).clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = if (connected) "Device connected" else "Device not connected" }
-            .padding(start = 12.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(if (connected) Icons.Default.BluetoothConnected else Icons.Default.Bluetooth, null, Modifier.size(18.dp), tint = if (connected) TextHi else Muted)
-        Spacer(Modifier.width(8.dp))
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) Green else Muted.copy(alpha = 0.6f)))
-    }
-}
-
-@Composable
-private fun DeviceSheet(connected: Boolean, dark: Boolean, onDark: (Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(56.dp).clip(CircleShape).background(if (connected) Green else Card2), contentAlignment = Alignment.Center) {
-            Icon(if (connected) Icons.Default.BluetoothConnected else Icons.Default.BluetoothDisabled, null, tint = if (connected) OnAccent else Muted)
-        }
-        Text(if (connected) "Device connected" else "Device not connected", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-        Text(if (connected) "Ask out loud through your DoRe device." else "Your DoRe voice device will show here.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+private fun SettingsSheet(dark: Boolean, onDark: (Boolean) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
+        Text("Settings", style = Type.title)
         Row(
-            Modifier.fillMaxWidth().padding(top = 24.dp).clip(RoundedCornerShape(16.dp)).background(Card2)
+            Modifier.fillMaxWidth().padding(top = 20.dp).clip(RoundedCornerShape(16.dp)).background(Card2)
                 .toggleable(value = dark, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onDark)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -210,20 +187,16 @@ private fun DeviceSheet(connected: Boolean, dark: Boolean, onDark: (Boolean) -> 
     }
 }
 
-/** One line: the bold title on the left, then the device status and round buttons on the right. */
+/** One line: the serif title on the left, then the round buttons and Settings on the right. */
 @Composable
 internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
         modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            title, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        val shell = LocalShell.current
-        DeviceChip(shell.deviceConnected, shell.onDevice)
+        Text(title, style = Type.display, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         actions()
+        RoundIcon(Icons.Outlined.Settings, "Settings", LocalShell.current.onSettings)
     }
 }
 
@@ -232,9 +205,9 @@ internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(vm: AppViewModel) {
-    // Three places side by side, swiped like pages (friends beta): My Space (the Library), DoRe (the companion
+    // Three places side by side, swiped like pages (beta): My Space (the Library), DoRe (the companion
     // chat, the front door) and Communities. Tapping a name at the top goes there too.
-    val places = if (app.smartconvo.communities.CommunitiesEntry.ENABLED) listOf("My Space", "DoRe", "Communities") else listOf("My Space", "DoRe")
+    val places = if (app.smartconvo.communities.CommunitiesEntry.ENABLED) listOf("My Space", "DoRe", "Community") else listOf("My Space", "DoRe")
     val pager = rememberPagerState(initialPage = 1) { places.size }
     val scope = rememberCoroutineScope()
     val reduce = LocalReduceMotion.current
@@ -242,14 +215,14 @@ fun MainScreen(vm: AppViewModel) {
     var source by remember { mutableStateOf<AnswerRecord?>(null) }
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
-    var deviceSheet by remember { mutableStateOf(false) }
+    var settingsSheet by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf<Pair<String, Int?>?>(null) } // document id, cited block
     var viewing by remember { mutableStateOf<String?>(null) } // document id shown as the original file
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
     // Back from My Space or Communities returns to DoRe.
     androidx.activity.compose.BackHandler(pager.currentPage != 1) { go(1) }
 
-    CompositionLocalProvider(LocalShell provides Shell(vm.deviceConnected, { adding = true }, { deviceSheet = true }, onLibrary = { go(0) }, onChat = { go(1) }, onCommunities = { go(2) })) {
+    CompositionLocalProvider(LocalShell provides Shell({ adding = true }, { settingsSheet = true }, onLibrary = { go(0) }, onChat = { go(1) }, onCommunities = { go(2) })) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         PlaceTabs(places, pager.currentPage) { go(it) }
         Box(Modifier.weight(1f)) {
@@ -269,11 +242,11 @@ fun MainScreen(vm: AppViewModel) {
         }
     }
     }
-    if (deviceSheet) {
+    if (settingsSheet) {
         ModalBottomSheet(
-            onDismissRequest = { deviceSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            onDismissRequest = { settingsSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-        ) { DeviceSheet(vm.deviceConnected, vm.darkMode, vm::updateDarkMode) }
+        ) { SettingsSheet(vm.darkMode, vm::updateDarkMode) }
     }
     source?.let { a ->
         ModalBottomSheet(
@@ -287,7 +260,7 @@ fun MainScreen(vm: AppViewModel) {
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-                Text("Add", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Add", style = Type.title)
                 Spacer(Modifier.height(14.dp))
                 AddChoice(Icons.Default.UploadFile, "Import files", "PDF, Word, Excel, slides, EPUB", Yellow) { adding = false; picker.launch(MIMES) }
                 Spacer(Modifier.height(10.dp))
@@ -309,19 +282,26 @@ fun MainScreen(vm: AppViewModel) {
     if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; go(0) }
 }
 
-/** The three place names along the top; the current one is bold with a short bar under it. */
+/**
+ * The places along the top as one quiet capsule: the current place is an ink segment, the others plain
+ * text. The ink eases between segments so a swipe and a tap feel the same.
+ */
 @Composable
 private fun PlaceTabs(places: List<String>, current: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(CircleShape).background(Card).padding(4.dp),
+    ) {
         places.forEachIndexed { i, name ->
             val selected = i == current
-            Column(
-                Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Open $name") { onSelect(i) }
-                    .semantics { role = Role.Tab; this.selected = selected }.padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            val fill by androidx.compose.animation.animateColorAsState(if (selected) Pill else Color.Transparent, tween(260, easing = Smooth), label = "tab")
+            val ink by androidx.compose.animation.animateColorAsState(if (selected) OnPill else Muted, tween(260, easing = Smooth), label = "tabText")
+            Box(
+                Modifier.weight(1f).height(36.dp).clip(CircleShape).background(fill)
+                    .clickable(onClickLabel = "Open $name") { onSelect(i) }
+                    .semantics { role = Role.Tab; this.selected = selected },
+                contentAlignment = Alignment.Center,
             ) {
-                Text(name, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, color = if (selected) TextHi else Muted)
-                Box(Modifier.padding(top = 4.dp).size(width = 18.dp, height = 3.dp).clip(CircleShape).background(if (selected) TextHi else Color.Transparent))
+                Text(name, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = ink, maxLines = 1)
             }
         }
     }
@@ -350,7 +330,7 @@ fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, o
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Evidence", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Evidence", style = Type.title, modifier = Modifier.weight(1f))
             IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close evidence", tint = Muted) }
         }
         // The document's name once, not on every source line.

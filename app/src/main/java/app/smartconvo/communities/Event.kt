@@ -3,7 +3,7 @@ package app.smartconvo.communities
 import app.smartconvo.engine.Outcome
 
 /**
- * Usage events for the opt-in beta analytics (friends beta). Fixed names only: no document text,
+ * Usage events for the opt-in beta analytics (beta). Fixed names only: no document text,
  * questions, file names or messages are ever attached. Sent only after the person turns analytics on.
  */
 enum class Event {
