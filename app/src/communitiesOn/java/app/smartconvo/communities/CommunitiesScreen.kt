@@ -902,14 +902,14 @@ internal fun ProfileSheet(close: () -> Unit) {
             // Opt-in beta analytics: counts and answer outcomes only, never text, questions, file names or messages.
             Row(
                 Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(Card2)
-                    .clickable { CommunitiesEntry.setAnalytics(!CommunitiesEntry.analytics) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    .clickable { CommunitiesEntry.shareUsage(!CommunitiesEntry.analytics) }.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("Share usage stats", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text("Helps test the beta: counts and answer outcomes only. No document text, questions or file names.", fontSize = 12.sp, color = Muted)
                 }
-                androidx.compose.material3.Switch(checked = CommunitiesEntry.analytics, onCheckedChange = { CommunitiesEntry.setAnalytics(it) })
+                androidx.compose.material3.Switch(checked = CommunitiesEntry.analytics, onCheckedChange = { CommunitiesEntry.shareUsage(it) })
             }
             Text(
                 "Your documents and chats stay on this phone. Your account is used only for Communities: who you follow, questions you send to publishers, and their replies.",
