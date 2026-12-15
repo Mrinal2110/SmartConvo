@@ -194,6 +194,7 @@ private fun SettingsSheet(dark: Boolean, onDark: (Boolean) -> Unit) {
             Text("Dark look", fontSize = 16.sp, modifier = Modifier.weight(1f))
             Switch(checked = dark, onCheckedChange = null)
         }
+        app.smartconvo.communities.CommunitiesEntry.StaffConsoleRow()
     }
 }
 
