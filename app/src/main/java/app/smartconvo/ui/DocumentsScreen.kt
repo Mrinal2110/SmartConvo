@@ -3,6 +3,7 @@ package app.smartconvo.ui
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.foundation.border
@@ -125,6 +126,7 @@ import kotlin.math.roundToInt
 /** Sheets the Documents tab can slide up. */
 private sealed interface DocSheet {
     data class Actions(val doc: DocumentRevision) : DocSheet
+    data class Nickname(val doc: DocumentRevision) : DocSheet
     data class NameFolder(val docIds: Set<String>, val folderId: String? = null) : DocSheet
     data class MoveTo(val docIds: Set<String>) : DocSheet
     data class AddTo(val folderId: String) : DocSheet
@@ -160,7 +162,13 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
     }
     fun toggle(id: String) { selected = if (id in selected) selected - id else selected + id }
     // Chat follows where you are: inside a stack it asks only that stack; in the Library, every document.
-    LaunchedEffect(openFolder?.id) { vm.chooseScope(openFolder?.let { Scope.InFolder(it.id) } ?: Scope.Loose) }
+    // Opening or closing a stack points the chat at it. Coming back to My Space (the bottom bar) changes
+    // nothing: the place chosen on the dore screen, by @, # or the header, stays.
+    var pointedAt by rememberSaveable { mutableStateOf(openFolderId) }
+    LaunchedEffect(openFolder?.id) {
+        val id = openFolder?.id
+        if (id != pointedAt) { pointedAt = id; vm.chooseScope(id?.let { Scope.InFolder(it) } ?: Scope.Loose) }
+    }
 
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
@@ -236,7 +244,7 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                         modifier = Modifier.riseIn(5 + i),
                     ) {
                         DocumentRow(
-                            d, folderName = if (folder == null) vm.stacksOf(d.docId).joinToString(", ") { it.name }.ifEmpty { null } else null,
+                            d, nickname = vm.nicknames[d.docId], folderName = if (folder == null) vm.stacksOf(d.docId).joinToString(", ") { it.name }.ifEmpty { null } else null,
                             selecting = selected.isNotEmpty(), selected = d.docId in selected,
                             onClick = { if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
                             onLongClick = { toggle(d.docId) },
@@ -274,7 +282,9 @@ fun DocumentsScreen(vm: AppViewModel, onAsk: (Scope) -> Unit, onRead: (String) -
                     onRead = { sheet = null; onRead(s.doc.docId) },
                     onAsk = { sheet = null; onAsk(Scope.OneDocument(s.doc.docId)) },
                     onRemove = { sheet = null; confirmDelete = s.doc },
+                    onNickname = { sheet = DocSheet.Nickname(s.doc) },
                 )
+                is DocSheet.Nickname -> NicknameSheet(displayTitle(s.doc.name), vm.nicknames[s.doc.docId].orEmpty()) { vm.setNickname(s.doc.docId, it).also { e -> if (e == null) sheet = null } }
                 DocSheet.NewFolder -> AddDocumentsSheet(vm.documents, vm, title = "New stack: pick documents", action = "Next") { ids -> sheet = if (ids.isEmpty()) null else DocSheet.NameFolder(ids) }
                 is DocSheet.NameFolder -> NameFolderSheet(
                     title = if (s.folderId == null) "New stack" else "Rename stack",
@@ -446,7 +456,7 @@ internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modif
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DocumentRow(
-    d: DocumentRevision, folderName: String?, selecting: Boolean, selected: Boolean,
+    d: DocumentRevision, nickname: String?, folderName: String?, selecting: Boolean, selected: Boolean,
     onClick: () -> Unit, onLongClick: () -> Unit, onMore: () -> Unit, onAsk: () -> Unit,
     /** Share of scanned pages read so far while that work continues in the background; null when done. */
     reading: Float? = null,
@@ -464,7 +474,11 @@ private fun DocumentRow(
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(displayTitle(d.name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(displayTitle(d.name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                // The nickname, as it is typed on the DoRe screen.
+                if (nickname != null) Text("  @$nickname", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = GoldText, maxLines = 1)
+            }
             // The tile already shows the type, so the line under the name says only size and place,
             // plus a quiet note when some pages had no readable text (scans).
             val meta = listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, folderName)
@@ -571,14 +585,37 @@ private fun SheetTitle(title: String, subtitle: String? = null) {
 }
 
 @Composable
-private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () -> Unit, onAsk: () -> Unit, onRemove: () -> Unit) {
+private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () -> Unit, onAsk: () -> Unit, onRemove: () -> Unit, onNickname: () -> Unit) {
     // Three things to do with a document: read it, chat with it, delete it. Stacks handle organizing.
     val stacks = vm.stacksOf(d.docId)
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
         SheetTitle(displayTitle(d.name), listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, stacks.takeIf { it.isNotEmpty() }?.let { st -> "in " + st.joinToString(", ") { it.name } }).joinToString(" · "))
         SheetAction(Icons.Default.Description, "View", onClick = onRead)
         SheetAction(Icons.Default.ChatBubble, "Chat", onClick = onAsk)
+        SheetAction(Icons.Default.AlternateEmail, vm.nicknames[d.docId]?.let { "Nickname: @$it" } ?: "Give it a nickname", onClick = onNickname)
         SheetAction(Icons.Default.Delete, "Delete", Danger, onRemove)
+    }
+}
+
+/** A short name to call the file up with "@" on the DoRe screen. The file name itself stays as it is. */
+@Composable
+private fun NicknameSheet(fileTitle: String, initial: String, onSave: (String) -> String?) {
+    var name by remember { mutableStateOf(initial) }
+    var error by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+        Text("Nickname", style = Type.title)
+        Text("For $fileTitle. Type @ and the nickname on the DoRe screen to ask about this file. The file name stays the same.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(
+            value = name, onValueChange = { name = it.take(app.smartconvo.engine.library.Nicknames.MAX); error = null },
+            label = { Text("Nickname") }, prefix = { Text("@", color = GoldText) }, singleLine = true, isError = error != null,
+            supportingText = error?.let { e -> { Text(e) } },
+            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        PillButton(if (name.isBlank() && initial.isNotEmpty()) "Remove nickname" else "Save", modifier = Modifier.fillMaxWidth(), enabled = name.isNotBlank() || initial.isNotEmpty()) {
+            error = onSave(name)
+        }
     }
 }
 

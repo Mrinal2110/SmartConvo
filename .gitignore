@@ -38,3 +38,4 @@ google-services.json
 models/
 
 # ESP-IDF
+node_modules/
