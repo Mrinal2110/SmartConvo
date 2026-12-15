@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -96,7 +97,8 @@ class ConversationTourTest {
         assertTrue("Status: ${vm.searchStatus}", vm.searchStatus!!.startsWith("Keyword + meaning"))
         shot("00-documents")
 
-        rule.onNodeWithContentDescription("Ask").performClick()
+        // The app opens on DoRe (bottom bar); the Ask shortcut only shows on My Space.
+        if (rule.onAllNodesWithContentDescription("Ask").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithContentDescription("Ask").performClick()
         rule.waitForIdle()
         val rows = mutableListOf("n\tconversation\tcategory\tquestion\tresult\tms\tanswer")
         var conversation: String? = null

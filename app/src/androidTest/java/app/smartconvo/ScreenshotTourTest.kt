@@ -3,6 +3,7 @@ package app.smartconvo
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -43,6 +44,12 @@ class ScreenshotTourTest {
 
     private val ctx get() = InstrumentationRegistry.getInstrumentation().targetContext
     private var n = 0
+
+    /** Taps My Space in the bottom bar (the last "My Space" on screen; the page title is the first). */
+    private fun openMySpace() {
+        rule.onAllNodesWithText("My Space").onLast().performClick()
+        rule.waitForIdle()
+    }
 
     private fun shot(name: String, keepKeyboard: Boolean = false) {
         if (!keepKeyboard) rule.runOnUiThread {
@@ -127,6 +134,9 @@ class ScreenshotTourTest {
         val warranty = sampleFile("Warranty-Card.txt", "Warranty: 36 calendar months after purchase\nPurchase date: 15 January 2024\n".toByteArray())
         rule.runOnUiThread { rule.activity.vm.import(listOf(staff, manual, warranty)) }
         rule.waitUntil(15_000) { rule.activity.vm.documents.size == 3 }
+        shot("chat-ready")
+        // The app opens on DoRe; My Space is in the bottom bar.
+        openMySpace()
         shot("documents-imported")
 
         // Adding documents: one slim bar, no step labels. A scanned file's pages are read afterwards in the
@@ -208,7 +218,7 @@ class ScreenshotTourTest {
         closeEvidence()
 
         // Paste text: saved as a TXT document and asked about like any file.
-        rule.onNodeWithContentDescription("Documents").performClick()
+        openMySpace()
         rule.waitForIdle()
         assertTrue("Library should ask in every document", rule.activity.vm.scope == app.smartconvo.ui.Scope.Loose)
         shot("library-dark")
