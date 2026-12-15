@@ -154,7 +154,7 @@ private fun load(originals: Originals, doc: DocumentRevision): Loaded {
     val result = when (doc.format) {
         DocFormat.PDF -> originals.viewCopy(doc.docId, name)?.let { Loaded.Pdf(PdfPages(it)) }
         DocFormat.TXT -> originals.read(doc.docId)?.let { bytes ->
-            val text = String(bytes, Charsets.UTF_8).removePrefix("﻿")
+            val text = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
             val sep = when { name.endsWith(".csv", true) -> ','; name.endsWith(".tsv", true) -> '\t'; else -> null }
             if (sep != null) Loaded.Grid(csvRows(text, sep)) else Loaded.Plain(paragraphs(text))
         }
