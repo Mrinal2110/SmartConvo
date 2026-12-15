@@ -365,7 +365,7 @@ private fun CommunityPage(id: String, go: (Page) -> Unit, back: () -> Unit) {
                     } else {
                         PillButton("Follow", Icons.Default.Add) {
                             if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            scope.work({ busy = it }, { error = it }) { PushTokens.subscribe(Api.follow(cur.id), true); PushTokens.enable(); load() }
+                            scope.work({ busy = it }, { error = it }) { PushTokens.subscribe(Api.follow(cur.id), true); PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_FOLLOW); load() }
                         }
                     }
                 }
@@ -529,6 +529,7 @@ private fun MemoryPublicationPage(p: Publication, back: () -> Unit) {
                 }
             }
             doc = opened.first; engine = opened.second
+            CommunitiesEntry.event(Event.PUBLICATION_OPEN)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: app.smartconvo.engine.extract.ImportException) { error = e.message }
         catch (e: ApiError) { error = if (e.code == 403) "Follow this community to read it." else e.message }
@@ -569,7 +570,7 @@ private fun MemoryPublicationPage(p: Publication, back: () -> Unit) {
                         scope.launch {
                             answer = try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { e.ask(question.trim()) } }
                             catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { null }
-                            if (answer == null) error = "Couldn't check this question."
+                            if (answer == null) error = "Couldn't check this question." else CommunitiesEntry.event(answer?.outcome?.let { Event.answer(it) })
                             asking = false
                         }
                     }
@@ -667,7 +668,7 @@ private fun CreatePage(back: () -> Unit, created: (Community) -> Unit) {
             OutlinedTextField(about, { about = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("About (optional)") }, minLines = 2)
             Spacer(Modifier.height(16.dp))
             PillButton("Create", enabled = !busy && name.trim().length >= 2 && handle.length >= 3) {
-                scope.work({ busy = it }, { error = it }) { created(Api.create(handle, name.trim(), about.trim())); PushTokens.enable() }
+                scope.work({ busy = it }, { error = it }) { created(Api.create(handle, name.trim(), about.trim())); PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_CREATE) }
             }
         }
         Status(error, true)
@@ -898,6 +899,18 @@ internal fun ProfileSheet(close: () -> Unit) {
                 }
             }
             Text("Signed in with Google", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 14.dp))
+            // Opt-in beta analytics: counts and answer outcomes only, never text, questions, file names or messages.
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(Card2)
+                    .clickable { CommunitiesEntry.setAnalytics(!CommunitiesEntry.analytics) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Share usage stats", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Helps test the beta: counts and answer outcomes only. No document text, questions or file names.", fontSize = 12.sp, color = Muted)
+                }
+                androidx.compose.material3.Switch(checked = CommunitiesEntry.analytics, onCheckedChange = { CommunitiesEntry.setAnalytics(it) })
+            }
             Text(
                 "Your documents and chats stay on this phone. Your account is used only for Communities: who you follow, questions you send to publishers, and their replies.",
                 fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp),

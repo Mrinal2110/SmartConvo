@@ -552,6 +552,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val a = a0?.let { stillReading(it, ids) }
             if (a != null) runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, turn.question, ChatCodec.encode(a))) }
             if (a != null) replies.tryEmit(ChatMessages.answer(a))
+            if (a != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.answer(a.outcome))
             withContext(Dispatchers.Main) {
                 if (scopeKey(scope) == key) replace(turn.copy(answer = a, state = if (a == null) TurnState.FAILED else TurnState.DONE))
             }
