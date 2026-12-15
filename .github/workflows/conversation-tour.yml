@@ -4,7 +4,7 @@ name: Conversation tour
 # question in testdata/questions.tsv through the app's UI, and saves a screenshot of each answer.
 on:
   push:
-    branches: [ "claude/**" ]
+    branches: [ "claude/**", "dore/**" ]
   workflow_dispatch:
 
 jobs:
@@ -52,6 +52,7 @@ jobs:
           script: ./.github/scripts/ui-tour.sh app.smartconvo.ConversationTourTest
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true # artifact storage can be full; the tour script also prints each screenshot into the log
         with:
           name: conversation-tour
           path: screenshots

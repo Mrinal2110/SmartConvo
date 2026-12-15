@@ -2,7 +2,7 @@ name: UI screenshots
 
 on:
   push:
-    branches: [ "claude/**" ]
+    branches: [ "claude/**", "dore/**" ]
   workflow_dispatch:
 
 jobs:
@@ -37,6 +37,7 @@ jobs:
           script: ./.github/scripts/ui-tour.sh
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true # artifact storage can be full; the tour script also prints each screenshot into the log
         with:
           name: ui-screenshots
           path: screenshots
