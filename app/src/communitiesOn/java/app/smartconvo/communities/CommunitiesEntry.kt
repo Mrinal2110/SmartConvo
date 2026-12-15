@@ -29,7 +29,7 @@ object CommunitiesEntry {
 
     private var context: Application? = null
 
-    /** Opt-in usage analytics (friends beta): off until the person turns it on in the profile sheet. */
+    /** Opt-in usage analytics (beta): off until the person turns it on in the profile sheet. */
     var analytics by mutableStateOf(false)
         private set
 

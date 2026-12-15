@@ -94,8 +94,8 @@ private sealed interface Page {
 internal fun CommunitiesScreen(host: CommunitiesHost) {
     if (!Dore.configured) {
         Column(Modifier.fillMaxSize().padding(20.dp)) {
-            Header("Communities", host.back)
-            Text("Communities isn't connected in this build yet.", color = Muted, modifier = Modifier.padding(top = 24.dp))
+            Header("Community", host.back)
+            Text("Community isn't connected in this build yet.", color = Muted, modifier = Modifier.padding(top = 24.dp))
         }
         return
     }
@@ -155,7 +155,7 @@ private fun Header(title: String, onBack: () -> Unit, actions: @Composable () ->
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
         Spacer(Modifier.width(12.dp))
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(title, style = app.smartconvo.ui.Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         actions()
     }
 }
@@ -258,7 +258,7 @@ private fun HomePage(go: (Page) -> Unit, back: () -> Unit) {
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
         item {
-            Header("Communities", back) {
+            Header("Community", back) {
                 RoundIcon(Icons.Default.Refresh, "Refresh") { refresh++ }
                 RoundIcon(Icons.Default.Add, "Create community") { go(Page.Create) }
             }
@@ -495,7 +495,7 @@ private fun NowReading(listener: Listener) {
 
 /**
  * A publication whose publisher didn't allow saving: read, heard and asked about in memory only, in its own
- * small library, so it never mixes with My Space and is gone when the page closes (friends beta).
+ * small library, so it never mixes with My Space and is gone when the page closes (beta).
  */
 @Composable
 private fun MemoryPublicationPage(p: Publication, back: () -> Unit) {
@@ -802,7 +802,7 @@ internal fun AskPublisherDialog(link: Link, question: String, close: () -> Unit)
         busy = true; error = null
         try {
             Api.askPublisher(link.publicationId, question, link.sha256, confirmed, requestId)
-            result = "Sent. ${link.communityName} will reply privately; you'll find it under Communities > Inbox."
+            result = "Sent. ${link.communityName} will reply privately; you'll find it under Community > Inbox."
         } catch (e: ApiError) {
             val code = e.detail?.optString("code")
             when {

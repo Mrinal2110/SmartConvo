@@ -54,7 +54,7 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
         )
         .replace(
             "    </application>",
-            // Usage analytics are off until the person opts in (friends beta); no advertising IDs ever.
+            // Usage analytics are off until the person opts in (beta); no advertising IDs ever.
             "        <meta-data android:name=\"firebase_analytics_collection_enabled\" android:value=\"false\" />\n" +
                 "        <meta-data android:name=\"google_analytics_adid_collection_enabled\" android:value=\"false\" />\n" +
                 "        <meta-data android:name=\"google_analytics_ssaid_collection_enabled\" android:value=\"false\" />\n" +

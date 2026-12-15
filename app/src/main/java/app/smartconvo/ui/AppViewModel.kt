@@ -124,7 +124,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var textBytes by mutableStateOf(0L); private set
     var busy by mutableStateOf(false); private set
     /** Voice device link. Not connected until the device integration is wired in; no Bluetooth code yet. */
-    var deviceConnected by mutableStateOf(false); private set
     /** How questions are searched on this phone, e.g. "keyword + meaning (MiniLM)". */
     var searchStatus by mutableStateOf<String?>(null); private set
     val imports = mutableStateListOf<ImportStatus>()
@@ -537,7 +536,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val gen = chatGen
         viewModelScope.launch(Dispatchers.Default) {
             runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, turn.question, null)) }
-            // One question at a time, in the order asked: a follow-up always sees the answer before it (friends beta).
+            // One question at a time, in the order asked: a follow-up always sees the answer before it (beta).
             val a0 = askOrder.withLock {
                 if (gen != chatGen) return@withLock null
                 val before = library?.generation

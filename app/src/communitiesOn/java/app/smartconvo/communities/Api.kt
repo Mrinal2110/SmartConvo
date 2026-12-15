@@ -49,7 +49,7 @@ object Api {
     private val base get() = BuildConfig.DORE_API_URL.trimEnd('/') + "/v1/c"
 
     private suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
-        // A stuck Google Play services call must not hang the screen (friends beta).
+        // A stuck Google Play services call must not hang the screen (beta).
         val token = withTimeoutOrNull(45_000L) { Dore.idToken() }
             ?: throw ApiError(0, "Sign-in timed out. Check Google Play services and tap Refresh.")
         val check = Dore.appCheckToken()
@@ -211,7 +211,7 @@ object Api {
 
     // ---------------------------------------------------------------- signed links
 
-    /** HTTPS only, and no redirects: a link is used exactly as the server gave it (friends beta). */
+    /** HTTPS only, and no redirects: a link is used exactly as the server gave it (beta). */
     private fun https(url: String): HttpURLConnection {
         val u = URL(url)
         require(u.protocol == "https") { "Only secure links are used" }

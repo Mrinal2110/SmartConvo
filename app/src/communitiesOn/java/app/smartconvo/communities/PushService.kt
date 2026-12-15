@@ -44,7 +44,7 @@ class PushService : FirebaseMessagingService() {
         fun show(context: Context, type: String, title: String, body: String) {
             val nm = context.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= 26) {
-                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Communities", NotificationManager.IMPORTANCE_DEFAULT))
+                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Community", NotificationManager.IMPORTANCE_DEFAULT))
             }
             val open = PendingIntent.getActivity(
                 context, type.hashCode(), Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -64,7 +64,7 @@ object PushTokens {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var prefs: android.content.SharedPreferences? = null
 
-    /** Alerts are opt-in (friends beta): nothing is sent to the server until the person turns them on. */
+    /** Alerts are opt-in (beta): nothing is sent to the server until the person turns them on. */
     val enabled: Boolean get() = prefs?.getBoolean("alerts", false) == true
 
     fun init(context: Context) {
