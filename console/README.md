@@ -19,7 +19,7 @@ the staff role on every call. The browser never talks to Firestore directly.
 
 React 19, Vite, TypeScript, Tailwind CSS 4 with daisyUI 5, TanStack Query, Recharts, Tabler Icons,
 PDF.js for previews, Firebase JS SDK (Auth and App Check only). Fonts are self-hosted: Inter, Instrument
-Serif and Pinyon Script (the lowercase "dore" wordmark), all SIL OFL 1.1. Everything else is MIT or Apache-2.0.
+Serif and Carlito (the lowercase "dore" wordmark, an open face metric-compatible with Calibri), all SIL OFL 1.1. Everything else is MIT or Apache-2.0.
 
 The two daisyUI themes (`dore-light`, `dore-dark`) are generated from `design/tokens.json` by
 `scripts/tokens.mjs` on every dev, build and test run. Change colours, radii, motion or the wordmark
