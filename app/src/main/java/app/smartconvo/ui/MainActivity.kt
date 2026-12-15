@@ -74,6 +74,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -228,6 +229,9 @@ fun MainScreen(vm: AppViewModel) {
     var reading by remember { mutableStateOf<Pair<String, Int?>?>(null) } // document id, cited block
     var viewing by remember { mutableStateOf<String?>(null) } // document id shown as the original file
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
+    // Opt-in usage events (design/analytics.json): only the fact that a reader or source opened, never what.
+    LaunchedEffect(reading?.first, viewing) { if (reading != null || viewing != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.READING_OPEN) }
+    LaunchedEffect(source) { if (source != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.SOURCE_OPEN) }
     // Back from My Space or Communities returns to DoRe.
     androidx.activity.compose.BackHandler(pager.currentPage != 1) { go(1) }
 

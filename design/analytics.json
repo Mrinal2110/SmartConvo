@@ -1,0 +1,56 @@
+{
+  "$comment": "DoRe usage analytics contract, shared by Android, iOS and Windows. Event names here are the only ones the server accepts. Checked against the Android Event enum and the server list by cloud/tests/test_usage.py.",
+  "version": 1,
+  "consent": {
+    "default": "off",
+    "switch": "Share usage stats",
+    "rule": "Nothing is sent, logged or stored until the person turns the switch on. Turning it off stops sending, drops anything queued, resets the Firebase Analytics data on the phone and makes a new install id."
+  },
+  "privacy": "Fixed event names only. No document text, questions, answers, file names, message text, community names or ids are ever attached. No advertising ids.",
+  "platforms": ["android", "ios", "windows"],
+  "destinations": {
+    "server": {
+      "endpoint": "POST {DORE_API_URL}/v1/c/me/usage",
+      "auth": "Firebase ID token (Authorization: Bearer) and App Check token (X-Firebase-AppCheck) where the platform has one",
+      "body": {
+        "install": "random id made by the app for analytics only (UUID, 8 to 64 letters, digits or dashes); a new one after opt-out",
+        "platform": "android | ios | windows",
+        "app_version": "the app's version name, at most 20 characters",
+        "events": "1 to 50 items of {\"name\": event name, \"at\": unix seconds}"
+      },
+      "reply": "202 {\"accepted\": n}; 422 for an unknown event, platform or bad body; 429 past the daily call limit",
+      "batching": "Clients queue events and send them together, at most every 30 seconds, and when the app goes to the background. Keep at most 200 queued; drop the oldest."
+    },
+    "ga4": {
+      "android": "Firebase Analytics SDK, event name as is, no parameters. Collection is off in the manifest until opt-in.",
+      "ios": "Firebase Analytics SDK, same rules as Android (FirebaseAnalytics.setAnalyticsCollectionEnabled).",
+      "windows": "No SDK. The server forwards Windows events to GA4 through the Measurement Protocol (secret kept on the server, client_id = install)."
+    }
+  },
+  "database": {
+    "usage/{auto}": "one document per event: uid, install, platform, app_version, name, at, day (YYYYMMDD), expire_at (deleted by Firestore TTL after SC_USAGE_DAYS, 90 by default)",
+    "usage_daily/{YYYYMMDD}_{platform}": "counters per event name for the day, plus calls; for dashboards without reading every event",
+    "users/{uid}.usage.{platform}": "app_version, first_seen, last_seen; written only for people who opted in",
+    "on device": "Android keeps the switch and install id in SharedPreferences dore_beta (analytics, usage_install). Document data stays in the on-device library and is never part of analytics."
+  },
+  "events": [
+    {"name": "beta_open", "when": "The app starts with sharing on."},
+    {"name": "beta_opt_in", "when": "The person turns sharing on."},
+    {"name": "import_success", "when": "A file or pasted text is added to My Space."},
+    {"name": "reading_open", "when": "A document opens in the reader or the original viewer."},
+    {"name": "source_open", "when": "The evidence sheet for an answer opens."},
+    {"name": "question_answered", "when": "An answer was found in the documents."},
+    {"name": "question_calculated", "when": "An answer was calculated from the documents."},
+    {"name": "question_clarification", "when": "DoRe asked the person to clarify."},
+    {"name": "question_missing", "when": "The answer is not in the documents."},
+    {"name": "question_unsupported", "when": "The question type isn't supported."},
+    {"name": "question_conflicting", "when": "The documents disagree."},
+    {"name": "community_open", "when": "A community page opens."},
+    {"name": "community_follow", "when": "The person follows a community."},
+    {"name": "community_create", "when": "The person creates a community."},
+    {"name": "publication_open", "when": "A community publication opens."},
+    {"name": "publication_publish", "when": "A publication is published."},
+    {"name": "note_sent", "when": "A private question is sent to a publisher."},
+    {"name": "note_replied", "when": "A publisher replies to a question."}
+  ]
+}

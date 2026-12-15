@@ -208,6 +208,8 @@ object Api {
 
     suspend fun registerPushToken(token: String) { call("POST", "/me/push-token", JSONObject().put("token", token)) }
     suspend fun unregisterPushToken(token: String) { call("DELETE", "/me/push-token", JSONObject().put("token", token)) }
+    /** Opt-in usage events (design/analytics.json); the caller only sends after the person turned sharing on. */
+    suspend fun usage(body: JSONObject) { call("POST", "/me/usage", body) }
 
     // ---------------------------------------------------------------- signed links
 
