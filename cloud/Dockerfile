@@ -1,12 +1,8 @@
 # SmartConvo cloud helper: CPU only. Runs on Cloud Run (scale to zero) or any small Linux VM.
 FROM python:3.13-slim
 
-# OpenCV (used by RapidOCR) needs libgl1 + libglib. Tesseract reads Indian scripts:
-# Telugu, Tamil, Kannada, Bengali, Hindi (Devanagari), plus English and script detection (osd).
-# A headless Java runtime runs OpenDataLoader PDF (hidden-text check and heading levels in /v1/recover).
-RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 curl default-jre-headless \
-       tesseract-ocr tesseract-ocr-osd tesseract-ocr-eng tesseract-ocr-hin tesseract-ocr-tel \
-       tesseract-ocr-tam tesseract-ocr-kan tesseract-ocr-ben \
+# 0.9.3: no OCR, Java or Tesseract here (documents are read on the phone). curl fetches pinned data below.
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv
@@ -20,7 +16,7 @@ RUN mkdir -p $NLTK_DATA/corpora \
        https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip \
     && echo "cbda5ea6eef7f36a97a43d4a75f85e07fccbb4f23657d27b4ccbc93e2646ab59  $NLTK_DATA/corpora/wordnet.zip" | sha256sum -c -
 
-# Answer reader: deepset/tinyroberta-squad2 (CC BY 4.0), int8 ONNX from onnx-community, pinned by
+# Communities answer reader: deepset/tinyroberta-squad2 (CC BY 4.0), int8 ONNX from onnx-community, pinned by
 # revision and hash. Extractive only: it points at words in the passage and can say "no answer".
 ENV SC_READER_DIR=/srv/models/tinyroberta-squad2
 ARG READER_REV=7c9f69b7e6228375169a4553bcfa6639152e3a69
@@ -33,9 +29,6 @@ RUN mkdir -p $SC_READER_DIR && cd $SC_READER_DIR \
 COPY smartcloud ./smartcloud
 COPY packs ./packs
 COPY tools ./tools
-
-# Load the OCR models once at build time so the first request after a cold start is not slower.
-RUN python -c "from rapidocr_onnxruntime import RapidOCR; RapidOCR()"
 
 RUN useradd --create-home --uid 10001 app
 USER app

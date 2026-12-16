@@ -1,7 +1,5 @@
-import httpx
 
 from smartcloud import health
-from smartcloud.knowledge import Knowledge
 
 SAMPLE = "tests/data/mplus_sample.xml"
 
@@ -22,17 +20,3 @@ def test_pack_and_synonym_candidates():
     assert data["attribution"] == "Source: MedlinePlus, National Library of Medicine."
     assert ("pyrexia", "fever") in {(c["from"], c["to"]) for c in candidates}
     assert all(not c["approved"] for c in candidates)
-
-
-def test_knowledge_uses_offline_health_pack(tmp_path):
-    import json
-    data, _ = health.build_health_pack(list(health.read_topics(SAMPLE)))
-    path = tmp_path / "health_en.json"
-    path.write_text(json.dumps(data))
-    calls = []
-    k = Knowledge(httpx.Client(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(404))),
-                  health_file=str(path))
-    r = k.lookup("pyrexia", "health")[0]
-    assert r["term"] == "pyrexia" and "higher than normal" in r["text"]
-    assert r["source"].startswith("MedlinePlus") and "not medical advice" in r["note"]
-    assert calls == []

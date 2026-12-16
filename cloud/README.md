@@ -1,23 +1,23 @@
-# SmartConvo cloud helper ("secondary intelligence")
+# DORE cloud (0.9.3)
 
-CPU-only service that helps the phone when the phone can't answer on its own. It runs **no generative
-model and no GPU**, and nothing in it costs money per question. The phone stays the primary
-intelligence: it answers every question itself and calls this service only for the cases below.
+CPU-only service with **no generative model and no GPU**. Documents never come here: the phone reads,
+indexes and answers on its own, and this service only helps it understand unusual questions.
 
 | When the phone... | It calls | What it sends | What it gets back |
 |---|---|---|---|
-| found no answer | `POST /v1/expand` | the question only | other ways to ask (pack synonyms and phrases, concepts, spelling fix, WordNet), each tagged with its strategy; the phone searches again itself |
-| found no answer in a large book it can't search deeply | `POST /v1/research` | question + the blocks it picks | ranked block ids (BM25 for each phrasing, merged with weighted reciprocal rank fusion) with neighbouring blocks |
-| has an answer it isn't sure of | `POST /v1/verify` | answer + evidence passages | supported / partial / unsupported, what failed (number, date, negation, a dropped exception or condition, over-broad wording, weak support), and a corrected answer when the fix is safe |
-| couldn't read a page (scan, table, two columns) | `POST /v1/recover` | the file, in page ranges (optional `lang` hint like `tel+eng`) | blocks per page: heading (with level), paragraph, `field` (label: value), `table_row` with cells, table id and header; OCR confidence. The same pages also come back as a DoRe document (`dore`, format version 1), the shape the phone stores. Typed pages are checked by OpenDataLoader PDF: text a reader can't see (white on white, off the page, tiny, hidden layers) is left out (`hidden_dropped`). English scans use RapidOCR. Telugu, Tamil, Kannada, Bengali and Hindi use Tesseract, picked from the hint, Tesseract's script detection, or a quick probe, and the digits are cross-checked against RapidOCR |
-| needs a long sentence made simple | `POST /v1/simplify` | the passage | short sentences labelled main / condition / exception / contrast / reason / time / detail; a sentence is only split when every number, date and "not" survives |
-| needs maths it can't do (algebra, calculus) | `POST /v1/solve` | the expression | exact result (SymPy), decimal value, "no real solution" note; 5 s limit |
-| wants a second opinion on the exact answer | `POST /v1/read` (or `"read": true` on `/v1/research`) | question + up to 10 passages | the answer span copied from a passage, or `abstain: true` when "no answer" scores higher. Reader: deepset/tinyroberta-squad2 (CC BY 4.0), int8 ONNX on CPU, about 0.03 s a question. It is extractive only and writes no text of its own |
-| hits a hard word | `POST /v1/knowledge` | one word or short term (letters only) | a definition or explanation from Wiktionary, Simple English Wikipedia or Wikipedia, or MedlinePlus, labelled "Not from your document", with source and licence |
+| wants help with a question | `POST /v1/interpret` | the question with values replaced by placeholders (`[AMOUNT_1]`, `[NAME_1]`, `[DATE_1]`, `[NUM_1]`, ...) and the operations it supports | a plan: operation, conditions (field, operator, placeholder), AND/OR, exclusions, measure, return fields, answer parts, aliases from the reviewed pack, search variants, the checks the phone must run. A question still holding raw numbers, emails, phones, IDs or links is refused (422) |
 | recovered an answer (optional) | `POST /v1/signal` | scrubbed question shape + which strategy worked | nothing; feeds reviewed update packs |
 | checks for an update | `GET /v1/packs/latest/{file}` | nothing | signed pack files (same format as the app's bundled `knowledge/` files) |
 
-## What we took from the shared projects
+Communities routes load when `SC_COMMUNITIES=1`; their question notes use the small extractive reader
+(tinyroberta-squad2, int8) on public publications only.
+
+Removed in 0.9.3 because no app version called them: `/v1/expand` (now inside `/v1/interpret`),
+`/v1/research`, `/v1/read`, `/v1/verify`, `/v1/solve`, `/v1/simplify`, `/v1/recover` (cloud OCR with
+RapidOCR, Tesseract and Java OpenDataLoader) and `/v1/knowledge`. They are kept in git history and in
+the project's parked-components register for local testing.
+
+## What we took from the shared projects (history; several of these routes were removed in 0.9.3)
 
 | Project (licence) | Used how | Why not as a dependency |
 |---|---|---|
@@ -44,10 +44,10 @@ RM3 feedback made no difference on a set this small; it is meant for whole books
 ## Data rules (built into the code)
 
 - **Consent per kind of data.** The app sends `X-SC-Consent` with the scopes the user agreed to:
-  `question`, `document`, `learning`. Calls that carry document text need `document`, and signals need
-  `learning`. The service refuses anything without the matching consent (403).
-- **Nothing a user sends is stored.** Files are read in memory and never written to disk. The service
-  doesn't cache document results and doesn't log request bodies.
+  `question`, `document`, `learning`. Questions need `question`, and signals need `learning`. No route
+  accepts document text. The service refuses anything without the matching consent (403).
+- **Nothing a user sends is stored.** Request bodies are not logged; `/v1/interpret` keeps only a
+  bounded in-memory cache of plans for redacted questions.
 - **Shared learning keeps only the shape of a question.** Numbers, IDs, emails, phone numbers, links
   and capitalised names become `<n>`, `<id>`, `<email>`, `<phone>`, `<link>` and `<name>`, and long
   text is dropped. No document text is accepted. Signals are deleted after 90 days (SQLite purge, or
@@ -56,12 +56,8 @@ RM3 feedback made no difference on a set this small; it is meant for whole books
   proposed, and a person has to set `"approved": true` before it goes into a pack. Packs are signed
   with Ed25519, and the app checks the signature over the exact `manifest.json` bytes and each file's
   SHA-256 before using one (`packs.verify_pack` shows the check).
-- **Knowledge lookups send one word.** Terms with digits or more than 5 words are refused, so an
-  account number or a sentence can't leave. Results are cached for 7 days and always marked
-  `from_document: false`.
 - **Only the real app can call.** Firebase App Check tokens (Play Integrity) are checked when
-  `SC_APPCHECK_PROJECT_NUMBER` is set. Rate limits apply per install: 30/min for light calls, 2/min
-  for recovery.
+  `SC_APPCHECK_PROJECT_NUMBER` is set. Rate limit: 30/min per install.
 
 ## Hosting and cost (checked 2026-12-13)
 

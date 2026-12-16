@@ -18,8 +18,6 @@ jobs:
           python-version: "3.13"
       - name: Install
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 fonts-dejavu-core fonts-noto-core \
-            tesseract-ocr tesseract-ocr-osd tesseract-ocr-hin tesseract-ocr-tel tesseract-ocr-tam tesseract-ocr-kan tesseract-ocr-ben
           pip install -r requirements-dev.txt
           mkdir -p ~/nltk_data/corpora
           curl -fsSL -o ~/nltk_data/corpora/wordnet.zip https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip
@@ -35,6 +33,6 @@ jobs:
           docker build -t smartconvo-cloud .
           docker run -d --name sc -p 8080:8080 smartconvo-cloud
           for i in $(seq 1 30); do curl -fs localhost:8080/healthz && break; sleep 1; done
-          curl -fs -X POST localhost:8080/v1/verify -H 'content-type: application/json' -H 'X-SC-Consent: document' \
-            -d '{"answer":"All treatment is excluded for 30 days","evidence":["Treatment is excluded for the first 30 days, except for accidental injuries."]}'
+          curl -fs -X POST localhost:8080/v1/interpret -H 'content-type: application/json' -H 'X-SC-Consent: question' \
+            -d '{"schema_version":1,"app_version":"0.9.3","question":"Which employees earned more than [AMOUNT_1] but received no incentives?"}'
           docker logs sc
