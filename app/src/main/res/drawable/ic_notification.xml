@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dore app logo (007 Rouge), from design-inputs/logo/007-Rouge-Icon.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <group android:translateX="1.815" android:translateY="1.722" android:scaleX="0.1852" android:scaleY="0.1852">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M52 45Q47 40 39 40C17 40 2 60 2 82C2 96 10 103 22 103Q35 103 45 91Q45 103 57 103Q69 103 78 91L75 87Q64 97 67 82L84 8L46 12L45 17Q60 17 57 26ZM50 53L43 83Q37 93 31 93C17 93 29 47 43 47Q48 47 50 53Z"/>
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M84,91 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0Z"/>
+    </group>
+</vector>

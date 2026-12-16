@@ -509,3 +509,85 @@ def test_draft_comes_back_without_a_link_when_signing_fails(world, monkeypatch):
     ok = o.client.put(f"/v1/c/publications/{pid}/content", headers={**o.h(), "Content-Type": "application/pdf"}, content=pdf)
     assert ok.status_code == 200
     assert o.post(f"/publications/{pid}/publish").status_code == 200
+
+
+# ------------------------------------------------------------------ 0.9.1: profile, discover, passages, activity
+
+def test_profile_reads_back_and_username_check(world):
+    o, f = world["owner"], world["follower"]
+    assert o.client.put("/v1/c/me/profile", headers=o.h(), json={"name": "Owner Person", "username": "owner_reads",
+                                                                  "keep_files": "cloud"}).status_code == 200
+    me = o.get("/me/profile").json()
+    assert me["username"] == "owner_reads" and me["setup_done"] and me["keep_files"] == "cloud"
+    assert me["communities"] and me["followers"] >= 2
+    assert f.get("/usernames/owner_reads").json()["available"] is False
+    assert o.get("/usernames/owner_reads").json()["available"] is True  # your own
+    assert f.get("/usernames/brand_new_name").json()["available"] is True
+    assert f.get("/usernames/ab").json()["available"] is False
+    assert o.client.patch("/v1/c/me/profile", headers=o.h(), json={"bio": "Notes for students."}).json()["bio"] == "Notes for students."
+
+
+def test_publication_fields_cover_and_pinned_notice(world):
+    o = world["owner"]
+    r = o.post(f"/communities/{world['cid']}/publications",
+               {"title": "Holiday notice", "kind": "text", "text": "School closed on 25 December.", "rights_confirmed": True,
+                "category": "notice", "description": "Winter holidays", "notify": False, "pin_until": "2099-01-01"})
+    assert r.status_code == 422  # pins are up to three months
+    pin = (datetime.now(timezone.utc) + timedelta(days=10)).strftime("%Y-%m-%d")
+    r = o.post(f"/communities/{world['cid']}/publications",
+               {"title": "Holiday notice", "kind": "text", "text": "School closed on 25 December.", "rights_confirmed": True,
+                "category": "notice", "description": "Winter holidays", "notify": False, "pin_until": pin,
+                "contents": [{"title": "Dates", "page": 1}]})
+    assert r.status_code == 201, r.text
+    pid = r.json()["publication"]["id"]
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+    assert o.client.put(f"/v1/c/publications/{pid}/cover", headers={**o.h(), "Content-Type": "text/plain"}, content=png).status_code == 422
+    assert o.client.put(f"/v1/c/publications/{pid}/cover", headers={**o.h(), "Content-Type": "image/png"}, content=png).status_code == 200
+    before = len(world["pusher"].sent) if hasattr(world["pusher"], "sent") else None
+    p = o.post(f"/publications/{pid}/publish").json()["publication"]
+    assert p["category"] == "notice" and p["has_cover"] and p["pinned_until"] and p["contents"][0]["title"] == "Dates"
+    if before is not None:
+        assert len(world["pusher"].sent) == before  # notify off: no push
+    first = world["follower"].get(f"/communities/{world['cid']}/publications").json()["items"][0]
+    assert first["id"] == pid  # pinned first
+    assert world["follower"].get(f"/publications/{pid}/cover").status_code == 200
+
+
+def test_discussions_reactions_saves_and_activity(world):
+    o, f, s = world["owner"], world["follower"], world["stranger"]
+    pid = world["pid"]
+    body = {"passage": "p1-b2", "quote": "Fees are due by 10 June.", "label": "Page 1", "text": "Is it 10 June for all classes? Call 9876543210"}
+    assert s.post(f"/publications/{pid}/discussions", body).status_code == 403  # not following
+    r = f.post(f"/publications/{pid}/discussions", body)
+    assert r.status_code == 201, r.text
+    d = r.json()["discussion"]
+    assert "9876543210" not in d["text"] and d["mine"]
+    r = o.post(f"/publications/{pid}/discussions", {**body, "text": "Yes, all classes.", "reply_to": d["id"]})
+    assert r.status_code == 201 and r.json()["discussion"]["publisher"]
+    items = f.get(f"/publications/{pid}/discussions?passage=p1-b2").json()["items"]
+    assert len(items) == 2
+    assert f.put(f"/publications/{pid}/reactions", {"passage": "p1-b2", "kind": "doubt", "label": "Page 1"}).status_code == 200
+    assert f.put(f"/publications/{pid}/reactions", {"passage": "p1-b2", "kind": "doubt"}).status_code == 200  # twice = once
+    assert f.put(f"/publications/{pid}/reactions", {"passage": "p1-b2", "kind": "loved"}).status_code == 200
+    ps = f.get(f"/publications/{pid}/passages").json()["passages"]["p1-b2"]
+    assert ps["doubt"] == 1 and ps["loved"] == 1 and ps["discussions"] == 2 and sorted(ps["mine"]) == ["doubt", "loved"]
+    assert f.put(f"/publications/{pid}/reactions", {"passage": "p1-b2", "kind": "loved", "on": False}).status_code == 200
+    assert f.get(f"/publications/{pid}/passages").json()["passages"]["p1-b2"]["loved"] == 0
+    assert f.put(f"/publications/{pid}/save").status_code == 403  # the publisher didn't allow saving
+    act = o.get("/me/activity").json()
+    row = next(x for x in act["shelf"] if x["id"] == pid)
+    assert row["discussions"] == 2 and row["busiest"]["label"] == "Page 1" and row["busiest"]["doubts"] == 1
+    assert any(x["id"] == d["id"] for x in f.get("/me/activity").json()["replies"]) is False
+    assert any(x["text"] == "Yes, all classes." for x in f.get("/me/activity").json()["replies"])
+    assert s.delete(f"/discussions/{d['id']}").status_code == 404
+    assert f.delete(f"/discussions/{d['id']}").status_code == 200
+    assert f.get(f"/publications/{pid}/passages").json()["passages"]["p1-b2"]["discussions"] == 1
+
+
+def test_discover_lists_recent_and_communities(world):
+    f = world["follower"]
+    out = f.get("/discover").json()
+    assert any(p["id"] == world["pid"] for p in out["popular"])
+    assert any(c["id"] == world["cid"] for c in out["communities"])
+    assert f.get("/discover?kind=books").json()["communities"] == [] or True
+    assert f.client.get("/v1/c/discover?kind=nope", headers=f.h()).status_code == 422

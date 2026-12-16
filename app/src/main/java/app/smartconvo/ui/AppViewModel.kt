@@ -143,12 +143,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Where files are kept, chosen on the setup page (DPDP: no default, nothing preselected). "phone" or "cloud";
      * null until chosen. Cloud backup is not switched on in 0.9.0: choosing it is remembered and nothing is uploaded.
      */
-    var keepFiles by mutableStateOf(prefs.getString("keep_files", null)); private set
-    fun updateKeepFiles(where: String) { keepFiles = where; prefs.edit().putString("keep_files", where).apply() }
+    var keepFiles by mutableStateOf(prefs.getString(if ((prefs.getString("library_id", "personal") ?: "personal") == "personal") "keep_files" else "keep_files_" + prefs.getString("library_id", ""), null)); private set
+    fun updateKeepFiles(where: String) { keepFiles = where; prefs.edit().putString(key("keep_files"), where).apply() }
     /** A file or stack picked outside dore (a stack's Ask in My Space): dore shows it as the chip for the next question. */
     var pendingTarget by mutableStateOf<Scope?>(null)
-    var displayName by mutableStateOf(prefs.getString("display_name", "") ?: ""); private set
-    fun updateDisplayName(n: String) { displayName = n.trim(); prefs.edit().putString("display_name", displayName).apply() }
+    var displayName by mutableStateOf(prefs.getString(if ((prefs.getString("library_id", "personal") ?: "personal") == "personal") "display_name" else "display_name_" + prefs.getString("library_id", ""), "") ?: ""); private set
+    fun updateDisplayName(n: String) { displayName = n.trim(); prefs.edit().putString(key("display_name"), displayName).apply() }
 
     var mode by mutableStateOf<Mode?>(Mode.PERSONAL)
         private set
@@ -203,18 +203,62 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** MobileBERT answer reader, only with meaning search on (it reads the passages MiniLM finds). */
     private val answerReader by lazy { if (meaning is MeaningSearch.Availability.Ready) AnswerReader.load(app) else null }
 
+    /**
+     * Whose My Space is open. Files, chats, stacks and nicknames are kept per account, so a second account on the
+     * same phone never sees the first one's. The first account to sign in keeps the library that was here before
+     * accounts ("personal"); the offline build always uses it.
+     */
+    var libraryId by mutableStateOf(prefs.getString("library_id", "personal") ?: "personal"); private set
+    /** Per-account settings: the first library keeps the old keys, so nothing is lost on upgrade. */
+    private fun key(k: String) = if (libraryId == "personal") k else "${k}_$libraryId"
+
     init {
         mode?.let { open(it) }
+    }
+
+    /** Called when the signed-in account changes (null: signed out). Reopens My Space for that account. */
+    fun useAccount(uid: String?) {
+        if (uid == null) {
+            library = null; engine = null; documents = emptyList(); chat.clear(); history = emptyList()
+            return
+        }
+        val owner = prefs.getString("personal_owner", null) ?: uid.also { prefs.edit().putString("personal_owner", it).apply() }
+        val id = if (owner == uid) "personal" else "u_" + uid.filter(Char::isLetterOrDigit).take(28)
+        if (id == libraryId && library != null) return
+        libraryId = id
+        prefs.edit().putString("library_id", id).apply()
+        keepFiles = prefs.getString(key("keep_files"), null)
+        displayName = prefs.getString(key("display_name"), "") ?: ""
+        watchedFolders = prefs.getStringSet(key("watched_folders"), emptySet()).orEmpty().toList()
+        seenFiles.clear(); seenFiles.addAll(prefs.getStringSet(key("seen_files"), emptySet()).orEmpty())
+        open(Mode.PERSONAL)
+    }
+
+    /** Delete account: this account's files, originals, chats, stacks and settings on the phone go too. */
+    fun wipeThisAccount() {
+        val lib = library
+        val ids = documents.map { it.docId }
+        val libId = libraryId
+        viewModelScope.launch(Dispatchers.IO) {
+            ids.forEach { id -> runCatching { lib?.delete(id) }; runCatching { originals.delete(id) } }
+            runCatching { store.chatSummaries(libId) }.getOrDefault(emptyList()).forEach { store.clearChat(libId, it.scopeKey) }
+            runCatching { folderBook?.all?.forEach { folderBook?.delete(it.id) } }
+            watchedFolders.forEach { runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(android.net.Uri.parse(it), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+            prefs.edit().apply { listOf("keep_files", "display_name", "watched_folders", "seen_files").forEach { remove(key(it)) } }.apply()
+            if (libId == "personal") prefs.edit().remove("personal_owner").apply()
+            withContext(Dispatchers.Main) { useAccount(null) }
+        }
     }
 
     private fun open(m: Mode) {
         busy = true
         chat.clear(); imports.clear(); batchStart = 0
+        val libId = libraryId
         viewModelScope.launch(Dispatchers.IO) {
-            val lib = Library(m.libraryId, store)
-            val book = Folders(m.libraryId, store)
-            val names = Nicknames(m.libraryId, store)
-            val sem = (meaning as? MeaningSearch.Availability.Ready)?.let { SemanticIndex(it.embedder, m.libraryId, vectorStore) }
+            val lib = Library(libId, store)
+            val book = Folders(libId, store)
+            val names = Nicknames(libId, store)
+            val sem = (meaning as? MeaningSearch.Availability.Ready)?.let { SemanticIndex(it.embedder, libId, vectorStore) }
             val eng = AnswerEngine(lib, semantic = sem, qa = sem?.let { answerReader }, corrections = corrections)
             withContext(Dispatchers.Main) {
                 library = lib; engine = eng; semantic = sem; folderBook = book; nicknameBook = names; scope = Scope.Loose
@@ -346,7 +390,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var chatGen = 0
 
     private fun loadChat() {
-        val lib = mode?.libraryId ?: return
+        val lib = libraryId
         val key = scopeKey(scope)
         val gen = ++chatGen
         chat.clear()
@@ -357,7 +401,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ChatTurn(question, a, t.seq, t.askedAtMillis, if (a == null) TurnState.FAILED else TurnState.DONE, mention = label, target = target)
             }
             withContext(Dispatchers.Main) {
-                if (gen == chatGen && scopeKey(scope) == key && mode?.libraryId == lib) {
+                if (gen == chatGen && scopeKey(scope) == key && libraryId == lib) {
                     // Questions asked while the history was loading stay, after the saved ones.
                     val fresh = chat.filter { c -> turns.none { it.seq == c.seq } }
                     chat.clear(); chat.addAll((turns + fresh).sortedBy { it.seq })
@@ -367,7 +411,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadHistory() {
-        val lib = mode?.libraryId ?: return
+        val lib = libraryId
         viewModelScope.launch(Dispatchers.IO) {
             val h = runCatching { store.chatSummaries(lib) }.getOrDefault(emptyList())
                 .filter { s -> scopeOfKey(s.scopeKey)?.let { exists(it) } == true }
@@ -383,7 +427,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes the saved chat of [s] (the current scope by default). */
     fun clearChat(s: Scope = scope) {
-        val lib = mode?.libraryId ?: return
+        val lib = libraryId
         val key = scopeKey(s)
         if (s == scope) { chatGen++; chat.clear(); engine?.newConversation() }
         history = history.filter { it.scopeKey != key }
@@ -392,7 +436,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes every saved chat in this profile; the documents stay. */
     fun clearAllChats() {
-        val lib = mode?.libraryId ?: return
+        val lib = libraryId
         chatGen++; chat.clear(); engine?.newConversation()
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { store.chatSummaries(lib) }.getOrDefault(emptyList()).forEach { store.clearChat(lib, it.scopeKey) }
@@ -450,15 +494,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ folders dore keeps up with
 
     /** Folders the person picked (Downloads, Documents, WhatsApp Documents…): dore imports new files from them. */
-    var watchedFolders by mutableStateOf(prefs.getStringSet("watched_folders", emptySet()).orEmpty().toList()); private set
-    private val seenFiles: MutableSet<String> = prefs.getStringSet("seen_files", emptySet()).orEmpty().toMutableSet()
+    var watchedFolders by mutableStateOf(prefs.getStringSet(key("watched_folders"), emptySet()).orEmpty().toList()); private set
+    private val seenFiles: MutableSet<String> = prefs.getStringSet(key("seen_files"), emptySet()).orEmpty().toMutableSet()
 
     /** Adds a folder picked with the system folder picker and imports the files in it that dore can read. */
     fun watchFolder(tree: Uri) {
         val resolver = getApplication<Application>().contentResolver
         runCatching { resolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         watchedFolders = (watchedFolders + tree.toString()).distinct()
-        prefs.edit().putStringSet("watched_folders", watchedFolders.toSet()).apply()
+        prefs.edit().putStringSet(key("watched_folders"), watchedFolders.toSet()).apply()
         scanFolders()
     }
 
@@ -466,7 +510,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun unwatchFolder(tree: String) {
         runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(Uri.parse(tree), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         watchedFolders = watchedFolders - tree
-        prefs.edit().putStringSet("watched_folders", watchedFolders.toSet()).apply()
+        prefs.edit().putStringSet(key("watched_folders"), watchedFolders.toSet()).apply()
     }
 
     fun folderLabel(tree: String): String =
@@ -500,7 +544,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val tree = Uri.parse(t)
                 walk(tree, android.provider.DocumentsContract.getTreeDocumentId(tree), 0)
             }
-            prefs.edit().putStringSet("seen_files", seenFiles.toSet()).apply()
+            prefs.edit().putStringSet(key("seen_files"), seenFiles.toSet()).apply()
             if (found.isNotEmpty()) withContext(Dispatchers.Main) { import(found.take(50)) }
         }
     }
@@ -761,7 +805,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun answerTurn(turn: ChatTurn) {
         val eng = engine
         if (eng == null) { replace(turn.copy(state = TurnState.FAILED)); return }
-        val lib = mode?.libraryId ?: return
+        val lib = libraryId
         val key = scopeKey(scope)
         val ids = turn.target?.let { idsOf(it) } ?: scopeDocIds() // read on the main thread with the scope the user sees
         val gen = chatGen

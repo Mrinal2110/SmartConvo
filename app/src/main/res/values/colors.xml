@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="dore_bg">#FAF8F3</color>
+    <color name="logo_red">#DC0027</color>
+    <color name="launch_black">#0C0C0E</color>
 </resources>
