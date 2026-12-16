@@ -1,6 +1,3 @@
-import org.gradle.api.file.ConfigurableFileCollection
-import org.gradle.api.file.DirectoryProperty
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -109,15 +106,11 @@ android {
         for (k in listOf("PROJECT_ID", "SENDER_ID", "BUCKET", "APP_ID", "API_KEY", "WEB_CLIENT_ID")) {
             buildConfigField("String", "FIREBASE_$k", quoted(firebaseIds[k]))
         }
-        // Phones: 64-bit ARM only. The x86_64 emulator builds pass -Psmartconvo.abis=x86_64, so the
-        // 45 MB x86_64 ONNX Runtime library never ships to users. On other ABIs ONNX Runtime is absent
-        // and the app falls back to keyword search (MeaningSearch catches the load failure).
+        // Phones: 64-bit ARM only (ML Kit's native OCR library). Emulator builds pass -Psmartconvo.abis=x86_64.
         val abis = (findProperty("smartconvo.abis") as String?) ?: "arm64-v8a"
         ndk { abiFilters += abis.split(',').map { it.trim() } }
     }
 
-    // The MiniLM model is opened by path after a one-time copy; keep it uncompressed in the APK.
-    androidResources { noCompress += listOf("onnx") }
 
     // One fixed key for every APK when CI provides it (GitHub secrets DORE_KEYSTORE_*), so Google sign-in,
     // App Check and updates keep working. Without it, builds use the usual throwaway debug key.
@@ -192,8 +185,6 @@ dependencies {
     // OCR for scanned pages: ML Kit text recognition, bundled Latin model (works offline, no Play services).
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
-    // MiniLM meaning search on device (MIT). Same version as the engine's JVM tests.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:${providers.gradleProperty("onnxruntime.version").get()}")
 
     if (communities) {
         // BoM 34.0.0: newer Firebase libraries are built with Kotlin 2.4 metadata; this app compiles with Kotlin 2.2.
@@ -225,49 +216,4 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
-}
-
-/**
- * Bundles the MiniLM files fetched by scripts/fetch-minilm.sh as assets/minilm/. Without them
- * the APK still builds and the app uses keyword search only.
- */
-abstract class BundleMiniLm : DefaultTask() {
-    @get:InputFiles @get:Optional abstract val modelFiles: ConfigurableFileCollection
-    @get:OutputDirectory abstract val outputDir: DirectoryProperty
-
-    @TaskAction fun copy() {
-        val out = outputDir.get().asFile.resolve("minilm")
-        out.deleteRecursively(); out.mkdirs()
-        val present = modelFiles.files.filter { it.exists() }
-        if (present.size < 2) logger.warn("MiniLM files not fetched (scripts/fetch-minilm.sh): this APK will use keyword search only.")
-        else present.forEach { it.copyTo(out.resolve(it.name), overwrite = true) }
-    }
-}
-
-val bundleMiniLm = tasks.register<BundleMiniLm>("bundleMiniLm") {
-    modelFiles.from(rootProject.file("models/minilm/model.onnx"), rootProject.file("models/minilm/vocab.txt"))
-}
-
-/** Bundles the MobileBERT answer reader fetched by scripts/fetch-mobilebert.sh as assets/mobilebert/. */
-abstract class BundleMobileBert : DefaultTask() {
-    @get:InputFiles @get:Optional abstract val modelFiles: ConfigurableFileCollection
-    @get:OutputDirectory abstract val outputDir: DirectoryProperty
-
-    @TaskAction fun copy() {
-        val out = outputDir.get().asFile.resolve("mobilebert")
-        out.deleteRecursively(); out.mkdirs()
-        val present = modelFiles.files.filter { it.exists() }
-        if (present.size < 2) logger.warn("MobileBERT files not fetched (scripts/fetch-mobilebert.sh): this APK answers with sentence readers only.")
-        else present.forEach { it.copyTo(out.resolve(it.name), overwrite = true) }
-    }
-}
-
-val bundleMobileBert = tasks.register<BundleMobileBert>("bundleMobileBert") {
-    modelFiles.from(rootProject.file("models/mobilebert/model.onnx"), rootProject.file("models/mobilebert/vocab.txt"))
-}
-
-androidComponents {
-    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(bundleMiniLm, BundleMiniLm::outputDir)
-        variant.sources.assets?.addGeneratedSourceDirectory(bundleMobileBert, BundleMobileBert::outputDir)
-    }
 }

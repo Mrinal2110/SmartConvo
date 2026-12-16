@@ -1,9 +1,6 @@
 package app.smartconvo.engine.suite
 
 import app.smartconvo.engine.qa.AnswerEngine
-import app.smartconvo.engine.semantic.ModelFixture
-import app.smartconvo.engine.semantic.QaFixture
-import app.smartconvo.engine.semantic.SemanticIndex
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.io.File
 import java.time.LocalDate
@@ -38,10 +35,9 @@ class RealDocumentsTest {
             }
         )
         val today = { LocalDate.of(2026, 12, 11) }
-        val semantic = ModelFixture.embedder?.let { e -> SemanticIndex(e).also { it.index(library.index) } }
-        val engine = AnswerEngine(library, today, semantic = semantic, qa = QaFixture.active)
+        val engine = AnswerEngine(library, today)
         val results = ConversationSuite.run(engine, ConversationSuite.parse(File(dir, "questions.tsv").readText()))
-        ConversationSuite.report("private documents (models=${semantic != null})", results)
+        ConversationSuite.report("private documents", results)
         File(dir, "check-report.md").writeText(checkReport(files, library, results))
     }
 
