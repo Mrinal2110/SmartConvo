@@ -1,11 +1,7 @@
 name: Cloud helper
 
+# On demand only (Actions budget): run from the Actions tab or `gh api .../dispatches`.
 on:
-  push:
-    branches: [ main, "claude/**" ]
-    paths: [ "cloud/**", ".github/workflows/cloud.yml" ]
-  pull_request:
-    paths: [ "cloud/**", ".github/workflows/cloud.yml" ]
   workflow_dispatch:
 
 jobs:

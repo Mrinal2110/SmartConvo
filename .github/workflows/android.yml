@@ -1,9 +1,7 @@
 name: Android build
 
+# On demand only (Actions budget): run from the Actions tab or `gh api .../dispatches`.
 on:
-  push:
-    branches: [ main, "claude/**" ]
-  pull_request:
   workflow_dispatch:
 
 jobs:

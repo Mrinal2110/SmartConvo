@@ -491,3 +491,21 @@ def test_username_is_unique_across_people_and_communities(world):
     assert o.client.put("/v1/c/me/profile", headers=o.h(), json={"name": "Owner", "username": "owner_two"}).status_code == 200
     assert f.client.put("/v1/c/me/profile", headers=f.h(), json={"name": "Reader", "username": "owner_one"}).status_code == 200
     assert o.client.get("/v1/c/handles/owner_two", headers=o.h()).status_code == 404
+
+
+def test_draft_comes_back_without_a_link_when_signing_fails(world, monkeypatch):
+    from smartcloud.communities import backend
+    be = backend.get()
+    def refuse(*a, **k):
+        raise RuntimeError("signBlob denied")
+    monkeypatch.setattr(be, "upload_url", refuse)
+    o = world["owner"]
+    pdf = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+    r = o.post(f"/communities/{world['cid']}/publications",
+               {"title": "No link", "kind": "file", "mime": "application/pdf", "size": len(pdf),
+                "sha256": hashlib.sha256(pdf).hexdigest(), "rights_confirmed": True})
+    assert r.status_code == 201 and "upload" not in r.json()
+    pid = r.json()["publication"]["id"]
+    ok = o.client.put(f"/v1/c/publications/{pid}/content", headers={**o.h(), "Content-Type": "application/pdf"}, content=pdf)
+    assert ok.status_code == 200
+    assert o.post(f"/publications/{pid}/publish").status_code == 200
