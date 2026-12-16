@@ -86,26 +86,31 @@ internal fun SignInScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var email by remember { mutableStateOf(false) }
     if (email) { EmailScreen(onBack = { email = false }); return }
+    // Morning Glacier 18: the page colour, the "dore." logo, the night lake fading in and out, then two buttons.
+    val dark = app.smartconvo.ui.Colors.p.dark
     Column(
-        Modifier.fillMaxSize().background(LaunchBlack).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().background(app.smartconvo.ui.Bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        LaunchMark(Modifier.padding(top = 36.dp).width(170.dp))
+        app.smartconvo.ui.BrandMark(64f, Modifier.padding(top = 40.dp))
         Text(
-            "Ask your documents anything", color = Color.White, textAlign = TextAlign.Center,
-            style = Type.display.copy(fontSize = 32.sp, lineHeight = 36.sp), modifier = Modifier.padding(top = 22.dp, start = 28.dp, end = 28.dp),
+            "Ask your documents anything", color = app.smartconvo.ui.TextHi, textAlign = TextAlign.Center,
+            style = Type.display.copy(fontSize = 32.sp, lineHeight = 34.sp, letterSpacing = (-0.8).sp), modifier = Modifier.padding(top = 18.dp, start = 28.dp, end = 28.dp),
         )
         Text(
-            "Answers come from your own files, with the page they came from.", color = Color.White.copy(alpha = 0.72f),
-            fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp, start = 32.dp, end = 32.dp),
+            "Answers come from your own files, with the page they came from.", color = app.smartconvo.ui.Muted,
+            fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp, start = 36.dp, end = 36.dp),
         )
-        Image(
-            painterResource(R.drawable.scene_night), null, Modifier.padding(top = 24.dp).fillMaxWidth().height(240.dp),
-            contentScale = ContentScale.Crop,
-        )
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 22.dp)) {
+        val bg = app.smartconvo.ui.Bg
+        Box(Modifier.padding(top = 22.dp).fillMaxWidth().height(270.dp)) {
+            Image(painterResource(R.drawable.scene_night), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to bg, 0.16f to Color.Transparent, 0.84f to Color.Transparent, 1f to bg)))
+        }
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+            val line = app.smartconvo.ui.Line
             Row(
                 Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(Color.White)
+                    .then(if (dark) Modifier else Modifier.border(1.dp, line, CircleShape))
                     .pressable(enabled = !busy, label = "Continue with Google") {
                         scope.work({ busy = it }, { error = it }) {
                             Dore.signInWithGoogle(context)
@@ -116,20 +121,21 @@ internal fun SignInScreen() {
             ) {
                 Text("G", color = Color(0xFF4285F4), fontWeight = FontWeight.Bold, fontSize = 19.sp)
                 Spacer(Modifier.width(12.dp))
-                Text("Continue with Google", color = Color(0xFF1B1B1F), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("Continue with Google", color = Color(0xFF102338), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
             Spacer(Modifier.height(12.dp))
             Box(
-                Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(Color(0xFF20222B)).pressable(enabled = !busy) { email = true },
+                Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(if (dark) app.smartconvo.ui.Card else Color.White)
+                    .border(1.dp, line, CircleShape).pressable(enabled = !busy) { email = true },
                 contentAlignment = Alignment.Center,
-            ) { Text("Continue with email", color = Color.White, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+            ) { Text("Continue with email", color = app.smartconvo.ui.TextHi, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
             if (busy) androidx.compose.material3.LinearProgressIndicator(
-                Modifier.fillMaxWidth().padding(top = 16.dp).height(3.dp).clip(CircleShape), color = Color(0xFFFFCB88), trackColor = Color(0xFF2B2D37),
+                Modifier.fillMaxWidth().padding(top = 16.dp).height(3.dp).clip(CircleShape), color = app.smartconvo.ui.Pill, trackColor = app.smartconvo.ui.Card2,
             )
-            error?.let { Text(it, color = Color(0xFFFFAAA0), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
+            error?.let { Text(it, color = app.smartconvo.ui.Danger, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
             Text(
                 "By continuing you agree to the Terms and Privacy policy.\nYou can delete your account and data at any time.",
-                color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, textAlign = TextAlign.Center,
+                color = app.smartconvo.ui.Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
             )
         }

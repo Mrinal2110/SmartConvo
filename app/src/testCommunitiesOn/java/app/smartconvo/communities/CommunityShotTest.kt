@@ -99,14 +99,14 @@ class CommunityShotTest {
 
     @After fun tearDown() { Api.fake = null }
 
-    private fun shot(name: String, dark: Boolean = true, content: @Composable () -> Unit) {
+    private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
         rule.setContent { SmartConvoTheme(dark) { androidx.compose.material3.Surface(color = Bg) { content() } } }
         repeat(30) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(30) }
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/screens/$name.png")
     }
 
-    @Test fun community() = shot("09-community") { CommunityHome(host) }
+    @Test fun community() = shot("09-community", dark = true) { CommunityHome(host) }
     @Test fun communityLight() = shot("09-community-light", dark = false) { CommunityHome(host) }
     @Test fun publication() = shot("11-publication") { PublicationPage(host, "p1") }
     @Test fun publish() = shot("10-publish") { PublishPage(host, "c1") }

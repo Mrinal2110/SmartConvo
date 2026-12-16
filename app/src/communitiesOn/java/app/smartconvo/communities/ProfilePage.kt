@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
@@ -95,80 +97,99 @@ internal fun ProfilePage(host: CommunitiesHost) {
     val name = me?.name ?: host.vm.displayName.ifEmpty { Dore.displayName.orEmpty() }
     val shelf = activity?.shelf.orEmpty()
     val talks = shelf.sumOf { it.publication.discussions }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+    val lineColor = app.smartconvo.ui.Line
+    var tab by remember { mutableIntStateOf(0) }
+    // Morning Glacier 07: a plain page. Back, "Profile", activity and settings; who you are; Edit profile and
+    // Publish; then Shelf | Discussions.
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 40.dp + app.smartconvo.ui.LocalDockSpace.current)) {
         item {
-            Box(Modifier.fillMaxWidth().height(360.dp)) {
-                Scene(Hour.now(), Modifier.fillMaxSize())
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    KitIconButton(R.drawable.nk_back, "Back", tint = Color.White, onClick = host.back)
-                    Text("Edit profile", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.pressable { editing = true }.padding(8.dp))
-                    Text("+ Publish", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.pressable { host.open("publish", "") }.padding(8.dp))
-                    Spacer(Modifier.weight(1f))
-                    RoundOverArt(R.drawable.nk_bell, "Activity") { host.open("activity", "") }
-                    Spacer(Modifier.width(8.dp))
-                    RoundOverArt(R.drawable.nk_gear, "Settings") { host.openSettings() }
-                }
-                Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 22.dp, vertical = 14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            name.ifEmpty { "You" }, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                            style = TextStyle(fontFamily = BookSerif, fontStyle = FontStyle.Italic, fontSize = 40.sp, lineHeight = 44.sp),
-                        )
-                        val ring = GoldText
-                        Box(
-                            Modifier.size(64.dp).drawBehind {
-                                drawCircle(ring, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))))
-                            }.padding(5.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.25f)),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(name.take(1).uppercase().ifEmpty { "D" }, color = TextHi, style = TextStyle(fontFamily = BookSerif, fontStyle = FontStyle.Italic, fontSize = 28.sp)) }
-                    }
-                    me?.username?.let { Text("@$it", color = GoldText, fontSize = 15.sp) }
-                    if (!me?.bio.isNullOrEmpty()) Text(me!!.bio, fontFamily = BookSerif, fontSize = 17.sp, color = TextHi, modifier = Modifier.padding(top = 6.dp))
-                    if (me != null) Text("${count(me.followers, "follower")}  ·  ${me.following} following", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextHi, modifier = Modifier.padding(top = 6.dp))
-                }
+            Row(Modifier.fillMaxWidth().height(73.dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.offset(x = (-12).dp)) { KitIconButton(R.drawable.nk_back, "Back", onClick = host.back) }
+                Text("Profile", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, color = TextHi, modifier = Modifier.offset(x = (-6).dp))
+                Spacer(Modifier.weight(1f))
+                KitIconButton(R.drawable.nk_bell, "Activity") { host.open("activity", "") }
+                KitIconButton(R.drawable.nk_gear, "Settings") { host.openSettings() }
             }
         }
         item {
-            Column(Modifier.padding(horizontal = 22.dp)) {
-                ConfirmEmailBanner()
-                Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.Bottom) {
-                    Text("Shelf", style = TextStyle(fontFamily = BookSerif, fontSize = 32.sp))
-                    Text(" %02d".format(shelf.size), color = GoldText, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
-                    Spacer(Modifier.weight(1f))
-                    Text("Discussions ", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(bottom = 6.dp))
-                    Text("%02d".format(talks), color = GoldText, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp).pressable { host.open("activity", "") })
+            Column(Modifier.padding(top = 13.dp)) {
+                Text(name.ifEmpty { "You" }, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 30.sp, letterSpacing = (-0.6).sp, color = TextHi)
+                me?.username?.let { Text("@$it", color = Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                if (!me?.bio.isNullOrEmpty()) Text(me!!.bio, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                if (me != null) Row(Modifier.padding(top = 6.dp)) {
+                    Text("${me.followers}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi)
+                    Text(if (me.followers == 1) " follower" else " followers", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Muted)
+                    Spacer(Modifier.width(18.dp))
+                    Text("${me.following}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi)
+                    Text(" following", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Muted)
                 }
-                Hairline(Modifier.padding(top = 10.dp))
-                if (drafts > 0) {
-                    Row(Modifier.fillMaxWidth().pressable { me?.communities?.firstOrNull()?.let { host.open("community", it.id) } }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(18.dp), tint = Muted)
-                        Text(if (drafts == 1) "  1 unfinished publication" else "  $drafts unfinished publications", fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        Text("Continue", color = GoldText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                ConfirmEmailBanner()
+                Row(Modifier.fillMaxWidth().padding(top = 21.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(Card).border(1.dp, app.smartconvo.ui.Line, RoundedCornerShape(14.dp))
+                            .pressable(label = "Edit profile") { editing = true },
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(18.dp), tint = TextHi)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Edit profile", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi)
                     }
-                    Hairline()
+                    Row(
+                        Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(app.smartconvo.ui.Pill)
+                            .pressable(label = "Publish") { host.open("publish", "") },
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.nk_plus), null, Modifier.size(18.dp), tint = app.smartconvo.ui.OnPill)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Publish", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = app.smartconvo.ui.OnPill)
+                    }
+                }
+                // Shelf | Discussions, with their counts; the chosen one underlined in the accent.
+                Row(Modifier.fillMaxWidth().drawBehind { drawLine(lineColor, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }) {
+                    listOf("Shelf" to shelf.size, "Discussions" to talks).forEachIndexed { i, (label, n) ->
+                        val on = tab == i
+                        Column(Modifier.padding(end = 24.dp).pressable { tab = i }) {
+                            Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(label, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (on) GoldText else Muted)
+                                Text("  $n", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (on) GoldText else Muted)
+                            }
+                            Box(Modifier.width(if (label == "Shelf") 54.dp else 102.dp).height(2.dp).background(if (on) GoldText else Color.Transparent))
+                        }
+                    }
+                }
+                if (drafts > 0) Row(
+                    Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(14.dp)).background(app.smartconvo.ui.Tint)
+                        .pressable { me?.communities?.firstOrNull()?.let { host.open("community", it.id) } }.padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(18.dp), tint = TextHi)
+                    Text(if (drafts == 1) "  1 draft" else "  $drafts drafts", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, modifier = Modifier.weight(1f))
+                    Text("Continue", color = GoldText, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Icon(painterResource(R.drawable.nk_next), null, Modifier.padding(start = 4.dp).size(16.dp), tint = GoldText)
                 }
                 if (me == null && error == null) Spinner()
                 Status(error, true)
                 if (me != null && shelf.isEmpty()) Status("Publications you put out in your communities line up here.")
             }
         }
-        itemsIndexed(shelf, key = { _, s -> s.publication.id }) { i, s ->
+        val rows = if (tab == 0) shelf else shelf.filter { it.publication.discussions > 0 }
+        itemsIndexed(rows, key = { _, s -> s.publication.id }) { _, s ->
             val p = s.publication
-            Column(Modifier.padding(horizontal = 22.dp)) {
-                Row(Modifier.fillMaxWidth().pressable { host.open("publication", p.id) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Cover(p, Modifier.width(76.dp).height(100.dp), corner = 8)
-                    Spacer(Modifier.width(18.dp))
+            Column {
+                Row(Modifier.fillMaxWidth().pressable { host.open("publication", p.id) }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Cover(p, Modifier.width(34.dp).height(44.dp), corner = 6)
+                    Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("%02d   /   %s".format(i + 1, categoryName(p.category).uppercase()), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GoldText, letterSpacing = 1.sp)
-                        Text(p.title, style = TextStyle(fontFamily = BookSerif, fontSize = 22.sp, lineHeight = 27.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(if (tab == 0) categoryName(p.category) else count(p.discussions, "discussion"), fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
                     }
-                    Icon(painterResource(R.drawable.nk_back), null, Modifier.size(18.dp).graphicsLayer { rotationZ = 180f }, tint = Muted)
+                    Icon(painterResource(R.drawable.nk_next), null, Modifier.size(18.dp), tint = Muted)
                 }
                 Hairline()
             }
         }
         item {
-            Column(Modifier.padding(horizontal = 22.dp)) {
+            Column(Modifier.padding(top = 18.dp)) {
                 Overline("Your communities")
                 me?.communities?.forEach { c -> CommunityRow(c) { host.open("community", c.id) } }
                 QuietButton("Start a community", Modifier.padding(top = 8.dp), icon = R.drawable.nk_plus) { host.open("create", "") }

@@ -1,5 +1,8 @@
 package app.smartconvo.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.widthIn
+
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -145,11 +148,12 @@ private val FILTERS = listOf("Documents", "Stacks")
 fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     val shell = LocalShell.current
     val nav = LocalNav.current
-    val onAsk: (Scope) -> Unit = { s -> if (s is Scope.OneDocument) onOpen(s.docId) else { vm.pendingTarget = s; shell.onChat() } }
+    val onAsk: (Scope) -> Unit = { s -> when (s) { is Scope.OneDocument -> onOpen(s.docId); is Scope.InFolder -> nav.push(Dest.StackChat(s.folderId)); else -> { vm.pendingTarget = s; shell.onChat() } } }
     val onRead: (String) -> Unit = { id -> if (vm.originals.has(id)) nav.push(Dest.FileView(id)) else nav.push(Dest.WhatDoreRead(id)) }
     var stackId by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    var compact by rememberSaveable { mutableStateOf(false) }
+    var filtering by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var oldestFirst by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var sheet by remember { mutableStateOf<DocSheet?>(null) }
@@ -174,9 +178,14 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 21.dp, end = 21.dp, bottom = 40.dp + LocalDockSpace.current)) {
             item {
-                Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Glacier 03: "My Space" and the profile button.
+                Row(Modifier.fillMaxWidth().height(74.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("My Space", style = Type.display.copy(fontSize = 32.sp, lineHeight = 38.sp), modifier = Modifier.weight(1f).semantics { heading() })
-                    Avatar(vm.displayName.ifEmpty { app.smartconvo.communities.CommunitiesEntry.accountName.orEmpty() }, 48.dp) { shell.onProfile() }
+                    Box(
+                        Modifier.size(46.dp).clip(CircleShape).background(Card).clickable { shell.onProfile() }
+                            .semantics { contentDescription = "Profile and settings"; role = Role.Button },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(painterResource(R.drawable.nk_person), null, Modifier.size(22.dp), tint = TextHi) }
                 }
             }
             item { WorkCard(vm) }
@@ -186,25 +195,34 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     SearchField(query, { query = it }, oldestFirst) { oldestFirst = !oldestFirst }
                 }
                 item {
-                    // All files, then each stack as a #chip; long-press a stack chip for rename and delete.
-                    LazyRow(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item { StackChip("All files", stack == null) { stackId = null } }
+                    // Stacks: tap one to chat across it; long-press for rename and delete. Then "+ New stack".
+                    LazyRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(vm.folders, key = { it.id }) { f ->
-                            StackChip("#" + f.name, f.id == stackId, onLongClick = { sheet = DocSheet.FolderMenu(f.id, inside = false) }) {
-                                stackId = if (f.id == stackId) null else f.id
-                            }
+                            StackChip(f.name, false, icon = R.drawable.nk_stack, onLongClick = { sheet = DocSheet.FolderMenu(f.id, inside = false) }) { onAsk(Scope.InFolder(f.id)) }
                         }
-                        item { StackChip("+ New stack", false, outlinedOnly = true) { sheet = DocSheet.NewFolder } }
+                        item { StackChip("New stack", false, icon = R.drawable.nk_plus, accent = true) { sheet = DocSheet.NewFolder } }
                     }
                 }
                 item {
-                    Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stack?.let { "#" + it.name } ?: "Timeline", style = Type.title.copy(fontSize = 24.sp), modifier = Modifier.weight(1f).semantics { heading() })
+                    Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stack?.let { "Timeline · " + it.name } ?: "Timeline", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextHi, modifier = Modifier.weight(1f).semantics { heading() })
                         Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Card)
-                                .clickable { compact = !compact }.semantics { contentDescription = if (compact) "Show the timeline" else "Show a compact list"; role = Role.Button },
+                            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (filtering) Tint else Color.Transparent)
+                                .clickable { filtering = !filtering }.semantics { contentDescription = "Filter files"; role = Role.Button; this.selected = filtering },
                             contentAlignment = Alignment.Center,
-                        ) { Icon(painterResource(if (compact) R.drawable.nk_clock else R.drawable.nk_list), null, Modifier.size(22.dp), tint = TextHi) }
+                        ) { Icon(painterResource(R.drawable.nk_filter), null, Modifier.size(21.dp), tint = if (filtering) Pill else Muted) }
+                        Spacer(Modifier.width(14.dp))
+                        Box(
+                            Modifier.size(39.dp).clip(RoundedCornerShape(14.dp)).background(Pill).pressable(label = "Add a file", onClick = shell.onAdd),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(painterResource(R.drawable.nk_plus), null, tint = OnPill, modifier = Modifier.size(24.dp)) }
+                    }
+                }
+                if (filtering) item {
+                    // The filter row: all files, or one stack's files.
+                    LazyRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { StackChip("All files", stack == null) { stackId = null } }
+                        items(vm.folders, key = { "f" + it.id }) { f -> StackChip("#" + f.name, f.id == stackId) { stackId = if (f.id == stackId) null else f.id } }
                     }
                 }
                 if (docs.isEmpty()) item {
@@ -214,37 +232,17 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     val prev = docs.getOrNull(i - 1)
                     val showDate = prev == null || dayOf(prev.importedAtMillis) != dayOf(d.importedAtMillis)
                     TimelineEntry(
-                        vm, d, first = i == 0, last = i == docs.lastIndex, showDate = showDate && !compact, compact = compact,
-                        feature = i == 0 && !compact && q.isEmpty() && selected.isEmpty(),
+                        vm, d, first = i == 0, last = i == docs.lastIndex, showDate = showDate, expanded = opened == d.docId,
                         selecting = selected.isNotEmpty(), selected = d.docId in selected,
-                        onClick = { if (selected.isNotEmpty()) toggle(d.docId) else onOpen(d.docId) },
+                        onClick = { if (selected.isNotEmpty()) toggle(d.docId) else opened = if (opened == d.docId) null else d.docId },
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
-                        onTalk = { nav.push(Dest.Talk(d.docId)) },
+                        onTalk = { nav.push(Dest.Talk(d.docId)) }, onChat = { onOpen(d.docId) },
+                        onSource = { ordinal -> if (vm.originals.has(d.docId)) nav.push(Dest.FileView(d.docId)) else nav.push(Dest.WhatDoreRead(d.docId, ordinal)) },
                         modifier = Modifier.riseIn(3 + i.coerceAtMost(8)),
                     )
                 }
             }
         }
-        // A stack chosen: one bar to chat across it (kit: "Ask #stack"). Otherwise the round add button.
-        androidx.compose.animation.AnimatedVisibility(
-            visible = stack != null && selected.isEmpty() && stack.docIds.isNotEmpty(), modifier = Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
-        ) {
-            Row(
-                Modifier.padding(start = 21.dp, end = 21.dp, bottom = 16.dp).fillMaxWidth().height(56.dp).clip(CircleShape).background(Pill)
-                    .clickable { stack?.let { onAsk(Scope.InFolder(it.id)) } }.semantics { role = Role.Button }.padding(horizontal = 22.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(20.dp), tint = OnPill)
-                Spacer(Modifier.width(10.dp))
-                Text("Ask #" + (stack?.name ?: ""), color = OnPill, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (selected.isEmpty() && stack == null && vm.documents.isNotEmpty()) Box(
-            Modifier.align(Alignment.BottomEnd).padding(end = 21.dp, bottom = 18.dp + LocalDockSpace.current).size(64.dp).clip(RoundedCornerShape(20.dp)).background(Pill)
-                .pressable(label = "Add to My Space", onClick = shell.onAdd),
-            contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(R.drawable.nk_plus), null, tint = OnPill, modifier = Modifier.size(28.dp)) }
         // Selection bar: slides up while files are selected.
         AnimatedVisibility(
             visible = selected.isNotEmpty(), modifier = Modifier.align(Alignment.BottomCenter),
@@ -333,15 +331,15 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
 @Composable
 private fun SearchField(value: String, onChange: (String) -> Unit, oldestFirst: Boolean, onSort: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(20.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(20.dp)).padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(16.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = Muted)
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text("Find a file or stack", color = Muted, fontSize = 16.sp)
+            if (value.isEmpty()) Text("Search files", color = Muted, fontSize = 16.sp)
             androidx.compose.foundation.text.BasicTextField(
-                value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = "Find a file or stack" }, singleLine = true,
+                value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = "Search files" }, singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(color = TextHi, fontSize = 16.sp, fontFamily = Sans),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(TextHi),
             )
@@ -354,18 +352,20 @@ private fun SearchField(value: String, onChange: (String) -> Unit, oldestFirst: 
     }
 }
 
-/** A #stack chip: the selected one on the warm tint with amber text, the rest outlined. */
+/** Glacier stack chip: an outlined rounded box with the stack icon; the chosen filter on the tint in accent. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun StackChip(label: String, on: Boolean, outlinedOnly: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    Box(
-        Modifier.height(48.dp).clip(CircleShape).background(if (on) Tint else Color.Transparent)
-            .then(if (on) Modifier else Modifier.border(1.dp, Line, CircleShape))
+private fun StackChip(label: String, on: Boolean, icon: Int? = null, accent: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Tint else Color.Transparent)
+            .border(1.dp, if (on) Pill else Line, RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .semantics { role = Role.Tab; selected = on }.padding(horizontal = 20.dp),
-        contentAlignment = Alignment.Center,
+            .semantics { role = Role.Button; selected = on }.padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (on) GoldText else if (outlinedOnly) Muted else TextHi, maxLines = 1)
+        val fg = if (on || accent) Pill else TextHi
+        if (icon != null) { Icon(painterResource(icon), null, Modifier.size(18.dp), tint = fg); Spacer(Modifier.width(6.dp)) }
+        Text(label, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = fg, maxLines = 1)
     }
 }
 
@@ -381,76 +381,101 @@ private fun metaLine(vm: AppViewModel, d: DocumentRevision): String {
 }
 
 /**
- * One file on the Timeline: the day on the left rail (Today in amber with a ringed marker, then day and month),
- * a paper miniature, title, type and size, and its @nickname (amber) and #stacks. The newest is a feature card.
+ * One file on the Glacier Timeline: the day on the left (Today in accent), a dot on the line, the file's @nickname
+ * (or its title), its type and a chevron. Tap to open its details in place: title, stack and contents, what dore
+ * found (with the page), and Talk and Chat. Tap again to close. Long-press for its options.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TimelineEntry(
-    vm: AppViewModel, d: DocumentRevision, first: Boolean, last: Boolean, showDate: Boolean, compact: Boolean, feature: Boolean,
-    selecting: Boolean, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onTalk: () -> Unit, modifier: Modifier = Modifier,
+    vm: AppViewModel, d: DocumentRevision, first: Boolean, last: Boolean, showDate: Boolean, expanded: Boolean,
+    selecting: Boolean, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onTalk: () -> Unit, onChat: () -> Unit,
+    onSource: (Int?) -> Unit, modifier: Modifier = Modifier,
 ) {
     val title = vm.titleOf(d.docId)
-    val tags = listOfNotNull(vm.nicknames[d.docId]?.let { "@$it" }) to vm.stacksOf(d.docId).map { "#" + it.name }
+    val name = vm.nicknames[d.docId]?.let { "@$it" } ?: title
     val today = dayOf(d.importedAtMillis) == dayOf(System.currentTimeMillis())
-    val cal = java.util.Calendar.getInstance().apply { timeInMillis = d.importedAtMillis }
+    val date = if (today) "Today" else java.text.SimpleDateFormat("dd MMM", java.util.Locale.getDefault()).format(java.util.Date(d.importedAtMillis))
+    val reduce = LocalReduceMotion.current
     Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-        if (!compact) {
-            // The rail: date on the left, a dot on the line.
-            Box(Modifier.width(58.dp).fillMaxHeight()) {
-                if (showDate) Column(Modifier.padding(top = if (feature) 26.dp else 16.dp)) {
-                    if (today) Text("Today", color = GoldText, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    else {
-                        Text("%02d".format(cal.get(java.util.Calendar.DAY_OF_MONTH)), fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontSize = 24.sp, color = TextHi)
-                        Text(java.text.SimpleDateFormat("MMM", java.util.Locale.getDefault()).format(cal.time).uppercase(), fontSize = 11.sp, letterSpacing = 1.5.sp, color = Muted)
-                    }
-                }
-            }
-            Box(Modifier.width(22.dp).fillMaxHeight()) {
-                Box(Modifier.align(Alignment.TopCenter).padding(top = if (first) 30.dp else 0.dp).width(1.dp).fillMaxHeight(if (last) 0.3f else 1f).background(Line))
-                Box(
-                    Modifier.align(Alignment.TopCenter).padding(top = if (feature) 30.dp else 20.dp).size(if (first && today) 14.dp else 8.dp).clip(CircleShape)
-                        .then(if (first && today) Modifier.border(2.dp, GoldText, CircleShape).padding(3.dp).clip(CircleShape).background(GoldText) else Modifier.background(Muted)),
-                )
-            }
-            Spacer(Modifier.width(6.dp))
+        // The date column and the line with its dot.
+        Box(Modifier.width(50.dp).fillMaxHeight()) {
+            if (showDate) Text(date, Modifier.padding(top = 18.dp), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (expanded) Pill else Muted, maxLines = 1)
         }
-        if (feature) Column(
-            Modifier.weight(1f).padding(vertical = 8.dp).clip(RoundedCornerShape(19.dp)).border(1.dp, Line, RoundedCornerShape(19.dp))
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Options").semantics(mergeDescendants = false) {},
+        Box(Modifier.width(17.dp).fillMaxHeight()) {
+            Box(
+                Modifier.align(Alignment.TopCenter).padding(top = if (first) 26.dp else 0.dp).width(1.dp)
+                    .then(if (last) Modifier.height(26.dp) else Modifier.fillMaxHeight()).background(Line),
+            )
+            Box(
+                Modifier.align(Alignment.TopCenter).padding(top = 23.dp).size(if (expanded) 11.dp else 5.dp).clip(CircleShape)
+                    .then(if (expanded) Modifier.background(Bg).border(1.dp, Pill, CircleShape).padding(3.dp).clip(CircleShape).background(Pill) else Modifier.background(Muted)),
+            )
+        }
+        Spacer(Modifier.width(5.dp))
+        Column(
+            Modifier.weight(1f).padding(bottom = if (expanded) 9.dp else 0.dp).clip(RoundedCornerShape(18.dp))
+                .background(if (expanded) Card else if (selected) Tint else Color.Transparent)
+                .then(if (expanded) Modifier.border(1.dp, Pill.copy(alpha = 0.32f), RoundedCornerShape(18.dp)) else Modifier)
+                .animateContentSize(if (reduce) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntSize>(if (expanded) 220 else 175, easing = Motion.Ui)),
         ) {
-            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Tint, Card)))) {
-                Column(Modifier.padding(start = 16.dp, top = 18.dp, bottom = 16.dp, end = 96.dp)) {
-                    Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(metaLine(vm, d), fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
-                    Tags(tags)
-                }
-                PaperMiniature(title, Modifier.align(Alignment.TopEnd).padding(top = 10.dp).size(width = 80.dp, height = 96.dp).graphicsLayer { rotationZ = 8f; translationX = 14f })
+            Row(
+                Modifier.fillMaxWidth().height(54.dp)
+                    .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Options", onClickLabel = if (expanded) "Close details" else "Show details")
+                    .padding(start = if (expanded) 13.dp else 10.dp, end = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (expanded) Pill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(formatTag(d.format), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = Muted, modifier = Modifier.padding(horizontal = 8.dp))
+                if (selecting) Icon(
+                    if (selected) kit(app.smartconvo.R.drawable.nk_check) else Icons.Default.RadioButtonUnchecked,
+                    if (selected) "Selected" else "Not selected", Modifier.size(20.dp), tint = if (selected) Pill else Muted,
+                ) else Icon(painterResource(R.drawable.nk_down), null, Modifier.size(18.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f }, tint = Muted)
             }
-            Row(Modifier.fillMaxWidth().background(Card).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FeatureButton("Chat", R.drawable.nk_chat, primary = false, Modifier.weight(0.42f), onClick)
-                FeatureButton("Talk to dore", R.drawable.nk_wave, primary = true, Modifier.weight(0.58f), onTalk)
-            }
-        } else Row(
-            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (selected) Tint else Color.Transparent)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Options")
-                .padding(vertical = if (compact) 10.dp else 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (!compact) { PaperMiniature(title, Modifier.size(width = 50.dp, height = 60.dp)); Spacer(Modifier.width(14.dp)) }
-            Column(Modifier.weight(1f)) {
-                Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(metaLine(vm, d) + if (compact) "  ·  " + shortDate(d.importedAtMillis) else "", fontSize = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!compact) Tags(tags)
-                vm.backgroundReading[d.docId]?.first?.let { SlimBar(it, "Reading scanned pages", Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp)) }
-            }
-            if (selecting) Icon(
-                if (selected) kit(app.smartconvo.R.drawable.nk_check) else Icons.Default.RadioButtonUnchecked,
-                if (selected) "Selected" else "Not selected", Modifier.padding(end = 6.dp), tint = if (selected) GoldText else Muted,
-            ) else Icon(painterResource(R.drawable.nk_next), null, Modifier.size(20.dp), tint = Muted)
+            vm.backgroundReading[d.docId]?.first?.let { SlimBar(it, "Reading scanned pages", Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) }
+            if (expanded) FileDetails(vm, d, title, onTalk, onChat, onSource)
         }
     }
-    if (!feature && !last) Box(Modifier.padding(start = if (compact) 0.dp else 86.dp).fillMaxWidth().height(0.5.dp).background(Line))
+}
+
+/** The opened Timeline row (Glacier "File details"). */
+@Composable
+private fun FileDetails(vm: AppViewModel, d: DocumentRevision, title: String, onTalk: () -> Unit, onChat: () -> Unit, onSource: (Int?) -> Unit) {
+    val facts = remember(d.docId, d.revision, vm.factsVersion) { runCatching { vm.keyFacts(d) }.getOrDefault(emptyList()).take(3) }
+    val tables = remember(d.docId, d.revision) { d.blocks.asSequence().mapNotNull { b -> b.locator.table?.let { t -> (b.locator.page ?: 0) to t } }.distinct().count() }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line.copy(alpha = 0.5f)))
+        Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextHi, modifier = Modifier.padding(top = 12.dp))
+        val category = vm.stacksOf(d.docId).firstOrNull()?.name
+        if (category != null) FactLine("Category", category)
+        FactLine("Contents", listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, tables.takeIf { it > 0 }?.let { if (it == 1) "1 table" else "$it tables" }).joinToString(" · ").ifEmpty { formatTag(d.format) })
+        if (facts.isNotEmpty()) {
+            Text("Key details", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextHi, modifier = Modifier.padding(top = 12.dp))
+            facts.forEachIndexed { i, f -> FactLine(f.label, f.value, last = i == facts.lastIndex) }
+        }
+        val cite = facts.firstNotNullOfOrNull { it.citation }
+        val page = cite?.locator?.page
+        Row(
+            Modifier.padding(top = 6.dp).height(36.dp).clip(RoundedCornerShape(10.dp)).clickable { onSource(cite?.blockOrdinal) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (page != null) "View source · p. $page" else "View file", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Pill)
+            Spacer(Modifier.width(6.dp))
+            Icon(painterResource(R.drawable.nk_next), null, Modifier.size(14.dp), tint = Pill)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FeatureButton("Talk", R.drawable.nk_wave, primary = false, Modifier.weight(1f), onTalk)
+            FeatureButton("Chat", R.drawable.nk_chat, primary = true, Modifier.weight(1f), onChat)
+        }
+    }
+}
+
+@Composable
+private fun FactLine(label: String, value: String, last: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 14.sp, color = Muted, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (last && value.any { it.isDigit() }) Ok else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).widthIn(max = 200.dp))
+    }
 }
 
 @Composable
@@ -465,12 +490,12 @@ private fun Tags(tags: Pair<List<String>, List<String>>) {
 @Composable
 private fun FeatureButton(label: String, icon: Int, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(52.dp).clip(CircleShape).background(if (primary) Pill else Card2).clickable(onClick = onClick).semantics { role = Role.Button },
+        modifier.height(40.dp).clip(CircleShape).background(if (primary) Pill else Tint).clickable(onClick = onClick).semantics { role = Role.Button },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (primary) OnPill else TextHi)
         Spacer(Modifier.width(8.dp))
-        Text(label, color = if (primary) OnPill else TextHi, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
+        Text(label, color = if (primary) OnPill else TextHi, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
     }
 }
 

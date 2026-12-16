@@ -63,13 +63,20 @@ import java.util.Calendar
 internal fun HomeHeader(vm: AppViewModel, onHistory: () -> Unit, overScene: Boolean = false) {
     val shell = LocalShell.current
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Glacier: round buttons on a soft dark glass over the morning lake, the white "dore." in the middle.
+        val glass = if (overScene) Modifier.background(Color(0x5C1A2430)) else Modifier.background(Card)
+        val ink = if (overScene) Color.White else TextHi
         Box(
-            Modifier.size(48.dp).clip(CircleShape).then(if (overScene) Modifier else Modifier.background(Card)).clickable(onClick = onHistory)
+            Modifier.size(46.dp).clip(CircleShape).then(glass).clickable(onClick = onHistory)
                 .semantics { contentDescription = "Chats"; role = Role.Button },
             contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(R.drawable.nk_menu), null, Modifier.size(22.dp), tint = if (overScene) Color.White else TextHi) }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Wordmark(28f, color = if (overScene) Color.White else TextHi) }
-        Avatar(vm.displayName.ifEmpty { app.smartconvo.communities.CommunitiesEntry.accountName.orEmpty() }, 44.dp) { shell.onProfile() }
+        ) { Icon(painterResource(R.drawable.nk_stack), null, Modifier.size(22.dp), tint = ink) }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { BrandMark(34f, color = if (overScene) Color.White else BrandInk) }
+        Box(
+            Modifier.size(46.dp).clip(CircleShape).then(glass).clickable { shell.onProfile() }
+                .semantics { contentDescription = "Profile and settings"; role = Role.Button },
+            contentAlignment = Alignment.Center,
+        ) { Icon(painterResource(R.drawable.nk_person), null, Modifier.size(22.dp), tint = ink) }
     }
 }
 
@@ -165,14 +172,14 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
             Modifier.size(48.dp).clip(CircleShape).clickable { nav.pop() }.semantics { contentDescription = "Back"; role = Role.Button },
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(R.drawable.nk_back), null, Modifier.size(22.dp), tint = TextHi) }
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Tint), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.nk_file), null, Modifier.size(22.dp), tint = GoldText)
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Tint), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.nk_file), null, Modifier.size(22.dp), tint = Pill)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(vm.titleOf(docId), fontFamily = Serif, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (doc != null) Text(
-                listOfNotNull("My Space", vm.nicknames[docId]?.let { "@$it" }, readState(vm, doc).takeIf { it != "all read" }).joinToString(" · "),
+                listOfNotNull("My Space", formatTag(doc.format), readState(vm, doc).takeIf { it != "all read" }).joinToString(" · "),
                 fontSize = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -181,19 +188,19 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
                 Modifier.size(48.dp).clip(CircleShape).clickable { menu = true }.semantics { contentDescription = "File menu"; role = Role.Button },
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.nk_more), null, Modifier.size(22.dp), tint = TextHi) }
-            DropdownMenu(menu, { menu = false }, containerColor = Card2) {
+            DropdownMenu(menu, { menu = false }, containerColor = Card, shape = RoundedCornerShape(22.dp)) {
                 fun item(icon: Int, text: String, color: Color = TextHi, onClick: () -> Unit) =
                     @Composable {
                         DropdownMenuItem(
                             text = { Text(text, color = color, fontSize = 16.sp) },
-                            leadingIcon = { Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (color == TextHi) GoldText else color) },
+                            leadingIcon = { Icon(painterResource(icon), null, Modifier.size(22.dp), tint = color) },
                             onClick = { menu = false; onClick() },
                         )
                     }
                 item(R.drawable.nk_file, "View file") { if (vm.originals.has(docId)) nav.push(Dest.FileView(docId)) else nav.push(Dest.WhatDoreRead(docId)) }()
                 if (vm.showWhatDoreRead) DropdownMenuItem(
                     text = { Row { Text("What dore read "); Text("(testing)", color = Muted, fontSize = 12.sp) } },
-                    leadingIcon = { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = GoldText) },
+                    leadingIcon = { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = TextHi) },
                     onClick = { menu = false; nav.push(Dest.WhatDoreRead(docId)) },
                 )
                 item(R.drawable.nk_rename, "Rename") { renaming = true }()
@@ -255,12 +262,13 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
 private fun readState(vm: AppViewModel, doc: app.smartconvo.engine.DocumentRevision): String =
     if (doc.notes.skippedPages.isNotEmpty()) "${doc.notes.skippedPages.size} unreadable" else "all read"
 
+/** Glacier Chat, before the first question: what you can ask here, then three questions to start with. */
 @Composable
-internal fun EmptyDocChat(vm: AppViewModel, docId: String) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 18.dp)) {
-        Text("Ask anything about ${vm.titleOf(docId)}.", fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = TextHi)
-        Text("Answers come from this file, with the page they came from.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
-    }
+internal fun ChatIntro(vm: AppViewModel, docId: String?, stackId: String?, onAsk: (String) -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) { Suggestions(vm, docId, stackId, onAsk) }
 }
 
 /** One text box in a dialog. [onSave] returns an error to show, or null when done. */
