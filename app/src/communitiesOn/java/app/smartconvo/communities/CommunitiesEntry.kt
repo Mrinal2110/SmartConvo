@@ -1,7 +1,6 @@
 package app.smartconvo.communities
 
 import android.app.Application
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -69,36 +68,59 @@ object CommunitiesEntry {
     }
 
     @Composable
-    fun Screen(host: CommunitiesHost) = CommunitiesScreen(host)
+    fun Screen(host: CommunitiesHost) = CommunityHome(host)
 
-    /**
-     * User decision 2026-12-14: everyone signs in with Google when the app first starts. The sign-in is
-     * remembered on the phone, so after that the app opens offline as before. No skip: a build without
-     * its Firebase ids can't sign in, so it stops at a notice instead of opening (user decision, 2026-12-15).
-     */
+    /** Community pages opened full screen over the places, by route. */
     @Composable
-    fun StartGate(vm: AppViewModel, content: @Composable () -> Unit) {
-        when {
-            !Dore.configured -> SignInMissingScreen()
-            !Dore.signedIn.value -> SignInScreen()
-            !Dore.verified.value -> VerifyEmailScreen()
-            !Dore.setupDone.value -> SetupScreen(vm)
-            else -> content()
+    fun Route(host: CommunitiesHost, route: String, arg: String) {
+        when (route) {
+            "publication" -> PublicationPage(host, arg)
+            "community" -> CommunityPage(host, arg)
+            "publish" -> PublishPage(host, arg)
+            "create" -> CreatePage(host)
+            "notes" -> {
+                val c = Seen.communities[arg]
+                if (c != null) NotesPage(c, host.back)
+                else androidx.compose.runtime.LaunchedEffect(arg) { runCatching { Seen.keep(Api.community(arg)) }.onFailure { host.back() } }
+            }
+            "profile" -> ProfilePage(host)
+            "activity" -> ActivityPage(host)
+            "search" -> SearchPage(host)
+            "inbox" -> InboxPage(host)
+            else -> androidx.compose.runtime.LaunchedEffect(route) { host.back() }
         }
     }
 
     /**
-     * Under an answer about a community publication that the phone could not find: offer to send the
-     * question privately to the publisher. Only for "not in the document" answers, never for chit-chat,
-     * clarifications or answers that were found.
+     * Everyone signs in when the app first starts (user decision 2026-12-14); the sign-in is remembered, so after
+     * that the app opens offline. Each account has its own My Space on the phone. An email account can use dore
+     * before confirming its address (kit 19); Community asks for the confirmation where it is needed. On a new
+     * phone, a finished profile is read back from the server, so setup isn't asked again.
      */
-    /** Round account button for the Library header: opens the profile sheet (name, email, sign out). */
     @Composable
-    fun AccountButton() {
-        if (!Dore.configured) return
-        var open by remember { mutableStateOf(false) }
-        app.smartconvo.ui.RoundIcon(androidx.compose.material.icons.Icons.Default.AccountCircle, "Profile") { open = true }
-        if (open) ProfileSheet { open = false }
+    fun StartGate(vm: AppViewModel, content: @Composable () -> Unit) {
+        val signed = Dore.signedIn.value
+        val uid = if (signed) Dore.uid else null
+        var restoring by remember(uid) { mutableStateOf(uid != null && !Dore.setupDone.value) }
+        androidx.compose.runtime.LaunchedEffect(uid) {
+            vm.useAccount(uid)
+            if (uid != null && !Dore.setupDone.value) {
+                val p = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { Api.myProfile() }.getOrNull() }
+                if (p != null && p.setupDone) {
+                    p.name?.let { vm.updateDisplayName(it) }
+                    p.keepFiles?.let { vm.updateKeepFiles(it) }
+                    Dore.finishSetup()
+                }
+                restoring = false
+            }
+        }
+        when {
+            !Dore.configured -> SignInMissingScreen()
+            !signed -> SignInScreen()
+            restoring -> app.smartconvo.ui.LaunchHold()
+            !Dore.setupDone.value -> SetupScreen(vm)
+            else -> content()
+        }
     }
 
     /** Answer reports go to the admin Answer review page; they wait on the phone until they are sent. */
@@ -124,7 +146,8 @@ object CommunitiesEntry {
     val accountKind: String get() = if (Dore.isGoogle) "Google account" else "Email account"
     val usageShared: Boolean get() = analytics
     suspend fun signOut(context: android.content.Context) = Dore.signOut(context)
-    suspend fun deleteAccount(context: android.content.Context) = Dore.deleteAccount(context)
+    /** Deletes the account on the server, then [wipe] clears this account's data on the phone, then signs out. */
+    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Dore.deleteAccount(context, wipe)
 
     @Composable
     fun AnswerFooter(vm: AppViewModel, question: String, answer: AnswerRecord) {

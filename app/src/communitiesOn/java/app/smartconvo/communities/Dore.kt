@@ -181,10 +181,11 @@ object Dore {
 
     /**
      * Deletes the account: the server removes the profile, communities owned alone, publications, questions,
-     * follows and stored files, then the sign-in itself. Documents on this phone are not touched.
+     * follows and stored files, then the sign-in itself; [wipe] removes this account's files and chats on the phone.
      */
-    suspend fun deleteAccount(context: Context) {
+    suspend fun deleteAccount(context: Context, wipe: () -> Unit = {}) {
         Api.deleteMe()
+        wipe()
         runCatching { auth().currentUser?.delete()?.await() }
         signOut(context)
     }

@@ -1,0 +1,286 @@
+package app.smartconvo.communities
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.smartconvo.R
+import app.smartconvo.ui.Card
+import app.smartconvo.ui.Card2
+import app.smartconvo.ui.CommunitiesHost
+import app.smartconvo.ui.GoldText
+import app.smartconvo.ui.KitChips
+import app.smartconvo.ui.KitField
+import app.smartconvo.ui.KitToggle
+import app.smartconvo.ui.KitTop
+import app.smartconvo.ui.Line
+import app.smartconvo.ui.Muted
+import app.smartconvo.ui.OnPill
+import app.smartconvo.ui.Overline
+import app.smartconvo.ui.Pill
+import app.smartconvo.ui.PillButton
+import app.smartconvo.ui.QuietButton
+import app.smartconvo.ui.Segmented
+import app.smartconvo.ui.Serif
+import app.smartconvo.ui.TextHi
+import app.smartconvo.ui.pressable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private val PUBLISH_MIMES = arrayOf(
+    "application/pdf", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+)
+
+/** A file chosen to publish, read on the phone first so readers get its pages and contents. */
+private class Picked(val name: String, val mime: String, val bytes: ByteArray, val pages: Int?, val contents: List<Pair<String, Int?>>)
+
+/**
+ * Kit 10 (book, notes, form, other) and 16 (notice): New publication. Optional cover, category, title,
+ * description, then a file or text. A notice posts as the community with no rights checkbox and can notify
+ * followers and stay pinned. While it goes up: the slim moving bar, no percentage (Bru).
+ * [arg] is the community id, optionally followed by "|notice".
+ */
+@Composable
+internal fun PublishPage(host: CommunitiesHost, arg: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var communities by remember { mutableStateOf<List<Community>>(emptyList()) }
+    var cid by remember { mutableStateOf(arg.substringBefore('|')) }
+    var category by remember { mutableIntStateOf(if (arg.endsWith("|notice")) 2 else 0) }
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var mode by remember { mutableIntStateOf(if (arg.endsWith("|notice")) 1 else 0) }
+    var text by remember { mutableStateOf("") }
+    var file by remember { mutableStateOf<Picked?>(null) }
+    var cover by remember { mutableStateOf<Pair<ByteArray, String>?>(null) }
+    var rights by remember { mutableStateOf(false) }
+    var allowSaving by remember { mutableStateOf(true) }
+    var discussions by remember { mutableStateOf(true) }
+    var notify by remember { mutableStateOf(true) }
+    var pin by remember { mutableStateOf(false) }
+    var stage by remember { mutableStateOf<PublishStage?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var done by remember { mutableStateOf<Publication?>(null) }
+    val notice = CATEGORIES[category].first == "notice"
+    val pinUntil = remember { java.time.LocalDate.now().plusDays(14) }
+
+    LaunchedEffect(Unit) {
+        runCatching { Api.following().second }.onSuccess { owned ->
+            communities = owned
+            if (cid.isEmpty()) cid = owned.firstOrNull()?.id.orEmpty()
+            if (owned.isEmpty()) { host.back(); host.open("create", "") }
+        }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val cr = context.contentResolver
+        val mime = cr.getType(uri) ?: "application/octet-stream"
+        if (mime !in PUBLISH_MIMES) { error = "Choose a PDF, Word or text file."; return@rememberLauncherForActivityResult }
+        val bytes = runCatching { cr.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+        when {
+            bytes == null -> error = "That file couldn't be opened."
+            bytes.size > 25 * 1024 * 1024 -> error = "Files up to 25 MB."
+            else -> {
+                val name = cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                } ?: "file"
+                error = null; reading = true
+                scope.work({}, { error = it; reading = false }) {
+                    // Read it here first: a file dore can't read is refused before it is uploaded.
+                    val doc = withContext(Dispatchers.Default) {
+                        runCatching {
+                            app.smartconvo.engine.extract.Importer.extract(
+                                name, bytes, app.smartconvo.engine.extract.PdfTextSource { b -> app.smartconvo.data.PdfBoxTextSource().read(b) },
+                            )
+                        }.getOrNull()
+                    }
+                    reading = false
+                    if (doc == null || doc.blocks.isEmpty()) { error = "dore couldn't read any text in that file."; return@work }
+                    val contents = doc.blocks.filter { it.kind == app.smartconvo.engine.BlockKind.HEADING && (it.level ?: 1) <= 2 && it.text.length in 3..90 }
+                        .map { it.text.trim() to it.locator.page }.distinctBy { it.first }.take(60)
+                    file = Picked(name, mime, bytes, doc.pageCount, contents)
+                    if (title.isBlank()) title = name.substringBeforeLast('.').replace('_', ' ').take(140)
+                }
+            }
+        }
+    }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+        val small = bytes?.let { shrinkCover(it) }
+        if (small == null) error = "That picture couldn't be used." else cover = small to "image/jpeg"
+    }
+
+    val current = communities.firstOrNull { it.id == cid }
+    val hasContent = if (mode == 0) file != null else text.isNotBlank()
+    val ready = cid.isNotEmpty() && title.trim().length >= 2 && hasContent && (notice || rights) && stage == null && Dore.verified.value
+
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            KitTop(if (notice) "New notice" else "New publication", host.back) {
+                if (done == null) PillButton("Publish", enabled = ready, modifier = Modifier.height(44.dp)) {
+                    val opts = PublishOptions(
+                        category = CATEGORIES[category].first, description = description.trim(), pages = file?.pages,
+                        contents = file?.contents.orEmpty(), allowSaving = allowSaving, allowDiscussions = discussions && !notice,
+                        notify = notify, pinUntil = if (notice && pin) pinUntil.toString() else null, cover = cover,
+                    )
+                    error = null
+                    scope.work({ if (!it) stage = null }, { error = it }) {
+                        val f = file
+                        val p = if (mode == 0 && f != null) Api.publishFile(cid, title.trim(), f.mime, f.bytes, opts) { stage = it }
+                        else Api.publishText(cid, title.trim(), text.trim(), opts) { stage = it }
+                        Seen.keep(p)
+                        CommunitiesEntry.event(Event.PUBLICATION_PUBLISH)
+                        done = p
+                    }
+                }
+            }
+            PublishBar(stage, Modifier.padding(bottom = 8.dp))
+        }
+        val published = done
+        if (published != null) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Cover(published, Modifier.width(150.dp).height(214.dp))
+                Text("Published to ${published.communityName.ifEmpty { current?.name.orEmpty() }}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp), textAlign = TextAlign.Center)
+                Text(if (notify) "Followers get it in their feed and a notification." else "Followers find it in their feed.", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                Row(Modifier.padding(top = 18.dp)) {
+                    QuietButton("Done") { host.back() }
+                    Spacer(Modifier.width(10.dp))
+                    PillButton("View it") { host.back(); host.open("publication", published.id) }
+                }
+            }
+            return@Column
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
+            ConfirmEmailBanner()
+            if (communities.size > 1) {
+                Overline("Post to")
+                KitChips(communities.map { it.name }, communities.indexOfFirst { it.id == cid }.coerceAtLeast(0)) { cid = communities[it].id }
+            }
+            if (!notice) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val dash = GoldText
+                Box(
+                    Modifier.width(76.dp).height(100.dp).clip(RoundedCornerShape(12.dp)).background(Card)
+                        .drawBehind {
+                            drawRoundRect(dash.copy(alpha = 0.7f), cornerRadius = CornerRadius(12.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
+                        }
+                        .pressable(label = "Add a cover") { coverPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val c = cover
+                    if (c != null) {
+                        val bmp = remember(c) { android.graphics.BitmapFactory.decodeByteArray(c.first, 0, c.first.size)?.asImageBitmap() }
+                        if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(painterResource(R.drawable.nk_plus), null, Modifier.size(18.dp), tint = GoldText)
+                        Text("Add cover\n(optional)", fontSize = 11.sp, color = GoldText, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, lineHeight = 13.sp)
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    if (cover == null) "Optional cover. Skip it and dore makes one from the title and category." else "Tap the cover to change it.",
+                    fontSize = 14.sp, color = Muted, lineHeight = 20.sp,
+                )
+            }
+            Overline("Category")
+            KitChips(CATEGORIES.map { it.second }, category) { category = it; if (CATEGORIES[it].first == "notice" && file == null) mode = 1 }
+            Overline("Title")
+            KitField(title, { title = it.take(140) }, if (notice) "Holiday notice" else "The title readers see")
+            Overline("Description")
+            KitField(description, { description = it.take(600) }, "One or two lines about it", minLines = 2)
+            Overline("Content")
+            Segmented(listOf("Upload a file", "Write or paste text"), mode, { mode = it }, Modifier)
+            Spacer(Modifier.height(10.dp))
+            if (mode == 0) {
+                val f = file
+                if (f == null) QuietButton(if (reading) "Reading the file" else "Choose a file", Modifier.fillMaxWidth(), icon = R.drawable.nk_file, enabled = !reading) { picker.launch(PUBLISH_MIMES) }
+                else Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).border(0.5.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(Card2), contentAlignment = Alignment.Center) {
+                        Text(f.name.substringAfterLast('.', "file").uppercase().take(4), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextHi)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(f.pages?.let { "$it pages" }, sizeLabel(f.bytes.size.toLong()), "checked").joinToString(" · "), fontSize = 13.sp, color = Muted)
+                    }
+                    Text("Change", color = GoldText, fontWeight = FontWeight.SemiBold, modifier = Modifier.pressable { picker.launch(PUBLISH_MIMES) }.padding(8.dp))
+                }
+            } else KitField(text, { text = it.take(20_000) }, if (notice) "The school will stay closed on…" else "Write or paste the text", minLines = 5)
+            Spacer(Modifier.height(12.dp))
+            if (notice) {
+                Text(
+                    "Posting as ${current?.name ?: "your community"}. No rights checkbox for notices.",
+                    fontSize = 14.sp, color = Muted, modifier = Modifier.padding(bottom = 6.dp),
+                )
+            } else Row(Modifier.fillMaxWidth().pressable { rights = !rights }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(rights, { rights = it }, colors = CheckboxDefaults.colors(checkedColor = Pill, checkmarkColor = OnPill, uncheckedColor = Muted))
+                Text(if (CATEGORIES[category].first == "book") "I wrote this book, or I have permission to share it" else "I made this, or I have permission to share it", fontSize = 15.sp)
+            }
+            KitToggle("Notify all followers now", notify) { notify = it }
+            if (notice) KitToggle("Pin to the top until ${pinUntil.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}", pin) { pin = it }
+            KitToggle("Readers can save a copy offline", allowSaving) { allowSaving = it }
+            if (!notice) KitToggle("Allow discussions on passages", discussions) { discussions = it }
+            Status(error, true)
+        }
+    }
+}
+
+/** Covers go up as a JPEG of at most 900 px on the long side (the server takes 1.5 MB). */
+private fun shrinkCover(bytes: ByteArray): ByteArray? {
+    val src = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    val k = 900f / maxOf(src.width, src.height)
+    val bmp = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(src, (src.width * k).toInt(), (src.height * k).toInt(), true) else src
+    return java.io.ByteArrayOutputStream().use { out -> bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out); out.toByteArray() }
+}
+
+internal fun sizeLabel(bytes: Long): String = when {
+    bytes >= 1_000_000 -> "%.1f MB".format(bytes / 1_000_000.0)
+    bytes >= 1_000 -> "${bytes / 1_000} KB"
+    else -> "$bytes bytes"
+}

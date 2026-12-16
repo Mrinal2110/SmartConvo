@@ -188,11 +188,11 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     val haptics = LocalHapticFeedback.current
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 21.dp, end = 21.dp, bottom = 120.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 21.dp, end = 21.dp, bottom = 40.dp + LocalDockSpace.current)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("My Space", style = Type.display.copy(fontSize = 32.sp, lineHeight = 38.sp), modifier = Modifier.weight(1f).semantics { heading() })
-                    Avatar(vm.displayName.ifEmpty { app.smartconvo.communities.CommunitiesEntry.accountName.orEmpty() }, 48.dp) { shell.onSettings() }
+                    Avatar(vm.displayName.ifEmpty { app.smartconvo.communities.CommunitiesEntry.accountName.orEmpty() }, 48.dp) { shell.onProfile() }
                 }
             }
             item { WorkCard(vm) }
@@ -675,7 +675,7 @@ private fun DocumentRow(
 @Composable
 private fun SelectionBar(count: Int, inFolder: Boolean, onClear: () -> Unit, onGroup: () -> Unit, onMove: () -> Unit, onTakeOut: () -> Unit) {
     Row(
-        Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = NAV_SPACE - 4.dp).fillMaxWidth()
+        Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = NAV_SPACE - 4.dp + LocalDockSpace.current).fillMaxWidth()
             .shadow(16.dp, CircleShape).clip(CircleShape).background(Card2).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

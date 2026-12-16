@@ -69,7 +69,7 @@ import java.util.Calendar
  *  panorama the buttons lose their fill and the name turns white, like the kit. */
 @Composable
 internal fun HomeHeader(vm: AppViewModel, onHistory: () -> Unit, overScene: Boolean = false) {
-    val nav = LocalNav.current
+    val shell = LocalShell.current
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(48.dp).clip(CircleShape).then(if (overScene) Modifier else Modifier.background(Card)).clickable(onClick = onHistory)
@@ -77,7 +77,7 @@ internal fun HomeHeader(vm: AppViewModel, onHistory: () -> Unit, overScene: Bool
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(R.drawable.nk_menu), null, Modifier.size(22.dp), tint = if (overScene) Color.White else TextHi) }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Wordmark(28f, color = if (overScene) Color.White else TextHi) }
-        Avatar(vm.displayName.ifEmpty { app.smartconvo.communities.CommunitiesEntry.accountName.orEmpty() }, 44.dp) { nav.push(Dest.Settings) }
+        Avatar(vm.displayName.ifEmpty { app.smartconvo.communities.CommunitiesEntry.accountName.orEmpty() }, 44.dp) { shell.onProfile() }
     }
 }
 

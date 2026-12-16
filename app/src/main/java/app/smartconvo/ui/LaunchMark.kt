@@ -76,6 +76,7 @@ fun LaunchMark(modifier: Modifier = Modifier, color: Color = Color.White) {
                 transform(Matrix().apply { values[Matrix.SkewX] = -0.1405f }) // skewX(-8deg): tan(-8deg)
             }) {
                 paths.forEach { drawPath(it, color) }
+                drawCircle(color, radius = 19f, center = Offset(420f, 119f)) // the full stop
                 listOf(57f, 167f).forEach { cx ->
                     val px = if (still) 0f else x; val py = if (still) 0f else y
                     val w = 25f * (if (still) 1f else sx); val h = 48f * (if (still) 1f else sy)

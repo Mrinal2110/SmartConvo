@@ -133,6 +133,8 @@ internal val MIMES = arrayOf(
 internal class Shell(
     val onAdd: () -> Unit, val onSettings: () -> Unit,
     val onLibrary: () -> Unit = {}, val onChat: () -> Unit = {}, val onCommunities: () -> Unit = {},
+    /** The avatar: the Profile (kit 07) when Community is built in, otherwise Settings. */
+    val onProfile: () -> Unit = onSettings,
 )
 internal val LocalShell = staticCompositionLocalOf { Shell({}, {}) }
 
@@ -142,6 +144,9 @@ class CommunitiesHost(
     val openChat: (docId: String) -> Unit,
     val openDocument: (docId: String) -> Unit,
     val back: () -> Unit,
+    /** Opens a Community page full screen on the app's back stack (route name and its argument). */
+    val open: (route: String, arg: String) -> Unit = { _, _ -> },
+    val openSettings: () -> Unit = {},
 )
 
 /** Space the floating navigation takes at the bottom of each screen. */
@@ -225,43 +230,6 @@ internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions:
         actions()
         RoundIcon(Icons.Outlined.Settings, "Settings", LocalShell.current.onSettings)
     }
-}
-
-/**
- * The bottom bar: one icon and a short name per place. The current place is ink with a filled icon and a
- * small gold mark above it; the others are quiet outlines. A hairline separates it from the page.
- */
-@Composable
-internal fun PlaceBar(places: List<String>, current: Int, onSelect: (Int) -> Unit) {
-    // Kit nav: a hairline over the bar, kit icons, and a warm tinted pill behind the active place with its label in amber.
-    Column(Modifier.fillMaxWidth().background(Bg)) {
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Line))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(76.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            places.forEachIndexed { i, name ->
-                val selected = i == current
-                val ink by androidx.compose.animation.animateColorAsState(if (selected) GoldText else Muted, tween(200, easing = Motion.Ui), label = "place")
-                val pill by androidx.compose.animation.animateColorAsState(if (selected) Tint else Color.Transparent, tween(200, easing = Motion.Ui), label = "pill")
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
-                        .pressable(label = "Open $name") { onSelect(i) }
-                        .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = selected },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                ) {
-                    Box(Modifier.size(width = 56.dp, height = 32.dp).clip(CircleShape).background(pill), contentAlignment = Alignment.Center) {
-                        Icon(androidx.compose.ui.res.painterResource(placeIcon(name)), null, Modifier.size(24.dp), tint = ink)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(name, fontSize = 13.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
-                }
-            }
-        }
-    }
-}
-
-private fun placeIcon(name: String): Int = when (name) {
-    "My Space" -> app.smartconvo.R.drawable.nk_grid
-    "Community" -> app.smartconvo.R.drawable.nk_people
-    else -> app.smartconvo.R.drawable.nk_spark
 }
 
 @Composable

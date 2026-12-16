@@ -57,6 +57,8 @@ sealed interface Dest {
     data class WhatDoreRead(val docId: String, val focus: Int? = null) : Dest
     data object Settings : Dest
     data class Talk(val docId: String? = null) : Dest
+    /** A Community page, by route and argument (the module is behind a build flag, so it names its own pages). */
+    data class Extra(val route: String, val arg: String) : Dest
 }
 
 /** Opens screens from anywhere below [MainScreen]. */
@@ -66,6 +68,12 @@ internal val LocalNav = androidx.compose.runtime.staticCompositionLocalOf { Navi
 const val TAB_SPACE = 0
 const val TAB_DORE = 1
 const val TAB_COMMUNITY = 2
+
+/** Room the floating dock and its dots take at the bottom of each place; 0 while the keyboard is open. */
+internal val LocalDockSpace = androidx.compose.runtime.compositionLocalOf { 0.dp }
+/** Ticks when dore is tapped in the dock while already on dore: the composer takes the cursor. */
+internal val LocalComposerFocus = androidx.compose.runtime.staticCompositionLocalOf { androidx.compose.runtime.mutableIntStateOf(0) }
+internal val DOCK_SPACE = 104.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -98,9 +106,17 @@ fun MainScreen(vm: AppViewModel) {
     LaunchedEffect(Unit) { vm.scanFolders() }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) { vm.watchFolder(uri); go(TAB_SPACE) } }
     val nav = Navigator(::push, ::pop, ::go)
+    val composerFocus = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val host = CommunitiesHost(
+        vm, openChat = { push(Dest.DocChat(it)) }, openDocument = { push(Dest.FileView(it)) }, back = { pop() },
+        open = { r, a -> push(Dest.Extra(r, a)) }, openSettings = { push(Dest.Settings) },
+    )
     CompositionLocalProvider(
         LocalNav provides nav,
-        LocalShell provides Shell({ adding = true }, { push(Dest.Settings) }, onLibrary = { go(TAB_SPACE) }, onChat = { go(TAB_DORE) }, onCommunities = { go(TAB_COMMUNITY) }),
+        LocalShell provides Shell(
+            { adding = true }, { push(Dest.Settings) }, onLibrary = { go(TAB_SPACE) }, onChat = { go(TAB_DORE) }, onCommunities = { go(TAB_COMMUNITY) },
+            onProfile = { if (app.smartconvo.communities.CommunitiesEntry.ENABLED) push(Dest.Extra("profile", "")) else push(Dest.Settings) },
+        ),
     ) {
         NavDisplay(
             backStack = backStack,
@@ -111,25 +127,26 @@ fun MainScreen(vm: AppViewModel) {
                     // Back from My Space or Community returns to dore; from dore it leaves the app.
                     BackHandler(pager.currentPage != TAB_DORE) { go(TAB_DORE) }
                     val typing = WindowInsets.isImeVisible
-                    Column(Modifier.fillMaxSize()) {
-                        val pages = if (typing) Modifier.weight(1f) else Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)
-                        Box(pages) {
-                            if (vm.busy) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Pill)
+                    // Kit Dock: three full-screen pages that swipe, with a floating pill dock and page dots over them.
+                    CompositionLocalProvider(LocalDockSpace provides if (typing) 0.dp else DOCK_SPACE, LocalComposerFocus provides composerFocus) {
+                        Box(Modifier.fillMaxSize()) {
+                            if (vm.busy) LaunchHold(Modifier.align(Alignment.Center))
                             // Swipe left and right between the places; lists inside scroll first.
                             else HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { places[it] }) { page ->
                                 when (page) {
                                     TAB_SPACE -> Box(Modifier.fillMaxSize().statusBarsPadding()) { SpaceScreen(vm, onOpen = { push(Dest.DocChat(it)) }) }
-                                    TAB_COMMUNITY -> Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Screen(
-                                        CommunitiesHost(
-                                            vm, openChat = { push(Dest.DocChat(it)) },
-                                            openDocument = { push(Dest.FileView(it)) }, back = { go(TAB_DORE) },
-                                        ),
-                                    ) }
+                                    TAB_COMMUNITY -> Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Screen(host) }
                                     else -> AskScreen(vm, docId = null, onOpenSource = { source = it }, active = pager.currentPage == TAB_DORE && top == Dest.Tabs)
                                 }
                             }
+                            androidx.compose.animation.AnimatedVisibility(
+                                !typing, Modifier.align(Alignment.BottomCenter),
+                                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
+                                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 },
+                            ) {
+                                Dock(places, pager, onSelect = { i -> if (i == TAB_DORE && pager.currentPage == TAB_DORE) composerFocus.intValue++ else go(i) })
+                            }
                         }
-                        if (!typing) PlaceBar(places, pager.currentPage) { go(it) }
                     }
                 }
                 entry<Dest.DocChat> { d ->
@@ -152,6 +169,8 @@ fun MainScreen(vm: AppViewModel) {
                 }
                 entry<Dest.Settings> { SettingsScreen(vm, onBack = { pop() }) }
                 entry<Dest.Talk> { d -> TalkScreen(vm, d.docId, onEnd = { pop() }) }
+                // Community pages (publication, profile, publish, …) open full screen over the places.
+                entry<Dest.Extra> { d -> FullScreen { Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Route(host, d.route, d.arg) } } }
             },
         )
     }
