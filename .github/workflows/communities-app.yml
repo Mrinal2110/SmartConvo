@@ -1,7 +1,11 @@
 name: Communities app build
 
-# On demand only (Actions budget): run from the Actions tab or `gh api .../dispatches`.
+# On demand only (Actions budget). The Run button only exists once this file is on the default branch, so
+# until then a push that changes cloud/deploy/BUILD_APK runs it.
 on:
+  push:
+    branches: [ "claude/**", "dore/**" ]
+    paths: [ cloud/deploy/BUILD_APK ]
   workflow_dispatch:
     inputs:
       api_url:
@@ -66,7 +70,7 @@ jobs:
           path: out/dore-communities-test.apk
           retention-days: 30
       - name: Publish the test APK as a pre-release (private repo; easy to download on a phone)
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dore/beta')
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
