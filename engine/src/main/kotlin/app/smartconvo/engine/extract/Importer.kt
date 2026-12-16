@@ -49,7 +49,7 @@ object Importer {
         if (bytes.isEmpty()) throw ImportException("The file is empty.")
         if (bytes.size > Limits.MAX_FILE_BYTES) throw ImportException("The file is larger than 50 MB and cannot be imported.")
         return when (FormatDetector.detect(bytes, fileName)) {
-            DocFormat.TXT -> TxtExtractor.extract(fileName, bytes)
+            DocFormat.TXT -> if (CsvReader.isCsv(fileName)) CsvReader.extract(fileName, bytes) else TxtExtractor.extract(fileName, bytes)
             DocFormat.DOCX -> DocxExtractor.extract(fileName, bytes)
             DocFormat.XLSX, DocFormat.PPTX, DocFormat.ODT, DocFormat.ODS, DocFormat.ODP, DocFormat.EPUB -> OfficeReaders.extract(fileName, bytes, FormatDetector.detect(bytes, fileName))
             DocFormat.PDF -> {

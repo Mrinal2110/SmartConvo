@@ -1,0 +1,258 @@
+package app.smartconvo.engine.table
+
+import app.smartconvo.engine.AnswerRecord
+import app.smartconvo.engine.Citation
+import app.smartconvo.engine.Outcome
+import app.smartconvo.engine.index.Synonyms
+import app.smartconvo.engine.index.Text
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.NumberFormat
+import java.util.Locale
+
+/**
+ * Lab (slice 2): a deterministic engine for general tables (staff lists, marks, price lists, sales sheets).
+ * It reads a question frame (operation, measure column, filters), works only on the cells, and cites every
+ * cell it used. No model and no weights. Statements, invoices and fee charts stay with [TableQuestions],
+ * which runs first; this engine answers only what that one does not.
+ *
+ * Operations: lookup, filter, count, sum, average, minimum, maximum, top N, group by and two-value comparison.
+ */
+object TableEngine {
+    enum class Op { LOOKUP, LIST, COUNT, SUM, AVG, MAX, MIN, TOP, GROUP, COMPARE }
+
+    private data class Col(val k: Int, val name: String, val tokens: Set<String>, val numeric: Boolean, val year: Boolean, val unique: Boolean)
+    private data class Filter(val col: Col, val values: Set<String>, val shown: List<String>) // normalized cell values, any of
+    private data class Cmp(val col: Col, val op: String, val v: BigDecimal)
+
+    private val COUNT = Regex("(?i)^\\s*how many\\b|\\bnumber of\\b|\\bcount\\b")
+    private val SUM = Regex("(?i)\\b(?:total|sum|altogether|combined|in all)\\b")
+    private val AVG = Regex("(?i)\\b(?:average|mean|avg)\\b")
+    private val MAX = Regex("(?i)\\b(?:highest|most|maximum|max|largest|biggest|greatest|best|top|latest|newest|recent(?:ly)?|last)\\b")
+    private val MIN = Regex("(?i)\\b(?:lowest|least|minimum|min|smallest|cheapest|fewest|earliest|oldest|first|worst)\\b")
+    private val TOP_N = Regex("(?i)\\b(?:top|best|highest|first)\\s+(\\d{1,2}|three|five|ten)\\b|\\b(\\d{1,2}|three|five|ten)\\s+(?:highest|top|best)\\b")
+    private val BOTTOM_N = Regex("(?i)\\b(?:bottom|lowest|last)\\s+(\\d{1,2}|three|five|ten)\\b")
+    private val GROUP = Regex("(?i)\\b(?:by|per|for each|each)\\s+(\\w+)")
+    private val CMP = Regex("(?i)\\b(more than|greater than|above|over|at least|less than|below|under|at most|fewer than|>=|<=|>|<)\\s*(?:rs\\.?|₹|inr)?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(%|k|lakh|lakhs|l)?")
+    private val COMPARE = Regex("(?i)\\bcompare\\b|\\bdifference between\\b|\\bversus\\b|\\bvs\\.?\\b")
+    private val WHO = Regex("(?i)^\\s*(?:who|whom|which|name|list|show)\\b")
+    private val NUMBER_WORDS = mapOf("three" to 3, "five" to 5, "ten" to 10)
+
+    /** Everyday words for common measure columns ("earns" asks about the salary). */
+    private val CONCEPTS = mapOf(
+        "earn" to setOf("salary", "pay", "income", "wage", "ctc", "earning"),
+        "paid" to setOf("salary", "pay", "amount", "wage"),
+        "cost" to setOf("price", "amount", "rate", "cost", "mrp"),
+        "expensive" to setOf("price", "rate", "cost", "mrp"),
+        "costly" to setOf("price", "rate", "cost", "mrp"),
+        "cheap" to setOf("price", "rate", "cost", "mrp"),
+        "cheapest" to setOf("price", "rate", "cost", "mrp"),
+        "join" to setOf("joining", "join", "doj", "joined"),
+        "score" to setOf("mark", "score", "total", "grade"),
+        "sold" to setOf("sale", "sales", "quantity", "units"),
+        "live" to setOf("location", "city", "address"),
+        "based" to setOf("location", "city", "office"),
+    )
+
+    private fun lemma(t: String): String = when {
+        t.length > 5 && t.endsWith("ing") -> t.dropLast(3)
+        t.length > 4 && t.endsWith("ed") -> t.dropLast(2)
+        t.length > 3 && t.endsWith("s") && !t.endsWith("ss") -> t.dropLast(1)
+        else -> t
+    }
+
+    private fun words(s: String): Set<String> = Text.contentTokens(s).flatMap { listOf(it, lemma(it)) }.toSet()
+
+    fun number(s: String): BigDecimal? {
+        val t = s.trim().replace(Regex("(?i)^(?:rs\\.?|inr|₹|\\$|€|£)\\s*"), "").replace(Regex("(?i)\\s*(?:/-|%)$"), "").replace(",", "")
+        return t.takeIf { Regex("-?\\d+(?:\\.\\d+)?").matches(it) }?.toBigDecimalOrNull()
+    }
+
+    private fun norm(s: String) = Text.normalize(s).replace(Regex("\\s+"), " ").trim()
+
+    fun answer(q: String, docs: List<app.smartconvo.engine.DocumentRevision>): AnswerRecord? {
+        val tables = docs.flatMap { Tables.of(it) }.filter { it.hasHeader && it.rows.size >= 2 && it.columns.size >= 2 }
+        if (tables.isEmpty()) return null
+        val qWords = words(q)
+        val ql = q.lowercase()
+        var best: Pair<DocTable, Int>? = null
+        for (t in tables) {
+            // Columns named, distinct cell values named, and the sheet's own title ("Sales Q1").
+            val score = t.columns.count { c -> words(c).any { it in qWords || Synonyms.expand(it).any { s -> s in qWords } } } +
+                t.rows.flatMap { r -> r.cells.filterNotNull().map { it.text } }.distinct().count { v -> v.length >= 2 && !v.any(Char::isDigit) && Text.containsPhrase(q, v) } +
+                (t.title ?: t.rows.firstOrNull()?.cells?.firstNotNullOfOrNull { it }?.block?.section).orEmpty().let { words(it).count { w -> w in qWords } }
+            if (score > 0 && (best == null || score > best.second)) best = t to score
+        }
+        val table = best?.first ?: return null
+        return answerTable(q, ql, qWords, table)
+    }
+
+    private fun columns(t: DocTable): List<Col> = t.columns.mapIndexed { k, name ->
+        val vals = t.rows.mapNotNull { it.text(k) }
+        val nums = vals.mapNotNull { number(it) }
+        val numeric = vals.isNotEmpty() && nums.size * 5 >= vals.size * 4
+        val year = numeric && nums.all { it.scale() <= 0 && it.toInt() in 1900..2100 } || Regex("(?i)\\byear\\b").containsMatchIn(name) && numeric
+        Col(k, name, words(name), numeric, year, vals.toSet().size == vals.size)
+    }
+
+    private fun mentions(c: Col, qWords: Set<String>): Boolean {
+        if (c.tokens.any { it in qWords }) return true
+        if (c.tokens.any { t -> Synonyms.expand(t).any { it in qWords } }) return true
+        return CONCEPTS.any { (verb, cols) -> (verb in qWords) && c.tokens.any { it in cols } }
+    }
+
+    private fun answerTable(q: String, ql: String, qWords: Set<String>, t: DocTable): AnswerRecord? {
+        val cols = columns(t)
+        val label = cols.firstOrNull { !it.numeric && it.unique } ?: cols.firstOrNull { !it.numeric } ?: return null
+        // Filters: cell values named in the question ("Sales", "Hyderabad", "Arjun Das").
+        val filters = mutableListOf<Filter>()
+        for (c in cols.filter { !it.numeric }) {
+            // Short codes ("A", "B2") count only next to their column's name: "section A".
+            val qt = Text.tokens(q)
+            val named = t.rows.mapNotNull { it.text(c.k) }.distinct().filter { v ->
+                if (v.length == 1 || (v.length == 2 && v.any(Char::isDigit))) c.tokens.any { h -> Regex("(?i)\\b${Regex.escape(h)}\\s+${Regex.escape(v)}\\b").containsMatchIn(q) }
+                else Text.containsPhrase(q, v) || (c == label && Text.tokens(v).let { vt -> vt.size >= 2 && vt.all { it in qt } })
+            }
+            if (named.isNotEmpty()) filters += Filter(c, named.map(::norm).toSet(), named)
+        }
+        // A first name alone ("Meera") names one row when it is unique.
+        if (filters.none { it.col == label }) {
+            val byFirst = t.rows.mapNotNull { it.text(label.k) }.filter { v -> v.contains(' ') && Text.containsPhrase(q, v.substringBefore(' ')) }
+            if (byFirst.size == 1) filters += Filter(label, setOf(norm(byFirst.single())), byFirst)
+        }
+        val cmp = CMP.find(ql)?.let { m ->
+            var v = number(m.groupValues[2]) ?: return@let null
+            when (m.groupValues[3].lowercase()) { "k" -> v *= BigDecimal(1000); "lakh", "lakhs", "l" -> v *= BigDecimal(100000) }
+            val target = cols.filter { it.numeric && mentions(it, qWords) }.firstOrNull() ?: cols.filter { it.numeric && !it.year }.singleOrNull() ?: return@let null
+            Cmp(target, m.groupValues[1].lowercase(), v)
+        }
+        val numericMentioned = cols.filter { it.numeric && mentions(it, qWords) }
+        val textMentioned = cols.filter { !it.numeric && it != label && mentions(it, qWords) && filters.none { f -> f.col == it } }
+        val groupCol = GROUP.findAll(ql).mapNotNull { m -> val w = words(m.groupValues[1]); cols.firstOrNull { c -> !c.numeric && c.tokens.any { it in w } } }.firstOrNull()
+
+        val op = when {
+            COMPARE.containsMatchIn(ql) && filters.sumOf { it.values.size } >= 2 -> Op.COMPARE
+            groupCol != null && (SUM.containsMatchIn(ql) || AVG.containsMatchIn(ql) || COUNT.containsMatchIn(ql) || numericMentioned.isNotEmpty()) -> Op.GROUP
+            COUNT.containsMatchIn(ql) && !countsMeasure(ql, numericMentioned) -> Op.COUNT
+            AVG.containsMatchIn(ql) -> Op.AVG
+            TOP_N.containsMatchIn(ql) || BOTTOM_N.containsMatchIn(ql) -> Op.TOP
+            SUM.containsMatchIn(ql) -> Op.SUM
+            MAX.containsMatchIn(ql) && (numericMentioned.isNotEmpty() || WHO.containsMatchIn(ql)) -> Op.MAX
+            MIN.containsMatchIn(ql) && (numericMentioned.isNotEmpty() || WHO.containsMatchIn(ql)) -> Op.MIN
+            filters.isNotEmpty() || cmp != null -> if (filters.any { it.col == label } && (numericMentioned.isNotEmpty() || textMentioned.isNotEmpty())) Op.LOOKUP else Op.LIST
+            else -> return null
+        }
+        // Nothing in the question points at this table: leave it to the other readers.
+        if (filters.isEmpty() && cmp == null && numericMentioned.isEmpty() && textMentioned.isEmpty() && groupCol == null) return null
+
+        var rows = t.rows.filter { r -> filters.all { f -> r.text(f.col.k)?.let(::norm) in f.values } }
+        if (op == Op.COMPARE) rows = t.rows.filter { r -> filters.any { f -> r.text(f.col.k)?.let(::norm) in f.values } }
+        cmp?.let { c ->
+            rows = rows.filter { r ->
+                val v = r.text(c.col.k)?.let(::number) ?: return@filter false
+                when (c.op) {
+                    "more than", "greater than", "above", "over", ">" -> v > c.v
+                    "at least", ">=" -> v >= c.v
+                    "less than", "below", "under", "fewer than", "<" -> v < c.v
+                    else -> v <= c.v
+                }
+            }
+        }
+        val measure = numericMentioned.firstOrNull { cmp == null || it != cmp.col } ?: numericMentioned.firstOrNull()
+            ?: cmp?.col
+            ?: if (op in setOf(Op.SUM, Op.AVG, Op.MAX, Op.MIN, Op.TOP, Op.GROUP, Op.COMPARE)) cols.filter { it.numeric && !it.year }.singleOrNull() else null
+        val noun = label.name.lowercase().let { if (it.endsWith("s")) it else it + "s" }
+        val where = describe(filters.filter { it.col != label || op == Op.LIST }, cmp)
+
+        fun cite(r: TableRow, k: Int): Citation? = r.cells.getOrNull(k)?.let { c -> Citation(t.doc.docId, t.doc.revision, t.doc.name, c.block.ordinal, c.block.locator, 0, c.block.text.length, c.block.text) }
+        fun name(r: TableRow) = r.text(label.k) ?: r.label
+        fun rec(text: String, cites: List<Citation?>) = AnswerRecord(Outcome.ANSWERED, text, text.replace('\n', ' '), citations = cites.filterNotNull().distinct().take(12))
+
+        if (rows.isEmpty()) return AnswerRecord(Outcome.MISSING, "No ${noun} in ${t.title ?: "the table"} match$where.", "No ${noun} match$where.")
+        return when (op) {
+            Op.LIST -> {
+                val show = textMentioned.firstOrNull()
+                val items = rows.map { r -> name(r) + (show?.let { s -> r.text(s.k)?.let { " ($it)" } } ?: "") + (cmp?.let { c -> r.text(c.col.k)?.let { " — ${fmt(number(it)!!)}" } } ?: "") }
+                rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${items.joinToString(", ")}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } + listOfNotNull(cmp?.let { cite(r, it.col.k) }) })
+            }
+            Op.LOOKUP -> {
+                val targets = (numericMentioned + textMentioned).distinct()
+                val r = rows.singleOrNull() ?: return rec(rows.joinToString("; ") { r -> name(r) + ": " + targets.joinToString(", ") { c -> "${c.name} ${show(r, c)}" } } + ".", rows.flatMap { r -> targets.map { cite(r, it.k) } })
+                rec("${name(r)}: " + targets.joinToString(", ") { c -> "${c.name} ${show(r, c)}" } + ".", targets.map { cite(r, it.k) } + cite(r, label.k))
+            }
+            Op.COUNT -> rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${rows.joinToString(", ") { name(it) }}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } })
+            Op.SUM, Op.AVG -> {
+                val m = measure ?: return null
+                val vals = rows.mapNotNull { r -> r.text(m.k)?.let(::number)?.let { r to it } }
+                if (vals.isEmpty()) return null
+                val total = vals.fold(BigDecimal.ZERO) { a, p -> a + p.second }
+                val v = if (op == Op.SUM) total else total.divide(BigDecimal(vals.size), 2, RoundingMode.HALF_UP).stripTrailingZeros()
+                val what = if (op == Op.SUM) "Total" else "Average"
+                val missing = rows.size - vals.size
+                rec("$what ${m.name}$where: ${fmt(v)} (from ${vals.size} ${noun}: ${vals.joinToString(", ") { "${name(it.first)} ${fmt(it.second)}" }})" +
+                    (if (missing > 0) ". $missing had no value and were left out." else "."), vals.map { cite(it.first, m.k) })
+            }
+            Op.MAX, Op.MIN, Op.TOP -> {
+                val m = measure ?: cols.filter { it.numeric }.singleOrNull() ?: return null
+                val vals = rows.mapNotNull { r -> r.text(m.k)?.let(::number)?.let { r to it } }
+                if (vals.isEmpty()) return null
+                val low = op == Op.MIN || BOTTOM_N.containsMatchIn(ql) || (op == Op.TOP && MIN.containsMatchIn(ql) && !MAX.containsMatchIn(ql))
+                val sorted = if (low) vals.sortedBy { it.second } else vals.sortedByDescending { it.second }
+                if (op == Op.TOP) {
+                    val n = (TOP_N.find(ql) ?: BOTTOM_N.find(ql))!!.groupValues.drop(1).first { it.isNotEmpty() }.let { it.toIntOrNull() ?: NUMBER_WORDS.getValue(it.lowercase()) }
+                    val top = sorted.take(n)
+                    return rec("${if (low) "Lowest" else "Top"} ${top.size} by ${m.name}$where:\n" + top.mapIndexed { i, p -> "${i + 1}. ${name(p.first)}: ${show(p.first, m)}" }.joinToString("\n"), top.map { cite(it.first, m.k) })
+                }
+                val edge = sorted.first().second
+                val tied = sorted.takeWhile { it.second.compareTo(edge) == 0 }
+                val word = if (m.year) (if (low) "earliest" else "latest") else (if (low) "lowest" else "highest")
+                val who = tied.joinToString(" and ") { name(it.first) }
+                rec((if (tied.size > 1) "Tied for the $word ${m.name}$where: $who (${show(tied.first().first, m)})." else "$who has the $word ${m.name}$where: ${show(tied.first().first, m)}."),
+                    tied.flatMap { listOf(cite(it.first, m.k), cite(it.first, label.k)) })
+            }
+            Op.GROUP -> {
+                val g = groupCol ?: return null
+                val m = measure
+                val groups = rows.groupBy { it.text(g.k) ?: "(blank)" }
+                val lines = groups.map { (k, rs) ->
+                    if (m == null || COUNT.containsMatchIn(ql)) "$k: ${rs.size}"
+                    else {
+                        val vs = rs.mapNotNull { it.text(m.k)?.let(::number) }
+                        val tot = vs.fold(BigDecimal.ZERO, BigDecimal::add)
+                        "$k: " + fmt(if (AVG.containsMatchIn(ql) && vs.isNotEmpty()) tot.divide(BigDecimal(vs.size), 2, RoundingMode.HALF_UP).stripTrailingZeros() else tot)
+                    }
+                }
+                val what = when { m == null || COUNT.containsMatchIn(ql) -> "Number of $noun"; AVG.containsMatchIn(ql) -> "Average ${m.name}"; else -> "Total ${m.name}" }
+                rec("$what by ${g.name}$where:\n" + lines.joinToString("\n"), rows.mapNotNull { r -> m?.let { cite(r, it.k) } ?: cite(r, g.k) })
+            }
+            Op.COMPARE -> {
+                val m = measure ?: return null
+                val vals = rows.mapNotNull { r -> r.text(m.k)?.let(::number)?.let { r to it } }
+                if (vals.size != 2) return null
+                val (a, b) = vals
+                val diff = (a.second - b.second).abs()
+                rec("${name(a.first)}: ${show(a.first, m)}; ${name(b.first)}: ${show(b.first, m)}. Difference: ${fmt(diff)}.", vals.map { cite(it.first, m.k) })
+            }
+        }
+    }
+
+    /** "How many marks in science?" asks for a value of the Marks column, not for a number of rows. */
+    private fun countsMeasure(ql: String, numeric: List<Col>): Boolean {
+        val w = Regex("how many ([a-z]+)").find(ql)?.groupValues?.get(1) ?: return false
+        val ws = words(w)
+        return numeric.any { c -> c.tokens.any { it in ws } }
+    }
+
+    private fun show(r: TableRow, c: Col): String {
+        val raw = r.text(c.k) ?: return "(blank)"
+        return if (c.numeric && !c.year) number(raw)?.let(::fmt) ?: raw else raw
+    }
+
+    private fun describe(filters: List<Filter>, cmp: Cmp?): String {
+        val parts = filters.map { f -> "${f.col.name}: ${f.shown.joinToString(" or ")}" } +
+            listOfNotNull(cmp?.let { "with ${it.col.name} ${it.op} ${fmt(it.v)}" })
+        return if (parts.isEmpty()) "" else " (" + parts.joinToString(", ") + ")"
+    }
+
+    fun fmt(v: BigDecimal): String = NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN")).apply { maximumFractionDigits = 2 }.format(v)
+}

@@ -41,6 +41,7 @@ class StructureQuestions {
             ?: Letters.answer(q, docs)
             ?: Contacts.answer(q, docs)
             ?: Limits.answer(q, docs)
+            ?: Sections.answer(q, docs)
             ?: Lists.answer(q, docs)
             ?: Rules.answer(q, docs)
     }

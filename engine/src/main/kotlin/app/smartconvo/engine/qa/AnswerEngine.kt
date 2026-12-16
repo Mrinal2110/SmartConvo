@@ -135,7 +135,7 @@ class AnswerEngine(
         // Everyday or Hinglish wording becomes the plain question first.
         var q = dropDocumentPlace(Phrases.normalize(AnswerPolish.question(question).trim()), idx)
         // Clear slips in longer words ("refrsh rate") are fixed up front, so a lucky partial match can't win first.
-        if (idx.docs.isNotEmpty()) q = Typos.fix(q, library.index.words, minLength = 5)
+        if (idx.docs.isNotEmpty()) q = Typos.fix(q, idx.words, minLength = 5)
         var answer = when {
             q.isEmpty() -> Templates.empty()
             idx.docs.isEmpty() && scope != null && library.index.docs.isNotEmpty() -> Templates.emptyScope()
@@ -146,25 +146,37 @@ class AnswerEngine(
         }
         // Nothing found: maybe a typing slip. Try once more with words fixed against the documents' own words.
         if (answer.outcome == Outcome.MISSING && idx.docs.isNotEmpty()) {
-            val fixed = Typos.fix(q, library.index.words)
+            val fixed = Typos.fix(q, idx.words)
             if (fixed != q) {
                 val route = lastRoute
+                val saved = state.snapshot()
                 val again = answer(fixed, idx, forced = null)
-                if (again.outcome == Outcome.ANSWERED || again.outcome == Outcome.CALCULATED) { answer = again; q = fixed } else lastRoute = route
+                if (again.outcome == Outcome.ANSWERED || again.outcome == Outcome.CALCULATED) { answer = again; q = fixed } else { lastRoute = route; state.restore(saved) }
             }
         }
         // Before giving up (or passing off the wrong kind of value): other words, the right unit, whole exceptions.
         // A calculation that declined on purpose (inputs from another record, conflicting dates) stays declined.
         if (idx.docs.isNotEmpty() && !RESET.containsMatchIn(q) && lastRoute !in CHECKED_ROUTES) {
             val route = lastRoute
-            val improved = recovery.improve(q, answer, idx.docs, { stems(idx) }, previous = state.turns.lastOrNull()) { v -> answer(v, idx, forced = null) }
-            if (improved !== answer) { answer = improved; if (lastRoute != route) lastRoute = "recovered:$lastRoute" } else lastRoute = route
+            val before = state.snapshot()
+            var winning: ConversationState.Snapshot? = null
+            var winner: AnswerRecord? = null
+            val improved = recovery.improve(q, answer, idx.docs, { stems(idx) }, previous = state.turns.lastOrNull()) { v ->
+                state.restore(before)
+                answer(v, idx, forced = null).also { r -> winner = r; winning = state.snapshot() }
+            }
+            if (improved !== answer) {
+                // Keep the focus of the try that produced the answer; any other path leaves memory as it was.
+                if (improved === winner) state.restore(winning!!) else state.restore(before)
+                answer = improved; if (lastRoute != route) lastRoute = "recovered:$lastRoute"
+            } else { lastRoute = route; state.restore(before) }
         }
         answer = AnswerPolish.record(flagUnclearScan(answer))
         // Every citation must still match its source, and nearby conditions ("only", "unless") are quoted.
         answer = PassageProof.includeConditions(Evidence.check(answer, idx), idx)
         // Type, evidence, math and confidence: a wrong kind of value is blocked, a doubtful one says "check page N".
         answer = AnswerChecks.apply(q, answer, idx)
+        // Lab: DCI Micro may only turn a doubtful answer into "not sure".
         // "50% of that" may only reuse an amount that was actually answered just before.
         if (answer.outcome != Outcome.ANSWERED && answer.outcome != Outcome.CALCULATED) state.lastField = null
         state.remember(q, answer)
@@ -238,7 +250,11 @@ class AnswerEngine(
 
     private fun routed(name: String, r: AnswerRecord): AnswerRecord { lastRoute = name; return r }
 
+    /** Lab DC-002: the index of the turn being answered, so labels come from the documents in scope. */
+    private var currentIdx: LibraryIndex? = null
+
     private fun answer(q: String, idx: LibraryIndex, forced: Entity?): AnswerRecord {
+        currentIdx = idx
         // 1. A pending clarification can be answered with "the controller", "the second one"…
         if (forced == null) state.pending?.let { p ->
             state.pending = null
@@ -288,6 +304,8 @@ class AnswerEngine(
         if (forced == null) app.smartconvo.engine.structure.TaxBills.answer(q, idx.docs)?.let { return routed("tax-bill", it) }
         // Tables: statement transactions, a given row or column, invoice items, fee charts.
         if (forced == null && Claims.statement(q) == null && (!EXPLAIN.containsMatchIn(q) || TableQuestions.looksTabular(q))) tableQuestions.answer(q, idx.docs)?.let { return routed("table", it) }
+        // Lab slice 2: general tables (lookup, filter, count, sum, average, min, max, top N, group, compare).
+        if (forced == null && Claims.statement(q) == null) app.smartconvo.engine.table.TableEngine.answer(q, idx.docs)?.let { return routed("table-engine", it) }
 
         // Structure: numbered sections, definitions, letter sender/recipient, contacts, limits, lists under a label.
         if (forced == null) structure.answer(q, idx.docs)?.let { a ->
@@ -554,6 +572,8 @@ class AnswerEngine(
         if (span != null) {
             state.lastField = null
             crossDocConflict(c, asked, queryTokens, span, restrict)?.let { return it }
+            // Lab DC-015: a heading is not an answer; what is under it is.
+            span.citation.let { ct -> c.idx.docById[ct.docId]?.let { d -> app.smartconvo.engine.structure.Sections.underHeading(c.q, d, ct.blockOrdinal, ct.start, ct.end) } }?.let { return it }
             return Templates.prose(span, c.q)
         }
         val fieldName = describeField(c.fieldTokens, null)
@@ -758,7 +778,7 @@ class AnswerEngine(
         val t = if (r == null) tokens else tokens.filter { tok -> r.candidates.none { e -> e.subjects.any { tok in it.aliases } } }.filter { it !in INTENT_WORDS }
         if (t.isEmpty()) return null
         Synonyms.canonicalFor(t)?.let { return it }
-        val idx = library.index
+        val idx = currentIdx ?: library.index
         val vocabulary = idx.fields.flatMap { it.labelTokens }.toSet()
         val label = idx.fields.firstOrNull { f -> f.labelTokens.isNotEmpty() && t.all { it in f.labelTokens } }
         return when {

@@ -64,11 +64,11 @@ object AnswerChecks {
         // 2. Evidence: a stated raw value must be in the text it cites.
         // Only figures and identifiers are held to the letter: wording may be rephrased, numbers may not.
         val raw = a.rawValue?.takeIf { it.isNotBlank() && a.outcome == Outcome.ANSWERED && it.length <= 60 }
-        val figures = raw?.let { r -> FIGURE.findAll(r).map { it.value.replace(",", "") }.filter { it.length >= 3 }.toList() }.orEmpty()
+        val figures = raw?.let { r -> FIGURE.findAll(r).map { it.value.replace(",", "") }.filter { it.any(Char::isDigit) }.toList() }.orEmpty()
         val evidenceOk = when {
             a.citations.isEmpty() -> null
             figures.isEmpty() -> true
-            else -> { val cited = a.citations.joinToString(" ") { it.blockText }.replace(",", ""); figures.all { f -> f in cited || (YEAR.matches(f) && Regex("['’`]\\s?" + f.takeLast(2) + "(?!\\d)").containsMatchIn(cited)) } }
+            else -> { val cited = a.citations.joinToString(" ") { it.blockText }.replace(",", ""); app.smartconvo.engine.math.ValueText.supported(raw!!, a.citations.joinToString(" ") { it.blockText }) && figures.all { f -> Regex("(?<![0-9.])" + Regex.escape(f) + "(?![0-9]|\\.[0-9])").containsMatchIn(cited) || (YEAR.matches(f) && Regex("['’`]\\s?" + f.takeLast(2) + "(?!\\d)").containsMatchIn(cited)) } }
         }
         checks += AnswerCheck(EVIDENCE, evidenceOk, when (evidenceOk) {
             null -> "no source to check"

@@ -43,6 +43,15 @@ class ConversationState(private val maxTurns: Int = 10) {
         while (recentEntities.size > 3) recentEntities.removeFirst()
     }
 
+    /** Lab DC-005: a copy of the focus fields, so a speculative retry can be undone. */
+    data class Snapshot(val entity: Entity?, val alias: String?, val lastField: Field?, val lastQuestion: String?, val pending: Pending?,
+                        val recent: List<Entity>, val lastEntry: app.smartconvo.engine.index.TimelineEntry?)
+    fun snapshot() = Snapshot(entity, alias, lastField, lastQuestion, pending, recentEntities.toList(), lastEntry)
+    fun restore(s: Snapshot) {
+        entity = s.entity; alias = s.alias; lastField = s.lastField; lastQuestion = s.lastQuestion; pending = s.pending; lastEntry = s.lastEntry
+        recentEntities.clear(); recentEntities.addAll(s.recent)
+    }
+
     fun reset() {
         turns.clear(); entity = null; alias = null; lastField = null; lastQuestion = null; pending = null; lastEntry = null
         recentEntities.clear()
