@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,11 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -39,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
@@ -192,15 +189,15 @@ fun MainScreen(vm: AppViewModel) {
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-                Text("Add to My Space", style = Type.title)
-                Spacer(Modifier.height(14.dp))
-                AddChoice(Icons.Default.UploadFile, "Add a file", "PDF, Word, Excel, slides, EPUB", Yellow) { adding = false; picker.launch(MIMES) }
-                Spacer(Modifier.height(10.dp))
-                AddChoice(Icons.Default.ContentPaste, "Paste text", "Keep copied text as a document", Green) { adding = false; pasting = true }
-                Spacer(Modifier.height(10.dp))
-                AddChoice(Icons.Default.CameraAlt, "Camera", "Photograph a page; dore reads it on the phone", Blue) { adding = false; camera.launch(null) }
-                Spacer(Modifier.height(10.dp))
-                AddChoice(Icons.Default.Folder, "Follow a folder", "Downloads, Documents or WhatsApp Documents: new files come in by themselves", Pink) { adding = false; folderPicker.launch(null) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Add to My Space", fontFamily = Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.weight(1f))
+                    KitIconButton(app.smartconvo.R.drawable.nk_close, "Close") { adding = false }
+                }
+                Spacer(Modifier.height(6.dp))
+                AddChoice(app.smartconvo.R.drawable.nk_file, "Add a file", "PDF, Word, Excel, slides or EPUB") { adding = false; picker.launch(MIMES) }
+                AddChoice(app.smartconvo.R.drawable.nk_paste, "Paste text", "Turn copied text into a file") { adding = false; pasting = true }
+                AddChoice(app.smartconvo.R.drawable.nk_camera, "Camera", "Scan pages with dore") { adding = false; camera.launch(null) }
+                AddChoice(app.smartconvo.R.drawable.nk_folder, "Follow a folder", "Downloads, Documents or WhatsApp: new files come in by themselves") { adding = false; folderPicker.launch(null) }
             }
         }
     }

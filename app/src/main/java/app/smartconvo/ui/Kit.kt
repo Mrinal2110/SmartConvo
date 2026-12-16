@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -106,7 +107,7 @@ fun KitTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, 
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             labels.forEachIndexed { i, l ->
                 val on = i == selected
-                Column(Modifier.pressable { onSelect(i) }.semantics { role = Role.Tab; this.selected = on }) {
+                Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).pressable { onSelect(i) }.semantics { role = Role.Tab; this.selected = on }) {
                     Text(l, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = if (on) GoldText else Muted, modifier = Modifier.padding(vertical = 8.dp))
                     Box(Modifier.height(2.dp).fillMaxWidth().background(if (on) GoldText else Color.Transparent))
                 }
@@ -176,3 +177,7 @@ fun Hairline(modifier: Modifier = Modifier) { Box(modifier.fillMaxWidth().height
 
 /** The kit's reading face for book text and names: a book serif (the phone's Noto Serif). */
 val BookSerif: FontFamily = FontFamily.Serif
+
+/** A kit icon (res/drawable/nk_*) as an ImageVector, for places that take one. */
+@Composable
+fun kit(id: Int): androidx.compose.ui.graphics.vector.ImageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(id)

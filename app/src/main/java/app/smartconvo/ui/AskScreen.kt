@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,14 +35,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -75,21 +66,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -175,6 +156,7 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
     var target by remember { mutableStateOf<Scope?>(null) }
     LaunchedEffect(vm.pendingTarget, active) { if (docId == null && active) vm.pendingTarget?.let { target = it; vm.pendingTarget = null } }
     var checking by remember { mutableStateOf<ChatTurn?>(null) }
+    var reporting by remember { mutableStateOf<ChatTurn?>(null) }
     // Text typed before an @ or # pick moves with it to the newly chosen file or stack.
     var carry by remember { mutableStateOf("") }
     var input by rememberSaveable(scopeKeyNow) { mutableStateOf(carry.also { carry = "" }) }
@@ -286,7 +268,7 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
                             reveal = live[turn.seq] == true || (live.containsKey(turn.seq) && turn.state == TurnState.DONE && !speakAnswers && live[turn.seq] != false),
                             onRetry = { vm.retry(turn.seq) }, onAskAgain = { vm.ask(turn.question, turn.target) },
                             onShowPage = { a -> a.citations.firstOrNull()?.let { c -> if (vm.originals.has(c.docId)) nav.push(Dest.FileView(c.docId)) else nav.push(Dest.WhatDoreRead(c.docId, c.blockOrdinal)) } },
-                            onCheck = { checking = turn },
+                            onCheck = { checking = turn }, onReport = { reporting = turn },
                             footer = { a -> app.smartconvo.communities.CommunitiesEntry.AnswerFooter(vm, turn.question, a) },
                         )
                     }
@@ -306,7 +288,7 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
                         .clickable { scope.launch { listState.animateScrollToItem(0) } }
                         .semantics { contentDescription = "Jump to latest"; role = Role.Button },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.ArrowDownward, null, Modifier.size(18.dp), tint = TextHi) }
+                ) { Icon(kit(app.smartconvo.R.drawable.nk_down), null, Modifier.size(18.dp), tint = TextHi) }
             }
         }
         voiceNote?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 12.sp, color = Muted) }
@@ -373,6 +355,7 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
     }
     }
     checking?.let { t -> AnswerCheckSheet(vm, t, onClose = { checking = null }) }
+    reporting?.let { t -> AnswerCheckSheet(vm, t, onClose = { reporting = null }, reportOnly = true) }
     if (choosingScope) {
         ModalBottomSheet(
             onDismissRequest = { choosingScope = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -435,7 +418,7 @@ private fun ScopeChip(label: String, stack: Boolean, onClear: () -> Unit) {
         Box(
             Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onClear).semantics { contentDescription = "Ask all documents"; role = Role.Button },
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Default.Close, null, Modifier.size(14.dp), tint = Muted) }
+        ) { Icon(kit(app.smartconvo.R.drawable.nk_close), null, Modifier.size(14.dp), tint = Muted) }
     }
 }
 
@@ -467,10 +450,10 @@ private fun ChatHeader(vm: AppViewModel, onChoose: () -> Unit, onHistory: () -> 
             val inside = vm.scope is Scope.OneDocument || vm.scope is Scope.InFolder
             if (inside) Text(vm.scopeLabel(), style = Type.title.copy(fontSize = 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             else Wordmark(26f)
-            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp), tint = Muted)
+            Icon(kit(app.smartconvo.R.drawable.nk_down), null, Modifier.size(18.dp), tint = Muted)
         }
-        HeaderIcon(Icons.Default.History, "Chats", onHistory)
-        HeaderIcon(Icons.Outlined.Settings, "Settings", shell.onSettings)
+        HeaderIcon(kit(app.smartconvo.R.drawable.nk_clock), "Chats", onHistory)
+        HeaderIcon(kit(app.smartconvo.R.drawable.nk_gear), "Settings", shell.onSettings)
     }
 }
 
@@ -505,10 +488,11 @@ private fun partWord(f: DocFormat) = when (f) {
     DocFormat.XLSX, DocFormat.ODS -> "sheet"; DocFormat.PPTX, DocFormat.ODP -> "slide"; DocFormat.EPUB -> "chapter"; else -> "page"
 }
 
+@Composable
 private fun scopeIcon(s: Scope): ImageVector = when (s) {
-    Scope.All, Scope.Loose -> Icons.Default.LibraryBooks
-    is Scope.InFolder -> Icons.Default.Folder
-    is Scope.OneDocument -> Icons.Default.Description
+    Scope.All, Scope.Loose -> kit(app.smartconvo.R.drawable.nk_book)
+    is Scope.InFolder -> kit(app.smartconvo.R.drawable.nk_folder)
+    is Scope.OneDocument -> kit(app.smartconvo.R.drawable.nk_file)
 }
 
 /** The scope selector: every document, one stack or one document. */
@@ -521,19 +505,19 @@ fun ScopeSheet(vm: AppViewModel, onChoose: (Scope) -> Unit) {
                 Spacer(Modifier.height(8.dp))
             }
         }
-        item { ScopeRow(Icons.Default.LibraryBooks, "All documents", countLabel(vm.documents.size), vm.scope == Scope.Loose || vm.scope == Scope.All) { onChoose(Scope.Loose) } }
+        item { ScopeRow(kit(app.smartconvo.R.drawable.nk_book), "All documents", countLabel(vm.documents.size), vm.scope == Scope.Loose || vm.scope == Scope.All) { onChoose(Scope.Loose) } }
         if (vm.folders.isNotEmpty()) {
             item { SheetHeader("Stacks") }
             items(vm.folders, key = { "f" + it.id }) { f ->
                 val s = Scope.InFolder(f.id)
-                ScopeRow(Icons.Default.Folder, f.name, countLabel(f.docIds.size), vm.scope == s) { onChoose(s) }
+                ScopeRow(kit(app.smartconvo.R.drawable.nk_folder), f.name, countLabel(f.docIds.size), vm.scope == s) { onChoose(s) }
             }
         }
         if (vm.documents.isNotEmpty()) {
             item { SheetHeader("Documents") }
             items(vm.documents, key = { "d" + it.docId }) { d ->
                 val s = Scope.OneDocument(d.docId)
-                ScopeRow(Icons.Default.Description, displayTitle(d.name), vm.stacksOf(d.docId).joinToString(", ") { it.name }.ifEmpty { d.format.name }, vm.scope == s) { onChoose(s) }
+                ScopeRow(kit(app.smartconvo.R.drawable.nk_file), displayTitle(d.name), vm.stacksOf(d.docId).joinToString(", ") { it.name }.ifEmpty { d.format.name }, vm.scope == s) { onChoose(s) }
             }
         }
     }
@@ -553,7 +537,7 @@ private fun ScopeRow(icon: ImageVector, title: String, subtitle: String, selecte
         Box(
             Modifier.size(40.dp).clip(CircleShape).background(if (selected) Pill else Card2),
             contentAlignment = Alignment.Center,
-        ) { Icon(if (selected) Icons.Default.Check else icon, null, Modifier.size(20.dp), tint = if (selected) OnPill else Muted) }
+        ) { Icon(if (selected) kit(app.smartconvo.R.drawable.nk_check) else icon, null, Modifier.size(20.dp), tint = if (selected) OnPill else Muted) }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -590,7 +574,7 @@ private fun EmptyChat(vm: AppViewModel) {
 fun TurnView(
     turn: ChatTurn, onOpenSource: (AnswerRecord) -> Unit, onSpeak: (String) -> Unit,
     reveal: Boolean = false, onRetry: () -> Unit = {}, onAskAgain: () -> Unit = {},
-    onShowPage: (AnswerRecord) -> Unit = {}, onCheck: () -> Unit = {},
+    onShowPage: (AnswerRecord) -> Unit = {}, onCheck: () -> Unit = {}, onReport: () -> Unit = {},
     footer: @Composable (AnswerRecord) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -631,24 +615,26 @@ fun TurnView(
                             RevealText(keepTogether(a.display), reveal)
                             // Long-press: Copy, Read aloud, Show page, then "Did I make a mistake?" and Report.
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Card2) {
-                                DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { copy(context, a.display); menu = false })
+                                // Kit 21: kit icons in amber, the two checks under a hairline.
+                                @Composable fun icon(id: Int, tint: Color = GoldText) = Icon(ImageVector.vectorResource(id), null, Modifier.size(20.dp), tint = tint)
+                                DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { icon(app.smartconvo.R.drawable.nk_copy) }, onClick = { copy(context, a.display); menu = false })
                                 if (a.isIdentifier && a.rawValue != null) {
-                                    DropdownMenuItem(text = { Text("Copy ${a.rawValue}") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { copy(context, a.rawValue!!); menu = false })
-                                    a.spelledValue?.let { sp -> DropdownMenuItem(text = { Text("Spell it out") }, leadingIcon = { Icon(Icons.Default.VolumeUp, null) }, onClick = { onSpeak(sp); menu = false }) }
+                                    DropdownMenuItem(text = { Text("Copy ${a.rawValue}") }, leadingIcon = { icon(app.smartconvo.R.drawable.nk_copy) }, onClick = { copy(context, a.rawValue!!); menu = false })
+                                    a.spelledValue?.let { sp -> DropdownMenuItem(text = { Text("Spell it out") }, leadingIcon = { icon(app.smartconvo.R.drawable.nk_speaker) }, onClick = { onSpeak(sp); menu = false }) }
                                 }
-                                DropdownMenuItem(text = { Text("Read aloud") }, leadingIcon = { Icon(Icons.Default.GraphicEq, null) }, onClick = { onSpeak(VoiceSession.spoken(app.smartconvo.engine.qa.ChatMessages.answer(a).spoken)); menu = false })
+                                DropdownMenuItem(text = { Text("Read aloud") }, leadingIcon = { icon(app.smartconvo.R.drawable.nk_wave) }, onClick = { onSpeak(VoiceSession.spoken(app.smartconvo.engine.qa.ChatMessages.answer(a).spoken)); menu = false })
                                 a.citations.firstOrNull()?.let { c ->
-                                    DropdownMenuItem(text = { Text(c.locator.page?.let { "Show page $it" } ?: "Show in document") }, leadingIcon = { Icon(Icons.Default.Description, null) }, onClick = { onShowPage(a); menu = false })
+                                    DropdownMenuItem(text = { Text(c.locator.page?.let { "Show page $it" } ?: "Show in document") }, leadingIcon = { icon(app.smartconvo.R.drawable.nk_file) }, onClick = { onShowPage(a); menu = false })
                                 }
-                                DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Default.Share, null) }, onClick = { share(context, a.display); menu = false })
+                                DropdownMenuItem(text = { Text("Share") }, leadingIcon = { icon(app.smartconvo.R.drawable.nk_forward) }, onClick = { share(context, a.display); menu = false })
                                 HorizontalDivider(color = Line)
                                 DropdownMenuItem(
                                     text = { Column { Text("Did I make a mistake?"); Text("dore checks again and shows what it found", fontSize = 12.sp, color = Muted) } },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, null) }, onClick = { onCheck(); menu = false },
+                                    leadingIcon = { icon(app.smartconvo.R.drawable.nk_help) }, onClick = { onCheck(); menu = false },
                                 )
                                 DropdownMenuItem(
                                     text = { Column { Text("Report this answer", color = Danger); Text("Sends the question and answer for review", fontSize = 12.sp, color = Muted) } },
-                                    leadingIcon = { Icon(Icons.Outlined.Flag, null, tint = Danger) }, onClick = { onCheck(); menu = false },
+                                    leadingIcon = { icon(app.smartconvo.R.drawable.nk_flag, Danger) }, onClick = { onReport(); menu = false },
                                 )
                             }
                         }
@@ -742,7 +728,7 @@ private fun HistorySheet(vm: AppViewModel, onOpen: (Scope) -> Unit, onNew: () ->
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(Pill), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Add, null, Modifier.size(20.dp), tint = OnPill)
+                    Icon(kit(app.smartconvo.R.drawable.nk_plus), null, Modifier.size(20.dp), tint = OnPill)
                 }
                 Spacer(Modifier.width(14.dp))
                 Text("New chat", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -767,7 +753,7 @@ private fun HistorySheet(vm: AppViewModel, onOpen: (Scope) -> Unit, onNew: () ->
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(dayLabel(h.lastAtMillis), fontSize = 11.sp, color = Muted)
-                IconButton(onClick = { confirm = s to h.turns }) { Icon(Icons.Default.DeleteOutline, "Clear chat", tint = Muted) }
+                IconButton(onClick = { confirm = s to h.turns }) { Icon(kit(app.smartconvo.R.drawable.nk_trash), "Clear chat", tint = Muted) }
             }
         }
     }

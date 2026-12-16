@@ -21,14 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -207,6 +199,7 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
                 item(R.drawable.nk_rename, "Rename") { renaming = true }()
                 item(R.drawable.nk_tag, "Change nickname" + (vm.nicknames[docId]?.let { " (@$it)" } ?: "")) { nicknaming = true }()
                 item(R.drawable.nk_grid, "Add to a stack") { stacking = true }()
+                if (app.smartconvo.communities.CommunitiesEntry.ENABLED) item(R.drawable.nk_people, "Share to Community") { nav.push(Dest.Extra("publish", "|doc=$docId")) }()
                 item(R.drawable.nk_chat, "Clear this chat") { clearing = true }()
                 HorizontalDivider(color = Line)
                 item(R.drawable.nk_trash, "Delete document", Danger) { deleting = true }()
@@ -235,7 +228,7 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("#" + f.name, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    if (f.id in inStacks) Icon(Icons.Default.Check, "In this stack", tint = GoldText)
+                    if (f.id in inStacks) Icon(kit(app.smartconvo.R.drawable.nk_check), "In this stack", tint = GoldText)
                 }
             }
             var naming by remember { mutableStateOf(false) }
@@ -298,22 +291,27 @@ internal fun TextPrompt(title: String, hint: String?, initial: String, action: S
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AnswerCheckSheet(vm: AppViewModel, turn: ChatTurn, onClose: () -> Unit) {
+internal fun AnswerCheckSheet(vm: AppViewModel, turn: ChatTurn, onClose: () -> Unit, reportOnly: Boolean = false) {
     var fresh by remember { mutableStateOf<AnswerRecord?>(null) }
-    var done by remember { mutableStateOf(false) }
+    // Report goes straight to "what was off"; "Did I make a mistake?" checks again first (kit 21, 22).
+    var done by remember { mutableStateOf(reportOnly) }
     var reason by remember { mutableStateOf<String?>(null) }
     var sent by remember { mutableStateOf(false) }
-    LaunchedEffect(turn.seq) { fresh = vm.recheck(turn); done = true }
+    LaunchedEffect(turn.seq) { if (!reportOnly) { fresh = vm.recheck(turn); done = true } }
     ModalBottomSheet(
         onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
-            Text(if (done) "I checked again" else "Checking again…", style = Type.title)
+            Text(if (reportOnly) "Report this answer" else if (done) "I checked again" else "Checking again…", style = Type.title)
             Spacer(Modifier.height(12.dp))
             val before = turn.answer
             val after = fresh
-            if (done) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card2).padding(14.dp)) {
+            if (reportOnly) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card2).padding(14.dp)) {
+                Text(before?.display?.substringBefore('\n').orEmpty(), fontSize = 15.sp, lineHeight = 21.sp)
+                Text("You asked: ${turn.question}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
+            }
+            if (done && !reportOnly) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Tint).padding(14.dp)) {
                 val same = after != null && before != null && after.display.substringBefore('\n') == before.display.substringBefore('\n')
                 Text(
                     when {
@@ -336,12 +334,12 @@ internal fun AnswerCheckSheet(vm: AppViewModel, turn: ChatTurn, onClose: () -> U
                 }
             }
             if (done && !sent) {
-                Text("Still wrong? Tell dore what was off", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+                Text(if (reportOnly) "What was off?" else "Still wrong? Tell dore what was off", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
                 listOf("Wrong number or name", "Wrong part of the file", "Something is missing", "It should have said it wasn't there").forEach { r ->
                     val on = reason == r
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, if (on) Gold else Line, RoundedCornerShape(14.dp)).clickable { reason = r }.padding(14.dp),
+                            .background(if (on) Tint else Color.Transparent).border(1.dp, if (on) GoldText else Line, RoundedCornerShape(14.dp)).clickable { reason = r }.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(18.dp).clip(CircleShape).border(1.5.dp, if (on) Gold else Muted, CircleShape), contentAlignment = Alignment.Center) {
@@ -352,7 +350,7 @@ internal fun AnswerCheckSheet(vm: AppViewModel, turn: ChatTurn, onClose: () -> U
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton("Looks right now", modifier = Modifier.weight(1f)) { onClose() }
+                    QuietButton(if (reportOnly) "Cancel" else "Looks right now", Modifier.weight(1f).height(50.dp)) { onClose() }
                     PillButton("Report", modifier = Modifier.weight(1f), enabled = reason != null) { vm.reportAnswer(turn, reason!!); sent = true }
                 }
                 Text(

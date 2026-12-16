@@ -94,7 +94,11 @@ class ApiError(val code: Int, message: String, val detail: JSONObject? = null) :
 object Api {
     private val base get() = BuildConfig.DORE_API_URL.trimEnd('/') + "/v1/c"
 
+    /** Tests only: answers calls instead of the server (screenshots of the Community pages). */
+    @Volatile internal var fake: ((method: String, path: String, body: JSONObject?) -> JSONObject)? = null
+
     private suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
+        fake?.let { f -> return@withContext f(method, path, body) }
         // A stuck Google Play services call must not hang the screen (beta).
         val token = withTimeoutOrNull(45_000L) { Dore.idToken() }
             ?: throw ApiError(0, "Sign-in timed out. Check Google Play services and pull down to refresh.")

@@ -22,8 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -84,9 +82,10 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
             ) {
                 // Account
                 val name = vm.displayName.ifEmpty { CommunitiesEntry.accountName.orEmpty() }
+                val shell = LocalShell.current
                 Row(
                     Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(24.dp)).background(Card)
-                        .clickable { editingName = true }.padding(16.dp),
+                        .clickable { if (CommunitiesEntry.ENABLED) shell.onProfile() else editingName = true }.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Avatar(name, 56.dp)
@@ -94,24 +93,27 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(name.ifEmpty { "Add your name" }, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         CommunitiesEntry.accountEmail?.let { Text(it, fontSize = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        Text(CommunitiesEntry.accountKind, fontSize = 13.sp, color = Muted)
+                        Text(CommunitiesEntry.accountKind + if (CommunitiesEntry.ENABLED) " · signed in" else "", fontSize = 13.sp, color = Muted)
                     }
-                    Text("Edit", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = GoldText)
+                    Text(if (CommunitiesEntry.ENABLED) "Profile" else "Edit", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = GoldText)
                 }
 
-                Section("Appearance") {
-                    Label("Theme")
-                    Choices(listOf("system" to "System", "light" to "Light", "dark" to "Dark"), vm.theme) { vm.updateTheme(it) }
-                    Spacer(Modifier.height(14.dp))
-                    Label("Text size", "${(vm.textScale * 100).toInt()}%")
-                    Slider(
-                        value = vm.textScale, onValueChange = { vm.updateTextScale((it * 20).toInt() / 20f) }, valueRange = 0.85f..1.3f,
-                        colors = SliderDefaults.colors(thumbColor = Pill, activeTrackColor = Pill, inactiveTrackColor = Card2),
-                    )
-                    Text("Answers look like this.", fontSize = (16 * vm.textScale).sp, color = Muted)
+                // Kit 08 Account rows: profile (name and @handle) and the phone's notification settings for dore.
+                Section("Account") {
+                    Action("Profile, name and @handle", if (CommunitiesEntry.ENABLED) "Your shelf, bio and username" else "Your name in the greeting", TextHi) {
+                        if (CommunitiesEntry.ENABLED) shell.onProfile() else editingName = true
+                    }
+                    Action("Notification settings", "New publications and replies from your communities", TextHi) {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    }
                 }
 
-                Section("Voice and answers") {
+                Section("Answers and voice") {
                     Label("Voice speed", "%.2fx".format(vm.speechRate))
                     Slider(
                         value = vm.speechRate, onValueChange = { vm.updateSpeechRate((it * 20).toInt() / 20f) }, valueRange = 0.6f..1.6f,
@@ -137,7 +139,19 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Toggle("Show sources under answers", "The page and passage each answer came from", vm.showSources) { vm.updateShowSources(it) }
                 }
 
-                Section("Your files") {
+                Section("Appearance") {
+                    Label("Theme")
+                    Choices(listOf("system" to "System", "light" to "Light", "dark" to "Dark"), vm.theme) { vm.updateTheme(it) }
+                    Spacer(Modifier.height(14.dp))
+                    Label("Text size", "${(vm.textScale * 100).toInt()}%")
+                    Slider(
+                        value = vm.textScale, onValueChange = { vm.updateTextScale((it * 20).toInt() / 20f) }, valueRange = 0.85f..1.3f,
+                        colors = SliderDefaults.colors(thumbColor = Pill, activeTrackColor = Pill, inactiveTrackColor = Card2),
+                    )
+                    Text("Answers look like this.", fontSize = (16 * vm.textScale).sp, color = Muted)
+                }
+
+                Section("Your data") {
                     Label("Where files are kept")
                     Choices(listOf("phone" to "This phone only", "cloud" to "Phone and dore cloud"), vm.keepFiles ?: "") { vm.updateKeepFiles(it) }
                     Text(
@@ -162,7 +176,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
 
                 if (CommunitiesEntry.ENABLED) Section("Usage") {
                     var shared by remember { mutableStateOf(CommunitiesEntry.usageShared) }
-                    Toggle("Share anonymous usage", "Which screens are opened, never your files or questions", shared) { shared = it; CommunitiesEntry.shareUsage(it) }
+                    Toggle("Share anonymous usage stats", "Which screens are opened, never your files or questions", shared) { shared = it; CommunitiesEntry.shareUsage(it) }
                 }
 
                 Section("Testing") {
@@ -174,9 +188,9 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     InfoLine("Answers", "Read on this phone. Every answer is checked against the page before it's shown.")
                 }
 
-                if (CommunitiesEntry.ENABLED) Section("Account") {
-                    Action("Sign out", null, TextHi) { scope.launch { CommunitiesEntry.signOut(context) } }
-                    Action("Delete account and all data", "Your account, communities and reports on dore's servers. Files on this phone stay until you delete the app.", Danger) { confirmDelete = true }
+                if (CommunitiesEntry.ENABLED) Section("Sign out or delete") {
+                    Action("Sign out", "Your files stay on this phone for when you sign in again", TextHi) { scope.launch { CommunitiesEntry.signOut(context) } }
+                    Action("Delete account and all data", "Your account and what it holds on dore's servers, and this account's files and chats on this phone", Danger) { confirmDelete = true }
                 }
             }
         }

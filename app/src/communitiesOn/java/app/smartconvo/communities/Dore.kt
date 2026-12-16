@@ -44,7 +44,7 @@ object Dore {
         setupDone.value = true
     }
 
-    val configured: Boolean get() = BuildConfig.FIREBASE_APP_ID.isNotEmpty() && BuildConfig.DORE_API_URL.isNotEmpty()
+    val configured: Boolean get() = Api.fake != null || (BuildConfig.FIREBASE_APP_ID.isNotEmpty() && BuildConfig.DORE_API_URL.isNotEmpty())
 
     fun init(context: Application) {
         if (!configured || app != null) return

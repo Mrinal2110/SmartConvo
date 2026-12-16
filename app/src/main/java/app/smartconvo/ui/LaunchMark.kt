@@ -16,13 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -42,11 +39,12 @@ private val LETTERS = listOf(
 
 /**
  * The launch wordmark "dore." with eyes that glance left, right and blink, drawn from design-inputs/launch/dore.svg
- * (450 x 149, skewed -8 degrees) with the same 2.4 s loop. The pupils cut through the white letters. Still when
+ * (450 x 149, skewed -8 degrees) with the same 2.4 s loop. The pupils are drawn in the page colour [pupil] (launch
+ * black), which reads as cut through the letters and works on every GPU. Still when
  * reduce motion is on.
  */
 @Composable
-fun LaunchMark(modifier: Modifier = Modifier, color: Color = Color.White) {
+fun LaunchMark(modifier: Modifier = Modifier, color: Color = Color.White, pupil: Color = LaunchBlack) {
     val paths = remember {
         LETTERS.map { (dx, d) ->
             PathParser().parsePathString(d).toPath().apply { fillType = PathFillType.EvenOdd; translate(Offset(dx, 0f)) }
@@ -66,7 +64,7 @@ fun LaunchMark(modifier: Modifier = Modifier, color: Color = Color.White) {
     val sy by t.animateFloat(1f, 1f, spec(listOf(0f to 1f, .67f to 1f, .71f to .095f, .77f to 1f, 1f to 1f)), label = "blink")
     val sx by t.animateFloat(1f, 1f, spec(listOf(0f to 1f, .67f to 1f, .71f to 1.11f, .77f to 1f, 1f to 1f)), label = "blinkw")
     Canvas(
-        modifier.aspectRatio(450f / 149f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        modifier.aspectRatio(450f / 149f)
             .semantics { contentDescription = "dore" },
     ) {
         val k = size.width / 450f
@@ -81,8 +79,8 @@ fun LaunchMark(modifier: Modifier = Modifier, color: Color = Color.White) {
                     val px = if (still) 0f else x; val py = if (still) 0f else y
                     val w = 25f * (if (still) 1f else sx); val h = 48f * (if (still) 1f else sy)
                     drawRoundRect(
-                        Color.Black, topLeft = Offset(cx + px - w / 2f + 0.5f, 88f + py - h / 2f), size = Size(w, h),
-                        cornerRadius = CornerRadius(12.5f * (w / 25f), minOf(12.5f, h / 2f)), blendMode = BlendMode.Clear,
+                        pupil, topLeft = Offset(cx + px - w / 2f + 0.5f, 88f + py - h / 2f), size = Size(w, h),
+                        cornerRadius = CornerRadius(12.5f * (w / 25f), minOf(12.5f, h / 2f)),
                     )
                 }
             }
