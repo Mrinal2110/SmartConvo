@@ -160,9 +160,11 @@ object Api {
             .put("sha256", sha).put("rights_confirmed", true).put("allow_saving", allowSaving).put("request_id", UUID.randomUUID().toString())
         val draft = call("POST", "/communities/$communityId/publications", body)
         val pub = publication(draft.getJSONObject("publication"))
-        val upload = draft.getJSONObject("upload")
+        val upload = draft.optJSONObject("upload")
         try {
             try {
+                // No signed link (the server couldn't sign one): send the file through the API instead.
+                if (upload == null) throw UploadRefused(0, "no_signed_url", "server sent no upload link")
                 put(upload.getString("url"), upload.getJSONObject("headers"), bytes)
             } catch (e: UploadRefused) {
                 // Storage refused the signed link: say why in the server log, then send the file through the API.

@@ -493,8 +493,11 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
 
     out = run(db.transaction())
     if body.kind == "file" and out["publication"]["status"] == "draft":
-        url, headers = be.upload_url(path, body.mime, body.size)
-        out["upload"] = {"url": url, "method": "PUT", "headers": headers, "expires_in": backend.SIGNED_URL_MINUTES * 60}
+        try:
+            url, headers = be.upload_url(path, body.mime, body.size)
+            out["upload"] = {"url": url, "method": "PUT", "headers": headers, "expires_in": backend.SIGNED_URL_MINUTES * 60}
+        except Exception as e:  # noqa: BLE001 - e.g. IAM signBlob refused; the app then uploads through PUT /content
+            log.warning("signed upload url failed pid=%s: %s", pid, type(e).__name__)
     return out
 
 
@@ -1048,10 +1051,18 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
         com.reference.delete()
     for r in db.collection("answer_reports").where(filter=fs.FieldFilter("reporter_uid", "==", c.uid)).limit(500).stream():
         r.reference.update({"reporter_uid": None})
+    for u in db.collection("usage").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream():
+        u.reference.delete()
     username = (user.get().to_dict() or {}).get("username")
     if username:
         db.collection("handles").document(username).delete()
     user.delete()
+    # The sign-in too, so erasure doesn't depend on the phone finishing it.
+    try:
+        from firebase_admin import auth
+        auth.delete_user(c.uid, app=be.app)
+    except Exception as e:  # noqa: BLE001 - already deleted by the app, or not found
+        log.info("auth user not deleted uid=%s: %s", c.uid[:6], type(e).__name__)
     log.info("account data deleted uid=%s", c.uid[:6])
     return {"ok": True}
 

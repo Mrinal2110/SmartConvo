@@ -4,9 +4,8 @@ name: Reader scorer
 # readers, Docling (MIT) and OpenDataLoader PDF (Apache-2.0). Reference only: it never fails a build.
 # The report is on the run's summary page and in the "reader-score" artifact.
 
+# On demand only (Actions budget): run from the Actions tab or `gh api .../dispatches`.
 on:
-  pull_request:
-    paths: [ "engine/src/main/**", "testdata/lookalike/**", "scripts/reader-score/**", ".github/workflows/reader-score.yml" ]
   workflow_dispatch:
 
 jobs:

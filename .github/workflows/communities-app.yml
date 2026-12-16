@@ -1,11 +1,7 @@
 name: Communities app build
 
+# On demand only (Actions budget): run from the Actions tab or `gh api .../dispatches`.
 on:
-  push:
-    branches: [ main, "claude/**", "dore/**" ]
-    paths: [ "app/**", "engine/**", ".github/workflows/communities-app.yml" ]
-  pull_request:
-    paths: [ "app/**", "engine/**", ".github/workflows/communities-app.yml" ]
   workflow_dispatch:
     inputs:
       api_url:
@@ -70,7 +66,7 @@ jobs:
           path: out/dore-communities-test.apk
           retention-days: 30
       - name: Publish the test APK as a pre-release (private repo; easy to download on a phone)
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/claude/project-thread-goc8kt' || github.ref == 'refs/heads/dore/beta')
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dore/beta')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

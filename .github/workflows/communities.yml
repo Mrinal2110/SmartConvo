@@ -1,11 +1,7 @@
 name: Communities (Firebase emulators)
 
+# On demand only (Actions budget): run from the Actions tab or `gh api .../dispatches`.
 on:
-  push:
-    branches: [ main, "claude/**" ]
-    paths: [ "cloud/**", ".github/workflows/communities.yml" ]
-  pull_request:
-    paths: [ "cloud/**", ".github/workflows/communities.yml" ]
   workflow_dispatch:
 
 jobs:
