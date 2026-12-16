@@ -22,6 +22,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -49,27 +51,31 @@ class Palette(
     val danger: Color, val gold: Color, val goldText: Color, val dark: Boolean,
 )
 
-// Nocturne tokens (Bru's kit, System/tokens.json, 2026-12-16): neutral surfaces, one warm amber accent ("ac")
-// for the active place, selected state, sources and the one primary action per screen; "ink" on the accent.
-// Dark keeps the page pure black (Bru, 2026-12-15) with the kit's slightly lifted cards.
+// Morning Glacier tokens (Bru's package, Prototypes/colors.css, 2026-12-16): cool blue-white surfaces, one
+// blue accent ("ac") for the active place, selected state, sources and the one primary action per screen;
+// "ink" on the accent. Dark is Glacier's deep navy. The gold (#FFD450) is kept for the full stop of "dore." only.
 val LightPalette = Palette(
-    bg = Color(0xFFFAF8F3), card = Color(0xFFFFFFFF), card2 = Color(0xFFEEEAE4), textHi = Color(0xFF25232B),
-    muted = Color(0xFF69635F), bar = Color(0xFFFFFFFF), line = Color(0xFFDCD6CE), pill = Color(0xFF8B4A10), onPill = Color(0xFFFFFFFF),
-    yellow = Color(0xFFF7E7D2), green = Color(0xFFDFF2E9), blue = Color(0xFFDDE4EE), pink = Color(0xFFF2DEDA),
-    danger = Color(0xFFA83230), gold = Color(0xFF8B4A10), goldText = Color(0xFF8B4A10), dark = false,
+    bg = Color(0xFFF4F8FE), card = Color(0xFFFFFFFF), card2 = Color(0xFFE5EDF8), textHi = Color(0xFF102338),
+    muted = Color(0xFF50637B), bar = Color(0xFFFFFFFF), line = Color(0xFFC7D6E9), pill = Color(0xFF005EA8), onPill = Color(0xFFFFFFFF),
+    yellow = Color(0xFFB2DAFA), green = Color(0xFF90DFCE), blue = Color(0xFFC6BAFA), pink = Color(0xFFFFC1C9),
+    danger = Color(0xFFB3261E), gold = Color(0xFF005EA8), goldText = Color(0xFF005EA8), dark = false,
 )
 
 val DarkPalette = Palette(
-    bg = Color(0xFF000000), card = Color(0xFF20222B), card2 = Color(0xFF2B2D37), textHi = Color(0xFFFAF7F1),
-    muted = Color(0xFFBCBBC6), bar = Color(0xFF16171D), line = Color(0xFF41434E), pill = Color(0xFFFFCB88), onPill = Color(0xFF291A0D),
-    yellow = Color(0xFFF2D7A8), green = Color(0xFF97D9BD), blue = Color(0xFFB3C6E6), pink = Color(0xFFF0B9B0),
-    danger = Color(0xFFFFAAA0), gold = Color(0xFFFFCB88), goldText = Color(0xFFFFCB88), dark = true,
+    bg = Color(0xFF0C1421), card = Color(0xFF162234), card2 = Color(0xFF213249), textHi = Color(0xFFEDF5FF),
+    muted = Color(0xFFA4B7CE), bar = Color(0xFF162234), line = Color(0xFF344962), pill = Color(0xFF78CAFF), onPill = Color(0xFF061D31),
+    yellow = Color(0xFFB2DAFA), green = Color(0xFF90DFCE), blue = Color(0xFFC6BAFA), pink = Color(0xFFFFC1C9),
+    danger = Color(0xFFFFAAA0), gold = Color(0xFF78CAFF), goldText = Color(0xFF78CAFF), dark = true,
 )
 
-/** Selection background (the kit's "tint"): the active chip, the current place. */
-val Tint get() = if (Colors.p.dark) Color(0xFF382D24) else Color(0xFFF7E7D2)
+/** Selection background (the package's "tint"): the active chip, the current place. */
+val Tint get() = if (Colors.p.dark) Color(0xFF173956) else Color(0xFFD8EBFF)
 /** Confirmed information (the kit's "ok"). */
-val Ok get() = if (Colors.p.dark) Color(0xFF97D9BD) else Color(0xFF24634E)
+val Ok get() = if (Colors.p.dark) Color(0xFF90DFCE) else Color(0xFF1E7A4F)
+/** The full stop of "dore.": the one warm mark. */
+val BrandDot = Color(0xFFFFD450)
+/** The letters of the logo: Blue.svg on light, White.svg on dark (brand.css). */
+val BrandInk get() = if (Colors.p.dark) Color.White else Color(0xFF005EA8)
 
 /** The palette in use; set by [SmartConvoTheme] from the phone's light/dark setting (a change recreates the screen). */
 internal object Colors { var p: Palette = LightPalette }
@@ -170,13 +176,59 @@ val Serif = FontFamily(
  */
 val WordmarkFont = FontFamily(Font(R.font.wordmark, FontWeight.Normal))
 
-/** The wordmark: "dore", ink colour. [sizeSp] 26 in headers, 56 on sign-in. */
+/** The letters of the "dore." logo (dore Glacier Identity, Wordmark-Blue.svg): the d carries an ice-blue glacier tip. */
+private val BrandPaths = listOf(
+    "M52 45C48 41 43 40 39 40C17 40 2 60 2 82C2 96 10 103 22 103Q35 103 45 91Q45 103 57 103Q69 103 78 91L75 87Q64 97 67 82L81 22L66 4L46 8L45 13Q60 13 57 25ZM50 53L43 83Q37 93 31 93C17 93 29 47 43 47Q48 47 50 53Z",
+    "M105 40C83 40 69 56 69 77C69 94 80 103 98 103C120 103 135 86 135 66C135 49 123 40 105 40ZM108 46C119 46 108 97 97 97C85 97 96 46 108 46Z",
+    "M130 47L131 42L164 40L161 56Q171 39 181 40C199 40 194 70 178 67Q171 65 172 56Q166 58 160 70L153 101L131 102L141 58Q144 47 130 47Z",
+    "M208 77Q206 95 220 93Q229 92 238 83L242 87Q231 103 210 103C169 103 181 40 223 40C257 40 250 76 208 77ZM209 71C224 70 235 46 225 46Q216 46 209 71Z",
+)
+private const val ICE_TIP = "M66 4L81 22H62Z"
+private const val MONO_D = "M52 45C48 41 43 40 39 40C17 40 2 60 2 82C2 96 10 103 22 103Q35 103 45 91Q45 103 57 103Q64 103 70 99L72 91Q64 94 67 82L81 22L66 4L46 8L45 13Q60 13 57 25ZM50 53L43 83Q37 93 31 93C17 93 29 47 43 47Q48 47 50 53Z"
+private fun parse(d: String) = androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toPath().apply { fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd }
+private val IceTip by lazy { parse(ICE_TIP) }
+private val MonoD by lazy { parse(MONO_D) }
+/** Ice Blue, the glacier tip of the d (Glacier Identity). */
+val IceBlue = Color(0xFF78CAFF)
+private val BrandGlyphs by lazy {
+    BrandPaths.map(::parse)
+}
+
+/**
+ * The logo, "dore." (Morning Glacier): the letters in [color] and the full stop in [dot]. Drawn from the
+ * brand's own paths so it is identical everywhere (Home, Talk, answers, sign-in, the dock). [heightDp] is
+ * the height of the whole mark, ascender to baseline; the width follows (268 : 99).
+ */
 @androidx.compose.runtime.Composable
-fun Wordmark(sizeSp: Float, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier, color: Color = TextHi) {
-    androidx.compose.material3.Text(
-        "dore", modifier.semantics { contentDescription = "dore" },
-        style = androidx.compose.ui.text.TextStyle(fontFamily = WordmarkFont, fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.2f).sp, color = color),
-    )
+fun BrandMark(heightDp: Float, modifier: Modifier = Modifier, color: Color = BrandInk, dot: Color = BrandDot) {
+    androidx.compose.foundation.Canvas(
+        modifier.size((heightDp * 268f / 99f).dp, heightDp.dp).semantics { contentDescription = "dore" },
+    ) {
+        val k = size.height / 99f
+        withTransform({ translate(-2f * k, -4f * k); scale(k, k, androidx.compose.ui.geometry.Offset.Zero) }) {
+            for (g in BrandGlyphs) drawPath(g, color)
+            drawPath(IceTip, IceBlue)
+            drawCircle(dot, 12f, androidx.compose.ui.geometry.Offset(257f, 91f))
+        }
+    }
+}
+
+/** The "d." monogram (Glacier Identity) for compact places: the d with its ice tip, and the yellow full stop. */
+@androidx.compose.runtime.Composable
+fun Monogram(heightDp: Float, modifier: Modifier = Modifier, color: Color = BrandInk, dot: Color = BrandDot) {
+    androidx.compose.foundation.Canvas(modifier.size((heightDp * 100f / 99f).dp, heightDp.dp).semantics { contentDescription = "dore" }) {
+        val k = size.height / 99f
+        withTransform({ translate(-2f * k, -4f * k); scale(k, k, androidx.compose.ui.geometry.Offset.Zero) }) {
+            drawPath(MonoD, color); drawPath(IceTip, IceBlue)
+            drawCircle(dot, 12f, androidx.compose.ui.geometry.Offset(90f, 91f))
+        }
+    }
+}
+
+/** The wordmark at a text size: [sizeSp] 26 in headers, 56 on sign-in (kept for callers sized in sp). */
+@androidx.compose.runtime.Composable
+fun Wordmark(sizeSp: Float, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier, color: Color = BrandInk) {
+    BrandMark(sizeSp * 0.95f, modifier, color)
 }
 
 /** The few text sizes the app uses, by role. */

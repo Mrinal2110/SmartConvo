@@ -50,6 +50,8 @@ import kotlinx.coroutines.launch
 sealed interface Dest {
     data object Tabs : Dest
     data class DocChat(val docId: String) : Dest
+    /** A stack as one place (Glacier Stack chat / Stack talk). */
+    data class StackChat(val stackId: String, val talk: Boolean = false) : Dest
     data class FileView(val docId: String) : Dest
     data class WhatDoreRead(val docId: String, val focus: Int? = null) : Dest
     data object Settings : Dest
@@ -70,7 +72,7 @@ const val TAB_COMMUNITY = 2
 internal val LocalDockSpace = androidx.compose.runtime.compositionLocalOf { 0.dp }
 /** Ticks when dore is tapped in the dock while already on dore: the composer takes the cursor. */
 internal val LocalComposerFocus = androidx.compose.runtime.staticCompositionLocalOf { androidx.compose.runtime.mutableIntStateOf(0) }
-internal val DOCK_SPACE = 104.dp
+internal val DOCK_SPACE = 88.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -146,11 +148,8 @@ fun MainScreen(vm: AppViewModel) {
                         }
                     }
                 }
-                entry<Dest.DocChat> { d ->
-                    Box(Modifier.fillMaxSize().statusBarsPadding()) {
-                        AskScreen(vm, docId = d.docId, onOpenSource = { source = it }, active = top == d)
-                    }
-                }
+                entry<Dest.DocChat> { d -> FilePlace(vm, d.docId, null, startTalk = false, onOpenSource = { source = it }, active = top == d) }
+                entry<Dest.StackChat> { d -> FilePlace(vm, null, d.stackId, startTalk = d.talk, onOpenSource = { source = it }, active = top == d) }
                 entry<Dest.FileView> { d ->
                     val doc = vm.document(d.docId)
                     if (doc == null) LaunchedEffect(Unit) { pop() }
@@ -166,7 +165,7 @@ fun MainScreen(vm: AppViewModel) {
                     ) { pop() }
                 }
                 entry<Dest.Settings> { SettingsScreen(vm, onBack = { pop() }) }
-                entry<Dest.Talk> { d -> TalkScreen(vm, d.docId, onEnd = { pop() }) }
+                entry<Dest.Talk> { d -> if (d.docId != null) FilePlace(vm, d.docId, null, startTalk = true, onOpenSource = { source = it }, active = top == d) else TalkScreen(vm, null, onEnd = { pop() }) }
                 // Community pages (publication, profile, publish, …) open full screen over the places.
                 entry<Dest.Extra> { d -> FullScreen { Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Route(host, d.route, d.arg) } } }
             },

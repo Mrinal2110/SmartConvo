@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -99,7 +100,7 @@ internal enum class Voice(val label: String) { READY("Ready to talk"), LISTENING
  * the typed conversation; both share the same transcript.
  */
 @Composable
-fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit) {
+fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit, stackId: String? = null, embedded: Boolean = false) {
     val context = LocalContext.current
     val nav = LocalNav.current
     val doc = docId?.let { vm.document(it) }
@@ -201,10 +202,10 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit) {
         if (listenMode) { speech.stop(); speaker.stop(); state = Voice.READY } else { playing = false; speaker.stop() }
     }
 
-    FullScreen {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 21.dp)) {
-            // Header (kit 06): back, the file's tile, its name and place.
-            Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+    val body: @Composable () -> Unit = {
+        Column(Modifier.fillMaxSize().then(if (embedded) Modifier.navigationBarsPadding() else Modifier.statusBarsPadding().navigationBarsPadding()).padding(horizontal = 21.dp)) {
+            // Header (kit 06): back, the file's tile, its name and place. Inside a file or stack place the place draws it.
+            if (!embedded) Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).clickable { end() }.semantics { contentDescription = "Back"; role = Role.Button },
                     contentAlignment = Alignment.Center,
@@ -218,28 +219,32 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit) {
                     Text(listOfNotNull("My Space", docId?.let { vm.nicknames[it] }?.let { "@$it" }).joinToString(" · "), fontSize = 14.sp, color = Muted, maxLines = 1)
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            // Chat | Talk to dore | Listen (Listen only for a file).
-            val modes = buildList { add("Chat"); add("Talk"); if (passages.isNotEmpty()) add("Listen") }
-            ModeSwitch(modes, if (listenMode) 2 else 1) { i ->
-                when (i) { 0 -> end(); 1 -> listenMode = false; 2 -> listenMode = true }
-            }
             if (!listenMode) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(28.dp))
                     FaceWordmark(state, level)
                     StatusLine(state, level)
                     Spacer(Modifier.height(18.dp))
                     val turn = shownSeq?.let { s -> vm.chat.firstOrNull { it.seq == s } }
-                    if (turn == null) Suggestions(vm, docId) { ask(it) } else Exchange(vm, turn, heard)
+                    if (turn == null) Suggestions(vm, docId, stackId) { ask(it) } else Exchange(vm, turn, heard)
                     note?.let { Text(it, fontSize = 13.sp, color = Danger, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)) }
+                    // Read the file aloud, from the top or where you left off.
+                    if (passages.isNotEmpty()) Row(
+                        Modifier.padding(top = 14.dp).clip(CircleShape).clickable { listenMode = true }.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.nk_listen), null, Modifier.size(18.dp), tint = Pill)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Listen to this file", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Pill)
+                    }
                 }
                 if (state == Voice.SPEAKING) Text(
                     "Tap to interrupt", color = Muted, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp),
                 )
+                // Glacier: one large round microphone; End and the keyboard live only in the full-screen Talk.
                 Row(Modifier.fillMaxWidth().padding(bottom = 18.dp, top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    RoundControl(R.drawable.nk_keyboard, "Type instead", Card, TextHi, 56.dp) { end() }
+                    if (!embedded) RoundControl(R.drawable.nk_keyboard, "Type instead", Card, TextHi, 56.dp) { end() }
                     val (icon, label) = when (state) {
                         Voice.SPEAKING -> R.drawable.nk_pause to "Interrupt"
                         Voice.LISTENING -> R.drawable.nk_mute to "Stop listening"
@@ -252,19 +257,30 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit) {
                             else -> startTalking()
                         }
                     }
-                    RoundControl(R.drawable.nk_end, "End", Color(0xFFB43E38), Color.White, 56.dp) { end() }
+                    if (!embedded) RoundControl(R.drawable.nk_end, "End", Color(0xFFB43E38), Color.White, 56.dp) { end() }
                 }
-            } else if (doc != null) ListenPane(
-                vm, doc, passages, index, playing,
-                onSeek = { speaker.stop(); index = it },
-                onPlay = { playing = !playing; if (!playing) speaker.stop() },
-                onOpen = {
-                    val p = passages.getOrNull(index)
-                    if (vm.originals.has(doc.docId)) nav.push(Dest.FileView(doc.docId)) else nav.push(Dest.WhatDoreRead(doc.docId, p?.ordinal))
-                },
-            )
+            } else if (doc != null) {
+                Row(
+                    Modifier.padding(top = 8.dp).clip(CircleShape).clickable { listenMode = false }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(painterResource(R.drawable.nk_back), null, Modifier.size(16.dp), tint = Pill)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Back to Talk", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Pill)
+                }
+                ListenPane(
+                    vm, doc, passages, index, playing,
+                    onSeek = { speaker.stop(); index = it },
+                    onPlay = { playing = !playing; if (!playing) speaker.stop() },
+                    onOpen = {
+                        val p = passages.getOrNull(index)
+                        if (vm.originals.has(doc.docId)) nav.push(Dest.FileView(doc.docId)) else nav.push(Dest.WhatDoreRead(doc.docId, p?.ordinal))
+                    },
+                )
+            }
         }
     }
+    if (embedded) body() else FullScreen { body() }
 }
 
 /** The kit's segmented switch: neutral track, the active segment on the warm tint with amber text. */
@@ -291,29 +307,16 @@ private fun ModeSwitch(labels: List<String>, selected: Int, onSelect: (Int) -> U
 /** "dore" with the o as a face (kit): it smiles when ready, opens its mouth with the voice, looks up while listening. */
 @Composable
 internal fun FaceWordmark(state: Voice, level: Float, size: Float = 64f) {
+    // Glacier Talk: the "dore." logo large on a soft accent glow; it breathes with the voice.
     val reduce = LocalReduceMotion.current
     val talk = if (state == Voice.SPEAKING && !reduce) {
-        val t = rememberInfiniteTransition(label = "mouth")
-        val m by t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(180), RepeatMode.Reverse), label = "m"); m
+        val t = rememberInfiniteTransition(label = "breath")
+        val m by t.animateFloat(0f, 1f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "m"); m
     } else 0f
-    val mouth by animateFloatAsState(if (state == Voice.LISTENING) 0.2f + level * 0.6f else talk, spring(stiffness = 400f), label = "open")
-    val glow = GoldText
-    val face = Pill
-    val ink = OnPill
+    val pulse by animateFloatAsState(if (state == Voice.LISTENING) level else talk * 0.5f, spring(stiffness = 400f), label = "pulse")
     Box(Modifier.clearAndSetSemantics { contentDescription = "dore, " + state.label }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size((size * 3.4f).dp, (size * 2.2f).dp).background(Brush.radialGradient(listOf(glow.copy(alpha = 0.13f), Color.Transparent))))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("d", style = TextStyle(fontFamily = WordmarkFont, fontSize = (size * 1.2f).sp, color = TextHi))
-            Canvas(Modifier.size((size * 0.78f).dp).offset(y = (size * 0.16f).dp)) {
-                drawCircle(face)
-                val r = this.size.minDimension / 2
-                val eyeY = if (state == Voice.LISTENING) r * 0.8f else r * 0.88f
-                drawCircle(ink, r * 0.09f, Offset(r * 0.68f, eyeY)); drawCircle(ink, r * 0.09f, Offset(r * 1.32f, eyeY))
-                if (mouth > 0.05f) drawOval(ink, Offset(r * 0.78f, r * 1.18f), Size(r * 0.44f, r * (0.18f + 0.36f * mouth)))
-                else drawArc(ink, 20f, 140f, false, Offset(r * 0.62f, r * 0.92f), Size(r * 0.76f, r * 0.56f), style = Stroke(r * 0.09f, cap = StrokeCap.Round))
-            }
-            Text("re", style = TextStyle(fontFamily = WordmarkFont, fontSize = (size * 1.2f).sp, color = TextHi))
-        }
+        Box(Modifier.size((size * 4.2f).dp, (size * 2.6f).dp).background(Brush.radialGradient(listOf(Pill.copy(alpha = 0.10f + 0.08f * pulse), Color.Transparent))))
+        BrandMark(size * 1.3f, Modifier.graphicsLayer { val k = 1f + 0.03f * pulse; scaleX = k; scaleY = k })
     }
 }
 
@@ -345,25 +348,26 @@ private fun StatusLine(state: Voice, level: Float) {
 
 /** Before the first question: a heading and three questions to start with (kit 06). */
 @Composable
-private fun Suggestions(vm: AppViewModel, docId: String?, onAsk: (String) -> Unit) {
+internal fun Suggestions(vm: AppViewModel, docId: String?, stackId: String? = null, onAsk: (String) -> Unit) {
     val doc = docId?.let { vm.document(it) }
     val statement = doc != null && Regex("(?i)statement|passbook|bank").containsMatchIn(doc.name + " " + doc.blocks.take(20).joinToString(" ") { it.text })
-    val kind = when { doc == null -> "your files"; statement -> "your statement"; else -> "this file" }
+    val kind = when { stackId != null -> "this stack"; doc == null -> "your files"; statement -> "your statement"; else -> "this file" }
     val questions = when {
-        statement -> listOf("What's the closing balance?", "What did I start with?", "How much came in?")
+        stackId != null -> listOf("Which files are in this stack?", "Summarize these files", "Which file should I open first?")
+        statement -> listOf("Why did my balance drop?", "What did I start with?", "How much came in?")
         doc != null -> listOf("What is this about?", "What are the key dates?", "What amounts are mentioned?")
         else -> listOf("What's due this month?", "Which files mention rent?", "What's my latest balance?")
     }
-    Text("Ask about $kind", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, textAlign = TextAlign.Center)
+    Text("Ask about $kind", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, textAlign = TextAlign.Center, color = TextHi)
     Text("Answers link back to the file in My Space.", fontSize = 15.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
     questions.forEach { q ->
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 5.dp).heightIn(min = 56.dp).clip(RoundedCornerShape(18.dp)).background(Card)
-                .border(1.dp, Line, RoundedCornerShape(18.dp)).clickable { onAsk(q) }.semantics { role = Role.Button }.padding(horizontal = 18.dp),
+            Modifier.fillMaxWidth().padding(vertical = 5.dp).heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(Card)
+                .border(1.dp, Line, RoundedCornerShape(16.dp)).clickable { onAsk(q) }.semantics { role = Role.Button }.padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(q, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Icon(painterResource(R.drawable.nk_up), null, Modifier.size(20.dp), tint = GoldText)
+            Text(q, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextHi, modifier = Modifier.weight(1f))
+            Icon(painterResource(R.drawable.nk_up), null, Modifier.size(20.dp), tint = Pill)
         }
     }
 }

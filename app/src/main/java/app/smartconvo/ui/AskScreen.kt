@@ -104,6 +104,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -145,16 +146,23 @@ import app.smartconvo.voice.Speaker
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> Unit, active: Boolean = true) {
+fun AskScreen(
+    vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> Unit, active: Boolean = true,
+    /** A stack's chat (Glacier "Stack chat"): asks across the stack; [focusDoc] is the reference chosen in its strip. */
+    stackId: String? = null, focusDoc: String? = null,
+    /** Inside a file or stack place, which draws the header and the Talk | Chat tabs itself. */
+    embedded: Boolean = false,
+) {
+    val home = docId == null && stackId == null
     val context = LocalContext.current
     val nav = LocalNav.current
     // Home asks the whole library; a document's chat asks only that file. Set once this screen is the one shown
     // (not while a back gesture is only previewing it).
-    LaunchedEffect(docId, active) { if (active) vm.chooseScope(docId?.let { Scope.OneDocument(it) } ?: Scope.All) }
+    LaunchedEffect(docId, stackId, active) { if (active) vm.chooseScope(stackId?.let { Scope.InFolder(it) } ?: docId?.let { Scope.OneDocument(it) } ?: Scope.All) }
     val scopeKeyNow = scopeKey(vm.scope)
     // Home: the file or stack picked with @ or # for the next question, shown as a chip in the bar.
     var target by remember { mutableStateOf<Scope?>(null) }
-    LaunchedEffect(vm.pendingTarget, active) { if (docId == null && active) vm.pendingTarget?.let { target = it; vm.pendingTarget = null } }
+    LaunchedEffect(vm.pendingTarget, active) { if (home && active) vm.pendingTarget?.let { target = it; vm.pendingTarget = null } }
     var checking by remember { mutableStateOf<ChatTurn?>(null) }
     var reporting by remember { mutableStateOf<ChatTurn?>(null) }
     // Text typed before an @ or # pick moves with it to the newly chosen file or stack.
@@ -244,16 +252,17 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
 
     // Back from DoRe leaves the app, like any home tab; My Space and Community come back here first.
     // Home with nothing asked yet: the panorama (kit screen 01) fills the top, the greeting sits where it fades.
-    val panorama = docId == null && vm.chat.isEmpty() && !imeVisible
-    val hour = remember { Hour.now() }
+    val panorama = home && vm.chat.isEmpty() && !imeVisible
+    // The scene follows the phone's clock: checked each minute, so morning turns to afternoon while Home is open.
+    val hour by androidx.compose.runtime.produceState(Hour.now()) { while (true) { kotlinx.coroutines.delay(60_000); value = Hour.now() } }
     Box(Modifier.fillMaxSize()) {
-    if (panorama) Scene(hour, Modifier.fillMaxWidth().fillMaxHeight(0.6f))
+    if (panorama) Scene(hour, Modifier.fillMaxWidth().fillMaxHeight(0.6f), active = active)
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(horizontal = 12.dp)) {
-        if (docId == null) HomeHeader(vm, onHistory = { vm.loadHistory(); showingHistory = true }, overScene = panorama)
-        else { DocHeader(vm, docId); ChatTalkSwitch { nav.push(Dest.Talk(docId)) } }
+        if (home) HomeHeader(vm, onHistory = { vm.loadHistory(); showingHistory = true }, overScene = panorama)
+        else if (!embedded && docId != null) { DocHeader(vm, docId); ChatTalkSwitch { nav.push(Dest.Talk(docId)) } }
         WorkCard(vm, Modifier.padding(horizontal = 6.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (vm.chat.isEmpty()) { if (docId == null) Greeting(vm, hour) else EmptyDocChat(vm, docId) }
+            if (vm.chat.isEmpty()) { if (home) Greeting(vm, hour) else ChatIntro(vm, docId, stackId) { q -> vm.ask(q, focusDoc?.let { Scope.OneDocument(it) }) } }
             else LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 6.dp), state = listState, reverseLayout = true,
                 contentPadding = PaddingValues(vertical = 12.dp),
@@ -297,10 +306,10 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
         // an answer is being read aloud).
         val shell = LocalShell.current
         val sendHaptics = LocalHapticFeedback.current
-        fun send() { if (input.isNotBlank()) { sendHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.ask(input, target); input = ""; target = null; voiceNote = null } }
+        fun send() { if (input.isNotBlank()) { sendHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.ask(input, target ?: focusDoc?.let { Scope.OneDocument(it) }); input = ""; target = null; voiceNote = null } }
         // Home only: @ (a file, by nickname or name) or # (a stack) just typed shows suggestions above the bar.
         // Inside a document's chat there is nothing to pick: it already asks that file.
-        val token = remember(input, docId) { if (docId == null) Mentions.active(input) else null }
+        val token = remember(input, home) { if (home) Mentions.active(input) else null }
         val suggestions = remember(token, vm.documents, vm.folders, vm.nicknames) { token?.let { vm.mentionSuggestions(it) }.orEmpty() }
         fun pickedTarget(t: Scope) { target = t }
         fun pick(target: Scope) {
@@ -309,24 +318,25 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
             input = Mentions.remove(input, t)
             pickedTarget(target)
         }
-        Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = if (imeVisible) 8.dp else NAV_SPACE - 8.dp + (if (docId == null) LocalDockSpace.current else 0.dp)).navigationBarsPadding()) {
-            if (token != null) MentionList(token.sigil, suggestions, ::pick)
+        Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = if (imeVisible) 8.dp else (if (embedded) 14.dp else NAV_SPACE - 8.dp) + (if (home) LocalDockSpace.current else 0.dp)).navigationBarsPadding()) {
+            if (token != null) MentionList(token.sigil, suggestions, type = { t -> (t as? Scope.OneDocument)?.let { d -> vm.document(d.docId)?.format?.let(::formatTag) } ?: (t as? Scope.InFolder)?.let { "STACK" } }, onPick = ::pick)
             target?.let { t -> if (token == null) ScopeChip(vm.mentionLabel(t) ?: "", t is Scope.InFolder) { target = null } }
             // The message bar: one slim row, like any chat app: add, the text, voice, send.
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(32.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(32.dp))
-                    .padding(start = 6.dp, end = 6.dp),
+                Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(30.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(30.dp))
+                    .padding(start = 6.dp, end = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RoundAction(ImageVector.vectorResource(app.smartconvo.R.drawable.nk_plus), "Add a file", background = Color.Transparent, tint = TextHi, size = 48.dp) { shell.onAdd() }
+                if (home) RoundAction(ImageVector.vectorResource(app.smartconvo.R.drawable.nk_plus), "Add a file", background = Color.Transparent, tint = Muted, size = 48.dp) { shell.onAdd() }
+                else Spacer(Modifier.width(12.dp))
                 // Tapping dore in the dock while already on dore puts the cursor here (kit Dock).
                 val composer = remember { androidx.compose.ui.focus.FocusRequester() }
                 val focusTick = LocalComposerFocus.current.intValue
-                LaunchedEffect(focusTick) { if (focusTick > 0 && docId == null && active) runCatching { composer.requestFocus() } }
+                LaunchedEffect(focusTick) { if (focusTick > 0 && home && active) runCatching { composer.requestFocus() } }
                 TextField(
                     value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).focusRequester(composer),
-                    placeholder = { Text(if (listening) "Listening…" else if (docId != null) "Ask about this file" else "Ask dore, or type @", color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text(if (listening) "Listening…" else if (!home) "Ask dore…" else "Ask dore, or type @", color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     maxLines = 4,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
@@ -338,8 +348,12 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
                     ),
                 )
                 if (listening) { MicWave(micLevel); Spacer(Modifier.width(4.dp)) }
+                // Glacier 01: the file icon opens the document picker (it types "@"); in a file's chat it dictates.
+                if (home && input.isBlank() && !listening) RoundAction(
+                    ImageVector.vectorResource(app.smartconvo.R.drawable.nk_file), "Choose a document", background = Color.Transparent, tint = Muted, size = 44.dp,
+                ) { input = "@"; runCatching { composer.requestFocus() } }
                 // Mic: dictation. What you say is typed into the box; you check it, then send.
-                if (input.isBlank() || listening) RoundAction(
+                else if (home && (input.isBlank() || listening)) RoundAction(
                     if (listening) Icons.Default.Stop else ImageVector.vectorResource(app.smartconvo.R.drawable.nk_mic), if (listening) "Stop dictating" else "Dictate: type by voice",
                     background = if (listening) Danger else Color.Transparent, tint = if (listening) Color.White else TextHi, size = 48.dp,
                 ) {
@@ -348,8 +362,8 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
                     else { speakAnswers = false; if (micAllowed()) startListening() else micPermission.launch(Manifest.permission.RECORD_AUDIO) }
                 }
                 // Kit 01: the mic types by voice; the amber wave beside it opens Talk to dore. Typing turns it into Send.
-                if (input.isNotBlank()) RoundAction(ImageVector.vectorResource(app.smartconvo.R.drawable.nk_up), "Send question", background = Pill, tint = OnPill, size = 48.dp) { send() }
-                else if (!listening) { Spacer(Modifier.width(4.dp)); TalkPill(vm, onTalk = { nav.push(Dest.Talk(docId)) }) }
+                if (input.isNotBlank() || !home) RoundAction(ImageVector.vectorResource(app.smartconvo.R.drawable.nk_up), "Send question", background = Pill, tint = OnPill, size = 48.dp, enabled = input.isNotBlank()) { send() }
+                else if (!listening) { Spacer(Modifier.width(4.dp)); TalkPill(vm, onTalk = { nav.push(Dest.Talk(null)) }) }
             }
         }
     }
@@ -382,25 +396,29 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
 
 /** Files (@) or stacks (#) matching what is typed after the sign; a tap asks in that one. */
 @Composable
-private fun MentionList(sigil: Char, items: List<Pair<Scope, app.smartconvo.engine.library.Mentions.Candidate>>, onPick: (Scope) -> Unit) {
+private fun MentionList(sigil: Char, items: List<Pair<Scope, app.smartconvo.engine.library.Mentions.Candidate>>, type: (Scope) -> String?, onPick: (Scope) -> Unit) {
+    // Glacier 02: a raised card over the page, one row per file (file icon, name, type) or stack.
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(Bar).border(0.5.dp, Line, RoundedCornerShape(16.dp))
-            .padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            .shadow(16.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
+            .clip(RoundedCornerShape(22.dp)).background(Card).padding(vertical = 10.dp),
     ) {
         if (items.isEmpty()) Text(
             if (sigil == '@') "No file matches. Give files a nickname in My Space." else "No stack matches.",
-            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
         )
         items.forEach { (target, c) ->
             Row(
-                Modifier.fillMaxWidth().pressable(label = c.label) { onPick(target) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).pressable(label = c.label) { onPick(target) }.padding(horizontal = 20.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("$sigil", color = GoldText, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(18.dp))
+                Icon(kit(if (target is Scope.InFolder) app.smartconvo.R.drawable.nk_stack else app.smartconvo.R.drawable.nk_file), null, Modifier.size(20.dp), tint = Pill)
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(c.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(c.label, fontFamily = Serif, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     c.detail?.let { Text(it, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
+                type(target)?.let { Text(it, fontSize = 13.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp)) }
             }
         }
     }
@@ -604,7 +622,7 @@ fun TurnView(
                     }
                 else {
                         // Kit: a small amber "dore" over each answer.
-                        Text("dore", style = androidx.compose.ui.text.TextStyle(fontFamily = WordmarkFont, fontSize = 18.sp, color = GoldText), modifier = Modifier.padding(bottom = 4.dp).semantics { contentDescription = "dore said" })
+                        BrandMark(19f, Modifier.padding(bottom = 6.dp))
                         Box(
                             Modifier.combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() }, indication = null,

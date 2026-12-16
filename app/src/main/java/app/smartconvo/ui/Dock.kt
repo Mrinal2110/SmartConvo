@@ -45,39 +45,25 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
-/** The dock's own colours, the same in both themes: an ink pill, the chosen place on ivory with an amber icon. */
-private val DockInk get() = if (Colors.p.dark) Color(0xFF20222B) else Color(0xFF25232B)
-private val DockIvory = Color(0xFFFAF7F1)
-private val DockAmber = Color(0xFF8B4A10)
-
 /**
- * Bru's Dock (Dock.html, Swipe.png): a floating pill over full-screen places, with page dots above it. Each place
- * is an icon; the chosen one widens on an ivory pill and shows its name. Dragging along the dock moves between
- * places like swiping the page. Tapping dore while on dore puts the cursor in the message box.
+ * The Morning Glacier dock (Prototypes/studio.js, studio.css): a floating surface pill with a hairline edge and a
+ * soft shadow over full-screen places. Each place is an icon; the chosen one widens on the accent pill and shows
+ * its name ("dore" shows the logo). The accent pill slides between places with the swipe. Dragging along the dock
+ * moves between places like swiping the page. Tapping dore while on dore puts the cursor in the message box.
  */
 @Composable
 internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Unit) {
     val reduce = LocalReduceMotion.current
     val scope = rememberCoroutineScope()
     val drag = rememberDraggableState { pager.dispatchRawDelta(-it * 2.4f) }
-    Column(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Box(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 40.dp, end = 40.dp, bottom = 17.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        // Page dots: the current one stretches into a short amber bar, following the swipe.
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 10.dp).semantics { contentDescription = "Page ${pager.currentPage + 1} of ${places.size}" }) {
-            places.indices.forEach { i ->
-                val near = (1f - abs(pager.currentPage + pager.currentPageOffsetFraction - i)).coerceIn(0f, 1f)
-                Box(
-                    Modifier.height(5.dp).width((5 + 11 * near).dp).clip(CircleShape)
-                        .background(if (near > 0.5f) GoldText else Muted.copy(alpha = 0.45f)),
-                )
-            }
-        }
         Row(
-            Modifier.shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f))
-                .clip(CircleShape).background(DockInk)
-                .then(if (Colors.p.dark) Modifier.border(0.5.dp, Line, CircleShape) else Modifier)
+            Modifier.fillMaxWidth().height(62.dp)
+                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f))
+                .clip(CircleShape).background(Card).border(1.dp, Line.copy(alpha = 0.6f), CircleShape)
                 .draggable(drag, Orientation.Horizontal, onDragStopped = { v ->
                     scope.launch {
                         val target = when {
@@ -88,22 +74,24 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                     }
                 })
                 .padding(7.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             places.forEachIndexed { i, name ->
                 val on = i == pager.targetPage
-                val width by animateDpAsState(if (on) (64 + name.length * 8).dp else 48.dp, if (reduce) snap() else tween(320, easing = Motion.Ui), label = "dock")
-                val bg by animateColorAsState(if (on) DockIvory else Color.Transparent, tween(if (reduce) 0 else 260), label = "dockBg")
+                val weight by androidx.compose.animation.core.animateFloatAsState(if (on) 2f else 1f, if (reduce) snap() else tween(320, easing = Motion.Ui), label = "dock")
+                val bg by animateColorAsState(if (on) Pill else Color.Transparent, tween(if (reduce) 0 else 240), label = "dockBg")
+                val fg = if (on) OnPill else Muted
                 Row(
-                    Modifier.width(width).height(48.dp).clip(CircleShape).background(bg)
+                    Modifier.weight(weight).height(48.dp).clip(CircleShape).background(bg)
                         .pressable(label = "Open $name") { onSelect(i) }
                         .semantics(mergeDescendants = true) { role = Role.Tab; selected = on; contentDescription = name },
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(painterResource(placeIcon(name)), null, Modifier.size(22.dp), tint = if (on) DockAmber else DockIvory.copy(alpha = 0.78f))
-                    if (on && width > 70.dp) {
+                    Icon(painterResource(placeIcon(name)), null, Modifier.size(21.dp), tint = fg)
+                    if (on && weight > 1.6f) {
                         Spacer(Modifier.width(8.dp))
-                        Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF25232B), maxLines = 1, softWrap = false)
+                        if (placeIcon(name) == app.smartconvo.R.drawable.nk_wave) BrandMark(17f, color = if (Colors.p.dark) Color(0xFF005EA8) else Color.White)
+                        else Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = fg, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -112,9 +100,9 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
 }
 
 private fun placeIcon(name: String): Int = when (name) {
-    "My Space" -> app.smartconvo.R.drawable.nk_grid
+    "My Space" -> app.smartconvo.R.drawable.nk_stack
     "Communities", "Community" -> app.smartconvo.R.drawable.nk_people
-    else -> app.smartconvo.R.drawable.nk_spark
+    else -> app.smartconvo.R.drawable.nk_wave
 }
 
 /** While the library opens: the launch artwork on black, with its glancing eyes (kit launch art). */
