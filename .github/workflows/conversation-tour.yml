@@ -23,18 +23,6 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Cache MiniLM files
-        uses: actions/cache@v4
-        with:
-          path: models/minilm
-          key: minilm-${{ hashFiles('scripts/minilm.sha256') }}-app
-      - name: Cache MobileBERT files
-        uses: actions/cache@v4
-        with:
-          path: models/mobilebert
-          key: mobilebert-${{ hashFiles('scripts/mobilebert.sha256') }}-app
-      - name: Fetch models (pinned, checksummed; build time only)
-        run: scripts/fetch-minilm.sh && scripts/fetch-mobilebert.sh
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

@@ -36,10 +36,6 @@ import app.smartconvo.engine.structure.Corrections
 import app.smartconvo.engine.structure.DocMap
 import app.smartconvo.security.Originals
 import app.smartconvo.security.Vault
-import app.smartconvo.engine.semantic.SemanticIndex
-import app.smartconvo.semantic.AnswerReader
-import app.smartconvo.semantic.MeaningSearch
-import app.smartconvo.semantic.SqliteVectorStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -156,8 +152,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var textBytes by mutableStateOf(0L); private set
     var busy by mutableStateOf(false); private set
     /** Voice device link. Not connected until the device integration is wired in; no Bluetooth code yet. */
-    /** How questions are searched on this phone, e.g. "keyword + meaning (MiniLM)". */
-    var searchStatus by mutableStateOf<String?>(null); private set
     val imports = mutableStateListOf<ImportStatus>()
     /** Where the files being added now start in [imports]; the progress card counts only these. */
     var batchStart by mutableStateOf(0); private set
@@ -197,11 +191,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     private var folderBook: Folders? = null
     private var engine: AnswerEngine? = null
-    private var semantic: SemanticIndex? = null
-    private val vectorStore by lazy { SqliteVectorStore(app) }
-    private val meaning by lazy { MeaningSearch.load(app) }
-    /** MobileBERT answer reader, only with meaning search on (it reads the passages MiniLM finds). */
-    private val answerReader by lazy { if (meaning is MeaningSearch.Availability.Ready) AnswerReader.load(app) else null }
 
     /**
      * Whose My Space is open. Files, chats, stacks and nicknames are kept per account, so a second account on the
@@ -258,38 +247,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val lib = Library(libId, store)
             val book = Folders(libId, store)
             val names = Nicknames(libId, store)
-            val sem = (meaning as? MeaningSearch.Availability.Ready)?.let { SemanticIndex(it.embedder, libId, vectorStore) }
-            val eng = AnswerEngine(lib, semantic = sem, qa = sem?.let { answerReader }, corrections = corrections)
+            removeOldModelFiles()
+            val eng = AnswerEngine(lib, corrections = corrections)
             withContext(Dispatchers.Main) {
-                library = lib; engine = eng; semantic = sem; folderBook = book; nicknameBook = names; scope = Scope.Loose
+                library = lib; engine = eng; folderBook = book; nicknameBook = names; scope = Scope.Loose
                 refresh(); busy = false
                 loadChat()
-                indexMeanings()
             }
         }
     }
 
-    /** Embeds new passages in the background after the library changes; keyword search works meanwhile. */
-    private fun indexMeanings() {
-        val lib = library ?: return
-        val sem = semantic
-        if (sem == null) {
-            searchStatus = "Keyword search only. " + ((meaning as? MeaningSearch.Availability.KeywordOnly)?.reason ?: "")
-            return
-        }
-        viewModelScope.launch(Dispatchers.Default) {
-            val status = try {
-                sem.index(lib.index) { done, total ->
-                    if (done < total) viewModelScope.launch(Dispatchers.Main) { searchStatus = "Preparing meaning search: $done of $total passages" }
-                }
-                "Keyword + meaning search (MiniLM" + (if (answerReader != null) " + MobileBERT answers" else "") + ", on this phone)"
-            } catch (e: Throwable) {
-                // Out of memory or a model error: fall back to exact + keyword search with the same checks.
-                withContext(Dispatchers.Main) { semantic = null; engine = AnswerEngine(lib, corrections = corrections); applyScope() }
-                "Keyword search only. Meaning search stopped (${e.javaClass.simpleName})"
-            }
-            withContext(Dispatchers.Main) { searchStatus = status }
-        }
+    /**
+     * 0.9.3 has no on-device models. Phones updated from 0.9.2 still hold the copied MiniLM/MobileBERT files and
+     * the passage vectors (tens of MB); remove them once. Documents and chats are not touched.
+     */
+    private fun removeOldModelFiles() {
+        val app = getApplication<Application>()
+        listOf("minilm", "mobilebert").forEach { runCatching { java.io.File(app.noBackupFilesDir, it).deleteRecursively() } }
+        runCatching { app.deleteDatabase("vectors.db") }
     }
 
     private fun refresh() {
@@ -626,7 +601,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.Main) {
                     if (pos < imports.size) imports[pos] = status
                     refresh()
-                    indexMeanings()
                     if (newDocId != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.IMPORT_SUCCESS)
                     onDone?.invoke(newDocId)
                 }
@@ -661,7 +635,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 backgroundReading.remove(docId)
                 refresh()
-                indexMeanings()
             }
         }
     }
@@ -692,7 +665,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 if (pos < imports.size) imports[pos] = status
                 refresh()
-                indexMeanings()
                 if (newDocId != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.IMPORT_SUCCESS)
                 onDone?.invoke(newDocId)
             }
@@ -762,7 +734,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 refresh()
                 // The document's own chat is deleted with it; other chats keep their text but lose the source link.
                 loadChat()
-                indexMeanings() // also drops the deleted document's vectors
             }
         }
     }

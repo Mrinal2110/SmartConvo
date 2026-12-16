@@ -18,10 +18,6 @@ import app.smartconvo.engine.math.Numbers
 import app.smartconvo.engine.math.ParsedDate
 import app.smartconvo.engine.math.Quantity
 import app.smartconvo.engine.math.Spelling
-import app.smartconvo.engine.semantic.HybridRetrieval
-import app.smartconvo.engine.semantic.SemanticIndex
-import app.smartconvo.engine.semantic.SemanticSentenceReader
-import app.smartconvo.engine.semantic.ExtractiveQa
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
@@ -31,20 +27,15 @@ import java.time.YearMonth
  * field matching, document-grounded calculations and an extractive reader for prose.
  * Every value shown comes from an original source span or a recorded calculation.
  *
- * With [semantic] set, prose questions combine keyword hits with MiniLM similarity. Without it
- * (low-memory phones, model unavailable) search is exact + keyword only, with the same evidence checks.
+ * Search is exact + keyword only (0.9.3: no on-device models), with evidence checks on every answer.
  */
 class AnswerEngine(
     val library: Library,
     private val today: () -> LocalDate = { LocalDate.now() },
     private val reader: SpanReader = LexicalSentenceReader(),
-    private val semantic: SemanticIndex? = null,
-    /** MobileBERT answer reader: picks the exact answer words inside the best passages (null = off). */
-    private val qa: ExtractiveQa? = null,
     /** The person's corrections to document facts (kept and saved by the app). */
     val corrections: app.smartconvo.engine.structure.Corrections = app.smartconvo.engine.structure.Corrections(),
 ) {
-    private val semanticReader = semantic?.let { SemanticSentenceReader(it) }
 
     val state = ConversationState()
     private val tableQuestions = TableQuestions()
@@ -306,6 +297,8 @@ class AnswerEngine(
         if (forced == null && Claims.statement(q) == null && (!EXPLAIN.containsMatchIn(q) || TableQuestions.looksTabular(q))) tableQuestions.answer(q, idx.docs)?.let { return routed("table", it) }
         // Lab slice 2: general tables (lookup, filter, count, sum, average, min, max, top N, group, compare).
         if (forced == null && Claims.statement(q) == null) app.smartconvo.engine.table.TableEngine.answer(q, idx.docs)?.let { return routed("table-engine", it) }
+        // 0.9.3: arithmetic and comparisons over values stated in prose (computed, never copied from text).
+        if (forced == null && Claims.statement(q) == null) app.smartconvo.engine.plan.PlanExecutor.answer(q, idx.docs)?.let { return routed("plan", it) }
 
         // Structure: numbered sections, definitions, letter sender/recipient, contacts, limits, lists under a label.
         if (forced == null) structure.answer(q, idx.docs)?.let { a ->
@@ -685,88 +678,15 @@ class AnswerEngine(
     }
 
 
-    /**
-     * Lexical reader over the keyword shortlist, or over the hybrid shortlist when MiniLM is on.
-     * If the lexical reader abstains (the question uses other words than the document), the
-     * semantic reader may pick a sentence, subject to its similarity and margin thresholds.
-     */
-    private fun readProse(c: Ctx, asked: List<String>, keyword: List<Pair<Passage, Double>>, restrict: (Passage) -> Boolean): ReaderSpan? {
-        val keywordOnly = { extract(c, keyword.map { it.first }) ?: readPreferring(c.q, asked, keyword.map { it.first }, c.idx) }
-        val sem = semantic ?: return keywordOnly()
-        return try {
-            // While background indexing runs, this searches the vectors that are ready; keyword search covers the rest.
-            sem.tryIndex(library.index) // always the whole library: a scoped index would drop other documents' vectors
-            val qVec = sem.embedQuery(semanticQuery(c))
-            val shortlist = HybridRetrieval.fuse(keyword, sem.search(qVec, c.idx, 12, restrict), 8, SemanticSentenceReader.DEFAULT_MIN_PASSAGE)
-            extract(c, shortlist.map { it.passage })
-                ?: readPreferring(c.q, asked, shortlist.map { it.passage }, c.idx)
-                ?: semanticReader?.read(qVec, shortlist.filter { it.cosine != null })
-        } catch (e: Exception) {
-            keywordOnly() // a model failure must never block an answer that keyword search can give
-        } catch (e: OutOfMemoryError) {
-            keywordOnly()
-        }
-    }
-
-    /**
-     * MobileBERT over the top passages: the exact answer words plus the sentence around them. The model
-     * abstains (SQuAD 2.0 "no answer") when no passage answers; then the sentence readers may still try.
-     */
-    private fun extract(c: Ctx, passages: List<Passage>): ReaderSpan? {
-        val model = qa ?: return null
-        val question = c.q.trim().let { if (it.endsWith("?")) it else "$it?" }
-        var best: Pair<Passage, app.smartconvo.engine.semantic.QaSpan>? = null
-        var bestCover = -1
-        // "How many seats does the café have?": the café's row (café + seats) over the meeting room's (seats).
-        val asked = c.fieldTokens.ifEmpty { Text.contentTokens(c.q) }.filter { it !in INTENT_WORDS }
-        try {
-            for (p in passages.filter { it.block.text.length >= 12 }.distinctBy { it.block.ordinal to it.doc.docId }.take(QA_PASSAGES)) {
-                val s = model.answer(question, p.block.text) ?: continue
-                if (!answerTypeFits(c.q, p.block.text.substring(s.start, s.end))) continue
-                val sentence = Text.sentences(p.block.text).firstOrNull { s.start in it }?.let { p.block.text.substring(it.first, it.last + 1) } ?: p.block.text
-                val toks = Text.tokens(sentence).toSet()
-                val cover = asked.count { t -> Synonyms.expand(t).any { it in toks } }
-                if (best == null || cover > bestCover || (cover == bestCover && s.probability > best.second.probability)) { best = p to s; bestCover = cover }
-            }
-        } catch (e: Exception) {
-            return null // a model failure must never block the other readers
-        } catch (e: OutOfMemoryError) {
-            return null
-        }
-        val (p, s) = best ?: return null
-        val text = p.block.text
-        val sentence = Text.sentences(text).firstOrNull { s.start in it } ?: (s.start until s.end)
-        // Keep the shown sentence short: run-on slide text is cut to about 120 characters each side of the answer.
-        val from = if (s.start - sentence.first > 140) text.indexOf(' ', s.start - 120).let { if (it in sentence.first..s.start) it + 1 else sentence.first } else sentence.first
-        val to = if (sentence.last + 1 - s.end > 140) text.lastIndexOf(' ', s.end + 120).let { if (it >= s.end) it else sentence.last + 1 } else sentence.last + 1
-        fun cite(a: Int, b: Int) = Citation(p.doc.docId, p.doc.revision, p.doc.name, p.block.ordinal, p.block.locator, a, b, text)
-        return ReaderSpan(cite(from, to).trimmed(), s.probability, answer = cite(s.start, s.end))
-    }
-
-    /**
-     * The model's span must be the kind of thing asked for: a figure for "how much / how many",
-     * a time for "when" ("night" from "opening night" is not when it opens).
-     */
-    private fun answerTypeFits(q: String, answer: String): Boolean = when {
-        // "How much is a day pass?" asks for a price: "30" from "within 30 days" is not one.
-        PRICE_ASKED.containsMatchIn(q) -> CURRENCY.containsMatchIn(answer) || Regex("\\bfree\\b", RegexOption.IGNORE_CASE).containsMatchIn(answer)
-        AMOUNT.containsMatchIn(q) -> answer.any(Char::isDigit) || NUMBER_WORDS.containsMatchIn(answer)
-        WHEN_ASKED.containsMatchIn(q) -> TIME_EXPR.containsMatchIn(answer) || answer.any(Char::isDigit) || TIME_WORDS.containsMatchIn(answer)
-        WHO_ASKED.containsMatchIn(q) -> answer.any { it.isUpperCase() || it == '@' } // a name or contact, not "teams"
-        else -> true
-    }
+    /** The lexical reader over the keyword shortlist. */
+    private fun readProse(c: Ctx, asked: List<String>, keyword: List<Pair<Passage, Double>>, restrict: (Passage) -> Boolean): ReaderSpan? =
+        readPreferring(c.q, asked, keyword.map { it.first }, c.idx)
 
     private fun Citation.trimmed(): Citation {
         var a = start; var b = end
         while (a < b && blockText[a].isWhitespace()) a++
         while (b > a && blockText[b - 1].isWhitespace()) b--
         return copy(start = a, end = b)
-    }
-
-    /** The question with its resolved subject, so "how long is it covered?" is about the product in focus. */
-    private fun semanticQuery(c: Ctx): String {
-        val name = c.entity?.name ?: return c.q
-        return if (Text.containsPhrase(c.q, name)) c.q else "$name: ${c.q}"
     }
 
     /**
@@ -1264,7 +1184,6 @@ class AnswerEngine(
         private val BLANK_FORM_WORDS = Regex("(?:date(?: signed)?|signature|sign(?:ed)?(?: here)?|name|initials|n/?a|none|nil|tbd|-+|_+|x|q|e-?doc(?: signer)?(?: - [sd])?)")
 
         private const val MAX_LISTED = 8
-        private const val QA_PASSAGES = 4
         private val GENERIC_SECTION_WORDS = setOf("core", "key", "main", "other", "personal", "professional")
         private val NUMBER_WORDS = Regex("\\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|lakh|crore|million|billion|dozen|half|free)\\b", RegexOption.IGNORE_CASE)
         private val TIME_WORDS = Regex("\\b(noon|midnight|morning|evening|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|weeks?|months?|years?|days?|hours?)\\b", RegexOption.IGNORE_CASE)
