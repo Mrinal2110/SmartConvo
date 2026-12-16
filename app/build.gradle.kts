@@ -102,6 +102,9 @@ android {
         versionName = shared["versionName"].toString()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         fun quoted(v: String?) = "\"" + (v ?: "").replace("\\", "").replace("\"", "") + "\""
+        // Beta builds start with "Phone and dore cloud" selected. Set dore.betaCloudDefault=false before public launch
+        // so neither storage choice is preselected (DPDP).
+        buildConfigField("boolean", "BETA_CLOUD_DEFAULT", (findProperty("dore.betaCloudDefault") as String? ?: "true"))
         buildConfigField("String", "DORE_API_URL", quoted(findProperty("dore.apiUrl") as String?))
         for (k in listOf("PROJECT_ID", "SENDER_ID", "BUCKET", "APP_ID", "API_KEY", "WEB_CLIENT_ID")) {
             buildConfigField("String", "FIREBASE_$k", quoted(firebaseIds[k]))

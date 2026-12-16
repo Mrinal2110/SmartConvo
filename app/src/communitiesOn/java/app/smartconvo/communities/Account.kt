@@ -215,14 +215,16 @@ internal fun VerifyEmailScreen() {
 
 /**
  * Once per account on this phone: the name for the greeting, a @username (shared with community handles), and
- * where files are kept. The two storage choices are equal and neither is preselected (DPDP).
+ * where files are kept. In beta builds (BuildConfig.BETA_CLOUD_DEFAULT) the cloud choice starts selected and a
+ * tester notice is shown; with the flag off, the two choices are equal and neither is preselected (DPDP).
  */
 @Composable
 internal fun SetupScreen(vm: AppViewModel) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(vm.displayName.ifEmpty { Dore.displayName.orEmpty() }) }
     var username by remember { mutableStateOf(suggestUsername(Dore.displayName ?: Dore.email.orEmpty())) }
-    var keep by remember { mutableStateOf(vm.keepFiles) }
+    val beta = app.smartconvo.BuildConfig.BETA_CLOUD_DEFAULT
+    var keep by remember { mutableStateOf(vm.keepFiles ?: if (beta) "cloud" else null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val handleOk = Regex("^[a-z0-9_]{3,30}$").matches(username.trim().removePrefix("@").lowercase())
@@ -251,10 +253,15 @@ internal fun SetupScreen(vm: AppViewModel) {
         Text(
             when (keep) {
                 "phone" -> "Files, chats and answers stay on this phone."
-                "cloud" -> "Cloud backup isn't switched on in this version. Nothing is uploaded until it is, and you'll be asked first."
+                "cloud" -> "Recommended for this beta. Backup starts in a later update; until then nothing is uploaded. You can switch to phone only anytime in Settings."
                 else -> "Choose one to continue."
             },
             fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 8.dp),
+        )
+        if (beta) Text(
+            "This is a beta test build. To help dore get better, it records what it understood about your files and " +
+                "how well it answered, never the files or their text. By continuing you agree to this.",
+            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 14.dp),
         )
         Spacer(Modifier.height(26.dp))
         PillButton("Continue", modifier = Modifier.fillMaxWidth(), enabled = !busy && name.isNotBlank() && handleOk && keep != null) {
