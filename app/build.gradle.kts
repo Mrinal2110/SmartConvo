@@ -145,6 +145,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     sourceSets["main"].java.srcDir(if (communities) "src/communitiesOn/java" else "src/communitiesOff/java")
     if (communities) sourceSets["main"].manifest.srcFile(communitiesManifest)
     // The sample documents and question list shared with the engine's JVM suite (testdata/).
@@ -201,6 +202,14 @@ dependencies {
         implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     }
 
+    // JVM screenshots of the screens (no emulator here): Robolectric renders Compose, Roborazzi saves PNGs.
+    testImplementation(composeBom)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.82.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.82.0")
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

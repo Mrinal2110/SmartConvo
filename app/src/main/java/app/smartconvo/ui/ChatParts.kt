@@ -3,6 +3,9 @@ package app.smartconvo.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.res.painterResource
+import app.smartconvo.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,13 +65,18 @@ import java.util.Calendar
 
 // ------------------------------------------------------------------------------------------ home
 
-/** Home header: chats on the left, the "dore" name in the middle, your profile picture on the right. */
+/** Home header (kit 01): chats on the left, the "dore" name in the middle, your picture on the right. Over the
+ *  panorama the buttons lose their fill and the name turns white, like the kit. */
 @Composable
-internal fun HomeHeader(vm: AppViewModel, onHistory: () -> Unit) {
+internal fun HomeHeader(vm: AppViewModel, onHistory: () -> Unit, overScene: Boolean = false) {
     val nav = LocalNav.current
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        CircleButton("Chats", onHistory) { Icon(Icons.Default.Menu, null, Modifier.size(20.dp), tint = TextHi) }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Wordmark(26f) }
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).then(if (overScene) Modifier else Modifier.background(Card)).clickable(onClick = onHistory)
+                .semantics { contentDescription = "Chats"; role = Role.Button },
+            contentAlignment = Alignment.Center,
+        ) { Icon(painterResource(R.drawable.nk_menu), null, Modifier.size(22.dp), tint = if (overScene) Color.White else TextHi) }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Wordmark(28f, color = if (overScene) Color.White else TextHi) }
         Avatar(vm.displayName.ifEmpty { app.smartconvo.communities.CommunitiesEntry.accountName.orEmpty() }, 44.dp) { nav.push(Dest.Settings) }
     }
 }
@@ -92,47 +100,49 @@ internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp, onClick: ((
     ) { Text(name.trim().take(1).uppercase().ifEmpty { "D" }, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold, color = OnAccent) }
 }
 
-/** "Good evening, Mrinal": from the profile name and the phone's clock. The middle stays empty for now. */
+/** "Good morning," and the first name in an italic serif, in amber (kit 01), at the foot of the panorama. */
 @Composable
-internal fun Greeting(vm: AppViewModel) {
-    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
-    val part = when (hour) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; in 17..21 -> "Good evening"; else -> "Hello" }
+internal fun Greeting(vm: AppViewModel, hour: Hour = Hour.now()) {
     val first = vm.displayName.ifEmpty { app.smartconvo.communities.CommunitiesEntry.accountName.orEmpty() }.trim().substringBefore(' ')
-    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 18.dp)) {
-        Text(if (first.isEmpty()) "$part." else "$part,\n$first", style = Type.display, color = TextHi, modifier = Modifier.riseIn(0))
+    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 18.dp), verticalArrangement = Arrangement.Bottom) {
+        Text(
+            if (first.isEmpty()) hour.greeting + "." else hour.greeting + ",",
+            style = Type.display.copy(fontSize = 38.sp, lineHeight = 44.sp), color = TextHi, modifier = Modifier.riseIn(0),
+        )
+        if (first.isNotEmpty()) Text(
+            first, color = GoldText, modifier = Modifier.riseIn(1),
+            style = androidx.compose.ui.text.TextStyle(
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                fontSize = 45.sp, lineHeight = 52.sp,
+            ),
+        )
         if (vm.documents.isEmpty()) Text(
             "Add a file in My Space, then ask anything about it. Files stay on this phone.",
-            fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 14.dp).riseIn(1),
+            fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 14.dp).riseIn(2),
         )
+        Spacer(Modifier.height(24.dp))
     }
 }
 
-/** Waveform with a small arrow: Talk to dore (voice chat), and its choices. */
+/** Talk to dore (kit 01): one amber circle with the wave. Long-press for the voice choices. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun TalkPill(vm: AppViewModel, onTalk: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Row(
-            Modifier.height(40.dp).clip(CircleShape).background(Pill),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.height(40.dp).clickable(onClick = onTalk).semantics { contentDescription = "Talk to dore"; role = Role.Button }.padding(start = 12.dp, end = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.GraphicEq, null, Modifier.size(20.dp), tint = OnPill) }
-            Box(
-                Modifier.height(40.dp).clickable { open = true }.semantics { contentDescription = "Voice choices"; role = Role.Button }.padding(start = 2.dp, end = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(16.dp), tint = OnPill) }
-        }
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(Pill)
+                .combinedClickable(onClick = onTalk, onLongClick = { open = true }, onLongClickLabel = "Voice choices")
+                .semantics { contentDescription = "Talk to dore"; role = Role.Button },
+            contentAlignment = Alignment.Center,
+        ) { Icon(painterResource(R.drawable.nk_wave), null, Modifier.size(22.dp), tint = OnPill) }
         DropdownMenu(open, { open = false }, containerColor = Card2) {
-            DropdownMenuItem(text = { Text("Talk to dore") }, leadingIcon = { Icon(Icons.Default.GraphicEq, null) }, onClick = { open = false; onTalk() })
+            DropdownMenuItem(text = { Text("Talk to dore") }, leadingIcon = { Icon(painterResource(R.drawable.nk_wave), null) }, onClick = { open = false; onTalk() })
             DropdownMenuItem(
                 text = { Text("Read answers aloud") },
                 trailingIcon = { Switch(vm.readAloud, null) },
                 onClick = { vm.updateReadAloud(!vm.readAloud) },
             )
-            DropdownMenuItem(text = { Text("Voice: English (India)", color = Muted) }, onClick = { open = false }, enabled = false)
         }
     }
 }

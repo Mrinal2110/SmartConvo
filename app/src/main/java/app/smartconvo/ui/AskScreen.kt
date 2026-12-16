@@ -54,6 +54,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -134,6 +136,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import app.smartconvo.engine.AnswerRecord
@@ -255,12 +258,17 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
     }
 
     // Back from DoRe leaves the app, like any home tab; My Space and Community come back here first.
-    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
-        if (docId == null) HomeHeader(vm, onHistory = { vm.loadHistory(); showingHistory = true })
+    // Home with nothing asked yet: the panorama (kit screen 01) fills the top, the greeting sits where it fades.
+    val panorama = docId == null && vm.chat.isEmpty() && !imeVisible
+    val hour = remember { Hour.now() }
+    Box(Modifier.fillMaxSize()) {
+    if (panorama) Scene(hour, Modifier.fillMaxWidth().fillMaxHeight(0.6f))
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(horizontal = 12.dp)) {
+        if (docId == null) HomeHeader(vm, onHistory = { vm.loadHistory(); showingHistory = true }, overScene = panorama)
         else DocHeader(vm, docId)
         WorkCard(vm, Modifier.padding(horizontal = 6.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (vm.chat.isEmpty()) { if (docId == null) Greeting(vm) else EmptyDocChat(vm, docId) }
+            if (vm.chat.isEmpty()) { if (docId == null) Greeting(vm, hour) else EmptyDocChat(vm, docId) }
             else LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 6.dp), state = listState, reverseLayout = true,
                 contentPadding = PaddingValues(vertical = 12.dp),
@@ -321,11 +329,11 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
             target?.let { t -> if (token == null) ScopeChip(vm.mentionLabel(t) ?: "", t is Scope.InFolder) { target = null } }
             // The message bar: one slim row, like any chat app: add, the text, voice, send.
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(26.dp)).background(Bar).border(0.5.dp, Line, RoundedCornerShape(26.dp))
+                Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(32.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(32.dp))
                     .padding(start = 6.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RoundAction(Icons.Default.Add, "Add a document", background = Color.Transparent, tint = TextHi, size = 40.dp) { shell.onAdd() }
+                RoundAction(ImageVector.vectorResource(app.smartconvo.R.drawable.nk_plus), "Add a file", background = Color.Transparent, tint = TextHi, size = 48.dp) { shell.onAdd() }
                 TextField(
                     value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -343,18 +351,19 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
                 if (listening) { MicWave(micLevel); Spacer(Modifier.width(4.dp)) }
                 // Mic: dictation. What you say is typed into the box; you check it, then send.
                 if (input.isBlank() || listening) RoundAction(
-                    if (listening) Icons.Default.Stop else Icons.Default.Mic, if (listening) "Stop dictating" else "Dictate",
-                    background = if (listening) Danger else Color.Transparent, tint = if (listening) OnPill else TextHi, size = 40.dp,
+                    if (listening) Icons.Default.Stop else ImageVector.vectorResource(app.smartconvo.R.drawable.nk_mic), if (listening) "Stop dictating" else "Dictate: type by voice",
+                    background = if (listening) Danger else Color.Transparent, tint = if (listening) Color.White else TextHi, size = 48.dp,
                 ) {
                     if (listening) { speech.stop(); listening = false; listenAfterSpeech = false }
                     else if (!speech.available) voiceNote = "Speech recognition isn't available on this phone. You can type your question."
                     else { speakAnswers = false; if (micAllowed()) startListening() else micPermission.launch(Manifest.permission.RECORD_AUDIO) }
                 }
-                else if (input.isNotBlank()) RoundAction(Icons.Default.ArrowUpward, "Send question", background = Pill, tint = OnPill, size = 40.dp) { send() }
+                else if (input.isNotBlank()) RoundAction(ImageVector.vectorResource(app.smartconvo.R.drawable.nk_up), "Send question", background = Pill, tint = OnPill, size = 48.dp) { send() }
                 // Voice chat: the waveform opens Talk to dore; its arrow holds the voice choices.
                 else TalkPill(vm, onTalk = { nav.push(Dest.Talk(docId)) })
             }
         }
+    }
     }
     checking?.let { t -> AnswerCheckSheet(vm, t, onClose = { checking = null }) }
     if (choosingScope) {
@@ -424,13 +433,13 @@ private fun ScopeChip(label: String, stack: Boolean, onClear: () -> Unit) {
 }
 
 @Composable
-private fun RoundAction(icon: ImageVector, description: String, background: Color, tint: Color, enabled: Boolean = true, size: Dp = 40.dp, outlined: Boolean = false, onClick: () -> Unit) {
+private fun RoundAction(icon: ImageVector, description: String, background: Color, tint: Color, enabled: Boolean = true, size: Dp = 48.dp, outlined: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier.size(size).clip(CircleShape).background(background).then(if (outlined) Modifier.border(1.dp, Line, CircleShape) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(19.dp), tint = tint) }
+    ) { Icon(icon, null, Modifier.size(22.dp), tint = tint) }
 }
 
 /**

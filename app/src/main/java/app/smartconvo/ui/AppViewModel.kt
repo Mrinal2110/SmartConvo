@@ -132,6 +132,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateShowWhatDoreRead(on: Boolean) { showWhatDoreRead = on; prefs.edit().putBoolean("show_what_dore_read", on).apply() }
     var speechRate by mutableStateOf(prefs.getFloat("speech_rate", 1.0f)); private set
     fun updateSpeechRate(r: Float) { speechRate = r; prefs.edit().putFloat("speech_rate", r).apply() }
+    /** dore's voice language (speaking and listening), e.g. "en-IN", "hi-IN", "te-IN". The app's own text follows the phone. */
+    var voiceLanguage by mutableStateOf(prefs.getString("voice_language", "en-IN") ?: "en-IN"); private set
+    fun updateVoiceLanguage(tag: String) { voiceLanguage = tag; prefs.edit().putString("voice_language", tag).apply() }
     var textScale by mutableStateOf(prefs.getFloat("text_scale", 1.0f)); private set
     fun updateTextScale(r: Float) { textScale = r; prefs.edit().putFloat("text_scale", r).apply() }
 

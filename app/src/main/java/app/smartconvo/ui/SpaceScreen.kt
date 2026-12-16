@@ -1,5 +1,16 @@
 package app.smartconvo.ui
 
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import app.smartconvo.R
+
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -140,131 +151,127 @@ private sealed interface DocSheet {
 private val FILTERS = listOf("Documents", "Stacks")
 
 /**
- * Documents tab: a counts card, search, a segmented filter, a colourful folder grid and the recent
- * documents. Long-press a document to select several and group them; tap a folder to open it;
- * swipe a document left to remove it.
+ * My Space (Nocturne kit 03): a dated Timeline of every file, newest first. The newest is a feature card with
+ * separate Chat and Talk actions. Search by title, nickname or stack; #stack chips filter the Timeline (a file
+ * can be in several stacks) and show "Ask #stack" to chat across that stack. Tap a file to open its chat;
+ * long-press for its options, or to select several and group them.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     val shell = LocalShell.current
     val nav = LocalNav.current
-    // A file opens its own chat; a stack is asked on the dore screen with the stack already picked.
     val onAsk: (Scope) -> Unit = { s -> if (s is Scope.OneDocument) onOpen(s.docId) else { vm.pendingTarget = s; shell.onChat() } }
     val onRead: (String) -> Unit = { id -> if (vm.originals.has(id)) nav.push(Dest.FileView(id)) else nav.push(Dest.WhatDoreRead(id)) }
-    var openFolderId by rememberSaveable { mutableStateOf<String?>(null) }
+    var stackId by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var compact by rememberSaveable { mutableStateOf(false) }
+    var oldestFirst by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var sheet by remember { mutableStateOf<DocSheet?>(null) }
     var confirmDelete by remember { mutableStateOf<DocumentRevision?>(null) }
     var confirmFolderDelete by remember { mutableStateOf<Folder?>(null) }
-    // Folders and loose documents are kept apart: one tab each.
-    var filter by rememberSaveable { mutableIntStateOf(if (vm.folders.isEmpty()) 0 else 1) }
-    val reduce = LocalReduceMotion.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
-    val openFolder = openFolderId?.let { id -> vm.folders.firstOrNull { it.id == id } }
-    if (openFolderId != null && openFolder == null) openFolderId = null
-    BackHandler(enabled = selected.isNotEmpty() || openFolder != null) {
-        if (selected.isNotEmpty()) selected = emptySet() else openFolderId = null
+    val stack = stackId?.let { id -> vm.folders.firstOrNull { it.id == id } }
+    if (stackId != null && stack == null) stackId = null
+    BackHandler(enabled = selected.isNotEmpty() || stack != null || query.isNotEmpty()) {
+        when { selected.isNotEmpty() -> selected = emptySet(); query.isNotEmpty() -> query = ""; else -> stackId = null }
     }
     fun toggle(id: String) { selected = if (id in selected) selected - id else selected + id }
+    val q = query.trim().lowercase().removePrefix("#").removePrefix("@")
+    val docs = vm.documents
+        .filter { stack == null || it.docId in stack.docIds }
+        .filter { d ->
+            q.isEmpty() || vm.titleOf(d.docId).lowercase().contains(q) || vm.nicknames[d.docId]?.lowercase()?.contains(q) == true ||
+                vm.stacksOf(d.docId).any { it.name.lowercase().contains(q) }
+        }
+        .let { l -> if (oldestFirst) l.sortedBy { it.importedAtMillis } else l.sortedByDescending { it.importedAtMillis } }
+    val haptics = LocalHapticFeedback.current
 
     Box(Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = openFolder?.id,
-            transitionSpec = {
-                // Opening a folder slides in from the right; going back slides the other way.
-                val dir = if (targetState != null) 1 else -1
-                if (reduce) fadeIn(snap()) togetherWith fadeOut(snap())
-                else (slideInHorizontally(tween(420, easing = Smooth)) { dir * it / 5 } + fadeIn(tween(260))) togetherWith
-                    (slideOutHorizontally(tween(420, easing = Smooth)) { -dir * it / 5 } + fadeOut(tween(180)))
-            },
-            label = "folder",
-        ) { folderId ->
-            val folder = vm.folders.firstOrNull { it.id == folderId }
-            // The Documents tab lists every document; a stack lists its own (a document can be in several stacks).
-            val docs = (if (folder == null) vm.documents else vm.documents.filter { it.docId in folder.docIds })
-                .sortedByDescending { it.importedAtMillis }
-            val folders = vm.folders
-            val showFolders = folder == null && filter == 1
-            val showDocs = folder != null || filter == 0
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = NAV_SPACE + 40.dp)) {
-                if (folder == null) {
-                    item {
-                        ScreenHeader("My Space", Modifier.riseIn(0)) {
-                            RoundIcon(Icons.Default.Settings, "Settings", shell.onSettings)
-                        }
-                    }
-                    item { WorkCard(vm, Modifier.padding(top = 4.dp)) }
-                    if (vm.imports.any { it.ok == false }) item { ImportList(vm) }
-                    if (vm.documents.isNotEmpty()) {
-                        item { Segmented(FILTERS, filter, { filter = it }, Modifier.padding(top = 16.dp).riseIn(2)) }
-                    }
-                    if (showFolders && vm.documents.isNotEmpty()) item {
-                        // Stacks are made here: pick the documents that belong together, then name the stack.
-                        Row(Modifier.fillMaxWidth().padding(top = 14.dp)) { PillButton("New stack", Icons.Default.CreateNewFolder) { sheet = DocSheet.NewFolder } }
-                    }
-                    if (showFolders && folders.isNotEmpty()) {
-                        item { Spacer(Modifier.height(10.dp)) }
-                        itemsIndexed(folders.chunked(2), key = { _, row -> "f" + row.first().id }) { r, row ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).riseIn(4 + r), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                row.forEachIndexed { i, f ->
-                                    val accent = Accents[vm.folders.indexOf(f).coerceAtLeast(0) % Accents.size]
-                                    FolderCard(f, accent, Modifier.weight(1f), onLongClick = { sheet = DocSheet.FolderMenu(f.id, inside = false) }) { selected = emptySet(); openFolderId = f.id }
-                                    if (row.size == 1 && i == 0) Spacer(Modifier.weight(1f))
-                                }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 21.dp, end = 21.dp, bottom = 120.dp)) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("My Space", style = Type.display.copy(fontSize = 32.sp, lineHeight = 38.sp), modifier = Modifier.weight(1f).semantics { heading() })
+                    Avatar(vm.displayName.ifEmpty { app.smartconvo.communities.CommunitiesEntry.accountName.orEmpty() }, 48.dp) { shell.onSettings() }
+                }
+            }
+            item { WorkCard(vm) }
+            if (vm.imports.any { it.ok == false }) item { ImportList(vm) }
+            if (vm.documents.isEmpty()) item { EmptyLibrary { shell.onAdd() } } else {
+                item {
+                    SearchField(query, { query = it }, oldestFirst) { oldestFirst = !oldestFirst }
+                }
+                item {
+                    // All files, then each stack as a #chip; long-press a stack chip for rename and delete.
+                    LazyRow(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { StackChip("All files", stack == null) { stackId = null } }
+                        items(vm.folders, key = { it.id }) { f ->
+                            StackChip("#" + f.name, f.id == stackId, onLongClick = { sheet = DocSheet.FolderMenu(f.id, inside = false) }) {
+                                stackId = if (f.id == stackId) null else f.id
                             }
                         }
-                    }
-                    if (showDocs && docs.isNotEmpty()) item { Spacer(Modifier.height(10.dp)) }
-                    if (vm.documents.isEmpty()) item { EmptyLibrary { picker.launch(MIMES) } }
-                } else {
-                    item {
-                        FolderHeader(
-                            folder, Accents[vm.folders.indexOf(folder).coerceAtLeast(0) % Accents.size],
-                            onBack = { openFolderId = null }, onAsk = { onAsk(Scope.InFolder(folder.id)) },
-                            onMenu = { sheet = DocSheet.FolderMenu(folder.id, inside = true) }, onAdd = { sheet = DocSheet.AddTo(folder.id) },
-                        )
-                    }
-                    if (docs.isEmpty()) item {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("This stack is empty", color = Muted)
-                            Spacer(Modifier.height(14.dp))
-                            PillButton("Add documents", Icons.Default.Add) { sheet = DocSheet.AddTo(folder.id) }
-                        }
+                        item { StackChip("+ New stack", false, outlinedOnly = true) { sheet = DocSheet.NewFolder } }
                     }
                 }
-                if (showDocs) itemsIndexed(docs, key = { _, d -> d.docId }) { i, d ->
-                    Box(Modifier.riseIn(5 + i)) {
-                        DocumentRow(
-                            d, nickname = vm.nicknames[d.docId], folderName = if (folder == null) vm.stacksOf(d.docId).joinToString(", ") { it.name }.ifEmpty { null } else null,
-                            selecting = selected.isNotEmpty(), selected = d.docId in selected,
-                            onClick = { if (selected.isNotEmpty()) toggle(d.docId) else onOpen(d.docId) },
-                            onLongClick = { toggle(d.docId) },
-                            onMore = { sheet = DocSheet.Actions(d) },
-                            onAsk = { onAsk(Scope.OneDocument(d.docId)) },
-                            reading = vm.backgroundReading[d.docId]?.first,
-                        )
+                item {
+                    Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stack?.let { "#" + it.name } ?: "Timeline", style = Type.title.copy(fontSize = 24.sp), modifier = Modifier.weight(1f).semantics { heading() })
+                        Box(
+                            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Card)
+                                .clickable { compact = !compact }.semantics { contentDescription = if (compact) "Show the timeline" else "Show a compact list"; role = Role.Button },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(painterResource(if (compact) R.drawable.nk_clock else R.drawable.nk_list), null, Modifier.size(22.dp), tint = TextHi) }
                     }
+                }
+                if (docs.isEmpty()) item {
+                    Text(if (query.isNotEmpty()) "Nothing matches \"$query\"." else "No files in this stack yet.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 28.dp))
+                }
+                itemsIndexed(docs, key = { _, d -> d.docId }) { i, d ->
+                    val prev = docs.getOrNull(i - 1)
+                    val showDate = prev == null || dayOf(prev.importedAtMillis) != dayOf(d.importedAtMillis)
+                    TimelineEntry(
+                        vm, d, first = i == 0, last = i == docs.lastIndex, showDate = showDate && !compact, compact = compact,
+                        feature = i == 0 && !compact && q.isEmpty() && selected.isEmpty(),
+                        selecting = selected.isNotEmpty(), selected = d.docId in selected,
+                        onClick = { if (selected.isNotEmpty()) toggle(d.docId) else onOpen(d.docId) },
+                        onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
+                        onTalk = { nav.push(Dest.Talk(d.docId)) },
+                        modifier = Modifier.riseIn(3 + i.coerceAtMost(8)),
+                    )
                 }
             }
         }
-        // Add: one round button in the corner, out of the way of the list.
-        if (selected.isEmpty() && vm.documents.isNotEmpty()) Box(
-            Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp).size(58.dp).clip(CircleShape).background(Pill)
+        // A stack chosen: one bar to chat across it (kit: "Ask #stack"). Otherwise the round add button.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = stack != null && selected.isEmpty() && stack.docIds.isNotEmpty(), modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            Row(
+                Modifier.padding(start = 21.dp, end = 21.dp, bottom = 16.dp).fillMaxWidth().height(56.dp).clip(CircleShape).background(Pill)
+                    .clickable { stack?.let { onAsk(Scope.InFolder(it.id)) } }.semantics { role = Role.Button }.padding(horizontal = 22.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(20.dp), tint = OnPill)
+                Spacer(Modifier.width(10.dp))
+                Text("Ask #" + (stack?.name ?: ""), color = OnPill, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (selected.isEmpty() && stack == null && vm.documents.isNotEmpty()) Box(
+            Modifier.align(Alignment.BottomEnd).padding(end = 21.dp, bottom = 18.dp).size(64.dp).clip(RoundedCornerShape(20.dp)).background(Pill)
                 .pressable(label = "Add to My Space", onClick = shell.onAdd),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Default.Add, null, tint = OnPill, modifier = Modifier.size(26.dp)) }
-        // Selection bar: slides up above the navigation while documents are selected.
+        ) { Icon(painterResource(R.drawable.nk_plus), null, tint = OnPill, modifier = Modifier.size(28.dp)) }
+        // Selection bar: slides up while files are selected.
         AnimatedVisibility(
             visible = selected.isNotEmpty(), modifier = Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
         ) {
             SelectionBar(
-                count = selected.size, inFolder = openFolder != null,
+                count = selected.size, inFolder = stack != null,
                 onClear = { selected = emptySet() },
                 onGroup = { sheet = DocSheet.NameFolder(selected) },
                 onMove = { sheet = DocSheet.MoveTo(selected) },
-                onTakeOut = { openFolder?.let { vm.removeFromFolder(it.id, selected) }; selected = emptySet() },
+                onTakeOut = { stack?.let { vm.removeFromFolder(it.id, selected) }; selected = emptySet() },
             )
         }
     }
@@ -281,15 +288,17 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     onAsk = { sheet = null; onAsk(Scope.OneDocument(s.doc.docId)) },
                     onRemove = { sheet = null; confirmDelete = s.doc },
                     onNickname = { sheet = DocSheet.Nickname(s.doc) },
+                    onStack = { sheet = DocSheet.MoveTo(setOf(s.doc.docId)) },
+                    onSelect = { sheet = null; selected = setOf(s.doc.docId) },
                 )
                 is DocSheet.Nickname -> NicknameSheet(displayTitle(s.doc.name), vm.nicknames[s.doc.docId].orEmpty()) { vm.setNickname(s.doc.docId, it).also { e -> if (e == null) sheet = null } }
-                DocSheet.NewFolder -> AddDocumentsSheet(vm.documents, vm, title = "New stack: pick documents", action = "Next") { ids -> sheet = if (ids.isEmpty()) null else DocSheet.NameFolder(ids) }
+                DocSheet.NewFolder -> AddDocumentsSheet(vm.documents, vm, title = "New stack: pick files", action = "Next") { ids -> sheet = if (ids.isEmpty()) null else DocSheet.NameFolder(ids) }
                 is DocSheet.NameFolder -> NameFolderSheet(
                     title = if (s.folderId == null) "New stack" else "Rename stack",
                     initial = s.folderId?.let { id -> vm.folders.firstOrNull { it.id == id }?.name } ?: vm.suggestFolderName(),
                     action = if (s.folderId == null) "Create stack" else "Save name",
                 ) { name ->
-                    if (s.folderId == null) { vm.createFolder(name, s.docIds); filter = 1 } else vm.renameFolder(s.folderId, name)
+                    if (s.folderId == null) vm.createFolder(name, s.docIds) else vm.renameFolder(s.folderId, name)
                     selected = emptySet(); sheet = null
                 }
                 is DocSheet.MoveTo -> MoveToSheet(
@@ -307,7 +316,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     val folder = vm.folders.firstOrNull { it.id == s.folderId }
                     if (folder != null) FolderMenu(
                         folder, s.inside,
-                        onView = { sheet = null; selected = emptySet(); openFolderId = folder.id },
+                        onView = { sheet = null; selected = emptySet(); stackId = folder.id },
                         onChat = { sheet = null; onAsk(Scope.InFolder(folder.id)) },
                         onRename = { sheet = DocSheet.NameFolder(emptySet(), folder.id) },
                         onDelete = { sheet = null; confirmFolderDelete = folder },
@@ -319,8 +328,8 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     confirmDelete?.let { d ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null }, containerColor = Card,
-            title = { Text("Delete ${displayTitle(d.name)}?") },
-            text = { Text("It is removed from DoRe with its chat. Your original file is not affected.", color = Muted) },
+            title = { Text("Delete ${vm.titleOf(d.docId)}?") },
+            text = { Text("It is removed from dore with its chat. Your original file is not affected.", color = Muted) },
             confirmButton = { TextButton(onClick = { vm.delete(d.docId); confirmDelete = null }) { Text("Delete", color = Danger) } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Keep", color = TextHi) } },
         )
@@ -328,11 +337,166 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     confirmFolderDelete?.let { f ->
         AlertDialog(
             onDismissRequest = { confirmFolderDelete = null }, containerColor = Card,
-            title = { Text("Delete stack ${f.name}?") },
-            text = { Text("Its chat is deleted. Its documents stay in your library.", color = Muted) },
-            confirmButton = { TextButton(onClick = { vm.deleteFolder(f.id); confirmFolderDelete = null; openFolderId = null }) { Text("Delete stack", color = Danger) } },
+            title = { Text("Delete stack #${f.name}?") },
+            text = { Text("Its chat is deleted. Its files stay in My Space.", color = Muted) },
+            confirmButton = { TextButton(onClick = { vm.deleteFolder(f.id); confirmFolderDelete = null; stackId = null }) { Text("Delete stack", color = Danger) } },
             dismissButton = { TextButton(onClick = { confirmFolderDelete = null }) { Text("Keep", color = TextHi) } },
         )
+    }
+}
+
+/** Kit search: a rounded field with the search mark, and the sort toggle on the right. */
+@Composable
+private fun SearchField(value: String, onChange: (String) -> Unit, oldestFirst: Boolean, onSort: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(20.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(20.dp)).padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = Muted)
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text("Find a file or stack", color = Muted, fontSize = 16.sp)
+            androidx.compose.foundation.text.BasicTextField(
+                value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = "Find a file or stack" }, singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = TextHi, fontSize = 16.sp, fontFamily = Sans),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(TextHi),
+            )
+        }
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onSort)
+                .semantics { contentDescription = if (oldestFirst) "Sorted oldest first. Show newest first" else "Sorted newest first. Show oldest first"; role = Role.Button },
+            contentAlignment = Alignment.Center,
+        ) { Icon(painterResource(R.drawable.nk_sort), null, Modifier.size(22.dp), tint = if (oldestFirst) GoldText else TextHi) }
+    }
+}
+
+/** A #stack chip: the selected one on the warm tint with amber text, the rest outlined. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StackChip(label: String, on: Boolean, outlinedOnly: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Box(
+        Modifier.height(48.dp).clip(CircleShape).background(if (on) Tint else Color.Transparent)
+            .then(if (on) Modifier else Modifier.border(1.dp, Line, CircleShape))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics { role = Role.Tab; selected = on }.padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (on) GoldText else if (outlinedOnly) Muted else TextHi, maxLines = 1)
+    }
+}
+
+private fun dayOf(millis: Long): Long {
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = millis }
+    return c.get(java.util.Calendar.YEAR) * 1000L + c.get(java.util.Calendar.DAY_OF_YEAR)
+}
+
+private fun metaLine(vm: AppViewModel, d: DocumentRevision): String {
+    val tables = d.blocks.asSequence().mapNotNull { b -> b.locator.table?.let { t -> (b.locator.page ?: 0) to t } }.distinct().count().takeIf { it > 0 }
+    return listOfNotNull(formatTag(d.format), d.pageCount?.let { partCount(d.format, it) }, tables?.let { if (it == 1) "1 table" else "$it tables" })
+        .joinToString(" · ")
+}
+
+/**
+ * One file on the Timeline: the day on the left rail (Today in amber with a ringed marker, then day and month),
+ * a paper miniature, title, type and size, and its @nickname (amber) and #stacks. The newest is a feature card.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TimelineEntry(
+    vm: AppViewModel, d: DocumentRevision, first: Boolean, last: Boolean, showDate: Boolean, compact: Boolean, feature: Boolean,
+    selecting: Boolean, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onTalk: () -> Unit, modifier: Modifier = Modifier,
+) {
+    val title = vm.titleOf(d.docId)
+    val tags = listOfNotNull(vm.nicknames[d.docId]?.let { "@$it" }) to vm.stacksOf(d.docId).map { "#" + it.name }
+    val today = dayOf(d.importedAtMillis) == dayOf(System.currentTimeMillis())
+    val cal = java.util.Calendar.getInstance().apply { timeInMillis = d.importedAtMillis }
+    Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+        if (!compact) {
+            // The rail: date on the left, a dot on the line.
+            Box(Modifier.width(58.dp).fillMaxHeight()) {
+                if (showDate) Column(Modifier.padding(top = if (feature) 26.dp else 16.dp)) {
+                    if (today) Text("Today", color = GoldText, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    else {
+                        Text("%02d".format(cal.get(java.util.Calendar.DAY_OF_MONTH)), fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontSize = 24.sp, color = TextHi)
+                        Text(java.text.SimpleDateFormat("MMM", java.util.Locale.getDefault()).format(cal.time).uppercase(), fontSize = 11.sp, letterSpacing = 1.5.sp, color = Muted)
+                    }
+                }
+            }
+            Box(Modifier.width(22.dp).fillMaxHeight()) {
+                Box(Modifier.align(Alignment.TopCenter).padding(top = if (first) 30.dp else 0.dp).width(1.dp).fillMaxHeight(if (last) 0.3f else 1f).background(Line))
+                Box(
+                    Modifier.align(Alignment.TopCenter).padding(top = if (feature) 30.dp else 20.dp).size(if (first && today) 14.dp else 8.dp).clip(CircleShape)
+                        .then(if (first && today) Modifier.border(2.dp, GoldText, CircleShape).padding(3.dp).clip(CircleShape).background(GoldText) else Modifier.background(Muted)),
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+        }
+        if (feature) Column(
+            Modifier.weight(1f).padding(vertical = 8.dp).clip(RoundedCornerShape(19.dp)).border(1.dp, Line, RoundedCornerShape(19.dp))
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Options").semantics(mergeDescendants = false) {},
+        ) {
+            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Tint, Card)))) {
+                Column(Modifier.padding(start = 16.dp, top = 18.dp, bottom = 16.dp, end = 96.dp)) {
+                    Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(metaLine(vm, d), fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                    Tags(tags)
+                }
+                PaperMiniature(title, Modifier.align(Alignment.TopEnd).padding(top = 10.dp).size(width = 80.dp, height = 96.dp).graphicsLayer { rotationZ = 8f; translationX = 14f })
+            }
+            Row(Modifier.fillMaxWidth().background(Card).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FeatureButton("Chat", R.drawable.nk_chat, primary = false, Modifier.weight(0.42f), onClick)
+                FeatureButton("Talk to dore", R.drawable.nk_wave, primary = true, Modifier.weight(0.58f), onTalk)
+            }
+        } else Row(
+            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (selected) Tint else Color.Transparent)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Options")
+                .padding(vertical = if (compact) 10.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!compact) { PaperMiniature(title, Modifier.size(width = 50.dp, height = 60.dp)); Spacer(Modifier.width(14.dp)) }
+            Column(Modifier.weight(1f)) {
+                Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(metaLine(vm, d) + if (compact) "  ·  " + shortDate(d.importedAtMillis) else "", fontSize = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!compact) Tags(tags)
+                vm.backgroundReading[d.docId]?.first?.let { SlimBar(it, "Reading scanned pages", Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp)) }
+            }
+            if (selecting) Icon(
+                if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                if (selected) "Selected" else "Not selected", Modifier.padding(end = 6.dp), tint = if (selected) GoldText else Muted,
+            ) else Icon(painterResource(R.drawable.nk_forward), null, Modifier.size(20.dp), tint = Muted)
+        }
+    }
+    if (!feature && !last) Box(Modifier.padding(start = if (compact) 0.dp else 86.dp).fillMaxWidth().height(0.5.dp).background(Line))
+}
+
+@Composable
+private fun Tags(tags: Pair<List<String>, List<String>>) {
+    if (tags.first.isEmpty() && tags.second.isEmpty()) return
+    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        tags.first.forEach { Text(it, color = GoldText, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
+        tags.second.take(3).forEach { Text(it, color = Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1) }
+    }
+}
+
+@Composable
+private fun FeatureButton(label: String, icon: Int, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(52.dp).clip(CircleShape).background(if (primary) Pill else Card2).clickable(onClick = onClick).semantics { role = Role.Button },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (primary) OnPill else TextHi)
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = if (primary) OnPill else TextHi, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
+    }
+}
+
+/** The kit's paper miniature: an ivory page with the first word of the title and a few ruled lines. */
+@Composable
+private fun PaperMiniature(title: String, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFFF4EFE6)).padding(6.dp).clearAndSetSemantics {}) {
+        Text(title.substringBefore(' ').take(12), fontSize = 7.sp, lineHeight = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3B3530), maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        repeat(5) { i -> Box(Modifier.padding(vertical = 2.dp).fillMaxWidth(if (i % 2 == 0) 0.9f else 0.65f).height(1.dp).background(Color(0xFF9C948A))) }
     }
 }
 
@@ -550,7 +714,7 @@ private fun SheetTitle(title: String, subtitle: String? = null) {
 }
 
 @Composable
-private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () -> Unit, onAsk: () -> Unit, onRemove: () -> Unit, onNickname: () -> Unit) {
+private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () -> Unit, onAsk: () -> Unit, onRemove: () -> Unit, onNickname: () -> Unit, onStack: () -> Unit = {}, onSelect: () -> Unit = {}) {
     // Three things to do with a document: read it, chat with it, delete it. Stacks handle organizing.
     val stacks = vm.stacksOf(d.docId)
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
@@ -558,6 +722,8 @@ private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () ->
         SheetAction(Icons.Default.Description, "View", onClick = onRead)
         SheetAction(Icons.Default.ChatBubble, "Chat", onClick = onAsk)
         SheetAction(Icons.Default.AlternateEmail, vm.nicknames[d.docId]?.let { "Nickname: @$it" } ?: "Give it a nickname", onClick = onNickname)
+        SheetAction(Icons.Default.CreateNewFolder, "Add to a stack", onClick = onStack)
+        SheetAction(Icons.Default.CheckCircle, "Select several", onClick = onSelect)
         SheetAction(Icons.Default.Delete, "Delete", Danger, onRemove)
     }
 }
