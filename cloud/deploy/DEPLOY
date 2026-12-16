@@ -8,3 +8,4 @@ redeploy 2026-12-14T04:17:32Z /health smoke
 redeploy 2026-12-14T13:45:02Z app check monitor mode for phone tests
 redeploy 2026-12-15T05:09:17Z dore/beta: usage analytics, allow_saving (Bru: deploy)
 redeploy 2026-12-16T01:29:03Z 0.9.0: profile, answer reports, delete account, upload fallback (Bru: deploy)
+redeploy 2026-12-16T01:41:01Z 0.9.0 (after budget fix)
