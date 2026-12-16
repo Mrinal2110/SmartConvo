@@ -51,10 +51,33 @@ import app.smartconvo.ui.Type
 import app.smartconvo.ui.Wordmark
 import app.smartconvo.ui.Yellow
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.Icon
+import app.smartconvo.R
+import app.smartconvo.ui.Card
+import app.smartconvo.ui.KitField
+import app.smartconvo.ui.KitTop
+import app.smartconvo.ui.LaunchBlack
+import app.smartconvo.ui.LaunchMark
+import app.smartconvo.ui.Line
+import app.smartconvo.ui.Ok
+import app.smartconvo.ui.Overline
+import app.smartconvo.ui.Pill
+import app.smartconvo.ui.Segmented
+import app.smartconvo.ui.Serif
+import app.smartconvo.ui.Tint
+import app.smartconvo.ui.pressable
 
-// ------------------------------------------------------------------ sign in
+// ------------------------------------------------------------------ sign in (kit 18)
 
-/** First launch: Google, or an email and password. Documents stay on the phone either way. */
+/** First launch (kit 18): the launch artwork on black, then Google or email. Documents stay on the phone. */
 @Composable
 internal fun SignInScreen() {
     val context = LocalContext.current
@@ -63,31 +86,57 @@ internal fun SignInScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var email by remember { mutableStateOf(false) }
     if (email) { EmailScreen(onBack = { email = false }); return }
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-        Wordmark(56f)
-        Text("Ask your documents anything, and follow your school, coaching centre or society.", fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp))
+    Column(
+        Modifier.fillMaxSize().background(LaunchBlack).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LaunchMark(Modifier.padding(top = 36.dp).width(170.dp))
         Text(
-            "Your own documents stay private on this phone. Signing in is needed once, with an internet connection.",
-            fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 12.dp),
+            "Ask your documents anything", color = Color.White, textAlign = TextAlign.Center,
+            style = Type.display.copy(fontSize = 32.sp, lineHeight = 36.sp), modifier = Modifier.padding(top = 22.dp, start = 28.dp, end = 28.dp),
         )
-        Spacer(Modifier.height(32.dp))
-        PillButton("Continue with Google", modifier = Modifier.fillMaxWidth(), enabled = !busy) {
-            scope.work({ busy = it }, { error = it }) {
-                Dore.signInWithGoogle(context)
-                if (!Dore.signedIn.value) error = "Google sign-in didn't finish. Try again."
+        Text(
+            "Answers come from your own files, with the page they came from.", color = Color.White.copy(alpha = 0.72f),
+            fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp, start = 32.dp, end = 32.dp),
+        )
+        Image(
+            painterResource(R.drawable.scene_night), null, Modifier.padding(top = 24.dp).fillMaxWidth().height(240.dp),
+            contentScale = ContentScale.Crop,
+        )
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 22.dp)) {
+            Row(
+                Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(Color.White)
+                    .pressable(enabled = !busy, label = "Continue with Google") {
+                        scope.work({ busy = it }, { error = it }) {
+                            Dore.signInWithGoogle(context)
+                            if (!Dore.signedIn.value) error = "Google sign-in didn't finish. Try again."
+                        }
+                    },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("G", color = Color(0xFF4285F4), fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                Spacer(Modifier.width(12.dp))
+                Text("Continue with Google", color = Color(0xFF1B1B1F), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(Color(0xFF20222B)).pressable(enabled = !busy) { email = true },
+                contentAlignment = Alignment.Center,
+            ) { Text("Continue with email", color = Color.White, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+            if (busy) androidx.compose.material3.LinearProgressIndicator(
+                Modifier.fillMaxWidth().padding(top = 16.dp).height(3.dp).clip(CircleShape), color = Color(0xFFFFCB88), trackColor = Color(0xFF2B2D37),
+            )
+            error?.let { Text(it, color = Color(0xFFFFAAA0), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
+            Text(
+                "By continuing you agree to the Terms and Privacy policy.\nYou can delete your account and data at any time.",
+                color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+            )
         }
-        Spacer(Modifier.height(12.dp))
-        Box(
-            Modifier.fillMaxWidth().height(50.dp).clip(CircleShape).background(Card2).clickable(enabled = !busy) { email = true },
-            contentAlignment = androidx.compose.ui.Alignment.Center,
-        ) { Text("Continue with email", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextHi) }
-        if (busy) CircularProgressIndicator(Modifier.padding(top = 16.dp).size(22.dp), strokeWidth = 2.dp)
-        Status(error, true)
     }
 }
 
-/** Email and password: create an account or sign in, with a strength meter and a reset link. */
+/** Kit 19: Create your account / Sign in with email. The password checklist shows what is still missing. */
 @Composable
 private fun EmailScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -101,54 +150,57 @@ private fun EmailScreen(onBack: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onBack)
     val problem = if (creating) Passwords.problem(password, address) else null
     val validEmail = EMAIL.matches(address.trim())
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 24.dp),
-    ) {
-        Text("‹ Back", color = Muted, fontSize = 15.sp, modifier = Modifier.clickable(onClick = onBack).padding(vertical = 8.dp))
-        Spacer(Modifier.height(18.dp))
-        Text(if (creating) "Create your account" else "Sign in", style = Type.title)
-        Spacer(Modifier.height(8.dp))
-        Choices(listOf("new" to "New account", "old" to "I have one"), if (creating) "new" else "old") { creating = it == "new"; error = null; note = null }
-        Spacer(Modifier.height(18.dp))
-        OutlinedTextField(
-            address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-        )
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true,
-            visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            trailingIcon = { Text(if (show) "Hide" else "Show", color = Muted, fontSize = 13.sp, modifier = Modifier.clickable { show = !show }.padding(10.dp)) },
-        )
-        if (creating && password.isNotEmpty()) {
-            val score = Passwords.score(password, address)
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(4) { i ->
-                    val c = when { i >= score -> Card2; score <= 1 -> Danger; score == 2 -> Yellow; else -> Green }
-                    Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(c))
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
+        KitTop(if (creating) "Create your account" else "Sign in", onBack)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Segmented(listOf("Create account", "Sign in"), if (creating) 0 else 1, { creating = it == 0; error = null; note = null }, Modifier.padding(top = 8.dp))
+            Overline("Email")
+            KitField(address, { address = it.trim() }, "you@example.com", keyboard = KeyboardOptions(keyboardType = KeyboardType.Email))
+            Overline("Password")
+            KitField(
+                password, { password = it }, if (creating) "At least 10 characters" else "Your password",
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Password),
+                visual = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                trailing = { Text(if (show) "Hide" else "Show", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.pressable { show = !show }) },
+            )
+            if (creating) {
+                val score = Passwords.score(password, address)
+                if (password.isNotEmpty()) {
+                    Text(listOf("Weak", "Weak", "Fair", "Good", "Strong")[score], color = if (score >= 3) Ok else if (score == 2) GoldText else Danger, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp))
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        repeat(4) { i -> Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(if (i < score) (if (score >= 3) Ok else if (score == 2) GoldText else Danger) else Card2)) }
+                    }
+                }
+                Column(Modifier.padding(top = 12.dp)) {
+                    Passwords.checks(password, address).forEach { (label, ok) ->
+                        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(painterResource(R.drawable.nk_check), null, Modifier.size(16.dp), tint = if (ok) Ok else Muted)
+                            Text(label, color = if (ok) Ok else Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+                        }
+                    }
+                }
+                Box(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(Tint).padding(16.dp)) {
+                    Text("We'll send a link to confirm this email. You can use dore right away, and Community unlocks once it's confirmed.", fontSize = 16.sp, lineHeight = 22.sp, color = TextHi)
                 }
             }
-            Text(problem ?: listOf("Weak", "Weak", "Fair", "Good", "Strong")[score], fontSize = 13.sp, color = if (problem != null) Danger else Muted, modifier = Modifier.padding(top = 6.dp))
-        } else if (creating) Text("At least 10 characters. Not a common password, and not your email.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
-        Spacer(Modifier.height(22.dp))
+            Status(note)
+            Status(error, true)
+        }
         PillButton(
-            if (creating) "Create account" else "Sign in", modifier = Modifier.fillMaxWidth(),
+            if (busy) "One moment" else if (creating) "Create account" else "Sign in", modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             enabled = !busy && validEmail && password.isNotEmpty() && problem == null,
         ) {
             scope.work({ busy = it }, { error = it }) {
                 if (creating) Dore.createAccount(address, password) else Dore.signInWithEmail(address, password)
             }
         }
-        if (!creating) Text(
-            "Forgot password?", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-            modifier = Modifier.padding(top = 14.dp).clickable(enabled = validEmail && !busy) {
-                scope.work({ busy = it }, { error = it }) { Dore.sendPasswordReset(address); note = "A reset link is on its way to ${address.trim()}." }
-            }.padding(vertical = 6.dp),
+        Text(
+            "Forgot password?", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).pressable(enabled = !busy) {
+                if (!validEmail) { error = "Type your email above first."; creating = false }
+                else scope.work({ busy = it }, { error = it }) { Dore.sendPasswordReset(address); note = "A reset link is on its way to ${address.trim()}." }
+            }.padding(6.dp),
         )
-        if (busy) CircularProgressIndicator(Modifier.padding(top = 16.dp).size(22.dp), strokeWidth = 2.dp)
-        Status(note)
-        Status(error, true)
     }
 }
 
@@ -169,6 +221,15 @@ internal object Passwords {
             else -> null
         }
     }
+    /** The kit's checklist: each rule and whether the password meets it. */
+    fun checks(p: String, email: String): List<Pair<String, Boolean>> {
+        val name = email.trim().substringBefore('@').lowercase()
+        return listOf(
+            "At least 10 characters" to (p.length >= 10),
+            "Not a common or leaked password" to (p.isNotEmpty() && p.lowercase() !in COMMON && p.toSet().size > 2),
+            "Doesn't contain your email" to (p.isNotEmpty() && !(name.length >= 3 && name in p.lowercase())),
+        )
+    }
     /** 0..4 for the meter. */
     fun score(p: String, email: String): Int {
         if (problem(p, email) != null) return 1
@@ -177,46 +238,13 @@ internal object Passwords {
     }
 }
 
-// ------------------------------------------------------------------ confirm the email
 
-@Composable
-internal fun VerifyEmailScreen() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var note by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-        Text("Check your inbox", style = Type.title)
-        Text(
-            "We sent a link to ${Dore.email.orEmpty()}. Tap it to confirm your email, then come back here.",
-            fontSize = 16.sp, color = Muted, modifier = Modifier.padding(top = 10.dp),
-        )
-        Spacer(Modifier.height(28.dp))
-        PillButton("I've confirmed it", modifier = Modifier.fillMaxWidth(), enabled = !busy) {
-            scope.work({ busy = it }, { error = it }) { if (!Dore.refreshVerified()) error = "Not confirmed yet. Open the link in the email first." }
-        }
-        Text(
-            "Send the link again", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-            modifier = Modifier.padding(top = 16.dp).clickable(enabled = !busy) {
-                scope.work({ busy = it }, { error = it }) { Dore.resendVerification(); note = "Sent. Check spam too." }
-            }.padding(vertical = 6.dp),
-        )
-        Text(
-            "Use another account", color = Muted, fontSize = 14.sp,
-            modifier = Modifier.padding(top = 6.dp).clickable(enabled = !busy) { scope.launch { Dore.signOut(context) } }.padding(vertical = 6.dp),
-        )
-        Status(note)
-        Status(error, true)
-    }
-}
-
-// ------------------------------------------------------------------ setup after sign-in
+// ------------------------------------------------------------------ setup after sign-in (kit 20)
 
 /**
- * Once per account on this phone: the name for the greeting, a @username (shared with community handles), and
+ * Kit 20, once per account: photo, name, a @username (checked as you type; shared with community handles), and
  * where files are kept. In beta builds (BuildConfig.BETA_CLOUD_DEFAULT) the cloud choice starts selected and a
- * tester notice is shown; with the flag off, the two choices are equal and neither is preselected (DPDP).
+ * tester notice is shown; with the flag off, neither is preselected (DPDP).
  */
 @Composable
 internal fun SetupScreen(vm: AppViewModel) {
@@ -227,57 +255,104 @@ internal fun SetupScreen(vm: AppViewModel) {
     var keep by remember { mutableStateOf(vm.keepFiles ?: if (beta) "cloud" else null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val handleOk = Regex("^[a-z0-9_]{3,30}$").matches(username.trim().removePrefix("@").lowercase())
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 32.dp),
-    ) {
-        Text("Set up dore", style = Type.title)
-        Text("You can change these later in Settings.", fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
-        Spacer(Modifier.height(24.dp))
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            app.smartconvo.ui.Avatar(name, 64.dp)
-            Text("Your photo comes from your Google account when you have one.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(start = 14.dp))
+    var cloudInfo by remember { mutableStateOf(false) }
+    var check by remember { mutableStateOf<Pair<Boolean, String?>?>(null) }
+    val handle = username.trim().removePrefix("@").lowercase()
+    val handleOk = Regex("^[a-z0-9_]{3,30}$").matches(handle)
+    androidx.compose.runtime.LaunchedEffect(handle) {
+        check = null
+        if (!handleOk) return@LaunchedEffect
+        kotlinx.coroutines.delay(350)
+        check = runCatching { Api.usernameAvailable(handle) }.getOrNull()
+    }
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(3) { i -> Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(if (i < 2) Pill else Card2)) }
         }
-        Spacer(Modifier.height(18.dp))
-        OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Your name") }, singleLine = true)
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            username, { username = it.take(31) }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true,
-            prefix = { Text("@") }, isError = username.isNotEmpty() && !handleOk,
-            supportingText = { Text("3 to 30 lowercase letters, digits or _.", color = Muted) },
-        )
-        Spacer(Modifier.height(18.dp))
-        Text("Where should your files be kept?", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Choices(listOf("phone" to "This phone only", "cloud" to "Phone and dore cloud"), keep ?: "") { keep = it }
-        Text(
-            when (keep) {
-                "phone" -> "Files, chats and answers stay on this phone."
-                "cloud" -> "Recommended for this beta. Backup starts in a later update; until then nothing is uploaded. You can switch to phone only anytime in Settings."
-                else -> "Choose one to continue."
-            },
-            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 8.dp),
-        )
-        if (beta) Text(
-            "This is a beta test build. To help dore get better, it records what it understood about your files and " +
-                "how well it answered, never the files or their text. By continuing you agree to this.",
-            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 14.dp),
-        )
-        Spacer(Modifier.height(26.dp))
-        PillButton("Continue", modifier = Modifier.fillMaxWidth(), enabled = !busy && name.isNotBlank() && handleOk && keep != null) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Text("Set up your profile", style = Type.title.copy(fontSize = 30.sp, lineHeight = 36.sp), modifier = Modifier.padding(top = 22.dp))
+            Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(64.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
+                    Text(name.trim().take(1).uppercase().ifEmpty { "Photo" }, color = GoldText, fontWeight = FontWeight.Bold, fontSize = if (name.isBlank()) 14.sp else 24.sp)
+                }
+                Text(
+                    if (Dore.isGoogle) "Your Google photo is used." else "Optional. Your Google photo is used if you signed in with Google.",
+                    fontSize = 15.sp, color = Muted, modifier = Modifier.padding(start = 14.dp),
+                )
+            }
+            Overline("Your name")
+            KitField(name, { name = it.take(60) }, "Your name")
+            Overline("Username")
+            KitField(
+                username, { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' }.take(30) }, "username", prefix = "@",
+                trailing = {
+                    when {
+                        username.isNotEmpty() && !handleOk -> Text("3 to 30", color = Danger, fontSize = 14.sp)
+                        check?.first == true -> Text("✓ available", color = Ok, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        check?.first == false -> Text(check?.second ?: "taken", color = Danger, fontSize = 14.sp)
+                    }
+                },
+            )
+            Text("Where should dore keep your files?", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 24.dp))
+            Text("Pick one. You can change it any time in Settings.", fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StorageCard("phone", "Keep everything on this phone", "Works offline. Nothing leaves the phone.", R.drawable.nk_phone, keep == "phone", Modifier.weight(1f)) { keep = "phone" }
+                StorageCard("cloud", "Use the cloud for better answers", "Backup across phones. Delete it all any time.", R.drawable.nk_cloud, keep == "cloud", Modifier.weight(1f)) { keep = "cloud" }
+            }
+            Text(
+                "What the cloud stores and for how long", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                modifier = Modifier.padding(top = 14.dp).pressable { cloudInfo = !cloudInfo }.padding(vertical = 4.dp),
+            )
+            if (cloudInfo) Text(
+                "In this beta nothing is uploaded yet: backup comes in a later update. When it does, the cloud keeps what dore " +
+                    "understood about your files (not the files) until you delete it in Settings, or delete your account.",
+                fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp),
+            )
+            if (beta) Text(
+                "This is a beta test build. To help dore get better, it records what it understood about your files and " +
+                    "how well it answered, never the files or their text. By continuing you agree to this.",
+                fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 14.dp),
+            )
+            Status(error, true)
+        }
+        PillButton(
+            if (busy) "One moment" else "Continue", modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            enabled = !busy && name.isNotBlank() && handleOk && keep != null && check?.first != false,
+        ) {
             scope.work({ busy = it }, { error = it }) {
-                val handle = username.trim().removePrefix("@").lowercase()
                 try { Api.setProfile(name.trim(), handle) } catch (e: ApiError) {
                     // An older server without profiles (404) doesn't stop setup; a taken username does.
                     if (e.code != 404) throw e
                 }
+                runCatching { Api.editBio("", keep) }
                 vm.updateDisplayName(name)
                 vm.updateKeepFiles(keep!!)
                 Dore.finishSetup()
             }
         }
-        if (busy) CircularProgressIndicator(Modifier.padding(top = 16.dp).size(22.dp), strokeWidth = 2.dp)
-        Status(error, true)
+        Text(
+            if (keep == null) "Choose where to keep your files to continue" else "You can change these later in Settings",
+            fontSize = 14.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun StorageCard(key: String, title: String, sub: String, icon: Int, on: Boolean, modifier: Modifier, onPick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(18.dp)).background(if (on) Tint else Card)
+            .border(if (on) 1.5.dp else 0.5.dp, if (on) GoldText else Line, RoundedCornerShape(18.dp))
+            .pressable(label = title, onClick = onPick).padding(14.dp),
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            Icon(painterResource(icon), null, Modifier.size(24.dp), tint = GoldText)
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(20.dp).clip(CircleShape).border(1.5.dp, if (on) GoldText else Muted, CircleShape), contentAlignment = Alignment.Center) {
+                if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(GoldText))
+            }
+        }
+        Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 12.dp))
+        Text(sub, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

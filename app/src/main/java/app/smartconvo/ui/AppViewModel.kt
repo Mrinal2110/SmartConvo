@@ -224,7 +224,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val owner = prefs.getString("personal_owner", null) ?: uid.also { prefs.edit().putString("personal_owner", it).apply() }
         val id = if (owner == uid) "personal" else "u_" + uid.filter(Char::isLetterOrDigit).take(28)
-        if (id == libraryId && library != null) return
+        if (id == libraryId && (library != null || busy)) return
         libraryId = id
         prefs.edit().putString("library_id", id).apply()
         keepFiles = prefs.getString(key("keep_files"), null)

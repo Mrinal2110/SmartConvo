@@ -197,7 +197,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
         text = {
             Text(
                 deleteError ?: "This deletes your dore account and everything it holds on dore's servers: your profile, communities you own, " +
-                    "what you published, follows and reports. It can't be undone.",
+                    "what you published, follows and reports, and this account's files and chats on this phone. It can't be undone.",
                 color = if (deleteError != null) Danger else Muted,
             )
         },
@@ -205,7 +205,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
             TextButton(enabled = !deleting, onClick = {
                 deleting = true; deleteError = null
                 scope.launch {
-                    runCatching { CommunitiesEntry.deleteAccount(context) }
+                    runCatching { CommunitiesEntry.deleteAccount(context) { vm.wipeThisAccount() } }
                         .onSuccess { confirmDelete = false }
                         .onFailure { deleteError = "Couldn't delete the account: ${it.message ?: "try again"}. Sign out and in again, then retry." }
                     deleting = false

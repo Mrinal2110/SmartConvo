@@ -1027,8 +1027,8 @@ class ProfileIn(BaseModel):
 
 
 @router.put("/me/profile")
-def set_profile(body: ProfileIn, c: Caller = Depends(full_account)) -> dict:
-    """The name and @username chosen on the setup page. Usernames share the handle namespace with communities,
+def set_profile(body: ProfileIn, c: Caller = Depends(caller)) -> dict:
+    """The name and @username chosen on the setup page (allowed before an email address is confirmed: kit 19). Usernames share the handle namespace with communities,
     so a person can't take a community's handle or the other way round."""
     db = backend.get().db
     username = rules.clean_handle(body.username)

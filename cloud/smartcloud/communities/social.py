@@ -56,7 +56,7 @@ class BioIn(BaseModel):
 
 @router.patch("/me/profile")
 @router.post("/me/profile")  # Android's HttpURLConnection has no PATCH
-def edit_profile(body: BioIn, c: Caller = Depends(full_account)) -> dict:
+def edit_profile(body: BioIn, c: Caller = Depends(caller)) -> dict:
     if rules.abusive(body.bio):
         raise HTTPException(422, "choose different words")
     db = backend.get().db

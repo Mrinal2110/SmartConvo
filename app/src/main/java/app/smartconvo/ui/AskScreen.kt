@@ -121,6 +121,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -326,7 +327,7 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
             input = Mentions.remove(input, t)
             pickedTarget(target)
         }
-        Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = if (imeVisible) 8.dp else NAV_SPACE - 8.dp).navigationBarsPadding()) {
+        Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = if (imeVisible) 8.dp else NAV_SPACE - 8.dp + (if (docId == null) LocalDockSpace.current else 0.dp)).navigationBarsPadding()) {
             if (token != null) MentionList(token.sigil, suggestions, ::pick)
             target?.let { t -> if (token == null) ScopeChip(vm.mentionLabel(t) ?: "", t is Scope.InFolder) { target = null } }
             // The message bar: one slim row, like any chat app: add, the text, voice, send.
@@ -336,9 +337,13 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RoundAction(ImageVector.vectorResource(app.smartconvo.R.drawable.nk_plus), "Add a file", background = Color.Transparent, tint = TextHi, size = 48.dp) { shell.onAdd() }
+                // Tapping dore in the dock while already on dore puts the cursor here (kit Dock).
+                val composer = remember { androidx.compose.ui.focus.FocusRequester() }
+                val focusTick = LocalComposerFocus.current.intValue
+                LaunchedEffect(focusTick) { if (focusTick > 0 && docId == null && active) runCatching { composer.requestFocus() } }
                 TextField(
                     value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).focusRequester(composer),
                     placeholder = { Text(if (listening) "Listening…" else if (docId != null) "Ask about this file" else "Ask dore, or type @", color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     maxLines = 4,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
