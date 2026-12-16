@@ -6,7 +6,7 @@ on:
   # Until this file is on the default branch, a push that changes cloud/deploy/DEPLOY on the Communities
   # branch deploys too (GitHub only offers the Run button for workflows on the default branch).
   push:
-    branches: [ claude/project-thread-goc8kt, dore/beta ]
+    branches: [ claude/project-thread-goc8kt, claude/project-thread-h1hfeq, dore/beta ]
     paths: [ cloud/deploy/DEPLOY ]
   workflow_dispatch:
     inputs:
