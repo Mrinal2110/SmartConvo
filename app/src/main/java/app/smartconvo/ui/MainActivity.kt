@@ -199,34 +199,35 @@ internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions:
  */
 @Composable
 internal fun PlaceBar(places: List<String>, current: Int, onSelect: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Bar)) {
+    // Kit nav: a hairline over the bar, kit icons, and a warm tinted pill behind the active place with its label in amber.
+    Column(Modifier.fillMaxWidth().background(Bg)) {
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(Line))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(76.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             places.forEachIndexed { i, name ->
                 val selected = i == current
-                val ink by androidx.compose.animation.animateColorAsState(if (selected) TextHi else Muted, tween(Motion.HOVER, easing = Motion.Ui), label = "place")
-                val mark by androidx.compose.animation.core.animateDpAsState(if (selected) 40.dp else 24.dp, tween(100, easing = Motion.Ui), label = "mark")
+                val ink by androidx.compose.animation.animateColorAsState(if (selected) GoldText else Muted, tween(200, easing = Motion.Ui), label = "place")
+                val pill by androidx.compose.animation.animateColorAsState(if (selected) Tint else Color.Transparent, tween(200, easing = Motion.Ui), label = "pill")
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
                         .pressable(label = "Open $name") { onSelect(i) }
                         .semantics(mergeDescendants = true) { role = Role.Tab; this.selected = selected },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Box(Modifier.size(width = mark, height = 3.dp).clip(CircleShape).background(if (selected) Gold else Color.Transparent))
-                    Spacer(Modifier.height(6.dp))
-                    Icon(placeIcon(name, selected), null, Modifier.size(24.dp), tint = ink)
-                    Spacer(Modifier.height(3.dp))
-                    Text(name, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = ink, maxLines = 1)
+                    Box(Modifier.size(width = 56.dp, height = 32.dp).clip(CircleShape).background(pill), contentAlignment = Alignment.Center) {
+                        Icon(androidx.compose.ui.res.painterResource(placeIcon(name)), null, Modifier.size(24.dp), tint = ink)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(name, fontSize = 13.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
                 }
             }
         }
     }
 }
 
-private fun placeIcon(name: String, selected: Boolean): ImageVector = when (name) {
-    "My Space" -> if (selected) Icons.Filled.Folder else Icons.Outlined.Folder
-    "Community" -> if (selected) Icons.Filled.Groups else Icons.Outlined.Groups
-    else -> if (selected) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome
+private fun placeIcon(name: String): Int = when (name) {
+    "My Space" -> app.smartconvo.R.drawable.nk_grid
+    "Community" -> app.smartconvo.R.drawable.nk_people
+    else -> app.smartconvo.R.drawable.nk_spark
 }
 
 @Composable

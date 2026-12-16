@@ -21,7 +21,7 @@ class SpeechInput(private val context: Context) {
 
     val available: Boolean get() = SpeechRecognizer.isRecognitionAvailable(context)
 
-    fun start(onPartial: (String) -> Unit, onResult: (String) -> Unit, onError: (String) -> Unit, onEnd: () -> Unit, onSilence: (() -> Unit)? = null, onLevel: (Float) -> Unit = {}) {
+    fun start(onPartial: (String) -> Unit, onResult: (String) -> Unit, onError: (String) -> Unit, onEnd: () -> Unit, onSilence: (() -> Unit)? = null, onLevel: (Float) -> Unit = {}, language: String = "en-IN") {
         stop()
         val r = if (android.os.Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
             SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
@@ -61,7 +61,7 @@ class SpeechInput(private val context: Context) {
         })
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.ENGLISH.toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         }
@@ -95,7 +95,7 @@ class Speaker(context: Context, private val onSpeaking: (Boolean) -> Unit = {}) 
         offlineVoice = offline != null || tts.voice?.isNetworkConnectionRequired == false
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = onSpeaking(true)
-            override fun onDone(utteranceId: String?) = onSpeaking(false)
+            override fun onDone(utteranceId: String?) { onSpeaking(false); utteranceId?.let { id -> onUtteranceDone?.invoke(id) } }
             @Deprecated("Deprecated in Java") override fun onError(utteranceId: String?) = onSpeaking(false)
             override fun onStop(utteranceId: String?, interrupted: Boolean) = onSpeaking(false)
         })
@@ -104,6 +104,24 @@ class Speaker(context: Context, private val onSpeaking: (Boolean) -> Unit = {}) 
     /** Voice speed from Settings (1.0 is normal); kept until the voice is ready. */
     @Volatile var rate = 1.0f
         set(v) { field = v; if (ready) tts.setSpeechRate(v) }
+
+    /** Called on the main thread's caller side when an utterance finishes by itself (not when stopped). */
+    @Volatile var onUtteranceDone: ((String) -> Unit)? = null
+
+    /** Speaks [text] under [id], so [onUtteranceDone] can tell which one ended (Listen reads one passage at a time). */
+    fun speak(text: String, id: String) {
+        if (ready) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
+    }
+
+    /** The phone's installed voice languages (for the voice language setting). */
+    fun languages(): List<Locale> = runCatching { tts.availableLanguages.orEmpty().sortedBy { it.displayName } }.getOrDefault(emptyList())
+
+    /** Sets the voice language; false when that language isn't installed on the phone. */
+    fun language(tag: String): Boolean {
+        if (!ready) return false
+        val r = tts.setLanguage(Locale.forLanguageTag(tag))
+        return r >= TextToSpeech.LANG_AVAILABLE
+    }
 
     fun speak(text: String) {
         if (ready) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "answer")

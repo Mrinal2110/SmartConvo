@@ -106,20 +106,20 @@ fun MainScreen(vm: AppViewModel) {
                     // Back from My Space or Community returns to dore; from dore it leaves the app.
                     BackHandler(pager.currentPage != TAB_DORE) { go(TAB_DORE) }
                     val typing = WindowInsets.isImeVisible
-                    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    Column(Modifier.fillMaxSize()) {
                         val pages = if (typing) Modifier.weight(1f) else Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)
                         Box(pages) {
                             if (vm.busy) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Pill)
                             // Swipe left and right between the places; lists inside scroll first.
                             else HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { places[it] }) { page ->
                                 when (page) {
-                                    TAB_SPACE -> SpaceScreen(vm, onOpen = { push(Dest.DocChat(it)) })
-                                    TAB_COMMUNITY -> app.smartconvo.communities.CommunitiesEntry.Screen(
+                                    TAB_SPACE -> Box(Modifier.fillMaxSize().statusBarsPadding()) { SpaceScreen(vm, onOpen = { push(Dest.DocChat(it)) }) }
+                                    TAB_COMMUNITY -> Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Screen(
                                         CommunitiesHost(
                                             vm, openChat = { push(Dest.DocChat(it)) },
                                             openDocument = { push(Dest.FileView(it)) }, back = { go(TAB_DORE) },
                                         ),
-                                    )
+                                    ) }
                                     else -> AskScreen(vm, docId = null, onOpenSource = { source = it }, active = pager.currentPage == TAB_DORE && top == Dest.Tabs)
                                 }
                             }

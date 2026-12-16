@@ -49,21 +49,27 @@ class Palette(
     val danger: Color, val gold: Color, val goldText: Color, val dark: Boolean,
 )
 
-// DoRe token sheet (light): ivory canvas, ink about 16:1, warm greys, an 8% ink hairline, and gold for
-// marks only (3.3:1); goldText (about 6:1) is the gold that may carry words.
+// Nocturne tokens (Bru's kit, System/tokens.json, 2026-12-16): neutral surfaces, one warm amber accent ("ac")
+// for the active place, selected state, sources and the one primary action per screen; "ink" on the accent.
+// Dark keeps the page pure black (Bru, 2026-12-15) with the kit's slightly lifted cards.
 val LightPalette = Palette(
-    bg = Color(0xFFFAF8F3), card = Color(0xFFF3F0E8), card2 = Color(0xFFECE8DD), textHi = Color(0xFF1C1A17),
-    muted = Color(0xFF5E5D59), bar = Color(0xFFFFFDF8), line = Color(0x141C1A17), pill = Color(0xFF1C1A17), onPill = Color(0xFFFAF8F3),
-    yellow = Color(0xFFEADFC0), green = Color(0xFFD5E2D3), blue = Color(0xFFD6DEE8), pink = Color(0xFFEAD9D6),
-    danger = Color(0xFFA8423D), gold = Color(0xFFA8843A), goldText = Color(0xFF8A6A2B), dark = false,
+    bg = Color(0xFFFAF8F3), card = Color(0xFFFFFFFF), card2 = Color(0xFFEEEAE4), textHi = Color(0xFF25232B),
+    muted = Color(0xFF69635F), bar = Color(0xFFFFFFFF), line = Color(0xFFDCD6CE), pill = Color(0xFF8B4A10), onPill = Color(0xFFFFFFFF),
+    yellow = Color(0xFFF7E7D2), green = Color(0xFFDFF2E9), blue = Color(0xFFDDE4EE), pink = Color(0xFFF2DEDA),
+    danger = Color(0xFFA83230), gold = Color(0xFF8B4A10), goldText = Color(0xFF8B4A10), dark = false,
 )
 
 val DarkPalette = Palette(
-    bg = Color(0xFF000000), card = Color(0xFF1E1E1D), card2 = Color(0xFF2A2A28), textHi = Color(0xFFF2F0EA),
-    muted = Color(0xFF9A978F), bar = Color(0xFF000000), line = Color(0x1AF2F0EA), pill = Color(0xFFF2F0EA), onPill = Color(0xFF000000),
-    yellow = Color(0xFFD9C48A), green = Color(0xFFA8C3AA), blue = Color(0xFFA9BBD3), pink = Color(0xFFD4B2AE),
-    danger = Color(0xFFE08A84), gold = Color(0xFFCDAE6E), goldText = Color(0xFFD8BC80), dark = true,
+    bg = Color(0xFF000000), card = Color(0xFF20222B), card2 = Color(0xFF2B2D37), textHi = Color(0xFFFAF7F1),
+    muted = Color(0xFFBCBBC6), bar = Color(0xFF16171D), line = Color(0xFF41434E), pill = Color(0xFFFFCB88), onPill = Color(0xFF291A0D),
+    yellow = Color(0xFFF2D7A8), green = Color(0xFF97D9BD), blue = Color(0xFFB3C6E6), pink = Color(0xFFF0B9B0),
+    danger = Color(0xFFFFAAA0), gold = Color(0xFFFFCB88), goldText = Color(0xFFFFCB88), dark = true,
 )
+
+/** Selection background (the kit's "tint"): the active chip, the current place. */
+val Tint get() = if (Colors.p.dark) Color(0xFF382D24) else Color(0xFFF7E7D2)
+/** Confirmed information (the kit's "ok"). */
+val Ok get() = if (Colors.p.dark) Color(0xFF97D9BD) else Color(0xFF24634E)
 
 /** The palette in use; set by [SmartConvoTheme] from the phone's light/dark setting (a change recreates the screen). */
 internal object Colors { var p: Palette = LightPalette }
@@ -166,10 +172,10 @@ val WordmarkFont = FontFamily(Font(R.font.wordmark, FontWeight.Normal))
 
 /** The wordmark: "dore", ink colour. [sizeSp] 26 in headers, 56 on sign-in. */
 @androidx.compose.runtime.Composable
-fun Wordmark(sizeSp: Float, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+fun Wordmark(sizeSp: Float, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier, color: Color = TextHi) {
     androidx.compose.material3.Text(
         "dore", modifier.semantics { contentDescription = "dore" },
-        style = androidx.compose.ui.text.TextStyle(fontFamily = WordmarkFont, fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.2f).sp, color = TextHi),
+        style = androidx.compose.ui.text.TextStyle(fontFamily = WordmarkFont, fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.2f).sp, color = color),
     )
 }
 
