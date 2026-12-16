@@ -21,7 +21,7 @@ The helper and Communities run as one Cloud Run service, `dore-api`, on Firebase
 | `app/` | Android app (Jetpack Compose). `src/main` is the offline app. `src/communitiesOff` holds no-op stubs and `src/communitiesOn` holds the Communities code (Firebase Auth, FCM, App Check, screens). |
 | `cloud/` | Python FastAPI service: `smartcloud/` (helper endpoints plus `communities/`), `firebase/` (Firestore/Storage rules, indexes, rules tests), `deploy/setup-gcp.sh` (one-time GCP setup), `packs/`, `tools/`, `tests/`. |
 | `testdata/` | Made-up look-alike documents and question sets. Real user documents are never committed. |
-| `scripts/` | Model fetch scripts (pinned sha256), APK size and security checks, document check script, look-alike generator. |
+| `scripts/` | APK size and security checks, document check script, look-alike generator. |
 | `.github/workflows/` | CI. See section 6. |
 
 ## 3. Building locally
