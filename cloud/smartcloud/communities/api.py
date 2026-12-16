@@ -145,6 +145,7 @@ def _remember(txn, ref, response: dict) -> dict:
 
 def community_out(cid: str, d: dict, following: bool | None = None) -> dict:
     out = {"id": cid, "handle": d["handle"], "name": d["name"], "description": d.get("description", ""),
+           "kind": d.get("kind", "other"),
            "verified": bool(d.get("verified")), "followers": d.get("followers", 0),
            "publications": d.get("publications", 0), "created_at": _iso(d.get("created_at"))}
     if following is not None:
@@ -159,7 +160,13 @@ def publication_out(pid: str, d: dict) -> dict:
             "sha256": d.get("sha256"), "status": d["status"], "published_at": _iso(d.get("published_at")),
             "document_date": d.get("document_date"),
             # The publisher's choice: readers may keep a copy in their own library (offline). Off unless chosen.
-            "allow_saving": bool(d.get("allow_saving"))}
+            "allow_saving": bool(d.get("allow_saving")),
+            "category": d.get("category", "other"), "description": d.get("description", ""),
+            "pages": d.get("pages"), "contents": d.get("contents") or [],
+            "has_cover": bool(d.get("cover_path")), "allow_discussions": d.get("allow_discussions", True),
+            "pinned_until": _iso(d.get("pinned_until")), "notify": d.get("notify", True),
+            "discussions": d.get("discussions", 0), "saves": d.get("saves", 0),
+            "reactions": d.get("reactions") or {}}
 
 
 def _community(db, cid: str, include_hidden: bool = False) -> dict:
@@ -186,6 +193,7 @@ class CommunityIn(BaseModel):
     handle: str = Field(max_length=31)
     name: str = Field(min_length=2, max_length=80)
     description: str = Field(default="", max_length=500)
+    kind: str = Field(default="other", pattern="^(school|books|society|coaching|other)$")
     request_id: str | None = Field(default=None, max_length=64)
 
 
@@ -231,7 +239,7 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
         _take(txn, counter, count_snap, limit)
         now = _now()
         data = {"handle": handle, "name": name, "name_lc": name.lower(), "description": body.description.strip(),
-                "search_words": rules.search_words(name, handle), "owner_uid": c.uid, "admins": [],
+                "search_words": rules.search_words(name, handle), "owner_uid": c.uid, "admins": [], "kind": body.kind,
                 "verified": False, "followers": 0, "publications": 0, "reports": 0, "status": "active",
                 "created_at": now}
         txn.set(handle_ref, {"community_id": cid, "created_at": now})
@@ -420,8 +428,12 @@ def community_publications(cid: str, before: str | None = Query(default=None, ma
     if before:
         q = q.where(filter=fs.FieldFilter("published_at", "<", datetime.fromisoformat(before.replace("Z", "+00:00"))))
     rows = [(s.id, s.to_dict()) for s in q.order_by("published_at", direction=fs.Query.DESCENDING).limit(FEED_PAGE + 1).stream()]
-    out = {"items": [publication_out(pid, p) for pid, p in rows[:FEED_PAGE]],
-           "next_before": _iso(rows[FEED_PAGE - 1][1]["published_at"]) if len(rows) > FEED_PAGE else None}
+    now = _now()
+    page = rows[:FEED_PAGE]
+    if not before:  # a pinned notice leads the first page until its date passes
+        page.sort(key=lambda r: not (r[1].get("pinned_until") and r[1]["pinned_until"] > now))
+    out = {"items": [publication_out(pid, p) for pid, p in page],
+           "next_before": _iso(rows[FEED_PAGE - 1][1]["published_at"]) if len(rows) > FEED_PAGE else None}  # noqa: E501
     if _is_admin(d, c.uid):  # drafts stay visible to the people who can finish them
         drafts = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", cid))
                   .where(filter=fs.FieldFilter("status", "==", "draft")).limit(20).stream())
@@ -430,6 +442,11 @@ def community_publications(cid: str, before: str | None = Query(default=None, ma
 
 
 # ---------------------------------------------------------------- publish
+
+class ContentsIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    page: int | None = Field(default=None, ge=1, le=5000)
+
 
 class PublicationIn(BaseModel):
     title: str = Field(min_length=2, max_length=140)
@@ -441,6 +458,13 @@ class PublicationIn(BaseModel):
     document_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     rights_confirmed: bool = False
     allow_saving: bool = False
+    category: str = Field(default="other", pattern="^(book|notes|notice|form|other)$")
+    description: str = Field(default="", max_length=600)
+    pages: int | None = Field(default=None, ge=1, le=5000)
+    contents: list[ContentsIn] = Field(default_factory=list, max_length=200)
+    allow_discussions: bool = True
+    notify: bool = True
+    pin_until: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     request_id: str | None = Field(default=None, max_length=64)
 
 
@@ -456,8 +480,13 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
             raise HTTPException(413, "files up to 25 MB")
     elif not (body.text and body.text.strip()):
         raise HTTPException(422, "a text update needs text")
-    if rules.abusive(body.title):
+    if rules.abusive(body.title) or rules.abusive(body.description):
         raise HTTPException(422, "choose a different title")
+    pin_until = None
+    if body.pin_until:
+        pin_until = datetime.fromisoformat(body.pin_until).replace(tzinfo=timezone.utc) + timedelta(days=1)
+        if not (_now() < pin_until <= _now() + timedelta(days=92)):
+            raise HTTPException(422, "pin for up to three months")
     db = backend.get().db
     be = backend.get()
     fs = _fs()
@@ -484,7 +513,10 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
                 "storage_path": path if body.kind == "file" else None, "status": "draft",
                 "document_date": body.document_date, "rights_confirmed": True, "rights_confirmed_by": c.uid,
                 "rights_confirmed_at": now, "author_uid": c.uid, "created_at": now, "published_at": None,
-                "reports": 0, "allow_saving": body.allow_saving}
+                "reports": 0, "allow_saving": body.allow_saving, "category": body.category,
+                "description": " ".join(body.description.split()), "pages": body.pages,
+                "contents": [x.model_dump() for x in body.contents], "allow_discussions": body.allow_discussions,
+                "notify": body.notify, "pinned_until": pin_until, "discussions": 0, "saves": 0, "reactions": {}}
         if body.kind == "text":
             text = body.text.strip()
             data.update(text=text, size=len(text.encode()), sha256=hashlib.sha256(text.encode()).hexdigest())
@@ -582,9 +614,10 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
         now = _now()
         txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified"))})
         txn.update(cref, {"publications": fs.Increment(1), "last_published_at": now})
-        txn.set(outbox, {"kind": "topic", "topic": f"c_{p['community_id']}", "status": "pending", "attempts": 0,
-                         "title": d["name"], "body": cur["title"], "created_at": now,
-                         "data": {"type": "publication", "community_id": p["community_id"], "publication_id": pid}})
+        if cur.get("notify", True):
+            txn.set(outbox, {"kind": "topic", "topic": f"c_{p['community_id']}", "status": "pending", "attempts": 0,
+                             "title": d["name"], "body": cur["title"], "created_at": now,
+                             "data": {"type": "publication", "community_id": p["community_id"], "publication_id": pid}})
         cur.update(status="ready", published_at=now)
         return cur
 
@@ -990,6 +1023,7 @@ def review_answer(rid: str, body: ReviewIn, c: Caller = Depends(moderator)) -> d
 class ProfileIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     username: str = Field(max_length=31)
+    keep_files: str | None = Field(default=None, pattern="^(phone|cloud)$")
 
 
 @router.put("/me/profile")
@@ -1017,7 +1051,10 @@ def set_profile(body: ProfileIn, c: Caller = Depends(full_account)) -> dict:
         if old and old != username:
             txn.delete(db.collection("handles").document(old))
         txn.set(handle_ref, {"user_uid": c.uid, "created_at": _now()})
-        txn.set(user_ref, {"name": name, "username": username}, merge=True)
+        patch = {"name": name, "username": username}
+        if body.keep_files:
+            patch["keep_files"] = body.keep_files
+        txn.set(user_ref, patch, merge=True)
         return {"name": name, "username": username}
 
     return run(db.transaction())
@@ -1053,6 +1090,8 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
         r.reference.update({"reporter_uid": None})
     for u in db.collection("usage").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream():
         u.reference.delete()
+    from . import social
+    social.erase(db, c.uid)
     username = (user.get().to_dict() or {}).get("username")
     if username:
         db.collection("handles").document(username).delete()

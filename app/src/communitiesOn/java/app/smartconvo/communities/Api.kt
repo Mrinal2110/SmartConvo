@@ -17,6 +17,8 @@ data class Community(
     val id: String, val handle: String, val name: String, val description: String, val verified: Boolean,
     val followers: Int, val publications: Int, val following: Boolean = false, val muted: Boolean = false,
     val role: String = "reader",
+    /** school, books, society, coaching or other: Discover's chips. */
+    val kind: String = "other",
 ) {
     val isAdmin get() = role == "owner" || role == "admin"
 }
@@ -27,7 +29,51 @@ data class Publication(
     val sha256: String, val status: String, val publishedAt: String?,
     /** The publisher lets readers keep a copy in their own library. Otherwise it is read in memory only. */
     val allowSaving: Boolean = false,
+    /** book, notes, notice, form or other. */
+    val category: String = "other",
+    val description: String = "",
+    val pages: Int? = null,
+    val contents: List<Pair<String, Int?>> = emptyList(),
+    val hasCover: Boolean = false,
+    val allowDiscussions: Boolean = true,
+    val pinnedUntil: String? = null,
+    val discussions: Int = 0,
+    val saves: Int = 0,
+    val reactions: Map<String, Int> = emptyMap(),
 )
+
+/** What the publisher chose on the New publication page. */
+data class PublishOptions(
+    val category: String = "other", val description: String = "", val pages: Int? = null,
+    val contents: List<Pair<String, Int?>> = emptyList(), val allowSaving: Boolean = false,
+    val allowDiscussions: Boolean = true, val notify: Boolean = true, val pinUntil: String? = null,
+    val cover: Pair<ByteArray, String>? = null,
+)
+
+/** Where a publish is, for the moving bar (no percentage): sending the file, then the server reading it. */
+enum class PublishStage { UPLOADING, PREPARING }
+
+data class Profile(
+    val name: String?, val username: String?, val bio: String, val keepFiles: String?, val setupDone: Boolean,
+    val followers: Int, val following: Int, val communities: List<Community>,
+)
+
+data class Discussion(
+    val id: String, val passage: String, val quote: String, val label: String, val text: String, val name: String,
+    val publisher: Boolean, val mine: Boolean, val replyTo: String?, val createdAt: String?, val publicationId: String? = null,
+)
+
+/** One passage's counts, and which reactions this reader gave. */
+data class PassageStats(
+    val discussions: Int, val understood: Int, val loved: Int, val doubt: Int, val mine: Set<String>, val label: String,
+)
+
+data class Discover(val popular: List<Publication>, val verifiedNew: List<Publication>, val communities: List<Community>)
+
+/** A publication of mine with its busiest passage, for Activity. */
+data class ShelfActivity(val publication: Publication, val busiestLabel: String?, val busiestDiscussions: Int, val busiestDoubts: Int)
+
+data class Activity(val shelf: List<ShelfActivity>, val replies: List<Discussion>, val fromCommunities: List<Publication>)
 
 /** An inbox item: a new private question for a publisher, or a reply for the reader who asked. */
 data class Notice(val id: String, val title: String, val communityId: String, val kind: String, val read: Boolean)
@@ -99,14 +145,25 @@ object Api {
     private fun community(o: JSONObject) = Community(
         o.getString("id"), o.getString("handle"), o.getString("name"), o.str("description").orEmpty(),
         o.optBoolean("verified"), o.optInt("followers"), o.optInt("publications"), o.optBoolean("following"),
-        o.optBoolean("muted"), o.optString("role", "reader"),
+        o.optBoolean("muted"), o.optString("role", "reader"), o.optString("kind", "other"),
     )
 
     private fun publication(o: JSONObject) = Publication(
         o.getString("id"), o.getString("community_id"), o.str("community_handle").orEmpty(), o.str("community_name").orEmpty(),
         o.optBoolean("verified"), o.getString("title"), o.getString("kind"), o.str("mime"),
         o.optLong("size"), o.str("sha256").orEmpty(), o.str("status").orEmpty(), o.str("published_at"),
-        o.optBoolean("allow_saving"),
+        o.optBoolean("allow_saving"), o.optString("category", "other"), o.str("description").orEmpty(),
+        if (o.has("pages") && !o.isNull("pages")) o.optInt("pages") else null,
+        o.optJSONArray("contents").map { it.getString("title") to (if (it.isNull("page")) null else it.optInt("page")) },
+        o.optBoolean("has_cover"), o.optBoolean("allow_discussions", true), o.str("pinned_until"),
+        o.optInt("discussions"), o.optInt("saves"),
+        o.optJSONObject("reactions")?.let { r -> r.keys().asSequence().associateWith { r.optInt(it) } } ?: emptyMap(),
+    )
+
+    private fun discussion(o: JSONObject) = Discussion(
+        o.getString("id"), o.getString("passage"), o.str("quote").orEmpty(), o.str("label").orEmpty(), o.getString("text"),
+        o.optString("name", "Reader"), o.optBoolean("publisher"), o.optBoolean("mine"), o.str("reply_to"), o.str("created_at"),
+        o.str("publication_id"),
     )
 
     private fun note(o: JSONObject) = Note(
@@ -124,8 +181,8 @@ object Api {
     suspend fun community(id: String) = community(call("GET", "/communities/$id"))
     suspend fun byHandle(handle: String) = community(call("GET", "/handles/${enc(handle.removePrefix("@"))}"))
 
-    suspend fun create(handle: String, name: String, description: String): Community {
-        val body = JSONObject().put("handle", handle).put("name", name).put("description", description)
+    suspend fun create(handle: String, name: String, description: String, kind: String = "other"): Community {
+        val body = JSONObject().put("handle", handle).put("name", name).put("description", description).put("kind", kind)
             .put("request_id", UUID.randomUUID().toString())
         return community(call("POST", "/communities", body).getJSONObject("community")).copy(role = "owner")
     }
@@ -154,10 +211,14 @@ object Api {
     suspend fun publication(id: String) = publication(call("GET", "/publications/$id").getJSONObject("publication"))
 
     /** Draft + signed upload (file) or direct text, then publish. Returns the published item. */
-    suspend fun publishFile(communityId: String, title: String, mime: String, bytes: ByteArray, allowSaving: Boolean = false): Publication {
+    suspend fun publishFile(
+        communityId: String, title: String, mime: String, bytes: ByteArray, options: PublishOptions = PublishOptions(),
+        stage: (PublishStage) -> Unit = {},
+    ): Publication {
         val sha = sha256(bytes)
-        val body = JSONObject().put("title", title).put("kind", "file").put("mime", mime).put("size", bytes.size)
-            .put("sha256", sha).put("rights_confirmed", true).put("allow_saving", allowSaving).put("request_id", UUID.randomUUID().toString())
+        val body = options.json(JSONObject().put("title", title).put("kind", "file").put("mime", mime).put("size", bytes.size)
+            .put("sha256", sha).put("rights_confirmed", true).put("request_id", UUID.randomUUID().toString()))
+        stage(PublishStage.UPLOADING)
         val draft = call("POST", "/communities/$communityId/publications", body)
         val pub = publication(draft.getJSONObject("publication"))
         val upload = draft.optJSONObject("upload")
@@ -172,6 +233,8 @@ object Api {
                 if (bytes.size > API_UPLOAD_LIMIT) throw ApiError(e.status, "Upload failed (${e.code.ifEmpty { "storage ${e.status}" }}). Try a smaller file.")
                 putThroughApi("/publications/${pub.id}/content", mime, bytes)
             }
+            options.cover?.let { (img, type) -> putThroughApi("/publications/${pub.id}/cover", type, img) }
+            stage(PublishStage.PREPARING)
             return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication"))
         } catch (e: Exception) {
             // Never leave a half-made draft behind.
@@ -180,11 +243,92 @@ object Api {
         }
     }
 
-    suspend fun publishText(communityId: String, title: String, text: String, allowSaving: Boolean = false): Publication {
-        val body = JSONObject().put("title", title).put("kind", "text").put("text", text)
-            .put("rights_confirmed", true).put("allow_saving", allowSaving).put("request_id", UUID.randomUUID().toString())
+    suspend fun publishText(
+        communityId: String, title: String, text: String, options: PublishOptions = PublishOptions(),
+        stage: (PublishStage) -> Unit = {},
+    ): Publication {
+        val body = options.json(JSONObject().put("title", title).put("kind", "text").put("text", text)
+            .put("rights_confirmed", true).put("request_id", UUID.randomUUID().toString()))
+        stage(PublishStage.UPLOADING)
         val pub = publication(call("POST", "/communities/$communityId/publications", body).getJSONObject("publication"))
-        return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication"))
+        try {
+            options.cover?.let { (img, type) -> putThroughApi("/publications/${pub.id}/cover", type, img) }
+            stage(PublishStage.PREPARING)
+            return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication"))
+        } catch (e: Exception) {
+            runCatching { withdraw(pub.id) }
+            throw e
+        }
+    }
+
+    private fun PublishOptions.json(o: JSONObject): JSONObject = o.put("category", category).put("description", description)
+        .put("allow_saving", allowSaving).put("allow_discussions", allowDiscussions).put("notify", notify)
+        .apply { pages?.let { put("pages", it) }; pinUntil?.let { put("pin_until", it) } }
+        .put("contents", JSONArray(contents.take(200).map { (t, pg) -> JSONObject().put("title", t.take(120)).apply { pg?.let { put("page", it) } } }))
+
+    // ---------------------------------------------------------------- 0.9.1: profile, discover, passages, activity
+
+    suspend fun myProfile(): Profile {
+        val o = call("GET", "/me/profile")
+        return Profile(o.str("name"), o.str("username"), o.str("bio").orEmpty(), o.str("keep_files"), o.optBoolean("setup_done"),
+            o.optInt("followers"), o.optInt("following"), o.optJSONArray("communities").map { community(it).copy(role = "owner") })
+    }
+
+    suspend fun editBio(bio: String, keepFiles: String? = null) {
+        call("POST", "/me/profile", JSONObject().put("bio", bio).apply { keepFiles?.let { put("keep_files", it) } })
+    }
+
+    /** True when free (or already yours); a reason when the name breaks the rules. */
+    suspend fun usernameAvailable(u: String): Pair<Boolean, String?> {
+        val o = call("GET", "/usernames/${enc(u.removePrefix("@"))}")
+        return o.optBoolean("available") to o.str("problem")
+    }
+
+    suspend fun discover(kind: String = "all"): Discover {
+        val o = call("GET", "/discover?kind=${enc(kind)}")
+        return Discover(o.optJSONArray("popular").map(::publication), o.optJSONArray("verified_new").map(::publication),
+            o.optJSONArray("communities").map(::community))
+    }
+
+    /** The cover image bytes, or null when the publication has none. */
+    suspend fun cover(id: String): ByteArray? = runCatching { get(call("GET", "/publications/$id/cover").getString("url")) }.getOrNull()
+
+    suspend fun save(id: String, on: Boolean) { call(if (on) "PUT" else "DELETE", "/publications/$id/save") }
+
+    suspend fun discussions(id: String, passage: String? = null): List<Discussion> =
+        call("GET", "/publications/$id/discussions" + (passage?.let { "?passage=${enc(it)}" } ?: "")).optJSONArray("items").map(::discussion)
+
+    suspend fun discuss(id: String, passage: String, quote: String, label: String, text: String, replyTo: String? = null): Discussion {
+        val body = JSONObject().put("passage", passage).put("quote", quote.take(300)).put("label", label.take(60)).put("text", text)
+        replyTo?.let { body.put("reply_to", it) }
+        return discussion(call("POST", "/publications/$id/discussions", body).getJSONObject("discussion"))
+    }
+
+    suspend fun deleteDiscussion(id: String) { call("DELETE", "/discussions/$id") }
+
+    suspend fun react(id: String, passage: String, kind: String, on: Boolean, label: String = "") {
+        call("PUT", "/publications/$id/reactions", JSONObject().put("passage", passage).put("kind", kind).put("on", on).put("label", label.take(60)))
+    }
+
+    suspend fun passages(id: String): Map<String, PassageStats> {
+        val o = call("GET", "/publications/$id/passages").optJSONObject("passages") ?: return emptyMap()
+        return o.keys().asSequence().associateWith { k ->
+            val x = o.getJSONObject(k)
+            PassageStats(x.optInt("discussions"), x.optInt("understood"), x.optInt("loved"), x.optInt("doubt"),
+                x.optJSONArray("mine")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet(), x.optString("label"))
+        }
+    }
+
+    suspend fun activity(): Activity {
+        val o = call("GET", "/me/activity")
+        return Activity(
+            o.optJSONArray("shelf").map { x ->
+                val b = x.optJSONObject("busiest")
+                ShelfActivity(publication(x), b?.str("label"), b?.optInt("discussions") ?: 0, b?.optInt("doubts") ?: 0)
+            },
+            o.optJSONArray("replies").map(::discussion),
+            o.optJSONArray("from_communities").map(::publication),
+        )
     }
 
     /** Answer reports for the admin Answer review page: question, answer, the kind of value and the checks. */

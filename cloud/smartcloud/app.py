@@ -102,6 +102,8 @@ class SignalIn(BaseModel):
 if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off until the project exists
     from .communities.api import router as communities_router
     app.include_router(communities_router)
+    from .communities.social import router as social_router
+    app.include_router(social_router)
 
 
 # Cloud Run's front end answers 404 for paths ending in "z", so /health is the public one.

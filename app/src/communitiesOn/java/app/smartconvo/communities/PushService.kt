@@ -51,7 +51,7 @@ class PushService : FirebaseMessagingService() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val n = NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_launcher)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(open)
                 .build()
             runCatching { nm.notify(type.hashCode(), n) } // no permission (Android 13+ and denied): inbox still has it
