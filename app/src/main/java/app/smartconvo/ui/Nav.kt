@@ -20,6 +20,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,6 +93,10 @@ fun MainScreen(vm: AppViewModel) {
         if (top is Dest.FileView || top is Dest.WhatDoreRead) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.READING_OPEN)
     }
 
+    // Brought up by Share or Open with: show My Space, where the new files appear. On start: check followed folders.
+    LaunchedEffect(vm.pendingPlace) { vm.pendingPlace?.let { backStack.retainAll { it == Dest.Tabs }; go(it); vm.pendingPlace = null } }
+    LaunchedEffect(Unit) { vm.scanFolders() }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) { vm.watchFolder(uri); go(TAB_SPACE) } }
     val nav = Navigator(::push, ::pop, ::go)
     CompositionLocalProvider(
         LocalNav provides nav,
@@ -175,6 +180,8 @@ fun MainScreen(vm: AppViewModel) {
                 AddChoice(Icons.Default.ContentPaste, "Paste text", "Keep copied text as a document", Green) { adding = false; pasting = true }
                 Spacer(Modifier.height(10.dp))
                 AddChoice(Icons.Default.CameraAlt, "Camera", "Photograph a page; dore reads it on the phone", Blue) { adding = false; camera.launch(null) }
+                Spacer(Modifier.height(10.dp))
+                AddChoice(Icons.Default.Folder, "Follow a folder", "Downloads, Documents or WhatsApp Documents: new files come in by themselves", Pink) { adding = false; folderPicker.launch(null) }
             }
         }
     }

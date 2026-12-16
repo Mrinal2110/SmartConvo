@@ -93,11 +93,12 @@ internal fun CircleButton(description: String, onClick: () -> Unit, content: @Co
 /** The first letter of the name on a gold circle (a photo comes with the profile). */
 @Composable
 internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp, onClick: (() -> Unit)? = null) {
+    // Kit: the initial in amber on the warm tint, so the amber fill stays for the one main action on screen.
     Box(
-        Modifier.size(size).clip(CircleShape).background(Gold)
+        Modifier.size(size).clip(CircleShape).background(Tint)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick).semantics { contentDescription = "Profile and settings"; role = Role.Button } else Modifier),
         contentAlignment = Alignment.Center,
-    ) { Text(name.trim().take(1).uppercase().ifEmpty { "D" }, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold, color = OnAccent) }
+    ) { Text(name.trim().take(1).uppercase().ifEmpty { "D" }, fontFamily = Serif, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = GoldText) }
 }
 
 /** "Good morning," and the first name in an italic serif, in amber (kit 01), at the foot of the panorama. */
@@ -164,41 +165,51 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
     var stacking by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    // Kit 06 File chat: back, the file's tile, its name with "My Space · @nickname", the menu; then Chat | Talk to dore.
     Row(
         Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CircleButton("Back", { nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(20.dp), tint = TextHi) }
-        if (doc != null) Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(formatAccent(doc.format)), contentAlignment = Alignment.Center) {
-            Text(formatTag(doc.format), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = OnAccent)
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).clickable { nav.pop() }.semantics { contentDescription = "Back"; role = Role.Button },
+            contentAlignment = Alignment.Center,
+        ) { Icon(painterResource(R.drawable.nk_back), null, Modifier.size(22.dp), tint = TextHi) }
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Tint), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.nk_file), null, Modifier.size(22.dp), tint = GoldText)
         }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(vm.titleOf(docId), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(vm.titleOf(docId), fontFamily = Serif, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (doc != null) Text(
-                listOfNotNull(vm.nicknames[docId]?.let { "@$it" }, doc.pageCount?.let { partCount(doc.format, it) }, readState(vm, doc)).joinToString(" · "),
-                fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                listOfNotNull("My Space", vm.nicknames[docId]?.let { "@$it" }, readState(vm, doc).takeIf { it != "all read" }).joinToString(" · "),
+                fontSize = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Box(
-            Modifier.size(44.dp).clip(CircleShape).clickable { nav.push(Dest.Talk(docId)) }.semantics { contentDescription = "Talk to dore about this file"; role = Role.Button },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Default.GraphicEq, null, Modifier.size(22.dp), tint = TextHi) }
         Box {
-            CircleButton("File menu", { menu = true }) { Icon(Icons.Default.MoreVert, null, Modifier.size(20.dp), tint = TextHi) }
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).clickable { menu = true }.semantics { contentDescription = "File menu"; role = Role.Button },
+                contentAlignment = Alignment.Center,
+            ) { Icon(painterResource(R.drawable.nk_more), null, Modifier.size(22.dp), tint = TextHi) }
             DropdownMenu(menu, { menu = false }, containerColor = Card2) {
-                fun item(text: String, color: Color = TextHi, onClick: () -> Unit) =
-                    @Composable { DropdownMenuItem(text = { Text(text, color = color) }, onClick = { menu = false; onClick() }) }
-                item("View file") { if (vm.originals.has(docId)) nav.push(Dest.FileView(docId)) else nav.push(Dest.WhatDoreRead(docId)) }()
+                fun item(icon: Int, text: String, color: Color = TextHi, onClick: () -> Unit) =
+                    @Composable {
+                        DropdownMenuItem(
+                            text = { Text(text, color = color, fontSize = 16.sp) },
+                            leadingIcon = { Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (color == TextHi) GoldText else color) },
+                            onClick = { menu = false; onClick() },
+                        )
+                    }
+                item(R.drawable.nk_file, "View file") { if (vm.originals.has(docId)) nav.push(Dest.FileView(docId)) else nav.push(Dest.WhatDoreRead(docId)) }()
                 if (vm.showWhatDoreRead) DropdownMenuItem(
                     text = { Row { Text("What dore read "); Text("(testing)", color = Muted, fontSize = 12.sp) } },
+                    leadingIcon = { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = GoldText) },
                     onClick = { menu = false; nav.push(Dest.WhatDoreRead(docId)) },
                 )
-                item("Rename") { renaming = true }()
-                item("Change nickname" + (vm.nicknames[docId]?.let { " (@$it)" } ?: "")) { nicknaming = true }()
-                item("Add to a stack") { stacking = true }()
-                item("Clear this chat") { clearing = true }()
+                item(R.drawable.nk_rename, "Rename") { renaming = true }()
+                item(R.drawable.nk_tag, "Change nickname" + (vm.nicknames[docId]?.let { " (@$it)" } ?: "")) { nicknaming = true }()
+                item(R.drawable.nk_grid, "Add to a stack") { stacking = true }()
+                item(R.drawable.nk_chat, "Clear this chat") { clearing = true }()
                 HorizontalDivider(color = Line)
-                item("Delete document", Danger) { deleting = true }()
+                item(R.drawable.nk_trash, "Delete document", Danger) { deleting = true }()
             }
         }
     }

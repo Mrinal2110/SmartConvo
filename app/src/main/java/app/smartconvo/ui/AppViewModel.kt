@@ -431,6 +431,80 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun removeFromFolder(id: String, docIds: Collection<String>) = editFolders { it.remove(id, docIds) }
     fun deleteFolder(id: String) = editFolders { it.delete(id) }
 
+    /** A place to open when the app is brought up from outside (Share or Open with: My Space). */
+    var pendingPlace by mutableStateOf<Int?>(null)
+
+    /** Files shared or opened from another app: photos are read as one-page scans, everything else as files. */
+    fun importShared(uris: List<Uri>) {
+        val resolver = getApplication<Application>().contentResolver
+        val (photos, files) = uris.partition { resolver.getType(it)?.startsWith("image/") == true }
+        if (files.isNotEmpty()) import(files)
+        photos.forEach { uri ->
+            viewModelScope.launch(Dispatchers.IO) {
+                val bmp = runCatching { resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
+                if (bmp != null) withContext(Dispatchers.Main) { importPhoto(bmp) }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ folders dore keeps up with
+
+    /** Folders the person picked (Downloads, Documents, WhatsApp Documents…): dore imports new files from them. */
+    var watchedFolders by mutableStateOf(prefs.getStringSet("watched_folders", emptySet()).orEmpty().toList()); private set
+    private val seenFiles: MutableSet<String> = prefs.getStringSet("seen_files", emptySet()).orEmpty().toMutableSet()
+
+    /** Adds a folder picked with the system folder picker and imports the files in it that dore can read. */
+    fun watchFolder(tree: Uri) {
+        val resolver = getApplication<Application>().contentResolver
+        runCatching { resolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        watchedFolders = (watchedFolders + tree.toString()).distinct()
+        prefs.edit().putStringSet("watched_folders", watchedFolders.toSet()).apply()
+        scanFolders()
+    }
+
+    /** Stops following a folder and gives its access back. Files already imported stay. */
+    fun unwatchFolder(tree: String) {
+        runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(Uri.parse(tree), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        watchedFolders = watchedFolders - tree
+        prefs.edit().putStringSet("watched_folders", watchedFolders.toSet()).apply()
+    }
+
+    fun folderLabel(tree: String): String =
+        Uri.decode(tree).substringAfterLast(':').substringAfterLast('/').ifEmpty { "Folder" }
+
+    /** Looks through the followed folders (two levels deep) for readable files not seen before, and imports them. */
+    fun scanFolders() {
+        if (watchedFolders.isEmpty()) return
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch(Dispatchers.IO) {
+            val found = mutableListOf<Uri>()
+            fun walk(tree: Uri, docId: String, depth: Int) {
+                val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+                runCatching {
+                    resolver.query(children, arrayOf(
+                        android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+                        android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    ), null, null, null)?.use { c ->
+                        while (c.moveToNext()) {
+                            val id = c.getString(0); val mime = c.getString(1).orEmpty()
+                            if (mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) { if (depth < 2) walk(tree, id, depth + 1); continue }
+                            if (mime !in MIMES) continue
+                            val key = id + "@" + c.getLong(2)
+                            if (seenFiles.add(key)) found += android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                        }
+                    }
+                }
+            }
+            for (t in watchedFolders) runCatching {
+                val tree = Uri.parse(t)
+                walk(tree, android.provider.DocumentsContract.getTreeDocumentId(tree), 0)
+            }
+            prefs.edit().putStringSet("seen_files", seenFiles.toSet()).apply()
+            if (found.isNotEmpty()) withContext(Dispatchers.Main) { import(found.take(50)) }
+        }
+    }
+
     fun import(uris: List<Uri>, replaceDocId: String? = null) {
         val resolver = getApplication<Application>().contentResolver
         for (uri in uris) importOne(displayName(uri), { fileSize(uri) }, { resolver.openInputStream(uri) }, replaceDocId, null)

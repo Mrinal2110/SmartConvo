@@ -145,7 +145,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
+    }
     sourceSets["main"].java.srcDir(if (communities) "src/communitiesOn/java" else "src/communitiesOff/java")
     if (communities) sourceSets["main"].manifest.srcFile(communitiesManifest)
     // The sample documents and question list shared with the engine's JVM suite (testdata/).
