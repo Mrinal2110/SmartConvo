@@ -136,7 +136,7 @@ object OfficeReaders {
     // ------------------------------------------------------------------ table helper
 
     /** Rows of one sheet or table → CELL blocks (header from the first row with text), plus a heading. */
-    private fun tableBlocks(title: String, rows: List<List<String>>, tableNo: Int, page: Int?, out: MutableList<Block>) {
+    internal fun tableBlocks(title: String, rows: List<List<String>>, tableNo: Int, page: Int?, out: MutableList<Block>) {
         val nonEmpty = rows.filter { r -> r.any { it.isNotBlank() } }
         if (nonEmpty.isEmpty()) return
         out += Block(0, BlockKind.HEADING, title, SourceLocator(page = page, heading = title), section = title)
@@ -157,11 +157,16 @@ object OfficeReaders {
 
     // ------------------------------------------------------------------ XLSX
 
+    // Lab DC-022: some writers prefix every element ("x:row", "x:c"); read by local name.
+    private fun scanLocal(xml: String): Sequence<Tag> = scan(xml).map { t ->
+        if (t.name.contains(':')) Tag(t.name.substringAfter(':'), t.attrs, t.closing, t.selfClosing, t.text) else t
+    }
+
     private fun xlsx(parts: Map<String, ByteArray>): List<Block> {
         val shared = mutableListOf<String>()
         text(parts, "xl/sharedStrings.xml")?.let { xml ->
             val sb = StringBuilder(); var inSi = false; var inT = false; var inRph = false
-            for (t in scan(xml)) when {
+            for (t in scanLocal(xml)) when {
                 t.name == "si" && !t.closing -> { inSi = true; sb.clear(); if (t.selfClosing) { shared += ""; inSi = false } }
                 t.name == "si" && t.closing -> { shared += clean(sb.toString()); inSi = false }
                 t.name == "rPh" -> inRph = !t.closing && !t.selfClosing // phonetic hints are not part of the text
@@ -172,7 +177,7 @@ object OfficeReaders {
         val rels = relTargets(text(parts, "xl/_rels/workbook.xml.rels"), "xl/")
         val sheets = mutableListOf<Pair<String, String>>() // name, part
         text(parts, "xl/workbook.xml")?.let { xml ->
-            for (t in scan(xml)) if (t.name == "sheet" && !t.closing) {
+            for (t in scanLocal(xml)) if (t.name == "sheet" && !t.closing) {
                 val n = attr(t.attrs, "name") ?: "Sheet"
                 val rid = attr(t.attrs, "r:id")
                 val part = rid?.let { rels[it] } ?: "xl/worksheets/sheet${sheets.size + 1}.xml"
@@ -184,7 +189,7 @@ object OfficeReaders {
             val xml = text(parts, sheet.second) ?: continue
             val rows = sortedMapOf<Int, MutableMap<Int, String>>()
             var ref = ""; var type = ""; var inV = false; var inIs = false; val v = StringBuilder()
-            for (t in scan(xml)) when {
+            for (t in scanLocal(xml)) when {
                 t.name == "c" && !t.closing -> {
                     ref = attr(t.attrs, "r") ?: ""; type = attr(t.attrs, "t") ?: ""; v.clear()
                     if (t.selfClosing) ref = ""
@@ -200,6 +205,7 @@ object OfficeReaders {
                     val value = when (type) {
                         "s" -> raw.trim().toIntOrNull()?.let { shared.getOrNull(it) } ?: ""
                         "b" -> if (raw.trim() == "1") "TRUE" else "FALSE"
+                        // "str" (formula string) and "inlineStr" carry their text directly.
                         else -> raw
                     }
                     if (value.isNotBlank()) rows.getOrPut(row) { mutableMapOf() }[col] = clean(value)

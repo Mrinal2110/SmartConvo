@@ -53,7 +53,8 @@ object Phrases {
         r("\\bhow many times did i (?:order|buy|pay|shop|eat)(?: \\w+)? (?:from|at|on|to) (.+?)\\s*([?.!]*)\\s*$") to "how many $1 payments$2",
         r("^\\s*did i (?:get|receive) (?:a |my |the |any )?(salary|interest|refund|cashback|bonus)\\b.*?([?.!]*)\\s*$") to "$1 credited$2",
         // Bills: everyday names for the total, the number and the issue date.
-        r("\\b(?:amount|sum|balance) (?:payable|due|to (?:be )?paid|to pay)\\b|\\b(?:payable|net) amount\\b") to "total amount",
+        // Lab DC-012: "minimum amount due" names its own field; only an unqualified "amount due" means the total.
+        r("(?<!\\b(?:minimum|min|previous|past|last|overdue|current|unpaid|outstanding|remaining) )\\b(?:amount|sum|balance) (?:payable|due|to (?:be )?paid|to pay)\\b|\\b(?:payable|net) amount\\b") to "total amount",
         r("\\bbill (?:no\\.?|number|#)") to "invoice number",
         r("^\\s*when was (?:it|this|the (?:invoice|bill|receipt)) (?:issued|raised|made|generated|created|dated|billed)\\s*([?.!]*)\\s*$") to "what is the invoice date$1",
         // "exchange policy", "refund rules": the policy word itself is rarely written next to the rule.

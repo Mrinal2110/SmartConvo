@@ -79,7 +79,9 @@ object Text {
             val c = text[i]
             val boundary = (c == '.' || c == '?' || c == '!' || c == '\n' || c == ';') &&
                 (i + 1 >= text.length || text[i + 1].isWhitespace()) &&
-                !(c == '.' && i > 0 && text[i - 1].isDigit() && i + 1 < text.length && text[i + 1].isDigit())
+                !(c == '.' && i > 0 && text[i - 1].isDigit() && i + 1 < text.length && text[i + 1].isDigit()) &&
+                !(c == '.' && abbreviationBefore(text, i)) &&
+                !(c == '.' && listNumberBefore(text, i))
             if (boundary) {
                 addTrimmed(text, start, i + (if (c == '\n') 0 else 1), out)
                 start = i + 1
@@ -88,6 +90,35 @@ object Text {
         }
         addTrimmed(text, start, text.length, out)
         return out
+    }
+
+    // Lab DC-009: "Rs. 2,287", "No. 14", "Mr. Rao" are not sentence ends.
+    private val TITLE_ABBR = setOf("mr", "mrs", "ms", "dr", "prof", "shri", "smt", "e.g", "i.e", "vs", "approx")
+    private val NUMBER_ABBR = setOf("rs", "no", "nos", "inr", "rs/-", "sl", "ph")
+    private fun abbreviationBefore(text: String, dot: Int): Boolean {
+        var s = dot
+        while (s > 0 && (text[s - 1].isLetter() || text[s - 1] == '.')) s--
+        if (s > 0 && text[s - 1].isLetterOrDigit()) return false
+        val word = text.substring(s, dot).lowercase()
+        if (word in TITLE_ABBR) return true
+        if (word !in NUMBER_ABBR) return false
+        var n = dot + 1
+        while (n < text.length && text[n] == ' ') n++
+        return n < text.length && text[n].isDigit()
+    }
+
+    // Lab DC-014: "1. Inform the insurer…" at a line start (or right after a colon) is a step number, not a sentence.
+    private fun listNumberBefore(text: String, dot: Int): Boolean {
+        var s = dot
+        while (s > 0 && text[s - 1].isDigit()) s--
+        val digits = dot - s
+        if (digits !in 1..2) return false
+        var p = s - 1
+        while (p >= 0 && (text[p] == ' ' || text[p] == '\t')) p--
+        if (p >= 0 && text[p] != '\n' && text[p] != ':') return false
+        var n = dot + 1
+        while (n < text.length && text[n] == ' ') n++
+        return n < text.length && n > dot + 1 && text[n].isLetter()
     }
 
     private fun addTrimmed(text: String, s0: Int, e0: Int, out: MutableList<IntRange>) {
