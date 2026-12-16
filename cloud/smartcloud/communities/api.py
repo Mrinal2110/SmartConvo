@@ -1062,7 +1062,7 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
         from firebase_admin import auth
         auth.delete_user(c.uid, app=be.app)
     except Exception as e:  # noqa: BLE001 - already deleted by the app, or not found
-        log.info("auth user not deleted uid=%s: %s", c.uid[:6], type(e).__name__)
+        log.warning("auth user not deleted uid=%s: %s", c.uid[:6], type(e).__name__)
     log.info("account data deleted uid=%s", c.uid[:6])
     return {"ok": True}
 

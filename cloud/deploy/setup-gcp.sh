@@ -34,9 +34,9 @@ RUN_SA="dore-run@$PROJECT.iam.gserviceaccount.com"
 DEPLOY_SA="dore-deployer@$PROJECT.iam.gserviceaccount.com"
 SCHED_SA="dore-scheduler@$PROJECT.iam.gserviceaccount.com"
 
-# What the running service may do: Firestore, publisher files, Auth lookups (token revocation),
+# What the running service may do: Firestore, publisher files, Auth (token revocation, deleting an account),
 # FCM sends, and signing its own short download/upload links.
-for role in roles/datastore.user roles/firebaseauth.viewer roles/firebasecloudmessaging.admin; do
+for role in roles/datastore.user roles/firebaseauth.admin roles/firebasecloudmessaging.admin; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$RUN_SA" --role "$role" --condition None >/dev/null
 done
 gcloud iam service-accounts add-iam-policy-binding "$RUN_SA" --member "serviceAccount:$RUN_SA" \
