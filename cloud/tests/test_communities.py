@@ -591,3 +591,19 @@ def test_discover_lists_recent_and_communities(world):
     assert any(c["id"] == world["cid"] for c in out["communities"])
     assert f.get("/discover?kind=books").json()["communities"] == [] or True
     assert f.client.get("/v1/c/discover?kind=nope", headers=f.h()).status_code == 422
+
+
+def test_answer_review_page_and_verdict_counts(world):
+    f, m = world["follower"], world["mod"]
+    page = f.client.get("/admin")
+    assert page.status_code == 200 and "Answer review" in page.text and "no-store" in page.headers["cache-control"]
+    report = {"question": "account holder name", "answer": "0903", "outcome": "FOUND", "confidence": "SURE", "expected": "NAME",
+              "reason": "Wrong number or name", "checks": [{"name": "type", "passed": False, "note": "a number"}], "app_version": "0.9.1"}
+    assert f.post("/answer-reports", {"reports": [report]}).status_code == 202
+    assert f.get("/answer-reports").status_code == 403
+    out = m.get("/answer-reports?days=7").json()
+    mine = [r for r in out["reports"] if r["question"] == "account holder name"]
+    assert mine and mine[0]["failed_check"] == "type" and "reporter_uid" not in mine[0]
+    before = out["counts"]["bug"]
+    assert m.post(f"/answer-reports/{mine[0]['id']}/review", {"verdict": "bug"}).status_code == 200
+    assert m.get("/answer-reports?days=7").json()["counts"]["bug"] == before + 1

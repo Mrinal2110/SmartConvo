@@ -104,6 +104,8 @@ if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off 
     app.include_router(communities_router)
     from .communities.social import router as social_router
     app.include_router(social_router)
+    from .admin import router as admin_router  # kit 23: Answer review page for moderators
+    app.include_router(admin_router)
 
 
 # Cloud Run's front end answers 404 for paths ending in "z", so /health is the public one.
