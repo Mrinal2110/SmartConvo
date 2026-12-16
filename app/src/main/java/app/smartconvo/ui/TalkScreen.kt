@@ -415,7 +415,7 @@ private fun Exchange(vm: AppViewModel, turn: ChatTurn, heard: String) {
                             modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).background(Tint).padding(horizontal = 10.dp, vertical = 6.dp),
                         )
                     }
-                    Icon(painterResource(R.drawable.nk_forward), null, Modifier.size(18.dp), tint = Muted)
+                    Icon(painterResource(R.drawable.nk_next), null, Modifier.size(18.dp), tint = Muted)
                 }
             }
         }
@@ -475,7 +475,7 @@ private fun ColumnScope.ListenPane(
     Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         RoundControl(R.drawable.nk_prev, "Previous passage", Card, TextHi, 56.dp) { onSeek((index - 1).coerceAtLeast(0)) }
         RoundControl(if (playing) R.drawable.nk_pause else R.drawable.nk_play, if (playing) "Pause" else "Read aloud", Pill, OnPill, 72.dp, onPlay)
-        RoundControl(R.drawable.nk_next, "Next passage", Card, TextHi, 56.dp) { onSeek((index + 1).coerceAtMost(passages.size - 1)) }
+        RoundControl(R.drawable.nk_forward, "Next passage", Card, TextHi, 56.dp) { onSeek((index + 1).coerceAtMost(passages.size - 1)) }
     }
 }
 

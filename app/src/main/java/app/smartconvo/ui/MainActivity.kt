@@ -152,6 +152,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) receive(intent)
         setContent {
             // Status and navigation icons follow the app's own look (light unless dark is chosen), not the phone's.
             val dark = when (vm.theme) { "dark" -> true; "light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }
@@ -161,12 +162,45 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(bar, bar)
             }
             SmartConvoTheme(dark) {
-                Surface(Modifier.fillMaxSize(), color = Bg) {
-                    // Opens straight into the Library (no start screen, no Merchant side).
-                    app.smartconvo.communities.CommunitiesEntry.StartGate(vm) { MainScreen(vm) }
+                // Text size from Settings, on top of the phone's own font size.
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * vm.textScale),
+                ) {
+                    Surface(Modifier.fillMaxSize(), color = Bg) {
+                        app.smartconvo.communities.CommunitiesEntry.StartGate(vm) { MainScreen(vm) }
+                    }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    /** Share to dore and Open with dore: files come into My Space (shared text becomes a text file). */
+    private fun receive(intent: android.content.Intent?) {
+        intent ?: return
+        val uris: List<android.net.Uri> = when (intent.action) {
+            android.content.Intent.ACTION_SEND -> listOfNotNull(
+                if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM),
+            )
+            android.content.Intent.ACTION_SEND_MULTIPLE -> (
+                if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM)
+                ).orEmpty()
+            android.content.Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            else -> return
+        }
+        if (uris.isNotEmpty()) vm.importShared(uris)
+        else intent.getStringExtra(android.content.Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { text ->
+            vm.importText(intent.getStringExtra(android.content.Intent.EXTRA_SUBJECT) ?: "Shared text", text)
+        }
+        vm.pendingPlace = TAB_SPACE
+        setIntent(android.content.Intent())
     }
 }
 

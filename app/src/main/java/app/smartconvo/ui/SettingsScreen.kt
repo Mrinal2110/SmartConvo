@@ -1,6 +1,7 @@
 package app.smartconvo.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,7 +73,9 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     FullScreen {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircleButton("Back", onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(20.dp), tint = TextHi) }
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack).semantics { contentDescription = "Back"; role = Role.Button }, contentAlignment = Alignment.Center) {
+                    Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_back), null, Modifier.size(22.dp), tint = TextHi)
+                }
                 Spacer(Modifier.width(12.dp))
                 Text("Settings", style = Type.title.copy(fontSize = 22.sp))
             }
@@ -102,7 +105,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Spacer(Modifier.height(14.dp))
                     Label("Text size", "${(vm.textScale * 100).toInt()}%")
                     Slider(
-                        value = vm.textScale, onValueChange = { vm.updateTextScale((it * 20).toInt() / 20f) }, valueRange = 0.85f..1.3f, steps = 8,
+                        value = vm.textScale, onValueChange = { vm.updateTextScale((it * 20).toInt() / 20f) }, valueRange = 0.85f..1.3f,
                         colors = SliderDefaults.colors(thumbColor = Pill, activeTrackColor = Pill, inactiveTrackColor = Card2),
                     )
                     Text("Answers look like this.", fontSize = (16 * vm.textScale).sp, color = Muted)
@@ -111,8 +114,24 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 Section("Voice and answers") {
                     Label("Voice speed", "%.2fx".format(vm.speechRate))
                     Slider(
-                        value = vm.speechRate, onValueChange = { vm.updateSpeechRate((it * 20).toInt() / 20f) }, valueRange = 0.6f..1.6f, steps = 19,
+                        value = vm.speechRate, onValueChange = { vm.updateSpeechRate((it * 20).toInt() / 20f) }, valueRange = 0.6f..1.6f,
                         colors = SliderDefaults.colors(thumbColor = Pill, activeTrackColor = Pill, inactiveTrackColor = Card2),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Label("dore's voice language")
+                    Choices(listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు"), vm.voiceLanguage) { vm.updateVoiceLanguage(it) }
+                    Text(
+                        "dore speaks and listens in this language. The app's text follows your phone's language. " +
+                            "If a language isn't on your phone yet, get its voice pack once (it then works offline).",
+                        fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Text(
+                        "Get voice packs", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                        modifier = Modifier.padding(top = 6.dp).heightIn(min = 48.dp).clickable {
+                            runCatching {
+                                context.startActivity(android.content.Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }.onFailure { runCatching { context.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                        }.semantics { role = Role.Button }.padding(vertical = 12.dp),
                     )
                     Toggle("Read answers aloud", "In chats too, not only in Talk to dore", vm.readAloud) { vm.updateReadAloud(it) }
                     Toggle("Show sources under answers", "The page and passage each answer came from", vm.showSources) { vm.updateShowSources(it) }
@@ -127,6 +146,16 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                         fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 8.dp),
                     )
                     Spacer(Modifier.height(12.dp))
+                    if (vm.watchedFolders.isNotEmpty()) {
+                        Label("Folders dore follows")
+                        vm.watchedFolders.forEach { f ->
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(vm.folderLabel(f), fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Stop", color = Danger, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.clickable { vm.unwatchFolder(f) }.semantics { role = Role.Button }.padding(12.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
                     InfoLine("Storage", "${vm.documents.size} ${if (vm.documents.size == 1) "file" else "files"} · ${readable(vm.textBytes)} of text")
                     Action("Clear chat history", "Every chat is deleted; your files stay", Danger) { confirmClear = true }
                 }
@@ -214,11 +243,12 @@ internal fun Choices(options: List<Pair<String, String>>, selected: String, onPi
         options.forEach { (key, label) ->
             val on = key == selected
             Box(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Pill else Card2)
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Tint else Card2)
+                    .then(if (on) Modifier.border(1.dp, GoldText.copy(alpha = 0.35f), RoundedCornerShape(14.dp)) else Modifier)
                     .clickable { onPick(key) }.semantics { role = Role.RadioButton; contentDescription = label + if (on) ", selected" else "" }
                     .padding(horizontal = 8.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 2) }
+            ) { Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) GoldText else TextHi, maxLines = 2) }
         }
     }
 }

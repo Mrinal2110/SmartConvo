@@ -463,7 +463,7 @@ private fun TimelineEntry(
             if (selecting) Icon(
                 if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                 if (selected) "Selected" else "Not selected", Modifier.padding(end = 6.dp), tint = if (selected) GoldText else Muted,
-            ) else Icon(painterResource(R.drawable.nk_forward), null, Modifier.size(20.dp), tint = Muted)
+            ) else Icon(painterResource(R.drawable.nk_next), null, Modifier.size(20.dp), tint = Muted)
         }
     }
     if (!feature && !last) Box(Modifier.padding(start = if (compact) 0.dp else 86.dp).fillMaxWidth().height(0.5.dp).background(Line))

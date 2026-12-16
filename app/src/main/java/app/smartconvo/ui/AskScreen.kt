@@ -136,6 +136,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -265,7 +267,7 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
     if (panorama) Scene(hour, Modifier.fillMaxWidth().fillMaxHeight(0.6f))
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(horizontal = 12.dp)) {
         if (docId == null) HomeHeader(vm, onHistory = { vm.loadHistory(); showingHistory = true }, overScene = panorama)
-        else DocHeader(vm, docId)
+        else { DocHeader(vm, docId); ChatTalkSwitch { nav.push(Dest.Talk(docId)) } }
         WorkCard(vm, Modifier.padding(horizontal = 6.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (vm.chat.isEmpty()) { if (docId == null) Greeting(vm, hour) else EmptyDocChat(vm, docId) }
@@ -358,9 +360,9 @@ fun AskScreen(vm: AppViewModel, docId: String?, onOpenSource: (AnswerRecord) -> 
                     else if (!speech.available) voiceNote = "Speech recognition isn't available on this phone. You can type your question."
                     else { speakAnswers = false; if (micAllowed()) startListening() else micPermission.launch(Manifest.permission.RECORD_AUDIO) }
                 }
-                else if (input.isNotBlank()) RoundAction(ImageVector.vectorResource(app.smartconvo.R.drawable.nk_up), "Send question", background = Pill, tint = OnPill, size = 48.dp) { send() }
-                // Voice chat: the waveform opens Talk to dore; its arrow holds the voice choices.
-                else TalkPill(vm, onTalk = { nav.push(Dest.Talk(docId)) })
+                // Kit 01: the mic types by voice; the amber wave beside it opens Talk to dore. Typing turns it into Send.
+                if (input.isNotBlank()) RoundAction(ImageVector.vectorResource(app.smartconvo.R.drawable.nk_up), "Send question", background = Pill, tint = OnPill, size = 48.dp) { send() }
+                else if (!listening) { Spacer(Modifier.width(4.dp)); TalkPill(vm, onTalk = { nav.push(Dest.Talk(docId)) }) }
             }
         }
     }
@@ -591,7 +593,7 @@ fun TurnView(
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            Column(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(horizontal = 16.dp, vertical = 11.dp)) {
+            Column(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp)).background(Card2).padding(horizontal = 16.dp, vertical = 12.dp)) {
                 // Home: the file it was asked in ("@bank"), as a small gold tag over the question.
                 turn.mention?.let { m -> Text((if (turn.target is Scope.InFolder) "#" else "@") + m, fontSize = 12.sp, color = GoldText, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 2.dp)) }
                 Text(turn.question, fontSize = 16.sp, lineHeight = 22.sp)
@@ -612,6 +614,8 @@ fun TurnView(
                         )
                     }
                 else {
+                        // Kit: a small amber "dore" over each answer.
+                        Text("dore", style = androidx.compose.ui.text.TextStyle(fontFamily = WordmarkFont, fontSize = 18.sp, color = GoldText), modifier = Modifier.padding(bottom = 4.dp).semantics { contentDescription = "dore said" })
                         Box(
                             Modifier.combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() }, indication = null,
@@ -658,16 +662,25 @@ fun TurnView(
                         // Under the answer only the source hint (tap for the evidence). Copy, Share, Read aloud and Ask
                         // again live in the long-press menu, so the chat stays clean.
                         // The source as one quiet capsule: a hairline, a small page mark and the source in gold words.
-                        if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) Row(
-                            Modifier.padding(top = 10.dp).clip(CircleShape)
-                                .border(0.5.dp, Line, CircleShape)
-                                .pressable(label = "More detail") { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenSource(a) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        // Kit: the source as a card under the answer: where it is, and the words it came from on the warm tint.
+                        if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) Column(
+                            Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card)
+                                .border(1.dp, Line, RoundedCornerShape(18.dp))
+                                .pressable(label = "Show the source") { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenSource(a) }
+                                .padding(14.dp),
                         ) {
-                            Icon(if (a.citations.isNotEmpty()) Icons.Default.Description else Icons.Outlined.Info, null, Modifier.size(14.dp), tint = Gold)
-                            Spacer(Modifier.width(6.dp))
-                            Text(sourceHint(a), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = GoldText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painterResource(app.smartconvo.R.drawable.nk_file), null, Modifier.size(18.dp), tint = Muted)
+                                Spacer(Modifier.width(8.dp))
+                                Text(sourceHint(a), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Icon(painterResource(app.smartconvo.R.drawable.nk_next), null, Modifier.size(18.dp), tint = Muted)
+                            }
+                            a.citations.firstOrNull()?.spanText?.takeIf { it.isNotBlank() && it.length <= 160 }?.let { span ->
+                                Text(
+                                    span, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = GoldText, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(Tint).padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                            }
                         }
                         footer(a)
                 }
@@ -841,3 +854,30 @@ private fun MicWave(level: Float) {
 internal fun keepTogether(s: String): String = s
     .replace(Regex("(\\d) (?=(?:°|%|[a-zA-Z]{1,5}\\b))"), "$1\u00a0")
     .replace(Regex("\\b(Rs\\.?|INR|USD|\\$|₹) (?=\\d)"), "$1\u00a0")
+
+/** Kit 06: Chat | Talk to dore under a file's header. Chat is where you are; Talk opens the voice screen. */
+@Composable
+internal fun ChatTalkSwitch(onTalk: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(56.dp).clip(RoundedCornerShape(22.dp)).background(Card)
+            .border(1.dp, Line, RoundedCornerShape(22.dp)).padding(5.dp),
+    ) {
+        Row(
+            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(Tint).border(1.dp, GoldText.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                .semantics { role = Role.Tab; selected = true },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(painterResource(app.smartconvo.R.drawable.nk_chat), null, Modifier.size(19.dp), tint = GoldText)
+            Spacer(Modifier.width(8.dp))
+            Text("Chat", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GoldText)
+        }
+        Row(
+            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).clickable(onClick = onTalk).semantics { role = Role.Tab; selected = false },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(painterResource(app.smartconvo.R.drawable.nk_wave), null, Modifier.size(19.dp), tint = Muted)
+            Spacer(Modifier.width(8.dp))
+            Text("Talk to dore", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Muted)
+        }
+    }
+}

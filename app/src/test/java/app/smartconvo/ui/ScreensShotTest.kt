@@ -21,17 +21,22 @@ import org.robolectric.shadows.ShadowLooper
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi-night", application = Application::class)
+@Config(sdk = [35], qualifiers = "w390dp-h844dp-night-xxhdpi", application = Application::class)
 class ScreensShotTest {
     @get:Rule val rule = createComposeRule()
 
     private fun vm(): AppViewModel {
+        FakeAndroidKeyStore.install()
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = AppViewModel(app)
         vm.updateDisplayName("Arvind Bhaskar")
+        // The library opens in the background; import once it's there.
+        val lib = AppViewModel::class.java.getDeclaredField("library").apply { isAccessible = true }
+        repeat(200) { if (lib.get(vm) == null) { ShadowLooper.idleMainLooper(); Thread.sleep(50) } }
         vm.importText("Statement Nov 23", SAMPLE) {}
         vm.importText("Offer letter ScaleTech", "Offer letter. ScaleTech is pleased to offer you the role of Engineer.") {}
-        repeat(40) { ShadowLooper.idleMainLooper(); Thread.sleep(50) }
+        repeat(200) { if (vm.documents.size < 2) { ShadowLooper.idleMainLooper(); Thread.sleep(50) } }
+        println("SHOTDEBUG docs=${vm.documents.size} busy=${vm.busy} imports=${vm.imports.map { it.name + ":" + it.state + ":" + it.detail }}")
         return vm
     }
 
@@ -45,6 +50,15 @@ class ScreensShotTest {
     @Test fun space() { val v = vm(); shot("03-my-space") { SpaceScreen(v) {} } }
     @Test fun talk() { val v = vm(); shot("06-talk") { TalkScreen(v, v.documents.firstOrNull()?.docId) {} } }
     @Test fun settings() { val v = vm(); shot("08-settings") { SettingsScreen(v) {} } }
+    @Test fun docChat() {
+        val v = vm()
+        val id = v.documents.first { it.name.startsWith("Statement") }.docId
+        v.chooseScope(Scope.OneDocument(id))
+        repeat(20) { ShadowLooper.idleMainLooper(); Thread.sleep(50) }
+        v.ask("What is the closing balance?")
+        repeat(200) { if (v.chat.lastOrNull()?.state != TurnState.DONE) { ShadowLooper.idleMainLooper(); Thread.sleep(50) } }
+        shot("02-doc-chat") { AskScreen(v, id, {}) }
+    }
     @Test fun homeLight() { val v = vm(); shot("01-home-light", dark = false) { MainScreen(v) } }
 
     companion object {
