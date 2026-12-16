@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dore admin · Answer review</title>
+<style>
+:root{--bg:#121318;--side:#1a1b21;--card:#20222b;--card2:#2b2d37;--line:#41434e;--hi:#faf7f1;--mu:#bcbbc6;--ac:#ffcb88;--ink:#291a0d;--tint:#382d24;--ok:#97d9bd;--bad:#ffaaa0}
+@media(prefers-color-scheme:light){:root{--bg:#faf8f3;--side:#f1ede6;--card:#fff;--card2:#eeeae4;--line:#dcd6ce;--hi:#25232b;--mu:#69635f;--ac:#8b4a10;--ink:#fff;--tint:#f7e7d2;--ok:#24634e;--bad:#a83230}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--hi);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;min-height:100vh}
+aside{width:250px;background:var(--side);padding:28px 16px;flex:none}aside .brand{font:italic 700 30px Georgia,serif;padding:0 12px 26px}aside .brand small{font:500 14px system-ui;color:var(--mu);margin-left:6px}
+aside a{display:block;padding:11px 14px;border-radius:14px;color:var(--hi);text-decoration:none;margin-bottom:4px}aside a.on{background:var(--tint);color:var(--ac);font-weight:700}aside a.off{color:var(--mu);pointer-events:none}
+main{flex:1;padding:34px 36px;min-width:0}h1{font-size:40px;margin:0;letter-spacing:-.5px}.sub{color:var(--mu);margin:4px 0 22px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}.pills button{border:1px solid var(--line);background:none;color:var(--hi);border-radius:99px;padding:8px 16px;font:inherit;cursor:pointer;margin-left:6px}.pills button.on{background:var(--ac);color:var(--ink);border-color:var(--ac)}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}.card b{display:block;font-size:34px;margin:4px 0}.card span{color:var(--mu);font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 380px;gap:18px}table{width:100%;border-collapse:collapse;background:var(--card);border-radius:18px;overflow:hidden}
+th{text-align:left;color:var(--mu);font-weight:600;padding:14px 16px;border-bottom:1px solid var(--line)}td{padding:16px;border-bottom:1px solid var(--line);vertical-align:top}tr.row{cursor:pointer}tr.row.sel{background:var(--tint);box-shadow:inset 3px 0 var(--ac)}
+.tag{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--tint);color:var(--ac);white-space:nowrap}.tag.ok{background:rgba(151,217,189,.15);color:var(--ok)}.tag.mu{background:var(--card2);color:var(--mu)}
+.panel{background:var(--card);border-radius:18px;padding:20px;align-self:start}.panel h4{margin:14px 0 2px;color:var(--mu);font-weight:600;font-size:13px}.panel .v{font-size:18px}
+.checks{background:var(--card2);border-radius:14px;padding:12px 14px;margin-top:14px}.checks div{margin:6px 0}.x{color:var(--bad)}.y{color:var(--ok)}
+.act{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:8px}.act button{font:inherit;border-radius:99px;padding:12px;cursor:pointer;border:1px solid var(--line);background:none;color:var(--hi)}.act .main{grid-column:1/3;background:var(--ac);color:var(--ink);border:0;font-weight:700}
+.empty,.note{color:var(--mu);padding:30px 16px}.signin{max-width:420px;margin:12vh auto;text-align:center}.signin button{font:700 16px system-ui;padding:14px 26px;border-radius:99px;border:0;background:#fff;color:#1b1b1f;cursor:pointer}
+@media(max-width:1000px){aside{display:none}.grid{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,1fr)}}
+</style></head><body>
+<aside><div class="brand">dore<small>admin</small></div>
+<a class="off">Overview</a><a class="on" href="#">Answer review</a><a class="off">Reports</a><a class="off">Tests</a><a class="off">Communities</a><a class="off">Users</a></aside>
+<main id="app"><div class="signin"><h1>Answer review</h1><p class="sub">Loading…</p></div></main>
+<script type="module">
+const CONFIG=/*CONFIG*/null;
+const app=document.getElementById('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CHECK_NAMES={type:'Type check',evidence:'Evidence check',math:'Math check',confidence:'Confidence',none:'None failed'};
+const name=k=>CHECK_NAMES[(k||'').toLowerCase()]||k||'None failed';
+const kind=k=>(k||'other').toLowerCase().replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
+if(!CONFIG||!CONFIG.apiKey){app.innerHTML='<div class="signin"><h1>Answer review</h1><p class="sub">This server has no Firebase Web API key yet. Set the DORE_WEB_API_KEY variable in GitHub (Settings › Variables) and deploy again.</p></div>';throw 0}
+const {initializeApp}=await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
+const {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut}=await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js');
+const auth=getAuth(initializeApp(CONFIG));
+let data=null,sel=0,range=7;
+async function api(path,opt={}){const t=await auth.currentUser.getIdToken();const r=await fetch('/v1/c'+path,{...opt,headers:{'Authorization':'Bearer '+t,'Content-Type':'application/json'}});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.status);return r.json()}
+function groups(){const g={};for(const r of data.reports){const k=(r.expected||'other')+'|'+(r.failed_check||'none');(g[k]??=[]).push(r)}return Object.values(g).sort((a,b)=>b.length-a.length)}
+function render(){
+  const gs=groups();const c=data.counts||{};const g=gs[sel];const r=g&&g[0];
+  app.innerHTML=`<div class="top"><div><h1>Answer review</h1><div class="sub">Where answers go wrong, so a person can look before it spreads</div></div>
+  <div class="pills"><button data-r="7" class="${range==7?'on':''}">This week</button><button data-r="30" class="${range==30?'on':''}">Last 30 days</button><button id="out">Sign out</button></div></div>
+  <div class="cards"><div class="card"><span>Reported by users</span><b style="color:var(--ac)">${data.reports.length}</b><span>${gs.length} kinds need review</span></div>
+  <div class="card"><span>Real bugs found</span><b>${c.bug||0}</b><span>become regression tests</span></div>
+  <div class="card"><span>Answer was right</span><b>${c.right||0}</b><span>closed as working as meant</span></div>
+  <div class="card"><span>Needs a new rule</span><b style="color:var(--ok)">${c.rule||0}</b><span>in the last ${range} days</span></div></div>
+  <div class="grid"><div>${gs.length?`<table><tr><th>Question type</th><th>Where it went wrong</th><th>Reports</th><th>Most common case</th><th>Status</th></tr>
+  ${gs.map((x,i)=>`<tr class="row ${i==sel?'sel':''}" data-i="${i}"><td>${esc(kind(x[0].expected))}</td><td>${esc(name(x[0].failed_check))}</td><td>${x.length}</td><td>“${esc(x[0].question)}” → ${esc(x[0].answer)}</td><td><span class="tag">Needs review</span></td></tr>`).join('')}</table>`:'<div class="card empty">No open reports. When someone reports an answer from the app, it shows here.</div>'}</div>
+  ${r?`<div class="panel"><div style="color:var(--mu);font-size:13px">Report · ${esc(new Date(r.created_at).toLocaleString())} · dore ${esc(r.app_version)}</div>
+  <h4>Question</h4><div class="v">“${esc(r.question)}”</div><h4>dore answered (${esc((r.confidence||'').toLowerCase())})</h4><div class="v">${esc(r.answer)}</div>
+  <h4>User said</h4><div class="v">${esc(r.reason)}</div>
+  <div class="checks"><div style="color:var(--mu);font-size:13px">Checks on that answer</div>${(r.checks||[]).map(k=>`<div><span class="${k.passed===false?'x':'y'}">${k.passed===false?'✕':k.passed?'✓':'·'}</span> ${esc(k.name)} <span style="color:var(--mu)">${esc(k.note)}</span></div>`).join('')||'<div>No checks were recorded.</div>'}</div>
+  <div class="act"><button class="main" data-v="bug">Add as a test and assign</button><button data-v="right">Answer was right</button><button data-v="rule">Needs a new rule</button></div>
+  <div style="color:var(--mu);font-size:12px;margin-top:10px">Applies to all ${g.length} open report${g.length==1?'':'s'} of this kind.</div></div>`:''}</div>`;
+  app.querySelectorAll('tr.row').forEach(t=>t.onclick=()=>{sel=+t.dataset.i;render()});
+  app.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{range=+b.dataset.r;load()});
+  app.querySelector('#out').onclick=()=>signOut(auth);
+  app.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{b.disabled=true;for(const x of g)await api('/answer-reports/'+encodeURIComponent(x.id)+'/review',{method:'POST',body:JSON.stringify({verdict:b.dataset.v})});sel=0;load()});
+}
+async function load(){try{data=await api('/answer-reports?days='+range);render()}catch(e){app.innerHTML=`<div class="signin"><h1>Answer review</h1><p class="sub">${esc(String(e.message).includes('moderators')?'This account is not a moderator. Ask the owner to run make-moderator.sh for it.':'Could not load: '+e.message)}</p><button id="out">Sign out</button></div>`;app.querySelector('#out').onclick=()=>signOut(auth)}}
+onAuthStateChanged(auth,u=>{if(u)load();else{app.innerHTML='<div class="signin"><h1>Answer review</h1><p class="sub">Moderators only. Sign in with the Google account that has moderator access.</p><button id="go">Continue with Google</button></div>';app.querySelector('#go').onclick=()=>signInWithPopup(auth,new GoogleAuthProvider())}});
+</script></body></html>

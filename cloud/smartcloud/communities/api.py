@@ -989,7 +989,7 @@ def answer_reports(body: AnswerReportIn, c: Caller = Depends(full_account)) -> d
 
 
 @router.get("/answer-reports")
-def answer_review(c: Caller = Depends(moderator)) -> dict:
+def answer_review(days: int = 30, c: Caller = Depends(moderator)) -> dict:
     """The Answer review page: open reports, newest first, and counts by kind of question and failing check."""
     db = backend.get().db
     q = db.collection("answer_reports").where(filter=_fs().FieldFilter("status", "==", "open")).limit(300)
@@ -1001,7 +1001,16 @@ def answer_review(c: Caller = Depends(moderator)) -> dict:
         k = by_kind.setdefault(r.get("expected") or "other", {"reports": 0, "checks": {}})
         k["reports"] += 1
         k["checks"][r.get("failed_check", "none")] = k["checks"].get(r.get("failed_check", "none"), 0) + 1
-    return {"reports": rows[:100], "by_kind": by_kind}
+    # Verdicts given in the last [days] days, for the page's cards.
+    since = _now() - timedelta(days=max(1, min(days, 90)))
+    counts = {"bug": 0, "right": 0, "rule": 0}
+    closed = db.collection("answer_reports").where(filter=_fs().FieldFilter("status", "==", "closed")).limit(1000)
+    for s in closed.stream():
+        d = s.to_dict()
+        at = d.get("reviewed_at")
+        if d.get("verdict") in counts and (not isinstance(at, datetime) or at >= since):
+            counts[d["verdict"]] += 1
+    return {"reports": rows[:100], "by_kind": by_kind, "counts": counts}
 
 
 class ReviewIn(BaseModel):
