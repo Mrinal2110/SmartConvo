@@ -30,7 +30,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("smartconvo.probeQ", providers.gradleProperty("smartconvo.probeQ").getOrElse(""))
     systemProperty("smartconvo.debugPage", providers.gradleProperty("smartconvo.debugPage").getOrElse("1"))
     systemProperty("smartconvo.layout", providers.gradleProperty("smartconvo.layout").getOrElse(""))
-    // DoreDocTest writes each sample's DoRe JSON here (the reader scorer compares them with Docling/OpenDataLoader).
+    // DoreDocTest can write each sample's DoRe JSON here for inspection.
     systemProperty("smartconvo.doreOut", providers.gradleProperty("smartconvo.doreOut").getOrElse(""))
     systemProperty("smartconvo.realdocs.dir", providers.gradleProperty("smartconvo.realdocs").getOrElse(""))
     testLogging.showStandardStreams = providers.gradleProperty("smartconvo.showTestOutput").isPresent

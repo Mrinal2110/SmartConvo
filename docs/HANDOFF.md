@@ -9,7 +9,7 @@ DoRe is an Android app that answers questions about your own documents, fully on
 On top of that, two optional parts:
 
 - **Communities** (behind a build flag). Publishers such as schools, coaching centres and housing societies create a community with a unique @handle and publish documents. Readers follow, get a feed and push notifications, and can Read, Listen to or Ask about each publication on the phone. A relevant question that the document can't answer goes privately to the publisher as a note.
-- **Cloud helper** ("secondary intelligence"). This is CPU-only and non-AI, and the app calls it only when the phone can't do the job itself: scan recovery and OCR, corrective research, verification, knowledge lookups, maths, and signed update packs.
+- **Cloud helper** ("secondary intelligence"). This is CPU-only and non-AI. Since 0.9.3 it never receives documents: it turns a redacted question into a plan the phone runs (`/v1/interpret`), takes scrubbed learning signals and serves signed update packs. The older document routes (OCR recovery, research, verify, solve, simplify, knowledge) were removed in 0.9.3 and are recorded in the parked-components register.
 
 The helper and Communities run as one Cloud Run service, `dore-api`, on Firebase/GCP project `dore-2b071`.
 
@@ -40,7 +40,7 @@ Versions: AGP 8.13.0, Kotlin 2.2.21, Gradle 8.14.3 (wrapper), Compose BOM 2025.1
 - `settings.gradle.kts` includes `:app` only when an Android SDK is found.
 - The Communities build needs `app/google-services.json`, which is git-ignored. Download it from Firebase console, then Project settings, then Your apps.
 - Signing uses the env vars `DORE_KEYSTORE_FILE`, `DORE_KEYSTORE_PASSWORD` and `DORE_KEY_ALIAS`. Without them, the debug key is used. The DoRe keystore (`dore.jks`, alias `dore`) is kept privately by the owner and is never committed.
-- Models (MiniLM, MobileBERT) are fetched by `scripts/fetch-minilm.sh` and `scripts/fetch-mobilebert.sh` from huggingface.co, with pinned revisions and sha256 checks.
+- Since 0.9.3 the app ships no ML models and no ONNX Runtime; CI fails if any are packaged.
 - Phones are arm64 only. Emulator builds pass `-Psmartconvo.abis=x86_64`.
 
 Cloud service:
@@ -116,11 +116,11 @@ To merge everything, merge #2, #7, #8 and #9 in order (or merge #9's branch stra
 | `communities.yml` | Communities API and rules tests on Firebase emulators (accounts: owner, admin, follower, stranger, guest, moderator) |
 | `cloud.yml` | Cloud helper tests plus a Docker smoke test |
 | `deploy-cloud.yml` | Deploy to Cloud Run and Firebase |
-| `ui-screenshots.yml`, `conversation-tour.yml`, `semantic-emulator.yml` | Android emulator tours, scored question sets, OCR and viewer on the device |
+| `ui-screenshots.yml`, `conversation-tour.yml` | Android emulator tours, scored question sets, OCR and viewer on the device |
 
 ## 7. Product rules (decided by the owner)
 
-- No generative AI model or GPU, on the phone or in the cloud, and no per-question paid API. Answers are extractive.
+- No generative AI model or GPU, on the phone or in the cloud, and no per-question paid API. Answers are extractive or computed from cited values.
 - Personal documents and chats stay on the phone, and the library is encrypted. The cloud gets only the minimum needed, with consent, and deletes it automatically.
 - Zero or near-zero running cost: free tiers, scale-to-zero, no paid keys.
 - No service keys in the app. The server checks every request.

@@ -39,3 +39,5 @@ models/
 
 # ESP-IDF
 node_modules/
+__pycache__/
+*.pyc
