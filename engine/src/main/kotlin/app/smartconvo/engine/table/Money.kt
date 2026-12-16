@@ -10,7 +10,7 @@ data class Amount(val value: BigDecimal, val currency: String?, val signed: Bool
 /** Reading and writing money in table cells ("- Rs.1,624.00", "+ Rs.7.00", "2,000.00", "$20.00"). */
 object Money {
     private val AMOUNT = Regex(
-        "(?<![\\w.,])([+\\-−–])?\\s*(Rs\\.?|INR|₹|\\$|USD|US\\$|€|£)?\\s*(\\d{1,3}(?:,\\d{2,3})+(?:\\.\\d{1,2})?|\\d+\\.\\d{1,2}|\\d+)(?:\\s*(Cr|Dr|CR|DR))?(?![\\w,])",
+        "(?<![\\w.,])([+\\-−–])?\\s*(Rs\\.?|INR|₹|\\$|USD|US\\$|€|£)?\\s*(\\d{1,3}(?:,\\d{2,3})+(?:\\.\\d{1,2})?|\\d+\\.\\d{1,2}|\\d+)(?:\\s*(Cr|Dr|CR|DR))?(?![\\w,]|\\.\\d)",
     )
     private val CURRENCY = Regex("Rs\\.?|INR|₹|\\$|USD|€|£")
 

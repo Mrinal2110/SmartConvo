@@ -452,10 +452,14 @@ class AnswerEngine(
             // Words implied by the question ("when" → date) only help a label that matches something asked,
             // except for a record named in the question ("how many steel brackets" → its Quantity).
             if (matched == 0 || (req.isNotEmpty() && lt.none { it in asked })) return@mapNotNull null
+            // A label whose head noun is "date" answers only a question about a date ("salary" is not "Pay Date").
+            if (lt.last() == "date" && "date" !in expanded && expanded.none { it in DATE_ASKS }) return@mapNotNull null
             val unmatched = lt.count { it !in expanded && it !in GENERIC_LABEL_WORDS }
             // Words typed as written beat words reached only through a synonym ("refresh rate" over "Price").
             val literal = lt.count { it in req }
-            val score = matched.toDouble() / lt.size + (if (lt.last() in expanded) 0.5 else 0.0) - 0.6 * unmatched
+            // Generic words left unasked ("name" in "Supervisor's name") don't dilute the match.
+            val core = lt.count { it in expanded || it !in GENERIC_LABEL_WORDS }
+            val score = matched.toDouble() / core + (if (lt.last() in expanded) 0.5 else 0.0) - 0.6 * unmatched
             // The bonus only breaks ties between labels that already qualify.
             if (score >= 0.75) f to score + 0.1 * literal else null
         }
@@ -1326,6 +1330,7 @@ class AnswerEngine(
         private val DURATION_FROM = Regex("(\\d+)\\s*(?:calendar\\s+)?(days?|weeks?|months?|years?)\\s+(?:after|from|following|since)\\s+(?:the\\s+)?(?:date\\s+of\\s+)?([\\p{L}]+)", RegexOption.IGNORE_CASE)
         private val EXPIRY_LABELS = setOf("warranty", "expiry", "validity", "guarantee", "coverage", "expire")
         private val INTENT_WORDS = setOf("big", "large", "old", "age", "average", "month", "week", "day", "year", "quarter", "monthly", "weekly", "daily", "percent", "expire", "expiry", "until", "when", "long", "use", "other", "one", "mean", "meant", "actually", "work", "worked", "safe", "allowed", "ok", "okay", "within")
+        private val DATE_ASKS = setOf("when", "day", "dated", "dob", "birth", "born", "joining", "joined", "join", "due", "expiry", "expire", "until", "start", "end")
         private val GENERIC_LABEL_WORDS = setOf("date", "no", "details", "detail", "name", "total", "amount", "period", "info", "current", "official", "full", "registered", "primary", "annual", "yearly")
 
         /** (from, to) -> (factor, divide?). Only exact calendar ratios; weeks/days per year are not exact, so those are refused. */

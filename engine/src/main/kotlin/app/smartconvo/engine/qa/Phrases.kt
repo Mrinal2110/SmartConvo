@@ -43,6 +43,8 @@ object Phrases {
         r("\\b(?:i|you) (?:did not|didn't|never) use(?:d)?\\b") to "unused",
         // "and how fast does it charge": a follow-up opener before a full question.
         r("^\\s*(?:and|also|then|ok and)\\s+(?=(?:what|how|who|whom|when|where|which|is|are|was|were|does|do|did|can|will)\\b)") to "",
+        // Payslip shorthand.
+        r("\\bhra\\b") to "house rent allowance", r("\\bpf\\b|\\bepf\\b") to "provident fund", r("\\btds\\b") to "income tax",
         // Chat shorthand.
         r("\\btxns?\\b|\\btrxns?\\b|\\btrans\\b") to "transactions", r("\\bwat\\b|\\bwht\\b") to "what", r("\\bbal\\b") to "balance",
         r("^\\s*(?:no\\.?|number|num) of ([\\p{L}][\\p{L} ]{1,30}?)\\s*([?.!]*)\\s*$") to "how many $1$2",
