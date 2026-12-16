@@ -59,6 +59,10 @@ class ScreensShotTest {
         repeat(200) { if (v.chat.lastOrNull()?.state != TurnState.DONE) { ShadowLooper.idleMainLooper(); Thread.sleep(50) } }
         shot("02-doc-chat") { AskScreen(v, id, {}) }
     }
+    @Test fun whatDoreRead() {
+        val v = vm(); val doc = v.documents.first { it.name.startsWith("Statement") }
+        shot("05-what-dore-read") { ReaderScreen(doc, null, FactsHook(v.factsVersion, { v.keyFacts(doc) }, { v.factHistory(doc, it) }, { l, x -> v.correctFact(doc, l, x) }, { v.undoFact(doc, it) }), testing = true) {} }
+    }
     @Test fun homeLight() { val v = vm(); shot("01-home-light", dark = false) { MainScreen(v) } }
 
     companion object {
