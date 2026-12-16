@@ -38,9 +38,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -115,14 +112,14 @@ fun OriginalViewer(originals: Originals, doc: DocumentRevision, onTextView: () -
         val page by remember { derivedStateOf { listState.firstVisibleItemIndex + 1 } }
         Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close document", tint = TextHi) }
+                IconButton(onClick = onClose) { Icon(kit(app.smartconvo.R.drawable.nk_back), "Close document", tint = TextHi) }
                 Column(Modifier.weight(1f)) {
                     Text(displayTitle(doc.name), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val pdf = loaded as? Loaded.Pdf
                     val sub = if (pdf != null) "Page $page of ${pdf.pages.count}" else formatTag(doc.format)
                     Text(sub, fontSize = 12.sp, color = Muted, modifier = if (pdf != null && pdf.pages.count > 1) Modifier.clickable { jump = true } else Modifier)
                 }
-                IconButton(onClick = onTextView) { Icon(Icons.Default.Description, "Text view", tint = TextHi) }
+                IconButton(onClick = onTextView) { Icon(kit(app.smartconvo.R.drawable.nk_file), "Text view", tint = TextHi) }
             }
             when (val l = loaded) {
                 Loaded.Loading, is Loaded.External -> Box(Modifier.fillMaxSize())

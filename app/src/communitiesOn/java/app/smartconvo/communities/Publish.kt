@@ -80,7 +80,7 @@ private class Picked(val name: String, val mime: String, val bytes: ByteArray, v
  * Kit 10 (book, notes, form, other) and 16 (notice): New publication. Optional cover, category, title,
  * description, then a file or text. A notice posts as the community with no rights checkbox and can notify
  * followers and stay pinned. While it goes up: the slim moving bar, no percentage (Bru).
- * [arg] is the community id, optionally followed by "|notice".
+ * [arg] is the community id, optionally followed by "|notice", or "|doc=<id>" to share a file from My Space.
  */
 @Composable
 internal fun PublishPage(host: CommunitiesHost, arg: String) {
@@ -88,6 +88,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
     val scope = rememberCoroutineScope()
     var communities by remember { mutableStateOf<List<Community>>(emptyList()) }
     var cid by remember { mutableStateOf(arg.substringBefore('|')) }
+    val fromDoc = arg.split('|').firstOrNull { it.startsWith("doc=") }?.removePrefix("doc=")
     var category by remember { mutableIntStateOf(if (arg.endsWith("|notice")) 2 else 0) }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -99,7 +100,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
     var allowSaving by remember { mutableStateOf(true) }
     var discussions by remember { mutableStateOf(true) }
     var notify by remember { mutableStateOf(true) }
-    var pin by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf(true) }
     var stage by remember { mutableStateOf<PublishStage?>(null) }
     var reading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -107,6 +108,23 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
     val notice = CATEGORIES[category].first == "notice"
     val pinUntil = remember { java.time.LocalDate.now().plusDays(14) }
 
+    LaunchedEffect(fromDoc) {
+        // Share to Community from a file's menu: the original file when it is kept, else the text dore read.
+        val d = fromDoc?.let { host.vm.document(it) } ?: return@LaunchedEffect
+        title = host.vm.titleOf(d.docId).take(140)
+        val mime = when (d.format) {
+            app.smartconvo.engine.DocFormat.PDF -> "application/pdf"; app.smartconvo.engine.DocFormat.TXT -> "text/plain"
+            app.smartconvo.engine.DocFormat.DOCX -> PUBLISH_MIMES[2]; else -> null
+        }
+        val bytes = if (mime != null) withContext(Dispatchers.IO) { runCatching { host.vm.originals.read(d.docId) }.getOrNull() } else null
+        if (mime != null && bytes != null && bytes.size <= 25 * 1024 * 1024) {
+            val contents = d.blocks.filter { it.kind == app.smartconvo.engine.BlockKind.HEADING && (it.level ?: 1) <= 2 && it.text.length in 3..90 }
+                .map { it.text.trim() to it.locator.page }.distinctBy { it.first }.take(60)
+            file = Picked(d.name, mime, bytes, d.pageCount, contents); mode = 0
+        } else {
+            text = d.blocks.joinToString("\n\n") { it.text }.take(20_000); mode = 1
+        }
+    }
     LaunchedEffect(Unit) {
         runCatching { Api.following().second }.onSuccess { owned ->
             communities = owned

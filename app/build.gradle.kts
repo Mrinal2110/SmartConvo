@@ -153,6 +153,8 @@ android {
         unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
     }
     sourceSets["main"].java.srcDir(if (communities) "src/communitiesOn/java" else "src/communitiesOff/java")
+    // Screenshots of the Community pages (with a fake server) exist only in the Community build.
+    if (communities) sourceSets["test"].java.srcDir("src/testCommunitiesOn/java")
     if (communities) sourceSets["main"].manifest.srcFile(communitiesManifest)
     // The sample documents and question list shared with the engine's JVM suite (testdata/).
     sourceSets["androidTest"].assets.srcDir(rootProject.file("testdata"))

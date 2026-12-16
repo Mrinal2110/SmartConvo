@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -161,7 +162,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
                         Text("%02d   /   %s".format(i + 1, categoryName(p.category).uppercase()), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GoldText, letterSpacing = 1.sp)
                         Text(p.title, style = TextStyle(fontFamily = BookSerif, fontSize = 22.sp, lineHeight = 27.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }
-                    Icon(painterResource(R.drawable.nk_forward), null, Modifier.size(18.dp), tint = Muted)
+                    Icon(painterResource(R.drawable.nk_back), null, Modifier.size(18.dp).graphicsLayer { rotationZ = 180f }, tint = Muted)
                 }
                 Hairline()
             }

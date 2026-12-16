@@ -20,8 +20,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -110,7 +108,7 @@ fun ReaderScreen(doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, o
         }
         Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close document", tint = TextHi) }
+                IconButton(onClick = onClose) { Icon(kit(app.smartconvo.R.drawable.nk_back), "Close document", tint = TextHi) }
                 Column(Modifier.weight(1f)) {
                     Text(displayTitle(doc.name), style = Type.title.copy(fontSize = 22.sp, lineHeight = 26.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull(formatTag(doc.format), doc.pageCount?.let { partCount(doc.format, it) }).joinToString(" · "), fontSize = 12.sp, color = Muted)

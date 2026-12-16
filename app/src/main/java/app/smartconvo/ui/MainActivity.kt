@@ -54,15 +54,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -86,11 +78,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -228,23 +215,25 @@ internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions:
     ) {
         Text(title, style = Type.display, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         actions()
-        RoundIcon(Icons.Outlined.Settings, "Settings", LocalShell.current.onSettings)
+        RoundIcon(kit(app.smartconvo.R.drawable.nk_gear), "Settings", LocalShell.current.onSettings)
     }
 }
 
 @Composable
-internal fun AddChoice(icon: ImageVector, title: String, subtitle: String, accent: Color, onClick: () -> Unit) {
+internal fun AddChoice(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
+    // Kit 15: an amber kit icon, the title and a quiet line under it, hairlines between rows.
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card2).clickable(onClick = onClick).padding(14.dp),
+        Modifier.fillMaxWidth().pressable(label = title, onClick = onClick).padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(accent), contentAlignment = Alignment.Center) { Icon(icon, null, tint = OnAccent) }
-        Spacer(Modifier.width(14.dp))
+        Icon(androidx.compose.ui.res.painterResource(icon), null, Modifier.size(24.dp), tint = GoldText)
+        Spacer(Modifier.width(18.dp))
         Column {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, fontSize = 12.sp, color = Muted)
+            Text(title, fontSize = 17.sp, fontFamily = Serif, fontWeight = FontWeight.Bold)
+            Text(subtitle, fontSize = 14.sp, color = Muted)
         }
     }
+    Hairline()
 }
 
 // ------------------------------------------------------------------------------------------ evidence
@@ -256,7 +245,7 @@ fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, o
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Evidence", style = Type.title, modifier = Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close evidence", tint = Muted) }
+            IconButton(onClick = onClose) { Icon(kit(app.smartconvo.R.drawable.nk_close), "Close evidence", tint = Muted) }
         }
         // The document's name once, not on every source line.
         a.citations.map { it.docName }.distinct().singleOrNull()?.let { name ->

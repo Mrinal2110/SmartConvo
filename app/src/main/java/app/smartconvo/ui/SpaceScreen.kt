@@ -14,9 +14,6 @@ import app.smartconvo.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.material.icons.filled.AlternateEmail
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.foundation.border
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,24 +63,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOff
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -461,7 +445,7 @@ private fun TimelineEntry(
                 vm.backgroundReading[d.docId]?.first?.let { SlimBar(it, "Reading scanned pages", Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp)) }
             }
             if (selecting) Icon(
-                if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                if (selected) kit(app.smartconvo.R.drawable.nk_check) else Icons.Default.RadioButtonUnchecked,
                 if (selected) "Selected" else "Not selected", Modifier.padding(end = 6.dp), tint = if (selected) GoldText else Muted,
             ) else Icon(painterResource(R.drawable.nk_next), null, Modifier.size(20.dp), tint = Muted)
         }
@@ -561,7 +545,7 @@ private fun FolderCard(f: Folder, accent: Color, modifier: Modifier, onLongClick
             .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = onLongClick).padding(16.dp),
     ) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(OnAccent.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Folder, null, tint = OnAccent)
+            Icon(kit(app.smartconvo.R.drawable.nk_folder), null, tint = OnAccent)
         }
         Spacer(Modifier.height(26.dp))
         Text(f.name, color = OnAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -573,11 +557,11 @@ private fun FolderCard(f: Folder, accent: Color, modifier: Modifier, onLongClick
 private fun FolderHeader(f: Folder, accent: Color, onBack: () -> Unit, onAsk: () -> Unit, onMenu: () -> Unit, onAdd: () -> Unit) {
     Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back to all documents", onBack)
+            RoundIcon(kit(app.smartconvo.R.drawable.nk_back), "Back to all documents", onBack)
             Spacer(Modifier.weight(1f))
-            RoundIcon(Icons.Default.Add, "Add documents to this stack", onAdd)
+            RoundIcon(kit(app.smartconvo.R.drawable.nk_plus), "Add documents to this stack", onAdd)
             Spacer(Modifier.width(8.dp))
-            RoundIcon(Icons.Default.MoreHoriz, "Stack options", onMenu)
+            RoundIcon(kit(app.smartconvo.R.drawable.nk_more), "Stack options", onMenu)
         }
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -594,7 +578,7 @@ private fun FolderHeader(f: Folder, accent: Color, onBack: () -> Unit, onAsk: ()
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Default.ChatBubble, null, Modifier.size(17.dp), tint = OnAccent)
+                Icon(kit(app.smartconvo.R.drawable.nk_chat), null, Modifier.size(17.dp), tint = OnAccent)
                 Spacer(Modifier.width(8.dp))
                 Text("Ask", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
@@ -661,14 +645,14 @@ private fun DocumentRow(
             if (reading != null) SlimBar(reading, "Reading scanned pages", Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
         }
         if (selecting) Icon(
-            if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+            if (selected) kit(app.smartconvo.R.drawable.nk_check) else Icons.Default.RadioButtonUnchecked,
             if (selected) "Selected" else "Not selected", Modifier.padding(end = 6.dp), tint = if (selected) Pill else Muted,
         )
         // Chat, View and Delete live in this menu (no separate Ask button on the row).
         if (!selecting) Box(
             Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onMore).semantics { contentDescription = "Options for ${displayTitle(d.name)}" },
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Default.MoreHoriz, null, tint = Muted) }
+        ) { Icon(kit(app.smartconvo.R.drawable.nk_more), null, tint = Muted) }
     }
 }
 
@@ -680,13 +664,13 @@ private fun SelectionBar(count: Int, inFolder: Boolean, onClear: () -> Unit, onG
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClear).semantics { contentDescription = "Clear selection" }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Close, null, tint = TextHi)
+            Icon(kit(app.smartconvo.R.drawable.nk_close), null, tint = TextHi)
         }
         Text("$count selected", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 6.dp))
         if (inFolder) PillButton("Remove", onClick = onTakeOut, modifier = Modifier.height(44.dp))
         else {
             TextButton(onClick = onMove) { Text("Add to stack", color = TextHi) }
-            PillButton("New stack", Icons.Default.CreateNewFolder, Modifier.height(44.dp), onClick = onGroup)
+            PillButton("New stack", kit(app.smartconvo.R.drawable.nk_folder), Modifier.height(44.dp), onClick = onGroup)
         }
     }
 }
@@ -719,12 +703,12 @@ private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () ->
     val stacks = vm.stacksOf(d.docId)
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
         SheetTitle(displayTitle(d.name), listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, stacks.takeIf { it.isNotEmpty() }?.let { st -> "in " + st.joinToString(", ") { it.name } }).joinToString(" · "))
-        SheetAction(Icons.Default.Description, "View", onClick = onRead)
-        SheetAction(Icons.Default.ChatBubble, "Chat", onClick = onAsk)
-        SheetAction(Icons.Default.AlternateEmail, vm.nicknames[d.docId]?.let { "Nickname: @$it" } ?: "Give it a nickname", onClick = onNickname)
-        SheetAction(Icons.Default.CreateNewFolder, "Add to a stack", onClick = onStack)
-        SheetAction(Icons.Default.CheckCircle, "Select several", onClick = onSelect)
-        SheetAction(Icons.Default.Delete, "Delete", Danger, onRemove)
+        SheetAction(kit(app.smartconvo.R.drawable.nk_file), "View", onClick = onRead)
+        SheetAction(kit(app.smartconvo.R.drawable.nk_chat), "Chat", onClick = onAsk)
+        SheetAction(kit(app.smartconvo.R.drawable.nk_tag), vm.nicknames[d.docId]?.let { "Nickname: @$it" } ?: "Give it a nickname", onClick = onNickname)
+        SheetAction(kit(app.smartconvo.R.drawable.nk_folder), "Add to a stack", onClick = onStack)
+        SheetAction(kit(app.smartconvo.R.drawable.nk_check), "Select several", onClick = onSelect)
+        SheetAction(kit(app.smartconvo.R.drawable.nk_trash), "Delete", Danger, onRemove)
     }
 }
 
@@ -755,10 +739,10 @@ private fun FolderMenu(f: Folder, inside: Boolean, onView: () -> Unit, onChat: (
     // A stack is one family: view its documents, chat across all of them as one, or delete it.
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
         SheetTitle(f.name, countLabel(f.docIds.size))
-        if (!inside) SheetAction(Icons.Default.Folder, "View", onClick = onView)
-        SheetAction(Icons.Default.ChatBubble, "Chat", onClick = onChat)
-        if (inside) SheetAction(Icons.Default.Edit, "Rename", onClick = onRename)
-        SheetAction(Icons.Default.Delete, "Delete", Danger, onDelete)
+        if (!inside) SheetAction(kit(app.smartconvo.R.drawable.nk_folder), "View", onClick = onView)
+        SheetAction(kit(app.smartconvo.R.drawable.nk_chat), "Chat", onClick = onChat)
+        if (inside) SheetAction(kit(app.smartconvo.R.drawable.nk_rename), "Rename", onClick = onRename)
+        SheetAction(kit(app.smartconvo.R.drawable.nk_trash), "Delete", Danger, onDelete)
     }
 }
 
@@ -781,8 +765,8 @@ private fun NameFolderSheet(title: String, initial: String, action: String, onSa
 private fun MoveToSheet(folders: List<Folder>, onPick: (Folder) -> Unit, onNew: () -> Unit) {
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
         SheetTitle("Add to stack")
-        SheetAction(Icons.Default.CreateNewFolder, "New stack", onClick = onNew)
-        folders.forEach { f -> SheetAction(Icons.Default.Folder, "${f.name}  ·  ${countLabel(f.docIds.size)}") { onPick(f) } }
+        SheetAction(kit(app.smartconvo.R.drawable.nk_folder), "New stack", onClick = onNew)
+        folders.forEach { f -> SheetAction(kit(app.smartconvo.R.drawable.nk_folder), "${f.name}  ·  ${countLabel(f.docIds.size)}") { onPick(f) } }
     }
 }
 
@@ -799,7 +783,7 @@ private fun AddDocumentsSheet(candidates: List<DocumentRevision>, vm: AppViewMod
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(if (on) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, null, tint = if (on) Pill else Muted)
+                Icon(if (on) kit(app.smartconvo.R.drawable.nk_check) else Icons.Default.RadioButtonUnchecked, null, tint = if (on) Pill else Muted)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(displayTitle(d.name), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -822,7 +806,7 @@ private fun EmptyLibrary(onImport: () -> Unit) {
         Spacer(Modifier.height(18.dp))
         Text("Nothing here yet", style = Type.title)
         Spacer(Modifier.height(16.dp))
-        PillButton("Import files", Icons.Default.UploadFile, onClick = onImport)
+        PillButton("Import files", kit(app.smartconvo.R.drawable.nk_file), onClick = onImport)
     }
 }
 
