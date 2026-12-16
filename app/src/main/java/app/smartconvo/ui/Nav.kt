@@ -162,6 +162,7 @@ fun MainScreen(vm: AppViewModel) {
                     else ReaderScreen(
                         doc, d.focus,
                         FactsHook(vm.factsVersion, { vm.keyFacts(doc) }, { vm.factHistory(doc, it) }, { l, v -> vm.correctFact(doc, l, v) }, { vm.undoFact(doc, it) }),
+                        testing = vm.showWhatDoreRead,
                     ) { pop() }
                 }
                 entry<Dest.Settings> { SettingsScreen(vm, onBack = { pop() }) }

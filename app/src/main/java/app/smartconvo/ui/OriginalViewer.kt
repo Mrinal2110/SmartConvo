@@ -116,7 +116,7 @@ fun OriginalViewer(originals: Originals, doc: DocumentRevision, onTextView: () -
                 Column(Modifier.weight(1f)) {
                     Text(displayTitle(doc.name), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val pdf = loaded as? Loaded.Pdf
-                    val sub = if (pdf != null) "Page $page of ${pdf.pages.count}" else formatTag(doc.format)
+                    val sub = if (pdf != null) "Page $page of ${pdf.pages.count} · pinch to zoom" else formatTag(doc.format)
                     Text(sub, fontSize = 12.sp, color = Muted, modifier = if (pdf != null && pdf.pages.count > 1) Modifier.clickable { jump = true } else Modifier)
                 }
                 IconButton(onClick = onTextView) { Icon(kit(app.smartconvo.R.drawable.nk_file), "Text view", tint = TextHi) }

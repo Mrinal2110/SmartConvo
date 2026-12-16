@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -97,7 +98,7 @@ private fun readItems(doc: DocumentRevision): List<ReadItem> {
  * outside the app. [focus] is a cited block: the view scrolls to it and marks it.
  */
 @Composable
-fun ReaderScreen(doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, onClose: () -> Unit) {
+fun ReaderScreen(doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, testing: Boolean = false, onClose: () -> Unit) {
     FullScreen {
         val items = remember(doc.docId, doc.revision) { readItems(doc) }
         val state = rememberLazyListState()
@@ -110,12 +111,14 @@ fun ReaderScreen(doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, o
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(kit(app.smartconvo.R.drawable.nk_back), "Close document", tint = TextHi) }
                 Column(Modifier.weight(1f)) {
-                    Text(displayTitle(doc.name), style = Type.title.copy(fontSize = 22.sp, lineHeight = 26.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(formatTag(doc.format), doc.pageCount?.let { partCount(doc.format, it) }).joinToString(" · "), fontSize = 12.sp, color = Muted)
+                    // Testing view (kit 05): the page is "What dore read", with the document under it.
+                    Text(if (testing) "What dore read" else displayTitle(doc.name), style = Type.title.copy(fontSize = 22.sp, lineHeight = 26.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(if (testing) displayTitle(doc.name) else formatTag(doc.format), doc.pageCount?.let { partCount(doc.format, it) }).joinToString(" · "), fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             // A comfortable measure on wide screens: text never runs wider than a book page.
             LazyColumn(state = state, modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
+                if (testing) item(key = "testing") { TestingHead(doc, items) }
                 if (facts != null) item(key = "facts") { KeyFacts(facts) }
                 itemsIndexed(items, key = { i, it -> "${it.first}-$i" }) { _, item ->
                     when (item) {
@@ -212,6 +215,31 @@ class FactsHook(
     val undo: (String) -> Unit,
 )
 
+/** Kit 05: the testing banner and what was read, as counts. */
+@Composable
+private fun TestingHead(doc: DocumentRevision, items: List<ReadItem>) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Gold.copy(alpha = if (Colors.p.dark) 0.12f else 0.10f)).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(Gold))
+        Spacer(Modifier.width(10.dp))
+        Text("Testing view · turn off in Settings", fontSize = 13.sp, color = TextHi)
+    }
+    val pages = (doc.pageCount ?: doc.blocks.mapNotNull { it.locator.page }.distinct().size).coerceAtLeast(if (doc.blocks.isEmpty()) 0 else 1)
+    val fields = doc.blocks.count { it.kind == BlockKind.FIELD }
+    val tables = items.count { it is ReadItem.Table }
+    val scanned = (doc.blocks.filter { it.origin != app.smartconvo.engine.Origin.TYPED }.mapNotNull { it.locator.page } + doc.notes.skippedPages).distinct().size
+    val stats = listOf("$pages ${if (pages == 1) "page" else "pages"} read", "$fields fields", "$tables ${if (tables == 1) "table" else "tables"}", "$scanned scanned")
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        for (t in stats) Text(t, Modifier.clip(RoundedCornerShape(50)).background(Card).padding(horizontal = 12.dp, vertical = 7.dp), fontSize = 12.sp, color = TextHi)
+    }
+}
+
 /**
  * Key facts read from the document (each checked against its source). Tap one to fix it if the reading is
  * wrong; the document's own value and every earlier fix are kept, so "Undo" steps back.
@@ -222,7 +250,7 @@ private fun KeyFacts(h: FactsHook) {
     if (facts.isEmpty()) return
     var editing by remember { androidx.compose.runtime.mutableStateOf<app.smartconvo.engine.structure.DocMap.Fact?>(null) }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text("Key facts", fontSize = 13.sp, color = Muted, fontWeight = FontWeight.SemiBold)
+        Overline("Key details")
         for (f in facts) Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                 .clickable(onClickLabel = "Fix this fact") { editing = f }

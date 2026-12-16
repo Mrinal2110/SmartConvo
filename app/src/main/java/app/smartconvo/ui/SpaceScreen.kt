@@ -241,7 +241,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
             }
         }
         if (selected.isEmpty() && stack == null && vm.documents.isNotEmpty()) Box(
-            Modifier.align(Alignment.BottomEnd).padding(end = 21.dp, bottom = 18.dp).size(64.dp).clip(RoundedCornerShape(20.dp)).background(Pill)
+            Modifier.align(Alignment.BottomEnd).padding(end = 21.dp, bottom = 18.dp + LocalDockSpace.current).size(64.dp).clip(RoundedCornerShape(20.dp)).background(Pill)
                 .pressable(label = "Add to My Space", onClick = shell.onAdd),
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(R.drawable.nk_plus), null, tint = OnPill, modifier = Modifier.size(28.dp)) }
