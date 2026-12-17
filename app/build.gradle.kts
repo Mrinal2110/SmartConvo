@@ -61,6 +61,7 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
             "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n" +
                 "    <uses-permission android:name=\"android.permission.INTERNET\" />\n" +
                 "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n" +
+                "    <uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />\n" +
                 "    <uses-permission android:name=\"com.google.android.gms.permission.AD_ID\" tools:node=\"remove\" />\n" +
                 "    <uses-permission android:name=\"android.permission.ACCESS_ADSERVICES_AD_ID\" tools:node=\"remove\" />\n" +
                 "    <uses-permission android:name=\"android.permission.ACCESS_ADSERVICES_ATTRIBUTION\" tools:node=\"remove\" />",
@@ -102,6 +103,8 @@ android {
         // Beta builds start with "Phone and dore cloud" selected. Set dore.betaCloudDefault=false before public launch
         // so neither storage choice is preselected (DPDP).
         buildConfigField("boolean", "BETA_CLOUD_DEFAULT", (findProperty("dore.betaCloudDefault") as String? ?: "true"))
+        // Tester builds: CI passes its run number, so Settings > Check for updates can tell builds of one version apart.
+        buildConfigField("int", "BUILD_NUMBER", ((findProperty("dore.buildNumber") as String?)?.toIntOrNull() ?: 0).toString())
         buildConfigField("String", "DORE_API_URL", quoted(findProperty("dore.apiUrl") as String?))
         // DoRe Console (staff only): -Pdore.consoleUrl, else the project's Hosting site <project>-console.web.app.
         buildConfigField("String", "DORE_CONSOLE_URL", quoted((findProperty("dore.consoleUrl") as String?)

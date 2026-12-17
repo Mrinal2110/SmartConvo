@@ -18,6 +18,8 @@ object CommunitiesEntry {
     @Composable fun SearchResults(host: CommunitiesHost, query: String) {}
     /** Community pages: none in this build. */
     @Composable fun Route(host: CommunitiesHost, route: String, arg: String) {}
+    /** The offline build never goes online, so it has no update check. */
+    @Composable fun UpdateRow() {}
     @Composable fun StaffConsoleRow() {}
     @Composable fun AnswerFooter(vm: AppViewModel, question: String, answer: AnswerRecord) {}
     /** Answer reports wait on the phone; this build has no account to send them with. */
