@@ -111,7 +111,8 @@ internal fun readerTone(name: String): Tone = when (name) {
 
 /**
  * Full-screen reading view built from the document's own text (any format), so nothing is opened
- * outside the app. [focus] is a cited block: the view scrolls to it and marks it.
+ * outside the app. [focus] is a cited block: the view scrolls to it and marks it, and [highlight] lights
+ * the exact cited characters inside it (Spotlight).
  *
  * Read along (ideas from ElevenReader and other listening readers, dore's own code and on-device voices):
  * Listen reads from the top, from where you stopped, or from any passage (long-press → Listen from here);
@@ -121,7 +122,7 @@ internal fun readerTone(name: String): Tone = when (name) {
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, testing: Boolean = false, onClose: () -> Unit) {
+fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, highlight: IntRange? = null, facts: FactsHook? = null, testing: Boolean = false, onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     FullScreen {
         val items = remember(doc.docId, doc.revision) { readItems(doc) }
@@ -241,7 +242,7 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, facts: Fa
                                 val b = item.block
                                 val now = reading != null && b.ordinal in reading.ordinals
                                 Passage(
-                                    b, marked = b.ordinal == focus, reading = now, word = if (now) player?.word else null,
+                                    b, marked = b.ordinal == focus, highlight = if (b.ordinal == focus) highlight else null, reading = now, word = if (now) player?.word else null,
                                     find = if (matches.getOrNull(matchAt) == i || i in matches) q else "", bookmarked = b.ordinal in marks,
                                     tone = tone, textSize = vm.readerTextSize, spacing = vm.readerSpacing,
                                     onTap = { if (player != null) listen(b.ordinal) },
@@ -437,7 +438,7 @@ internal fun ListenBar(p: app.smartconvo.voice.ReadAloud, onSpeed: (Float) -> Un
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Passage(
-    b: Block, marked: Boolean, reading: Boolean = false, word: IntRange? = null, find: String = "", bookmarked: Boolean = false,
+    b: Block, marked: Boolean, highlight: IntRange? = null, reading: Boolean = false, word: IntRange? = null, find: String = "", bookmarked: Boolean = false,
     tone: Tone? = null, textSize: Float = 16f, spacing: Float = 1.6f, onTap: () -> Unit = {}, onHold: () -> Unit = {},
 ) {
     val text = tone?.text ?: TextHi
@@ -456,6 +457,8 @@ private fun Passage(
             var at = b.text.indexOf(find, ignoreCase = true)
             while (at >= 0) { addStyle(androidx.compose.ui.text.SpanStyle(background = Gold.copy(alpha = 0.45f)), at, at + find.length); at = b.text.indexOf(find, at + find.length, ignoreCase = true) }
         }
+        // Spotlight: the exact words the answer quoted.
+        if (highlight != null && highlight.first >= 0 && highlight.last < b.text.length) addStyle(androidx.compose.ui.text.SpanStyle(background = Gold.copy(alpha = 0.40f), fontWeight = FontWeight.SemiBold), highlight.first, highlight.last + 1)
         if (word != null && word.last < b.text.length) addStyle(androidx.compose.ui.text.SpanStyle(background = Pill.copy(alpha = 0.35f), fontWeight = FontWeight.SemiBold), word.first, word.last + 1)
     }
     Box {

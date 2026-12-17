@@ -402,10 +402,11 @@ private fun Exchange(vm: AppViewModel, turn: ChatTurn, heard: String) {
                 fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
+            val ctx = LocalContext.current
             a.citations.firstOrNull()?.let { c ->
                 Row(
                     Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).border(1.dp, Line, RoundedCornerShape(18.dp))
-                        .clickable { if (vm.originals.has(c.docId)) nav.push(Dest.FileView(c.docId)) else nav.push(Dest.WhatDoreRead(c.docId, c.blockOrdinal)) }
+                        .clickable { SourceJump.open(vm, nav, ctx, a, c) }
                         .semantics { role = Role.Button }.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
