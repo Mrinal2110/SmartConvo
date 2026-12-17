@@ -1,0 +1,77 @@
+export type Role = "admin" | "moderator";
+export type Me = { uid: string; email: string; name: string; role: Role };
+export type Platform = "android" | "ios" | "windows";
+
+export type Overview = {
+  range: { days: number; from: string; to: string; platform: "all" | Platform };
+  headline: {
+    active_avg: number | null; active_avg_prev: number | null;
+    events: number; events_prev: number;
+    questions: number; questions_prev: number;
+    found_rate: number | null; found_rate_prev: number | null;
+    opted_in: Partial<Record<Platform, number>>;
+  };
+  series: ({ day: string; active: number | null; events: number } & Record<`by_${Platform}`, number | null>)[];
+  events: { name: string; count: number; prev: number }[];
+  outcomes: { name: string; count: number; share: number }[];
+  platforms: { platform: Platform; active_avg: number | null; events: number }[];
+  community: Record<string, number | null>;
+  getting_started: { name: string; people_days: number }[];
+  versions: { version: string; people: number }[];
+  versions_day: string | null;
+  small: number;
+  ga4: boolean;
+};
+
+export type ReportItem = {
+  target: "community" | "publication"; id: string; count: number; reasons: Record<string, number>;
+  details: string[]; first_at: string; last_at: string; title: string | null; community: string | null;
+  community_id: string | null; status: string | null; verified: boolean; kind: string | null; mime: string | null;
+  allow_saving: boolean; auto_hidden: boolean; owner: string | null; owner_strikes: number;
+};
+
+export type Community = {
+  id: string; handle: string; name: string; description: string; status: string; verified: boolean;
+  followers: number; publications: number; reports: number; created_at: string; removed_at: string | null;
+  removed_reason: string | null; owner: string | null; admins: number;
+};
+
+export type Publication = {
+  id: string; title: string; kind: string; mime: string | null; size: number | null; status: string;
+  community_id: string; community_handle: string | null; community_name: string | null; verified: boolean;
+  reports: number; allow_saving: boolean; created_at: string; published_at: string | null; removed_at: string | null;
+  removed_reason: string | null; purge_after: string | null; purged_at: string | null; author: string | null;
+};
+
+export type UserRow = {
+  uid: string; email_masked: string; providers: string[]; created_at: string | null; last_sign_in: string | null;
+  disabled: boolean | null; strikes: number; role: Role | null; exists: boolean;
+  usage: Partial<Record<Platform, { app_version: string | null; first_seen: string | null; last_seen: string | null }>>;
+  communities?: { id: string; handle: string; status: string }[]; publications?: number;
+};
+
+export type AuditEntry = {
+  id: string; at: string; actor: string | null; role: string; action: string; target_kind: string; target_id: string;
+  reason: string; before: unknown; after: unknown; extra: Record<string, unknown>; via: string;
+};
+
+export type StaffRow = {
+  uid: string; email: string | null; role: Role; active: boolean; granted_at: string | null; granted_by: string | null;
+  revoked_at: string | null;
+};
+
+export type Settings = {
+  moderation: {
+    auto_hide_reports: number; new_account_days: number; strict_after_strikes: number;
+    limits_new: Record<string, number>; limits_old: Record<string, number>;
+  };
+  switches: { usage_paused: boolean; publishing_paused: boolean };
+  bounds: Record<string, [number, number]>;
+  editable: boolean;
+  info: {
+    usage_retention_days: number; audit_retention_days: number; removed_hold_days: number; ga4_forwarding: boolean;
+    ga4_platforms: string[]; platforms: string[]; appcheck_mode: string;
+  };
+};
+
+export type Page<T> = { items: T[]; next: string | null };

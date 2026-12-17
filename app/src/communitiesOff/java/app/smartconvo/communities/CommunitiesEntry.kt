@@ -16,6 +16,7 @@ object CommunitiesEntry {
     @Composable fun Screen(host: CommunitiesHost) {}
     /** Community pages: none in this build. */
     @Composable fun Route(host: CommunitiesHost, route: String, arg: String) {}
+    @Composable fun StaffConsoleRow() {}
     @Composable fun AnswerFooter(vm: AppViewModel, question: String, answer: AnswerRecord) {}
     /** Answer reports wait on the phone; this build has no account to send them with. */
     fun reportAnswer(report: org.json.JSONObject) {}

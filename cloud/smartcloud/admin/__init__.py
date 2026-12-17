@@ -1,0 +1,8 @@
+"""DoRe Console API: analytics, moderation, accounts and settings for DoRe staff, under /v1/admin.
+
+Runs as its own Cloud Run service (dore-admin-api, SC_APP=smartcloud.admin_app:app), so the public app API
+never carries these routes. Firebase Hosting serves the console and rewrites /v1/admin/** here.
+
+Two roles, admin and moderator, are Firebase custom claims ("role", plus "moderator": true so the app's own
+moderation endpoint keeps working), and must match an active staff/{uid} document. See auth.py.
+"""
