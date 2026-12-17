@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deploy only the DoRe Console API (Cloud Run dore-admin-api) from Google Cloud Shell, without GitHub Actions.
-# Use it while Actions can't run, or for the Admin DORE app before the web console has hosting.
+# Use it while Actions can't run.
 #   git clone <repo> && cd SmartConvo/cloud && bash deploy/setup-gcp.sh && bash deploy/deploy-admin-api.sh
 # Run setup-gcp.sh once first (service accounts, APIs). Then run setup-gcp.sh again after this, for the nightly jobs.
 set -euo pipefail

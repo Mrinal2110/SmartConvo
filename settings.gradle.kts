@@ -34,6 +34,4 @@ val hasSdk = System.getenv("ANDROID_HOME") != null ||
     (localProps.exists() && localProps.readText().contains("sdk.dir"))
 if (hasSdk || providers.gradleProperty("smartconvo.forceApp").isPresent) {
     include(":app")
-    // Admin DORE v1: a separate staff-only app (app.smartconvo.admin) for the DoRe Console API.
-    include(":admin")
 }
