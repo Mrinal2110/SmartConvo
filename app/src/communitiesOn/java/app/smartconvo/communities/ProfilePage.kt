@@ -70,6 +70,7 @@ import app.smartconvo.ui.Scene
 import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.pressable
+import app.smartconvo.ui.bleed
 
 /**
  * Kit 07: the profile. The panorama with Edit profile, Publish, Activity and Settings over it; the name in an
@@ -104,9 +105,14 @@ internal fun ProfilePage(host: CommunitiesHost) {
     // Publish; then Shelf | Discussions.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 40.dp + app.smartconvo.ui.LocalDockSpace.current)) {
         item {
-            Row(Modifier.fillMaxWidth().height(73.dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.offset(x = (-12).dp)) { KitIconButton(R.drawable.nk_back, "Back", onClick = host.back) }
-                Text("Profile", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, color = TextHi, modifier = Modifier.offset(x = (-6).dp))
+            Row(
+                Modifier.fillMaxWidth().bleed(22.dp).padding(horizontal = app.smartconvo.ui.BAR_INSET).padding(top = 8.dp, bottom = 8.dp)
+                    .height(app.smartconvo.ui.BAR_HEIGHT),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                app.smartconvo.ui.BackButton(host.back)
+                Spacer(Modifier.width(4.dp))
+                Text("Profile", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, color = TextHi)
                 Spacer(Modifier.weight(1f))
                 KitIconButton(R.drawable.nk_bell, "Activity") { host.open("activity", "") }
                 KitIconButton(R.drawable.nk_gear, "Settings") { host.openSettings() }

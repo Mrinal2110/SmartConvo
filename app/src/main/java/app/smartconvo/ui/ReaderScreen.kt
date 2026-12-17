@@ -208,8 +208,8 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, highlight
                 onPrev = { if (matches.isNotEmpty()) matchAt = (matchAt - 1 + matches.size) % matches.size },
                 onNext = { if (matches.isNotEmpty()) matchAt = (matchAt + 1) % matches.size },
                 onClose = { finding = false; query = "" })
-            else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(kit(app.smartconvo.R.drawable.nk_back), "Close document", tint = tone.text) }
+            else Row(Modifier.fillMaxWidth().padding(horizontal = BAR_INSET, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                BackButton(onClose, tint = tone.text)
                 Column(Modifier.weight(1f)) {
                     // Testing view (kit 05): the page is "What dore read", with the document under it.
                     Text(if (testing) "What dore read" else displayTitle(doc.name), style = Type.title.copy(fontSize = 20.sp, lineHeight = 24.sp), color = tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
