@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write   # only for the test pre-release below
+      id-token: write   # only to upload the tester build for Settings > Check for updates
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +46,7 @@ jobs:
           fi
           # Firebase app ids (public, but the repo is public too, so they live in a repository variable).
           if [ -n "$GOOGLE_SERVICES" ]; then printf '%s' "$GOOGLE_SERVICES" > app/google-services.json; fi
-          ./gradlew :app:assembleDebug --console=plain -Pdore.communities=true -Pdore.webClientId="${{ vars.DORE_WEB_CLIENT_ID || '27191889478-69nan5dml1kd8jk319s31nvoqj79bt7k.apps.googleusercontent.com' }}" -Pdore.apiUrl="${{ inputs.api_url || vars.DORE_API_URL || 'https://dore-api-27191889478.us-central1.run.app' }}"
+          ./gradlew :app:assembleDebug --console=plain -Pdore.communities=true -Pdore.buildNumber="$GITHUB_RUN_NUMBER" -Pdore.webClientId="${{ vars.DORE_WEB_CLIENT_ID || '27191889478-69nan5dml1kd8jk319s31nvoqj79bt7k.apps.googleusercontent.com' }}" -Pdore.apiUrl="${{ inputs.api_url || vars.DORE_API_URL || 'https://dore-api-27191889478.us-central1.run.app' }}"
           apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
           aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           "$aapt2" dump permissions "$apk"
@@ -82,3 +83,35 @@ jobs:
           gh release create "$tag" "out/dore-${ver}.apk" --repo "$GITHUB_REPOSITORY" --prerelease \
             --target "$GITHUB_SHA" --title "${name} (${GITHUB_SHA::7})" \
             --notes "${name}: Google sign-in at start, Community, My Space nicknames with @ and # on the dore screen, slim message bar, script wordmark, opt-in usage stats. Test build signed with the DoRe key. Uninstall any earlier DoRe build first if Android refuses to install it."
+      # Settings > Check for updates: the APK and app/latest.json go to the Community bucket; the cloud hands
+      # signed-in testers a 10-minute link (/v1/c/app/latest). Skipped, never failing the build, without GCP access.
+      - name: Sign in to Google Cloud (tester updates)
+        id: gcp
+        if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && vars.GCP_WIF_PROVIDER != '' && vars.DORE_BUCKET != ''
+        continue-on-error: true
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+        if: steps.gcp.outcome == 'success'
+      - name: Offer this build to testers (Settings > Check for updates)
+        if: steps.gcp.outcome == 'success'
+        continue-on-error: true
+        env:
+          BUCKET: ${{ vars.DORE_BUCKET }}
+        run: |
+          ver=$(python3 -c "import json;print(json.load(open('design/version.json'))['versionName'])")
+          path="app/dore-${ver}-${GITHUB_RUN_NUMBER}.apk"
+          apk=out/dore-communities-test.apk
+          gcloud storage cp "$apk" "gs://${BUCKET}/${path}" --content-type=application/vnd.android.package-archive
+          python3 - "$apk" "$path" "$ver" > latest.json <<'PY'
+          import hashlib, json, os, sys
+          apk, path, ver = sys.argv[1:]
+          print(json.dumps({"build": int(os.environ["GITHUB_RUN_NUMBER"]), "version_name": ver, "commit": os.environ["GITHUB_SHA"],
+                            "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest(), "size": os.path.getsize(apk), "path": path}))
+          PY
+          cat latest.json
+          # Written last, so testers are only offered a build whose APK is already there.
+          gcloud storage cp latest.json "gs://${BUCKET}/app/latest.json" --content-type=application/json --cache-control=no-store
+          echo "Testers can now update to build ${GITHUB_RUN_NUMBER} from Settings." >> "$GITHUB_STEP_SUMMARY"
