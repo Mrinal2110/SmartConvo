@@ -80,6 +80,7 @@ internal object SourceJump {
         val d = dest(vm, a, pick)
         if (d != null) { nav.push(d); return }
         android.widget.Toast.makeText(context, "This file changed since this answer. Ask again to see the current page.", android.widget.Toast.LENGTH_LONG).show()
+        vm.track(app.smartconvo.communities.Event.SOURCE_CHANGED)
         // Still let them look at the file, unmarked.
         if (vm.document(c.docId) != null) nav.push(if (vm.originals.has(c.docId)) Dest.FileView(c.docId) else Dest.WhatDoreRead(c.docId))
     }

@@ -59,6 +59,8 @@
     {"name": "find_in_file", "when": "Find in this file is opened in the reader."},
     {"name": "sleep_timer_set", "when": "A sleep timer is set on the player."},
     {"name": "voice_chosen", "when": "A reading voice is chosen in Settings."},
-    {"name": "pronunciations_saved", "when": "The Say it like this list is saved."}
+    {"name": "pronunciations_saved", "when": "The Say it like this list is saved."},
+    {"name": "spotlight_answer", "when": "An answer is tapped to light its source page behind the chat (Spotlight)."},
+    {"name": "source_changed", "when": "A source was opened but the file had changed since the answer, so nothing was marked."}
   ]
 }

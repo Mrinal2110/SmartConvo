@@ -288,7 +288,7 @@ fun AskScreen(
                             turn, onOpenSource, onSpeak = { speaker.speak(it) },
                             reveal = live[turn.seq] == true || (live.containsKey(turn.seq) && turn.state == TurnState.DONE && !speakAnswers && live[turn.seq] != false),
                             onRetry = { vm.retry(turn.seq) }, onAskAgain = { vm.ask(turn.question, turn.target) },
-                            onSpot = if (spotOn) ({ spotSeq = turn.seq }) else null,
+                            onSpot = if (spotOn) ({ spotSeq = turn.seq; vm.track(app.smartconvo.communities.Event.SPOTLIGHT_ANSWER) }) else null,
                             onShowPage = { a -> SourceJump.open(vm, nav, context, a) },
                             onCheck = { checking = turn }, onReport = { reporting = turn },
                             footer = { a -> app.smartconvo.communities.CommunitiesEntry.AnswerFooter(vm, turn.question, a) },
