@@ -1,0 +1,42 @@
+# Reader head-to-head (made-up passages). question <TAB> passage <TAB> expected words (a||b) or "-" when the passage does not answer.
+What is the monthly rent?	The tenant will pay Rs 18,500 per month on or before the 5th day of each month. A late fee of Rs 500 applies after the 10th.	18,500
+When is the rent due?	The tenant will pay Rs 18,500 per month on or before the 5th day of each month. A late fee of Rs 500 applies after the 10th.	5th
+How much is the late fee?	The tenant will pay Rs 18,500 per month on or before the 5th day of each month. A late fee of Rs 500 applies after the 10th.	500
+Is smoking allowed?	The tenant will pay Rs 18,500 per month on or before the 5th day of each month. A late fee of Rs 500 applies after the 10th.	-
+Who is the landlord?	This agreement is made between Sunita Rao (the owner) and Arjun Mehta (the tenant) for flat 4B, Lakeview Apartments, Pune 411014.	Sunita Rao
+Which flat is rented?	This agreement is made between Sunita Rao (the owner) and Arjun Mehta (the tenant) for flat 4B, Lakeview Apartments, Pune 411014.	4B
+What is the security deposit?	This agreement is made between Sunita Rao (the owner) and Arjun Mehta (the tenant) for flat 4B, Lakeview Apartments, Pune 411014.	-
+What is the invoice total?	Invoice INV-2207 dated 3 March 2026. Subtotal 42,000. GST 18% 7,560. Total payable 49,560. Payment due within 15 days.	49,560
+How much GST is charged?	Invoice INV-2207 dated 3 March 2026. Subtotal 42,000. GST 18% 7,560. Total payable 49,560. Payment due within 15 days.	7,560
+When is payment due?	Invoice INV-2207 dated 3 March 2026. Subtotal 42,000. GST 18% 7,560. Total payable 49,560. Payment due within 15 days.	15 days
+What is the bank account number?	Invoice INV-2207 dated 3 March 2026. Subtotal 42,000. GST 18% 7,560. Total payable 49,560. Payment due within 15 days.	-
+Where did she study?	Priya Nair completed a B.Tech in Computer Science at NIT Calicut in 2018 and joined Infosys as a systems engineer.	NIT Calicut
+Which company did she join?	Priya Nair completed a B.Tech in Computer Science at NIT Calicut in 2018 and joined Infosys as a systems engineer.	Infosys
+What was her salary?	Priya Nair completed a B.Tech in Computer Science at NIT Calicut in 2018 and joined Infosys as a systems engineer.	-
+What is the battery capacity?	The phone has a 6.7-inch AMOLED display, a 5000 mAh battery and supports 45 W fast charging. It weighs 192 g.	5000 mAh
+How fast does it charge?	The phone has a 6.7-inch AMOLED display, a 5000 mAh battery and supports 45 W fast charging. It weighs 192 g.	45 W
+How heavy is the phone?	The phone has a 6.7-inch AMOLED display, a 5000 mAh battery and supports 45 W fast charging. It weighs 192 g.	192 g
+Does it have a headphone jack?	The phone has a 6.7-inch AMOLED display, a 5000 mAh battery and supports 45 W fast charging. It weighs 192 g.	-
+What is the screen size?	The phone has a 6.7-inch AMOLED display, a 5000 mAh battery and supports 45 W fast charging. It weighs 192 g.	6.7
+How many days of casual leave are allowed?	Employees get 12 days of casual leave and 15 days of earned leave each year. Unused casual leave lapses on 31 December.	12
+What happens to unused casual leave?	Employees get 12 days of casual leave and 15 days of earned leave each year. Unused casual leave lapses on 31 December.	lapses
+How much maternity leave is given?	Employees get 12 days of casual leave and 15 days of earned leave each year. Unused casual leave lapses on 31 December.	-
+What is inertia?	An object keeps moving at the same speed unless a force acts on it. This tendency is called inertia.	tendency||keeps moving
+Why does a ship float?	A ship floats because the water it pushes aside weighs as much as the ship. This upward push is called buoyancy.	water it pushes aside||buoyancy
+What is the boiling point of water?	A ship floats because the water it pushes aside weighs as much as the ship. This upward push is called buoyancy.	-
+When does the cafe open?	Forest Cafe opens at 8 am and closes at 10 pm on weekdays. On Sundays it opens at 9 am.	8 am
+When does it open on Sundays?	Forest Cafe opens at 8 am and closes at 10 pm on weekdays. On Sundays it opens at 9 am.	9 am
+Who is the chef?	Forest Cafe opens at 8 am and closes at 10 pm on weekdays. On Sundays it opens at 9 am.	-
+How long is the waiting period for pre-existing diseases?	Pre-existing diseases are covered after a waiting period of 36 months. Room rent is capped at Rs 5,000 per day.	36 months
+What is the room rent limit?	Pre-existing diseases are covered after a waiting period of 36 months. Room rent is capped at Rs 5,000 per day.	5,000
+Is dental treatment covered?	Pre-existing diseases are covered after a waiting period of 36 months. Room rent is capped at Rs 5,000 per day.	-
+What is the property tax for the year?	Annual property tax: Rs 6,240. A rebate of 5% is given if paid before 30 June. Interest of 1% per month applies after 31 July.	6,240
+What rebate is offered?	Annual property tax: Rs 6,240. A rebate of 5% is given if paid before 30 June. Interest of 1% per month applies after 31 July.	5%
+When does interest start?	Annual property tax: Rs 6,240. A rebate of 5% is given if paid before 30 June. Interest of 1% per month applies after 31 July.	31 July
+Who is the tax collector?	Annual property tax: Rs 6,240. A rebate of 5% is given if paid before 30 June. Interest of 1% per month applies after 31 July.	-
+How many people did he train?	Rahul designed GA4 training for about 200 people across 20 teams and reached 85% adoption within a quarter.	200
+What adoption rate was reached?	Rahul designed GA4 training for about 200 people across 20 teams and reached 85% adoption within a quarter.	85%
+Which city is the office in?	Rahul designed GA4 training for about 200 people across 20 teams and reached 85% adoption within a quarter.	-
+What is the notice period?	Either party may end this agreement by giving two months written notice. The deposit is refunded within 30 days of handover.	two months
+When is the deposit refunded?	Either party may end this agreement by giving two months written notice. The deposit is refunded within 30 days of handover.	30 days
+Can pets be kept?	Either party may end this agreement by giving two months written notice. The deposit is refunded within 30 days of handover.	-

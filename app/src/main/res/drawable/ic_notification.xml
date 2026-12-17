@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification icon: the "d." monogram from the dore Glacier Identity (Monogram-White.svg), one colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="112" android:viewportHeight="112">
+    <group android:translateX="6" android:translateY="2">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M52 45C48 41 43 40 39 40C17 40 2 60 2 82C2 96 10 103 22 103Q35 103 45 91Q45 103 57 103Q64 103 70 99L72 91Q64 94 67 82L81 22L66 4L46 8L45 13Q60 13 57 25ZM50 53L43 83Q37 93 31 93C17 93 29 47 43 47Q48 47 50 53Z"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M66 4L81 22H62Z"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M78,91 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0"/>
+    </group>
+</vector>

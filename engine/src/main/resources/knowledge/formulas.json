@@ -1,0 +1,98 @@
+{
+ "version": 1,
+ "formulas": [
+  {
+   "name": "speed, distance and time",
+   "needs": [],
+   "constant": "1",
+   "vars": [
+    {
+     "name": "speed",
+     "dim": "speed",
+     "unit": "m/s",
+     "power": 1,
+     "asks": [
+      "speed",
+      "how fast",
+      "velocity",
+      "average speed"
+     ]
+    },
+    {
+     "name": "distance",
+     "dim": "length",
+     "unit": "m",
+     "power": -1,
+     "asks": [
+      "distance",
+      "how far"
+     ]
+    },
+    {
+     "name": "time",
+     "dim": "time",
+     "unit": "s",
+     "power": 1,
+     "asks": [
+      "time",
+      "how long",
+      "how much time",
+      "how many hours",
+      "how many minutes"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "simple interest",
+   "needs": [
+    "interest"
+   ],
+   "constant": "1/100",
+   "vars": [
+    {
+     "name": "interest",
+     "dim": "money",
+     "unit": "",
+     "power": 1,
+     "asks": [
+      "interest"
+     ]
+    },
+    {
+     "name": "principal",
+     "dim": "money",
+     "unit": "",
+     "power": -1,
+     "asks": [
+      "principal",
+      "how much money",
+      "what amount",
+      "sum"
+     ]
+    },
+    {
+     "name": "rate",
+     "dim": "percent",
+     "unit": "%",
+     "power": -1,
+     "asks": [
+      "rate"
+     ]
+    },
+    {
+     "name": "time",
+     "dim": "time",
+     "unit": "year",
+     "power": -1,
+     "asks": [
+      "how long",
+      "how many years",
+      "time",
+      "period"
+     ]
+    }
+   ]
+  }
+ ]
+}

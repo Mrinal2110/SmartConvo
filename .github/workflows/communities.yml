@@ -1,0 +1,34 @@
+name: Communities (Firebase emulators)
+
+# On demand only (Actions budget): run from the Actions tab or `gh api .../dispatches`.
+on:
+  workflow_dispatch:
+
+jobs:
+  authz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Install
+        run: |
+          npm i -g firebase-tools@15.39.0
+          pip install -r cloud/requirements-dev.txt
+          (cd cloud/firebase/rules-test && npm install --no-audit --no-fund)
+          mkdir -p ~/reader && cd ~/reader
+          REV=7c9f69b7e6228375169a4553bcfa6639152e3a69
+          curl -fsSL -o model_int8.onnx https://huggingface.co/onnx-community/tinyroberta-squad2-ONNX/resolve/$REV/onnx/model_int8.onnx
+          curl -fsSL -o tokenizer.json https://huggingface.co/onnx-community/tinyroberta-squad2-ONNX/resolve/$REV/tokenizer.json
+          echo "4db70e7a019e32bf652fb9d30a5c24d18b6949fae2f1dd00d9fe6d43052b77cd  model_int8.onnx" | sha256sum -c -
+      - name: Security rules (direct phone access, fake accounts)
+        working-directory: cloud/firebase
+        run: firebase emulators:exec --project demo-dore-rules --only firestore,storage "cd rules-test && node --test rules.test.mjs"
+      - name: Server authorization (owner, admin, follower, stranger, rival, guest, moderator)
+        working-directory: cloud/firebase
+        run: firebase emulators:exec --project demo-dore --only auth,firestore,storage "cd .. && SC_READER_DIR=$HOME/reader python -m pytest -v tests/test_communities.py"

@@ -1,0 +1,45 @@
+o  Introduced a simple rule: define what success looks like before spending money — then verify the data across 
+systems before making claims about what worked 
+o  Ran workshops with business and marketing teams to align everyone on what questions the data should 
+answer before committing budget 
+Senior Analytics Lead (Product & Data Analytics) | Google [Aug 2019 – Mar 2023] 
+Digital analytics for global consumer and entertainment brands. Led a 23-person team, built measurement strategy, and 
+trained the broader organization. 
+•  Team Leadership (23 People): 
+o  Led a team of 23 analysts handling all digital data — ad spend analysis, conversion tracking, customer 
+acquisition, and campaign performance for major global brands 
+o  Ran weekly 1:1s, team meetings, and performance reviews. Set clear goals for each person, managed 
+workloads, and helped team members grow into senior roles 
+o  Solved a major team productivity problem during COVID: sprint completion had fallen to ~43%. Talked to every 
+team member individually, found the root issues, and restructured how work was planned — brought delivery 
+back to ~90%+ within two quarters 
+•  GA4 Training (200+ People): 
+o  Designed and ran GA4 training for ~200 people across 20+ teams, customizing content for each group — 
+achieved 85%+ adoption of the new analytics approach across the organization 
+o  Helped teams move from basic pageview counting to measuring real business outcomes — reduced how often 
+teams needed to ask for help with data by ~50% as they became self-sufficient 
+o  Became the go-to person for analytics questions across the organization — teams came to me for help with 
+dashboard design, tracking setup, and data interpretation 
+•  Analytics & Insights: 
+o  Built dashboards, audience segments, and attribution models using GA4, BigQuery, and Looker Studio that 
+directly shaped how $M+ in annual ad spend was allocated 
+o  Set up and managed A/B testing programs — defined how experiments should be run, what sample sizes to 
+use, and when results were statistically valid 
+o  Created end-to-end customer journey reports connecting how users arrive, what they do, and what business 
+results follow — giving product teams the full picture instead of fragmented data 
+Senior Data Analyst | Cognizant [Jun 2018 – Jul 2019] 
+•  Business Analytics: 
+o  Built dashboards and reports using SQL, Python, and Excel to help leadership make product and investment 
+decisions 
+o  Turned vague business questions into clear analytical plans — defined what to measure, pulled the data, and 
+delivered findings that informed $500K+ in budget decisions 
+o  Developed the habit of focusing on real user behavior and business results instead of surface-level activity 
+numbers — this approach shaped my entire analytics career going forward 
+Financial Data Analyst | Amazon [Feb 2017 – May 2018] 
+•  Financial Reporting & Automation: 
+o  Ran financial analysis and recurring business reports using SQL and Excel for finance and operations teams 
+across planning cycles 
+o  Built automated report workflows that cut manual reporting work by ~70% — freeing up time for higher-value 
+analysis 
+o  Learned Amazon's high standards for data accuracy and clear stakeholder communication — habits that 
+became the foundation for every data role since 

@@ -24,7 +24,8 @@ data class Range(val min: BigDecimal?, val max: BigDecimal?, val unit: String?, 
 object Numbers {
     fun plain(v: BigDecimal): String = v.stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }.toPlainString()
 
-    private const val NUM = "(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)"
+    // Lab N1: Indian grouping ("1,50,000", "45,00,000") is one number, not "1" and "50,000".
+    private const val NUM = "(\\d{1,2}(?:,\\d{2})+,\\d{3}(?:\\.\\d+)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)"
     private const val UNIT = "(°\\s?[CF]|degrees?\\s+(?:celsius|fahrenheit|c|f)|%|percent|calendar\\s+months?|days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?|kg|kilograms?|grams?|g|km|cm|mm|m|litres?|liters?|l|ml|volts?|v|watts?|w|kw|amps?|a|mah|rs\\.?|inr|₹)?"
     val QUANTITY = Regex("(?<![\\w.])$NUM\\s*$UNIT(?![\\p{L}])", RegexOption.IGNORE_CASE)
     private val RANGE = Regex("$NUM\\s*$UNIT\\s*(?:-|–|—|to|and)\\s*$NUM\\s*$UNIT", RegexOption.IGNORE_CASE)
@@ -184,5 +185,53 @@ object Spelling {
         val labelSays = label != null && Regex("\\b(id|serial|sku|code|ref|reference|number|no|part|account|invoice|order|licen[cs]e)\\b", RegexOption.IGNORE_CASE).containsMatchIn(label)
         val shape = !v.contains(' ') && v.any { it.isDigit() } && (v.any { it.isLetter() } || v.any { it in "-–/_." } || v.startsWith("0"))
         return shape || (labelSays && !v.contains(' ') && v.any { it.isLetterOrDigit() })
+    }
+}
+
+
+/**
+ * Lab N2: the one place that reads amounts, percentages and Indian number words from source text.
+ * The raw text and its offsets are kept, so a citation always quotes the document as written.
+ */
+object ValueText {
+    enum class Kind { MONEY, PERCENT, NUMBER }
+    data class Value(val kind: Kind, val amount: java.math.BigDecimal, val currency: String?, val raw: String, val range: IntRange)
+
+    private const val NUM = "(\\d{1,2}(?:,\\d{2})+,\\d{3}(?:\\.\\d+)?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)"
+    private const val CUR = "(₹|rs\\.?|inr|rupees?)"
+    private const val SCALE = "(lakhs?|lacs?|crores?|cr\\b|l\\b|k\\b)?"
+    private val MONEY_PRE = Regex("(?<![\\p{L}])$CUR\\s?$NUM\\s?$SCALE(?:\\s?/-)?", RegexOption.IGNORE_CASE)
+    private val MONEY_POST = Regex("(?<![\\d.,])$NUM\\s?$SCALE\\s?(rupees|inr)\\b", RegexOption.IGNORE_CASE)
+    private val PERCENT = Regex("(?<![\\d.,])$NUM\\s?(%|percent|per cent)", RegexOption.IGNORE_CASE)
+    private val NUMBER = Regex("(?<![\\d.,\\p{L}])$NUM\\s?$SCALE(?![\\d])", RegexOption.IGNORE_CASE)
+
+    private fun scaled(n: String, scale: String?): java.math.BigDecimal {
+        val v = java.math.BigDecimal(n.replace(",", ""))
+        return when (scale?.lowercase()?.trimEnd('s')) {
+            "lakh", "lac", "l" -> v.multiply(java.math.BigDecimal(100000))
+            "crore", "cr" -> v.multiply(java.math.BigDecimal(10000000))
+            "k" -> v.multiply(java.math.BigDecimal(1000))
+            else -> v
+        }.stripTrailingZeros()
+    }
+
+    /** Every value in [text], money first; a span is read once, by the most specific reading. */
+    fun values(text: String): List<Value> {
+        val out = mutableListOf<Value>()
+        fun free(r: IntRange) = out.none { it.range.first <= r.last && r.first <= it.range.last }
+        for (m in MONEY_PRE.findAll(text)) if (free(m.range)) out += Value(Kind.MONEY, scaled(m.groupValues[2], m.groupValues[3].ifBlank { null }), "INR", m.value.trim(), m.range)
+        for (m in MONEY_POST.findAll(text)) if (free(m.range)) out += Value(Kind.MONEY, scaled(m.groupValues[1], m.groupValues[2].ifBlank { null }), "INR", m.value.trim(), m.range)
+        for (m in PERCENT.findAll(text)) if (free(m.range)) out += Value(Kind.PERCENT, scaled(m.groupValues[1], null), null, m.value.trim(), m.range)
+        for (m in NUMBER.findAll(text)) if (free(m.range)) out += Value(Kind.NUMBER, scaled(m.groupValues[1], m.groupValues[2].ifBlank { null }), null, m.value.trim(), m.range)
+        return out.sortedBy { it.range.first }
+    }
+
+    /** True when every number stated in [claim] is a value of the same amount (and kind, when both say) in [source]. */
+    fun supported(claim: String, source: String): Boolean {
+        // Plain numbers (years, counts, IDs) are left to the character check; this one owns money and percentages.
+        val want = values(claim).filter { it.kind != Kind.NUMBER }
+        if (want.isEmpty()) return true
+        val have = values(source)
+        return want.all { w -> have.any { h -> h.amount.compareTo(w.amount) == 0 && (w.kind == Kind.NUMBER || h.kind == Kind.NUMBER || w.kind == h.kind) } }
     }
 }

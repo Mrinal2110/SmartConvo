@@ -1,0 +1,84 @@
+name: Communities app build
+
+# On demand only (Actions budget). The Run button only exists once this file is on the default branch, so
+# until then a push that changes cloud/deploy/BUILD_APK runs it.
+on:
+  push:
+    branches: [ "claude/**", "dore/**" ]
+    paths: [ cloud/deploy/BUILD_APK ]
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Cloud Run URL for this build (blank = screens show 'not connected')"
+        required: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only for the test pre-release below
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Default build stays offline (no Communities code, no network permission)
+        run: |
+          ./gradlew :app:assembleDebug --console=plain
+          apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          if "$aapt2" dump permissions "$apk" | grep -qE "android.permission.(INTERNET|ACCESS_NETWORK_STATE)"; then echo "::error::offline APK requests network"; exit 1; fi
+          if unzip -p "$apk" 'classes*.dex' | grep -aq "PushService"; then echo "::error::Communities code in the offline APK"; exit 1; fi
+          mv "$apk" offline-debug.apk
+      - name: Communities build compiles (flag on)
+        env:
+          GOOGLE_SERVICES: ${{ vars.DORE_GOOGLE_SERVICES_JSON }}
+          KEYSTORE_B64: ${{ secrets.DORE_KEYSTORE_B64 }}
+          DORE_KEYSTORE_PASSWORD: ${{ secrets.DORE_KEYSTORE_PASSWORD }}
+          DORE_KEY_ALIAS: ${{ secrets.DORE_KEY_ALIAS }}
+        run: |
+          # The fixed signing key (only when the secrets exist), written outside the repo and never logged.
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dore.jks"
+            export DORE_KEYSTORE_FILE="$RUNNER_TEMP/dore.jks"
+          fi
+          # Firebase app ids (public, but the repo is public too, so they live in a repository variable).
+          if [ -n "$GOOGLE_SERVICES" ]; then printf '%s' "$GOOGLE_SERVICES" > app/google-services.json; fi
+          ./gradlew :app:assembleDebug --console=plain -Pdore.communities=true -Pdore.webClientId="${{ vars.DORE_WEB_CLIENT_ID || '27191889478-69nan5dml1kd8jk319s31nvoqj79bt7k.apps.googleusercontent.com' }}" -Pdore.apiUrl="${{ inputs.api_url || vars.DORE_API_URL || 'https://dore-api-27191889478.us-central1.run.app' }}"
+          apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump permissions "$apk"
+          "$aapt2" dump permissions "$apk" | grep -q "android.permission.INTERNET"
+          "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -q "PushService"
+          ls -l offline-debug.apk "$apk"
+          # Which key signed it (public fingerprint), to compare with Firebase's app settings.
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs "$apk" | grep -i "SHA-256" || true
+          mkdir -p out && cp "$apk" out/dore-communities-test.apk
+      - name: Secret scan of the APK (apkleaks)
+        continue-on-error: true
+        run: |
+          pip install --quiet apkleaks==2.6.3
+          apkleaks -f out/dore-communities-test.apk -o "$RUNNER_TEMP/apkleaks.txt" || true
+          { echo "### apkleaks (secret scan of the Community test APK)"; echo '```'; cat "$RUNNER_TEMP/apkleaks.txt" 2>/dev/null || echo "no report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/apkleaks.txt" 2>/dev/null || true
+      - name: Keep the Communities test APK (debug build, DoRe key)
+        uses: actions/upload-artifact@v4
+        continue-on-error: true # artifact storage can be full; the pre-release below still carries the APK
+        with:
+          name: dore-communities-test-apk
+          path: out/dore-communities-test.apk
+          retention-days: 30
+      - name: Publish the test APK as a pre-release (private repo; easy to download on a phone)
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # One version for every app: design/version.json ("dore beta 0.8.0").
+          ver=$(python3 -c "import json;print(json.load(open('design/version.json'))['versionName'])")
+          name=$(python3 -c "import json;print(json.load(open('design/version.json'))['name'])")
+          tag="dore-${ver}-${GITHUB_SHA::7}"
+          cp out/dore-communities-test.apk "out/dore-${ver}.apk"
+          gh release create "$tag" "out/dore-${ver}.apk" --repo "$GITHUB_REPOSITORY" --prerelease \
+            --target "$GITHUB_SHA" --title "${name} (${GITHUB_SHA::7})" \
+            --notes "${name}: Google sign-in at start, Community, My Space nicknames with @ and # on the dore screen, slim message bar, script wordmark, opt-in usage stats. Test build signed with the DoRe key. Uninstall any earlier DoRe build first if Android refuses to install it."

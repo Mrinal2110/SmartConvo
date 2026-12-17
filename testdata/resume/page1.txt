@@ -1,0 +1,43 @@
+Mrinal Mandapaka 
+name@example.com | +1-000-000-0000 | linkedin.com/in/example
+PROFESSIONAL SUMMARY 
+Data & Analytics professional with 10+ years of experience helping organizations make better decisions through data. 
+Led a 23-person analytics team at Google covering digital measurement for major global brands. Trained ~200 people 
+across 20+ teams on Google Analytics 4 (GA4), helping them move from gut-feel decisions to data-backed ones. Skilled 
+in GA4, BigQuery, SQL, Python, Power BI, Looker Studio, and Google Tag Manager. Have built analytics setups from 
+scratch at multiple companies — creating dashboards, defining key metrics, and making data easy for non-technical 
+teams to use. Equally comfortable doing hands-on analysis and leading teams. 
+PROFESSIONAL EXPERIENCE 
+Senior Data & Analytics | Nirmaan Organization (USA) [Jul 2025 – Present] 
+Nonprofit that funds education and relief programs in India. I own all analytics — from tracking donor behavior to measuring 
+fundraising results. 
+•  Donor Analytics: 
+o  Built the organization's entire donor analytics system from scratch — set up tracking to understand where 
+donors come from, how they move through the donation process, and where they drop off 
+o  Mapped the full donation journey (campaign page → start donation → payment → completion) using GA4 and 
+Google Tag Manager, finding 3 key drop-off points that were losing an estimated ~35% of potential donations 
+o  Created clear tracking standards (UTM naming, event labels, channel categories) so the team could finally see 
+which marketing channels were actually working — reduced unclear data by ~60% 
+•  Campaign Dashboards & Reporting: 
+o  Built daily dashboards in Power BI showing donation funnels, channel performance, and trends — used by 
+leadership to adjust spending during emergency fundraising campaigns 
+o  Ran daily checks comparing GA4 website data against PayPal payment records using SQL — caught ~$12K+ in 
+mismatched or missing donation data in the first quarter 
+o  Worked with leadership to agree on 3 key metrics everyone would use for decisions: donation conversion rate, 
+average gift size, and cost to acquire each donation 
+•  Data Quality & Training: 
+o  Built data matching workflows across Zoho CRM, GA4, and PayPal — clearly separating website behavior from 
+actual payment data and documenting how to handle exceptions (duplicates, refunds, partial data) 
+o  Made complex data concepts easy for non-technical team members through clear documentation, 
+presentations, and one-on-one coaching 
+Analytics & Digital Marketing Lead | Radiant Consumer Appliances Ltd [Mar 2023 – Oct 2023] 
+Tea & coffee machine manufacturer selling in India and the Middle East. Built the company's analytics capability from zero. 
+•  Marketing Analytics: 
+o  Set up the company's first-ever marketing analytics system — GA4 tracking, UTM standards, and consistent 
+naming — so leadership could finally see which campaigns led to actual sales. Enabled ~25% reallocation of ad 
+budget toward better-performing channels 
+o  Measured conversion rates, cost per customer, and return on ad spend separately for India and Middle East — 
+discovered Middle East cost-per-acquisition was ~40% lower, which led to an increase in international budget 
+o  Created automated dashboards in Power BI with Excel/Google Sheets reconciliation — cut weekly reporting 
+time from ~8 hours to under 1 hour 
+•  Process & Culture: 

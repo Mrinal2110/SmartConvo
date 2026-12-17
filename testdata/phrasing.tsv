@@ -1,0 +1,41 @@
+# Free-form phrasing: the same facts asked the way people actually type or say them.
+# Casual, short, no question mark, all caps, typos, polite padding, Hinglish. Same format as questions.tsv.
+== Résumé casual
+casual	so where does mrinal work now	Nirmaan
+short	mrinal current job	Nirmaan
+caps	WHERE DID HE STUDY	University of West Florida
+typo	wher did he studdy?	University of West Florida
+polite	could you please tell me how long he was at google	3 years && 7 months
+hinglish	mrinal google mein kab tha?	Aug 2019 && Mar 2023
+hinglish	uski skills kya hai	GA4
+casual	he ever work at microsoft or nah	Microsoft
+== Pitch deck casual
+casual	day pass price?	₹500
+short	hot desk cost	6,500
+hinglish	day pass kitne ka hai?	₹500
+hinglish	café kahan hai	Hyderabad
+polite	hey, can you tell me how many seats the cafe has	110
+casual	any parking there	6 cars
+typo	how much is a dya pass	₹500
+caps	WHO IS THE FOUNDER	Abhi
+casual	when's it opening	28 weeks
+== Leave policy casual
+short	annual leave days	24 days
+casual	how many leaves do i get in a year	24 days
+hinglish	sick leave kitni milti hai?	12 days
+hinglish	saal mein kitni chhutti milti hai	24 days
+typo	how many days of anual leave	24 days
+polite	i'd like to know who to contact about leave questions	hr@acme.example
+casual	can i carry over leave i didn't use	10
+casual	leave apply kaise kare	HR portal
+caps	WHEN DOES THE POLICY START	1 April 2025
+== Invoice casual
+short	total due	₹49,560
+casual	how much do i owe	₹49,560
+hinglish	total kitna hai	₹49,560
+hinglish	payment kab tak karni hai	11 April 2026
+casual	who's this bill for	Sharma Traders
+short	gst amount	₹7,560
+typo	whats the totl due	₹49,560
+calc	10 percent of 49560	4,956
+calc	what's 49,560 minus 7,560	42,000

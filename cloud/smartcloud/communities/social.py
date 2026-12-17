@@ -1,0 +1,410 @@
+"""Community, part two (0.9.1): profile read-back, username check, Discover, covers, saves, passage
+discussions, passage reactions and Activity. Same rules as api.py: the caller comes from the verified token,
+roles are checked on every call, counters change inside transactions, personal details are removed from
+anything a reader writes, and every record is deleted with the account (api.delete_me calls erase()).
+"""
+
+import hashlib
+import uuid
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+
+from ..auth import require_app
+from . import backend, rules
+from .api import (Caller, _community, _follows, _fs, _iso, _is_admin, _now, _readable, caller, community_out,
+                  full_account, publication_out)
+
+router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
+
+REACTIONS = ("understood", "loved", "doubt")
+DISCUSSION_MAX = 600
+QUOTE_MAX = 300
+COVER_MAX = 1_500_000
+COVER_MIME = {"image/jpeg", "image/png", "image/webp"}
+POPULAR_DAYS = 7
+
+
+def _person(db, uid: str) -> dict:
+    d = db.collection("users").document(uid).get().to_dict() or {}
+    name = (d.get("name") or "").strip()
+    return {"name": name.split(" ")[0] if name else "Reader", "username": d.get("username")}
+
+
+# ---------------------------------------------------------------- profile
+
+@router.get("/me/profile")
+def my_profile(c: Caller = Depends(caller)) -> dict:
+    """What the phone needs to skip setup on a new phone, and the Shelf page's header."""
+    db = backend.get().db
+    fs = _fs()
+    d = db.collection("users").document(c.uid).get().to_dict() or {}
+    owned = [community_out(s.id, s.to_dict()) for s in
+             db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(50).stream()
+             if s.to_dict().get("status") == "active"]
+    following = sum(1 for _ in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream())
+    return {"name": d.get("name"), "username": d.get("username"), "bio": d.get("bio", ""),
+            "keep_files": d.get("keep_files"), "setup_done": bool(d.get("username")),
+            "followers": sum(o["followers"] for o in owned), "following": following, "communities": owned}
+
+
+class BioIn(BaseModel):
+    bio: str = Field(default="", max_length=160)
+    keep_files: str | None = Field(default=None, pattern="^(phone|cloud)$")
+
+
+@router.patch("/me/profile")
+@router.post("/me/profile")  # Android's HttpURLConnection has no PATCH
+def edit_profile(body: BioIn, c: Caller = Depends(caller)) -> dict:
+    if rules.abusive(body.bio):
+        raise HTTPException(422, "choose different words")
+    db = backend.get().db
+    patch = {"bio": " ".join(body.bio.split())}
+    if body.keep_files:
+        patch["keep_files"] = body.keep_files
+    db.collection("users").document(c.uid).set(patch, merge=True)
+    return patch
+
+
+@router.get("/usernames/{username}")
+def username_available(username: str, c: Caller = Depends(caller)) -> dict:
+    """For the setup page's "available" tick. The final say is still PUT /me/profile (409 when taken)."""
+    u = rules.clean_handle(username)[:31]
+    problem = rules.handle_problem(u)
+    if problem:
+        return {"username": u, "available": False, "problem": problem.replace("Handles", "Usernames")}
+    held = backend.get().db.collection("handles").document(u).get()
+    mine = held.exists and held.to_dict().get("user_uid") == c.uid
+    return {"username": u, "available": not held.exists or mine}
+
+
+# ---------------------------------------------------------------- discover
+
+@router.get("/discover")
+def discover(kind: str = Query(default="all", pattern="^(all|school|books|society|coaching|other)$"),
+             c: Caller = Depends(caller)) -> dict:
+    """Popular this week (saves, discussions and reactions in the last 7 days), new from verified
+    communities, and communities to follow. Readable by any signed-in person, like search."""
+    db = backend.get().db
+    fs = _fs()
+    since = _now() - timedelta(days=POPULAR_DAYS)
+    recent = [(s.id, s.to_dict()) for s in db.collection("publications")
+              .where(filter=fs.FieldFilter("status", "==", "ready"))
+              .where(filter=fs.FieldFilter("published_at", ">=", since))
+              .order_by("published_at", direction=fs.Query.DESCENDING).limit(200).stream()]
+    kinds: dict[str, str] = {}
+
+    def community_kind(cid: str) -> str:
+        if cid not in kinds:
+            kinds[cid] = (db.collection("communities").document(cid).get().to_dict() or {}).get("kind", "other")
+        return kinds[cid]
+
+    if kind != "all":
+        recent = [r for r in recent if community_kind(r[1]["community_id"]) == kind]
+
+    def score(p: dict) -> int:
+        return 3 * p.get("saves", 0) + 2 * p.get("discussions", 0) + sum((p.get("reactions") or {}).values())
+
+    popular = sorted(recent, key=lambda r: (score(r[1]), r[1]["published_at"]), reverse=True)[:12]
+    verified = [r for r in recent if r[1].get("verified")][:12]
+    q = db.collection("communities").where(filter=fs.FieldFilter("status", "==", "active"))
+    if kind != "all":
+        q = q.where(filter=fs.FieldFilter("kind", "==", kind))
+    communities = sorted(((s.id, s.to_dict()) for s in q.limit(100).stream()),
+                         key=lambda x: (not x[1].get("verified"), -x[1].get("followers", 0)))[:12]
+    return {"popular": [publication_out(pid, p) for pid, p in popular],
+            "verified_new": [publication_out(pid, p) for pid, p in verified],
+            "communities": [community_out(cid, d, _follows(db, c.uid, cid)) for cid, d in communities]}
+
+
+# ---------------------------------------------------------------- cover
+
+@router.put("/publications/{pid}/cover")
+async def put_cover(pid: str, request: Request, c: Caller = Depends(full_account)) -> dict:
+    """An optional cover image (JPEG, PNG or WebP, up to 1.5 MB). Without one, the app draws a cover from the
+    title and category."""
+    be = backend.get()
+    db = be.db
+    pref = db.collection("publications").document(pid)
+    snap = pref.get()
+    if not snap.exists:
+        raise HTTPException(404, "publication not found")
+    p = snap.to_dict()
+    if not _is_admin(_community(db, p["community_id"]), c.uid) or p["status"] not in ("draft", "ready"):
+        raise HTTPException(404, "publication not found")
+    mime = (request.headers.get("content-type") or "").split(";")[0].strip()
+    data = await request.body()
+    if mime not in COVER_MIME or not data or len(data) > COVER_MAX:
+        raise HTTPException(422, "a cover is a JPEG, PNG or WebP image up to 1.5 MB")
+    if not (data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" or data[8:12] == b"WEBP"):
+        raise HTTPException(422, "that file isn't an image")
+    path = f"communities/{p['community_id']}/publications/{pid}/cover"
+    be.write_blob(path, data, mime)
+    pref.update({"cover_path": path, "cover_mime": mime})
+    return {"ok": True}
+
+
+@router.get("/publications/{pid}/cover")
+def get_cover(pid: str, c: Caller = Depends(caller)) -> dict:
+    be = backend.get()
+    _, p = _readable(be.db, pid, c)
+    if not p.get("cover_path"):
+        raise HTTPException(404, "no cover")
+    return {"url": be.download_url(p["cover_path"]), "mime": p.get("cover_mime"), "expires_in": backend.SIGNED_URL_MINUTES * 60}
+
+
+# ---------------------------------------------------------------- saves
+
+def _reader_of(db, pid: str, c: Caller) -> tuple[dict, dict]:
+    d, p = _readable(db, pid, c)
+    if p["status"] != "ready":
+        raise HTTPException(404, "publication not found")
+    if not (_is_admin(d, c.uid) or c.moderator or _follows(db, c.uid, p["community_id"])):
+        raise HTTPException(403, "follow this community first")
+    return d, p
+
+
+@router.put("/publications/{pid}/save")
+def save(pid: str, c: Caller = Depends(caller)) -> dict:
+    """Counts a reader keeping a copy offline (the copy itself is on the phone). Only when the publisher allowed it."""
+    db = backend.get().db
+    fs = _fs()
+    _, p = _reader_of(db, pid, c)
+    if not p.get("allow_saving"):
+        raise HTTPException(403, "the publisher keeps this one online only")
+    sref = db.collection("saves").document(f"{c.uid}_{pid}")
+    pref = db.collection("publications").document(pid)
+
+    @fs.transactional
+    def run(txn):
+        if not sref.get(transaction=txn).exists:
+            txn.set(sref, {"uid": c.uid, "publication_id": pid, "community_id": p["community_id"], "created_at": _now()})
+            txn.update(pref, {"saves": fs.Increment(1)})
+        return {"saved": True}
+
+    return run(db.transaction())
+
+
+@router.delete("/publications/{pid}/save")
+def unsave(pid: str, c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    sref = db.collection("saves").document(f"{c.uid}_{pid}")
+    pref = db.collection("publications").document(pid)
+
+    @fs.transactional
+    def run(txn):
+        if sref.get(transaction=txn).exists:
+            txn.delete(sref)
+            txn.update(pref, {"saves": fs.Increment(-1)})
+        return {"saved": False}
+
+    return run(db.transaction())
+
+
+# ---------------------------------------------------------------- passages: discussions and reactions
+
+def _passage_ref(db, pid: str, passage: str):
+    return db.collection("passages").document(f"{pid}_{hashlib.sha256(passage.encode()).hexdigest()[:16]}")
+
+
+class DiscussionIn(BaseModel):
+    passage: str = Field(min_length=1, max_length=40)       # the block id the reader was on, e.g. "p12-b4"
+    quote: str = Field(default="", max_length=QUOTE_MAX)    # the passage's own words, shown above the thread
+    label: str = Field(default="", max_length=60)           # "Chapter 21" or "Page 12", for Activity
+    text: str = Field(min_length=1, max_length=DISCUSSION_MAX)
+    reply_to: str | None = Field(default=None, max_length=40)
+
+
+@router.post("/publications/{pid}/discussions", status_code=201)
+def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_account)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    d, p = _reader_of(db, pid, c)
+    if not p.get("allow_discussions", True):
+        raise HTTPException(403, "discussions are off for this publication")
+    if rules.abusive(body.text):
+        raise HTTPException(422, "please keep it kind")
+    text = rules.redact(" ".join(body.text.split()))
+    parent_uid = None
+    if body.reply_to:
+        parent = db.collection("discussions").document(body.reply_to).get()
+        if not parent.exists or parent.to_dict()["publication_id"] != pid:
+            raise HTTPException(404, "message not found")
+        parent_uid = parent.to_dict()["uid"]
+    did = uuid.uuid4().hex[:20]
+    dref = db.collection("discussions").document(did)
+    pref = db.collection("publications").document(pid)
+    sref = _passage_ref(db, pid, body.passage)
+    who = _person(db, c.uid)
+    now = _now()
+    data = {"publication_id": pid, "community_id": p["community_id"], "passage": body.passage,
+            "quote": body.quote.strip()[:QUOTE_MAX], "label": body.label.strip(), "text": text, "uid": c.uid,
+            "name": who["name"], "reply_to": body.reply_to, "reply_to_uid": parent_uid,
+            "publisher": _is_admin(d, c.uid), "status": "visible", "created_at": now}
+
+    @fs.transactional
+    def run(txn):
+        txn.set(dref, data)
+        txn.update(pref, {"discussions": fs.Increment(1), "last_activity_at": now})
+        txn.set(sref, {"publication_id": pid, "passage": body.passage, "discussions": fs.Increment(1), "updated_at": now,
+                       **({"label": data["label"]} if data["label"] else {})}, merge=True)
+
+    run(db.transaction())
+    return {"discussion": _discussion_out(did, data, c.uid)}
+
+
+def _discussion_out(did: str, d: dict, me: str) -> dict:
+    return {"id": did, "passage": d["passage"], "quote": d.get("quote", ""), "label": d.get("label", ""),
+            "text": d["text"], "name": d.get("name", "Reader"), "publisher": bool(d.get("publisher")),
+            "mine": d["uid"] == me, "reply_to": d.get("reply_to"), "created_at": _iso(d.get("created_at"))}
+
+
+@router.get("/publications/{pid}/discussions")
+def discussions(pid: str, passage: str | None = Query(default=None, max_length=40), c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    _reader_of(db, pid, c)
+    q = db.collection("discussions").where(filter=fs.FieldFilter("publication_id", "==", pid))
+    if passage:
+        q = q.where(filter=fs.FieldFilter("passage", "==", passage))
+    rows = [(s.id, s.to_dict()) for s in q.order_by("created_at").limit(300).stream()]
+    return {"items": [_discussion_out(i, d, c.uid) for i, d in rows if d.get("status") == "visible"]}
+
+
+@router.delete("/discussions/{did}")
+def delete_discussion(did: str, c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    snap = db.collection("discussions").document(did).get()
+    if not snap.exists:
+        raise HTTPException(404, "message not found")
+    d = snap.to_dict()
+    community = _community(db, d["community_id"], include_hidden=True)
+    if d["uid"] != c.uid and not _is_admin(community, c.uid) and not c.moderator:
+        raise HTTPException(404, "message not found")
+    if d.get("status") == "visible":
+        snap.reference.update({"status": "removed"})
+        db.collection("publications").document(d["publication_id"]).update({"discussions": fs.Increment(-1)})
+        _passage_ref(db, d["publication_id"], d["passage"]).set({"discussions": fs.Increment(-1)}, merge=True)
+    return {"ok": True}
+
+
+class ReactionIn(BaseModel):
+    passage: str = Field(min_length=1, max_length=40)
+    kind: str = Field(pattern="^(understood|loved|doubt)$")
+    label: str = Field(default="", max_length=60)
+    on: bool = True
+
+
+@router.put("/publications/{pid}/reactions")
+def react(pid: str, body: ReactionIn, c: Caller = Depends(caller)) -> dict:
+    """One of each kind per person per passage; on=False takes it back. Counts are kept per passage and per
+    publication for the reader's dots and the publisher's Activity."""
+    db = backend.get().db
+    fs = _fs()
+    _reader_of(db, pid, c)
+    rref = db.collection("reactions").document(f"{pid}_{hashlib.sha256(body.passage.encode()).hexdigest()[:16]}_{c.uid}_{body.kind}")
+    pref = db.collection("publications").document(pid)
+    sref = _passage_ref(db, pid, body.passage)
+
+    @fs.transactional
+    def run(txn):
+        had = rref.get(transaction=txn).exists
+        if body.on == had:
+            return
+        step = 1 if body.on else -1
+        if body.on:
+            txn.set(rref, {"uid": c.uid, "publication_id": pid, "passage": body.passage, "kind": body.kind, "created_at": _now()})
+        else:
+            txn.delete(rref)
+        txn.update(pref, {f"reactions.{body.kind}": fs.Increment(step), "last_activity_at": _now()})
+        txn.set(sref, {"publication_id": pid, "passage": body.passage, body.kind: fs.Increment(step), "updated_at": _now(),
+                       **({"label": body.label.strip()} if body.label.strip() else {})}, merge=True)
+
+    run(db.transaction())
+    return {"kind": body.kind, "on": body.on}
+
+
+@router.get("/publications/{pid}/passages")
+def passages(pid: str, c: Caller = Depends(caller)) -> dict:
+    """Per passage: discussions and reactions, plus which ones this reader gave (for the dots beside the text)."""
+    db = backend.get().db
+    fs = _fs()
+    _reader_of(db, pid, c)
+    out = {}
+    for s in db.collection("passages").where(filter=fs.FieldFilter("publication_id", "==", pid)).limit(1000).stream():
+        d = s.to_dict()
+        out[d["passage"]] = {"discussions": max(0, d.get("discussions", 0)), "label": d.get("label", ""),
+                             **{k: max(0, d.get(k, 0)) for k in REACTIONS}, "mine": []}
+    for s in (db.collection("reactions").where(filter=fs.FieldFilter("publication_id", "==", pid))
+              .where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(1000).stream()):
+        r = s.to_dict()
+        out.setdefault(r["passage"], {"discussions": 0, "label": "", **{k: 0 for k in REACTIONS}, "mine": []})["mine"].append(r["kind"])
+    return {"passages": out}
+
+
+# ---------------------------------------------------------------- activity
+
+@router.get("/me/activity")
+def activity(c: Caller = Depends(caller)) -> dict:
+    """On my shelf: my communities' publications with their discussions, doubts and reactions, busiest first,
+    plus replies to what I wrote. From my communities: the newest publications from communities I follow."""
+    db = backend.get().db
+    fs = _fs()
+    mine = [s.id for s in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(50).stream()]
+    mine += [s.id for s in db.collection("communities").where(filter=fs.FieldFilter("admins", "array_contains", c.uid)).limit(50).stream()]
+    shelf = []
+    for i in range(0, len(mine), 30):
+        q = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "in", mine[i:i + 30]))
+             .where(filter=fs.FieldFilter("status", "==", "ready")).limit(100))
+        for s in q.stream():
+            p = s.to_dict()
+            busiest = None
+            for ps in (db.collection("passages").where(filter=fs.FieldFilter("publication_id", "==", s.id)).limit(200).stream()):
+                x = ps.to_dict()
+                weight = x.get("discussions", 0) + x.get("doubt", 0)
+                if weight and (busiest is None or weight > busiest[0]):
+                    busiest = (weight, x)
+            item = publication_out(s.id, p)
+            item["busiest"] = None if busiest is None else {
+                "passage": busiest[1]["passage"], "label": busiest[1].get("label", ""),
+                "discussions": busiest[1].get("discussions", 0), "doubts": busiest[1].get("doubt", 0)}
+            item["last_activity_at"] = _iso(p.get("last_activity_at"))
+            shelf.append(item)
+    shelf.sort(key=lambda x: x["last_activity_at"] or "", reverse=True)
+    replies = [(s.id, s.to_dict()) for s in db.collection("discussions").where(filter=fs.FieldFilter("reply_to_uid", "==", c.uid))
+               .order_by("created_at", direction=fs.Query.DESCENDING).limit(20).stream()]
+    from .api import feed
+    return {"shelf": shelf[:30],
+            "replies": [{**_discussion_out(i, d, c.uid), "publication_id": d["publication_id"]} for i, d in replies
+                        if d.get("status") == "visible"],
+            "from_communities": feed(before=None, limit=10, c=c)["items"]}
+
+
+# ---------------------------------------------------------------- erase (delete account)
+
+def erase(db, uid: str) -> None:
+    """Called by DELETE /me: this person's saves, reactions and discussions (removed, counters kept honest)."""
+    fs = _fs()
+    def bump(ref, patch):  # the publication may already be gone (owner deleting their own communities)
+        try:
+            ref.update(patch)
+        except Exception:  # noqa: BLE001
+            pass
+
+    for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", uid)).limit(1000).stream():
+        bump(db.collection("publications").document(s.to_dict()["publication_id"]), {"saves": fs.Increment(-1)})
+        s.reference.delete()
+    for s in db.collection("reactions").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
+        r = s.to_dict()
+        bump(db.collection("publications").document(r["publication_id"]), {f"reactions.{r['kind']}": fs.Increment(-1)})
+        _passage_ref(db, r["publication_id"], r["passage"]).set({r["kind"]: fs.Increment(-1)}, merge=True)
+        s.reference.delete()
+    for s in db.collection("discussions").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
+        d = s.to_dict()
+        if d.get("status") == "visible":
+            bump(db.collection("publications").document(d["publication_id"]), {"discussions": fs.Increment(-1)})
+            _passage_ref(db, d["publication_id"], d["passage"]).set({"discussions": fs.Increment(-1)}, merge=True)
+        s.reference.delete()

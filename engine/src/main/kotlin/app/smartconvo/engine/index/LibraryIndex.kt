@@ -26,7 +26,17 @@ data class Field(
 }
 
 /** A retrievable passage: one block plus its section heading for context. */
-data class Passage(val doc: DocumentRevision, val block: Block, val subjectKey: String?, val tokens: List<String>)
+data class Passage(
+    val doc: DocumentRevision,
+    val block: Block,
+    val subjectKey: String?,
+    val tokens: List<String>,
+    /** Section heading the block sits under (null for the heading passage itself). */
+    val heading: String? = null,
+) {
+    /** Stable id of this passage's source text; MiniLM vectors are stored under it, apart from the text. */
+    val vectorKey: String get() = "${doc.key}#${block.ordinal}"
+}
 
 /** Immutable search structures over one library snapshot (exact fields, subjects and BM25). */
 class LibraryIndex(val docs: List<DocumentRevision>) {
@@ -36,6 +46,17 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
     private val df = HashMap<String, Int>()
     private var avgLen = 1.0
     val docById: Map<String, DocumentRevision> = docs.associateBy { it.docId }
+
+    /** Every word in the documents (lower case) with how often it occurs, for typo correction. */
+    val words: Map<String, Int> by lazy {
+        val m = HashMap<String, Int>()
+        val re = Regex("\\p{L}+")
+        for (d in docs) for (b in d.blocks) for (w in re.findAll(b.text)) { val k = w.value.lowercase(); m[k] = (m[k] ?: 0) + 1 }
+        m
+    }
+
+    /** Dated entries (résumé jobs, project periods), in document order. */
+    val timeline: List<TimelineEntry> by lazy { Timeline.extract(docs) }
 
     init {
         for (doc in docs) indexDoc(doc)
@@ -51,44 +72,60 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
         var current: Pair<Block?, MutableList<Block>> = null to mutableListOf()
         sections += current
         for (b in doc.blocks) {
-            if (b.kind == BlockKind.HEADING) { current = b to mutableListOf(); sections += current }
-            else current.second += b
+            if (b.kind == BlockKind.HEADING) { current = b to mutableListOf(); sections += current; continue }
+            // A second "Name:" / "Product:" line without a heading starts a new record (friends beta):
+            // "Product: Fridge … Product: Laptop" on one page is two products, not one.
+            if (b.kind != BlockKind.CELL && namesRecord(b.text) && current.second.any { it.kind != BlockKind.CELL && namesRecord(it.text) }) {
+                current = null to mutableListOf(); sections += current
+            }
+            current.second += b
         }
         // 2. Tables by (heading, table) for header-style tables whose rows are records.
+        var carried: String? = null
         for ((si, section) in sections.withIndex()) {
             val (heading, blocks) = section
             val sectionFields = mutableListOf<Triple<String, Block, IntRange>>()
             for (b in blocks.filter { it.kind != BlockKind.CELL }) {
                 var offset = 0
                 for (line in b.text.split('\n')) {
-                    val m = FieldPatterns.LABEL_VALUE.find(line)
+                    // "• Job Title: Engineer" is a field too: the bullet is decoration.
+                    val (rest, shift) = ListMarkers.strip(line)
+                    val m = FieldPatterns.LABEL_VALUE.find(rest)
                     if (m != null) {
                         val v = m.groups[2]!!.range
-                        val valueEnd = trimValueEnd(line, v.first, v.last + 1)
-                        sectionFields += Triple(m.groupValues[1].trim(), b, (offset + v.first) until (offset + valueEnd))
+                        val valueEnd = trimValueEnd(rest, v.first, v.last + 1)
+                        sectionFields += Triple(m.groupValues[1].trim(), b, (offset + shift + v.first) until (offset + shift + valueEnd))
                     }
                     offset += line.length + 1
                 }
             }
             val nameField = sectionFields.firstOrNull { (label, _, _) -> Text.normalize(label) in NAME_LABELS }
+            // A generic section heading ("EDUCATION", "Core Skills") is not a new subject: it still belongs to
+            // the person or product the document is about, so "his education" keeps the conversation on them.
+            val genericSection = nameField == null && heading != null && isGenericSection(heading.text)
             val subjectName = when {
                 nameField != null -> nameField.second.text.substring(nameField.third.first, nameField.third.last + 1)
-                heading != null -> heading.text.trimStart('#', ' ')
+                heading != null && !genericSection -> heading.text.trimStart('#', ' ')
                 else -> null
             }
-            val subjectKey = subjectName?.let { "${doc.docId}#$si" }
-            if (subjectKey != null && subjectName != null) {
-                subjects += Subject(subjectKey, subjectName, doc.docId, aliasesFor(subjectName))
-            }
+            val subjectKey = subjectName?.let { "${doc.docId}#$si" } ?: carried.takeIf { genericSection }
+            if (subjectName != null) subjects += Subject(subjectKey!!, subjectName, doc.docId, aliasesFor(subjectName))
+            if (subjectKey != null) carried = subjectKey
             for ((label, b, r) in sectionFields) {
                 fields += Field(subjectKey, label, Text.contentTokens(label), cite(doc, b, r.first, r.last + 1))
             }
             indexTables(doc, blocks.filter { it.kind == BlockKind.CELL }, subjectKey)
             for (b in blocks) {
-                passages += Passage(doc, b, subjectKey, Text.tokens((heading?.text ?: "") + " " + b.text))
+                passages += Passage(doc, b, subjectKey, Text.tokens((heading?.text ?: "") + " " + b.text), heading?.text)
             }
             if (heading != null) passages += Passage(doc, heading, subjectKey, Text.tokens(heading.text))
         }
+    }
+
+    private fun namesRecord(text: String): Boolean {
+        val first = text.lineSequence().firstOrNull { it.isNotBlank() } ?: return false
+        val label = FieldPatterns.LABEL_VALUE.find(ListMarkers.strip(first).first)?.groupValues?.get(1) ?: return false
+        return Text.normalize(label.trim()) in NAME_LABELS
     }
 
     private fun indexTables(doc: DocumentRevision, cells: List<Block>, sectionSubject: String?) {
@@ -107,7 +144,11 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
                 val header = rows.values.first().associate { it.locator.column!! to it.text }
                 for ((ri, r) in rows) {
                     if (ri == rows.firstKey()) continue
-                    val key = r.firstOrNull { it.locator.column == 0 } ?: continue
+                    // A row is named by its first cell, unless that cell is only a number ("1", "(2)"): then by
+                    // the first cell with words in it, so "Signer: Ana Ruiz" rows are about Ana, not about "1".
+                    val first = r.firstOrNull { it.locator.column == 0 } ?: continue
+                    val key = if (namesSomething(first.text)) first
+                        else r.sortedBy { it.locator.column }.firstOrNull { namesSomething(it.text) } ?: continue
                     val subjectKey = "${doc.docId}#t${key.locator.table}r$ri"
                     subjects += Subject(subjectKey, key.text, doc.docId, aliasesFor(key.text))
                     for (c in r) {
@@ -118,6 +159,10 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
             }
         }
     }
+
+    /** True when a cell can name a record: at least two letters, and not a form placeholder like "$H - S$". */
+    private fun namesSomething(text: String): Boolean =
+        text.count { it.isLetter() } >= 2 && !PLACEHOLDER.containsMatchIn(text)
 
     private fun trimValueEnd(line: String, start: Int, end: Int): Int {
         var e = end
@@ -184,12 +229,30 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
     private fun boundary(s: String, i: Int) = i < 0 || i >= s.length || !(s[i].isLetterOrDigit())
 
     companion object {
+        /** E-sign and mail-merge placeholders left in a filled form: "$H - S$", "$e-Doc Signer - D$", "{{name}}". */
+        val PLACEHOLDER = Regex("\\$[^$\\n]{1,40}\\$|\\{\\{[^}]{1,40}\\}\\}")
+
         val NAME_LABELS = setOf("name", "full name", "employee name", "customer name", "product", "product name", "item", "model", "device")
 
         private val NON_ALIAS = Text.STOPWORDS + setOf("policy", "section", "manual", "chapter", "part", "general", "overview", "introduction", "details", "information", "record", "notes", "appendix", "table", "summary", "terms", "conditions")
 
+        private val SECTION_WORDS = setOf(
+            "education", "experience", "professional", "work", "employment", "history", "skill", "core", "technical", "key",
+            "summary", "profile", "objective", "career", "project", "side", "certification", "award", "achievement",
+            "language", "reference", "contact", "interest", "hobby", "publication", "volunteer", "training", "course",
+            "qualification", "academic", "personal", "competency", "strength", "accomplishment", "highlight", "about", "me", "and", "&",
+        )
+
+        fun isGenericSection(heading: String): Boolean {
+            val t = Text.tokens(heading.trimStart('#', ' '))
+            return t.isNotEmpty() && t.size <= 4 && t.all { it in SECTION_WORDS }
+        }
+
         fun aliasesFor(name: String): Set<String> {
             val toks = Text.tokens(name).filter { it.length >= 2 && it !in NON_ALIAS && !Synonyms.isFieldWord(it) }
+            // A tagline heading ("Priced for regulars, not one-time visitors") is not a name: its single words
+            // ("time") must not pull questions into that section.
+            if (Text.contentTokens(name).size > 4) return setOf(Text.normalize(name).trim())
             return (toks + Text.normalize(name).trim()).toSet()
         }
     }

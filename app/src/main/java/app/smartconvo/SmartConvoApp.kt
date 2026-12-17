@@ -7,5 +7,6 @@ class SmartConvoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         PDFBoxResourceLoader.init(applicationContext)
+        app.smartconvo.communities.CommunitiesEntry.init(this)
     }
 }

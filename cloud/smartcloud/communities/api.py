@@ -1,0 +1,1182 @@
+"""Communities endpoints, mounted under /v1/c on the helper's FastAPI app.
+
+Every route reads the caller from a verified Firebase ID token (never from the request body), checks the
+caller's role for the community on each call, and writes through Firestore transactions. Errors follow
+one pattern: 401 not signed in, 403 signed in but not allowed, 404 missing or hidden (no existence
+leaks), 409 conflict or duplicate, 422 invalid, 429 limit reached.
+"""
+
+import hashlib
+import json
+import logging
+import os
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+
+from ..auth import require_app
+from . import backend, rules
+
+log = logging.getLogger("dore.communities")
+router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
+
+NEW_ACCOUNT_DAYS = 30
+LIMITS_NEW = {"community": 1, "publication": 5, "note": 10, "report": 10}      # per day, first 30 days
+LIMITS_OLD = {"community": 3, "publication": 30, "note": 30, "report": 30}
+STRICT_AFTER_STRIKES = 2  # upheld reports against an account: new-account limits again, whatever its age
+AUTO_HIDE_REPORTS = 5     # distinct reporters before a publication or community is hidden for review
+FEED_PAGE = 20
+NOTE_MAX = 600
+REPLY_MAX = 2000
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _iso(value) -> str | None:
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if isinstance(value, datetime) else None
+
+
+def _fs():
+    from firebase_admin import firestore
+    return firestore
+
+
+# ---------------------------------------------------------------- caller
+
+class Caller:
+    def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False):
+        self.uid, self.anonymous, self.moderator, self.unverified = uid, anonymous, moderator, unverified
+
+
+def caller(authorization: str | None = Header(default=None)) -> Caller:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "sign in first")
+    from firebase_admin import auth
+    try:
+        claims = auth.verify_id_token(authorization[7:], app=backend.get().app, check_revoked=True)
+    except auth.UserDisabledError:
+        raise HTTPException(403, "this account is blocked")
+    except Exception:
+        raise HTTPException(401, "sign-in expired, sign in again")
+    provider = (claims.get("firebase") or {}).get("sign_in_provider", "")
+    # Google, or email and password (0.9.0); no guests. SC_SIGN_IN_PROVIDERS can narrow it.
+    allowed = {p.strip() for p in os.environ.get("SC_SIGN_IN_PROVIDERS", "google.com,password").split(",") if p.strip()}
+    if provider not in allowed:
+        raise HTTPException(403, "sign in with Google or your email")
+    unverified = provider == "password" and not claims.get("email_verified", False)
+    return Caller(claims["uid"], provider == "anonymous", bool(claims.get("moderator")), unverified)
+
+
+def full_account(c: Caller = Depends(caller)) -> Caller:
+    """Creating and publishing need a real account (phone or Google), not a guest one."""
+    if c.anonymous:
+        raise HTTPException(403, "sign in with your Google account or email to publish")
+    # Email accounts take part in Community once the address is confirmed (keeps throwaway accounts out).
+    if c.unverified and not os.environ.get("SC_ALLOW_UNVERIFIED"):
+        raise HTTPException(403, "confirm your email first: open the link we sent you")
+    return c
+
+
+def moderator(c: Caller = Depends(caller)) -> Caller:
+    if not c.moderator:
+        raise HTTPException(403, "moderators only")
+    return c
+
+
+def _profile(db, uid: str) -> dict:
+    """users/{uid}: account age (from Firebase Auth, read once) and strikes from upheld reports."""
+    ref = db.collection("users").document(uid)
+    snap = ref.get()
+    if snap.exists:
+        return snap.to_dict()
+    from firebase_admin import auth
+    created = _now()
+    try:
+        ms = auth.get_user(uid, app=backend.get().app).user_metadata.creation_timestamp
+        if ms:
+            created = datetime.fromtimestamp(ms / 1000, timezone.utc)
+    except Exception:
+        pass
+    data = {"created_at": created, "strikes": 0}
+    ref.set(data, merge=True)
+    return data
+
+
+def _limit_for(profile: dict, kind: str) -> int:
+    created = profile.get("created_at") or _now()
+    new = (_now() - created) < timedelta(days=NEW_ACCOUNT_DAYS) or profile.get("strikes", 0) >= STRICT_AFTER_STRIKES
+    return (LIMITS_NEW if new else LIMITS_OLD)[kind]
+
+
+def _counter_ref(db, uid: str, kind: str):
+    return db.collection("counters").document(f"{uid}_{kind}_{_now():%Y%m%d}")
+
+
+def _take(txn, ref, snap, limit: int) -> None:
+    """Inside a transaction (after all reads): count one more, or 429 when today's limit is used."""
+    n = (snap.to_dict() or {}).get("n", 0) if snap.exists else 0
+    if n >= limit:
+        raise HTTPException(429, "daily limit reached, try again tomorrow")
+    txn.set(ref, {"n": n + 1, "expire_at": _now() + timedelta(days=2)}, merge=True)
+
+
+def _request_ref(db, uid: str, request_id: str | None):
+    if not request_id:
+        return None
+    return db.collection("requests").document(hashlib.sha256(f"{uid}:{request_id}".encode()).hexdigest()[:40])
+
+
+def _replay(snap) -> dict | None:
+    return json.loads(snap.to_dict()["response"]) if snap is not None and snap.exists else None
+
+
+def _remember(txn, ref, response: dict) -> dict:
+    if ref is not None:
+        txn.set(ref, {"response": json.dumps(response), "expire_at": _now() + timedelta(days=7)})
+    return response
+
+
+# ---------------------------------------------------------------- shapes
+
+def community_out(cid: str, d: dict, following: bool | None = None) -> dict:
+    out = {"id": cid, "handle": d["handle"], "name": d["name"], "description": d.get("description", ""),
+           "kind": d.get("kind", "other"),
+           "verified": bool(d.get("verified")), "followers": d.get("followers", 0),
+           "publications": d.get("publications", 0), "created_at": _iso(d.get("created_at"))}
+    if following is not None:
+        out["following"] = following
+    return out
+
+
+def publication_out(pid: str, d: dict) -> dict:
+    return {"id": pid, "community_id": d["community_id"], "community_handle": d.get("community_handle"),
+            "community_name": d.get("community_name"), "verified": bool(d.get("verified")),
+            "title": d["title"], "kind": d["kind"], "mime": d.get("mime"), "size": d.get("size"),
+            "sha256": d.get("sha256"), "status": d["status"], "published_at": _iso(d.get("published_at")),
+            "document_date": d.get("document_date"),
+            # The publisher's choice: readers may keep a copy in their own library (offline). Off unless chosen.
+            "allow_saving": bool(d.get("allow_saving")),
+            "category": d.get("category", "other"), "description": d.get("description", ""),
+            "pages": d.get("pages"), "contents": d.get("contents") or [],
+            "has_cover": bool(d.get("cover_path")), "allow_discussions": d.get("allow_discussions", True),
+            "pinned_until": _iso(d.get("pinned_until")), "notify": d.get("notify", True),
+            "discussions": d.get("discussions", 0), "saves": d.get("saves", 0),
+            "reactions": d.get("reactions") or {}}
+
+
+def _community(db, cid: str, include_hidden: bool = False) -> dict:
+    snap = db.collection("communities").document(cid).get()
+    if not snap.exists:
+        raise HTTPException(404, "community not found")
+    d = snap.to_dict()
+    if d.get("status") != "active" and not include_hidden:
+        raise HTTPException(404, "community not found")
+    return d
+
+
+def _is_admin(d: dict, uid: str) -> bool:
+    return uid == d.get("owner_uid") or uid in (d.get("admins") or [])
+
+
+def _follows(db, uid: str, cid: str) -> bool:
+    return db.collection("follows").document(f"{uid}_{cid}").get().exists
+
+
+# ---------------------------------------------------------------- communities
+
+class CommunityIn(BaseModel):
+    handle: str = Field(max_length=31)
+    name: str = Field(min_length=2, max_length=80)
+    description: str = Field(default="", max_length=500)
+    kind: str = Field(default="other", pattern="^(school|books|society|coaching|other)$")
+    request_id: str | None = Field(default=None, max_length=64)
+
+
+def _verified_names(db) -> list[str]:
+    names = []
+    for s in db.collection("communities").where(filter=_fs().FieldFilter("verified", "==", True)).limit(500).stream():
+        d = s.to_dict()
+        names += [d["handle"], d["name"]]
+    return names
+
+
+@router.post("/communities", status_code=201)
+def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> dict:
+    db = backend.get().db
+    handle = rules.clean_handle(body.handle)
+    problem = rules.handle_problem(handle)
+    if problem:
+        raise HTTPException(422, problem)
+    name = " ".join(body.name.split())
+    if rules.abusive(name) or rules.abusive(body.description):
+        raise HTTPException(422, "choose a different name")
+    if not c.moderator:
+        copied = rules.imitates(handle, _verified_names(db)) or rules.imitates(name, _verified_names(db))
+        if copied:
+            raise HTTPException(409, "too close to a verified community's name")
+    profile = _profile(db, c.uid)
+    limit = _limit_for(profile, "community")
+    cid = uuid.uuid4().hex[:20]
+    handle_ref = db.collection("handles").document(handle)
+    community_ref = db.collection("communities").document(cid)
+    counter = _counter_ref(db, c.uid, "community")
+    req = _request_ref(db, c.uid, body.request_id)
+    fs = _fs()
+
+    @fs.transactional
+    def run(txn):
+        done = _replay(req.get(transaction=txn)) if req else None
+        if done:
+            return done
+        if handle_ref.get(transaction=txn).exists:  # handles are never reused, even after deletion
+            raise HTTPException(409, "this handle is taken")
+        count_snap = counter.get(transaction=txn)
+        _take(txn, counter, count_snap, limit)
+        now = _now()
+        data = {"handle": handle, "name": name, "name_lc": name.lower(), "description": body.description.strip(),
+                "search_words": rules.search_words(name, handle), "owner_uid": c.uid, "admins": [], "kind": body.kind,
+                "verified": False, "followers": 0, "publications": 0, "reports": 0, "status": "active",
+                "created_at": now}
+        txn.set(handle_ref, {"community_id": cid, "created_at": now})
+        txn.set(community_ref, data)
+        return _remember(txn, req, {"community": community_out(cid, data), "topic": f"c_{cid}"})
+
+    return run(db.transaction())
+
+
+@router.get("/communities/{cid}")
+def get_community(cid: str, c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    d = _community(db, cid)
+    out = community_out(cid, d, _follows(db, c.uid, cid))
+    out["role"] = "owner" if c.uid == d["owner_uid"] else "admin" if c.uid in d.get("admins", []) else "reader"
+    return out
+
+
+@router.get("/handles/{handle}")
+def by_handle(handle: str, c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    snap = db.collection("handles").document(rules.clean_handle(handle)[:31]).get()
+    if not snap.exists or "community_id" not in snap.to_dict():
+        raise HTTPException(404, "community not found")
+    return get_community(snap.to_dict()["community_id"], c)
+
+
+@router.get("/search")
+def search(q: str = Query(min_length=1, max_length=60), c: Caller = Depends(caller)) -> dict:
+    """Firestore only: handle prefix, name prefix, and word-prefix match. Verified first, then followers."""
+    db = backend.get().db
+    fs = _fs()
+    col = db.collection("communities")
+    found: dict[str, dict] = {}
+    term = rules.clean_handle(q)
+    if term:
+        for field, value in (("handle", term.replace(" ", "_")), ("name_lc", " ".join(q.lower().split()))):
+            query = col.where(filter=fs.FieldFilter(field, ">=", value)).where(
+                filter=fs.FieldFilter(field, "<", value + "")).limit(20)
+            for s in query.stream():
+                found[s.id] = s.to_dict()
+    words = rules.query_words(q)
+    if words:
+        for s in col.where(filter=fs.FieldFilter("search_words", "array_contains", words[0])).limit(50).stream():
+            d = s.to_dict()
+            if all(w in d.get("search_words", []) for w in words[1:]):
+                found[s.id] = d
+    items = [(cid, d) for cid, d in found.items() if d.get("status") == "active"]
+    items.sort(key=lambda x: (not x[1].get("verified"), -x[1].get("followers", 0), x[1]["handle"]))
+    return {"results": [community_out(cid, d) for cid, d in items[:20]]}
+
+
+class AdminIn(BaseModel):
+    uid: str = Field(max_length=128)
+
+
+@router.post("/communities/{cid}/admins")
+def add_admin(cid: str, body: AdminIn, c: Caller = Depends(full_account)) -> dict:
+    db = backend.get().db
+    d = _community(db, cid)
+    if c.uid != d["owner_uid"]:
+        raise HTTPException(403, "only the owner can add admins")
+    if not _follows(db, body.uid, cid):
+        raise HTTPException(422, "an admin must follow the community first")
+    db.collection("communities").document(cid).update({"admins": _fs().ArrayUnion([body.uid])})
+    return {"ok": True}
+
+
+@router.delete("/communities/{cid}/admins/{uid}")
+def remove_admin(cid: str, uid: str, c: Caller = Depends(full_account)) -> dict:
+    db = backend.get().db
+    d = _community(db, cid)
+    if c.uid != d["owner_uid"] and c.uid != uid:
+        raise HTTPException(403, "only the owner can remove admins")
+    db.collection("communities").document(cid).update({"admins": _fs().ArrayRemove([uid])})
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- follow
+
+class FollowIn(BaseModel):
+    muted: bool = False
+
+
+@router.put("/communities/{cid}/follow")
+def follow(cid: str, body: FollowIn | None = None, c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    cref = db.collection("communities").document(cid)
+    fref = db.collection("follows").document(f"{c.uid}_{cid}")
+    muted = bool(body and body.muted)
+
+    @fs.transactional
+    def run(txn):
+        csnap = cref.get(transaction=txn)
+        if not csnap.exists or csnap.to_dict().get("status") != "active":
+            raise HTTPException(404, "community not found")
+        fsnap = fref.get(transaction=txn)
+        if fsnap.exists:
+            txn.update(fref, {"muted": muted})
+        else:
+            txn.set(fref, {"uid": c.uid, "community_id": cid, "muted": muted, "created_at": _now()})
+            txn.update(cref, {"followers": fs.Increment(1)})
+        return {"following": True, "muted": muted, "topic": f"c_{cid}"}
+
+    return run(db.transaction())
+
+
+@router.delete("/communities/{cid}/follow")
+def unfollow(cid: str, c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    cref = db.collection("communities").document(cid)
+    fref = db.collection("follows").document(f"{c.uid}_{cid}")
+
+    @fs.transactional
+    def run(txn):
+        fsnap = fref.get(transaction=txn)
+        csnap = cref.get(transaction=txn)
+        if fsnap.exists:
+            txn.delete(fref)
+            if csnap.exists:
+                txn.update(cref, {"followers": fs.Increment(-1)})
+            d = csnap.to_dict() or {}
+            if c.uid in (d.get("admins") or []):
+                txn.update(cref, {"admins": fs.ArrayRemove([c.uid])})
+        return {"following": False, "topic": f"c_{cid}"}
+
+    return run(db.transaction())
+
+
+@router.get("/me/following")
+def following(c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    out = []
+    for s in db.collection("follows").where(filter=_fs().FieldFilter("uid", "==", c.uid)).limit(500).stream():
+        f = s.to_dict()
+        snap = db.collection("communities").document(f["community_id"]).get()
+        if snap.exists and snap.to_dict().get("status") == "active":
+            item = community_out(snap.id, snap.to_dict(), True)
+            item["muted"] = f.get("muted", False)
+            out.append(item)
+    owned = db.collection("communities").where(filter=_fs().FieldFilter("owner_uid", "==", c.uid)).limit(50).stream()
+    return {"following": out, "owned": [community_out(s.id, s.to_dict()) for s in owned
+                                        if s.to_dict().get("status") == "active"]}
+
+
+# ---------------------------------------------------------------- feed
+
+@router.get("/feed")
+def feed(before: str | None = Query(default=None, max_length=40), limit: int = Query(default=FEED_PAGE, ge=1, le=50),
+         c: Caller = Depends(caller)) -> dict:
+    """Built on read: no per-follower copies, so a big publisher costs the same to post as a small one."""
+    db = backend.get().db
+    fs = _fs()
+    ids = [s.to_dict()["community_id"] for s in
+           db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream()]
+    cutoff = None
+    if before:
+        try:
+            cutoff = datetime.fromisoformat(before.replace("Z", "+00:00"))
+        except ValueError:
+            raise HTTPException(422, "before must be an ISO time")
+    items = []
+    for i in range(0, len(ids), 30):  # Firestore "in" takes up to 30 values
+        q = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "in", ids[i:i + 30]))
+             .where(filter=fs.FieldFilter("status", "==", "ready")))
+        if cutoff:
+            q = q.where(filter=fs.FieldFilter("published_at", "<", cutoff))
+        q = q.order_by("published_at", direction=fs.Query.DESCENDING).limit(limit + 1)  # +1: is there more?
+        items += [(s.id, s.to_dict()) for s in q.stream()]
+    items.sort(key=lambda x: (x[1]["published_at"], x[0]), reverse=True)
+    page = items[:limit]
+    nxt = _iso(page[-1][1]["published_at"]) if len(items) > limit else None
+    return {"items": [publication_out(pid, d) for pid, d in page], "next_before": nxt}
+
+
+@router.get("/communities/{cid}/publications")
+def community_publications(cid: str, before: str | None = Query(default=None, max_length=40),
+                           c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    d = _community(db, cid)
+    q = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", cid))
+         .where(filter=fs.FieldFilter("status", "==", "ready")))
+    if before:
+        q = q.where(filter=fs.FieldFilter("published_at", "<", datetime.fromisoformat(before.replace("Z", "+00:00"))))
+    rows = [(s.id, s.to_dict()) for s in q.order_by("published_at", direction=fs.Query.DESCENDING).limit(FEED_PAGE + 1).stream()]
+    now = _now()
+    page = rows[:FEED_PAGE]
+    if not before:  # a pinned notice leads the first page until its date passes
+        page.sort(key=lambda r: not (r[1].get("pinned_until") and r[1]["pinned_until"] > now))
+    out = {"items": [publication_out(pid, p) for pid, p in page],
+           "next_before": _iso(rows[FEED_PAGE - 1][1]["published_at"]) if len(rows) > FEED_PAGE else None}  # noqa: E501
+    if _is_admin(d, c.uid):  # drafts stay visible to the people who can finish them
+        drafts = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", cid))
+                  .where(filter=fs.FieldFilter("status", "==", "draft")).limit(20).stream())
+        out["drafts"] = [publication_out(s.id, s.to_dict()) for s in drafts]
+    return out
+
+
+# ---------------------------------------------------------------- publish
+
+class ContentsIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    page: int | None = Field(default=None, ge=1, le=5000)
+
+
+class PublicationIn(BaseModel):
+    title: str = Field(min_length=2, max_length=140)
+    kind: str = Field(pattern="^(file|text)$")
+    text: str | None = Field(default=None, max_length=rules.MAX_TEXT_UPDATE)
+    mime: str | None = Field(default=None, max_length=100)
+    size: int | None = Field(default=None, ge=1)
+    sha256: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
+    document_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    rights_confirmed: bool = False
+    allow_saving: bool = False
+    category: str = Field(default="other", pattern="^(book|notes|notice|form|other)$")
+    description: str = Field(default="", max_length=600)
+    pages: int | None = Field(default=None, ge=1, le=5000)
+    contents: list[ContentsIn] = Field(default_factory=list, max_length=200)
+    allow_discussions: bool = True
+    notify: bool = True
+    pin_until: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    request_id: str | None = Field(default=None, max_length=64)
+
+
+@router.post("/communities/{cid}/publications", status_code=201)
+def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_account)) -> dict:
+    """A draft. For a file, the reply carries a 10-minute signed upload link for exactly that file."""
+    if not body.rights_confirmed:
+        raise HTTPException(422, "confirm that you own this or have the right to share it")
+    if body.kind == "file":
+        if body.mime not in rules.MIME or not body.size or not body.sha256:
+            raise HTTPException(422, "send mime (PDF, TXT, DOCX, JPEG or PNG), size and sha256")
+        if body.size > rules.MAX_FILE:
+            raise HTTPException(413, "files up to 25 MB")
+    elif not (body.text and body.text.strip()):
+        raise HTTPException(422, "a text update needs text")
+    if rules.abusive(body.title) or rules.abusive(body.description):
+        raise HTTPException(422, "choose a different title")
+    pin_until = None
+    if body.pin_until:
+        pin_until = datetime.fromisoformat(body.pin_until).replace(tzinfo=timezone.utc) + timedelta(days=1)
+        if not (_now() < pin_until <= _now() + timedelta(days=92)):
+            raise HTTPException(422, "pin for up to three months")
+    db = backend.get().db
+    be = backend.get()
+    fs = _fs()
+    d = _community(db, cid)
+    if not _is_admin(d, c.uid):
+        raise HTTPException(403, "only this community's owner or admins can publish")
+    limit = _limit_for(_profile(db, c.uid), "publication")
+    pid = uuid.uuid4().hex[:20]
+    pref = db.collection("publications").document(pid)
+    counter = _counter_ref(db, c.uid, "publication")
+    req = _request_ref(db, c.uid, body.request_id)
+    path = f"communities/{cid}/publications/{pid}/original"
+
+    @fs.transactional
+    def run(txn):
+        done = _replay(req.get(transaction=txn)) if req else None
+        if done:
+            return done
+        _take(txn, counter, counter.get(transaction=txn), limit)
+        now = _now()
+        data = {"community_id": cid, "community_handle": d["handle"], "community_name": d["name"],
+                "verified": bool(d.get("verified")), "title": " ".join(body.title.split()), "kind": body.kind,
+                "mime": body.mime if body.kind == "file" else "text/plain", "size": body.size, "sha256": body.sha256,
+                "storage_path": path if body.kind == "file" else None, "status": "draft",
+                "document_date": body.document_date, "rights_confirmed": True, "rights_confirmed_by": c.uid,
+                "rights_confirmed_at": now, "author_uid": c.uid, "created_at": now, "published_at": None,
+                "reports": 0, "allow_saving": body.allow_saving, "category": body.category,
+                "description": " ".join(body.description.split()), "pages": body.pages,
+                "contents": [x.model_dump() for x in body.contents], "allow_discussions": body.allow_discussions,
+                "notify": body.notify, "pinned_until": pin_until, "discussions": 0, "saves": 0, "reactions": {}}
+        if body.kind == "text":
+            text = body.text.strip()
+            data.update(text=text, size=len(text.encode()), sha256=hashlib.sha256(text.encode()).hexdigest())
+        txn.set(pref, data)
+        return _remember(txn, req, {"publication": publication_out(pid, data)})
+
+    out = run(db.transaction())
+    if body.kind == "file" and out["publication"]["status"] == "draft":
+        try:
+            url, headers = be.upload_url(path, body.mime, body.size)
+            out["upload"] = {"url": url, "method": "PUT", "headers": headers, "expires_in": backend.SIGNED_URL_MINUTES * 60}
+        except Exception as e:  # noqa: BLE001 - e.g. IAM signBlob refused; the app then uploads through PUT /content
+            log.warning("signed upload url failed pid=%s: %s", pid, type(e).__name__)
+    return out
+
+
+class UploadErrorIn(BaseModel):
+    status: int = Field(ge=0, le=999)
+    code: str = Field(default="", max_length=80)
+    message: str = Field(default="", max_length=300)
+
+
+@router.post("/publications/{pid}/upload-error", status_code=202)
+def upload_error(pid: str, body: UploadErrorIn, c: Caller = Depends(full_account)) -> dict:
+    """The phone reports why storage refused a signed upload (its XML error code), so the cause is in the logs."""
+    log.warning("signed upload refused pid=%s status=%s code=%s message=%s", pid, body.status, body.code, body.message)
+    return {"ok": True}
+
+
+@router.put("/publications/{pid}/content")
+async def upload_content(pid: str, request: Request, c: Caller = Depends(full_account)) -> dict:
+    """Fallback when the signed upload link is refused: the file comes through the API and is written to the
+    same storage path. Only the draft's own admins, only the declared size (Cloud Run takes up to 32 MB)."""
+    be = backend.get()
+    db = be.db
+    snap = db.collection("publications").document(pid).get()
+    if not snap.exists:
+        raise HTTPException(404, "publication not found")
+    p = snap.to_dict()
+    if not _is_admin(_community(db, p["community_id"]), c.uid):
+        raise HTTPException(404, "publication not found")
+    if p["status"] != "draft" or p["kind"] != "file":
+        raise HTTPException(409, "this publication isn't waiting for a file")
+    data = await request.body()
+    if len(data) != p["size"] or hashlib.sha256(data).hexdigest() != p["sha256"]:
+        raise HTTPException(422, "the file doesn't match what was declared")
+    be.write_blob(p["storage_path"], data, p["mime"])
+    return {"ok": True}
+
+
+@router.post("/publications/{pid}/publish")
+def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
+    """Checks the uploaded file (size, SHA-256, real file type), keeps its text for the question check,
+    marks it ready and tells followers once through the community's push topic."""
+    be = backend.get()
+    db = be.db
+    fs = _fs()
+    pref = db.collection("publications").document(pid)
+    snap = pref.get()
+    if not snap.exists:
+        raise HTTPException(404, "publication not found")
+    p = snap.to_dict()
+    d = _community(db, p["community_id"])
+    if not _is_admin(d, c.uid):
+        raise HTTPException(404, "publication not found")
+    if p["status"] == "ready":
+        return {"publication": publication_out(pid, p)}
+    if p["status"] != "draft":
+        raise HTTPException(409, "this publication can't be published")
+    if p["kind"] == "file":
+        data = be.read_blob(p["storage_path"], rules.MAX_FILE)
+        if data is None:
+            raise HTTPException(409, "upload the file first")
+        if (len(data) != p["size"] or hashlib.sha256(data).hexdigest() != p["sha256"]
+                or not rules.sniff(data, p["mime"])):
+            be.delete_blob(p["storage_path"])
+            pref.update({"status": "failed"})
+            raise HTTPException(422, "the uploaded file doesn't match what was declared")
+        try:
+            blocks = rules.extract_blocks(data, p["mime"])
+        except Exception:
+            blocks = []  # unreadable text (scan): notes still work, the check is just less sure
+    else:
+        blocks = rules.extract_blocks(p["text"].encode(), "text/plain")
+    be.write_blob(f"communities/{p['community_id']}/publications/{pid}/blocks.json",
+                  json.dumps(blocks).encode(), "application/json")
+    cref = db.collection("communities").document(p["community_id"])
+    outbox = db.collection("outbox").document(f"pub_{pid}")
+
+    @fs.transactional
+    def run(txn):
+        cur = pref.get(transaction=txn).to_dict()
+        if cur["status"] != "draft":
+            return cur
+        now = _now()
+        txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified"))})
+        txn.update(cref, {"publications": fs.Increment(1), "last_published_at": now})
+        if cur.get("notify", True):
+            txn.set(outbox, {"kind": "topic", "topic": f"c_{p['community_id']}", "status": "pending", "attempts": 0,
+                             "title": d["name"], "body": cur["title"], "created_at": now,
+                             "data": {"type": "publication", "community_id": p["community_id"], "publication_id": pid}})
+        cur.update(status="ready", published_at=now)
+        return cur
+
+    out = run(db.transaction())
+    drain_outbox(limit=5)
+    return {"publication": publication_out(pid, out)}
+
+
+@router.get("/publications/{pid}")
+def get_publication(pid: str, c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    p = _readable(db, pid, c)[1]
+    return {"publication": publication_out(pid, p)}
+
+
+def _readable(db, pid: str, c: Caller) -> tuple[dict, dict]:
+    snap = db.collection("publications").document(pid).get()
+    if not snap.exists:
+        raise HTTPException(404, "publication not found")
+    p = snap.to_dict()
+    d = _community(db, p["community_id"], include_hidden=c.moderator)
+    if _is_admin(d, c.uid) or c.moderator:
+        return d, p
+    if p["status"] != "ready":
+        raise HTTPException(404, "publication not found")
+    return d, p
+
+
+@router.get("/publications/{pid}/download")
+def download(pid: str, c: Caller = Depends(caller)) -> dict:
+    """A 10-minute signed link, only for followers (and the community's own admins)."""
+    be = backend.get()
+    db = be.db
+    d, p = _readable(db, pid, c)
+    if not (_is_admin(d, c.uid) or c.moderator or _follows(db, c.uid, p["community_id"])):
+        raise HTTPException(403, "follow this community to open its publications")
+    if p["kind"] == "text":
+        return {"kind": "text", "text": p["text"], "sha256": p["sha256"], "title": p["title"]}
+    return {"kind": "file", "url": be.download_url(p["storage_path"]), "sha256": p["sha256"], "size": p["size"],
+            "mime": p["mime"], "title": p["title"], "expires_in": backend.SIGNED_URL_MINUTES * 60}
+
+
+@router.delete("/publications/{pid}")
+def withdraw(pid: str, c: Caller = Depends(full_account)) -> dict:
+    """Withdrawn: gone from feeds and downloads, no new notes; replies already sent stay with the askers."""
+    be = backend.get()
+    db = be.db
+    snap = db.collection("publications").document(pid).get()
+    if not snap.exists:
+        raise HTTPException(404, "publication not found")
+    p = snap.to_dict()
+    d = _community(db, p["community_id"], include_hidden=True)
+    if not _is_admin(d, c.uid):
+        raise HTTPException(404, "publication not found")
+    was_ready = p["status"] == "ready"
+    db.collection("publications").document(pid).update({"status": "withdrawn", "withdrawn_at": _now()})
+    if was_ready:
+        db.collection("communities").document(p["community_id"]).update({"publications": _fs().Increment(-1)})
+    if p.get("storage_path"):
+        be.delete_blob(p["storage_path"])
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- private notes
+
+class NoteIn(BaseModel):
+    question: str = Field(min_length=3, max_length=NOTE_MAX)
+    content_sha256: str = Field(pattern="^[0-9a-f]{64}$")  # which version of the file the phone read
+    phone_status: str = Field(default="RELEVANT_NOT_FOUND", pattern="^(RELEVANT_NOT_FOUND|PARTIAL)$")
+    confirmed: bool = False  # the asker said "yes, this is about this publication"
+    request_id: str | None = Field(default=None, max_length=64)
+
+
+def _reader():
+    from .. import reader
+    if not reader.available():
+        return None
+    return reader.read
+
+
+@router.post("/publications/{pid}/notes", status_code=201)
+def create_note(pid: str, body: NoteIn, c: Caller = Depends(caller)) -> dict:
+    """A question the phone could not answer from this publication goes privately to its publisher.
+
+    The phone's verdict is advisory. The server reads the publication's text again: if the answer is in
+    it, no note is made and the answer comes back; if the question shares nothing with it, the asker
+    must confirm first. Personal identifiers are removed before the publisher sees anything."""
+    be = backend.get()
+    db = be.db
+    fs = _fs()
+    d, p = _readable(db, pid, c)
+    if p["status"] != "ready":
+        raise HTTPException(404, "publication not found")
+    if not _follows(db, c.uid, p["community_id"]) and not _is_admin(d, c.uid):
+        raise HTTPException(403, "follow this community to ask its publisher")
+    if body.content_sha256 != p["sha256"]:
+        raise HTTPException(409, "this publication has changed, open the latest version")
+    if rules.abusive(body.question):
+        raise HTTPException(422, "this question can't be sent")
+    question = rules.redact(body.question)
+    req = _request_ref(db, c.uid, body.request_id)
+    if req is not None:
+        done = _replay(req.get())
+        if done:
+            return done
+    raw = be.read_blob(f"communities/{p['community_id']}/publications/{pid}/blocks.json", 50 * 1024 * 1024)
+    blocks = json.loads(raw) if raw else []
+    verdict = rules.judge_question(question, p["title"], blocks, read=_reader())
+    if verdict["verdict"] == "found":
+        raise HTTPException(409, detail={"code": "answer_found", "answer": verdict["answer"],
+                                         "page": verdict.get("page")})
+    if verdict["verdict"] == "unclear" and not body.confirmed:
+        raise HTTPException(422, detail={"code": "confirm_relevance",
+                                         "message": "Is this question about this publication?"})
+    limit = _limit_for(_profile(db, c.uid), "note")
+    counter = _counter_ref(db, c.uid, "note")
+    nid = uuid.uuid4().hex[:20]
+    nref = db.collection("notes").document(nid)
+    recipients = [d["owner_uid"]] + [a for a in d.get("admins", []) if a != d["owner_uid"]]
+    outbox = db.collection("outbox").document(f"note_{nid}")
+
+    @fs.transactional
+    def run(txn):
+        done = _replay(req.get(transaction=txn)) if req else None
+        if done:
+            return done
+        _take(txn, counter, counter.get(transaction=txn), limit)
+        now = _now()
+        txn.set(nref, {"community_id": p["community_id"], "publication_id": pid, "publication_title": p["title"],
+                       "requester_uid": c.uid, "question": question, "phone_status": body.phone_status,
+                       "relevance": verdict["verdict"] if not body.confirmed else "asker_confirmed",
+                       "status": "pending", "reply": None, "created_at": now, "replied_at": None})
+        for uid in recipients:
+            txn.set(db.collection("users").document(uid).collection("inbox").document(f"n_{nid}"),
+                    {"kind": "new_note", "note_id": nid, "community_id": p["community_id"],
+                     "title": p["title"], "created_at": now, "read": False})
+        txn.set(outbox, {"kind": "users", "uids": recipients, "status": "pending", "attempts": 0, "created_at": now,
+                         "data": {"type": "new_note", "inbox_id": f"n_{nid}"}})
+        return _remember(txn, req, {"note": {"id": nid, "status": "pending", "question": question}})
+
+    out = run(db.transaction())
+    drain_outbox(limit=5)
+    return out
+
+
+def note_out(nid: str, n: dict, for_publisher: bool) -> dict:
+    out = {"id": nid, "publication_id": n["publication_id"], "publication_title": n.get("publication_title"),
+           "community_id": n["community_id"], "question": n["question"], "status": n["status"],
+           "reply": n.get("reply"), "created_at": _iso(n.get("created_at")), "replied_at": _iso(n.get("replied_at"))}
+    if for_publisher:
+        out["relevance"] = n.get("relevance")  # never the asker's id: publishers see questions, not people
+    return out
+
+
+@router.get("/communities/{cid}/notes")
+def community_notes(cid: str, status: str = Query(default="pending", pattern="^(pending|replied)$"),
+                    c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    d = _community(db, cid)
+    if not _is_admin(d, c.uid):
+        raise HTTPException(404, "community not found")
+    q = (db.collection("notes").where(filter=fs.FieldFilter("community_id", "==", cid))
+         .where(filter=fs.FieldFilter("status", "==", status))
+         .order_by("created_at", direction=fs.Query.DESCENDING).limit(50))
+    return {"notes": [note_out(s.id, s.to_dict(), True) for s in q.stream()]}
+
+
+class ReplyIn(BaseModel):
+    text: str = Field(min_length=1, max_length=REPLY_MAX)
+
+
+@router.post("/notes/{nid}/reply")
+def reply(nid: str, body: ReplyIn, c: Caller = Depends(caller)) -> dict:
+    """One private reply per note; only the asker receives it."""
+    db = backend.get().db
+    fs = _fs()
+    nref = db.collection("notes").document(nid)
+    snap = nref.get()
+    if not snap.exists:
+        raise HTTPException(404, "note not found")
+    n = snap.to_dict()
+    d = _community(db, n["community_id"], include_hidden=True)
+    if not _is_admin(d, c.uid):
+        raise HTTPException(404, "note not found")
+    text = body.text.strip()
+    outbox = db.collection("outbox").document(f"reply_{nid}")
+
+    @fs.transactional
+    def run(txn):
+        cur = nref.get(transaction=txn).to_dict()
+        if cur["status"] != "pending":
+            raise HTTPException(409, "this note already has a reply")
+        now = _now()
+        txn.update(nref, {"status": "replied", "reply": text, "replied_at": now, "replied_by": c.uid})
+        txn.set(db.collection("users").document(cur["requester_uid"]).collection("inbox").document(f"r_{nid}"),
+                {"kind": "note_reply", "note_id": nid, "community_id": cur["community_id"],
+                 "title": cur.get("publication_title"), "created_at": now, "read": False})
+        txn.set(outbox, {"kind": "users", "uids": [cur["requester_uid"]], "status": "pending", "attempts": 0,
+                         "created_at": now, "data": {"type": "note_reply", "inbox_id": f"r_{nid}"}})
+        cur.update(status="replied", reply=text, replied_at=now)
+        return cur
+
+    out = run(db.transaction())
+    drain_outbox(limit=5)
+    return {"note": note_out(nid, out, True)}
+
+
+@router.get("/me/questions")
+def my_questions(c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    q = (db.collection("notes").where(filter=fs.FieldFilter("requester_uid", "==", c.uid))
+         .order_by("created_at", direction=fs.Query.DESCENDING).limit(100))
+    return {"questions": [note_out(s.id, s.to_dict(), False) for s in q.stream()]}
+
+
+@router.get("/me/inbox")
+def inbox(c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    q = (db.collection("users").document(c.uid).collection("inbox")
+         .order_by("created_at", direction=_fs().Query.DESCENDING).limit(100))
+    return {"items": [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items()}}
+                      for s in q.stream()]}
+
+
+@router.post("/me/inbox/{item_id}/read")
+def inbox_read(item_id: str, c: Caller = Depends(caller)) -> dict:
+    ref = backend.get().db.collection("users").document(c.uid).collection("inbox").document(item_id[:60])
+    if not ref.get().exists:
+        raise HTTPException(404, "not found")
+    ref.update({"read": True})
+    return {"ok": True}
+
+
+class TokenIn(BaseModel):
+    token: str = Field(min_length=20, max_length=4096)
+
+
+@router.post("/me/push-token")
+def push_token(body: TokenIn, c: Caller = Depends(caller)) -> dict:
+    """A phone's FCM token belongs to the account signed in on it now (a shared phone moves it)."""
+    db = backend.get().db
+    db.collection("push_tokens").document(backend.token_id(body.token)).set(
+        {"uid": c.uid, "token": body.token, "updated_at": _now(), "expire_at": _now() + timedelta(days=270)})
+    return {"ok": True}
+
+
+@router.delete("/me/push-token")
+def drop_push_token(body: TokenIn, c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    ref = db.collection("push_tokens").document(backend.token_id(body.token))
+    snap = ref.get()
+    if snap.exists and snap.to_dict().get("uid") == c.uid:
+        ref.delete()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- reports and moderation
+
+class ReportIn(BaseModel):
+    target: str = Field(pattern="^(community|publication)$")
+    id: str = Field(max_length=40)
+    reason: str = Field(pattern="^(copyright|impersonation|spam|abuse|privacy|other)$")
+    detail: str = Field(default="", max_length=500)
+
+
+@router.post("/reports", status_code=201)
+def report(body: ReportIn, c: Caller = Depends(caller)) -> dict:
+    """One report per person per item. Enough distinct reporters hide the item until a moderator looks."""
+    db = backend.get().db
+    fs = _fs()
+    col = "communities" if body.target == "community" else "publications"
+    tref = db.collection(col).document(body.id)
+    snap = tref.get()
+    if not snap.exists or snap.to_dict().get("status") not in ("active", "ready"):
+        raise HTTPException(404, "not found")
+    limit = _limit_for(_profile(db, c.uid), "report")
+    counter = _counter_ref(db, c.uid, "report")
+    rref = db.collection("reports").document(hashlib.sha256(f"{c.uid}:{body.target}:{body.id}".encode()).hexdigest()[:40])
+
+    @fs.transactional
+    def run(txn):
+        if rref.get(transaction=txn).exists:
+            return {"ok": True, "duplicate": True}
+        cur = tref.get(transaction=txn).to_dict()
+        _take(txn, counter, counter.get(transaction=txn), limit)
+        txn.set(rref, {"reporter_uid": c.uid, "target": body.target, "target_id": body.id, "reason": body.reason,
+                       "detail": body.detail, "status": "open", "created_at": _now()})
+        update = {"reports": fs.Increment(1)}
+        if cur.get("reports", 0) + 1 >= AUTO_HIDE_REPORTS and not cur.get("verified"):
+            update["status"] = "hidden"
+        txn.update(tref, update)
+        return {"ok": True}
+
+    return run(db.transaction())
+
+
+class ModerateIn(BaseModel):
+    target: str = Field(pattern="^(community|publication)$")
+    id: str = Field(max_length=40)
+    action: str = Field(pattern="^(remove|restore|verify|unverify)$")
+    strike: bool = False  # count against the owner: new-account limits come back
+
+
+@router.post("/moderation")
+def moderate(body: ModerateIn, c: Caller = Depends(moderator)) -> dict:
+    """Takedown, restore and the verified badge. Moderators are Firebase accounts with the custom claim
+    "moderator": true, set only from the Admin SDK (see cloud/README)."""
+    be = backend.get()
+    db = be.db
+    fs = _fs()
+    col = "communities" if body.target == "community" else "publications"
+    ref = db.collection(col).document(body.id)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(404, "not found")
+    cur = snap.to_dict()
+    if body.action in ("verify", "unverify"):
+        if body.target != "community":
+            raise HTTPException(422, "only communities carry the badge")
+        ref.update({"verified": body.action == "verify"})
+    elif body.action == "remove":
+        ref.update({"status": "removed", "removed_at": _now(), "removed_by": c.uid})
+        if body.target == "publication" and cur.get("storage_path"):
+            be.delete_blob(cur["storage_path"])
+    else:
+        ref.update({"status": "active" if body.target == "community" else "ready"})
+    if body.strike:
+        owner = cur.get("owner_uid") or cur.get("author_uid")
+        if owner:
+            db.collection("users").document(owner).set({"strikes": fs.Increment(1)}, merge=True)
+    for r in db.collection("reports").where(filter=fs.FieldFilter("target_id", "==", body.id)).limit(200).stream():
+        r.reference.update({"status": "closed", "closed_by": c.uid})
+    return {"ok": True}
+
+
+@router.get("/moderation/reports")
+def open_reports(c: Caller = Depends(moderator)) -> dict:
+    db = backend.get().db
+    q = db.collection("reports").where(filter=_fs().FieldFilter("status", "==", "open")).limit(100)
+    return {"reports": [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v)
+                                        for k, v in s.to_dict().items() if k != "reporter_uid"}}
+                        for s in q.stream()]}
+
+
+# ---------------------------------------------------------------- answer reports (admin Answer review)
+
+class AnswerReportIn(BaseModel):
+    reports: list[dict] = Field(max_length=50)
+
+
+_REPORT_KEYS = {"question": 300, "answer": 300, "outcome": 20, "confidence": 10, "expected": 10, "reason": 60, "app_version": 20}
+
+
+@router.post("/answer-reports", status_code=202)
+def answer_reports(body: AnswerReportIn, c: Caller = Depends(full_account)) -> dict:
+    """Answers people marked wrong from the long-press menu: the question, the answer, the kind of value asked
+    for and the four check results. Never document text. Read by moderators on the Answer review page."""
+    db = backend.get().db
+    for r in body.reports:
+        row = {k: str(r.get(k, ""))[:n] for k, n in _REPORT_KEYS.items()}
+        checks = [{"name": str(x.get("name", ""))[:20], "passed": x.get("passed") if isinstance(x.get("passed"), bool) else None,
+                   "note": str(x.get("note", ""))[:120]} for x in (r.get("checks") or [])[:6] if isinstance(x, dict)]
+        failed = next((x["name"] for x in checks if x["passed"] is False), "none")
+        db.collection("answer_reports").add({**row, "checks": checks, "failed_check": failed, "status": "open",
+                                             "reporter_uid": c.uid, "created_at": _now()})
+    return {"ok": True}
+
+
+@router.get("/answer-reports")
+def answer_review(days: int = 30, c: Caller = Depends(moderator)) -> dict:
+    """The Answer review page: open reports, newest first, and counts by kind of question and failing check."""
+    db = backend.get().db
+    q = db.collection("answer_reports").where(filter=_fs().FieldFilter("status", "==", "open")).limit(300)
+    rows = [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items() if k != "reporter_uid"}}
+            for s in q.stream()]
+    rows.sort(key=lambda r: r.get("created_at") or "", reverse=True)
+    by_kind: dict[str, dict] = {}
+    for r in rows:
+        k = by_kind.setdefault(r.get("expected") or "other", {"reports": 0, "checks": {}})
+        k["reports"] += 1
+        k["checks"][r.get("failed_check", "none")] = k["checks"].get(r.get("failed_check", "none"), 0) + 1
+    # Verdicts given in the last [days] days, for the page's cards.
+    since = _now() - timedelta(days=max(1, min(days, 90)))
+    counts = {"bug": 0, "right": 0, "rule": 0}
+    closed = db.collection("answer_reports").where(filter=_fs().FieldFilter("status", "==", "closed")).limit(1000)
+    for s in closed.stream():
+        d = s.to_dict()
+        at = d.get("reviewed_at")
+        if d.get("verdict") in counts and (not isinstance(at, datetime) or at >= since):
+            counts[d["verdict"]] += 1
+    return {"reports": rows[:100], "by_kind": by_kind, "counts": counts}
+
+
+class ReviewIn(BaseModel):
+    verdict: str = Field(pattern="^(bug|right|rule)$")
+
+
+@router.post("/answer-reports/{rid}/review")
+def review_answer(rid: str, body: ReviewIn, c: Caller = Depends(moderator)) -> dict:
+    """A person's verdict: a real bug (becomes a regression test), right after all, or needs a new rule."""
+    ref = backend.get().db.collection("answer_reports").document(rid[:60])
+    if not ref.get().exists:
+        raise HTTPException(404, "report not found")
+    ref.update({"status": "closed", "verdict": body.verdict, "reviewed_by": c.uid, "reviewed_at": _now()})
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- delete my account (DPDP erasure)
+
+class ProfileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    username: str = Field(max_length=31)
+    keep_files: str | None = Field(default=None, pattern="^(phone|cloud)$")
+
+
+@router.put("/me/profile")
+def set_profile(body: ProfileIn, c: Caller = Depends(caller)) -> dict:
+    """The name and @username chosen on the setup page (allowed before an email address is confirmed: kit 19). Usernames share the handle namespace with communities,
+    so a person can't take a community's handle or the other way round."""
+    db = backend.get().db
+    username = rules.clean_handle(body.username)
+    problem = rules.handle_problem(username)
+    if problem:
+        raise HTTPException(422, problem.replace("Handles", "Usernames").replace("handle", "username"))
+    name = " ".join(body.name.split())
+    if rules.abusive(name) or rules.abusive(username):
+        raise HTTPException(422, "choose a different name")
+    user_ref = db.collection("users").document(c.uid)
+    handle_ref = db.collection("handles").document(username)
+    fs = _fs()
+
+    @fs.transactional
+    def run(txn):
+        held = handle_ref.get(transaction=txn)
+        if held.exists and held.to_dict().get("user_uid") != c.uid:
+            raise HTTPException(409, "this username is taken")
+        old = (user_ref.get(transaction=txn).to_dict() or {}).get("username")
+        if old and old != username:
+            txn.delete(db.collection("handles").document(old))
+        txn.set(handle_ref, {"user_uid": c.uid, "created_at": _now()})
+        patch = {"name": name, "username": username}
+        if body.keep_files:
+            patch["keep_files"] = body.keep_files
+        txn.set(user_ref, patch, merge=True)
+        return {"name": name, "username": username}
+
+    return run(db.transaction())
+
+
+@router.delete("/me")
+def delete_me(c: Caller = Depends(caller)) -> dict:
+    """Erases this account's data: follows, inbox, push tokens, questions asked, communities owned with their
+    publications and files, the handle, and the profile. The app then deletes the sign-in itself."""
+    be = backend.get()
+    db = be.db
+    fs = _fs()
+    for f in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream():
+        f.reference.delete()
+    for t in db.collection("push_tokens").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(50).stream():
+        t.reference.delete()
+    user = db.collection("users").document(c.uid)
+    for i in user.collection("inbox").limit(500).stream():
+        i.reference.delete()
+    for n in db.collection("notes").where(filter=fs.FieldFilter("requester_uid", "==", c.uid)).limit(500).stream():
+        n.reference.delete()
+    for com in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(50).stream():
+        d = com.to_dict()
+        for p in db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", com.id)).limit(500).stream():
+            if p.to_dict().get("storage_path"):
+                be.delete_blob(p.to_dict()["storage_path"])
+            be.delete_blob(f"communities/{com.id}/publications/{p.id}/blocks.json")
+            p.reference.delete()
+        if d.get("handle"):
+            db.collection("handles").document(d["handle"]).delete()
+        com.reference.delete()
+    for r in db.collection("answer_reports").where(filter=fs.FieldFilter("reporter_uid", "==", c.uid)).limit(500).stream():
+        r.reference.update({"reporter_uid": None})
+    for u in db.collection("usage").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream():
+        u.reference.delete()
+    from . import social
+    social.erase(db, c.uid)
+    username = (user.get().to_dict() or {}).get("username")
+    if username:
+        db.collection("handles").document(username).delete()
+    user.delete()
+    # The sign-in too, so erasure doesn't depend on the phone finishing it.
+    try:
+        from firebase_admin import auth
+        auth.delete_user(c.uid, app=be.app)
+    except Exception as e:  # noqa: BLE001 - already deleted by the app, or not found
+        log.warning("auth user not deleted uid=%s: %s", c.uid[:6], type(e).__name__)
+    log.info("account data deleted uid=%s", c.uid[:6])
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- push outbox
+
+def drain_outbox(limit: int = 20) -> int:
+    """Send pending pushes. Each row is leased in a transaction, so two instances never send it twice.
+    The inbox is the record; a push is only a wake-up, so a failed push loses nothing."""
+    be = backend.get()
+    db = be.db
+    fs = _fs()
+    sent = 0
+    pending = db.collection("outbox").where(filter=fs.FieldFilter("status", "==", "pending")).limit(limit).stream()
+    for snap in pending:
+        ref = snap.reference
+
+        @fs.transactional
+        def lease(txn):
+            cur = ref.get(transaction=txn)
+            d = cur.to_dict() or {}
+            if d.get("status") != "pending" or (d.get("lease_until") and d["lease_until"] > _now()):
+                return None
+            txn.update(ref, {"lease_until": _now() + timedelta(minutes=2), "attempts": d.get("attempts", 0) + 1})
+            return d
+
+        row = lease(db.transaction())
+        if row is None:
+            continue
+        try:
+            if row["kind"] == "topic":
+                be.pusher.send_topic(row["topic"], row["data"], row.get("title", "DoRe"), row.get("body", ""))
+            else:
+                tokens = []
+                for uid in row["uids"][:20]:
+                    tokens += [t.to_dict()["token"] for t in db.collection("push_tokens").where(
+                        filter=fs.FieldFilter("uid", "==", uid)).limit(10).stream()]
+                for dead in be.pusher.send_tokens(tokens, row["data"]):
+                    db.collection("push_tokens").document(backend.token_id(dead)).delete()
+            ref.update({"status": "sent", "sent_at": _now(), "expire_at": _now() + timedelta(days=7)})
+            sent += 1
+        except Exception as e:  # retried by the next drain; given up after 8 tries
+            log.warning("push failed: %s", type(e).__name__)
+            ref.update({"status": "failed" if row.get("attempts", 0) + 1 >= 8 else "pending",
+                        "lease_until": _now() + timedelta(seconds=30 * 2 ** min(row.get("attempts", 0), 6))})
+    return sent
+
+
+SCHEDULER_AUDIENCE = os.environ.get("SC_SCHEDULER_AUDIENCE", "")
+SCHEDULER_EMAIL = os.environ.get("SC_SCHEDULER_EMAIL", "")
+
+
+@router.post("/internal/outbox")
+def outbox_job(authorization: str | None = Header(default=None)) -> dict:
+    """Retry job for Cloud Scheduler (every few minutes), authenticated with a Google OIDC token."""
+    if not SCHEDULER_AUDIENCE or not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(403, "not allowed")
+    from google.auth.transport.requests import Request as GRequest
+    from google.oauth2 import id_token
+    try:
+        claims = id_token.verify_oauth2_token(authorization[7:], GRequest(), SCHEDULER_AUDIENCE)
+    except Exception:
+        raise HTTPException(403, "not allowed")
+    if claims.get("email") != SCHEDULER_EMAIL or not claims.get("email_verified"):
+        raise HTTPException(403, "not allowed")
+    return {"sent": drain_outbox(50)}
+
+
+from . import usage as _usage  # noqa: E402,F401  registers /me/usage and /usage/summary (opt-in analytics)
