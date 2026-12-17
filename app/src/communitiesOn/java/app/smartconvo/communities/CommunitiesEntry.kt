@@ -160,6 +160,10 @@ object CommunitiesEntry {
      * Google again. Hidden for everyone else. Hiding it is a convenience; the console's server checks the
      * role on every call.
      */
+    /** Settings > About: download and install the newest tester build, keeping everything on the phone. */
+    @Composable
+    fun UpdateRow() = Updates.Row()
+
     @Composable
     fun StaffConsoleRow() {
         if (!Dore.configured || app.smartconvo.BuildConfig.DORE_CONSOLE_URL.isEmpty()) return

@@ -607,3 +607,23 @@ def test_answer_review_page_and_verdict_counts(world):
     before = out["counts"]["bug"]
     assert m.post(f"/answer-reports/{mine[0]['id']}/review", {"verdict": "bug"}).status_code == 200
     assert m.get("/answer-reports?days=7").json()["counts"]["bug"] == before + 1
+
+
+# ------------------------------------------------------------------ tester updates (Settings > Check for updates)
+
+def test_app_latest_needs_sign_in_and_returns_a_signed_link(env, world):
+    import json as _json
+    client, be, _ = env
+    assert client.get("/v1/c/app/latest").status_code == 401
+    be.delete_blob("app/latest.json")
+    assert world["follower"].get("/app/latest").status_code == 404
+    apk = b"PK fake apk"
+    be.write_blob("app/dore-0.9.3-41.apk", apk, "application/vnd.android.package-archive")
+    be.write_blob("app/latest.json", _json.dumps({
+        "build": 41, "version_name": "0.9.3", "commit": "abcdef1234567890", "sha256": hashlib.sha256(apk).hexdigest(),
+        "size": len(apk), "path": "app/dore-0.9.3-41.apk"}).encode(), "application/json")
+    r = world["follower"].get("/app/latest")
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["build"] == 41 and j["version_name"] == "0.9.3" and j["commit"] == "abcdef123456" and j["url"]
+    assert "path" not in j
