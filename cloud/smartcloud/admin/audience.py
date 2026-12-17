@@ -3,8 +3,10 @@
 Accounts come from Firebase Auth (everyone who signed in). Questions per person come from the opt-in usage
 events (communities/usage.py) and are shown only as a spread: how many people asked 1-5, 6-20, 21-50 or more
 questions, never per named person, because the app promises "anonymous usage stats". Countries and time in
-app come from Firebase Analytics (GA4) through the Analytics Data API, for people who opted in; it needs
-SC_GA4_PROPERTY_ID and the console's service account added as a Viewer on that GA4 property.
+app come from Firebase Analytics, for people who opted in, read from its daily BigQuery export (Firebase >
+Project settings > Integrations > BigQuery) with the console's own Google Cloud permissions (BigQuery Data
+Viewer and Job User). SC_GA4_PROPERTY_ID switches to the Analytics Data API instead, which needs the service
+account added on the GA4 property.
 Any group under analytics.SMALL people is folded into "Other" or shown as "fewer than 5".
 """
 
@@ -20,6 +22,9 @@ from .analytics import QUESTION_EVENTS, SMALL
 
 log = logging.getLogger("dore.audience")
 GA4_PROPERTY = os.environ.get("SC_GA4_PROPERTY_ID", "").strip()
+BQ_PROJECT = os.environ.get("SC_FIREBASE_PROJECT", "").strip()
+BQ_DATASET = os.environ.get("SC_BQ_ANALYTICS_DATASET", "").strip()  # found by itself when empty: analytics_<id>
+BQ = "https://bigquery.googleapis.com/bigquery/v2/projects"
 BUCKETS = ((1, 5), (6, 20), (21, 50), (51, None))
 _CACHE_SECONDS = 300
 _cache: dict[tuple, tuple[float, dict]] = {}
@@ -79,10 +84,10 @@ def questions_per_person(days: int, now: datetime, db=None) -> dict:
     return {"people": people, "buckets": buckets, "median": median, "average": round(sum(values) / people, 1)}
 
 
-def _ga4_token() -> str:
+def _ga4_token(scope: str = "https://www.googleapis.com/auth/analytics.readonly") -> str:
     import google.auth
     from google.auth.transport.requests import Request
-    creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/analytics.readonly"])
+    creds, _ = google.auth.default(scopes=[scope])
     creds.refresh(Request())
     return creds.token
 
@@ -96,10 +101,64 @@ def _report(body: dict, post=None, token=None) -> dict:
     return r.json()
 
 
+def _bq_rows(res: dict) -> list[list]:
+    return [[c.get("v") for c in r["f"]] for r in res.get("rows", [])]
+
+
+def bigquery(days: int, http=None, token=None) -> dict:
+    """The same numbers from the Firebase Analytics export in BigQuery (one events_YYYYMMDD table a day)."""
+    http = http or httpx
+    if not BQ_PROJECT:
+        return {"connected": False, "reason": "not_configured"}
+    try:
+        h = {"Authorization": f"Bearer {token or _ga4_token('https://www.googleapis.com/auth/bigquery.readonly')}"}
+        dataset = BQ_DATASET
+        if not dataset:
+            r = http.get(f"{BQ}/{BQ_PROJECT}/datasets", headers=h, timeout=15.0)
+            if r.status_code >= 300:
+                raise RuntimeError(f"datasets {r.status_code}")
+            names = sorted(d["datasetReference"]["datasetId"] for d in r.json().get("datasets", [])
+                           if d["datasetReference"]["datasetId"].startswith("analytics_"))
+            if not names:
+                return {"connected": False, "reason": "no_export"}
+            dataset = names[0]
+        table = f"`{BQ_PROJECT}.{dataset}.events_*`"
+        where = f"_TABLE_SUFFIX BETWEEN FORMAT_DATE('%Y%m%d', DATE_SUB(CURRENT_DATE(), INTERVAL {int(days)} DAY)) AND 'z'"
+        sql = (f"WITH e AS (SELECT user_pseudo_id AS u, IFNULL(geo.country, '') AS country, "
+               f"(SELECT value.int_value FROM UNNEST(event_params) WHERE key = 'ga_session_id') AS s, "
+               f"IFNULL((SELECT value.int_value FROM UNNEST(event_params) WHERE key = 'engagement_time_msec'), 0) AS ms "
+               f"FROM {table} WHERE {where}) "
+               f"SELECT 'total' AS k, COUNT(DISTINCT u) AS people, COUNT(DISTINCT CONCAT(u, CAST(s AS STRING))) AS sessions, "
+               f"SUM(ms) AS ms FROM e UNION ALL "
+               f"SELECT country, COUNT(DISTINCT u), 0, 0 FROM e GROUP BY country")
+        r = http.post(f"{BQ}/{BQ_PROJECT}/queries", headers=h, timeout=30.0,
+                      json={"query": sql, "useLegacySql": False, "timeoutMs": 25000})
+        if r.status_code >= 300:
+            raise RuntimeError(f"query {r.status_code}")
+        rows = _bq_rows(r.json())
+    except Exception as e:  # noqa: BLE001 - no access or export not there yet: the panel says so
+        log.warning("bigquery analytics failed: %s", e)
+        return {"connected": False, "reason": "no_access"}
+    total = next((x for x in rows if x[0] == "total"), ["total", "0", "0", "0"])
+    people, sessions, ms = int(total[1] or 0), int(total[2] or 0), float(total[3] or 0)
+    countries, other = [], 0
+    for k, n, _, _ in sorted((x for x in rows if x[0] != "total"), key=lambda x: -int(x[1] or 0)):
+        n = int(n or 0)
+        if n >= SMALL and k not in ("", "(not set)"):
+            countries.append({"country": k, "people": n})
+        else:
+            other += n
+    if other:
+        countries.append({"country": "Other", "people": other})
+    return {"connected": True, "source": "bigquery", "people": people, "sessions": sessions, "countries": countries,
+            "minutes_per_person": round(ms / people / 60000, 1) if people else None,
+            "minutes_per_session": round(ms / sessions / 60000, 1) if sessions else None}
+
+
 def ga4(days: int, post=None, token=None) -> dict:
     """Countries (people) and time in app from Firebase Analytics. {"connected": False} until it is set up."""
     if not GA4_PROPERTY:
-        return {"connected": False, "reason": "not_configured"}
+        return bigquery(days)
     span = [{"startDate": f"{days}daysAgo", "endDate": "today"}]
     try:
         by_country = _report({"dateRanges": span, "dimensions": [{"name": "country"}],
