@@ -73,7 +73,8 @@ object TableEngine {
     fun answer(q: String, docs: List<app.smartconvo.engine.DocumentRevision>): AnswerRecord? {
         val tables = docs.flatMap { Tables.of(it) }.filter { it.hasHeader && it.rows.size >= 2 && it.columns.size >= 2 }
         if (tables.isEmpty()) return null
-        val qWords = words(q)
+        // The question may arrive with "HRA" already spelled out ("house rent allowance"): its initials name the column too.
+        val qWords = words(q) + Text.contentTokens(q).let { ts -> (2..4).flatMap { n -> ts.windowed(n).map { w -> w.joinToString("") { it.take(1) } } } }
         val ql = q.lowercase()
         var best: Pair<DocTable, Int>? = null
         for (t in tables) {
@@ -139,7 +140,7 @@ object TableEngine {
             SUM.containsMatchIn(ql) -> Op.SUM
             MAX.containsMatchIn(ql) && (numericMentioned.isNotEmpty() || WHO.containsMatchIn(ql)) -> Op.MAX
             MIN.containsMatchIn(ql) && (numericMentioned.isNotEmpty() || WHO.containsMatchIn(ql)) -> Op.MIN
-            filters.isNotEmpty() || cmp != null -> if (filters.any { it.col == label } && (numericMentioned.isNotEmpty() || textMentioned.isNotEmpty())) Op.LOOKUP else Op.LIST
+            filters.isNotEmpty() || cmp != null -> if (pinsOneRow(t, filters, label) && (numericMentioned.isNotEmpty() || textMentioned.isNotEmpty())) Op.LOOKUP else Op.LIST
             else -> return null
         }
         // Nothing in the question points at this table: leave it to the other readers.
@@ -168,6 +169,17 @@ object TableEngine {
         fun name(r: TableRow) = r.text(label.k) ?: r.label
         fun rec(text: String, cites: List<Citation?>) = AnswerRecord(Outcome.ANSWERED, text, text.replace('\n', ' '), citations = cites.filterNotNull().distinct().take(12))
 
+        // "What is Asha's blood group?" names one row but asks for something no column holds: say so,
+        // never answer with the row's name or a neighbouring column.
+        if (op == Op.LIST && cmp == null && rows.size == 1 && pinsOneRow(t, filters, label) && VALUE_Q.containsMatchIn(ql)) {
+            val used = filters.flatMap { f -> f.shown.flatMap { words(it) } }.toSet()
+            val left = qWords.filter { it !in used && it !in ASK_WORDS && it.length > 2 }
+            if (left.isNotEmpty()) {
+                val who = name(rows.single())
+                val msg = "I couldn't find that for $who. ${t.title ?: t.doc.name} has: ${t.columns.joinToString(", ")}."
+                return AnswerRecord(Outcome.MISSING, msg, msg, citations = listOfNotNull(cite(rows.single(), label.k)))
+            }
+        }
         if (rows.isEmpty()) return AnswerRecord(Outcome.MISSING, "No ${noun} in ${t.title ?: "the table"} match$where.", "No ${noun} match$where.")
         return when (op) {
             Op.LIST -> {
@@ -176,7 +188,10 @@ object TableEngine {
                 rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${items.joinToString(", ")}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } + listOfNotNull(cmp?.let { cite(r, it.col.k) }) })
             }
             Op.LOOKUP -> {
-                val targets = (numericMentioned + textMentioned).distinct()
+                val all = (numericMentioned + textMentioned).distinct()
+                val overlap = { c: Col -> c.tokens.count { it in qWords } }
+                val bestOverlap = all.maxOf(overlap)
+                val targets = all.filter { overlap(it) == bestOverlap }
                 val r = rows.singleOrNull() ?: return rec(rows.joinToString("; ") { r -> name(r) + ": " + targets.joinToString(", ") { c -> "${c.name} ${show(r, c)}" } } + ".", rows.flatMap { r -> targets.map { cite(r, it.k) } })
                 rec("${name(r)}: " + targets.joinToString(", ") { c -> "${c.name} ${show(r, c)}" } + ".", targets.map { cite(r, it.k) } + cite(r, label.k))
             }
@@ -235,6 +250,14 @@ object TableEngine {
             }
         }
     }
+
+    /** The filters name exactly one row through a column whose values are all different (a name, a flat, a vehicle). */
+    private fun pinsOneRow(t: DocTable, filters: List<Filter>, label: Col): Boolean =
+        filters.any { f -> f.col == label || (f.col.unique && f.values.size == 1) } &&
+            t.rows.count { r -> filters.all { f -> r.text(f.col.k)?.let(::norm) in f.values } } == 1
+
+    private val VALUE_Q = Regex("^\\s*(what|what's|how much|how many|when|which|where|who)\\b")
+    private val ASK_WORDS = setOf("what", "how", "much", "many", "when", "which", "where", "who", "get", "got", "does", "did", "have", "has", "the", "for")
 
     /** "How many marks in science?" asks for a value of the Marks column, not for a number of rows. */
     private fun countsMeasure(ql: String, numeric: List<Col>): Boolean {
