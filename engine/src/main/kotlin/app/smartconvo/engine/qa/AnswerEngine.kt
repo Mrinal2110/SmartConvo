@@ -638,6 +638,25 @@ class AnswerEngine(
                 .minWithOrNull(compareBy({ who && isHeading(it.citation, idx) }, { it.citation.spanText.length }))?.let { return it }
         }
         return reader.read(asked, passages, idx)?.takeIf { validSpan(it, idx) }
+            ?: (if (WHEN_ASKED.containsMatchIn(q)) timeLine(asked, idx) else null)
+    }
+
+    /**
+     * "What time do the evening events run?" over a slide that says "By evening, 5 to 10 pm": no sentence
+     * holds enough of the words for the reader, but a short line with a clock time and a word of the same
+     * family ("evening", "events") is the answer. Only lines that state a time count, the shortest wins.
+     */
+    private fun timeLine(asked: List<String>, idx: LibraryIndex): ReaderSpan? {
+        val stems = asked.filter { it.length >= 5 && it !in INTENT_WORDS }.map { it.take(5) }.distinct()
+        if (stems.isEmpty()) return null
+        val clock = Regex("\\b\\d{1,2}(?::\\d{2})?\\s*(?:am|pm|a\\.m\\.|p\\.m\\.)", RegexOption.IGNORE_CASE)
+        val hits = idx.passages.filter { p -> p.block.text.length <= 160 && clock.containsMatchIn(p.block.text) }
+            .map { p -> p to stems.count { s -> p.tokens.any { it.startsWith(s) } } }
+            .filter { it.second > 0 }
+        val best = hits.maxOfOrNull { it.second } ?: return null
+        val p = hits.filter { it.second == best }.minByOrNull { it.first.block.text.length }!!.first
+        val doc = p.doc; val b = p.block
+        return ReaderSpan(Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, 0, b.text.length, b.text), 0.5)
     }
 
     /** "What are his skills?" → the lines under a SECTION TITLE such as "CORE SKILLS" or "EDUCATION". */
