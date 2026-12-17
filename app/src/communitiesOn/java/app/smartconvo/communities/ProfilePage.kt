@@ -82,7 +82,8 @@ internal fun ProfilePage(host: CommunitiesHost) {
     val scope = rememberCoroutineScope()
     var profile by remember { mutableStateOf<Profile?>(null) }
     var activity by remember { mutableStateOf<Activity?>(null) }
-    var drafts by remember { mutableStateOf(0) }
+    var draftList by remember { mutableStateOf<List<Publication>>(emptyList()) }
+    val drafts = draftList.size
     var error by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -90,7 +91,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
         scope.work({}, { error = it }) {
             val me = Api.myProfile(); profile = me
             activity = runCatching { Api.activity() }.getOrNull()
-            drafts = me.communities.take(3).sumOf { c -> runCatching { Api.publications(c.id).second.size }.getOrDefault(0) }
+            draftList = me.communities.take(3).flatMap { c -> runCatching { Seen.keepAll(Api.publications(c.id).second) }.getOrDefault(emptyList()) }
         }
     }
     val me = profile
@@ -159,12 +160,17 @@ internal fun ProfilePage(host: CommunitiesHost) {
                 }
                 if (drafts > 0) Row(
                     Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(14.dp)).background(app.smartconvo.ui.Tint)
-                        .pressable { me?.communities?.firstOrNull()?.let { host.open("community", it.id) } }.padding(horizontal = 14.dp, vertical = 14.dp),
+                        // One unfinished upload: finish it straight away. Several: their community lists them, tap one.
+                        .pressable {
+                            val one = draftList.singleOrNull()
+                            if (one != null) host.open("publish", "${one.communityId}|draft=${one.id}")
+                            else draftList.firstOrNull()?.let { host.open("community", it.communityId) }
+                        }.padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(18.dp), tint = TextHi)
-                    Text(if (drafts == 1) "  1 draft" else "  $drafts drafts", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, modifier = Modifier.weight(1f))
-                    Text("Continue", color = GoldText, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(if (drafts == 1) "  1 unfinished upload" else "  $drafts unfinished uploads", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, modifier = Modifier.weight(1f))
+                    Text("Finish", color = GoldText, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Icon(painterResource(R.drawable.nk_next), null, Modifier.padding(start = 4.dp).size(16.dp), tint = GoldText)
                 }
                 if (me == null && error == null) Spinner()
@@ -199,15 +205,6 @@ internal fun ProfilePage(host: CommunitiesHost) {
     if (editing) ModalBottomSheet({ editing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
         EditProfile(host, me) { editing = false; refresh++ }
     }
-}
-
-@Composable
-private fun RoundOverArt(icon: Int, description: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).border(0.5.dp, Color.White.copy(alpha = 0.3f), CircleShape)
-            .pressable(label = description, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(icon), null, Modifier.size(21.dp), tint = Color.White) }
 }
 
 /** Name, @username (checked as you type) and bio. */

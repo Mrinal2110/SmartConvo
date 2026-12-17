@@ -101,9 +101,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Chevron()
                 }
 
-                Section("Account") {
-                    SetRow("Profile, name and @handle") { if (CommunitiesEntry.ENABLED) shell.onProfile() else editingName = true }
-                    if (CommunitiesEntry.ENABLED) SetRow("Privacy and who can ask me") { shell.onProfile() }
+                if (CommunitiesEntry.ENABLED) Section("Account") {
                     SetRow("Notification settings", if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "On" else "Off") {
                         runCatching {
                             context.startActivity(
@@ -115,7 +113,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 }
 
                 Section("Answers and voice") {
-                    SetRow("Talk to dore voice", VOICES.firstOrNull { it.first == vm.voiceLanguage }?.second ?: "English") { picking = "voice" }
+                    SetRow("Voice language", VOICES.firstOrNull { it.first == vm.voiceLanguage }?.second ?: "English") { picking = "voice" }
                     SetRow("Speaking speed", "%.1f×".format(vm.speechRate)) { picking = "speed" }
                     SwitchRow("Read answers aloud", null, vm.readAloud) { vm.updateReadAloud(it) }
                     SwitchRow("Show sources under answers", null, vm.showSources) { vm.updateShowSources(it) }
@@ -156,7 +154,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     picking?.let { what ->
         val (title, options, current) = when (what) {
-            "voice" -> Triple("Talk to dore voice", VOICES, vm.voiceLanguage)
+            "voice" -> Triple("Voice language", VOICES, vm.voiceLanguage)
             "speed" -> Triple("Speaking speed", SPEEDS.map { "%.2f".format(it) to "%.1f×".format(it) }, "%.2f".format(vm.speechRate))
             "theme" -> Triple("Theme", THEMES, vm.theme)
             "size" -> Triple("Text size", SIZES.map { "%.2f".format(it.first) to it.second }, "%.2f".format(SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.first ?: 1f))
@@ -296,51 +294,5 @@ private fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (
             Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Pill, checkedThumbColor = OnPill, uncheckedTrackColor = Card2, uncheckedThumbColor = TextHi, uncheckedBorderColor = Color.Transparent))
         }
         HorizontalDivider(color = Line.copy(alpha = 0.6f), thickness = 0.5.dp)
-    }
-}
-
-/** Two or three equal choices in one row; none is filled until chosen. */
-@Composable
-internal fun Choices(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (key, label) ->
-            val on = key == selected
-            Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Tint else Card2)
-                    .then(if (on) Modifier.border(1.dp, GoldText.copy(alpha = 0.35f), RoundedCornerShape(14.dp)) else Modifier)
-                    .clickable { onPick(key) }.semantics { role = Role.RadioButton; contentDescription = label + if (on) ", selected" else "" }
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) GoldText else TextHi, maxLines = 2) }
-        }
-    }
-}
-
-@Composable
-private fun Toggle(title: String, subtitle: String?, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Pill, checkedThumbColor = OnPill, uncheckedTrackColor = Card2, uncheckedBorderColor = Line))
-    }
-}
-
-@Composable
-private fun InfoLine(title: String, value: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, fontSize = 14.sp, color = Muted)
-    }
-}
-
-@Composable
-private fun Action(title: String, subtitle: String?, color: Color, onClick: () -> Unit) {
-    HorizontalDivider(color = Line.copy(alpha = 0.6f), thickness = 0.5.dp)
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).semantics { role = Role.Button }.padding(vertical = 12.dp)) {
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = color)
-        if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
     }
 }

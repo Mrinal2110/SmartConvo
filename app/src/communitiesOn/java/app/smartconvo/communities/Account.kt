@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Card2
-import app.smartconvo.ui.Choices
 import app.smartconvo.ui.Danger
 import app.smartconvo.ui.Green
 import app.smartconvo.ui.GoldText
@@ -142,11 +141,14 @@ internal fun SignInScreen() {
     }
 }
 
-/** Kit 19: Create your account / Sign in with email. The password checklist shows what is still missing. */
+/**
+ * Continue with email (kit 19): one screen for everyone, no separate "create account". An address that already has
+ * an account signs in; a new one gets an account and a confirmation link straight away. dore can be used at once,
+ * and Community unlocks once the address is confirmed.
+ */
 @Composable
 private fun EmailScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var creating by remember { mutableStateOf(true) }
     var address by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
@@ -154,56 +156,39 @@ private fun EmailScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     androidx.activity.compose.BackHandler(onBack = onBack)
-    val problem = if (creating) Passwords.problem(password, address) else null
     val validEmail = EMAIL.matches(address.trim())
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
-        KitTop(if (creating) "Create your account" else "Sign in", onBack)
+        KitTop("Continue with email", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Segmented(listOf("Create account", "Sign in"), if (creating) 0 else 1, { creating = it == 0; error = null; note = null }, Modifier.padding(top = 8.dp))
             Overline("Email")
-            KitField(address, { address = it.trim() }, "you@example.com", keyboard = KeyboardOptions(keyboardType = KeyboardType.Email))
+            KitField(address, { address = it.trim(); error = null }, "you@example.com", keyboard = KeyboardOptions(keyboardType = KeyboardType.Email))
             Overline("Password")
             KitField(
-                password, { password = it }, if (creating) "At least 10 characters" else "Your password",
+                password, { password = it; error = null }, "Your password",
                 keyboard = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visual = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                 trailing = { Text(if (show) "Hide" else "Show", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.pressable { show = !show }) },
             )
-            if (creating) {
-                val score = Passwords.score(password, address)
-                if (password.isNotEmpty()) {
-                    Text(listOf("Weak", "Weak", "Fair", "Good", "Strong")[score], color = if (score >= 3) Ok else if (score == 2) GoldText else Danger, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp))
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        repeat(4) { i -> Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(if (i < score) (if (score >= 3) Ok else if (score == 2) GoldText else Danger) else Card2)) }
-                    }
-                }
-                Column(Modifier.padding(top = 12.dp)) {
-                    Passwords.checks(password, address).forEach { (label, ok) ->
-                        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(painterResource(R.drawable.nk_check), null, Modifier.size(16.dp), tint = if (ok) Ok else Muted)
-                            Text(label, color = if (ok) Ok else Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
-                        }
-                    }
-                }
-                Box(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(Tint).padding(16.dp)) {
-                    Text("We'll send a link to confirm this email. You can use dore right away, and Community unlocks once it's confirmed.", fontSize = 16.sp, lineHeight = 22.sp, color = TextHi)
-                }
+            Box(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(Tint).padding(16.dp)) {
+                Text(
+                    "Already use dore? Sign in with your password. New here? Choose a password of at least 10 characters " +
+                        "and we'll email you a link to confirm the address. You can use dore right away.",
+                    fontSize = 15.sp, lineHeight = 21.sp, color = TextHi,
+                )
             }
             Status(note)
             Status(error, true)
         }
         PillButton(
-            if (busy) "One moment" else if (creating) "Create account" else "Sign in", modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            enabled = !busy && validEmail && password.isNotEmpty() && problem == null,
+            if (busy) "One moment" else "Continue", modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            enabled = !busy && validEmail && password.isNotEmpty(),
         ) {
-            scope.work({ busy = it }, { error = it }) {
-                if (creating) Dore.createAccount(address, password) else Dore.signInWithEmail(address, password)
-            }
+            scope.work({ busy = it }, { error = it }) { Dore.continueWithEmail(address, password, Passwords.problem(password, address)) }
         }
         Text(
             "Forgot password?", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).pressable(enabled = !busy) {
-                if (!validEmail) { error = "Type your email above first."; creating = false }
+                if (!validEmail) error = "Type your email above first."
                 else scope.work({ busy = it }, { error = it }) { Dore.sendPasswordReset(address); note = "A reset link is on its way to ${address.trim()}." }
             }.padding(6.dp),
         )

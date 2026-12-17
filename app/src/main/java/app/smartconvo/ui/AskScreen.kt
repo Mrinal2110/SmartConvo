@@ -174,7 +174,6 @@ fun AskScreen(
     // No mode switch: asking by voice starts a hands-free spoken conversation (answers read aloud, then it
     // listens again); typing switches back to text replies.
     var speakAnswers by rememberSaveable { mutableStateOf(false) }
-    var choosingScope by remember { mutableStateOf(false) }
     var showingHistory by remember { mutableStateOf(false) }
     val speech = remember { SpeechInput(context) }
     var speaking by remember { mutableStateOf(false) }
@@ -184,6 +183,8 @@ fun AskScreen(
     // Turns seen unanswered on this screen: only these reveal and are read aloud when the answer comes.
     val live = remember { mutableStateMapOf<Long, Boolean>() }
     DisposableEffect(Unit) { onDispose { speech.stop(); speaker.shutdown() } }
+    LaunchedEffect(vm.speechRate) { speaker.rate = vm.speechRate }
+    LaunchedEffect(vm.voiceLanguage) { kotlinx.coroutines.delay(400); speaker.language(vm.voiceLanguage) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val imeVisible = WindowInsets.isImeVisible
@@ -235,6 +236,7 @@ fun AskScreen(
             onEnd = { listening = false; micLevel = 0f },
             onSilence = if (speakAnswers) ({ handle(voice.onSilence()) }) else null,
             onLevel = { micLevel = it },
+            language = vm.voiceLanguage,
         )
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -259,7 +261,7 @@ fun AskScreen(
     if (panorama) Scene(hour, Modifier.fillMaxWidth().fillMaxHeight(0.6f), active = active)
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(horizontal = 12.dp)) {
         if (home) HomeHeader(vm, onHistory = { vm.loadHistory(); showingHistory = true }, overScene = panorama)
-        else if (!embedded && docId != null) { DocHeader(vm, docId); ChatTalkSwitch { nav.push(Dest.Talk(docId)) } }
+        else if (!embedded && docId != null) { DocHeader(vm, docId); if (TALK_ENABLED) ChatTalkSwitch { nav.push(Dest.Talk(docId)) } }
         WorkCard(vm, Modifier.padding(horizontal = 6.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (vm.chat.isEmpty()) { if (home) Greeting(vm, hour) else ChatIntro(vm, docId, stackId) { q -> vm.ask(q, focusDoc?.let { Scope.OneDocument(it) }) } }
@@ -348,12 +350,13 @@ fun AskScreen(
                     ),
                 )
                 if (listening) { MicWave(micLevel); Spacer(Modifier.width(4.dp)) }
-                // Glacier 01: the file icon opens the document picker (it types "@"); in a file's chat it dictates.
+                // Home: the file icon opens the document picker (it types "@").
                 if (home && input.isBlank() && !listening) RoundAction(
                     ImageVector.vectorResource(app.smartconvo.R.drawable.nk_file), "Choose a document", background = Color.Transparent, tint = Muted, size = 44.dp,
                 ) { input = "@"; runCatching { composer.requestFocus() } }
-                // Mic: dictation. What you say is typed into the box; you check it, then send.
-                else if (home && (input.isBlank() || listening)) RoundAction(
+                // Mic: dictation, on Home and in a file's or stack's chat. What you say is typed into the box; you check
+                // it, then send. While listening it turns into a red stop button.
+                if (input.isBlank() || listening) RoundAction(
                     if (listening) Icons.Default.Stop else ImageVector.vectorResource(app.smartconvo.R.drawable.nk_mic), if (listening) "Stop dictating" else "Dictate: type by voice",
                     background = if (listening) Danger else Color.Transparent, tint = if (listening) Color.White else TextHi, size = 48.dp,
                 ) {
@@ -361,23 +364,15 @@ fun AskScreen(
                     else if (!speech.available) voiceNote = "Speech recognition isn't available on this phone. You can type your question."
                     else { speakAnswers = false; if (micAllowed()) startListening() else micPermission.launch(Manifest.permission.RECORD_AUDIO) }
                 }
-                // Kit 01: the mic types by voice; the amber wave beside it opens Talk to dore. Typing turns it into Send.
-                if (input.isNotBlank() || !home) RoundAction(ImageVector.vectorResource(app.smartconvo.R.drawable.nk_up), "Send question", background = Pill, tint = OnPill, size = 48.dp, enabled = input.isNotBlank()) { send() }
-                else if (!listening) { Spacer(Modifier.width(4.dp)); TalkPill(vm, onTalk = { nav.push(Dest.Talk(null)) }) }
+                // Typing turns the right end into Send. Talk to dore is hidden for now (TALK_ENABLED): Chat is the one screen.
+                if (input.isNotBlank() || (!home && !listening)) RoundAction(ImageVector.vectorResource(app.smartconvo.R.drawable.nk_up), "Send question", background = Pill, tint = OnPill, size = 48.dp, enabled = input.isNotBlank()) { send() }
+                else if (TALK_ENABLED && !listening) { Spacer(Modifier.width(4.dp)); TalkPill(vm, onTalk = { nav.push(Dest.Talk(null)) }) }
             }
         }
     }
     }
     checking?.let { t -> AnswerCheckSheet(vm, t, onClose = { checking = null }) }
     reporting?.let { t -> AnswerCheckSheet(vm, t, onClose = { reporting = null }, reportOnly = true) }
-    if (choosingScope) {
-        ModalBottomSheet(
-            onDismissRequest = { choosingScope = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-        ) {
-            ScopeSheet(vm) { vm.chooseScope(it); choosingScope = false }
-        }
-    }
     if (showingHistory) {
         ModalBottomSheet(
             onDismissRequest = { showingHistory = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -450,39 +445,6 @@ private fun RoundAction(icon: ImageVector, description: String, background: Colo
     ) { Icon(icon, null, Modifier.size(22.dp), tint = tint) }
 }
 
-/**
- * A flat header: back to the Library on the left, what you are asking in (tap to change) in the middle,
- * then Chats (New chat and saved chats) and settings on the right.
- */
-@Composable
-private fun ChatHeader(vm: AppViewModel, onChoose: () -> Unit, onHistory: () -> Unit) {
-    val shell = LocalShell.current
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-        // No back arrow: DoRe is a home place, and My Space is one tap away in the bottom bar.
-        Spacer(Modifier.width(88.dp)) // same width as the two buttons on the right, so the title sits in the centre
-        Row(
-            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onChoose)
-                .semantics(mergeDescendants = true) { contentDescription = "Choose what to ask in" }.padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-        ) {
-            val inside = vm.scope is Scope.OneDocument || vm.scope is Scope.InFolder
-            if (inside) Text(vm.scopeLabel(), style = Type.title.copy(fontSize = 24.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            else Wordmark(26f)
-            Icon(kit(app.smartconvo.R.drawable.nk_down), null, Modifier.size(18.dp), tint = Muted)
-        }
-        HeaderIcon(kit(app.smartconvo.R.drawable.nk_clock), "Chats", onHistory)
-        HeaderIcon(kit(app.smartconvo.R.drawable.nk_gear), "Settings", shell.onSettings)
-    }
-}
-
-@Composable
-private fun HeaderIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = description; role = Role.Button },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(22.dp), tint = TextHi) }
-}
-
 internal fun formatAccent(f: DocFormat): Color = when (f) {
     DocFormat.PDF -> Pink
     DocFormat.DOCX, DocFormat.ODT, DocFormat.EPUB -> Blue
@@ -513,74 +475,12 @@ private fun scopeIcon(s: Scope): ImageVector = when (s) {
     is Scope.OneDocument -> kit(app.smartconvo.R.drawable.nk_file)
 }
 
-/** The scope selector: every document, one stack or one document. */
-@Composable
-fun ScopeSheet(vm: AppViewModel, onChoose: (Scope) -> Unit) {
-    LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-        item {
-            Column(Modifier.padding(horizontal = 24.dp)) {
-                Text("Ask in", style = Type.title)
-                Spacer(Modifier.height(8.dp))
-            }
-        }
-        item { ScopeRow(kit(app.smartconvo.R.drawable.nk_book), "All documents", countLabel(vm.documents.size), vm.scope == Scope.Loose || vm.scope == Scope.All) { onChoose(Scope.Loose) } }
-        if (vm.folders.isNotEmpty()) {
-            item { SheetHeader("Stacks") }
-            items(vm.folders, key = { "f" + it.id }) { f ->
-                val s = Scope.InFolder(f.id)
-                ScopeRow(kit(app.smartconvo.R.drawable.nk_folder), f.name, countLabel(f.docIds.size), vm.scope == s) { onChoose(s) }
-            }
-        }
-        if (vm.documents.isNotEmpty()) {
-            item { SheetHeader("Documents") }
-            items(vm.documents, key = { "d" + it.docId }) { d ->
-                val s = Scope.OneDocument(d.docId)
-                ScopeRow(kit(app.smartconvo.R.drawable.nk_file), displayTitle(d.name), vm.stacksOf(d.docId).joinToString(", ") { it.name }.ifEmpty { d.format.name }, vm.scope == s) { onChoose(s) }
-            }
-        }
-    }
-}
-
 @Composable
 internal fun SheetHeader(text: String) {
     Text(text.uppercase(), Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp), style = Type.overline, color = Muted)
 }
 
-@Composable
-private fun ScopeRow(icon: ImageVector, title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (selected) Pill else Card2),
-            contentAlignment = Alignment.Center,
-        ) { Icon(if (selected) kit(app.smartconvo.R.drawable.nk_check) else icon, null, Modifier.size(20.dp), tint = if (selected) OnPill else Muted) }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, fontSize = 13.sp, color = Muted, maxLines = 1)
-        }
-    }
-}
-
 internal fun countLabel(n: Int) = if (n == 1) "1 document" else "$n documents"
-
-@Composable
-private fun EmptyChat(vm: AppViewModel) {
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text(
-            if (vm.documents.isEmpty()) "Bring me something to read." else "What would you like to know?",
-            style = Type.display, color = TextHi, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 32.dp).riseIn(0),
-        )
-        Text(
-            if (vm.documents.isEmpty()) "Add a file in My Space. It stays on this phone." else "Every answer comes from your documents, with the source.",
-            fontSize = 14.sp, color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.padding(start = 40.dp, end = 40.dp, top = 12.dp).riseIn(1),
-        )
-    }
-}
 
 /**
  * One question and its answer: the question in a soft grey bubble on the right with its time, the answer
