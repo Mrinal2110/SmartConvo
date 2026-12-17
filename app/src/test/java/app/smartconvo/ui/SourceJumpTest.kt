@@ -41,3 +41,22 @@ class SourceJumpTest {
         assertArrayEquals(floatArrayOf(0f, 830f, 595f, 842f), r, 0.01f)
     }
 }
+
+/** Saved chat history keeps "Not sure", so a reopened chat marks its source the same way (needs Android's org.json). */
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [35], application = android.app.Application::class)
+class ChatCodecConfidenceTest {
+    private val text = "The first shuttle leaves Pine Lodge at 5:40 am."
+    private fun cite(start: Int, end: Int) = Citation("d1", 1, "Guide.pdf", 3, SourceLocator(page = 2), start, end, text)
+
+    @Test fun notSureSurvivesReopeningTheChat() {
+        val at = text.indexOf("5:40 am")
+        val a = app.smartconvo.engine.AnswerRecord(app.smartconvo.engine.Outcome.ANSWERED, "5:40 am", "5:40 am",
+            citations = listOf(cite(at, at + 7)), confidence = app.smartconvo.engine.Confidence.UNSURE)
+        val back = app.smartconvo.data.ChatCodec.decode(app.smartconvo.data.ChatCodec.encode(a))!!
+        org.junit.Assert.assertEquals(app.smartconvo.engine.Confidence.UNSURE, back.confidence)
+        org.junit.Assert.assertEquals(a.citations, back.citations)
+        // Older saved answers have no "conf" and read as sure.
+        org.junit.Assert.assertEquals(app.smartconvo.engine.Confidence.SURE, app.smartconvo.data.ChatCodec.decode("""{"o":"ANSWERED","d":"x","s":"x"}""")!!.confidence)
+    }
+}
