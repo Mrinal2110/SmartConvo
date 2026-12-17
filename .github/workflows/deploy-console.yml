@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       hosting:
-        description: "Also deploy the web console (Firebase Hosting). Off = API only, for the Admin DORE app."
+        description: "Also deploy the web console (Firebase Hosting). Off = API only."
         type: boolean
         default: true
 

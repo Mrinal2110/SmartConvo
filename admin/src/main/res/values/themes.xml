@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.AdminDore" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/ivory</item>
-    </style>
-    <color name="ivory">#FAF8F3</color>
-    <color name="ink">#1C1A17</color>
-    <color name="gold">#A8843A</color>
-</resources>
