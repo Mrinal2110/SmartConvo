@@ -81,7 +81,7 @@ export type Audience = {
   accounts: { total: number; disabled: number; new_in_range: number; signups: { day: string; count: number }[] };
   questions_per_person: { people: number; buckets: { label: string; people: number }[]; median: number | null; average: number | null };
   ga4:
-    | { connected: false; reason: "not_configured" | "no_access" }
+    | { connected: false; reason: "not_configured" | "no_access" | "no_export" }
     | { connected: true; people: number; sessions: number; countries: { country: string; people: number }[];
         minutes_per_person: number | null; minutes_per_session: number | null };
 };

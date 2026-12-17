@@ -53,9 +53,11 @@ export function Audience({ days }: { days: number }) {
               empty="No visits in this range" />
           ) : (
             <p className="text-sm muted">
-              {g.reason === "not_configured"
-                ? "Not connected yet. Add the Firebase Analytics property ID (GitHub variable DORE_GA4_PROPERTY_ID) and redeploy the Console."
-                : "Firebase Analytics refused access. Add the Console's service account (dore-admin) as a Viewer on the Analytics property, and turn on the Google Analytics Data API."}
+              {g.reason === "no_export"
+                ? "Not connected yet. In Firebase: Project settings > Integrations > BigQuery > Link, with Google Analytics turned on. Numbers appear the day after."
+                : g.reason === "no_access"
+                  ? "BigQuery refused access or has no data yet. Run cloud/deploy/setup-gcp.sh once more, then check back tomorrow."
+                  : "Not connected yet."}
             </p>
           )}
           <p className="text-xs muted mt-3">From Firebase Analytics, for people who opted in. Countries under {a.small} people are grouped as Other.</p>

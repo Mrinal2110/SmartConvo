@@ -474,5 +474,5 @@ def test_official_community_and_posts(w):
 def test_audience_panel(w):
     out = w["boss"].get("/audience").json()
     assert out["accounts"]["total"] >= 5
-    assert out["ga4"] == {"connected": False, "reason": "not_configured"}
+    assert out["ga4"]["connected"] is False  # no Analytics export in the emulators
     assert "buckets" in out["questions_per_person"]
