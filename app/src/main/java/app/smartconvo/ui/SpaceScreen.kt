@@ -237,7 +237,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         onClick = { if (selected.isNotEmpty()) toggle(d.docId) else opened = if (opened == d.docId) null else d.docId },
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
                         onTalk = { nav.push(Dest.Talk(d.docId)) }, onChat = { onOpen(d.docId) },
-                        onSource = { ordinal -> if (vm.originals.has(d.docId)) nav.push(Dest.FileView(d.docId)) else nav.push(Dest.WhatDoreRead(d.docId, ordinal)) },
+                        onSource = { ordinal -> nav.push(SourceJump.block(vm, d.docId, ordinal)) },
                         modifier = Modifier.riseIn(3 + i.coerceAtMost(8)),
                     )
                 }
