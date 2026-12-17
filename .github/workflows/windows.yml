@@ -1,0 +1,63 @@
+name: Windows desktop
+
+# Builds and tests the dore Windows app on a real Windows runner (DPAPI included) and packages the MSI and EXE
+# installers, then publishes them as a GitHub pre-release so testers get a direct download link.
+# Windows runners use Actions minutes at 2x, so this runs only when asked: start it by hand (Actions > Windows
+# desktop > Run workflow) or push a tag such as windows-v0.8.0-beta. Bump design/version.json for a new version.
+on:
+  workflow_dispatch:
+  push:
+    tags: [ "windows-v*" ]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write   # only for the test pre-release below
+    env:
+      # Sign-in settings (none is confidential; see docs/WINDOWS.md). Builds without them show "Sign-in isn't set up".
+      DORE_DESKTOP_CLIENT_ID: ${{ vars.DORE_DESKTOP_CLIENT_ID }}
+      DORE_DESKTOP_CLIENT_SECRET: ${{ secrets.DORE_DESKTOP_CLIENT_SECRET }}
+      DORE_FIREBASE_API_KEY: ${{ vars.DORE_FIREBASE_API_KEY }}
+      DORE_API_URL: ${{ vars.DORE_API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Desktop tests (vault on DPAPI, encrypted storage, answers, @ and #, usage contract, tokens)
+        run: ./gradlew :desktop:test --console=plain
+      - name: Screens (rendered off-screen)
+        run: ./gradlew :desktop:test --tests "*Screenshots*" "-Pdore.shotsDir=${{ github.workspace }}/desktop-screens" --console=plain
+      - name: Package MSI and EXE
+        run: ./gradlew :desktop:packageMsi :desktop:packageExe --console=plain
+      - name: Publish the installers as a pre-release (direct download links)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(python -c "import json;print(json.load(open('design/version.json'))['versionName'])")
+          name=$(python -c "import json;print(json.load(open('design/version.json'))['name'])")
+          tag="dore-${ver}-windows-${GITHUB_SHA::7}"
+          mkdir -p out
+          cp desktop/build/compose/binaries/main/msi/*.msi "out/dore-${ver}-windows.msi"
+          cp desktop/build/compose/binaries/main/exe/*.exe "out/dore-${ver}-windows-setup.exe"
+          gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+            --title "${name} for Windows (${GITHUB_SHA::7})" \
+            --notes "${name} for Windows: My Space (add files, Stacks, nicknames), Ask dore with @ for a file and # for a stack, encrypted storage (DPAPI), Google sign-in at start, opt-in usage stats. Test build, not code-signed: Windows SmartScreen may say \"Windows protected your PC\"; choose More info, then Run anyway. The MSI installs for the current user; the EXE is the same app with a setup wizard."
+          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: dore-windows-installers
+          path: |
+            desktop/build/compose/binaries/main/msi/*.msi
+            desktop/build/compose/binaries/main/exe/*.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dore-windows-screens
+          path: desktop-screens/*.png
