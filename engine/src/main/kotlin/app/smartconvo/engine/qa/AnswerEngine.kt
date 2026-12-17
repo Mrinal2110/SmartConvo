@@ -112,6 +112,26 @@ class AnswerEngine(
     private var rawQuestion: String = ""
 
     @Synchronized fun ask(question: String): AnswerRecord {
+        // "How do I claim and how long do repairs take?": two questions in one. Each is answered on its own and
+        // both are shown; a part that isn't in the documents is named, never filled from the other part.
+        TWO_PART.find(question.trim())?.takeIf { m -> !POINTS_BACK.containsMatchIn(m.groupValues[3]) }?.let { m ->
+            val first = m.groupValues[1].trim().trimEnd(',') + "?"
+            val second = (m.groupValues[2] + " " + m.groupValues[3]).trim()
+            val saved = state.snapshot()
+            val a = ask(first); val b = ask(second)
+            val ok = { r: AnswerRecord -> r.outcome == Outcome.ANSWERED || r.outcome == Outcome.CALCULATED }
+            // One line already answers both ("The normal fee is 1,500 and the Tatkaal fee is 3,500"): show it once.
+            if (ok(a) && ok(b) && a.display == b.display) return a
+            if (ok(a) && ok(b)) {
+                val parts = listOf(a, b).map { it.display }
+                lastRoute = "two-part"
+                val text = parts.joinToString("\n")
+                return (if (ok(a)) a else b).copy(display = text, speech = text, citations = (a.citations + b.citations).distinct(),
+                    calculation = a.calculation + b.calculation, rawValue = null, field = null)
+            }
+            // Not both found: answer the question as one, as before.
+            state.restore(saved)
+        }
         lastRoute = ""
         rawQuestion = question.trim()
         if (state.libraryGeneration != library.generation) {
@@ -167,6 +187,11 @@ class AnswerEngine(
         answer = PassageProof.includeConditions(Evidence.check(answer, idx), idx)
         // Type, evidence, math and confidence: a wrong kind of value is blocked, a doubtful one says "check page N".
         answer = AnswerChecks.apply(q, answer, idx)
+        // Never guess between look-alikes: "What is Rao's extension?" with Anil Rao and Kavya Rao on file.
+        if (answer.outcome == Outcome.ANSWERED && (lastRoute == "field-or-prose" || lastRoute.startsWith("recovered"))) lookAlikes(q, answer, idx)?.let { answer = it }
+        // "How many days until the insurance renews?": the cited date, counted from today. "When does it end?"
+        // over "started on 1 October 2026 for 12 months": the start plus the stated length.
+        if (answer.outcome == Outcome.ANSWERED) dateMaths(q, answer)?.let { answer = it }
         // Lab: DCI Micro may only turn a doubtful answer into "not sure".
         // "50% of that" may only reuse an amount that was actually answered just before.
         if (answer.outcome != Outcome.ANSWERED && answer.outcome != Outcome.CALCULATED) state.lastField = null
@@ -638,6 +663,85 @@ class AnswerEngine(
                 .minWithOrNull(compareBy({ who && isHeading(it.citation, idx) }, { it.citation.spanText.length }))?.let { return it }
         }
         return reader.read(asked, passages, idx)?.takeIf { validSpan(it, idx) }
+            ?: (if (WHEN_ASKED.containsMatchIn(q)) timeLine(asked, idx) else null)
+    }
+
+    /**
+     * "What time do the evening events run?" over a slide that says "By evening, 5 to 10 pm": no sentence
+     * holds enough of the words for the reader, but a short line with a clock time and a word of the same
+     * family ("evening", "events") is the answer. Only lines that state a time count, the shortest wins.
+     */
+    private fun timeLine(asked: List<String>, idx: LibraryIndex): ReaderSpan? {
+        val stems = asked.filter { it.length >= 5 && it !in INTENT_WORDS }.map { it.take(5) }.distinct()
+        if (stems.isEmpty()) return null
+        val clock = Regex("\\b\\d{1,2}(?::\\d{2})?\\s*(?:am|pm|a\\.m\\.|p\\.m\\.)", RegexOption.IGNORE_CASE)
+        val hits = idx.passages.filter { p -> p.block.text.length <= 160 && clock.containsMatchIn(p.block.text) }
+            .map { p -> p to stems.count { s -> p.tokens.any { it.startsWith(s) } } }
+            .filter { it.second > 0 }
+        val best = hits.maxOfOrNull { it.second } ?: return null
+        val p = hits.filter { it.second == best }.minByOrNull { it.first.block.text.length }!!.first
+        val doc = p.doc; val b = p.block
+        return ReaderSpan(Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, 0, b.text.length, b.text), 0.5)
+    }
+
+    /**
+     * The answer's sentence holds every word asked, but so do other sentences: two people named Rao, three
+     * policies that each "renew". dore shows each one as written, with where it is, and asks which is meant.
+     * Only when a different sentence matches exactly as well; a word that picks one ("Kavya", "car") wins outright.
+     */
+    private fun lookAlikes(q: String, a: AnswerRecord, idx: LibraryIndex): AnswerRecord? {
+        val cite = a.citations.singleOrNull() ?: return null
+        val asked = Text.contentTokens(q).filter { it !in INTENT_WORDS && it !in LOOK_ALIKE_IGNORE }.map { Text.stem(it) }.distinct()
+        if (asked.size < 2) return null
+        fun covers(sentence: String): Set<String> { val t = Text.tokens(sentence).map { Text.stem(it) }.toSet(); return asked.filter { it in t }.toSet() }
+        val mine = covers(cite.spanText)
+        if (mine.size < asked.size) return null
+        val others = idx.docs.flatMap { d -> d.blocks.flatMap { b -> Text.sentences(b.text).map { r -> Triple(d, b, b.text.substring(r.first, r.last + 1).trim()) } } }
+            .filter { (_, b, sen) -> b.kind != app.smartconvo.engine.BlockKind.HEADING && covers(sen) == mine }
+            .distinctBy { it.third }
+        if (others.size !in 2..5 || others.none { it.third == cite.spanText.trim() || cite.spanText.contains(it.third) || it.third.contains(cite.spanText.trim()) }) return null
+        // A label that says exactly what was asked ("Pass Fee: Rs. 750") or a definition ("X means …") is the answer.
+        val label = cite.spanText.substringBefore(':', "").let { l -> Text.contentTokens(l).map { Text.stem(it) }.toSet() }
+        if (label.isNotEmpty() && label == asked.toSet()) return null
+        if (DEFINITION_Q.containsMatchIn(q) && DEFINES.containsMatchIn(cite.spanText)) return null
+        if (CONDITION_Q.containsMatchIn(q)) return null // "when does it not apply" reads conditions, not a directory
+        // Look-alikes are parallel lines (a directory, a list of policies): the same shape with different names.
+        val shapes = others.map { o -> Text.contentTokens(o.third.replace(Regex("[\\d,.:]+"), " ")).map { Text.stem(it) }.toSet() }
+        for (i in shapes.indices) for (j in i + 1 until shapes.size) {
+            val inter = shapes[i].intersect(shapes[j]).size.toDouble(); val union = shapes[i].union(shapes[j]).size.toDouble()
+            if (union == 0.0 || inter / union < 0.3) return null
+        }
+        val lines = others.map { (d, b, sen) -> "• $sen (${d.name}${b.locator.page?.let { ", page $it" } ?: ""})" }
+        val text = "I found ${others.size} that match. Which one do you mean?\n" + lines.joinToString("\n")
+        val cites = others.map { (d, b, sen) -> val i = b.text.indexOf(sen).coerceAtLeast(0); Citation(d.docId, d.revision, d.name, b.ordinal, b.locator, i, i + sen.length, b.text) }
+        return AnswerRecord(Outcome.CLARIFICATION, text, text, citations = cites, options = others.map { it.third.take(60) })
+    }
+
+    private fun dateMaths(q: String, a: AnswerRecord): AnswerRecord? {
+        val c = a.citations.singleOrNull() ?: return null
+        val span = c.spanText
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)
+        HOW_LONG_UNTIL.find(q)?.let { m ->
+            val d = app.smartconvo.engine.table.Transactions.parseDate(span) ?: return null
+            val now = today()
+            if (d.isBefore(now)) {
+                val t = "That date has passed: ${d.format(fmt)} (${java.time.temporal.ChronoUnit.DAYS.between(d, now)} days ago)."
+                return a.copy(outcome = Outcome.CALCULATED, display = t, speech = t, calculation = listOf("${d.format(fmt)} is before today, ${now.format(fmt)}"))
+            }
+            val unit = m.groupValues[1].lowercase()
+            val n = when { unit.startsWith("month") -> java.time.temporal.ChronoUnit.MONTHS.between(now, d); unit.startsWith("week") -> java.time.temporal.ChronoUnit.WEEKS.between(now, d); else -> java.time.temporal.ChronoUnit.DAYS.between(now, d) }
+            val word = unit.trimEnd('s') + if (n == 1L) "" else "s"
+            val t = "$n $word, from today (${now.format(fmt)}) to ${d.format(fmt)}."
+            return a.copy(outcome = Outcome.CALCULATED, display = t, speech = t, calculation = listOf("${d.format(fmt)} − ${now.format(fmt)} = $n $word"))
+        }
+        if (END_Q.containsMatchIn(q)) FOR_PERIOD.find(span)?.let { m ->
+            val start = app.smartconvo.engine.table.Transactions.parseDate(span.substring(0, m.range.first)) ?: return null
+            val n = m.groupValues[1].toLong()
+            val end = when { m.groupValues[2].startsWith("month") -> start.plusMonths(n); m.groupValues[2].startsWith("year") -> start.plusYears(n); m.groupValues[2].startsWith("week") -> start.plusWeeks(n); else -> start.plusDays(n) }
+            val t = "${end.format(fmt)} (${start.format(fmt)} + $n ${m.groupValues[2]})."
+            return a.copy(outcome = Outcome.CALCULATED, display = t, speech = t, calculation = listOf("${start.format(fmt)} + $n ${m.groupValues[2]} = ${end.format(fmt)}"))
+        }
+        return null
     }
 
     /** "What are his skills?" → the lines under a SECTION TITLE such as "CORE SKILLS" or "EDUCATION". */
@@ -1187,6 +1291,15 @@ class AnswerEngine(
         private val GENERIC_SECTION_WORDS = setOf("core", "key", "main", "other", "personal", "professional")
         private val NUMBER_WORDS = Regex("\\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|lakh|crore|million|billion|dozen|half|free)\\b", RegexOption.IGNORE_CASE)
         private val TIME_WORDS = Regex("\\b(noon|midnight|morning|evening|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|weeks?|months?|years?|days?|hours?)\\b", RegexOption.IGNORE_CASE)
+        private val POINTS_BACK = Regex("(?i)\\b(their|his|her|they|them|he|she|those)\\b")
+        private val CONDITION_Q = Regex("(?i)\\b(not|never|except|unless|doesn't|don't|isn't|aren't|without)\\b")
+        private val DEFINITION_Q = Regex("(?i)^\\s*(what is|what are|what does .+ mean|define)\\b")
+        private val DEFINES = Regex("(?i)\\b(means|is defined as|refers to|is called|is the process)\\b")
+        private val HOW_LONG_UNTIL = Regex("(?i)^\\s*how many (days|weeks|months)\\b.*\\b(until|till|before|left|to go|remain)")
+        private val END_Q = Regex("(?i)\\b(end|ends|expire|expires|finish|over|valid till|valid until)\\b")
+        private val FOR_PERIOD = Regex("(?i)\\bfor (\\d{1,3}) (months?|years?|weeks?|days?)\\b")
+        private val LOOK_ALIKE_IGNORE = setOf("what", "which", "who", "when", "where", "how", "much", "many", "does", "did", "the", "is", "are", "my", "me", "do")
+        private val TWO_PART = Regex("^((?:how|what|when|where|who|which)\\b.+?)\\s+and\\s+(how|what|when|where|who|which)\\b(.+)$", RegexOption.IGNORE_CASE)
         private val WHEN_ASKED = Regex("\\b(when|what time|what date|how soon|which (day|month|year))\\b", RegexOption.IGNORE_CASE)
         private val FIGURE = Regex("(?:₹|\\$|€|£|Rs\\.?|INR)\\s?\\d|\\d")
         private val TIME_EXPR = Regex("\\b\\d+\\s*(?:weeks?|months?|days?|years?|hours?|hrs?|am|pm)\\b|\\b(?:19|20)\\d{2}\\b|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d", RegexOption.IGNORE_CASE)

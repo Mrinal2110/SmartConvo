@@ -102,7 +102,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Community", style = Type.display, modifier = Modifier.weight(1f))
-                    KitIconButton(R.drawable.nk_search, "Search communities") { host.open("search", "") }
+                    KitIconButton(R.drawable.nk_search, "Search") { host.openSearch() }
                     Box {
                         KitIconButton(R.drawable.nk_inbox, "Inbox") { host.open("inbox", "") }
                         if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(GoldText))
@@ -201,25 +201,23 @@ internal fun ConfirmEmailBanner() {
     }
 }
 
-/** Search communities by name or @handle. */
+/** Communities by name or @handle, as one part of the app's one Search page (ui/SearchScreen). */
 @Composable
-internal fun SearchPage(host: CommunitiesHost) {
-    var query by remember { mutableStateOf("") }
+internal fun CommunitySearchResults(host: CommunitiesHost, query: String) {
     var results by remember { mutableStateOf<List<Community>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(query) {
         error = null
-        if (query.trim().length < 2) { results = emptyList(); return@LaunchedEffect }
+        if (query.length < 2) { results = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(300)
-        try { results = Api.search(query.trim()) }
+        try { results = Api.search(query) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { results = emptyList(); error = "Search failed. Check your connection." }
+        catch (_: Exception) { results = emptyList(); error = "Community search failed. Check your connection." }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
-        item { KitTop("Search", host.back) }
-        item { KitField(query, { query = it.take(60) }, "A school, library, society or @handle") }
-        if (query.trim().length >= 2 && results.isEmpty()) item { Status(error ?: "No communities found", error != null) }
-        items(results, key = { it.id }) { c -> CommunityRow(c) { Seen.keep(c); host.open("community", c.id) } }
+    Column {
+        if (results.isNotEmpty()) Overline("Communities")
+        results.forEach { c -> CommunityRow(c) { Seen.keep(c); host.open("community", c.id) } }
+        if (query.length >= 2 && results.isEmpty()) Status(error ?: "No communities match.", error != null)
     }
 }
 
@@ -275,7 +273,7 @@ internal fun CommunityPage(host: CommunitiesHost, id: String) {
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     fun load() = scope.work({ busy = it }, { error = it }) {
         c = Seen.keep(Api.community(id))
-        Api.publications(id).let { pubs = Seen.keepAll(it.first); drafts = it.second }
+        Api.publications(id).let { pubs = Seen.keepAll(it.first); drafts = Seen.keepAll(it.second) }
     }
     LaunchedEffect(id) { load(); CommunitiesEntry.event(Event.COMMUNITY_OPEN) }
     val cur = c
@@ -320,10 +318,11 @@ internal fun CommunityPage(host: CommunitiesHost, id: String) {
         item { Status(error, true) }
         if (busy && cur == null) item { Spinner() }
         if (drafts.isNotEmpty()) {
-            item { Overline("Not published yet") }
+            item { Overline("Didn't finish uploading") }
             items(drafts, key = { "d" + it.id }) { p ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { PublicationRow(p, note = "Draft") {} }
+                    // Tap to finish it: the publish page opens with its details filled in.
+                    Box(Modifier.weight(1f)) { PublicationRow(p, note = "Tap to finish") { host.open("publish", "${p.communityId}|draft=${p.id}") } }
                     TextButton(onClick = { withdrawing = p }) { Text("Discard", color = Danger) }
                 }
             }

@@ -14,7 +14,7 @@ import httpx
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from . import backend
+from . import backend, config
 from .api import Caller, _counter_ref, _fs, _now, caller, moderator, router
 
 log = logging.getLogger("dore.usage")
@@ -86,6 +86,8 @@ def usage(body: UsageIn, c: Caller = Depends(caller)) -> dict:
     unknown = sorted({e.name for e in body.events if e.name not in EVENTS})
     if unknown:
         raise HTTPException(422, f"unknown event: {', '.join(unknown)}")
+    if config.get("switches")["usage_paused"]:  # paused from DoRe Console: accept and drop, apps stay quiet
+        return {"accepted": 0, "paused": True}
     db, fs = backend.get().db, _fs()
     now = time.time()
     events = [(e.name, _stamp(e.at, now)) for e in body.events]

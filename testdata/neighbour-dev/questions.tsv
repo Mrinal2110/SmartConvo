@@ -1,0 +1,15 @@
+# neighbouring-sentence dev set: written before any run (not sealed)
+n001	which	Conference-Agenda.txt	Who is Wednesday's keynote speaker?	Farah
+n002	which	Conference-Agenda.txt	Who speaks at the keynote on Tuesday?	Rohan
+n003	which	Conference-Agenda.txt	Who gives the Thursday keynote?	Vivek
+n004	which	Conference-Agenda.txt	When does the Tuesday workshop start?	3 pm
+n005	which	Conference-Agenda.txt	Where is the Wednesday workshop?	Hall A
+n006	which	Conference-Agenda.txt	Where is lunch on Tuesday?	Terrace
+n007	which	Conference-Agenda.txt	What is the Monday workshop about?	Kubernetes
+n008	which	Conference-Agenda.txt	Who is Friday's keynote speaker?	-
+n009	which	School-Timetable.txt	What is the first period on Thursday?	Hindi
+n010	which	School-Timetable.txt	Who teaches the first period on Tuesday?	Khan
+n011	which	School-Timetable.txt	When is sports practice?	Wednesday
+n012	which	School-Timetable.txt	What is the first period on Friday?	Social Studies
+n013	which	School-Timetable.txt	When is art class?	Tuesday
+n014	which	School-Timetable.txt	What is the first period on Saturday?	-

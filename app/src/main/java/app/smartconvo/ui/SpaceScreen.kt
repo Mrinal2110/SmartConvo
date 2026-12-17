@@ -128,7 +128,6 @@ private sealed interface DocSheet {
     data class Nickname(val doc: DocumentRevision) : DocSheet
     data class NameFolder(val docIds: Set<String>, val folderId: String? = null) : DocSheet
     data class MoveTo(val docIds: Set<String>) : DocSheet
-    data class AddTo(val folderId: String) : DocSheet
     data class FolderMenu(val folderId: String, val inside: Boolean) : DocSheet
     /** New folder: pick its documents first, then name it. */
     data object NewFolder : DocSheet
@@ -151,7 +150,6 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     val onAsk: (Scope) -> Unit = { s -> when (s) { is Scope.OneDocument -> onOpen(s.docId); is Scope.InFolder -> nav.push(Dest.StackChat(s.folderId)); else -> { vm.pendingTarget = s; shell.onChat() } } }
     val onRead: (String) -> Unit = { id -> if (vm.originals.has(id)) nav.push(Dest.FileView(id)) else nav.push(Dest.WhatDoreRead(id)) }
     var stackId by rememberSaveable { mutableStateOf<String?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
     var filtering by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var oldestFirst by rememberSaveable { mutableStateOf(false) }
@@ -161,17 +159,12 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     var confirmFolderDelete by remember { mutableStateOf<Folder?>(null) }
     val stack = stackId?.let { id -> vm.folders.firstOrNull { it.id == id } }
     if (stackId != null && stack == null) stackId = null
-    BackHandler(enabled = selected.isNotEmpty() || stack != null || query.isNotEmpty()) {
-        when { selected.isNotEmpty() -> selected = emptySet(); query.isNotEmpty() -> query = ""; else -> stackId = null }
+    BackHandler(enabled = selected.isNotEmpty() || stack != null) {
+        when { selected.isNotEmpty() -> selected = emptySet(); else -> stackId = null }
     }
     fun toggle(id: String) { selected = if (id in selected) selected - id else selected + id }
-    val q = query.trim().lowercase().removePrefix("#").removePrefix("@")
     val docs = vm.documents
         .filter { stack == null || it.docId in stack.docIds }
-        .filter { d ->
-            q.isEmpty() || vm.titleOf(d.docId).lowercase().contains(q) || vm.nicknames[d.docId]?.lowercase()?.contains(q) == true ||
-                vm.stacksOf(d.docId).any { it.name.lowercase().contains(q) }
-        }
         .let { l -> if (oldestFirst) l.sortedBy { it.importedAtMillis } else l.sortedByDescending { it.importedAtMillis } }
     val haptics = LocalHapticFeedback.current
 
@@ -181,6 +174,13 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 // Glacier 03: "My Space" and the profile button.
                 Row(Modifier.fillMaxWidth().height(74.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("My Space", style = Type.display.copy(fontSize = 32.sp, lineHeight = 38.sp), modifier = Modifier.weight(1f).semantics { heading() })
+                    // The app's one Search (files, stacks and communities), beside the one Profile.
+                    Box(
+                        Modifier.size(46.dp).clip(CircleShape).clickable { shell.onSearch() }
+                            .semantics { contentDescription = "Search"; role = Role.Button },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = TextHi) }
+                    Spacer(Modifier.width(6.dp))
                     Box(
                         Modifier.size(46.dp).clip(CircleShape).background(Card).clickable { shell.onProfile() }
                             .semantics { contentDescription = "Profile and settings"; role = Role.Button },
@@ -191,9 +191,6 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
             item { WorkCard(vm) }
             if (vm.imports.any { it.ok == false }) item { ImportList(vm) }
             if (vm.documents.isEmpty()) item { EmptyLibrary { shell.onAdd() } } else {
-                item {
-                    SearchField(query, { query = it }, oldestFirst) { oldestFirst = !oldestFirst }
-                }
                 item {
                     // Stacks: tap one to chat across it; long-press for rename and delete. Then "+ New stack".
                     LazyRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -211,7 +208,12 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                                 .clickable { filtering = !filtering }.semantics { contentDescription = "Filter files"; role = Role.Button; this.selected = filtering },
                             contentAlignment = Alignment.Center,
                         ) { Icon(painterResource(R.drawable.nk_filter), null, Modifier.size(21.dp), tint = if (filtering) Pill else Muted) }
-                        Spacer(Modifier.width(14.dp))
+                        Box(
+                            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).clickable { oldestFirst = !oldestFirst }
+                                .semantics { contentDescription = if (oldestFirst) "Sorted oldest first. Show newest first" else "Sorted newest first. Show oldest first"; role = Role.Button },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(painterResource(R.drawable.nk_sort), null, Modifier.size(21.dp), tint = if (oldestFirst) Pill else Muted) }
+                        Spacer(Modifier.width(10.dp))
                         Box(
                             Modifier.size(39.dp).clip(RoundedCornerShape(14.dp)).background(Pill).pressable(label = "Add a file", onClick = shell.onAdd),
                             contentAlignment = Alignment.Center,
@@ -226,7 +228,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     }
                 }
                 if (docs.isEmpty()) item {
-                    Text(if (query.isNotEmpty()) "Nothing matches \"$query\"." else "No files in this stack yet.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 28.dp))
+                    Text("No files in this stack yet.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 28.dp))
                 }
                 itemsIndexed(docs, key = { _, d -> d.docId }) { i, d ->
                     val prev = docs.getOrNull(i - 1)
@@ -288,12 +290,6 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     onPick = { f -> vm.addToFolder(f.id, s.docIds); selected = emptySet(); sheet = null },
                     onNew = { sheet = DocSheet.NameFolder(s.docIds) },
                 )
-                is DocSheet.AddTo -> {
-                    val folder = vm.folders.firstOrNull { it.id == s.folderId }
-                    AddDocumentsSheet(vm.documents.filter { folder == null || it.docId !in folder.docIds }, vm) { ids ->
-                        vm.addToFolder(s.folderId, ids); sheet = null
-                    }
-                }
                 is DocSheet.FolderMenu -> {
                     val folder = vm.folders.firstOrNull { it.id == s.folderId }
                     if (folder != null) FolderMenu(
@@ -324,31 +320,6 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
             confirmButton = { TextButton(onClick = { vm.deleteFolder(f.id); confirmFolderDelete = null; stackId = null }) { Text("Delete stack", color = Danger) } },
             dismissButton = { TextButton(onClick = { confirmFolderDelete = null }) { Text("Keep", color = TextHi) } },
         )
-    }
-}
-
-/** Kit search: a rounded field with the search mark, and the sort toggle on the right. */
-@Composable
-private fun SearchField(value: String, onChange: (String) -> Unit, oldestFirst: Boolean, onSort: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(16.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = Muted)
-        Spacer(Modifier.width(12.dp))
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text("Search files", color = Muted, fontSize = 16.sp)
-            androidx.compose.foundation.text.BasicTextField(
-                value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = "Search files" }, singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = TextHi, fontSize = 16.sp, fontFamily = Sans),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(TextHi),
-            )
-        }
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onSort)
-                .semantics { contentDescription = if (oldestFirst) "Sorted oldest first. Show newest first" else "Sorted newest first. Show oldest first"; role = Role.Button },
-            contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(R.drawable.nk_sort), null, Modifier.size(22.dp), tint = if (oldestFirst) GoldText else TextHi) }
     }
 }
 
@@ -464,7 +435,7 @@ private fun FileDetails(vm: AppViewModel, d: DocumentRevision, title: String, on
             Icon(painterResource(R.drawable.nk_next), null, Modifier.size(14.dp), tint = Pill)
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FeatureButton("Talk", R.drawable.nk_wave, primary = false, Modifier.weight(1f), onTalk)
+            if (TALK_ENABLED) FeatureButton("Talk", R.drawable.nk_wave, primary = false, Modifier.weight(1f), onTalk)
             FeatureButton("Chat", R.drawable.nk_chat, primary = true, Modifier.weight(1f), onChat)
         }
     }
@@ -479,15 +450,6 @@ private fun FactLine(label: String, value: String, last: Boolean = false) {
 }
 
 @Composable
-private fun Tags(tags: Pair<List<String>, List<String>>) {
-    if (tags.first.isEmpty() && tags.second.isEmpty()) return
-    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        tags.first.forEach { Text(it, color = GoldText, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
-        tags.second.take(3).forEach { Text(it, color = Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1) }
-    }
-}
-
-@Composable
 private fun FeatureButton(label: String, icon: Int, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier.height(40.dp).clip(CircleShape).background(if (primary) Pill else Tint).clickable(onClick = onClick).semantics { role = Role.Button },
@@ -496,16 +458,6 @@ private fun FeatureButton(label: String, icon: Int, primary: Boolean, modifier: 
         Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (primary) OnPill else TextHi)
         Spacer(Modifier.width(8.dp))
         Text(label, color = if (primary) OnPill else TextHi, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
-    }
-}
-
-/** The kit's paper miniature: an ivory page with the first word of the title and a few ruled lines. */
-@Composable
-private fun PaperMiniature(title: String, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFFF4EFE6)).padding(6.dp).clearAndSetSemantics {}) {
-        Text(title.substringBefore(' ').take(12), fontSize = 7.sp, lineHeight = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3B3530), maxLines = 1)
-        Spacer(Modifier.height(4.dp))
-        repeat(5) { i -> Box(Modifier.padding(vertical = 2.dp).fillMaxWidth(if (i % 2 == 0) 0.9f else 0.65f).height(1.dp).background(Color(0xFF9C948A))) }
     }
 }
 
@@ -553,64 +505,6 @@ private fun ImportList(vm: AppViewModel) {
     }
 }
 
-@Composable
-private fun QuietNote(text: String) {
-    Text(text, color = Muted, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), textAlign = TextAlign.Center)
-}
-
-/** Bright folder card: icon, name and count. Presses in slightly while held. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun FolderCard(f: Folder, accent: Color, modifier: Modifier, onLongClick: () -> Unit = {}, onClick: () -> Unit) {
-    val press = remember { MutableInteractionSource() }
-    val pressed by press.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed && !LocalReduceMotion.current) 0.96f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "press")
-    Column(
-        modifier.scale(s).clip(RoundedCornerShape(26.dp)).background(accent)
-            .combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = onLongClick).padding(16.dp),
-    ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(OnAccent.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
-            Icon(kit(app.smartconvo.R.drawable.nk_folder), null, tint = OnAccent)
-        }
-        Spacer(Modifier.height(26.dp))
-        Text(f.name, color = OnAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(countLabel(f.docIds.size), color = OnAccent.copy(alpha = 0.65f), fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun FolderHeader(f: Folder, accent: Color, onBack: () -> Unit, onAsk: () -> Unit, onMenu: () -> Unit, onAdd: () -> Unit) {
-    Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundIcon(kit(app.smartconvo.R.drawable.nk_back), "Back to all documents", onBack)
-            Spacer(Modifier.weight(1f))
-            RoundIcon(kit(app.smartconvo.R.drawable.nk_plus), "Add documents to this stack", onAdd)
-            Spacer(Modifier.width(8.dp))
-            RoundIcon(kit(app.smartconvo.R.drawable.nk_more), "Stack options", onMenu)
-        }
-        Spacer(Modifier.height(18.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(f.name, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(countLabel(f.docIds.size), color = Muted, fontSize = 14.sp)
-            }
-            Spacer(Modifier.width(12.dp))
-            // Ask sits beside the name, in the folder's colour.
-            Row(
-                Modifier.height(44.dp).clip(CircleShape).background(if (f.docIds.isNotEmpty()) accent else Card2)
-                    .clickable(enabled = f.docIds.isNotEmpty(), onClick = onAsk)
-                    .semantics(mergeDescendants = true) { contentDescription = "Ask in this stack" }
-                    .padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(kit(app.smartconvo.R.drawable.nk_chat), null, Modifier.size(17.dp), tint = OnAccent)
-                Spacer(Modifier.width(8.dp))
-                Text("Ask", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            }
-        }
-    }
-}
-
 /** The light primary button used across the app. */
 @Composable
 internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
@@ -621,63 +515,6 @@ internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modif
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = if (enabled) OnPill else Muted); Spacer(Modifier.width(8.dp)) }
         Text(text, color = if (enabled) OnPill else Muted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun DocumentRow(
-    d: DocumentRevision, nickname: String?, folderName: String?, selecting: Boolean, selected: Boolean,
-    onClick: () -> Unit, onLongClick: () -> Unit, onMore: () -> Unit, onAsk: () -> Unit,
-    /** Share of scanned pages read so far while that work continues in the background; null when done. */
-    reading: Float? = null,
-) {
-    val haptics = LocalHapticFeedback.current
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp))
-            .background(if (selected) Card2 else Card)
-            .combinedClickable(onClick = onClick, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() })
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(formatAccent(d.format)), contentAlignment = Alignment.Center) {
-            Text(formatTag(d.format), color = OnAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(displayTitle(d.name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                // The nickname, as it is typed on the DoRe screen.
-            }
-            // Tags: the nickname to type after @, and the stacks it is in (#).
-            val tags = listOfNotNull(nickname?.let { "@$it" }) + folderName?.split(", ").orEmpty().filter { it.isNotBlank() }.map { "#$it" }
-            if (tags.isNotEmpty()) Text(tags.joinToString("  "), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = GoldText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // The tile already shows the type, so the line under the name says only size and place,
-            // plus a quiet note when some pages had no readable text (scans).
-            val meta = listOfNotNull(formatTag(d.format), d.pageCount?.let { partCount(d.format, it) }, shortDate(d.importedAtMillis))
-            val unread = if (reading != null) 0 else d.notes.skippedPages.size
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (meta.isNotEmpty()) Text(meta.joinToString(" · "), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (unread > 0) {
-                    if (meta.isNotEmpty()) Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (unread == 1) "1 page unreadable" else "$unread pages unreadable",
-                        Modifier.clip(CircleShape).background(Yellow).padding(horizontal = 8.dp, vertical = 2.dp),
-                        fontSize = 11.sp, color = OnAccent, maxLines = 1,
-                    )
-                }
-            }
-            if (reading != null) SlimBar(reading, "Reading scanned pages", Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
-        }
-        if (selecting) Icon(
-            if (selected) kit(app.smartconvo.R.drawable.nk_check) else Icons.Default.RadioButtonUnchecked,
-            if (selected) "Selected" else "Not selected", Modifier.padding(end = 6.dp), tint = if (selected) Pill else Muted,
-        )
-        // Chat, View and Delete live in this menu (no separate Ask button on the row).
-        if (!selecting) Box(
-            Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onMore).semantics { contentDescription = "Options for ${displayTitle(d.name)}" },
-            contentAlignment = Alignment.Center,
-        ) { Icon(kit(app.smartconvo.R.drawable.nk_more), null, tint = Muted) }
     }
 }
 

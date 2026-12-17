@@ -1,0 +1,495 @@
+"""/v1/admin: the DoRe Console API. Every route names the roles it allows (auth.py); every change is audited.
+
+Errors follow the Communities pattern: 401 sign in (again), 403 not allowed, 404 missing, 409 conflict,
+422 invalid. Messages are short and generic; nothing internal is echoed back.
+"""
+
+import os
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from ..auth import RateLimiter, limiter, require_app
+from ..communities import audit, backend, config
+from ..communities.api import ModerateIn, apply_moderation
+from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
+from . import analytics, users
+from .auth import Staff, admin_fresh, admin_only, any_staff, scheduler_job
+
+LIMIT = RateLimiter(per_minute=120, burst=40)  # per client address; staff are few, this only stops runaway loops
+router = APIRouter(prefix="/v1/admin", dependencies=[Depends(require_app), Depends(limiter(LIMIT))])
+PAGE = 50
+
+
+def _fs():
+    from firebase_admin import firestore
+    return firestore
+
+
+def _iso(v):
+    if isinstance(v, datetime):
+        return v.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return v
+
+
+def _clean(d: dict, drop: tuple = ()) -> dict:
+    return {k: _iso(v) for k, v in d.items() if k not in drop}
+
+
+def _short(uid: str | None) -> str | None:
+    return uid[:8] if uid else None
+
+
+def _cursor(q, col: str, cursor: str | None):
+    if cursor:
+        snap = backend.get().db.collection(col).document(cursor).get()
+        if snap.exists:
+            q = q.start_after(snap)
+    return q
+
+
+# ------------------------------------------------------------------ me
+
+@router.get("/me")
+def me(s: Staff = Depends(any_staff)) -> dict:
+    return {"uid": s.uid, "email": s.email, "name": s.name, "role": s.role}
+
+
+# ------------------------------------------------------------------ analytics
+
+@router.get("/overview")
+def overview(days: int = Query(default=30, ge=7, le=90),
+             platform: str = Query(default="all", pattern="^(all|android|ios|windows)$"),
+             s: Staff = Depends(any_staff)) -> dict:
+    out = analytics.overview(days, platform)
+    out["ga4"] = bool(GA4_ID)
+    return out
+
+
+# ------------------------------------------------------------------ moderation
+
+REASONS = ("copyright", "impersonation", "spam", "abuse", "privacy", "other", "not_upheld")
+
+
+class ConsoleModerateIn(ModerateIn):
+    reason_code: str = Field(default="other", pattern="^(" + "|".join(REASONS) + ")$")
+    note: str = Field(default="", max_length=280)
+
+
+@router.post("/moderation")
+def moderate(body: ConsoleModerateIn, s: Staff = Depends(any_staff)) -> dict:
+    if body.action == "remove" and not body.note.strip() and body.reason_code == "other":
+        raise HTTPException(422, "say why this is removed")
+    body.reason = body.reason_code + (f": {body.note.strip()}" if body.note.strip() else "")
+    return apply_moderation(s.uid, s.role, ModerateIn(**body.model_dump(include=set(ModerateIn.model_fields))),
+                            via="console")
+
+
+@router.get("/reports")
+def reports(s: Staff = Depends(any_staff)) -> dict:
+    """Open reports grouped by item, oldest first. Reporter identity never leaves the server."""
+    db = backend.get().db
+    fs = _fs()
+    groups: dict[str, dict] = {}
+    for snap in db.collection("reports").where(filter=fs.FieldFilter("status", "==", "open")).limit(500).stream():
+        r = snap.to_dict() or {}
+        g = groups.setdefault(r["target_id"], {"target": r["target"], "id": r["target_id"], "count": 0, "reasons": {},
+                                               "details": [], "first_at": r["created_at"], "last_at": r["created_at"]})
+        g["count"] += 1
+        g["reasons"][r["reason"]] = g["reasons"].get(r["reason"], 0) + 1
+        if r.get("detail") and len(g["details"]) < 5:
+            g["details"].append(r["detail"])
+        g["first_at"], g["last_at"] = min(g["first_at"], r["created_at"]), max(g["last_at"], r["created_at"])
+    out = []
+    for g in groups.values():
+        col = "communities" if g["target"] == "community" else "publications"
+        snap = db.collection(col).document(g["id"]).get()
+        d = snap.to_dict() if snap.exists else {}
+        owner = d.get("owner_uid") or d.get("author_uid")
+        strikes = 0
+        if owner:
+            u = db.collection("users").document(owner).get()
+            strikes = int((u.to_dict() or {}).get("strikes", 0)) if u.exists else 0
+        out.append({**{k: _iso(v) for k, v in g.items()},
+                    "title": d.get("title") or d.get("name"), "community": d.get("community_name") or d.get("handle"),
+                    "community_id": d.get("community_id") or (g["id"] if g["target"] == "community" else None),
+                    "status": d.get("status"), "verified": bool(d.get("verified")), "kind": d.get("kind"),
+                    "mime": d.get("mime"), "allow_saving": bool(d.get("allow_saving")),
+                    "auto_hidden": d.get("status") == "hidden", "owner": _short(owner), "owner_strikes": strikes})
+    out.sort(key=lambda x: x["first_at"])
+    return {"items": out}
+
+
+# ------------------------------------------------------------------ library
+
+_COMMUNITY_FIELDS = ("handle", "name", "description", "status", "verified", "followers", "publications", "reports",
+                     "created_at", "removed_at", "removed_reason")
+_PUBLICATION_FIELDS = ("title", "kind", "mime", "size", "status", "community_id", "community_handle", "community_name",
+                       "verified", "reports", "allow_saving", "created_at", "published_at", "removed_at",
+                       "removed_reason", "purge_after", "purged_at", "document_date")
+
+
+@router.get("/library/communities")
+def library_communities(status: str | None = Query(default=None, pattern="^(active|hidden|removed)$"),
+                        cursor: str | None = Query(default=None, max_length=40),
+                        s: Staff = Depends(any_staff)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    q = db.collection("communities")
+    if status:
+        q = q.where(filter=fs.FieldFilter("status", "==", status))
+    q = _cursor(q.order_by("created_at", direction=fs.Query.DESCENDING), "communities", cursor).limit(PAGE)
+    items = []
+    for snap in q.stream():
+        d = snap.to_dict() or {}
+        items.append({"id": snap.id, **{k: _iso(d.get(k)) for k in _COMMUNITY_FIELDS},
+                      "owner": _short(d.get("owner_uid")), "admins": len(d.get("admins") or [])})
+    return {"items": items, "next": items[-1]["id"] if len(items) == PAGE else None}
+
+
+@router.get("/library/publications")
+def library_publications(status: str | None = Query(default=None, pattern="^(draft|ready|hidden|removed|withdrawn|failed)$"),
+                         community_id: str | None = Query(default=None, max_length=40),
+                         cursor: str | None = Query(default=None, max_length=40),
+                         s: Staff = Depends(any_staff)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    q = db.collection("publications")
+    if community_id:
+        q = q.where(filter=fs.FieldFilter("community_id", "==", community_id))
+    if status:
+        q = q.where(filter=fs.FieldFilter("status", "==", status))
+    q = _cursor(q.order_by("created_at", direction=fs.Query.DESCENDING), "publications", cursor).limit(PAGE)
+    items = []
+    for snap in q.stream():
+        d = snap.to_dict() or {}
+        items.append({"id": snap.id, **{k: _iso(d.get(k)) for k in _PUBLICATION_FIELDS},
+                      "author": _short(d.get("author_uid"))})
+    return {"items": items, "next": items[-1]["id"] if len(items) == PAGE else None}
+
+
+@router.get("/publications/{pid}/preview")
+def preview(pid: str, s: Staff = Depends(any_staff)) -> dict:
+    """The file through a 10-minute signed link (or the text of a text update). Logged every time."""
+    be = backend.get()
+    snap = be.db.collection("publications").document(pid).get()
+    if not snap.exists:
+        raise HTTPException(404, "not found")
+    d = snap.to_dict()
+    audit.write(be.db, s.uid, s.role, "publication.preview", "publication", pid)
+    if d.get("kind") == "text":
+        return {"kind": "text", "title": d.get("title"), "text": d.get("text", "")}
+    if not d.get("storage_path") or d.get("purged_at"):
+        raise HTTPException(404, "the file is no longer stored")
+    return {"kind": "file", "title": d.get("title"), "mime": d.get("mime"), "size": d.get("size"),
+            "url": be.download_url(d["storage_path"]), "expires_in": backend.SIGNED_URL_MINUTES * 60}
+
+
+# ------------------------------------------------------------------ users (admins)
+
+@router.get("/users")
+def list_users(q: str | None = Query(default=None, min_length=3, max_length=200),
+               cursor: str | None = Query(default=None, max_length=128),
+               s: Staff = Depends(admin_only)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    if q:
+        rec = users.find(q.strip())
+        if not rec:
+            return {"items": [], "next": None}
+        prof = db.collection("users").document(rec.uid).get()
+        st = db.collection("staff").document(rec.uid).get()
+        return {"items": [users.row(rec, prof.to_dict() if prof.exists else {}, st.to_dict() if st.exists else None)],
+                "next": None}
+    query = _cursor(db.collection("users").order_by("created_at", direction=fs.Query.DESCENDING), "users", cursor)
+    snaps = list(query.limit(PAGE).stream())
+    recs = users.records([s_.id for s_ in snaps])
+    staff_docs = {d.id: d.to_dict() for d in db.get_all([db.collection("staff").document(s_.id) for s_ in snaps])
+                  if d.exists} if snaps else {}
+    items = [users.row(recs.get(s_.id), {**(s_.to_dict() or {}), "_uid": s_.id}, staff_docs.get(s_.id)) for s_ in snaps]
+    return {"items": items, "next": snaps[-1].id if len(snaps) == PAGE else None}
+
+
+def _user_or_404(uid: str):
+    rec = users.find(uid)
+    if rec is None:
+        raise HTTPException(404, "no such account")
+    return rec
+
+
+@router.get("/users/{uid}")
+def get_user(uid: str, s: Staff = Depends(admin_only)) -> dict:
+    db = backend.get().db
+    fs = _fs()
+    rec = _user_or_404(uid)
+    prof = db.collection("users").document(uid).get()
+    st = db.collection("staff").document(uid).get()
+    out = users.row(rec, prof.to_dict() if prof.exists else {}, st.to_dict() if st.exists else None)
+    out["communities"] = [{"id": c.id, "handle": (c.to_dict() or {}).get("handle"), "status": (c.to_dict() or {}).get("status")}
+                          for c in db.collection("communities").where(
+                              filter=fs.FieldFilter("owner_uid", "==", uid)).limit(50).stream()]
+    out["publications"] = sum(1 for _ in db.collection("publications").where(
+        filter=fs.FieldFilter("author_uid", "==", uid)).select([]).limit(1000).stream())
+    return out
+
+
+class ReasonIn(BaseModel):
+    reason: str = Field(default="", max_length=300)
+
+
+@router.post("/users/{uid}/reveal-email")
+def reveal_email(uid: str, body: ReasonIn, s: Staff = Depends(admin_only)) -> dict:
+    if not body.reason.strip():
+        raise HTTPException(422, "say why you need the email")
+    rec = _user_or_404(uid)
+    audit.write(backend.get().db, s.uid, s.role, "user.reveal_email", "user", uid, body.reason)
+    return {"email": rec.email}
+
+
+@router.post("/users/{uid}/disable")
+def disable_user(uid: str, body: ReasonIn, s: Staff = Depends(admin_only)) -> dict:
+    users.require_target(uid, s.uid)
+    if not body.reason.strip():
+        raise HTTPException(422, "say why")
+    from firebase_admin import auth
+    be = backend.get()
+    _user_or_404(uid)
+    auth.update_user(uid, disabled=True, app=be.app)
+    auth.revoke_refresh_tokens(uid, app=be.app)
+    audit.write(be.db, s.uid, s.role, "user.disable", "user", uid, body.reason, before=False, after=True)
+    return {"ok": True, "disabled": True}
+
+
+@router.post("/users/{uid}/enable")
+def enable_user(uid: str, body: ReasonIn, s: Staff = Depends(admin_only)) -> dict:
+    users.require_target(uid, s.uid)
+    from firebase_admin import auth
+    be = backend.get()
+    _user_or_404(uid)
+    auth.update_user(uid, disabled=False, app=be.app)
+    audit.write(be.db, s.uid, s.role, "user.enable", "user", uid, body.reason, before=True, after=False)
+    return {"ok": True, "disabled": False}
+
+
+@router.post("/users/{uid}/strikes/reset")
+def reset_strikes(uid: str, body: ReasonIn, s: Staff = Depends(admin_only)) -> dict:
+    db = backend.get().db
+    ref = db.collection("users").document(uid)
+    snap = ref.get()
+    before = int((snap.to_dict() or {}).get("strikes", 0)) if snap.exists else 0
+    ref.set({"strikes": 0}, merge=True)
+    audit.write(db, s.uid, s.role, "user.strikes_reset", "user", uid, body.reason, before=before, after=0)
+    return {"ok": True, "strikes": 0}
+
+
+class EraseIn(BaseModel):
+    confirm: str = Field(max_length=128)  # the uid again, typed by the admin
+    reason: str = Field(default="", max_length=300)
+
+
+@router.delete("/users/{uid}")
+def delete_user(uid: str, body: EraseIn, s: Staff = Depends(admin_fresh)) -> dict:
+    users.require_target(uid, s.uid)
+    if body.confirm != uid:
+        raise HTTPException(422, "type the account id to confirm")
+    db = backend.get().db
+    st = db.collection("staff").document(uid).get()
+    if st.exists and (st.to_dict() or {}).get("active"):
+        raise HTTPException(409, "revoke this person's staff role first")
+    counts = users.erase(uid)
+    audit.write(db, s.uid, s.role, "user.delete", "user", uid, body.reason, extra=counts)
+    return {"ok": True, "deleted": counts}
+
+
+# ------------------------------------------------------------------ staff (admins)
+
+@router.get("/staff")
+def list_staff(s: Staff = Depends(admin_only)) -> dict:
+    db = backend.get().db
+    items = []
+    for snap in db.collection("staff").limit(200).stream():
+        d = snap.to_dict() or {}
+        items.append({"uid": snap.id, "email": d.get("email"), "role": d.get("role"), "active": bool(d.get("active")),
+                      "granted_at": _iso(d.get("granted_at")), "granted_by": _short(d.get("granted_by")),
+                      "revoked_at": _iso(d.get("revoked_at"))})
+    items.sort(key=lambda x: (not x["active"], x["role"] or "", x["email"] or ""))
+    return {"items": items}
+
+
+class GrantIn(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+    role: str = Field(pattern="^(admin|moderator)$")
+
+
+def set_role(uid: str, role: str | None) -> None:
+    """Claims and staff/{uid} together. role None revokes. Keeps any other custom claims."""
+    from firebase_admin import auth
+    be = backend.get()
+    rec = auth.get_user(uid, app=be.app)
+    claims = dict(rec.custom_claims or {})
+    claims.pop("role", None)
+    claims.pop("moderator", None)
+    if role:
+        claims.update({"role": role, "moderator": True})
+    auth.set_custom_user_claims(uid, claims or None, app=be.app)
+    if not role:
+        auth.revoke_refresh_tokens(uid, app=be.app)
+
+
+@router.post("/staff")
+def grant(body: GrantIn, s: Staff = Depends(admin_fresh)) -> dict:
+    rec = users.find(body.email.strip())
+    if rec is None:
+        raise HTTPException(404, "this person needs to sign in to DoRe with Google once first")
+    if rec.uid == s.uid:
+        raise HTTPException(409, "you can't change your own role")
+    if "google.com" not in {p.provider_id for p in rec.provider_data} and "google.com" in _providers():
+        raise HTTPException(422, "staff need a Google account")
+    db = backend.get().db
+    ref = db.collection("staff").document(rec.uid)
+    snap = ref.get()
+    before = (snap.to_dict() or {}).get("role") if snap.exists and (snap.to_dict() or {}).get("active") else None
+    if before == "admin" and body.role != "admin":
+        _keep_one_admin(db, rec.uid)
+    set_role(rec.uid, body.role)
+    ref.set({"email": rec.email, "role": body.role, "active": True, "granted_by": s.uid,
+             "granted_at": datetime.now(timezone.utc), "revoked_at": None}, merge=True)
+    audit.write(db, s.uid, s.role, "staff.grant", "user", rec.uid, before=before, after=body.role)
+    return {"ok": True, "uid": rec.uid, "role": body.role}
+
+
+def _providers():
+    from .auth import PROVIDERS
+    return PROVIDERS
+
+
+def _keep_one_admin(db, leaving_uid: str) -> None:
+    fs = _fs()
+    admins = [d.id for d in db.collection("staff").where(filter=fs.FieldFilter("role", "==", "admin"))
+              .where(filter=fs.FieldFilter("active", "==", True)).limit(10).stream()]
+    if [a for a in admins if a != leaving_uid] == []:
+        raise HTTPException(409, "DoRe needs at least one admin")
+
+
+@router.delete("/staff/{uid}")
+def revoke(uid: str, s: Staff = Depends(admin_fresh)) -> dict:
+    if uid == s.uid:
+        raise HTTPException(409, "you can't change your own role")
+    db = backend.get().db
+    ref = db.collection("staff").document(uid)
+    snap = ref.get()
+    if not snap.exists or not (snap.to_dict() or {}).get("active"):
+        raise HTTPException(404, "not staff")
+    before = snap.to_dict().get("role")
+    if before == "admin":
+        _keep_one_admin(db, uid)
+    set_role(uid, None)
+    ref.set({"active": False, "revoked_at": datetime.now(timezone.utc), "revoked_by": s.uid}, merge=True)
+    audit.write(db, s.uid, s.role, "staff.revoke", "user", uid, before=before, after=None)
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ settings (admins)
+
+@router.get("/settings")
+def get_settings(s: Staff = Depends(any_staff)) -> dict:
+    config.invalidate()
+    return {"moderation": config.get("moderation"), "switches": config.get("switches"),
+            "bounds": config.BOUNDS, "editable": s.admin,
+            "info": {"usage_retention_days": RETENTION_DAYS, "audit_retention_days": audit.RETENTION_DAYS,
+                     "removed_hold_days": 30, "ga4_forwarding": bool(GA4_ID and GA4_SECRET),
+                     "ga4_platforms": sorted(GA4_PLATFORMS), "platforms": list(PLATFORMS),
+                     "appcheck_mode": os.environ.get("SC_APPCHECK_MODE", "enforce")
+                     if os.environ.get("SC_APPCHECK_PROJECT_NUMBER") else "off"}}
+
+
+class SettingsIn(BaseModel):
+    moderation: dict | None = None
+    switches: dict | None = None
+    reason: str = Field(default="", max_length=300)
+
+
+@router.put("/settings")
+def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
+    db = backend.get().db
+    changed = {}
+    for name in ("moderation", "switches"):
+        value = getattr(body, name)
+        if value is None:
+            continue
+        config.invalidate()
+        before = config.get(name, db)
+        try:
+            after = config.validate(name, value)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        if after != before:
+            db.collection("config").document(name).set(after)
+            audit.write(db, s.uid, s.role, "settings.update", "config", name, body.reason, before=before, after=after)
+            changed[name] = after
+    config.invalidate()
+    return {"ok": True, "changed": sorted(changed)}
+
+
+# ------------------------------------------------------------------ audit log
+
+@router.get("/audit")
+def audit_log(action: str | None = Query(default=None, max_length=40),
+              actor: str | None = Query(default=None, max_length=128),
+              cursor: str | None = Query(default=None, max_length=40),
+              s: Staff = Depends(any_staff)) -> dict:
+    """Admins read everything; moderators read their own entries only."""
+    db = backend.get().db
+    fs = _fs()
+    if not s.admin:
+        actor = s.uid
+    q = db.collection("admin_audit")
+    if actor:
+        q = q.where(filter=fs.FieldFilter("actor_uid", "==", actor))
+    if action:
+        if action not in audit.ACTIONS:
+            raise HTTPException(422, "unknown action")
+        q = q.where(filter=fs.FieldFilter("action", "==", action))
+    q = _cursor(q.order_by("at", direction=fs.Query.DESCENDING), "admin_audit", cursor).limit(100)
+    items = [{"id": snap.id, **_clean(snap.to_dict() or {}, drop=("expire_at",))} for snap in q.stream()]
+    for it in items:
+        it["actor"] = _short(it.pop("actor_uid", None))
+    return {"items": items, "next": items[-1]["id"] if len(items) == 100 else None}
+
+
+# ------------------------------------------------------------------ scheduled jobs
+
+@router.post("/internal/rollup")
+def rollup_job(days: int = Query(default=1, ge=1, le=90), _: None = Depends(scheduler_job)) -> dict:
+    """Nightly: recount yesterday (or the last `days` days, for a backfill)."""
+    db = backend.get().db
+    today = datetime.now(timezone.utc)
+    done = [analytics.rollup(f"{today - timedelta(days=i):%Y%m%d}", db) for i in range(1, days + 1)]
+    audit.write(db, "scheduler", "system", "job.rollup", "usage_rollup", done[0]["day"], extra={"days": days}, via="job")
+    return {"days": done}
+
+
+@router.post("/internal/purge")
+def purge_job(_: None = Depends(scheduler_job)) -> dict:
+    """Daily: delete the files of publications removed more than 30 days ago."""
+    return {"purged": purge()}
+
+
+def purge(now: datetime | None = None) -> int:
+    be = backend.get()
+    db = be.db
+    fs = _fs()
+    now = now or datetime.now(timezone.utc)
+    n = 0
+    q = (db.collection("publications").where(filter=fs.FieldFilter("status", "==", "removed"))
+         .where(filter=fs.FieldFilter("purge_after", "<=", now)).limit(200))
+    for snap in q.stream():
+        d = snap.to_dict() or {}
+        if d.get("storage_path") and not d.get("purged_at"):
+            be.delete_blob(d["storage_path"])
+        snap.reference.update({"purged_at": now, "purge_after": fs.DELETE_FIELD})
+        n += 1
+    if n:
+        audit.write(db, "scheduler", "system", "job.purge", "publication", "", extra={"purged": n}, via="job")
+    return n

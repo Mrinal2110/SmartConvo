@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the short-lived plain copies made for View are ever shared, read-only, with an installed viewer app. -->
+<!-- Only the short-lived plain copies made for View are ever shared, read-only, with an installed viewer app,
+     and (Community build) a downloaded tester update, handed to Android's installer. -->
 <paths>
     <cache-path name="view" path="view/" />
+    <cache-path name="update" path="update/" />
 </paths>

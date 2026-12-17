@@ -57,6 +57,8 @@ sealed interface Dest {
     /** dore's text view; [focus] is a cited block, and [start]..[end] the exact cited characters in it. */
     data class WhatDoreRead(val docId: String, val focus: Int? = null, val start: Int? = null, val end: Int? = null) : Dest
     data object Settings : Dest
+    /** The one Search page. */
+    data object Search : Dest
     data class Talk(val docId: String? = null) : Dest
     /** A Community page, by route and argument (the module is behind a build flag, so it names its own pages). */
     data class Extra(val route: String, val arg: String) : Dest
@@ -65,6 +67,12 @@ sealed interface Dest {
 /** Opens screens from anywhere below [MainScreen]. */
 internal class Navigator(val push: (Dest) -> Unit, val pop: () -> Unit, val tab: (Int) -> Unit)
 internal val LocalNav = androidx.compose.runtime.staticCompositionLocalOf { Navigator({}, {}, {}) }
+
+/**
+ * Talk to dore (the spoken conversation and Listen) is hidden for now: Chat is the one screen (Bru, 2026-12-16).
+ * Its code stays; set this to true to bring back the Talk button, the Talk | Chat tabs and Talk on My Space.
+ */
+const val TALK_ENABLED = false
 
 const val TAB_SPACE = 0
 const val TAB_DORE = 1
@@ -92,7 +100,7 @@ fun MainScreen(vm: AppViewModel) {
     var source by remember { mutableStateOf<AnswerRecord?>(null) }
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.import(uris) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.importShared(uris) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
         if (bmp != null) vm.importPhoto(bmp)
     }
@@ -111,12 +119,14 @@ fun MainScreen(vm: AppViewModel) {
     val host = CommunitiesHost(
         vm, openChat = { push(Dest.DocChat(it)) }, openDocument = { push(Dest.FileView(it)) }, back = { pop() },
         open = { r, a -> push(Dest.Extra(r, a)) }, openSettings = { push(Dest.Settings) },
+        openSearch = { push(Dest.Search) },
     )
     CompositionLocalProvider(
         LocalNav provides nav,
         LocalShell provides Shell(
             { adding = true }, { push(Dest.Settings) }, onLibrary = { go(TAB_SPACE) }, onChat = { go(TAB_DORE) }, onCommunities = { go(TAB_COMMUNITY) },
             onProfile = { if (app.smartconvo.communities.CommunitiesEntry.ENABLED) push(Dest.Extra("profile", "")) else push(Dest.Settings) },
+            onSearch = { push(Dest.Search) },
         ),
     ) {
         NavDisplay(
@@ -171,6 +181,7 @@ fun MainScreen(vm: AppViewModel) {
                     ) { pop() }
                 }
                 entry<Dest.Settings> { SettingsScreen(vm, onBack = { pop() }) }
+                entry<Dest.Search> { SearchScreen(vm, host, onBack = { pop() }) }
                 entry<Dest.Talk> { d -> if (d.docId != null) FilePlace(vm, d.docId, null, startTalk = true, onOpenSource = { source = it }, active = top == d) else TalkScreen(vm, null, onEnd = { pop() }) }
                 // Community pages (publication, profile, publish, …) open full screen over the places.
                 entry<Dest.Extra> { d -> FullScreen { Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Route(host, d.route, d.arg) } } }
@@ -201,7 +212,7 @@ fun MainScreen(vm: AppViewModel) {
                     KitIconButton(app.smartconvo.R.drawable.nk_close, "Close") { adding = false }
                 }
                 Spacer(Modifier.height(6.dp))
-                AddChoice(app.smartconvo.R.drawable.nk_file, "Add a file", "PDF, Word, Excel, slides or EPUB") { adding = false; picker.launch(MIMES) }
+                AddChoice(app.smartconvo.R.drawable.nk_file, "Add a file", "PDF, Word, Excel, CSV, slides, EPUB or a photo") { adding = false; picker.launch(PICK_MIMES) }
                 AddChoice(app.smartconvo.R.drawable.nk_paste, "Paste text", "Turn copied text into a file") { adding = false; pasting = true }
                 AddChoice(app.smartconvo.R.drawable.nk_camera, "Camera", "Scan pages with dore") { adding = false; camera.launch(null) }
                 AddChoice(app.smartconvo.R.drawable.nk_folder, "Follow a folder", "Downloads, Documents or WhatsApp: new files come in by themselves") { adding = false; folderPicker.launch(null) }
