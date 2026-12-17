@@ -126,6 +126,8 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     SetRow("Text size", SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.second ?: "Default") { picking = "size" }
                 }
 
+                CommunitiesEntry.StaffConsoleRow()
+
                 Section("Your data") {
                     SetRow("Where files are kept", if (vm.keepFiles == "cloud") "Phone and cloud" else "This phone") { picking = "keep" }
                     vm.watchedFolders.forEach { f -> SetRow("Follows " + vm.folderLabel(f), "Stop", valueColor = Danger, chevron = false) { vm.unwatchFolder(f) } }

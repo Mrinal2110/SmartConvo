@@ -1,0 +1,32 @@
+name: DoRe Console (web)
+
+on:
+  push:
+    branches: [ main, dore/beta, "claude/**" ]
+    paths: [ "console/**", "design/tokens.json", ".github/workflows/console.yml" ]
+  pull_request:
+    paths: [ "console/**", "design/tokens.json", ".github/workflows/console.yml" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: console
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24", cache: npm, cache-dependency-path: console/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm test
+      - run: npm run build
+      - name: No demo data or source maps in the build
+        run: |
+          ! grep -rl "Bright Minds" dist/assets
+          ! ls dist/assets/*.map 2>/dev/null
