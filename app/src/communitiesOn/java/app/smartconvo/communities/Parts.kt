@@ -151,6 +151,8 @@ internal fun NowReading(listener: Listener) {
 
 /** Reads a publication aloud, paragraph after paragraph, highlighting each word as it is spoken. */
 internal class Listener(context: Context) : TextToSpeech.OnInitListener {
+    // Same speed and reading voice as the rest of dore (Settings → Answers and voice).
+    private val settings = context.applicationContext.getSharedPreferences("settings", 0)
     private val tts = TextToSpeech(context.applicationContext, this)
     private var ready = false
     var speaking by mutableStateOf(false); private set
@@ -161,8 +163,10 @@ internal class Listener(context: Context) : TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         ready = status == TextToSpeech.SUCCESS && tts.setLanguage(Locale.ENGLISH) >= TextToSpeech.LANG_AVAILABLE
         if (!ready) return
-        runCatching { tts.voices.orEmpty().filter { it.locale.language == "en" && !it.isNetworkConnectionRequired }.maxByOrNull { it.quality } }
+        val chosen = settings.getString("voice_name", null)
+        runCatching { tts.voices.orEmpty().let { all -> all.firstOrNull { it.name == chosen && it.locale.language == "en" } ?: all.filter { it.locale.language == "en" && !it.isNetworkConnectionRequired }.maxByOrNull { it.quality } } }
             .getOrNull()?.let { tts.voice = it }
+        tts.setSpeechRate(settings.getFloat("speech_rate", 1.0f))
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) { paragraph = id?.removePrefix("p")?.toIntOrNull() ?: -1; word = null }
             override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) {

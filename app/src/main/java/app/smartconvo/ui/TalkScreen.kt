@@ -118,7 +118,8 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit, stackId: Str
     var shownSeq by remember { mutableStateOf<Long?>(null) }
     var ended by remember { mutableStateOf(false) }
     LaunchedEffect(vm.speechRate) { speaker.rate = vm.speechRate }
-    LaunchedEffect(vm.voiceLanguage) { delay(400); speaker.language(vm.voiceLanguage) }
+    LaunchedEffect(vm.pronunciations) { speaker.say = vm.pronunciations }
+    LaunchedEffect(vm.voiceLanguage, vm.voiceName) { delay(400); speaker.language(vm.voiceLanguage); speaker.useVoice(vm.voiceName) }
     DisposableEffect(Unit) { onDispose { speech.stop(); speaker.stop(); speaker.shutdown() } }
     fun end() { if (!ended) { ended = true; speech.stop(); speaker.stop(); onEnd() } }
     BackHandler { end() }
@@ -185,21 +186,19 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit, stackId: Str
     }
 
     // ------------------------------------------------------------------ Listen: read the file aloud
-    val passages = remember(doc) { doc?.blocks.orEmpty().filter { it.kind != BlockKind.FURNITURE && it.text.isNotBlank() } }
-    var index by rememberSaveable { mutableIntStateOf(0) }
-    var playing by remember { mutableStateOf(false) }
-    DisposableEffect(speaker) {
-        val main = android.os.Handler(android.os.Looper.getMainLooper())
-        speaker.onUtteranceDone = { id -> if (id.startsWith("p")) main.post { index = (id.removePrefix("p").toIntOrNull() ?: index) + 1 } }
-        onDispose { speaker.onUtteranceDone = null }
-    }
-    LaunchedEffect(playing, index, listenMode) {
-        if (!listenMode || !playing) return@LaunchedEffect
-        if (index >= passages.size) { playing = false; index = 0; return@LaunchedEffect }
-        speaker.speak(passages[index].text, "p$index")
-    }
+    // dore's read-aloud player (word highlight, speed, sleep timer, resume where you stopped); see ReadAloud.
+    val parts = remember(doc, vm.pronunciations) { doc?.let { app.smartconvo.engine.voice.ListenScript.build(it, vm.pronunciations) }.orEmpty() }
+    var player by remember(doc) { mutableStateOf<app.smartconvo.voice.ReadAloud?>(null) }
+    DisposableEffect(doc) { onDispose { player?.shutdown() } }
     LaunchedEffect(listenMode) {
-        if (listenMode) { speech.stop(); speaker.stop(); state = Voice.READY } else { playing = false; speaker.stop() }
+        if (listenMode) {
+            speech.stop(); speaker.stop(); state = Voice.READY
+            if (player == null && doc != null && parts.isNotEmpty()) player = app.smartconvo.voice.ReadAloud(
+                context, parts, vm.listenPlace(doc.docId), vm.speechRate, vm.voiceLanguage, vm.voiceName,
+                onPlace = { vm.saveListenPlace(doc.docId, it) }, onFinished = { vm.track(app.smartconvo.communities.Event.LISTEN_FINISH) },
+            )
+            vm.track(app.smartconvo.communities.Event.LISTEN_START)
+        } else player?.pause()
     }
 
     val body: @Composable () -> Unit = {
@@ -229,13 +228,13 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit, stackId: Str
                     if (turn == null) Suggestions(vm, docId, stackId) { ask(it) } else Exchange(vm, turn, heard)
                     note?.let { Text(it, fontSize = 13.sp, color = Danger, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)) }
                     // Read the file aloud, from the top or where you left off.
-                    if (passages.isNotEmpty()) Row(
+                    if (parts.isNotEmpty()) Row(
                         Modifier.padding(top = 14.dp).clip(CircleShape).clickable { listenMode = true }.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(painterResource(R.drawable.nk_listen), null, Modifier.size(18.dp), tint = Pill)
                         Spacer(Modifier.width(8.dp))
-                        Text("Listen to this file", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Pill)
+                        Text(if (doc != null && vm.listenPlace(doc.docId) > 0) "Resume listening" else "Listen to this file", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Pill)
                     }
                 }
                 if (state == Voice.SPEAKING) Text(
@@ -268,15 +267,15 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit, stackId: Str
                     Spacer(Modifier.width(6.dp))
                     Text("Back to Talk", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Pill)
                 }
-                ListenPane(
-                    vm, doc, passages, index, playing,
-                    onSeek = { speaker.stop(); index = it },
-                    onPlay = { playing = !playing; if (!playing) speaker.stop() },
-                    onOpen = {
-                        val p = passages.getOrNull(index)
-                        if (vm.originals.has(doc.docId)) nav.push(Dest.FileView(doc.docId)) else nav.push(Dest.WhatDoreRead(doc.docId, p?.ordinal))
-                    },
-                )
+                player?.let { p ->
+                    ListenPane(
+                        vm, doc, p,
+                        onOpen = {
+                            val part = p.parts.getOrNull(p.index)
+                            if (vm.originals.has(doc.docId)) nav.push(Dest.FileView(doc.docId)) else nav.push(Dest.WhatDoreRead(doc.docId, part?.ordinal))
+                        },
+                    )
+                }
             }
         }
     }
@@ -403,10 +402,11 @@ private fun Exchange(vm: AppViewModel, turn: ChatTurn, heard: String) {
                 fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
+            val ctx = LocalContext.current
             a.citations.firstOrNull()?.let { c ->
                 Row(
                     Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).border(1.dp, Line, RoundedCornerShape(18.dp))
-                        .clickable { if (vm.originals.has(c.docId)) nav.push(Dest.FileView(c.docId)) else nav.push(Dest.WhatDoreRead(c.docId, c.blockOrdinal)) }
+                        .clickable { SourceJump.open(vm, nav, ctx, a, c) }
                         .semantics { role = Role.Button }.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -426,61 +426,64 @@ private fun Exchange(vm: AppViewModel, turn: ChatTurn, heard: String) {
     }
 }
 
-/** Listen (kit 06 Read aloud): the passage being read on its page, the line large below, a scrubber and controls. */
+/** Listen (kit 06 Read aloud): the passage being read on its page, the line large below with the word being said lit, and the player. */
 @Composable
-private fun ColumnScope.ListenPane(
-    vm: AppViewModel, doc: DocumentRevision, passages: List<Block>, index: Int, playing: Boolean,
-    onSeek: (Int) -> Unit, onPlay: () -> Unit, onOpen: () -> Unit,
-) {
-    val p = passages.getOrNull(index.coerceIn(0, (passages.size - 1).coerceAtLeast(0)))
+private fun ColumnScope.ListenPane(vm: AppViewModel, doc: DocumentRevision, p: app.smartconvo.voice.ReadAloud, onOpen: () -> Unit) {
+    val parts = p.parts
+    val index = p.index
+    val part = parts.getOrNull(index)
+    val tone = readerTone(if (Colors.p.dark) "night" else "paper")
     Spacer(Modifier.height(16.dp))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).border(1.dp, Line, RoundedCornerShape(19.dp))) {
         Row(Modifier.fillMaxWidth().background(Card).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.nk_file), null, Modifier.size(18.dp), tint = GoldText)
             Spacer(Modifier.width(10.dp))
             Text(vm.titleOf(doc.docId), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            p?.locator?.page?.let { pg -> Text("Page $pg" + (doc.pageCount?.let { " of $it" } ?: ""), fontSize = 13.sp, color = Muted) }
+            part?.page?.let { pg -> Text("Page $pg" + (doc.pageCount?.let { " of $it" } ?: ""), fontSize = 13.sp, color = Muted) }
             Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onOpen).semantics { contentDescription = "Open the file at this passage"; role = Role.Button }, contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.nk_expand), null, Modifier.size(18.dp), tint = TextHi)
             }
         }
-        // The page: the passages around the one being read, the current one marked like the kit.
-        Column(Modifier.fillMaxWidth().height(220.dp).background(Color(0xFFFBF8F1)).padding(16.dp), verticalArrangement = Arrangement.Center) {
+        // The page: the passages around the one being read, the current one marked like the kit (paper by day, night in dark mode).
+        Column(Modifier.fillMaxWidth().height(200.dp).background(tone.bg).padding(16.dp), verticalArrangement = Arrangement.Center) {
             for (k in (index - 1)..(index + 1)) {
-                val b = passages.getOrNull(k) ?: continue
+                val b = parts.getOrNull(k) ?: continue
                 val now = k == index
                 Text(
-                    b.text, maxLines = if (now) 4 else 2, overflow = TextOverflow.Ellipsis,
+                    b.shown, maxLines = if (now) 4 else 2, overflow = TextOverflow.Ellipsis,
                     fontSize = if (now) 17.sp else 14.sp, fontWeight = if (now) FontWeight.Bold else FontWeight.Normal,
-                    color = if (now) Color(0xFF2A2418) else Color(0xFF8A847A),
-                    modifier = Modifier.padding(vertical = 4.dp).then(
-                        if (now) Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFF2E9CB)).border(2.dp, Color(0xFFB07F1E), RoundedCornerShape(12.dp)).padding(12.dp) else Modifier,
+                    color = if (now) tone.text else tone.muted,
+                    modifier = Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).clickable { p.seek(k) }.then(
+                        if (now) Modifier.background(Pill.copy(alpha = 0.12f)).border(2.dp, Pill, RoundedCornerShape(12.dp)).padding(12.dp) else Modifier,
                     ),
                 )
             }
         }
     }
-    Spacer(Modifier.height(18.dp))
-    FaceWordmark(if (playing) Voice.SPEAKING else Voice.READY, 0f, size = 34f)
+    Spacer(Modifier.height(14.dp))
+    // The line being read, large, with the word being said lit.
+    val w = p.word
     Text(
-        p?.text.orEmpty(), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp, maxLines = 5, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f).padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        buildAnnotatedString {
+            val t = part?.shown.orEmpty()
+            append(t)
+            if (w != null && w.last < t.length) addStyle(SpanStyle(background = Pill.copy(alpha = 0.3f), color = GoldText), w.first, w.last + 1)
+        },
+        fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp, maxLines = 6, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f).padding(top = 4.dp).verticalScroll(rememberScrollState()),
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("${index + 1}", fontSize = 13.sp, color = Muted)
         Slider(
-            value = index.toFloat().coerceAtMost((passages.size - 1).coerceAtLeast(1).toFloat()), onValueChange = { onSeek(it.toInt()) },
-            valueRange = 0f..(passages.size - 1).coerceAtLeast(1).toFloat(),
+            value = index.toFloat().coerceAtMost((parts.size - 1).coerceAtLeast(1).toFloat()), onValueChange = { p.seek(it.toInt()) },
+            valueRange = 0f..(parts.size - 1).coerceAtLeast(1).toFloat(),
             modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
             colors = SliderDefaults.colors(thumbColor = Pill, activeTrackColor = Pill, inactiveTrackColor = Card2),
         )
-        Text("${passages.size}", fontSize = 13.sp, color = Muted)
+        Text("${parts.size}", fontSize = 13.sp, color = Muted)
     }
-    Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        RoundControl(R.drawable.nk_prev, "Previous passage", Card, TextHi, 56.dp) { onSeek((index - 1).coerceAtLeast(0)) }
-        RoundControl(if (playing) R.drawable.nk_pause else R.drawable.nk_play, if (playing) "Pause" else "Read aloud", Pill, OnPill, 72.dp, onPlay)
-        RoundControl(R.drawable.nk_forward, "Next passage", Card, TextHi, 56.dp) { onSeek((index + 1).coerceAtMost(passages.size - 1)) }
-    }
+    ListenBar(p, onSpeed = { vm.updateSpeechRate(it); p.speed(it) }, onSleep = { vm.track(app.smartconvo.communities.Event.SLEEP_TIMER_SET) }, onClose = null)
+    Spacer(Modifier.height(8.dp))
 }
 
 @Composable

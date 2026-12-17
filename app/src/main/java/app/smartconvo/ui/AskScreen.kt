@@ -184,6 +184,10 @@ fun AskScreen(
     // Turns seen unanswered on this screen: only these reveal and are read aloud when the answer comes.
     val live = remember { mutableStateMapOf<Long, Boolean>() }
     DisposableEffect(Unit) { onDispose { speech.stop(); speaker.shutdown() } }
+    // Chat answers read aloud use the same speed, language and voice as Talk (Settings → Answers and voice).
+    LaunchedEffect(vm.speechRate) { speaker.rate = vm.speechRate }
+    LaunchedEffect(vm.pronunciations) { speaker.say = vm.pronunciations }
+    LaunchedEffect(vm.voiceLanguage, vm.voiceName) { kotlinx.coroutines.delay(400); speaker.language(vm.voiceLanguage); speaker.useVoice(vm.voiceName) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val imeVisible = WindowInsets.isImeVisible
@@ -261,7 +265,15 @@ fun AskScreen(
         if (home) HomeHeader(vm, onHistory = { vm.loadHistory(); showingHistory = true }, overScene = panorama)
         else if (!embedded && docId != null) { DocHeader(vm, docId); ChatTalkSwitch { nav.push(Dest.Talk(docId)) } }
         WorkCard(vm, Modifier.padding(horizontal = 6.dp))
+        // Spotlight: the answer whose source is lit behind the chat; the latest until another is tapped.
+        var spotSeq by remember(docId) { mutableStateOf<Long?>(null) }
+        val spotOn = docId != null && stackId == null && !home && vm.spotlight
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (spotOn && vm.chat.isNotEmpty()) {
+                val done = vm.chat.filter { it.state == TurnState.DONE && it.answer != null }
+                val shown = done.firstOrNull { it.seq == spotSeq } ?: done.lastOrNull()
+                SpotlightBackdrop(vm, docId!!, shown?.answer, turns = vm.chat.size, hidden = imeVisible)
+            }
             if (vm.chat.isEmpty()) { if (home) Greeting(vm, hour) else ChatIntro(vm, docId, stackId) { q -> vm.ask(q, focusDoc?.let { Scope.OneDocument(it) }) } }
             else LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 6.dp), state = listState, reverseLayout = true,
@@ -276,7 +288,8 @@ fun AskScreen(
                             turn, onOpenSource, onSpeak = { speaker.speak(it) },
                             reveal = live[turn.seq] == true || (live.containsKey(turn.seq) && turn.state == TurnState.DONE && !speakAnswers && live[turn.seq] != false),
                             onRetry = { vm.retry(turn.seq) }, onAskAgain = { vm.ask(turn.question, turn.target) },
-                            onShowPage = { a -> a.citations.firstOrNull()?.let { c -> if (vm.originals.has(c.docId)) nav.push(Dest.FileView(c.docId)) else nav.push(Dest.WhatDoreRead(c.docId, c.blockOrdinal)) } },
+                            onSpot = if (spotOn) ({ spotSeq = turn.seq; vm.track(app.smartconvo.communities.Event.SPOTLIGHT_ANSWER) }) else null,
+                            onShowPage = { a -> SourceJump.open(vm, nav, context, a) },
                             onCheck = { checking = turn }, onReport = { reporting = turn },
                             footer = { a -> app.smartconvo.communities.CommunitiesEntry.AnswerFooter(vm, turn.question, a) },
                         )
@@ -594,6 +607,8 @@ fun TurnView(
     reveal: Boolean = false, onRetry: () -> Unit = {}, onAskAgain: () -> Unit = {},
     onShowPage: (AnswerRecord) -> Unit = {}, onCheck: () -> Unit = {}, onReport: () -> Unit = {},
     footer: @Composable (AnswerRecord) -> Unit = {},
+    /** Spotlight: tapping the answer lights its source behind the chat (single-file chat only). */
+    onSpot: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -626,7 +641,8 @@ fun TurnView(
                         Box(
                             Modifier.combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() }, indication = null,
-                                onClick = {}, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
+                                onClick = { onSpot?.invoke() }, onClickLabel = if (onSpot != null) "Show its source behind the chat" else null,
+                                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
                                 onLongClickLabel = "Answer actions",
                             ),
                         ) {

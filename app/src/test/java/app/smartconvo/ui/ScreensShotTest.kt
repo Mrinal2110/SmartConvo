@@ -85,7 +85,13 @@ class ScreensShotTest {
     }
     @Test fun whatDoreRead() {
         val v = vm(); val doc = v.documents.first { it.name.startsWith("Statement") }
-        shot("05-what-dore-read") { ReaderScreen(doc, null, FactsHook(v.factsVersion, { v.keyFacts(doc) }, { v.factHistory(doc, it) }, { l, x -> v.correctFact(doc, l, x) }, { v.undoFact(doc, it) }), testing = true) {} }
+        shot("05-what-dore-read") { ReaderScreen(v, doc, null, facts = FactsHook(v.factsVersion, { v.keyFacts(doc) }, { v.factHistory(doc, it) }, { l, x -> v.correctFact(doc, l, x) }, { v.undoFact(doc, it) }), testing = true) {} }
+    }
+    /** Spotlight: the text view opened from an answer, at the cited passage with the quoted words lit. */
+    @Test fun whatDoreReadAtSource() {
+        val v = vm(); val doc = v.documents.first { it.name.startsWith("Statement") }
+        val b = doc.blocks.first { it.kind == app.smartconvo.engine.BlockKind.PARAGRAPH || it.kind == app.smartconvo.engine.BlockKind.LINE }
+        shot("05b-what-dore-read-source") { ReaderScreen(v, doc, b.ordinal, highlight = 0 until minOf(12, b.text.length)) {} }
     }
     private fun lake(h: Hour) {
         rule.setContent { SmartConvoTheme(false) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size(390.dp, 505.dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides true) { Scene(h, androidx.compose.ui.Modifier.size(390.dp, 505.dp)) } } } }

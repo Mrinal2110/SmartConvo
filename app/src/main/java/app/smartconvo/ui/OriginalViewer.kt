@@ -65,6 +65,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -88,9 +90,17 @@ import java.io.File
  * View shows the document as it was imported, read-only: PDF pages drawn on the phone, text and CSV
  * natively, and Office/EPUB files handed to an installed viewer app with a temporary read-only grant.
  * Nothing is edited, run or sent anywhere. [onTextView] switches to our extracted reading view.
+ *
+ * Spotlight: opened from an answer, a PDF starts on the cited [page] and each cited block in [marks] is drawn
+ * over its page in gold, or as an amber outline when dore was [unsure]. The box is the whole passage, as the
+ * layout reader measured it; the exact quoted words are in the chat and the text view.
  */
 @Composable
-fun OriginalViewer(originals: Originals, doc: DocumentRevision, onTextView: () -> Unit, onClose: () -> Unit) {
+fun OriginalViewer(
+    originals: Originals, doc: DocumentRevision, onTextView: () -> Unit,
+    page: Int? = null, marks: List<app.smartconvo.engine.Block> = emptyList(), unsure: Boolean = false,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     FullScreen {
         var noApp by remember { mutableStateOf(false) }
@@ -109,21 +119,28 @@ fun OriginalViewer(originals: Originals, doc: DocumentRevision, onTextView: () -
         var jump by remember { mutableStateOf(false) }
         val listState = rememberLazyListState()
         val scope = rememberCoroutineScope()
-        val page by remember { derivedStateOf { listState.firstVisibleItemIndex + 1 } }
+        val shownPage by remember { derivedStateOf { listState.firstVisibleItemIndex + 1 } }
+        // Open on the cited page once the pages are known.
+        LaunchedEffect(opened) {
+            val pdf = opened as? Loaded.Pdf ?: return@LaunchedEffect
+            val p = page ?: return@LaunchedEffect
+            if (p in 1..pdf.pages.count) listState.scrollToItem(p - 1)
+        }
         Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(kit(app.smartconvo.R.drawable.nk_back), "Close document", tint = TextHi) }
                 Column(Modifier.weight(1f)) {
                     Text(displayTitle(doc.name), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val pdf = loaded as? Loaded.Pdf
-                    val sub = if (pdf != null) "Page $page of ${pdf.pages.count} · pinch to zoom" else formatTag(doc.format)
+                    val scanned = marks.any { it.origin != app.smartconvo.engine.Origin.TYPED }
+                    val sub = if (pdf != null) "Page $shownPage of ${pdf.pages.count}" + (if (scanned) " · read from a scan" else if (marks.isNotEmpty()) " · source marked" else " · pinch to zoom") else formatTag(doc.format)
                     Text(sub, fontSize = 12.sp, color = Muted, modifier = if (pdf != null && pdf.pages.count > 1) Modifier.clickable { jump = true } else Modifier)
                 }
                 IconButton(onClick = onTextView) { Icon(kit(app.smartconvo.R.drawable.nk_file), "Text view", tint = TextHi) }
             }
             when (val l = loaded) {
                 Loaded.Loading, is Loaded.External -> Box(Modifier.fillMaxSize())
-                is Loaded.Pdf -> PdfPages(l.pages, listState)
+                is Loaded.Pdf -> PdfPages(l.pages, listState, marks.filter { it.box != null && it.locator.page != null }, unsure)
                 is Loaded.Plain -> PlainText(l.paragraphs)
                 is Loaded.Grid -> CsvGrid(l.rows)
                 Loaded.NoApp -> Note("No app on this phone opens this kind of file. The text view shows what DoRe read from it.", onTextView)
@@ -189,7 +206,14 @@ class PdfPages(file: File) {
     private val lock = Mutex()
     val count = renderer.pageCount
     /** Width / height of each page, read once up front so the list can lay out before drawing. */
-    val ratios: List<Float> = List(count) { i -> renderer.openPage(i).use { p -> p.width.toFloat() / p.height.coerceAtLeast(1) } }
+    /** Each page's size in points, as drawn (crop box, rotation applied), read once up front so the list can lay out before drawing. */
+    val widths: List<Float>
+    val heights: List<Float>
+    init {
+        val sizes = List(count) { i -> renderer.openPage(i).use { p -> p.width.toFloat().coerceAtLeast(1f) to p.height.toFloat().coerceAtLeast(1f) } }
+        widths = sizes.map { it.first }; heights = sizes.map { it.second }
+    }
+    val ratios: List<Float> = List(count) { i -> widths[i] / heights[i] }
     private val cache = object : LruCache<String, Bitmap>(CACHE_BYTES) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount }
     @Volatile private var closed = false
 
@@ -224,7 +248,7 @@ class PdfPages(file: File) {
 
 /** Pages one under another; pinch (or double-tap) to zoom, then scroll both ways. Pages are re-drawn sharper when zoomed. */
 @Composable
-private fun PdfPages(pages: PdfPages, state: androidx.compose.foundation.lazy.LazyListState) {
+private fun PdfPages(pages: PdfPages, state: androidx.compose.foundation.lazy.LazyListState, marks: List<app.smartconvo.engine.Block> = emptyList(), unsure: Boolean = false) {
     var zoom by remember { mutableFloatStateOf(1f) }
     BoxWithConstraints(
         Modifier.fillMaxSize().background(Card2)
@@ -257,8 +281,33 @@ private fun PdfPages(pages: PdfPages, state: androidx.compose.foundation.lazy.La
                         contentAlignment = Alignment.Center,
                     ) {
                         bmp?.let { Image(it.asImageBitmap(), "Page ${i + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+                        val here = marks.filter { it.locator.page == i + 1 }
+                        if (here.isNotEmpty()) SourceMarks(here.mapNotNull { it.box }, pages.widths[i], pages.heights[i], unsure)
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The cited passages on one page: [boxes] are in page points, scaled to the page as drawn. A small margin
+ * keeps the mark off the letters. Gold fill when dore is sure; an amber outline asks you to check.
+ */
+@Composable
+private fun SourceMarks(boxes: List<app.smartconvo.engine.Box>, pageW: Float, pageH: Float, unsure: Boolean) {
+    val fill = Gold
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize().semantics { contentDescription = if (unsure) "Source marked, check it" else "Source marked" }) {
+        val pad = 3.dp.toPx()
+        for (b in boxes) {
+            val (l, t, r0, b0) = SourceJump.onPage(b, pageW, pageH, size.width, size.height).let { listOf(it[0], it[1], it[2], it[3]) }
+            val tl = androidx.compose.ui.geometry.Offset(l - pad, t - pad)
+            val sz = androidx.compose.ui.geometry.Size(r0 - l + 2 * pad, b0 - t + 2 * pad)
+            val r = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+            if (unsure) drawRoundRect(fill, tl, sz, r, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx()))))
+            else {
+                drawRoundRect(fill.copy(alpha = 0.30f), tl, sz, r, blendMode = androidx.compose.ui.graphics.BlendMode.Multiply)
+                drawRect(fill, tl.copy(x = tl.x - 4.dp.toPx()), androidx.compose.ui.geometry.Size(2.5.dp.toPx(), sz.height))
             }
         }
     }
