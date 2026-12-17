@@ -186,11 +186,29 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
             swapped = swapped.replace(Regex("\\b${Regex.escape(w)}\\b"), use)
         }
         if (swapped != s) out += swapped
+        // Word endings: "reserve" asked, "reservations" written; "pay" / "payment", "supervises" / "supervision".
+        var derived = s
+        for (w in words) {
+            if (w.length < 3 || Text.stem(w) in docWords || w in GENERIC || w in LOOSE) continue
+            val root = root(w) ?: continue
+            val match = docWords.filter { d -> d != w && root(d) == root }.minByOrNull { it.length } ?: continue
+            derived = derived.replace(Regex("\\b${Regex.escape(w)}\\b"), match)
+        }
+        if (derived != s && derived != swapped) out += derived
         // Concepts: everyday wording → the term the document would use.
         concept(s)?.let { c ->
             c.terms.firstOrNull { t -> Text.contentTokens(t).all { it in docWords } }?.let { term -> out += "what is $term" }
         }
         return out.distinct().filter { it != s }
+    }
+
+    /** A word's family root for word-ending matches: "reservations", "reserve" → "reserv"; "payment", "pay" → "pay". */
+    private fun root(w: String): String? {
+        var t = w.lowercase()
+        if (t.length > 4 && t.endsWith("s") && !t.endsWith("ss")) t = t.dropLast(1)
+        for (suf in DERIVATIONAL) if (t.length - suf.length >= 3 && t.endsWith(suf)) { t = t.dropLast(suf.length); break }
+        if (t.length > 3 && t.endsWith("e")) t = t.dropLast(1)
+        return t.takeIf { it.length >= 3 && it.length + 1 >= w.length / 2 }
     }
 
     /** The concept whose cue best matches the question: a cue phrase inside it, or most of a cue's words. */
@@ -409,6 +427,7 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         private const val FEEDBACK_WEIGHT = 0.3
         private val WHAT_IS = Regex("^(?:(?:and |so )?what(?:'s| is| are| about)|define|meaning of|what do you mean by) (?:an? |the )?([a-z][a-z -]{1,40})\\??$")
         /** Words with so many senses that a WordNet swap misleads ("number" → "amount", "full" → "total"). */
+        private val DERIVATIONAL = listOf("isation", "ization", "ation", "ition", "ision", "ment", "ance", "ence", "ings", "ing", "ion", "ive", "ise", "ize", "ised", "ized", "ises", "izes", "ed", "al")
         private val LOOSE = setOf("number", "numbers", "second", "first", "third", "last", "full", "total", "amount", "part", "point",
             "time", "date", "name", "line", "place", "case", "kind", "type", "form", "item", "list", "unit", "rate", "term", "value",
             "level", "order", "state", "status", "record", "detail", "details", "note", "issue", "matter", "thing", "way", "side", "head")
