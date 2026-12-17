@@ -325,17 +325,47 @@ private fun StatusLine(state: Voice, level: Float) {
     }
 }
 
-/** Before the first question: a heading and three questions to start with (kit 06). */
+/** What kind of paper a file is, from its name and first lines: picks starter questions dore answers well. */
+private enum class Paper { STATEMENT, INVOICE, PAYSLIP, OTHER }
+
+private fun paperOf(doc: DocumentRevision): Paper {
+    val text = doc.name + " " + doc.blocks.take(20).joinToString(" ") { it.text }
+    return when {
+        Regex("(?i)payslip|pay slip|salary slip|net pay").containsMatchIn(text) -> Paper.PAYSLIP
+        Regex("(?i)statement|passbook|opening balance|closing balance").containsMatchIn(text) -> Paper.STATEMENT
+        Regex("(?i)invoice|bill no|grand total|amount due").containsMatchIn(text) -> Paper.INVOICE
+        else -> Paper.OTHER
+    }
+}
+
+/**
+ * Before the first question: a heading and up to three questions to start with (kit 06). Every question here was
+ * checked against sample files (engine ChipProbe): it gets the right answer when the file has that kind of paper.
+ * Questions that came back empty or wrong (key dates, amounts mentioned, why a balance dropped) are not offered.
+ */
 @Composable
 internal fun Suggestions(vm: AppViewModel, docId: String?, stackId: String? = null, onAsk: (String) -> Unit) {
     val doc = docId?.let { vm.document(it) }
-    val statement = doc != null && Regex("(?i)statement|passbook|bank").containsMatchIn(doc.name + " " + doc.blocks.take(20).joinToString(" ") { it.text })
-    val kind = when { stackId != null -> "this stack"; doc == null -> "your files"; statement -> "your statement"; else -> "this file" }
-    val questions = when {
-        stackId != null -> listOf("Which files are in this stack?", "Summarize these files", "Which file should I open first?")
-        statement -> listOf("Why did my balance drop?", "What did I start with?", "How much came in?")
-        doc != null -> listOf("What is this about?", "What are the key dates?", "What amounts are mentioned?")
-        else -> listOf("What's due this month?", "Which files mention rent?", "What's my latest balance?")
+    val paper = doc?.let(::paperOf)
+    val kind = when { stackId != null -> "this stack"; doc == null -> "your files"; paper == Paper.STATEMENT -> "your statement"; else -> "this file" }
+    val questions = remember(docId, stackId, vm.documents) {
+        when {
+            stackId != null -> listOf("Which files are in this stack?", "Summarize these files")
+            paper == Paper.STATEMENT -> listOf("What is this about?", "What was the opening balance?", "What was the closing balance?")
+            paper == Paper.INVOICE -> listOf("Who is it from?", "What is the total?", "When is it due?")
+            paper == Paper.PAYSLIP -> listOf("What is the net pay?", "Who is it for?", "What is this about?")
+            doc != null -> listOf("What is this about?")
+            else -> {
+                // Home: one question per kind of paper in My Space, so each one has something to answer from.
+                val have = vm.documents.map(::paperOf).toSet()
+                buildList {
+                    if (Paper.STATEMENT in have) add("What was my closing balance?")
+                    if (Paper.PAYSLIP in have) add("What's my net pay?")
+                    if (Paper.INVOICE in have) add("What's the total on my invoice?")
+                    add("Which files mention rent?")
+                }.take(3)
+            }
+        }
     }
     Text("Ask about $kind", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, textAlign = TextAlign.Center, color = TextHi)
     Text("Answers link back to the file in My Space.", fontSize = 15.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
