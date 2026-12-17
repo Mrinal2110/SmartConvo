@@ -187,6 +187,8 @@ class AnswerEngine(
         answer = PassageProof.includeConditions(Evidence.check(answer, idx), idx)
         // Type, evidence, math and confidence: a wrong kind of value is blocked, a doubtful one says "check page N".
         answer = AnswerChecks.apply(q, answer, idx)
+        // Never guess between look-alikes: "What is Rao's extension?" with Anil Rao and Kavya Rao on file.
+        if (answer.outcome == Outcome.ANSWERED && (lastRoute == "field-or-prose" || lastRoute.startsWith("recovered"))) lookAlikes(q, answer, idx)?.let { answer = it }
         // Lab: DCI Micro may only turn a doubtful answer into "not sure".
         // "50% of that" may only reuse an amount that was actually answered just before.
         if (answer.outcome != Outcome.ANSWERED && answer.outcome != Outcome.CALCULATED) state.lastField = null
@@ -677,6 +679,39 @@ class AnswerEngine(
         val p = hits.filter { it.second == best }.minByOrNull { it.first.block.text.length }!!.first
         val doc = p.doc; val b = p.block
         return ReaderSpan(Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, 0, b.text.length, b.text), 0.5)
+    }
+
+    /**
+     * The answer's sentence holds every word asked, but so do other sentences: two people named Rao, three
+     * policies that each "renew". dore shows each one as written, with where it is, and asks which is meant.
+     * Only when a different sentence matches exactly as well; a word that picks one ("Kavya", "car") wins outright.
+     */
+    private fun lookAlikes(q: String, a: AnswerRecord, idx: LibraryIndex): AnswerRecord? {
+        val cite = a.citations.singleOrNull() ?: return null
+        val asked = Text.contentTokens(q).filter { it !in INTENT_WORDS && it !in LOOK_ALIKE_IGNORE }.map { Text.stem(it) }.distinct()
+        if (asked.size < 2) return null
+        fun covers(sentence: String): Set<String> { val t = Text.tokens(sentence).map { Text.stem(it) }.toSet(); return asked.filter { it in t }.toSet() }
+        val mine = covers(cite.spanText)
+        if (mine.size < asked.size) return null
+        val others = idx.docs.flatMap { d -> d.blocks.flatMap { b -> Text.sentences(b.text).map { r -> Triple(d, b, b.text.substring(r.first, r.last + 1).trim()) } } }
+            .filter { (_, b, sen) -> b.kind != app.smartconvo.engine.BlockKind.HEADING && covers(sen) == mine }
+            .distinctBy { it.third }
+        if (others.size !in 2..5 || others.none { it.third == cite.spanText.trim() || cite.spanText.contains(it.third) || it.third.contains(cite.spanText.trim()) }) return null
+        // A label that says exactly what was asked ("Pass Fee: Rs. 750") or a definition ("X means …") is the answer.
+        val label = cite.spanText.substringBefore(':', "").let { l -> Text.contentTokens(l).map { Text.stem(it) }.toSet() }
+        if (label.isNotEmpty() && label == asked.toSet()) return null
+        if (DEFINITION_Q.containsMatchIn(q) && DEFINES.containsMatchIn(cite.spanText)) return null
+        if (CONDITION_Q.containsMatchIn(q)) return null // "when does it not apply" reads conditions, not a directory
+        // Look-alikes are parallel lines (a directory, a list of policies): the same shape with different names.
+        val shapes = others.map { o -> Text.contentTokens(o.third.replace(Regex("[\\d,.:]+"), " ")).map { Text.stem(it) }.toSet() }
+        for (i in shapes.indices) for (j in i + 1 until shapes.size) {
+            val inter = shapes[i].intersect(shapes[j]).size.toDouble(); val union = shapes[i].union(shapes[j]).size.toDouble()
+            if (union == 0.0 || inter / union < 0.3) return null
+        }
+        val lines = others.map { (d, b, sen) -> "• $sen (${d.name}${b.locator.page?.let { ", page $it" } ?: ""})" }
+        val text = "I found ${others.size} that match. Which one do you mean?\n" + lines.joinToString("\n")
+        val cites = others.map { (d, b, sen) -> val i = b.text.indexOf(sen).coerceAtLeast(0); Citation(d.docId, d.revision, d.name, b.ordinal, b.locator, i, i + sen.length, b.text) }
+        return AnswerRecord(Outcome.CLARIFICATION, text, text, citations = cites, options = others.map { it.third.take(60) })
     }
 
     /** "What are his skills?" → the lines under a SECTION TITLE such as "CORE SKILLS" or "EDUCATION". */
@@ -1227,6 +1262,10 @@ class AnswerEngine(
         private val NUMBER_WORDS = Regex("\\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|lakh|crore|million|billion|dozen|half|free)\\b", RegexOption.IGNORE_CASE)
         private val TIME_WORDS = Regex("\\b(noon|midnight|morning|evening|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|weeks?|months?|years?|days?|hours?)\\b", RegexOption.IGNORE_CASE)
         private val POINTS_BACK = Regex("(?i)\\b(their|his|her|they|them|he|she|those)\\b")
+        private val CONDITION_Q = Regex("(?i)\\b(not|never|except|unless|doesn't|don't|isn't|aren't|without)\\b")
+        private val DEFINITION_Q = Regex("(?i)^\\s*(what is|what are|what does .+ mean|define)\\b")
+        private val DEFINES = Regex("(?i)\\b(means|is defined as|refers to|is called|is the process)\\b")
+        private val LOOK_ALIKE_IGNORE = setOf("what", "which", "who", "when", "where", "how", "much", "many", "does", "did", "the", "is", "are", "my", "me", "do")
         private val TWO_PART = Regex("^((?:how|what|when|where|who|which)\\b.+?)\\s+and\\s+(how|what|when|where|who|which)\\b(.+)$", RegexOption.IGNORE_CASE)
         private val WHEN_ASKED = Regex("\\b(when|what time|what date|how soon|which (day|month|year))\\b", RegexOption.IGNORE_CASE)
         private val FIGURE = Regex("(?:₹|\\$|€|£|Rs\\.?|INR)\\s?\\d|\\d")
