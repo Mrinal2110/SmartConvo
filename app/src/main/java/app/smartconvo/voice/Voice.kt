@@ -123,8 +123,18 @@ class Speaker(context: Context, private val onSpeaking: (Boolean) -> Unit = {}) 
         return r >= TextToSpeech.LANG_AVAILABLE
     }
 
+    /** Uses the installed voice chosen in Settings (by its system name); false when it isn't on the phone. */
+    fun useVoice(name: String?): Boolean {
+        if (!ready || name == null) return false
+        val v = runCatching { tts.voices.orEmpty().firstOrNull { it.name == name } }.getOrNull() ?: return false
+        return runCatching { tts.voice = v; true }.getOrDefault(false)
+    }
+
+    /** The person's "Say it like this" list, applied to everything this speaker says. */
+    @Volatile var say: Map<String, String> = emptyMap()
+
     fun speak(text: String) {
-        if (ready) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "answer")
+        if (ready) tts.speak(app.smartconvo.engine.voice.ListenScript.pronounce(text, say), TextToSpeech.QUEUE_FLUSH, null, "answer")
     }
 
     /** A short cue ("Checking.") that the answer will replace as soon as it is ready. */
