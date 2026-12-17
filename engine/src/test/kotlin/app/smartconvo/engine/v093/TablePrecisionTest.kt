@@ -35,4 +35,9 @@ class TablePrecisionTest {
     @Test fun `an abbreviated column is found when the question is spelled out`() {
         assertTrue(engine("Payroll.csv", payroll).ask("What is Kiran Rao's HRA?").display.contains("8,400"))
     }
+
+    @Test fun `a code or a name the sheet does not have is never answered from another row`() {
+        assertEquals(Outcome.MISSING, engine("Rent.csv", rent).ask("What is the maintenance charge for A-101?").outcome)
+        assertEquals(Outcome.MISSING, engine("Payroll.csv", payroll).ask("What is Rahul Verma's basic pay?").outcome)
+    }
 }

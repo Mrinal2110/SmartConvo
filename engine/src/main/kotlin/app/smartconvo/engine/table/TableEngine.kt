@@ -80,12 +80,12 @@ object TableEngine {
         for (t in tables) {
             // Columns named, distinct cell values named, and the sheet's own title ("Sales Q1").
             val score = t.columns.count { c -> words(c).any { it in qWords || Synonyms.expand(it).any { s -> s in qWords } } } +
-                t.rows.flatMap { r -> r.cells.filterNotNull().map { it.text } }.distinct().count { v -> v.length >= 2 && !v.any(Char::isDigit) && Text.containsPhrase(q, v) } +
+                t.rows.flatMap { r -> r.cells.filterNotNull().map { it.text } }.distinct().count { v -> v.length >= 2 && (!v.any(Char::isDigit) || CODE.matches(v)) && Text.containsPhrase(q, v) } +
                 (t.title ?: t.rows.firstOrNull()?.cells?.firstNotNullOfOrNull { it }?.block?.section).orEmpty().let { words(it).count { w -> w in qWords } }
             if (score > 0 && (best == null || score > best.second)) best = t to score
         }
         val table = best?.first ?: return null
-        return answerTable(q, ql, qWords, table)
+        return answerTable(q, ql, qWords, table, docs)
     }
 
     private fun columns(t: DocTable): List<Col> = t.columns.mapIndexed { k, name ->
@@ -102,7 +102,7 @@ object TableEngine {
         return CONCEPTS.any { (verb, cols) -> (verb in qWords) && c.tokens.any { it in cols } }
     }
 
-    private fun answerTable(q: String, ql: String, qWords: Set<String>, t: DocTable): AnswerRecord? {
+    private fun answerTable(q: String, ql: String, qWords: Set<String>, t: DocTable, docs: List<app.smartconvo.engine.DocumentRevision>): AnswerRecord? {
         val cols = columns(t)
         val label = cols.firstOrNull { !it.numeric && it.unique } ?: cols.firstOrNull { !it.numeric } ?: return null
         // Filters: cell values named in the question ("Sales", "Hyderabad", "Arjun Das").
@@ -131,6 +131,16 @@ object TableEngine {
         val textMentioned = cols.filter { !it.numeric && it != label && mentions(it, qWords) && filters.none { f -> f.col == it } }
         val groupCol = GROUP.findAll(ql).mapNotNull { m -> val w = words(m.groupValues[1]); cols.firstOrNull { c -> !c.numeric && c.tokens.any { it in w } } }.firstOrNull()
 
+        // "What is Rahul Verma's basic pay?" over a sheet with no Rahul Verma: say so, never read another row.
+        if (filters.isEmpty() && cmp == null && (numericMentioned.isNotEmpty() || textMentioned.isNotEmpty())) {
+            POSSESSOR.find(q)?.groupValues?.get(1)?.takeIf { who -> who.split(' ').none { it.lowercase() in qWordsIgnored } }?.let { who ->
+                val names = t.rows.mapNotNull { it.text(label.k) }
+                if (names.none { n -> Text.containsPhrase(n, who) || Text.containsPhrase(who, n) } && docs.none { d -> d.blocks.any { b -> Text.containsPhrase(b.text, who) } }) {
+                    val msg = "I couldn't find $who in ${t.title ?: t.doc.name}."
+                    return AnswerRecord(Outcome.MISSING, msg, msg)
+                }
+            }
+        }
         val op = when {
             COMPARE.containsMatchIn(ql) && filters.sumOf { it.values.size } >= 2 -> Op.COMPARE
             groupCol != null && (SUM.containsMatchIn(ql) || AVG.containsMatchIn(ql) || COUNT.containsMatchIn(ql) || numericMentioned.isNotEmpty()) -> Op.GROUP
@@ -256,6 +266,9 @@ object TableEngine {
         filters.any { f -> f.col == label || (f.col.unique && f.values.size == 1) } &&
             t.rows.count { r -> filters.all { f -> r.text(f.col.k)?.let(::norm) in f.values } } == 1
 
+    private val CODE = Regex("(?i)[a-z]{1,4}[- ]?\\d{1,5}[a-z]?|\\d{1,5}[- ]?[a-z]{1,3}")
+    private val POSSESSOR = Regex("\\b([A-Z][a-z]+(?: [A-Z][a-z]+){0,2})'s\\b")
+    private val qWordsIgnored = setOf("what", "who", "which", "when", "how", "is", "the", "my", "your", "today", "this", "that")
     private val VALUE_Q = Regex("^\\s*(what|what's|how much|how many|when|which|where|who)\\b")
     private val ASK_WORDS = setOf("what", "how", "much", "many", "when", "which", "where", "who", "get", "got", "does", "did", "have", "has", "the", "for")
 
