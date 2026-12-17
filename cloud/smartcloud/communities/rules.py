@@ -30,9 +30,12 @@ def clean_handle(raw: str) -> str:
     return raw.strip().lstrip("@").lower()
 
 
-def handle_problem(handle: str) -> str | None:
+def handle_problem(handle: str, official: bool = False) -> str | None:
+    """official: dore's own communities, made by staff in the Console, may use the reserved names."""
     if not HANDLE.match(handle):
         return "Handles use 3 to 30 lowercase letters, digits or _."
+    if official:
+        return None
     if handle in RESERVED or handle.startswith(("dore", "docre", "smartconvo")) or any(
             handle.startswith(r) and len(handle) - len(r) <= 2 for r in ("admin", "official", "support")):
         return "This handle is reserved."
