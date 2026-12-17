@@ -17,7 +17,7 @@ NUM=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
 echo "== APIs"
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com \
   iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com firestore.googleapis.com \
-  secretmanager.googleapis.com cloudscheduler.googleapis.com fcm.googleapis.com firebaserules.googleapis.com \
+  secretmanager.googleapis.com cloudscheduler.googleapis.com fcm.googleapis.com firebaserules.googleapis.com bigquery.googleapis.com \
   firebasestorage.googleapis.com firebase.googleapis.com \
   firebaseappcheck.googleapis.com identitytoolkit.googleapis.com
 
@@ -61,7 +61,8 @@ ADMIN_SA="dore-admin@$PROJECT.iam.gserviceaccount.com"
 gcloud iam service-accounts describe "$ADMIN_SA" >/dev/null 2>&1 || \
   gcloud iam service-accounts create dore-admin --display-name "DoRe Console API"
 # Firestore, Auth admin (roles, disable, delete accounts), and its own signed links for previews.
-for role in roles/datastore.user roles/firebaseauth.admin; do
+# + BigQuery read for the Firebase Analytics export (countries, time in app on the Overview's Audience panel).
+for role in roles/datastore.user roles/firebaseauth.admin roles/bigquery.dataViewer roles/bigquery.jobUser; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$ADMIN_SA" --role "$role" --condition None >/dev/null
 done
 gcloud iam service-accounts add-iam-policy-binding "$ADMIN_SA" --member "serviceAccount:$ADMIN_SA" \

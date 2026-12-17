@@ -69,7 +69,43 @@ def test_questions_per_person_hides_a_tiny_group(monkeypatch):
 
 def test_ga4_not_configured(monkeypatch):
     monkeypatch.setattr(audience, "GA4_PROPERTY", "")
+    monkeypatch.setattr(audience, "BQ_PROJECT", "")
     assert audience.ga4(30) == {"connected": False, "reason": "not_configured"}
+
+
+class _Http:
+    def __init__(self, datasets, rows=None, status=200):
+        self.datasets, self.rows, self.status, self.sql = datasets, rows or [], status, None
+
+    def get(self, url, headers, timeout):
+        assert url.endswith("/projects/p1/datasets")
+        return SimpleNamespace(status_code=self.status, json=lambda: {
+            "datasets": [{"datasetReference": {"datasetId": d}} for d in self.datasets]})
+
+    def post(self, url, headers, timeout, json):
+        self.sql = json["query"]
+        return SimpleNamespace(status_code=200, json=lambda: {
+            "rows": [{"f": [{"v": str(c)} for c in r]} for r in self.rows]})
+
+
+def test_bigquery_export(monkeypatch):
+    monkeypatch.setattr(audience, "BQ_PROJECT", "p1")
+    monkeypatch.setattr(audience, "BQ_DATASET", "")
+    http = _Http(["other", "analytics_123"], rows=[["total", 49, 98, 29_400_000], ["India", 40, 0, 0],
+                                                   ["United States", 6, 0, 0], ["Nepal", 3, 0, 0]])
+    out = audience.bigquery(30, http=http, token="t")
+    assert "`p1.analytics_123.events_*`" in http.sql
+    assert out["connected"] and out["people"] == 49 and out["sessions"] == 98
+    assert out["countries"] == [{"country": "India", "people": 40}, {"country": "United States", "people": 6},
+                                {"country": "Other", "people": 3}]
+    assert out["minutes_per_person"] == 10.0 and out["minutes_per_session"] == 5.0
+
+
+def test_bigquery_without_export_or_access(monkeypatch):
+    monkeypatch.setattr(audience, "BQ_PROJECT", "p1")
+    monkeypatch.setattr(audience, "BQ_DATASET", "")
+    assert audience.bigquery(30, http=_Http(["other"]), token="t") == {"connected": False, "reason": "no_export"}
+    assert audience.bigquery(30, http=_Http([], status=403), token="t") == {"connected": False, "reason": "no_access"}
 
 
 def test_ga4_report_folds_small_countries(monkeypatch):
