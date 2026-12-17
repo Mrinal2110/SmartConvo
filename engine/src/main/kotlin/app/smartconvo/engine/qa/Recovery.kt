@@ -177,8 +177,12 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         var swapped = s
         for (w in words) {
             if (Text.stem(w) in docWords) continue
-            val group = k.synonyms.firstOrNull { g -> g.words.any { it.equals(w, true) || Text.stem(it) == Text.stem(w) } } ?: continue
-            val use = group.words.firstOrNull { it.lowercase() != w && Text.stem(Text.normalize(it)) in docWords } ?: continue
+            val group = k.synonyms.firstOrNull { g -> g.words.any { it.equals(w, true) || Text.stem(it) == Text.stem(w) } }
+            val use = group?.words?.firstOrNull { it.lowercase() != w && Text.stem(Text.normalize(it)) in docWords }
+                // WordNet and the business list: "earnings" asked, "salary" written. One-word swaps only.
+                ?: if (w.length >= 4 && w !in GENERIC && w !in LOOSE && !app.smartconvo.engine.index.Synonyms.isFieldWord(Text.stem(w)))
+                    app.smartconvo.engine.index.WordFamilies.of(w).firstOrNull { it.length >= 4 && !it.contains(' ') && it !in LOOSE && Text.stem(Text.normalize(it)) in docWords } else null
+            if (use == null) continue
             swapped = swapped.replace(Regex("\\b${Regex.escape(w)}\\b"), use)
         }
         if (swapped != s) out += swapped
@@ -404,6 +408,10 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         private val PERSONAL = Regex("\\b(his|her|hers|their|him|he|she|they|my|mine)\\b")
         private const val FEEDBACK_WEIGHT = 0.3
         private val WHAT_IS = Regex("^(?:(?:and |so )?what(?:'s| is| are| about)|define|meaning of|what do you mean by) (?:an? |the )?([a-z][a-z -]{1,40})\\??$")
+        /** Words with so many senses that a WordNet swap misleads ("number" → "amount", "full" → "total"). */
+        private val LOOSE = setOf("number", "numbers", "second", "first", "third", "last", "full", "total", "amount", "part", "point",
+            "time", "date", "name", "line", "place", "case", "kind", "type", "form", "item", "list", "unit", "rate", "term", "value",
+            "level", "order", "state", "status", "record", "detail", "details", "note", "issue", "matter", "thing", "way", "side", "head")
         private val GENERIC = setOf("what", "how", "why", "when", "where", "which", "who", "does", "do", "did", "is", "are", "go", "goes", "get", "make", "happen", "happens", "tell", "explain", "mean", "work", "works")
         val VALUE = Regex("(\\d[\\d,]*(?:\\.\\d+)?)\\s?(mAh|Ah|Wh|kWh|kW|W|V|kV|mV|Hz|GB|TB|MB|mm|cm|kg|g|gm|lbs?|oz|inch(?:es)?|in|L|ml|litres?|liters?|rpm|km/h|kmph|mph|°C|°F|hours?|hrs?|minutes?|mins?|days?|weeks?|months?|years?)\\b")
         val EXCEPTION = Regex("(?i)\\b(except(?: for| when| if)?|unless|other than|excluding|but not|save for|provided that|subject to)\\b")
