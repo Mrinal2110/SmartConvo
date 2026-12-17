@@ -47,8 +47,10 @@ def _fs():
 # ---------------------------------------------------------------- caller
 
 class Caller:
-    def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False):
+    def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False):
         self.uid, self.anonymous, self.moderator, self.unverified = uid, anonymous, moderator, unverified
+        # Set only by the DoRe Console API (admin/official.py) for dore's own content: no daily limits.
+        self.official = official
 
 
 def caller(authorization: str | None = Header(default=None)) -> Caller:
@@ -109,6 +111,9 @@ def _profile(db, uid: str) -> dict:
     data = {"created_at": created, "strikes": 0}
     ref.set(data, merge=True)
     return data
+
+
+OFFICIAL_LIMIT = 500  # dore's own content, posted by staff from the Console
 
 
 def _limit_for(profile: dict, kind: str) -> int:
@@ -214,7 +219,7 @@ def _verified_names(db) -> list[str]:
 def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> dict:
     db = backend.get().db
     handle = rules.clean_handle(body.handle)
-    problem = rules.handle_problem(handle)
+    problem = rules.handle_problem(handle, official=c.official)
     if problem:
         raise HTTPException(422, problem)
     name = " ".join(body.name.split())
@@ -225,7 +230,7 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
         if copied:
             raise HTTPException(409, "too close to a verified community's name")
     profile = _profile(db, c.uid)
-    limit = _limit_for(profile, "community")
+    limit = OFFICIAL_LIMIT if c.official else _limit_for(profile, "community")
     cid = uuid.uuid4().hex[:20]
     handle_ref = db.collection("handles").document(handle)
     community_ref = db.collection("communities").document(cid)
@@ -498,7 +503,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
     d = _community(db, cid)
     if not _is_admin(d, c.uid):
         raise HTTPException(403, "only this community's owner or admins can publish")
-    limit = _limit_for(_profile(db, c.uid), "publication")
+    limit = OFFICIAL_LIMIT if c.official else _limit_for(_profile(db, c.uid), "publication")
     pid = uuid.uuid4().hex[:20]
     pref = db.collection("publications").document(pid)
     counter = _counter_ref(db, c.uid, "publication")

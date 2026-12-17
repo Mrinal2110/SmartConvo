@@ -1,5 +1,5 @@
 import {
-  IconBooks, IconChartLine, IconFlag, IconHistory, IconLogout, IconMoon, IconSettings, IconSun, IconUsers,
+  IconBooks, IconChartLine, IconRosetteDiscountCheck, IconFlag, IconHistory, IconLogout, IconMoon, IconSettings, IconSun, IconUsers,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import type { User } from "firebase/auth";
@@ -13,17 +13,19 @@ import type { Me, ReportItem, Role } from "./lib/types";
 import { Audit } from "./pages/Audit";
 import { Library } from "./pages/Library";
 import { Moderation } from "./pages/Moderation";
+import { Official } from "./pages/Official";
 import { Overview } from "./pages/Overview";
 import { Settings } from "./pages/Settings";
 import { Users } from "./pages/Users";
 
 const DEMO = import.meta.env.DEV && import.meta.env.VITE_DEMO === "1";
 
-type Route = "overview" | "moderation" | "library" | "users" | "audit" | "settings";
+type Route = "overview" | "moderation" | "library" | "official" | "users" | "audit" | "settings";
 const NAV: { route: Route; label: string; icon: ComponentType<{ size?: number; stroke?: number }>; roles: Role[] }[] = [
   { route: "overview", label: "Overview", icon: IconChartLine, roles: ["admin", "moderator"] },
   { route: "moderation", label: "Moderation", icon: IconFlag, roles: ["admin", "moderator"] },
   { route: "library", label: "Library", icon: IconBooks, roles: ["admin", "moderator"] },
+  { route: "official", label: "Official content", icon: IconRosetteDiscountCheck, roles: ["admin", "moderator"] },
   { route: "users", label: "Users", icon: IconUsers, roles: ["admin"] },
   { route: "audit", label: "Audit log", icon: IconHistory, roles: ["admin", "moderator"] },
   { route: "settings", label: "Settings", icon: IconSettings, roles: ["admin"] },
@@ -144,6 +146,7 @@ function Shell({ me }: { me: Me }) {
         {current === "overview" && <Overview />}
         {current === "moderation" && <Moderation toast={setToast} />}
         {current === "library" && <Library toast={setToast} />}
+        {current === "official" && <Official role={me.role} toast={setToast} />}
         {current === "users" && <Users toast={setToast} me={me.uid} />}
         {current === "audit" && <Audit role={me.role} />}
         {current === "settings" && <Settings toast={setToast} me={me.uid} />}

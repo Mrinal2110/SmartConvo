@@ -45,6 +45,19 @@ export const post = <T,>(path: string, body: unknown = {}) => api<T>("POST", pat
 export const put = <T,>(path: string, body: unknown) => api<T>("PUT", path, body);
 export const del = <T,>(path: string, body: unknown = {}) => api<T>("DELETE", path, body);
 
+/** A file's bytes as they are (official content uploads): no JSON, the file's own type. */
+export async function putBytes<T>(path: string, data: ArrayBuffer, mime: string): Promise<T> {
+  const r = await fetch(`/v1/admin${path}`, {
+    method: "PUT", headers: { ...(await headers()), "Content-Type": mime }, body: data,
+    credentials: "omit", cache: "no-store",
+  });
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    throw new ApiError(r.status, typeof d.detail === "string" ? d.detail : `Upload failed (${r.status})`);
+  }
+  return r.json() as Promise<T>;
+}
+
 export function qs(params: Record<string, string | number | null | undefined>): string {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== null && v !== undefined && v !== "") p.set(k, String(v));
