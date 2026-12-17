@@ -128,6 +128,8 @@ ROUTES = [  # (method, path, body, roles allowed)
     ("GET", "/library/publications", None, {"admin", "moderator"}),
     ("GET", "/audit", None, {"admin", "moderator"}),
     ("GET", "/settings", None, {"admin", "moderator"}),
+    ("GET", "/official", None, {"admin", "moderator"}),
+    ("GET", "/audience", None, {"admin", "moderator"}),
     ("GET", "/users", None, {"admin"}),
     ("GET", "/staff", None, {"admin"}),
     ("PUT", "/settings", {}, {"admin"}),
@@ -413,3 +415,64 @@ def test_erase_account(w):
     assert w["boss"].get(f"/users/{v.uid}").status_code == 404
     entry = w["boss"].get("/audit", params={"action": "user.delete"}).json()["items"][0]
     assert entry["target_id"] == v.uid and v.email not in json.dumps(entry)
+
+
+# ------------------------------------------------------------------ official content
+
+def test_official_community_and_posts(w):
+    import hashlib
+    boss, mod, user = w["boss"], w["mod"], w["user"]
+    body = {"handle": "dore_guides", "name": "dore guides", "description": "How to get the most out of dore.",
+            "kind": "books"}
+    assert mod.post("/official/communities", body).status_code == 403
+    assert user.post("/official/communities", body).status_code == 403
+    r = boss.post("/official/communities", body)
+    assert r.status_code == 201, r.text
+    com = r.json()["community"]
+    assert com["verified"] and com["handle"] == "dore_guides"
+    cid = com["id"]
+    d = w["be"].db.collection("communities").document(cid).get().to_dict()
+    assert d["owner_uid"] == "dore-official" and d["official"] is True
+
+    # a text update is published at once
+    r = boss.post(f"/official/communities/{cid}/publications",
+                  {"title": "Welcome to dore", "kind": "text", "text": "Ask anything about your documents."})
+    assert r.status_code == 201, r.text
+    assert r.json()["publication"]["status"] == "ready"
+
+    # a file: draft, bytes, publish (the same checks as the app)
+    data = b"Getting started with dore.\nImport a file, then ask a question.\n"
+    meta = {"title": "Getting started", "kind": "file", "mime": "text/plain", "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(), "category": "notes"}
+    r = boss.post(f"/official/communities/{cid}/publications", meta)
+    assert r.status_code == 201, r.text
+    pid = r.json()["publication"]["id"]
+    assert r.json()["publication"]["status"] == "draft"
+    bad = w["api"].put(f"/v1/admin/official/publications/{pid}/content", content=b"other", headers=boss.h())
+    assert bad.status_code == 422
+    ok = w["api"].put(f"/v1/admin/official/publications/{pid}/content", content=data, headers=boss.h())
+    assert ok.status_code == 200, ok.text
+    r = boss.post(f"/official/publications/{pid}/publish")
+    assert r.status_code == 200, r.text
+    assert r.json()["publication"]["status"] == "ready"
+
+    # an ordinary community can't be posted into from here
+    assert boss.post(f"/official/communities/{w['cid']}/publications",
+                     {"title": "Nope", "kind": "text", "text": "x"}).status_code == 404
+
+    listed = boss.get("/official").json()["items"]
+    mine = [x for x in listed if x["community"]["id"] == cid][0]
+    assert {p["title"] for p in mine["publications"]} == {"Welcome to dore", "Getting started"}
+
+    # people see it: verified communities come first in Discover
+    disc = user.c("GET", "/discover").json()
+    assert disc["communities"][0]["id"] == cid
+    actions = {e["action"] for e in boss.get("/audit").json()["items"]}
+    assert {"official.community_create", "official.publish"} <= actions
+
+
+def test_audience_panel(w):
+    out = w["boss"].get("/audience").json()
+    assert out["accounts"]["total"] >= 5
+    assert out["ga4"] == {"connected": False, "reason": "not_configured"}
+    assert "buckets" in out["questions_per_person"]

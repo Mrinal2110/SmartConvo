@@ -51,7 +51,8 @@ const ACTION_LABELS: Record<string, string> = {
   "user.reveal_email": "Revealed email", "user.disable": "Disabled account", "user.enable": "Enabled account",
   "user.strikes_reset": "Reset strikes", "user.delete": "Deleted account", "staff.grant": "Granted role",
   "staff.revoke": "Revoked role", "settings.update": "Changed settings", "job.rollup": "Analytics rollup",
-  "job.purge": "Purged removed files",
+  "job.purge": "Purged removed files", "official.community_create": "Created official community",
+  "official.publication_create": "Started official post", "official.publish": "Published official post",
 };
 export const actionLabel = (a: string) => ACTION_LABELS[a] ?? a;
 export const ACTIONS = Object.keys(ACTION_LABELS);

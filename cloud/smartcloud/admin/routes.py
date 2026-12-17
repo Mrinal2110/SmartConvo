@@ -14,11 +14,12 @@ from ..auth import RateLimiter, limiter, require_app
 from ..communities import audit, backend, config
 from ..communities.api import ModerateIn, apply_moderation
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
-from . import analytics, users
+from . import analytics, audience, official, users
 from .auth import Staff, admin_fresh, admin_only, any_staff, scheduler_job
 
 LIMIT = RateLimiter(per_minute=120, burst=40)  # per client address; staff are few, this only stops runaway loops
 router = APIRouter(prefix="/v1/admin", dependencies=[Depends(require_app), Depends(limiter(LIMIT))])
+router.include_router(official.router)
 PAGE = 50
 
 
@@ -65,6 +66,12 @@ def overview(days: int = Query(default=30, ge=7, le=90),
     out = analytics.overview(days, platform)
     out["ga4"] = bool(GA4_ID)
     return out
+
+
+@router.get("/audience")
+def audience_route(days: int = Query(default=30, ge=7, le=90), s: Staff = Depends(any_staff)) -> dict:
+    """Accounts, questions per person (as a spread), countries and time in app."""
+    return audience.audience(days)
 
 
 # ------------------------------------------------------------------ moderation

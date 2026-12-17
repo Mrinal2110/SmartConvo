@@ -2,6 +2,7 @@ import { IconExternalLink } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Audience } from "../components/Audience";
 import { Ranked } from "../components/Ranked";
 import { Card, ErrorBox, Loading, PageHeader, Segmented, Stat } from "../components/ui";
 import { get, qs } from "../lib/api";
@@ -33,6 +34,8 @@ export function Overview() {
       {q.isLoading && <Loading />}
       {q.error && <ErrorBox error={q.error} />}
       {q.data && <Body o={q.data} />}
+      <h2 className="text-lg font-medium mt-10 mb-4">Audience</h2>
+      <Audience days={days} />
     </>
   );
 }
