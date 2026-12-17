@@ -1,9 +1,0 @@
-.build/
-.swiftpm/
-*.xcodeproj/xcuserdata/
-DerivedData/
-ios/DoRe/GoogleService-Info.plist
-DoRe/DoRe.xcodeproj/
-DoRe/DoRe/Info.plist
-DoRe/build.log
-DoRe/build/
