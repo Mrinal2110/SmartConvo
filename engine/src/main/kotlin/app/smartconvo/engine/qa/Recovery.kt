@@ -34,6 +34,16 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
             val t = "I couldn't find when that happens in your documents."
             return AnswerRecord(Outcome.MISSING, t, t)
         }
+        // "Who is Friday's keynote speaker?" answered with Monday's line: a day or month the question names must be
+        // in the answer's own sentence, or the answer belongs to a neighbour.
+        if (a.outcome == Outcome.ANSWERED && a.calculation.isEmpty()) {
+            val asked = DAY_OR_MONTH.findAll(q.lowercase()).map { it.value.take(3) }.toSet()
+            val said = DAY_OR_MONTH.findAll(a.citations.joinToString(" ") { it.spanText }.lowercase() + " " + a.display.lowercase()).map { it.value.take(3) }.toSet()
+            if (asked.isNotEmpty() && said.isNotEmpty() && asked.none { it in said }) {
+                val t = "I couldn't find that for ${DAY_OR_MONTH.find(q)?.value ?: "that day"} in your documents."
+                return AnswerRecord(Outcome.MISSING, t, t)
+            }
+        }
         // "Who signed the Bluepeak quote?" answered with a line that only shares the title words (Bluepeak, quote):
         // the line must hold the question's own action or role word.
         if (a.outcome == Outcome.ANSWERED && a.calculation.isEmpty() && a.field == null && WHO_Q.containsMatchIn(q.lowercase().trim()) && onlyTitleWords(q, a)) {
@@ -427,6 +437,7 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         private const val FEEDBACK_WEIGHT = 0.3
         private val WHAT_IS = Regex("^(?:(?:and |so )?what(?:'s| is| are| about)|define|meaning of|what do you mean by) (?:an? |the )?([a-z][a-z -]{1,40})\\??$")
         /** Words with so many senses that a WordNet swap misleads ("number" → "amount", "full" → "total"). */
+        private val DAY_OR_MONTH = Regex("(?i)\\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|june|july|august|september|october|november|december)\\b")
         private val DERIVATIONAL = listOf("isation", "ization", "ation", "ition", "ision", "ment", "ance", "ence", "ings", "ing", "ion", "ive", "ise", "ize", "ised", "ized", "ises", "izes", "ed", "al")
         private val LOOSE = setOf("number", "numbers", "second", "first", "third", "last", "full", "total", "amount", "part", "point",
             "time", "date", "name", "line", "place", "case", "kind", "type", "form", "item", "list", "unit", "rate", "term", "value",
