@@ -69,6 +69,8 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     var editingName by remember { mutableStateOf(false) }
 
     var picking by remember { mutableStateOf<String?>(null) }
+    var choosingVoice by remember { mutableStateOf(false) }
+    var editingSay by remember { mutableStateOf(false) }
     val shell = LocalShell.current
     // Morning Glacier 08: the account row above the groups; each group a white card of short rows with the value
     // and a chevron on the right; overlines in the accent. Rows with a value open a short list to choose from.
@@ -116,12 +118,15 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
 
                 Section("Answers and voice") {
                     SetRow("Talk to dore voice", VOICES.firstOrNull { it.first == vm.voiceLanguage }?.second ?: "English") { picking = "voice" }
-                    SetRow("Speaking speed", "%.1f×".format(vm.speechRate)) { picking = "speed" }
+                    SetRow("Speaking speed", app.smartconvo.voice.ReadAloud.speedLabel(vm.speechRate)) { picking = "speed" }
+                    SetRow("Reading voice", vm.voiceName?.let { voiceLabel(it) } ?: "Best offline voice") { choosingVoice = true }
+                    SetRow("Say it like this", if (vm.pronunciations.isEmpty()) "None" else "${vm.pronunciations.size}") { editingSay = true }
                     SwitchRow("Read answers aloud", null, vm.readAloud) { vm.updateReadAloud(it) }
                     SwitchRow("Show sources under answers", null, vm.showSources) { vm.updateShowSources(it) }
                 }
 
                 Section("Appearance") {
+                    SwitchRow("Show the file behind the chat", "In a PDF's chat, the page an answer came from sits behind it with the passage lit", vm.spotlight) { vm.updateSpotlight(it) }
                     SetRow("Theme", THEMES.firstOrNull { it.first == vm.theme }?.second ?: "System") { picking = "theme" }
                     SetRow("Text size", SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.second ?: "Default") { picking = "size" }
                 }
@@ -155,7 +160,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     picking?.let { what ->
         val (title, options, current) = when (what) {
             "voice" -> Triple("Talk to dore voice", VOICES, vm.voiceLanguage)
-            "speed" -> Triple("Speaking speed", SPEEDS.map { "%.2f".format(it) to "%.1f×".format(it) }, "%.2f".format(vm.speechRate))
+            "speed" -> Triple("Speaking speed", SPEEDS.map { "%.2f".format(it) to app.smartconvo.voice.ReadAloud.speedLabel(it) }, "%.2f".format(vm.speechRate))
             "theme" -> Triple("Theme", THEMES, vm.theme)
             "size" -> Triple("Text size", SIZES.map { "%.2f".format(it.first) to it.second }, "%.2f".format(SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.first ?: 1f))
             else -> Triple("Where files are kept", listOf("phone" to "This phone only", "cloud" to "Phone and dore cloud"), vm.keepFiles ?: "")
@@ -205,6 +210,8 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
             confirmButton = { TextButton(onClick = { picking = null }) { Text("Done", color = Pill) } },
         )
     }
+    if (choosingVoice) VoicePicker(vm) { choosingVoice = false }
+    if (editingSay) SayItLikeThis(vm) { editingSay = false }
     if (editingName) TextPrompt("Your name", "Shown in your greeting and on what you publish", vm.displayName.ifEmpty { CommunitiesEntry.accountName.orEmpty() }, "Save", onDismiss = { editingName = false }) {
         if (it.isBlank()) "Enter a name" else { vm.updateDisplayName(it); editingName = false; null }
     }
@@ -246,7 +253,7 @@ private fun readable(bytes: Long): String = when {
 }
 
 private val VOICES = listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")
-private val SPEEDS = listOf(0.8f, 0.9f, 1.0f, 1.2f, 1.4f)
+private val SPEEDS = app.smartconvo.voice.ReadAloud.SPEEDS
 private val THEMES = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
 private val SIZES = listOf(0.9f to "Small", 1.0f to "Default", 1.15f to "Large", 1.3f to "Larger")
 
@@ -341,4 +348,99 @@ private fun Action(title: String, subtitle: String?, color: Color, onClick: () -
         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = color)
         if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
     }
+}
+
+
+/** "en-in-x-ene-local" → "Voice ENE (India)": installed voice names are system ids, so show something readable. */
+private fun voiceLabel(name: String): String {
+    val parts = name.split('-')
+    val region = parts.getOrNull(1)?.uppercase()?.let { java.util.Locale("", it).displayCountry }?.takeIf { it.isNotBlank() }
+    val id = parts.getOrNull(3)?.uppercase() ?: name
+    return "Voice $id" + (region?.let { " ($it)" } ?: "")
+}
+
+/**
+ * Reading voice: every installed voice for dore's language, marked offline or online, with a sample to
+ * hear before choosing (dore's take on a voice library; only the phone's own voices, nothing downloaded by dore).
+ */
+@Composable
+private fun VoicePicker(vm: AppViewModel, onDone: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var voices by remember { mutableStateOf<List<android.speech.tts.Voice>?>(null) }
+    val tts = remember {
+        var holder: android.speech.tts.TextToSpeech? = null
+        holder = android.speech.tts.TextToSpeech(context.applicationContext) { status ->
+            val t = holder ?: return@TextToSpeech
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                val lang = java.util.Locale.forLanguageTag(vm.voiceLanguage).language
+                voices = runCatching { t.voices.orEmpty().filter { it.locale.language == lang && !it.features.orEmpty().contains("notInstalled") } }
+                    .getOrDefault(emptyList()).sortedWith(compareBy<android.speech.tts.Voice> { it.isNetworkConnectionRequired }.thenByDescending { it.quality }.thenBy { it.name })
+            } else voices = emptyList()
+        }
+        holder
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { tts.stop(); tts.shutdown() } }
+    AlertDialog(
+        onDismissRequest = onDone, containerColor = Card,
+        title = { Text("Reading voice") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text("Used for Listen, read-along and answers read aloud. Offline voices work without the internet.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
+                val list = voices
+                when {
+                    list == null -> Text("Looking for voices…", color = Muted)
+                    list.isEmpty() -> Text("No voice for this language is installed. Use Get voice packs under Talk to dore voice.", color = Muted)
+                }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { vm.updateVoiceName(null) }.padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.RadioButton(vm.voiceName == null, null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Pill))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Best offline voice (dore picks)", fontSize = 16.sp)
+                }
+                list.orEmpty().forEach { v ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).clickable { vm.updateVoiceName(v.name) }.padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.RadioButton(vm.voiceName == v.name, null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Pill))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(voiceLabel(v.name), fontSize = 16.sp)
+                            Text(if (v.isNetworkConnectionRequired) "Needs internet" else "Offline", fontSize = 12.sp, color = if (v.isNetworkConnectionRequired) Muted else Ok)
+                        }
+                        TextButton(onClick = {
+                            runCatching { tts.voice = v; tts.setSpeechRate(vm.speechRate); tts.speak("This is how dore will read your files.", android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "sample") }
+                        }) { Text("Hear", color = Pill) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDone) { Text("Done", color = Pill) } },
+    )
+}
+
+/** Say it like this: words the voice should say differently, whole words only ("GST" → "G S T", "Mrinal" → "Mri-nal"). */
+@Composable
+private fun SayItLikeThis(vm: AppViewModel, onDone: () -> Unit) {
+    val rows = remember { androidx.compose.runtime.mutableStateListOf<Pair<String, String>>().apply { addAll(vm.pronunciations.toList()); add("" to "") } }
+    AlertDialog(
+        onDismissRequest = onDone, containerColor = Card,
+        title = { Text("Say it like this") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text("For names, short forms and terms the voice gets wrong. Used when dore reads aloud.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
+                rows.forEachIndexed { i, (word, say) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.OutlinedTextField(word, { rows[i] = it.take(40) to rows[i].second; if (i == rows.lastIndex && it.isNotBlank()) rows.add("" to "") }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Word") })
+                        Text("→", Modifier.padding(horizontal = 6.dp), color = Muted)
+                        androidx.compose.material3.OutlinedTextField(say, { rows[i] = rows[i].first to it.take(60) }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Say") })
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { vm.updatePronunciations(rows.filter { it.first.isNotBlank() && it.second.isNotBlank() }.toMap()); onDone() }) { Text("Save", color = Pill) } },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancel", color = TextHi) } },
+    )
 }

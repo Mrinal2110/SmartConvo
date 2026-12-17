@@ -52,8 +52,10 @@ sealed interface Dest {
     data class DocChat(val docId: String) : Dest
     /** A stack as one place (Glacier Stack chat / Stack talk). */
     data class StackChat(val stackId: String, val talk: Boolean = false) : Dest
-    data class FileView(val docId: String) : Dest
-    data class WhatDoreRead(val docId: String, val focus: Int? = null) : Dest
+    /** The file itself; [page] opens it there and [marks] are cited blocks drawn on their pages (PDF). */
+    data class FileView(val docId: String, val page: Int? = null, val marks: List<Int> = emptyList(), val unsure: Boolean = false) : Dest
+    /** dore's text view; [focus] is a cited block, and [start]..[end] the exact cited characters in it. */
+    data class WhatDoreRead(val docId: String, val focus: Int? = null, val start: Int? = null, val end: Int? = null) : Dest
     data object Settings : Dest
     data class Talk(val docId: String? = null) : Dest
     /** A Community page, by route and argument (the module is behind a build flag, so it names its own pages). */
@@ -153,14 +155,18 @@ fun MainScreen(vm: AppViewModel) {
                 entry<Dest.FileView> { d ->
                     val doc = vm.document(d.docId)
                     if (doc == null) LaunchedEffect(Unit) { pop() }
-                    else OriginalViewer(vm.originals, doc, onTextView = { push(Dest.WhatDoreRead(d.docId)) }) { pop() }
+                    else OriginalViewer(
+                        vm.originals, doc, page = d.page, marks = d.marks.mapNotNull { doc.blocks.getOrNull(it) }, unsure = d.unsure,
+                        onTextView = { push(Dest.WhatDoreRead(d.docId, d.marks.firstOrNull())) },
+                    ) { pop() }
                 }
                 entry<Dest.WhatDoreRead> { d ->
                     val doc = vm.document(d.docId)
                     if (doc == null) LaunchedEffect(Unit) { pop() }
                     else ReaderScreen(
-                        doc, d.focus,
-                        FactsHook(vm.factsVersion, { vm.keyFacts(doc) }, { vm.factHistory(doc, it) }, { l, v -> vm.correctFact(doc, l, v) }, { vm.undoFact(doc, it) }),
+                        vm, doc, d.focus,
+                        highlight = if (d.start != null && d.end != null && d.end > d.start) d.start until d.end else null,
+                        facts = FactsHook(vm.factsVersion, { vm.keyFacts(doc) }, { vm.factHistory(doc, it) }, { l, v -> vm.correctFact(doc, l, v) }, { vm.undoFact(doc, it) }),
                         testing = vm.showWhatDoreRead,
                     ) { pop() }
                 }
@@ -176,10 +182,11 @@ fun MainScreen(vm: AppViewModel) {
             onDismissRequest = { source = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
-            EvidenceSheet(vm, a, onClose = { source = null }) { docId, ordinal ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            EvidenceSheet(vm, a, onClose = { source = null }) { c ->
                 source = null
                 // "Show in document": the file itself when it is kept, else the reading view at that passage.
-                if (vm.originals.has(docId)) push(Dest.FileView(docId)) else push(Dest.WhatDoreRead(docId, ordinal))
+                SourceJump.open(vm, nav, context, a, c)
             }
         }
     }
