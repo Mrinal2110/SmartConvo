@@ -2,6 +2,7 @@ package app.smartconvo
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.ui.test.hasImeAction
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -103,7 +104,7 @@ class ScreenshotTourTest {
     private fun ask(q: String, expect: String) {
         val vm = rule.activity.vm
         val before = vm.chat.size
-        rule.onNode(hasSetTextAction()).performTextInput(q)
+        rule.onNode(hasSetTextAction() and hasImeAction(androidx.compose.ui.text.input.ImeAction.Send)).performTextInput(q)
         rule.onNodeWithContentDescription("Send question").performClick()
         // Wait on the app's own state, then check the answer text so a mismatch shows what was said.
         rule.waitUntil(15_000) { vm.chat.size > before && vm.chat.last().answer != null }
@@ -296,7 +297,7 @@ class ScreenshotTourTest {
         shot("nickname-in-my-space")
         rule.onNodeWithContentDescription("Ask").performClick()
         rule.waitForIdle()
-        rule.onNode(hasSetTextAction()).performTextInput("@pu")
+        rule.onNode(hasSetTextAction() and hasImeAction(androidx.compose.ui.text.input.ImeAction.Send)).performTextInput("@pu")
         rule.waitUntilAtLeastOneExists(hasText("pump"), 5_000)
         shot("mention-suggestions", keepKeyboard = true)
         rule.onAllNodesWithText("pump").onFirst().performClick()

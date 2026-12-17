@@ -3,6 +3,7 @@ package app.smartconvo
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import androidx.compose.ui.test.hasImeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -120,7 +121,7 @@ class ConversationTourTest {
             }
             val before = vm.chat.size
             val started = System.nanoTime()
-            rule.onNode(hasSetTextAction()).performTextInput(q.question)
+            rule.onNode(hasSetTextAction() and hasImeAction(androidx.compose.ui.text.input.ImeAction.Send)).performTextInput(q.question)
             rule.onNodeWithContentDescription("Send question").performClick()
             rule.waitUntil(30_000) { vm.chat.size > before && vm.chat.last().answer != null }
             val ms = (System.nanoTime() - started) / 1_000_000
