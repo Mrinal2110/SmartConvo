@@ -80,6 +80,11 @@ jobs:
           name=$(python3 -c "import json;print(json.load(open('design/version.json'))['name'])")
           tag="dore-${ver}-${GITHUB_SHA::7}"
           cp out/dore-communities-test.apk "out/dore-${ver}.apk"
+          # A rebuild of the same commit (e.g. to publish to testers again) reuses its release.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "out/dore-${ver}.apk" --repo "$GITHUB_REPOSITORY" --clobber
+            exit 0
+          fi
           gh release create "$tag" "out/dore-${ver}.apk" --repo "$GITHUB_REPOSITORY" --prerelease \
             --target "$GITHUB_SHA" --title "${name} (${GITHUB_SHA::7})" \
             --notes "${name}: Google sign-in at start, Community, My Space nicknames with @ and # on the dore screen, slim message bar, script wordmark, opt-in usage stats. Test build signed with the DoRe key. Uninstall any earlier DoRe build first if Android refuses to install it."
