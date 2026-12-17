@@ -135,11 +135,8 @@ private fun StackHeader(vm: AppViewModel, stack: app.smartconvo.engine.library.F
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).clickable { nav.pop() }.semantics { contentDescription = "Back"; role = Role.Button },
-            contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(R.drawable.nk_back), null, Modifier.size(22.dp), tint = TextHi) }
+    Row(Modifier.fillMaxWidth().bleed(12.dp).padding(horizontal = BAR_INSET).padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        BackButton({ nav.pop() })
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Tint), contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.nk_stack), null, Modifier.size(22.dp), tint = Pill)
         }

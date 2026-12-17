@@ -172,21 +172,10 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 21.dp, end = 21.dp, bottom = 40.dp + LocalDockSpace.current)) {
             item {
                 // Glacier 03: "My Space" and the profile button.
-                Row(Modifier.fillMaxWidth().height(74.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("My Space", style = Type.display.copy(fontSize = 32.sp, lineHeight = 38.sp), modifier = Modifier.weight(1f).semantics { heading() })
-                    // The app's one Search (files, stacks and communities), beside the one Profile.
-                    Box(
-                        Modifier.size(46.dp).clip(CircleShape).clickable { shell.onSearch() }
-                            .semantics { contentDescription = "Search"; role = Role.Button },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = TextHi) }
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        Modifier.size(46.dp).clip(CircleShape).background(Card).clickable { shell.onProfile() }
-                            .semantics { contentDescription = "Profile and settings"; role = Role.Button },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(painterResource(R.drawable.nk_person), null, Modifier.size(22.dp), tint = TextHi) }
-                }
+                // The shared place bar: Search and Profile at the same spot as on dore and Community.
+                PlaceTopBar(edge = 21.dp, start = {
+                    Text("My Space", style = Type.display.copy(fontSize = 32.sp, lineHeight = 38.sp), maxLines = 1, modifier = Modifier.padding(start = 9.dp).semantics { heading() })
+                })
             }
             item { WorkCard(vm) }
             if (vm.imports.any { it.ok == false }) item { ImportList(vm) }

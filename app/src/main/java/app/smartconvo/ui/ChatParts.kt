@@ -61,31 +61,13 @@ import java.util.Calendar
  *  panorama the buttons lose their fill and the name turns white, like the kit. */
 @Composable
 internal fun HomeHeader(vm: AppViewModel, onHistory: () -> Unit, overScene: Boolean = false) {
-    val shell = LocalShell.current
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        // Glacier: round buttons on a soft dark glass over the morning lake, the white "dore." in the middle.
-        val glass = if (overScene) Modifier.background(Color(0x5C1A2430)) else Modifier.background(Card)
-        val ink = if (overScene) Color.White else TextHi
-        Box(
-            Modifier.size(46.dp).clip(CircleShape).then(glass).clickable(onClick = onHistory)
-                .semantics { contentDescription = "Chats"; role = Role.Button },
-            contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(R.drawable.nk_stack), null, Modifier.size(22.dp), tint = ink) }
-        // No "dore" here: the dock at the bottom already shows it (Bru, 2026-12-16).
-        Spacer(Modifier.weight(1f))
-        // The app's one Search, beside the one Profile.
-        Box(
-            Modifier.size(46.dp).clip(CircleShape).then(glass).clickable { shell.onSearch() }
-                .semantics { contentDescription = "Search"; role = Role.Button },
-            contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = ink) }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier.size(46.dp).clip(CircleShape).then(glass).clickable { shell.onProfile() }
-                .semantics { contentDescription = "Profile and settings"; role = Role.Button },
-            contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(R.drawable.nk_person), null, Modifier.size(22.dp), tint = ink) }
-    }
+    // Glacier: round buttons on a soft dark glass over the morning lake. The bar is the shared place bar, so
+    // Search and Profile sit exactly where they do on My Space and Community.
+    val fill = if (overScene) Color(0x5C1A2430) else Card
+    val ink = if (overScene) Color.White else TextHi
+    PlaceTopBar(edge = 12.dp, fill = fill, ink = ink, start = {
+        PlaceAction(R.drawable.nk_stack, "Chats", fill, ink, onHistory)
+    })
 }
 
 /** The first letter of the name on a gold circle (a photo comes with the profile). */
@@ -165,12 +147,9 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
     var deleting by remember { mutableStateOf(false) }
     // Kit 06 File chat: back, the file's tile, its name with "My Space · @nickname", the menu; then Chat | Talk to dore.
     Row(
-        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().bleed(12.dp).padding(horizontal = BAR_INSET).padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).clickable { nav.pop() }.semantics { contentDescription = "Back"; role = Role.Button },
-            contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(R.drawable.nk_back), null, Modifier.size(22.dp), tint = TextHi) }
+        BackButton({ nav.pop() })
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Tint), contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.nk_file), null, Modifier.size(22.dp), tint = Pill)
         }

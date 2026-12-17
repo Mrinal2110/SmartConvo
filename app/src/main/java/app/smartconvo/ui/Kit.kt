@@ -41,7 +41,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.sp
 
 /*
@@ -60,19 +62,89 @@ fun KitIconButton(icon: Int, description: String, tint: Color = TextHi, size: In
     ) { Icon(painterResource(icon), null, Modifier.size(size.dp), tint = tint) }
 }
 
-/** The kit's page top: a back chevron, the title in Nunito, then actions on the right. */
+/**
+ * The kit's page top: a back chevron, the title in Nunito, then actions on the right. [edge] is the side padding of
+ * the page that holds it: the row reaches out to the screen so the back arrow sits at the same spot on every page.
+ */
 @Composable
-fun KitTop(title: String, onBack: (() -> Unit)?, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+fun KitTop(title: String, onBack: (() -> Unit)?, subtitle: String? = null, edge: Dp = 20.dp, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().bleed(edge).padding(horizontal = BAR_INSET).padding(top = 8.dp, bottom = 8.dp).heightIn(min = BAR_HEIGHT),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (onBack != null) {
-            KitIconButton(app.smartconvo.R.drawable.nk_back, "Back", onClick = onBack)
-            Spacer(Modifier.width(2.dp))
-        }
+            BackButton(onBack)
+            Spacer(Modifier.width(4.dp))
+        } else Spacer(Modifier.width((edge - BAR_INSET).coerceAtLeast(0.dp)))
         Column(Modifier.weight(1f)) {
             Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         actions()
+    }
+}
+
+/** Space between the screen edge and the first or last button of every top bar. */
+internal val BAR_INSET = 8.dp
+/** Height of every top bar row. */
+internal val BAR_HEIGHT = 56.dp
+/** Size of every round top-bar button (a 48 dp touch target). */
+internal val BAR_BUTTON = 48.dp
+
+/**
+ * Lets a row inside a page with [edge] side padding reach the screen edges, so top bars line up on every page
+ * whatever padding the page itself uses.
+ */
+fun Modifier.bleed(edge: Dp): Modifier = layout { m, c ->
+    val e = edge.roundToPx()
+    if (!c.hasBoundedWidth || e == 0) {
+        val p = m.measure(c); return@layout layout(p.width, p.height) { p.place(0, 0) }
+    }
+    val p = m.measure(c.copy(minWidth = (c.minWidth + 2 * e), maxWidth = c.maxWidth + 2 * e))
+    layout(c.maxWidth, p.height) { p.place(-e, 0) }
+}
+
+/** The one back button: same size, glyph, colour and press feel on every page. */
+@Composable
+fun BackButton(onClick: () -> Unit, tint: Color = TextHi) {
+    Box(
+        Modifier.size(BAR_BUTTON).clip(CircleShape).pressable(label = "Back", onClick = onClick)
+            .semantics { contentDescription = "Back"; role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(app.smartconvo.R.drawable.nk_back), null, Modifier.size(22.dp), tint = tint) }
+}
+
+/** A round top-bar button for the three places (Search, Profile, Inbox, Chats): one size, one fill, one glyph size. */
+@Composable
+internal fun PlaceAction(icon: Int, description: String, fill: Color = Card, ink: Color = TextHi, onClick: () -> Unit) {
+    Box(
+        Modifier.size(BAR_BUTTON).clip(CircleShape).background(fill).pressable(label = description, onClick = onClick)
+            .semantics { contentDescription = description; role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(icon), null, Modifier.size(22.dp), tint = ink) }
+}
+
+/**
+ * The top bar of My Space, dore and Community: [start] on the left, then [extra] buttons, then Search and Profile,
+ * always at the same height, size and distance from the screen edge, so nothing jumps when you swipe between places.
+ * [edge] is the side padding of the page that holds it.
+ */
+@Composable
+internal fun PlaceTopBar(
+    edge: Dp, fill: Color = Card, ink: Color = TextHi,
+    extra: @Composable RowScope.() -> Unit = {}, start: @Composable RowScope.() -> Unit = {},
+) {
+    val shell = LocalShell.current
+    Row(
+        Modifier.fillMaxWidth().bleed(edge).padding(horizontal = BAR_INSET + 4.dp).padding(top = 6.dp, bottom = 2.dp).height(BAR_HEIGHT),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        start()
+        Spacer(Modifier.weight(1f))
+        extra()
+        PlaceAction(app.smartconvo.R.drawable.nk_search, "Search", fill, ink) { shell.onSearch() }
+        Spacer(Modifier.width(8.dp))
+        PlaceAction(app.smartconvo.R.drawable.nk_person, "Profile and settings", fill, ink) { shell.onProfile() }
     }
 }
 

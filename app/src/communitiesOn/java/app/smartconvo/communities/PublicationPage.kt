@@ -336,7 +336,7 @@ private fun Reader(p: Publication, doc: DocumentRevision, start: Int, back: () -
     val heading = remember(at, blocks) { blocks.take(at + 1).lastOrNull { it.kind == BlockKind.HEADING }?.text }
     val page = blocks.getOrNull(at)?.locator?.page
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        Column(Modifier.padding(horizontal = 12.dp)) { KitTop(p.title, back, subtitle = heading ?: p.communityName) }
+        Column(Modifier.padding(horizontal = 12.dp)) { KitTop(p.title, back, edge = 12.dp, subtitle = heading ?: p.communityName) }
         Hairline()
         LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(start = 22.dp, end = 10.dp, top = 16.dp, bottom = 24.dp)) {
             items(blocks, key = { it.ordinal }) { b ->

@@ -72,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -127,8 +128,8 @@ fun OriginalViewer(
             if (p in 1..pdf.pages.count) listState.scrollToItem(p - 1)
         }
         Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(kit(app.smartconvo.R.drawable.nk_back), "Close document", tint = TextHi) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = BAR_INSET, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                BackButton(onClose)
                 Column(Modifier.weight(1f)) {
                     Text(displayTitle(doc.name), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val pdf = loaded as? Loaded.Pdf
@@ -139,7 +140,9 @@ fun OriginalViewer(
                 IconButton(onClick = onTextView) { Icon(kit(app.smartconvo.R.drawable.nk_file), "Text view", tint = TextHi) }
             }
             when (val l = loaded) {
-                Loaded.Loading, is Loaded.External -> Box(Modifier.fillMaxSize())
+                // Never a blank page: say what is happening while a large file is unlocked and its pages are measured.
+                Loaded.Loading -> Opening("Opening the file…")
+                is Loaded.External -> Opening("Opening in another app…")
                 is Loaded.Pdf -> PdfPages(l.pages, listState, marks.filter { it.box != null && it.locator.page != null }, unsure)
                 is Loaded.Plain -> PlainText(l.paragraphs)
                 is Loaded.Grid -> CsvGrid(l.rows)
@@ -394,3 +397,12 @@ internal fun csvRows(text: String, sep: Char): List<List<String>> {
 
 private const val MAX_ZOOM = 4f
 private const val TAG = "OriginalViewer"
+
+/** A calm placeholder while the original is prepared, so the page is never blank. */
+@Composable
+private fun Opening(text: String) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = Pill, strokeWidth = 2.5.dp)
+        Text(text, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 14.dp))
+    }
+}
