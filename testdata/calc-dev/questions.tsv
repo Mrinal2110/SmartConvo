@@ -1,0 +1,9 @@
+# calculator dev set: written before any run (not sealed)
+c001	sum	Household-Budget.txt	What is the total household income?	1,47,000
+c002	sum	Household-Budget.txt	How much do rent and groceries add up to?	42,500
+c003	diff	Household-Budget.txt	How much more does Ravi earn than Sunita?	23,000
+c004	compare	Two-Quotes.txt	Which painting quote is cheaper?	BrightWalls
+c005	diff	Two-Quotes.txt	What is the difference between the two quotes?	6,500
+c006	compare	Two-Quotes.txt	Who finishes faster?	ColourCraft
+c007	pct	Household-Budget.txt	What percent of Ravi's salary is the rent?	32.9
+c008	none	Household-Budget.txt	What is the total of the water bill and rent?	-
