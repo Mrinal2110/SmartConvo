@@ -112,6 +112,26 @@ class AnswerEngine(
     private var rawQuestion: String = ""
 
     @Synchronized fun ask(question: String): AnswerRecord {
+        // "How do I claim and how long do repairs take?": two questions in one. Each is answered on its own and
+        // both are shown; a part that isn't in the documents is named, never filled from the other part.
+        TWO_PART.find(question.trim())?.takeIf { m -> !POINTS_BACK.containsMatchIn(m.groupValues[3]) }?.let { m ->
+            val first = m.groupValues[1].trim().trimEnd(',') + "?"
+            val second = (m.groupValues[2] + " " + m.groupValues[3]).trim()
+            val saved = state.snapshot()
+            val a = ask(first); val b = ask(second)
+            val ok = { r: AnswerRecord -> r.outcome == Outcome.ANSWERED || r.outcome == Outcome.CALCULATED }
+            // One line already answers both ("The normal fee is 1,500 and the Tatkaal fee is 3,500"): show it once.
+            if (ok(a) && ok(b) && a.display == b.display) return a
+            if (ok(a) && ok(b)) {
+                val parts = listOf(a, b).map { it.display }
+                lastRoute = "two-part"
+                val text = parts.joinToString("\n")
+                return (if (ok(a)) a else b).copy(display = text, speech = text, citations = (a.citations + b.citations).distinct(),
+                    calculation = a.calculation + b.calculation, rawValue = null, field = null)
+            }
+            // Not both found: answer the question as one, as before.
+            state.restore(saved)
+        }
         lastRoute = ""
         rawQuestion = question.trim()
         if (state.libraryGeneration != library.generation) {
@@ -1206,6 +1226,8 @@ class AnswerEngine(
         private val GENERIC_SECTION_WORDS = setOf("core", "key", "main", "other", "personal", "professional")
         private val NUMBER_WORDS = Regex("\\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|lakh|crore|million|billion|dozen|half|free)\\b", RegexOption.IGNORE_CASE)
         private val TIME_WORDS = Regex("\\b(noon|midnight|morning|evening|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|weeks?|months?|years?|days?|hours?)\\b", RegexOption.IGNORE_CASE)
+        private val POINTS_BACK = Regex("(?i)\\b(their|his|her|they|them|he|she|those)\\b")
+        private val TWO_PART = Regex("^((?:how|what|when|where|who|which)\\b.+?)\\s+and\\s+(how|what|when|where|who|which)\\b(.+)$", RegexOption.IGNORE_CASE)
         private val WHEN_ASKED = Regex("\\b(when|what time|what date|how soon|which (day|month|year))\\b", RegexOption.IGNORE_CASE)
         private val FIGURE = Regex("(?:₹|\\$|€|£|Rs\\.?|INR)\\s?\\d|\\d")
         private val TIME_EXPR = Regex("\\b\\d+\\s*(?:weeks?|months?|days?|years?|hours?|hrs?|am|pm)\\b|\\b(?:19|20)\\d{2}\\b|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d", RegexOption.IGNORE_CASE)
