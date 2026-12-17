@@ -1,0 +1,12 @@
+DevSummit Hyderabad 2027: Agenda
+
+Monday's keynote speaker is Anita Desai, CTO of CloudKart.
+Tuesday's keynote speaker is Rohan Mehta, founder of PayLoop.
+Wednesday's keynote speaker is Farah Siddiqui, head of AI at MedNova.
+Thursday's keynote speaker is Vivek Iyer, author of Clean Kotlin.
+The Monday workshop on Kubernetes starts at 2 pm in Hall B.
+The Tuesday workshop on Android performance starts at 3 pm in Hall C.
+The Wednesday workshop on data privacy starts at 11 am in Hall A.
+Lunch on Monday is served in the Banyan Court.
+Lunch on Tuesday is served on the Terrace.
+The closing party on Thursday is at the Lake Pavilion from 7 pm.
