@@ -21,11 +21,12 @@ import app.smartconvo.engine.index.Text
  *   "the document doesn't give an example".
  */
 class FollowUps {
-    enum class Mode { MORE, SIMPLER, EXAMPLE }
+    enum class Mode { MORE, SIMPLER, EXAMPLE, SHORTER }
 
     fun mode(q: String): Mode? {
         val s = q.lowercase().replace('’', '\'').trim().trimEnd('?', '.', '!', ' ')
         return when {
+            SHORTER.matches(s) -> Mode.SHORTER
             EXAMPLE.matches(s) -> Mode.EXAMPLE
             SIMPLER.matches(s) -> Mode.SIMPLER
             MORE.matches(s) -> Mode.MORE
@@ -40,6 +41,7 @@ class FollowUps {
             val text = "Here is how I worked it out:\n" + last.calculation.joinToString("\n") { "• $it" }
             return AnswerRecord(Outcome.CALCULATED, text, text, calculation = last.calculation, citations = last.citations)
         }
+        if (mode == Mode.SHORTER) return shorter(last)
         val c = last.citations.firstOrNull() ?: return AnswerRecord(Outcome.CLARIFICATION, ASK_WHICH, ASK_WHICH)
         val doc = docs[c.docId] ?: return null
         val block = doc.blocks.getOrNull(c.blockOrdinal) ?: return null
@@ -49,7 +51,32 @@ class FollowUps {
             Mode.MORE -> more(doc, block, c, last)
             Mode.SIMPLER -> simpler(doc, block, c)
             Mode.EXAMPLE -> example(doc, block)
+            Mode.SHORTER -> shorter(last)
         }
+    }
+
+    // ------------------------------------------------------------------ shorter
+
+    /**
+     * "Make it shorter": the first sentence of the last answer, cut at a clause break once it has said
+     * enough. Numbers, "not" and exceptions are never cut away; if cutting would lose one, the sentence stays whole.
+     */
+    private fun shorter(last: AnswerRecord): AnswerRecord {
+        val text = last.display.lines().firstOrNull { it.isNotBlank() && !it.trim().startsWith("•") }?.trim() ?: last.display.trim()
+        val first = Regex("(?<=[.!?])\\s+(?=[A-Z])").split(text).first().trim()
+        val words = first.split(Regex("\\s+"))
+        var out = first
+        if (words.size > 20) {
+            val cut = Regex(",|;| which | who | because ").findAll(first).map { it.range.first }.firstOrNull { i -> first.substring(0, i).split(' ').size >= 8 }
+            if (cut != null) {
+                val head = first.substring(0, cut).trim()
+                val tail = first.substring(cut)
+                val keepsAll = !Regex("\\d").containsMatchIn(tail) && !Regex("(?i)\\b(not|no|never|except|unless|only)\\b").containsMatchIn(tail)
+                if (keepsAll) out = head.trimEnd(',', ';') + "."
+            }
+        }
+        if (out == last.display.trim()) out = "That is already the short version: $out"
+        return last.copy(display = out, speech = out)
     }
 
     // ------------------------------------------------------------------ more
@@ -175,6 +202,7 @@ class FollowUps {
         private const val THAT = "(?:that|this|it|the (?:answer|last (?:one|answer)|above))"
         private val MORE = Regex("^(?:(?:ok(?:ay)?|and|so|hmm)[, ]+)?(?:(?:can|could|would) you |please )?(?:tell me more|more(?: details?| info(?:rmation)?| on (?:that|this|it))?|elaborate(?: on $THAT)?(?: more)?|expand(?: on $THAT)?|go on|continue|keep going|what else(?: does it say)?|anything else|and then|details?|explain (?:$THAT )?(?:in (?:more )?detail|more|further|fully)|tell me (?:all|everything) about $THAT)(?: please)?$")
         private val SIMPLER = Regex("^(?:(?:ok(?:ay)?|sorry|hmm|so)[, ]+)?(?:(?:can|could|would) you |please )?(?:explain(?: me| it| that| this)?(?: to me)? (?:better|simply|again|in (?:simple|plain|easy|layman'?s?) (?:words|terms|english|language)|like i'?m (?:five|5|a kid))|simplify(?: $THAT)?|say (?:$THAT )?(?:simply|in simple words|again)|(?:in )?simple(?:r)? (?:words|terms|please)|i (?:don'?t|didn'?t|do not|did not) (?:understand|get (?:it|that))|what (?:does|do|did) $THAT mean|what do you mean|meaning|in short|summari[sz]e (?:$THAT|it))(?: please)?$")
+        private val SHORTER = Regex("^(?:(?:ok(?:ay)?|and|so)[, ]+)?(?:(?:can|could|would) you |please )?(?:make (?:$THAT )?(?:shorter|short|brief|briefer)|shorter|(?:keep it |be )?(?:short|brief)(?:er)?|(?:give me )?(?:the )?(?:short|shorter|brief) (?:version|answer)|briefly|in brief|in one line|one line|tl;?dr|(?:just )?the gist)(?: please)?$")
         private val EXAMPLE = Regex("^(?:(?:ok(?:ay)?|and|so)[, ]+)?(?:(?:can|could|would) you |please )?(?:give (?:me )?(?:an |one |some )?examples?|(?:an? |any )?examples?|for (?:example|instance)|show (?:me )?an example|like what|such as)(?: (?:of|for) $THAT)?(?: please)?$")
         private val EXAMPLE_IN_TEXT = Regex("(?i)\\b(for example|for instance|e\\.g\\.|such as|example:|illustration)")
         private val JOINTS = Regex("(?i),?\\s+(?=(because|except(?: for| when| if)?|unless|which|provided that|so that|whereas|however|but|although|while|if)\\b)\\1?")
