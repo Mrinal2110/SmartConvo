@@ -285,9 +285,9 @@ class ScreenshotTourTest {
         // The reader: open a document from My Space.
         openMySpace()
         rule.onNodeWithText("Pump Manual").performClick()
-        rule.waitUntilAtLeastOneExists(hasContentDescription("Close document"), 5_000)
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Back"), 5_000)
         shot("reader")
-        rule.onNodeWithContentDescription("Close document").performClick()
+        device.pressBack()
         rule.waitForIdle()
 
         // Nicknames: "@pump" on the DoRe screen calls up the Pump Manual and asks in it alone.

@@ -393,6 +393,8 @@ fun AskScreen(
                 showingHistory = false
                 when (s) {
                     is Scope.OneDocument -> nav.push(Dest.DocChat(s.docId))
+                    // A stack opens as its own page (with back to Home), not in place of Home's chat.
+                    is Scope.InFolder -> nav.push(Dest.StackChat(s.folderId))
                     else -> vm.chooseScope(s)
                 }
             }, onNew = { vm.newChat(); input = ""; showingHistory = false })

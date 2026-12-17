@@ -76,13 +76,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     // and a chevron on the right; overlines in the accent. Rows with a value open a short list to choose from.
     FullScreen {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onBack).semantics { contentDescription = "Back"; role = Role.Button }, contentAlignment = Alignment.Center) {
-                    Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_back), null, Modifier.size(22.dp), tint = Pill)
-                }
-                Spacer(Modifier.width(8.dp))
-                Text("Settings", style = Type.title.copy(fontSize = 24.sp))
-            }
+            KitTop("Settings", onBack, edge = 0.dp)
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).navigationBarsPadding().padding(bottom = 28.dp),
             ) {
