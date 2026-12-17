@@ -5,7 +5,7 @@ spreadsheets, slides, scans and notes, and answers questions about them in chat 
 answer is taken from your document or computed from values in it, and cites where it came from.
 No generative AI is used, on the phone or in the cloud.
 
-Current version: **0.9.3** (beta). Earlier versions are kept in git history.
+Current version: **0.9.4** (beta). Earlier versions are kept in git history.
 
 ## How it works
 
@@ -20,6 +20,19 @@ Current version: **0.9.3** (beta). Earlier versions are kept in git history.
 
 The phone has the final say: it checks every answer against its own evidence. If the cloud is slow
 or unreachable, the phone answers on its own.
+
+### What 0.9.4 changed
+- **Listen and read along:** the reader reads the file aloud with the phone's own voice, lights each word as
+  it is said and follows along; start from the top, from where you stopped, or from any passage. Tables are
+  read as sentences ("Item: Deposit; Amount: 55,000 rupees"), garbled OCR and page headers are skipped.
+- **Player:** speed (0.75–2×), sleep timer (minutes or end of page), time listened and total, previous/next.
+- **Reader:** find in the file, bookmarks, text size, line spacing and page tone (theme, paper, sepia, night);
+  it reopens where you stopped.
+- **Voice:** choose any installed voice (offline ones marked) and a "Say it like this" pronunciation list,
+  used everywhere dore speaks. Chat answers read aloud now follow the Settings speed and voice.
+- **Data:** places, bookmarks and pronunciations are stored in the library database under the profile and
+  the file (schema v6), deleted with the file or the account. Eight new opt-in usage events
+  (`design/analytics.json`); the cloud must be deployed before the app so the server accepts them.
 
 ### What 0.9.3 changed
 - **Smaller app:** no on-device ML models and no ONNX Runtime (about 85 MB less). Phones upgrading from

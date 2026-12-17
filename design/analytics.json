@@ -51,6 +51,14 @@
     {"name": "publication_open", "when": "A community publication opens."},
     {"name": "publication_publish", "when": "A publication is published."},
     {"name": "note_sent", "when": "A private question is sent to a publisher."},
-    {"name": "note_replied", "when": "A publisher replies to a question."}
+    {"name": "note_replied", "when": "A publisher replies to a question."},
+    {"name": "listen_start", "when": "Listen is opened for a file (in Talk)."},
+    {"name": "listen_finish", "when": "Listen or read-along reaches the end of a file."},
+    {"name": "read_along_start", "when": "Read-along starts in the reader (Listen, Resume or Listen from here)."},
+    {"name": "bookmark_add", "when": "A passage is bookmarked in the reader."},
+    {"name": "find_in_file", "when": "Find in this file is opened in the reader."},
+    {"name": "sleep_timer_set", "when": "A sleep timer is set on the player."},
+    {"name": "voice_chosen", "when": "A reading voice is chosen in Settings."},
+    {"name": "pronunciations_saved", "when": "The Say it like this list is saved."}
   ]
 }

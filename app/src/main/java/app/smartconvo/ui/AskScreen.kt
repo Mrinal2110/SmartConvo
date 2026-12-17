@@ -184,6 +184,10 @@ fun AskScreen(
     // Turns seen unanswered on this screen: only these reveal and are read aloud when the answer comes.
     val live = remember { mutableStateMapOf<Long, Boolean>() }
     DisposableEffect(Unit) { onDispose { speech.stop(); speaker.shutdown() } }
+    // Chat answers read aloud use the same speed, language and voice as Talk (Settings → Answers and voice).
+    LaunchedEffect(vm.speechRate) { speaker.rate = vm.speechRate }
+    LaunchedEffect(vm.pronunciations) { speaker.say = vm.pronunciations }
+    LaunchedEffect(vm.voiceLanguage, vm.voiceName) { kotlinx.coroutines.delay(400); speaker.language(vm.voiceLanguage); speaker.useVoice(vm.voiceName) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val imeVisible = WindowInsets.isImeVisible

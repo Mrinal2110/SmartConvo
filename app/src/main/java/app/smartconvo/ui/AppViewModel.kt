@@ -134,6 +134,73 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var textScale by mutableStateOf(prefs.getFloat("text_scale", 1.0f)); private set
     fun updateTextScale(r: Float) { textScale = r; prefs.edit().putFloat("text_scale", r).apply() }
 
+    // ---- Reading and listening (read along, resume, bookmarks, appearance, voice, pronunciations).
+    private val reading = app.getSharedPreferences("reading", 0) // appearance only; reading data is in the database
+    /** An installed voice chosen in Settings (its system name), or null for dore's pick (the best offline voice). */
+    var voiceName by mutableStateOf(prefs.getString("voice_name", null)); private set
+    fun updateVoiceName(name: String?) { voiceName = name; prefs.edit().putString("voice_name", name).apply(); track(app.smartconvo.communities.Event.VOICE_CHOSEN) }
+    /** Reader text size in sp, line spacing (1.3..1.9) and page tone ("theme", "paper", "sepia", "night"). */
+    var readerTextSize by mutableStateOf(reading.getFloat("text_size", 16f)); private set
+    var readerSpacing by mutableStateOf(reading.getFloat("spacing", 1.6f)); private set
+    var readerTone by mutableStateOf(reading.getString("tone", "theme") ?: "theme"); private set
+    fun updateReaderLook(size: Float = readerTextSize, spacing: Float = readerSpacing, tone: String = readerTone) {
+        readerTextSize = size; readerSpacing = spacing; readerTone = tone
+        reading.edit().putFloat("text_size", size).putFloat("spacing", spacing).putString("tone", tone).apply()
+    }
+    /**
+     * Reading data lives in the library database under the profile and the file (SqliteLibraryStore v6):
+     * where Listen and the reader stopped, bookmarks, and the profile's "Say it like this" list. Loaded with
+     * the library (refresh), written straight through, and deleted with the file or the account.
+     */
+    private var places by mutableStateOf<Map<String, SqliteLibraryStore.Place>>(emptyMap())
+    private var marks by mutableStateOf<Map<String, Set<Int>>>(emptyMap())
+    /** "Say it like this": whole words the voice should say differently ("GST" → "G S T"). */
+    var pronunciations by mutableStateOf<Map<String, String>>(emptyMap()); private set
+    private fun loadReading() {
+        val libId = libraryId
+        val revisions = documents.associate { it.docId to it.revision }
+        viewModelScope.launch(Dispatchers.IO) {
+            val p = runCatching { store.loadPlaces(libId, revisions) }.getOrDefault(emptyMap())
+            val m = runCatching { store.loadBookmarks(libId, revisions) }.getOrDefault(emptyMap())
+            val say = runCatching { store.loadPronunciations(libId) }.getOrDefault(emptyMap())
+            withContext(Dispatchers.Main) { if (libId == libraryId) { places = p; marks = m; pronunciations = say } }
+        }
+    }
+    private fun revisionOf(docId: String): Int? = documents.firstOrNull { it.docId == docId }?.revision
+    private fun writePlace(docId: String, change: (SqliteLibraryStore.Place) -> SqliteLibraryStore.Place) {
+        val rev = revisionOf(docId) ?: return
+        val now = change(places[docId] ?: SqliteLibraryStore.Place(null, null))
+        if (now == places[docId]) return
+        places = places + (docId to now)
+        val libId = libraryId
+        viewModelScope.launch(Dispatchers.IO) { runCatching { store.savePlace(libId, docId, rev, now) } }
+    }
+    fun updatePronunciations(p: Map<String, String>) {
+        val clean = p.mapKeys { it.key.trim() }.mapValues { it.value.trim() }.filter { it.key.isNotEmpty() && it.value.isNotEmpty() }
+        pronunciations = clean
+        val libId = libraryId
+        viewModelScope.launch(Dispatchers.IO) { runCatching { store.savePronunciations(libId, clean) } }
+        track(app.smartconvo.communities.Event.PRONUNCIATIONS_SAVED)
+    }
+    /** Where Listen stopped in a file (part index) and where reading stopped (block ordinal). */
+    fun listenPlace(docId: String): Int = places[docId]?.listenPart ?: 0
+    fun saveListenPlace(docId: String, part: Int) = writePlace(docId) { it.copy(listenPart = part) }
+    fun readPlace(docId: String): Int? = places[docId]?.readOrdinal
+    fun saveReadPlace(docId: String, ordinal: Int) = writePlace(docId) { it.copy(readOrdinal = ordinal) }
+    /** Bookmarked passages of a file, by block ordinal. */
+    val bookmarkVersion: Int get() = marks.hashCode()
+    fun bookmarks(docId: String): Set<Int> = marks[docId].orEmpty()
+    fun toggleBookmark(docId: String, ordinal: Int) {
+        val rev = revisionOf(docId) ?: return
+        val on = ordinal !in bookmarks(docId)
+        marks = marks + (docId to (if (on) bookmarks(docId) + ordinal else bookmarks(docId) - ordinal))
+        val libId = libraryId
+        viewModelScope.launch(Dispatchers.IO) { runCatching { store.setBookmark(libId, docId, rev, ordinal, on) } }
+        if (on) track(app.smartconvo.communities.Event.BOOKMARK_ADD)
+    }
+    /** An opt-in usage event (fixed name only; see design/analytics.json). */
+    fun track(e: app.smartconvo.communities.Event) = app.smartconvo.communities.CommunitiesEntry.event(e)
+
     /** The name the greeting uses (from the profile, or the Google account), set at setup. */
     /**
      * Where files are kept, chosen on the setup page (DPDP: no default, nothing preselected). "phone" or "cloud";
@@ -232,6 +299,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ids.forEach { id -> runCatching { lib?.delete(id) }; runCatching { originals.delete(id) } }
             runCatching { store.chatSummaries(libId) }.getOrDefault(emptyList()).forEach { store.clearChat(libId, it.scopeKey) }
             runCatching { folderBook?.all?.forEach { folderBook?.delete(it.id) } }
+            runCatching { store.savePronunciations(libId, emptyMap()) }
             watchedFolders.forEach { runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(android.net.Uri.parse(it), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
             prefs.edit().apply { listOf("keep_files", "display_name", "watched_folders", "seen_files").forEach { remove(key(it)) } }.apply()
             if (libId == "personal") prefs.edit().remove("personal_owner").apply()
@@ -280,6 +348,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             nicknames = book.all
         }
         applyScope()
+        loadReading()
     }
 
     // ------------------------------------------------------------------ folders and scope
