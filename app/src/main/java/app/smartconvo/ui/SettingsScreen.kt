@@ -126,6 +126,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 }
 
                 Section("Appearance") {
+                    SwitchRow("Show the file behind the chat", "In a PDF's chat, the page an answer came from sits behind it with the passage lit", vm.spotlight) { vm.updateSpotlight(it) }
                     SetRow("Theme", THEMES.firstOrNull { it.first == vm.theme }?.second ?: "System") { picking = "theme" }
                     SetRow("Text size", SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.second ?: "Default") { picking = "size" }
                 }
