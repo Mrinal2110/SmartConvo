@@ -103,9 +103,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Chevron()
                 }
 
-                Section("Account") {
-                    SetRow("Profile, name and @handle") { if (CommunitiesEntry.ENABLED) shell.onProfile() else editingName = true }
-                    if (CommunitiesEntry.ENABLED) SetRow("Privacy and who can ask me") { shell.onProfile() }
+                if (CommunitiesEntry.ENABLED) Section("Account") {
                     SetRow("Notification settings", if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "On" else "Off") {
                         runCatching {
                             context.startActivity(
@@ -117,7 +115,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 }
 
                 Section("Answers and voice") {
-                    SetRow("Talk to dore voice", VOICES.firstOrNull { it.first == vm.voiceLanguage }?.second ?: "English") { picking = "voice" }
+                    SetRow("Voice language", VOICES.firstOrNull { it.first == vm.voiceLanguage }?.second ?: "English") { picking = "voice" }
                     SetRow("Speaking speed", app.smartconvo.voice.ReadAloud.speedLabel(vm.speechRate)) { picking = "speed" }
                     SetRow("Reading voice", vm.voiceName?.let { voiceLabel(it) } ?: "Best offline voice") { choosingVoice = true }
                     SetRow("Say it like this", if (vm.pronunciations.isEmpty()) "None" else "${vm.pronunciations.size}") { editingSay = true }
@@ -131,8 +129,11 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     SetRow("Text size", SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.second ?: "Default") { picking = "size" }
                 }
 
+                CommunitiesEntry.StaffConsoleRow()
+
                 Section("Your data") {
-                    SetRow("Where files are kept", if (vm.keepFiles == "cloud") "Phone and cloud" else "This phone") { picking = "keep" }
+                    // 0.9.3 keeps files on the phone only: a statement, not a choice.
+                    SetRow("Your files", "Never leave this phone", chevron = false) {}
                     vm.watchedFolders.forEach { f -> SetRow("Follows " + vm.folderLabel(f), "Stop", valueColor = Danger, chevron = false) { vm.unwatchFolder(f) } }
                     SetRow("Storage", "${vm.documents.size} ${if (vm.documents.size == 1) "document" else "documents"} · ${readable(vm.textBytes)}", chevron = false) {}
                     SetRow("Clear chat history", chevron = false) { confirmClear = true }
@@ -147,7 +148,9 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 }
 
                 Section("About") {
-                    SetRow("Version", "dore beta ${BuildConfig.VERSION_NAME}", chevron = false) {}
+                    SetRow("Version", "dore beta ${BuildConfig.VERSION_NAME}" +
+                        if (BuildConfig.BUILD_NUMBER > 0) " · build ${BuildConfig.BUILD_NUMBER}" else "", chevron = false) {}
+                    CommunitiesEntry.UpdateRow()
                     if (CommunitiesEntry.ENABLED) {
                         SetRow("Sign out", color = Danger, chevron = false) { scope.launch { CommunitiesEntry.signOut(context) } }
                         SetRow("Delete account and all data", color = Danger, chevron = false) { confirmDelete = true }
@@ -159,11 +162,11 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     picking?.let { what ->
         val (title, options, current) = when (what) {
-            "voice" -> Triple("Talk to dore voice", VOICES, vm.voiceLanguage)
+            "voice" -> Triple("Voice language", VOICES, vm.voiceLanguage)
             "speed" -> Triple("Speaking speed", SPEEDS.map { "%.2f".format(it) to app.smartconvo.voice.ReadAloud.speedLabel(it) }, "%.2f".format(vm.speechRate))
             "theme" -> Triple("Theme", THEMES, vm.theme)
             "size" -> Triple("Text size", SIZES.map { "%.2f".format(it.first) to it.second }, "%.2f".format(SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.first ?: 1f))
-            else -> Triple("Where files are kept", listOf("phone" to "This phone only", "cloud" to "Phone and dore cloud"), vm.keepFiles ?: "")
+            else -> Triple("", emptyList<Pair<String, String>>(), "")
         }
         AlertDialog(
             onDismissRequest = { picking = null }, containerColor = Card,
@@ -178,7 +181,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                                     "speed" -> vm.updateSpeechRate(key.toFloat())
                                     "theme" -> vm.updateTheme(key)
                                     "size" -> vm.updateTextScale(key.toFloat())
-                                    else -> vm.updateKeepFiles(key)
+                                    else -> {}
                                 }
                                 picking = null
                             }.semantics { role = Role.RadioButton }.padding(horizontal = 8.dp),
@@ -197,11 +200,6 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                                     context.startActivity(android.content.Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                                 }.onFailure { runCatching { context.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                             }.padding(8.dp),
-                        )
-                        "keep" -> Text(
-                            if (vm.keepFiles == "cloud") "Cloud backup is not switched on in this version. Nothing is uploaded until it is, and you'll be asked first."
-                            else "Files, chats and answers stay on this phone. Deleting the app deletes them.",
-                            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 8.dp),
                         )
                         "size" -> Text("Answers look like this.", fontSize = (16 * vm.textScale).sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
                     }

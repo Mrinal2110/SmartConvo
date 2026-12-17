@@ -80,7 +80,9 @@ private class Picked(val name: String, val mime: String, val bytes: ByteArray, v
  * Kit 10 (book, notes, form, other) and 16 (notice): New publication. Optional cover, category, title,
  * description, then a file or text. A notice posts as the community with no rights checkbox and can notify
  * followers and stay pinned. While it goes up: the slim moving bar, no percentage (Bru).
- * [arg] is the community id, optionally followed by "|notice", or "|doc=<id>" to share a file from My Space.
+ * [arg] is the community id, optionally followed by "|notice", "|doc=<id>" to share a file from My Space, or
+ * "|draft=<id>" to finish an upload that stopped half-way (the draft's details are filled in; its file is chosen
+ * again, because a half-made draft never holds a complete file; the old draft is removed once this one is out).
  */
 @Composable
 internal fun PublishPage(host: CommunitiesHost, arg: String) {
@@ -89,6 +91,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
     var communities by remember { mutableStateOf<List<Community>>(emptyList()) }
     var cid by remember { mutableStateOf(arg.substringBefore('|')) }
     val fromDoc = arg.split('|').firstOrNull { it.startsWith("doc=") }?.removePrefix("doc=")
+    val fromDraft = arg.split('|').firstOrNull { it.startsWith("draft=") }?.removePrefix("draft=")?.let { Seen.publications[it] }
     var category by remember { mutableIntStateOf(if (arg.endsWith("|notice")) 2 else 0) }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -108,6 +111,16 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
     val notice = CATEGORIES[category].first == "notice"
     val pinUntil = remember { java.time.LocalDate.now().plusDays(14) }
 
+    LaunchedEffect(fromDraft?.id) {
+        val d = fromDraft ?: return@LaunchedEffect
+        cid = d.communityId
+        title = d.title
+        description = d.description
+        category = CATEGORIES.indexOfFirst { it.first == d.category }.coerceAtLeast(0)
+        allowSaving = d.allowSaving
+        discussions = d.allowDiscussions
+        mode = if (d.kind == "text") 1 else 0
+    }
     LaunchedEffect(fromDoc) {
         // Share to Community from a file's menu: the original file when it is kept, else the text dore read.
         val d = fromDoc?.let { host.vm.document(it) } ?: return@LaunchedEffect
@@ -191,6 +204,8 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
                         val p = if (mode == 0 && f != null) Api.publishFile(cid, title.trim(), f.mime, f.bytes, opts) { stage = it }
                         else Api.publishText(cid, title.trim(), text.trim(), opts) { stage = it }
                         Seen.keep(p)
+                        // Finished from an unfinished upload: the old half-made draft goes.
+                        fromDraft?.let { d -> runCatching { Api.withdraw(d.id) }; Seen.publications.remove(d.id) }
                         CommunitiesEntry.event(Event.PUBLICATION_PUBLISH)
                         done = p
                     }
@@ -214,6 +229,11 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
             ConfirmEmailBanner()
+            if (fromDraft != null) Text(
+                "Finishing \u201c${fromDraft.title}\u201d, which didn't finish uploading. Its details are filled in. " +
+                    if (fromDraft.kind == "text") "Paste the text again, then publish." else "Choose the file again, then publish.",
+                fontSize = 14.sp, color = Muted, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+            )
             if (communities.size > 1) {
                 Overline("Post to")
                 KitChips(communities.map { it.name }, communities.indexOfFirst { it.id == cid }.coerceAtLeast(0)) { cid = communities[it].id }

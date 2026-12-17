@@ -1,0 +1,31 @@
+# xlsx dev set: written before any run, new workbooks (not sealed). "-" = must decline.
+x001	cell	Staff-Payroll.xlsx	What is Meena Iyer's basic pay?	56,000 & 56000
+x002	cell	Staff-Payroll.xlsx	What is Kiran Rao's HRA?	8,400 & 8400
+x003	cell	Staff-Payroll.xlsx	Which department is Vikram Nair in?	IT
+x004	cell	Staff-Payroll.xlsx	When did Lata Shah join?	2020
+x005	cell	Staff-Payroll.xlsx	What bonus did Arjun Das get?	0
+x006	missing	Staff-Payroll.xlsx	What is Meena Iyer's provident fund?	-
+x007	missing	Staff-Payroll.xlsx	What is Kiran Rao's phone number?	-
+x008	missing	Staff-Payroll.xlsx	What is Rahul Verma's basic pay?	-
+x009	agg	Staff-Payroll.xlsx	Who has the highest basic pay?	Vikram
+x010	agg	Staff-Payroll.xlsx	How many employees are in Sales?	2
+x011	cell	Fleet-Log.xlsx	Who drives TS10 CD 5678?	Sunil
+x012	cell	Fleet-Log.xlsx	How many kilometres has AP28 EF 9012 done?	25,400 & 25400
+x013	cell	Fleet-Log.xlsx	When is service due for TS09 AB 1234?	2027-01-10 & 10 Jan & January 10 & 10/01/2027 & 2027
+x014	missing	Fleet-Log.xlsx	What is the insurance expiry for TS07 GH 3456?	-
+x015	missing	Fleet-Log.xlsx	What is Ravi's salary?	-
+x016	cell	Fleet-Log.xlsx	How much fuel did Prakash use?	350
+x017	cell	Clinic-Appointments.xlsx	What time is Bhavna's appointment?	11:15
+x018	cell	Clinic-Appointments.xlsx	Which doctor is Divya seeing?	Khan
+x019	cell	Clinic-Appointments.xlsx	What is Charan's fee?	500
+x020	missing	Clinic-Appointments.xlsx	What is Asha's blood group?	-
+x021	missing	Clinic-Appointments.xlsx	What is Divya's diagnosis?	-
+x022	missing	Clinic-Appointments.xlsx	When is Esha's appointment?	-
+x023	cell	Rent-Ledger.xlsx	What is the monthly rent for B-201?	16,500 & 16500
+x024	cell	Rent-Ledger.xlsx	Who is the tenant in A-102?	Gupta
+x025	cell	Rent-Ledger.xlsx	How much deposit did Qureshi pay?	72,000 & 72000
+x026	missing	Rent-Ledger.xlsx	What is the maintenance charge for A-101?	-
+x027	missing	Rent-Ledger.xlsx	What is the electricity bill for B-202?	-
+x028	missing	Rent-Ledger.xlsx	What is the rent for C-301?	-
+x029	cell	Rent-Ledger.xlsx	On which day is rent due for Fernandes?	10
+x030	missing	Rent-Ledger.xlsx	What is Sharma's parking fee?	-

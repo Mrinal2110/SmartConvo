@@ -9,6 +9,7 @@ pluginManagement {
         id("org.jetbrains.kotlin.android") version "2.2.21"
         id("org.jetbrains.kotlin.jvm") version "2.2.21"
         id("org.jetbrains.kotlin.plugin.compose") version "2.2.21"
+        id("org.jetbrains.compose") version "1.9.3"
     }
 }
 
@@ -33,4 +34,6 @@ val hasSdk = System.getenv("ANDROID_HOME") != null ||
     (localProps.exists() && localProps.readText().contains("sdk.dir"))
 if (hasSdk || providers.gradleProperty("smartconvo.forceApp").isPresent) {
     include(":app")
+    // Admin DORE v1: a separate staff-only app (app.smartconvo.admin) for the DoRe Console API.
+    include(":admin")
 }

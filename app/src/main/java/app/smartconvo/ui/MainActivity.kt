@@ -114,7 +114,11 @@ internal val MIMES = arrayOf(
     "application/vnd.oasis.opendocument.spreadsheet",
     "application/vnd.oasis.opendocument.presentation",
     "application/epub+zip",
+    // CSV and TSV: phones label them in several ways.
+    "text/csv", "text/comma-separated-values", "application/csv", "text/tab-separated-values",
 )
+/** Add a file also takes pictures (a photo of a page is read like a scan); followed folders don't, or every photo would come in. */
+internal val PICK_MIMES = MIMES + "image/*"
 
 /** Actions the screen headers share: the add sheet, Settings, and moving between places. */
 internal class Shell(
@@ -122,6 +126,8 @@ internal class Shell(
     val onLibrary: () -> Unit = {}, val onChat: () -> Unit = {}, val onCommunities: () -> Unit = {},
     /** The avatar: the Profile (kit 07) when Community is built in, otherwise Settings. */
     val onProfile: () -> Unit = onSettings,
+    /** The one Search page. */
+    val onSearch: () -> Unit = {},
 )
 internal val LocalShell = staticCompositionLocalOf { Shell({}, {}) }
 
@@ -134,6 +140,8 @@ class CommunitiesHost(
     /** Opens a Community page full screen on the app's back stack (route name and its argument). */
     val open: (route: String, arg: String) -> Unit = { _, _ -> },
     val openSettings: () -> Unit = {},
+    /** The app's one Search page (files, stacks and communities). */
+    val openSearch: () -> Unit = {},
 )
 
 /** Space the floating navigation takes at the bottom of each screen. */
@@ -204,19 +212,6 @@ internal fun RoundIcon(icon: ImageVector, description: String, onClick: () -> Un
             .pressable(onClick = onClick).semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, Modifier.size(19.dp), tint = TextHi) }
-}
-
-/** One line: the serif title on the left, then the round buttons and Settings on the right. */
-@Composable
-internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(
-        modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(title, style = Type.display, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        actions()
-        RoundIcon(kit(app.smartconvo.R.drawable.nk_gear), "Settings", LocalShell.current.onSettings)
-    }
 }
 
 @Composable

@@ -1,6 +1,8 @@
 package app.smartconvo.communities
 
 import android.app.Application
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -70,6 +72,10 @@ object CommunitiesEntry {
     @Composable
     fun Screen(host: CommunitiesHost) = CommunityHome(host)
 
+    /** Communities in the app's one Search page. */
+    @Composable
+    fun SearchResults(host: CommunitiesHost, query: String) { if (Dore.configured && Dore.signedIn.value) CommunitySearchResults(host, query) }
+
     /** Community pages opened full screen over the places, by route. */
     @Composable
     fun Route(host: CommunitiesHost, route: String, arg: String) {
@@ -85,7 +91,7 @@ object CommunitiesEntry {
             }
             "profile" -> ProfilePage(host)
             "activity" -> ActivityPage(host)
-            "search" -> SearchPage(host)
+            "search" -> androidx.compose.runtime.LaunchedEffect(route) { host.back(); host.openSearch() }
             "inbox" -> InboxPage(host)
             else -> androidx.compose.runtime.LaunchedEffect(route) { host.back() }
         }
@@ -148,6 +154,37 @@ object CommunitiesEntry {
     suspend fun signOut(context: android.content.Context) = Dore.signOut(context)
     /** Deletes the account on the server, then [wipe] clears this account's data on the phone, then signs out. */
     suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Dore.deleteAccount(context, wipe)
+
+    /**
+     * Settings row for DoRe staff only: opens DoRe Console in the browser, where the person signs in with
+     * Google again. Hidden for everyone else. Hiding it is a convenience; the console's server checks the
+     * role on every call.
+     */
+    /** Settings > About: download and install the newest tester build, keeping everything on the phone. */
+    @Composable
+    fun UpdateRow() = Updates.Row()
+
+    @Composable
+    fun StaffConsoleRow() {
+        if (!Dore.configured || app.smartconvo.BuildConfig.DORE_CONSOLE_URL.isEmpty()) return
+        var role by remember { mutableStateOf<String?>(null) }
+        androidx.compose.runtime.LaunchedEffect(Dore.signedIn.value) { role = Dore.staffRole() }
+        val r = role ?: return
+        val context = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.foundation.layout.Column(
+            Modifier.padding(top = 12.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                .background(app.smartconvo.ui.Card2).clickable {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse(app.smartconvo.BuildConfig.DORE_CONSOLE_URL))
+                        .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+                    runCatching { context.startActivity(intent) }
+                }.padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Text("Open DoRe Console", fontSize = 16.sp)
+            Text("Staff tools, signed in as ${if (r == "admin") "an admin" else "a moderator"}. Opens in your browser.",
+                fontSize = 13.sp, color = app.smartconvo.ui.Muted)
+        }
+    }
 
     @Composable
     fun AnswerFooter(vm: AppViewModel, question: String, answer: AnswerRecord) {

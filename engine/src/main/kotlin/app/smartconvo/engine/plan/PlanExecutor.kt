@@ -21,7 +21,7 @@ import java.math.RoundingMode
  */
 object PlanExecutor {
 
-    enum class Op { SUM, DIFFERENCE, SCALE, GREATER, LESS, WHICH_LARGER, WHICH_SMALLER, PERCENT, RATIO }
+    enum class Op { SUM, DIFFERENCE, SCALE, GREATER, LESS, WHICH_LARGER, WHICH_SMALLER, PERCENT, RATIO, SECTION_TOTAL }
 
     data class Plan(val op: Op, val operands: List<String>, val factor: BigDecimal? = null)
 
@@ -47,6 +47,10 @@ object PlanExecutor {
             val aFull = if (a in ORD_INDEX && tail.isNotEmpty()) "$a $tail" else a
             Plan(if (big) Op.WHICH_LARGER else Op.WHICH_SMALLER, listOf(aFull, b))
         },
+        Regex("how much (?:do|does|did) $OPERAND and $OPERAND (?:add up to|come to|total)(?: in |\\?|$)") to { m -> Plan(Op.SUM, listOf(m.groupValues[1], m.groupValues[2])) },
+        Regex("how much more (?:does|do|did|is|was) $OPERAND (?:earn|make|get|cost|pay|charge)?\\s*than $OPERAND(?: in |\\?|$)") to { m -> Plan(Op.DIFFERENCE, listOf(m.groupValues[1], m.groupValues[2])) },
+        Regex("what (?:percent|per cent) of $OPERAND is $OPERAND(?: in |\\?|$)") to { m -> Plan(Op.PERCENT, listOf(m.groupValues[2], m.groupValues[1])) },
+        Regex("^(?:what is |what's |how much is )?(?:the )?total (?:household |monthly |family )?([a-z]{3,20})\\?$") to { m -> Plan(Op.SECTION_TOTAL, listOf(m.groupValues[1])) },
         Regex("what percentage of $OPERAND is $OPERAND(?: in |\\?|$)") to { m -> Plan(Op.PERCENT, listOf(m.groupValues[2], m.groupValues[1])) },
         Regex("$OPERAND as a percentage of $OPERAND(?: in |\\?|$)") to { m -> Plan(Op.PERCENT, listOf(m.groupValues[1], m.groupValues[2])) },
         Regex("ratio of $OPERAND to $OPERAND(?: in |\\?|$)") to { m -> Plan(Op.RATIO, listOf(m.groupValues[1], m.groupValues[2])) },
@@ -62,6 +66,7 @@ object PlanExecutor {
     fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
         val p = plan(q) ?: return null
         val doc = pickDoc(q, docs) ?: return null
+        if (p.op == Op.SECTION_TOTAL) return sectionTotal(p.operands[0], doc)
         val values = p.operands.map { resolve(it, doc) ?: return null }
         if (values.map { it.cite.blockOrdinal to it.number }.distinct().size < values.size) return null // same value twice: not trusted
         val cites = values.map { it.cite }.distinct()
@@ -82,6 +87,7 @@ object PlanExecutor {
                 rec("The ${w.trim()} (${wv.shown}) is ${if (p.op == Op.WHICH_LARGER) "larger" else "smaller"} than the ${l.trim()} (${lv.shown}).")
             }
             Op.PERCENT -> if (b!!.number.signum() == 0) null else rec("${f(a.number.multiply(BigDecimal(100)).divide(b.number, MathContext.DECIMAL64).setScale(2, RoundingMode.HALF_UP))}% (${a.shown} of ${b.shown})")
+            Op.SECTION_TOTAL -> null
             Op.RATIO -> if (b!!.number.signum() == 0) null else rec("${f(a.number.divide(b.number, MathContext.DECIMAL64).setScale(2, RoundingMode.HALF_UP))} : 1 (${a.shown} to ${b.shown})")
         }
     }
@@ -100,6 +106,34 @@ object PlanExecutor {
     private fun cite(doc: DocumentRevision, b: Block, r: IntRange) =
         Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, r.first, r.last + 1, b.text)
 
+    /**
+     * "What is the total household income?" over a section headed "Income": the sum of the one amount on each
+     * line of that section. Null unless the section exists and every line under it holds exactly one amount.
+     */
+    private fun sectionTotal(name: String, doc: DocumentRevision): AnswerRecord? {
+        val start = doc.blocks.indexOfFirst { b -> b.text.trim().trimEnd(':').let { it.equals(name, true) || it.equals(name + "s", true) } }
+        if (start < 0) return null
+        val body = doc.blocks.drop(start + 1).takeWhile { it.kind != app.smartconvo.engine.BlockKind.HEADING }
+        val values = mutableListOf<Value>()
+        for (b in body) {
+            var offset = 0
+            for (line in b.text.split('\n')) {
+                if (line.isNotBlank()) {
+                    val ns = NUMBER.findAll(line).toList()
+                    if (ns.size != 1) return null
+                    val m = ns.single()
+                    val r = (offset + m.range.first)..(offset + m.range.last)
+                    values += Value(BigDecimal(m.groupValues[1].replace(",", "") + m.groupValues[2]), m.value.trim(), cite(doc, b, r))
+                }
+                offset += line.length + 1
+            }
+        }
+        if (values.size < 2) return null
+        val total = values.fold(BigDecimal.ZERO) { a, v -> a + v.number }
+        val text = "${TableEngine.fmt(total)} (${values.joinToString(" + ") { it.shown }})"
+        return AnswerRecord(Outcome.ANSWERED, text, text, citations = values.map { it.cite })
+    }
+
     /** Exactly one number for the operand, or null. */
     private fun resolve(operand: String, doc: DocumentRevision): Value? {
         val op = operand.trim().removePrefix("the ").trim()
@@ -114,7 +148,7 @@ object PlanExecutor {
             label.findAll(b.text).mapNotNull { lm ->
                 // the first number after the label, within a short window and not across a sentence end
                 val window = b.text.substring(lm.range.last + 1, minOf(b.text.length, lm.range.last + 1 + 40))
-                val cut = Regex("[.;](?:\\s|$)").find(window)?.range?.first ?: window.length
+                val cut = Regex("(?<!\\b[Rr]s)(?<!\\bno)(?<!\\bNo)[.;](?:\\s|$)").find(window)?.range?.first ?: window.length
                 val nm = NUMBER.find(window.substring(0, cut)) ?: return@mapNotNull null
                 val gap = window.substring(0, nm.range.first)
                 if (Regex("\\b(and|or|but|while)\\b").containsMatchIn(gap)) return@mapNotNull null

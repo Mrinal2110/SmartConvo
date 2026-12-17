@@ -71,22 +71,21 @@ internal fun HomeHeader(vm: AppViewModel, onHistory: () -> Unit, overScene: Bool
                 .semantics { contentDescription = "Chats"; role = Role.Button },
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(R.drawable.nk_stack), null, Modifier.size(22.dp), tint = ink) }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { BrandMark(34f, color = if (overScene) Color.White else BrandInk) }
+        // No "dore" here: the dock at the bottom already shows it (Bru, 2026-12-16).
+        Spacer(Modifier.weight(1f))
+        // The app's one Search, beside the one Profile.
+        Box(
+            Modifier.size(46.dp).clip(CircleShape).then(glass).clickable { shell.onSearch() }
+                .semantics { contentDescription = "Search"; role = Role.Button },
+            contentAlignment = Alignment.Center,
+        ) { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = ink) }
+        Spacer(Modifier.width(8.dp))
         Box(
             Modifier.size(46.dp).clip(CircleShape).then(glass).clickable { shell.onProfile() }
                 .semantics { contentDescription = "Profile and settings"; role = Role.Button },
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(R.drawable.nk_person), null, Modifier.size(22.dp), tint = ink) }
     }
-}
-
-@Composable
-internal fun CircleButton(description: String, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Card).clickable(onClick = onClick)
-            .semantics { contentDescription = description; role = Role.Button },
-        contentAlignment = Alignment.Center,
-    ) { content() }
 }
 
 /** The first letter of the name on a gold circle (a photo comes with the profile). */

@@ -34,6 +34,16 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
             val t = "I couldn't find when that happens in your documents."
             return AnswerRecord(Outcome.MISSING, t, t)
         }
+        // "Who is Friday's keynote speaker?" answered with Monday's line: a day or month the question names must be
+        // in the answer's own sentence, or the answer belongs to a neighbour.
+        if (a.outcome == Outcome.ANSWERED && a.calculation.isEmpty()) {
+            val asked = DAY_OR_MONTH.findAll(q.lowercase()).map { it.value.take(3) }.toSet()
+            val said = DAY_OR_MONTH.findAll(a.citations.joinToString(" ") { it.spanText }.lowercase() + " " + a.display.lowercase()).map { it.value.take(3) }.toSet()
+            if (asked.isNotEmpty() && said.isNotEmpty() && asked.none { it in said }) {
+                val t = "I couldn't find that for ${DAY_OR_MONTH.find(q)?.value ?: "that day"} in your documents."
+                return AnswerRecord(Outcome.MISSING, t, t)
+            }
+        }
         // "Who signed the Bluepeak quote?" answered with a line that only shares the title words (Bluepeak, quote):
         // the line must hold the question's own action or role word.
         if (a.outcome == Outcome.ANSWERED && a.calculation.isEmpty() && a.field == null && WHO_Q.containsMatchIn(q.lowercase().trim()) && onlyTitleWords(q, a)) {
@@ -177,16 +187,38 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         var swapped = s
         for (w in words) {
             if (Text.stem(w) in docWords) continue
-            val group = k.synonyms.firstOrNull { g -> g.words.any { it.equals(w, true) || Text.stem(it) == Text.stem(w) } } ?: continue
-            val use = group.words.firstOrNull { it.lowercase() != w && Text.stem(Text.normalize(it)) in docWords } ?: continue
+            val group = k.synonyms.firstOrNull { g -> g.words.any { it.equals(w, true) || Text.stem(it) == Text.stem(w) } }
+            val use = group?.words?.firstOrNull { it.lowercase() != w && Text.stem(Text.normalize(it)) in docWords }
+                // WordNet and the business list: "earnings" asked, "salary" written. One-word swaps only.
+                ?: if (w.length >= 4 && w !in GENERIC && w !in LOOSE && !app.smartconvo.engine.index.Synonyms.isFieldWord(Text.stem(w)))
+                    app.smartconvo.engine.index.WordFamilies.of(w).firstOrNull { it.length >= 4 && !it.contains(' ') && it !in LOOSE && Text.stem(Text.normalize(it)) in docWords } else null
+            if (use == null) continue
             swapped = swapped.replace(Regex("\\b${Regex.escape(w)}\\b"), use)
         }
         if (swapped != s) out += swapped
+        // Word endings: "reserve" asked, "reservations" written; "pay" / "payment", "supervises" / "supervision".
+        var derived = s
+        for (w in words) {
+            if (w.length < 3 || Text.stem(w) in docWords || w in GENERIC || w in LOOSE) continue
+            val root = root(w) ?: continue
+            val match = docWords.filter { d -> d != w && root(d) == root }.minByOrNull { it.length } ?: continue
+            derived = derived.replace(Regex("\\b${Regex.escape(w)}\\b"), match)
+        }
+        if (derived != s && derived != swapped) out += derived
         // Concepts: everyday wording → the term the document would use.
         concept(s)?.let { c ->
             c.terms.firstOrNull { t -> Text.contentTokens(t).all { it in docWords } }?.let { term -> out += "what is $term" }
         }
         return out.distinct().filter { it != s }
+    }
+
+    /** A word's family root for word-ending matches: "reservations", "reserve" → "reserv"; "payment", "pay" → "pay". */
+    private fun root(w: String): String? {
+        var t = w.lowercase()
+        if (t.length > 4 && t.endsWith("s") && !t.endsWith("ss")) t = t.dropLast(1)
+        for (suf in DERIVATIONAL) if (t.length - suf.length >= 3 && t.endsWith(suf)) { t = t.dropLast(suf.length); break }
+        if (t.length > 3 && t.endsWith("e")) t = t.dropLast(1)
+        return t.takeIf { it.length >= 3 && it.length + 1 >= w.length / 2 }
     }
 
     /** The concept whose cue best matches the question: a cue phrase inside it, or most of a cue's words. */
@@ -404,6 +436,12 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
         private val PERSONAL = Regex("\\b(his|her|hers|their|him|he|she|they|my|mine)\\b")
         private const val FEEDBACK_WEIGHT = 0.3
         private val WHAT_IS = Regex("^(?:(?:and |so )?what(?:'s| is| are| about)|define|meaning of|what do you mean by) (?:an? |the )?([a-z][a-z -]{1,40})\\??$")
+        /** Words with so many senses that a WordNet swap misleads ("number" → "amount", "full" → "total"). */
+        private val DAY_OR_MONTH = Regex("(?i)\\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|june|july|august|september|october|november|december)\\b")
+        private val DERIVATIONAL = listOf("isation", "ization", "ation", "ition", "ision", "ment", "ance", "ence", "ings", "ing", "ion", "ive", "ise", "ize", "ised", "ized", "ises", "izes", "ed", "al")
+        private val LOOSE = setOf("number", "numbers", "second", "first", "third", "last", "full", "total", "amount", "part", "point",
+            "time", "date", "name", "line", "place", "case", "kind", "type", "form", "item", "list", "unit", "rate", "term", "value",
+            "level", "order", "state", "status", "record", "detail", "details", "note", "issue", "matter", "thing", "way", "side", "head")
         private val GENERIC = setOf("what", "how", "why", "when", "where", "which", "who", "does", "do", "did", "is", "are", "go", "goes", "get", "make", "happen", "happens", "tell", "explain", "mean", "work", "works")
         val VALUE = Regex("(\\d[\\d,]*(?:\\.\\d+)?)\\s?(mAh|Ah|Wh|kWh|kW|W|V|kV|mV|Hz|GB|TB|MB|mm|cm|kg|g|gm|lbs?|oz|inch(?:es)?|in|L|ml|litres?|liters?|rpm|km/h|kmph|mph|°C|°F|hours?|hrs?|minutes?|mins?|days?|weeks?|months?|years?)\\b")
         val EXCEPTION = Regex("(?i)\\b(except(?: for| when| if)?|unless|other than|excluding|but not|save for|provided that|subject to)\\b")
