@@ -1,0 +1,130 @@
+"""Opt-in usage analytics: one event list for every app (design/analytics.json), stored per event, counted
+per day and platform, and the account's first and last seen per platform.
+
+The contract checks run everywhere; the endpoint checks need the Firebase emulators (as test_communities).
+"""
+
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+emulators = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), reason="Firebase emulators not running")
+
+
+def _server_events():
+    os.environ.setdefault("SC_FIREBASE_PROJECT", "demo-dore")
+    from smartcloud.communities import usage
+    return usage
+
+
+# ------------------------------------------------------------------ one contract
+
+def test_contract_server_and_android_use_the_same_event_names():
+    contract = json.loads((ROOT / "design/analytics.json").read_text())
+    names = [e["name"] for e in contract["events"]]
+    kotlin = (ROOT / "app/src/main/java/app/smartconvo/communities/Event.kt").read_text()
+    body = re.search(r"enum class Event \{(.*?);", kotlin, re.S).group(1)
+    android = [n.strip().lower() for n in body.split(",") if n.strip()]
+    assert names == android, "Android Event enum and design/analytics.json differ"
+    assert tuple(names) == _server_events().EVENTS, "server EVENTS and design/analytics.json differ"
+    assert tuple(contract["platforms"]) == _server_events().PLATFORMS
+    assert all(re.fullmatch(r"[a-z][a-z0-9_]{0,39}", n) for n in names)  # GA4 event name rules
+
+
+def test_windows_events_go_to_ga4_only_when_configured(monkeypatch):
+    usage = _server_events()
+    sent = []
+
+    class R:
+        status_code = 204
+
+    def post(url, params, json, timeout):
+        sent.append((url, params, json))
+        return R()
+
+    events = [(f"question_answered", time.time())] * 30
+    monkeypatch.setattr(usage, "GA4_ID", "")
+    assert not usage.forward_ga4("install-1234", "windows", "1.0", events, post=post) and not sent
+    monkeypatch.setattr(usage, "GA4_ID", "G-TEST")
+    monkeypatch.setattr(usage, "GA4_SECRET", "s3cret")
+    assert not usage.forward_ga4("install-1234", "android", "1.0", events, post=post) and not sent  # SDK sends these
+    assert usage.forward_ga4("install-1234", "windows", "1.0", events, post=post)
+    assert [len(b["events"]) for _, _, b in sent] == [25, 5]
+    assert sent[0][1] == {"measurement_id": "G-TEST", "api_secret": "s3cret"}
+    assert sent[0][2]["client_id"] == "install-1234"
+    assert sent[0][2]["user_properties"]["platform"] == {"value": "windows"}
+
+    def broken(*a, **k):
+        raise OSError("offline")
+    assert not usage.forward_ga4("install-1234", "windows", "1.0", events, post=broken)
+
+
+# ------------------------------------------------------------------ endpoint (emulators)
+
+if os.environ.get("FIRESTORE_EMULATOR_HOST"):
+    from smartcloud.communities.api import _fs
+    from tests.test_communities import Account, env  # noqa: F401  (fixture)
+
+
+@emulators
+def test_usage_is_stored_counted_and_seen(env):
+    client, be, _ = env
+    person = Account(client, "user")
+    now = time.time()
+    batch = {"install": "4f1c2a9e-1111-2222-3333-444455556666", "platform": "android", "app_version": "0.9.0",
+             "events": [{"name": "beta_opt_in", "at": now}, {"name": "question_answered", "at": now},
+                        {"name": "question_answered", "at": now}, {"name": "import_success", "at": 0}]}
+    r = person.post("/me/usage", batch)
+    assert r.status_code == 202, r.text
+    assert r.json() == {"accepted": 4}
+
+    docs = [d.to_dict() for d in be.db.collection("usage").where(filter=_fs().FieldFilter("uid", "==", person.uid)).stream()]
+    assert sorted(d["name"] for d in docs) == ["beta_opt_in", "import_success", "question_answered", "question_answered"]
+    assert all(d["platform"] == "android" and d["app_version"] == "0.9.0" and "expire_at" in d for d in docs)
+    assert all(set(d) == {"uid", "install", "platform", "app_version", "name", "at", "day", "expire_at"} for d in docs)
+
+    day = time.strftime("%Y%m%d", time.gmtime())
+    daily = be.db.collection("usage_daily").document(f"{day}_android").get().to_dict()
+    assert daily["question_answered"] == 2 and daily["beta_opt_in"] == 1 and daily["import_success"] == 1
+
+    seen = be.db.collection("users").document(person.uid).get().to_dict()["usage"]["android"]
+    first = seen["first_seen"]
+    assert seen["app_version"] == "0.9.0" and seen["last_seen"] >= first
+
+    # A second batch from Windows: same account, its own platform record; Android's first_seen is kept.
+    win = dict(batch, platform="windows", app_version="0.1.0", events=[{"name": "beta_open", "at": now}])
+    assert person.post("/me/usage", win).status_code == 202
+    assert person.post("/me/usage", dict(batch, events=[{"name": "beta_open", "at": now}])).status_code == 202
+    usage = be.db.collection("users").document(person.uid).get().to_dict()["usage"]
+    assert set(usage) == {"android", "windows"} and usage["android"]["first_seen"] == first
+
+
+@emulators
+def test_usage_refuses_unknown_names_platforms_and_strangers(env):
+    client, _, _ = env
+    person = Account(client, "checker")
+    ok = {"install": "abcdef12", "platform": "ios", "app_version": "1", "events": [{"name": "beta_open"}]}
+    assert person.post("/me/usage", ok).status_code == 202
+    assert person.post("/me/usage", dict(ok, events=[{"name": "document_text"}])).status_code == 422
+    assert person.post("/me/usage", dict(ok, platform="linux")).status_code == 422
+    assert person.post("/me/usage", dict(ok, install="no spaces!")).status_code == 422
+    assert person.post("/me/usage", dict(ok, events=[])).status_code == 422
+    assert person.post("/me/usage", dict(ok, events=[{"name": "beta_open"}] * 51)).status_code == 422
+    assert client.post("/v1/c/me/usage", json=ok).status_code == 401
+
+
+@emulators
+def test_only_moderators_read_the_summary(env):
+    client, _, _ = env
+    person, mod = Account(client, "reader"), Account(client, "mod", moderator=True)
+    person.post("/me/usage", {"install": "abcdef12", "platform": "android", "events": [{"name": "source_open"}]})
+    assert person.get("/usage/summary").status_code == 403
+    r = mod.get("/usage/summary?days=1")
+    assert r.status_code == 200, r.text
+    android = [d for d in r.json()["days"] if d["platform"] == "android"]
+    assert android and android[0]["events"].get("source_open", 0) >= 1

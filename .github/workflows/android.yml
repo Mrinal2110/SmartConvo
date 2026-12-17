@@ -1,9 +1,7 @@
 name: Android build
 
+# On demand only (Actions budget): run from the Actions tab or `gh api .../dispatches`.
 on:
-  push:
-    branches: [ main, "claude/**" ]
-  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -17,14 +15,37 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Engine and companion unit tests
-        run: ./gradlew :engine:test :companion:test --console=plain
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Engine tests
+        run: ./gradlew :engine:test --console=plain -Psmartconvo.showTestOutput
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --console=plain
-      - uses: actions/upload-artifact@v4
-        with:
-          name: smartconvo-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+      - name: Check the APK is offline-only and has no on-device models
+        run: |
+          apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          perms=$("$aapt2" dump permissions "$apk")
+          echo "$perms"
+          if echo "$perms" | grep -qE "android.permission.(INTERNET|ACCESS_NETWORK_STATE)"; then echo "::error::APK requests network access"; exit 1; fi
+          if "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -qi telemetry; then echo "::error::ONNX Runtime telemetry provider is in the APK"; exit 1; fi
+          python3 scripts/apk-security-check.py "$aapt2" "$apk"
+          if unzip -l "$apk" | grep -qE "\.onnx$|libonnxruntime"; then echo "::error::0.9.3 ships no ONNX models or runtime"; exit 1; fi
+          ls -l "$apk"
+      - name: Build the shrunk release APK (arm64, R8, signed with the debug key)
+        run: ./gradlew :app:assembleRelease --console=plain -Pdore.offlineCheck=true
+      - name: APK size breakdown
+        run: |
+          rel=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          if "$aapt2" dump permissions "$rel" | grep -qE "android.permission.(INTERNET|ACCESS_NETWORK_STATE)"; then echo "::error::Release APK requests network access"; exit 1; fi
+          python3 scripts/apk-security-check.py "$aapt2" "$rel" --release
+          if unzip -l "$rel" | grep -qE "\.onnx$|libonnxruntime"; then echo "::error::0.9.3 ships no ONNX models or runtime"; exit 1; fi
+          python3 scripts/apk-size.py app/build/outputs/apk/debug/*.apk "$rel"
+          ls -l app/build/outputs/apk/*/*.apk
+      # The offline (no sign-in) APKs are built and checked here, never uploaded: the only build handed out
+      # is the signed Community build with Google sign-in (communities-app.yml, user decision 2026-12-15).
       - uses: actions/upload-artifact@v4
         if: always()
         with:

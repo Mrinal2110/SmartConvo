@@ -1,0 +1,7 @@
+Volt Mini Power Bank - Product Sheet
+
+Charging: 22.5 W fast charging over USB-C.
+The cell holds 10,000 mAh and refills in about 3 hours.
+Weight: 210 g
+Size: 92 x 64 x 26 mm
+Ports: USB-C in/out, USB-A out

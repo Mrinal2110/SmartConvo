@@ -84,10 +84,13 @@ class EngineTest {
         assertEquals("His employee ID is EMP-00281.", a3.display)
         assertEquals("EMP-00281", a3.rawValue)
         assertTrue(a3.isIdentifier)
+        // Spoken: the ID letter by letter, same sentence otherwise.
+        assertEquals("His employee ID is E, M, P, hyphen, zero, zero, two, eight, one.", a3.spokenText())
+        assertEquals(a2.display, a2.spokenText())
 
         val a4 = e.ask("And his address?")
         assertEquals(Outcome.MISSING, a4.outcome)
-        assertEquals("I couldn't find an address for Ravi in Staff.docx.", a4.display)
+        assertEquals("I couldn't find Ravi's address in your documents.", a4.display)
 
         val a5 = e.ask("What about his annual leave?")
         assertEquals("His annual leave is 24 days.", a5.display)
@@ -124,10 +127,10 @@ class EngineTest {
         val manual = "OPERATING CONDITIONS\nOperate the unit between 5–45 °C inclusive. Do not expose it to rain.\n".toByteArray()
         val e = AnswerEngine(lib("Manual.txt" to manual), { today })
         val yes = e.ask("Can I use it at 40 °C?")
-        assertEquals("Yes. Manual.txt allows 5 to 45 °C, and 40 °C is within that range.", yes.display)
+        assertEquals("Yes, 40 °C is fine. The allowed range is 5 to 45 °C.", yes.display)
         val no = e.ask("Is it ok to run it at 50°C?")
         assertEquals(Outcome.CALCULATED, no.outcome)
-        assertTrue(no.display.startsWith("No."), no.display)
+        assertTrue(no.display.startsWith("No,"), no.display)
     }
 
     @Test fun `warranty expiry from purchase date`() {
@@ -187,6 +190,46 @@ class EngineTest {
         val a = e.ask("What is the SKU of the toaster?")
         assertEquals("TS-0007", a.rawValue)
         assertEquals(2, a.citations.single().locator.row)
+    }
+
+    @Test fun `topic change after a person conversation`() {
+        val manual = "OPERATING CONDITIONS\nOperate the unit between 5–45 °C inclusive.\n".toByteArray()
+        val card = "Warranty: 36 calendar months after purchase\nPurchase date: 15 January 2024\n".toByteArray()
+        val e = AnswerEngine(lib("Staff.docx" to staff, "Manual.txt" to manual, "Warranty.txt" to card), { today })
+        e.ask("When was Ravi born?")
+        assertEquals("His employee ID is EMP-00281.", e.ask("What's his ID?").display)
+        assertTrue(e.ask("Can I use it at 40 °C?").display.startsWith("Yes,"))
+        assertEquals("15 January 2027", e.ask("When does the warranty expire?").rawValue)
+        val m2 = "PUMP P-200 MANUAL\n\nSerial number: AB-00924\n\nMAINTENANCE\nClean the inlet filter every 3 months. Replace the seal kit once a year.\n".toByteArray()
+        val e2 = AnswerEngine(lib("Pump-Manual.txt" to m2), { today })
+        assertTrue("every 3 months" in e2.ask("How often should I clean the inlet filter?").display)
+    }
+
+    @Test fun `ambiguous numeric date asks instead of guessing`() {
+        val doc = "ANITA DESAI\nDate of birth: 03/04/1995\nDate of joining: 25/06/2019\n".toByteArray()
+        val e = AnswerEngine(lib("Records.txt" to doc), { today })
+        val a = e.ask("How old is Anita?")
+        assertEquals(Outcome.CLARIFICATION, a.outcome)
+        assertEquals(listOf("3 April 1995", "4 March 1995"), a.options)
+        // 25/06/2019 can only be day-first, so tenure is calculated.
+        assertEquals("As of 5 December 2026, Anita has completed 7 years of service.", e.ask("How long has Anita worked here?").display)
+    }
+
+    @Test fun `averages with an inexact denominator are refused`() {
+        val e = AnswerEngine(lib("Staff.docx" to staff), { today })
+        e.ask("What is Ravi's annual leave?")
+        val a = e.ask("What's that per week on average?")
+        assertEquals(Outcome.MISSING, a.outcome)
+        assertTrue("without a stated rule" in a.display, a.display)
+    }
+
+    @Test fun `pasted shop notice`() {
+        val notice = "SHOP NOTICE\nOpening hours: 9 AM to 8 PM\nWeekly holiday: Tuesday\nRefund window: 7 days from the bill date\n".toByteArray()
+        val e = AnswerEngine(lib("Shop-Notice.txt" to notice), { today })
+        assertEquals("Tuesday", e.ask("What is the weekly holiday?").rawValue)
+        // The user named no subject, so the answer doesn't put the document heading in the subject's place.
+        assertEquals("The refund window is 7 days from the bill date.", e.ask("What is the refund window?").display)
+        assertEquals("9 AM to 8 PM", e.ask("What are the opening hours?").rawValue)
     }
 
     @Test fun `library change resets context`() {
@@ -255,5 +298,14 @@ class ImportAndQuotaTest {
         val l = Library("p", InMemoryStore()).also { it.add(d) }
         val a = AnswerEngine(l).ask("What is the voltage?")
         assertTrue("had no readable text" in a.display, a.display)
+    }
+
+    @Test fun `spoken conflict leaves out line notes and sources`() {
+        val r = AnswerRecord(
+            Outcome.CONFLICTING,
+            "Your documents don't agree on this. In “Shop Notice” (line 4), it's 7 days and in “Old Shop Notice” (line 2), it's 14 days.",
+            "Your documents don't agree on this. In “Shop Notice” (line 4), it's 7 days and in “Old Shop Notice” (line 2), it's 14 days.",
+        )
+        assertEquals("Your documents don't agree on this. In \"Shop Notice\", it's 7 days and in \"Old Shop Notice\", it's 14 days.", r.spokenText())
     }
 }

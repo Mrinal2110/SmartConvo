@@ -1,0 +1,49 @@
+name: Conversation tour
+
+# Imports the sample documents in testdata/ on an emulator with MiniLM + MobileBERT bundled, asks every
+# question in testdata/questions.tsv through the app's UI, and saves a screenshot of each answer.
+# Emulator runs are slow and use many Actions minutes: only on demand. Run it from the Actions tab, or
+# add the label "run-tours" to the pull request (remove and add it again to run once more).
+on:
+  pull_request:
+    types: [ labeled ]
+  workflow_dispatch:
+
+jobs:
+  tour:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-tours'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space (the emulator's data partition needs ~7.4 GB)
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build app and test APKs
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain -Psmartconvo.abis=x86_64
+      - name: Ask every question on the emulator (API 34, 4 GB RAM)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: ./.github/scripts/ui-tour.sh app.smartconvo.ConversationTourTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true # artifact storage can be full; the tour script also prints each screenshot into the log
+        with:
+          name: conversation-tour
+          path: screenshots

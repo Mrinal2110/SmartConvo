@@ -1,0 +1,14 @@
+Bump this file on the Communities branch to deploy (see .github/workflows/deploy-cloud.yml).
+2026-12-14T03:48Z first deploy
+2026-12-14T03:52Z deploy (env var separator fix)
+redeploy 2026-12-14T04:00:45Z rules+indexes
+redeploy 2026-12-14T04:05:25Z firestore first
+redeploy 2026-12-14T04:11:51Z after console setup
+redeploy 2026-12-14T04:17:32Z /health smoke
+redeploy 2026-12-14T13:45:02Z app check monitor mode for phone tests
+redeploy 2026-12-15T05:09:17Z dore/beta: usage analytics, allow_saving (Bru: deploy)
+redeploy 2026-12-16T01:29:03Z 0.9.0: profile, answer reports, delete account, upload fallback (Bru: deploy)
+redeploy 2026-12-16T01:41:01Z 0.9.0 (after budget fix)
+redeploy 2026-12-16T11:32:35Z 0.9.1: Community kit screens, social API, admin page (Bru: resume and push)
+redeploy 2026-12-16T16:13:53Z 0.9.2: Glacier admin page and favicon (Bru: update everything to GitHub)
+redeploy 2026-12-16T16:35:37Z pick up DORE_WEB_API_KEY for /admin (Bru: done)

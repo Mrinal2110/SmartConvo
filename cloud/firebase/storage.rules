@@ -1,0 +1,10 @@
+rules_version = '2';
+// Publisher files are reached only through short signed links made by the server after it checks the
+// caller. No phone reads or writes the bucket directly.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

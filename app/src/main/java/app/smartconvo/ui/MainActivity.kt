@@ -1,74 +1,71 @@
 package app.smartconvo.ui
 
-import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.selected
+import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,323 +73,228 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import androidx.compose.ui.unit.sp
 import app.smartconvo.engine.AnswerRecord
 import app.smartconvo.engine.Citation
-import app.smartconvo.engine.DocumentRevision
-import app.smartconvo.engine.Outcome
-import app.smartconvo.engine.library.Library
-import app.smartconvo.engine.library.Quota
-import app.smartconvo.voice.SpeechInput
-import app.smartconvo.voice.Speaker
 
-private val Navy = Color(0xFF1F4E79)
+internal val SHEET_SHAPE = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+internal val MIMES = arrayOf(
+    "application/pdf", "text/plain",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.oasis.opendocument.text",
+    "application/vnd.oasis.opendocument.spreadsheet",
+    "application/vnd.oasis.opendocument.presentation",
+    "application/epub+zip",
+)
+
+/** Actions the screen headers share: the add sheet, Settings, and moving between places. */
+internal class Shell(
+    val onAdd: () -> Unit, val onSettings: () -> Unit,
+    val onLibrary: () -> Unit = {}, val onChat: () -> Unit = {}, val onCommunities: () -> Unit = {},
+    /** The avatar: the Profile (kit 07) when Community is built in, otherwise Settings. */
+    val onProfile: () -> Unit = onSettings,
+)
+internal val LocalShell = staticCompositionLocalOf { Shell({}, {}) }
+
+/** What the Communities screens may do in the rest of the app (the module itself is behind a build flag). */
+class CommunitiesHost(
+    val vm: AppViewModel,
+    val openChat: (docId: String) -> Unit,
+    val openDocument: (docId: String) -> Unit,
+    val back: () -> Unit,
+    /** Opens a Community page full screen on the app's back stack (route name and its argument). */
+    val open: (route: String, arg: String) -> Unit = { _, _ -> },
+    val openSettings: () -> Unit = {},
+)
+
+/** Space the floating navigation takes at the bottom of each screen. */
+internal val NAV_SPACE = 16.dp
 
 class MainActivity : ComponentActivity() {
-    private val vm: AppViewModel by viewModels()
+    internal val vm: AppViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        if (savedInstanceState == null) receive(intent)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Navy, secondary = Color(0xFF2E7D6B))) {
-                val mode = vm.mode
-                if (mode == null) ModeScreen(vm::chooseMode) else MainScreen(vm, mode)
+            // Status and navigation icons follow the app's own look (light unless dark is chosen), not the phone's.
+            val dark = when (vm.theme) { "dark" -> true; "light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }
+            androidx.compose.runtime.LaunchedEffect(dark) {
+                val bar = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(bar, bar)
+            }
+            SmartConvoTheme(dark) {
+                // Text size from Settings, on top of the phone's own font size.
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * vm.textScale),
+                ) {
+                    Surface(Modifier.fillMaxSize(), color = Bg) {
+                        app.smartconvo.communities.CommunitiesEntry.StartGate(vm) { MainScreen(vm) }
+                    }
+                }
             }
         }
     }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    /** Share to dore and Open with dore: files come into My Space (shared text becomes a text file). */
+    private fun receive(intent: android.content.Intent?) {
+        intent ?: return
+        val uris: List<android.net.Uri> = when (intent.action) {
+            android.content.Intent.ACTION_SEND -> listOfNotNull(
+                if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM),
+            )
+            android.content.Intent.ACTION_SEND_MULTIPLE -> (
+                if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM)
+                ).orEmpty()
+            android.content.Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            else -> return
+        }
+        if (uris.isNotEmpty()) vm.importShared(uris)
+        else intent.getStringExtra(android.content.Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { text ->
+            vm.importText(intent.getStringExtra(android.content.Intent.EXTRA_SUBJECT) ?: "Shared text", text)
+        }
+        vm.pendingPlace = TAB_SPACE
+        setIntent(android.content.Intent())
+    }
 }
 
+/** Small round dark button for screen headers and sheets. */
 @Composable
-fun ModeScreen(onChoose: (Mode) -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+internal fun RoundIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(Card)
+            .pressable(onClick = onClick).semantics { contentDescription = description; role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(19.dp), tint = TextHi) }
+}
+
+/** One line: the serif title on the left, then the round buttons and Settings on the right. */
+@Composable
+internal fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("SmartConvo", style = MaterialTheme.typography.headlineLarge, color = Navy, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Ask your manuals, policies and records in your own words. Everything stays on this phone.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(Modifier.height(32.dp))
-        Mode.entries.forEach { m ->
-            Button(onClick = { onChoose(m) }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                Text(if (m == Mode.MERCHANT) "Use as Merchant" else "Use for Personal documents")
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "Each mode keeps its own document library. Shop inventory and sales stay in the host app and are never used to answer document questions.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun MainScreen(vm: AppViewModel, mode: Mode) {
-    var tab by rememberSaveable { mutableStateOf(if (vm.documents.isEmpty()) 0 else 1) }
-    var source by remember { mutableStateOf<AnswerRecord?>(null) }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("SmartConvo · ${mode.title}") },
-                actions = {
-                    if (tab == 1) IconButton(onClick = vm::newConversation) { Icon(Icons.Default.Refresh, "New conversation") }
-                    IconButton(onClick = vm::switchMode) { Icon(Icons.Default.SwapHoriz, "Switch mode") }
-                },
-            )
-        },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Default.Description, null) }, label = { Text("Documents") })
-                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Default.Forum, null) }, label = { Text("Ask") })
-            }
-        },
-    ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            if (vm.busy) CircularProgressIndicator(Modifier.align(Alignment.Center))
-            else if (tab == 0) DocumentsScreen(vm) else AskScreen(vm) { source = it }
-        }
-    }
-    source?.let { a -> ModalBottomSheet(onDismissRequest = { source = null }) { EvidenceSheet(vm, a) } }
-}
-
-@Composable
-fun DocumentsScreen(vm: AppViewModel) {
-    var replaceTarget by remember { mutableStateOf<String?>(null) }
-    var confirmDelete by remember { mutableStateOf<DocumentRevision?>(null) }
-    val mimes = arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain")
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) vm.import(uris)
-    }
-    val replacer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val target = replaceTarget
-        if (uri != null && target != null) vm.import(listOf(uri), replaceDocId = target)
-        replaceTarget = null
-    }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        item {
-            Spacer(Modifier.height(12.dp))
-            Text("${vm.documents.size} of ${Quota.MAX_DOCUMENTS} documents active", fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(4.dp))
-            LinearProgressIndicator(progress = { (vm.textBytes.toFloat() / Quota.MAX_TEXT_BYTES).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-            Text(
-                "${Library.fmtBytes(vm.textBytes)} of 10 MB extracted text used",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            vm.fts5Available?.let {
-                Text(
-                    if (it) "SQLite FTS5 available on this phone" else "SQLite FTS5 not available; using built-in keyword index",
-                    style = MaterialTheme.typography.labelSmall, color = Color.Gray,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = { picker.launch(mimes) }, modifier = Modifier.fillMaxWidth()) { Text("Import PDF, DOCX or TXT") }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Removing a document here does not delete your original file.",
-                style = MaterialTheme.typography.labelSmall, color = Color.Gray,
-            )
-            Spacer(Modifier.height(8.dp))
-        }
-        if (vm.imports.isNotEmpty()) {
-            item { Text("Recent imports", style = MaterialTheme.typography.titleSmall) }
-            items(vm.imports.reversed()) { s ->
-                Column(Modifier.padding(vertical = 4.dp)) {
-                    Text("${s.name}: ${s.state}", color = when (s.ok) { true -> Color(0xFF2E7D32); false -> Color(0xFFC62828); null -> Color.Unspecified })
-                    s.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                }
-            }
-            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
-        }
-        items(vm.documents, key = { it.docId }) { d ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(d.name, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "${d.format} · ${Library.fmtBytes(d.textBytes)} text · revision ${d.revision}" + (d.pageCount?.let { " · $it pages" } ?: ""),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    d.notes.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFB26A00)) }
-                    Row {
-                        TextButton(onClick = { replaceTarget = d.docId; replacer.launch(mimes) }) { Text("Replace") }
-                        TextButton(onClick = { confirmDelete = d }) {
-                            Icon(Icons.Default.Delete, null, Modifier.size(18.dp)); Text(" Remove")
-                        }
-                    }
-                }
-            }
-        }
-        if (vm.documents.isEmpty()) item {
-            Text("No documents yet. Import a manual, policy or record to start asking questions.", Modifier.padding(top = 24.dp))
-        }
-    }
-    confirmDelete?.let { d ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text("Remove ${d.name}?") },
-            text = { Text("Its extracted text, search entries and citations are removed from SmartConvo. The original file stays where it is.") },
-            confirmButton = { TextButton(onClick = { vm.delete(d.docId); confirmDelete = null }) { Text("Remove ${d.name}") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Keep") } },
-        )
+        Text(title, style = Type.display, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        actions()
+        RoundIcon(kit(app.smartconvo.R.drawable.nk_gear), "Settings", LocalShell.current.onSettings)
     }
 }
 
 @Composable
-fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
+internal fun AddChoice(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
+    // Kit 15: an amber kit icon, the title and a quiet line under it, hairlines between rows.
+    Row(
+        Modifier.fillMaxWidth().pressable(label = title, onClick = onClick).padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(androidx.compose.ui.res.painterResource(icon), null, Modifier.size(24.dp), tint = GoldText)
+        Spacer(Modifier.width(18.dp))
+        Column {
+            Text(title, fontSize = 17.sp, fontFamily = Serif, fontWeight = FontWeight.Bold)
+            Text(subtitle, fontSize = 14.sp, color = Muted)
+        }
+    }
+    Hairline()
+}
+
+// ------------------------------------------------------------------------------------------ evidence
+
+/** Slide-up sheet with the exact source passages (highlighted) and any calculation. */
+@Composable
+fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, onShow: (String, Int) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
-    var input by rememberSaveable { mutableStateOf("") }
-    var listening by remember { mutableStateOf(false) }
-    var voiceNote by remember { mutableStateOf<String?>(null) }
-    var speakAnswers by rememberSaveable { mutableStateOf(false) }
-    val speech = remember { SpeechInput(context) }
-    val speaker = remember { Speaker(context) }
-    DisposableEffect(Unit) { onDispose { speech.stop(); speaker.shutdown() } }
-    val listState = rememberLazyListState()
-    LaunchedEffect(vm.chat.size, vm.chat.lastOrNull()?.answer) {
-        if (vm.chat.isNotEmpty()) listState.animateScrollToItem(vm.chat.size - 1)
-        val last = vm.chat.lastOrNull()?.answer
-        if (speakAnswers && last != null) speaker.speak(last.speech)
-    }
-    fun startListening() {
-        listening = true; voiceNote = null
-        speech.start(
-            onPartial = { input = it },
-            onResult = { input = it; voiceNote = "Check the transcript, then send." },
-            onError = { voiceNote = it },
-            onEnd = { listening = false },
-        )
-    }
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startListening() else voiceNote = "Microphone permission was declined. You can still type questions."
-    }
-
-    Column(Modifier.fillMaxSize().imePadding()) {
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), state = listState) {
-            if (vm.chat.isEmpty()) item {
-                Column(Modifier.padding(top = 24.dp)) {
-                    Text("Ask about your documents", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        if (vm.documents.isEmpty()) "Import a document first from the Documents tab."
-                        else "Try “When was Ravi born?”, “What's his ID?” or “Can I use it at 40 °C?”",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            itemsIndexed(vm.chat) { _, turn -> TurnView(turn, onOpenSource, onSpeak = { speaker.speak(it) }) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Evidence", style = Type.title, modifier = Modifier.weight(1f))
+            IconButton(onClick = onClose) { Icon(kit(app.smartconvo.R.drawable.nk_close), "Close evidence", tint = Muted) }
         }
-        voiceNote?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = Color(0xFFB26A00)) }
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { speakAnswers = !speakAnswers }) {
-                Icon(Icons.Default.RecordVoiceOver, if (speakAnswers) "Stop speaking answers" else "Speak answers aloud", tint = if (speakAnswers) Navy else Color.Gray)
-            }
-            OutlinedTextField(
-                value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("Ask a question") }, singleLine = false, maxLines = 4,
-            )
-            IconButton(onClick = {
-                if (listening) { speech.stop(); listening = false }
-                else if (!speech.available) voiceNote = "Speech recognition isn't available on this phone. You can type your question."
-                else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
-                else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-            }) { Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, if (listening) "Stop listening" else "Ask by voice", tint = if (listening) Color.Red else Navy) }
-            IconButton(onClick = { vm.ask(input); input = ""; voiceNote = null }, enabled = input.isNotBlank()) {
-                Icon(Icons.AutoMirrored.Filled.Send, "Send question")
-            }
+        // The document's name once, not on every source line.
+        a.citations.map { it.docName }.distinct().singleOrNull()?.let { name ->
+            Text(name.substringBeforeLast('.').replace('_', ' '), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-    }
-}
-
-@Composable
-fun TurnView(turn: ChatTurn, onOpenSource: (AnswerRecord) -> Unit, onSpeak: (String) -> Unit) {
-    val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Card(colors = CardDefaults.cardColors(containerColor = Navy)) {
-                Text(turn.question, Modifier.padding(10.dp), color = Color.White)
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        val a = turn.answer
-        if (a == null) { LinearProgressIndicator(Modifier.width(80.dp)); return@Column }
-        Card(Modifier.fillMaxWidth(0.95f)) {
-            Column(Modifier.padding(10.dp)) {
-                Text(a.display)
-                if (a.isIdentifier && a.rawValue != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(a.rawValue!!, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                        IconButton(onClick = { copy(context, a.rawValue!!) }) { Icon(Icons.Default.ContentCopy, "Copy exact value") }
-                        IconButton(onClick = { a.spelledValue?.let(onSpeak) }) { Icon(Icons.Default.VolumeUp, "Spell it out") }
-                    }
-                    a.spelledValue?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Color.Gray) }
-                }
-                if (a.options.isNotEmpty() && a.outcome == Outcome.CLARIFICATION) {
-                    Text("Reply with one of: ${a.options.joinToString(" · ")}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-                }
-                if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) {
-                    Row(Modifier.padding(top = 4.dp)) {
-                        a.citations.take(2).forEach { c ->
-                            AssistChip(onClick = { onOpenSource(a) }, label = { Text(c.label(), maxLines = 1) }, modifier = Modifier.padding(end = 4.dp))
-                        }
-                    }
-                    if (a.calculation.isNotEmpty()) TextButton(onClick = { onOpenSource(a) }) { Text("Show working") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord) {
-    val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState())) {
-        Text("Evidence", style = MaterialTheme.typography.titleMedium)
-        a.citations.forEach { c -> SourcePassage(vm, c) }
+        Spacer(Modifier.height(6.dp))
+        val manyDocs = a.citations.map { it.docId }.distinct().size > 1
+        a.citations.forEachIndexed { i, c -> SourcePassage(vm, c, Accents[i % Accents.size], manyDocs) { onShow(c.docId, c.blockOrdinal) } }
         if (a.calculation.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            Text("Calculation", style = MaterialTheme.typography.titleSmall)
-            a.calculation.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+            Text("Calculation", fontWeight = FontWeight.SemiBold)
+            a.calculation.forEach { Text("• $it", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp)) }
         }
         if (a.isIdentifier && a.rawValue != null) {
-            OutlinedButton(onClick = { copy(context, a.rawValue!!) }, modifier = Modifier.padding(top = 8.dp)) { Text("Copy ${a.rawValue}") }
+            OutlinedButton(onClick = { copy(context, a.rawValue!!) }, modifier = Modifier.padding(top = 12.dp)) { Text("Copy ${a.rawValue}") }
         }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun SourcePassage(vm: AppViewModel, c: Citation) {
+private fun SourcePassage(vm: AppViewModel, c: Citation, accent: Color, manyDocs: Boolean, onShow: () -> Unit) {
     // Revalidate: a citation whose revision was replaced or deleted is shown as stale.
     val current = vm.blockText(c.docId, c.revision, c.blockOrdinal)
     Column(Modifier.padding(vertical = 8.dp)) {
-        Text(c.label(), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+            Spacer(Modifier.width(8.dp))
+            val where = if (manyDocs) "${c.docName.substringBeforeLast('.').replace('_', ' ')} · ${c.shortLabel()}" else c.shortLabel()
+            Text(where, fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (current != null) TextButton(onClick = onShow) { Text("Show in document", fontSize = 12.sp) }
+        }
+        Spacer(Modifier.height(8.dp))
         if (current == null) {
-            Text("This source was replaced or removed. Ask again to use the current documents.", color = Color(0xFFC62828))
+            Text("This source was replaced or removed. Ask again to use the current documents.", color = Danger)
         } else {
             val text = buildAnnotatedString {
                 append(current.substring(0, c.start))
-                withStyle(SpanStyle(background = Color(0xFFFFF59D), fontWeight = FontWeight.Bold)) { append(current.substring(c.start, c.end)) }
+                withStyle(SpanStyle(background = Yellow, color = OnAccent, fontWeight = FontWeight.SemiBold)) { append(current.substring(c.start, c.end)) }
                 append(current.substring(c.end))
             }
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5))) { Text(text, Modifier.padding(10.dp)) }
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card2).padding(14.dp)) {
+                Text(text, fontSize = 15.sp, lineHeight = 22.sp)
+            }
         }
     }
 }
 
-private fun copy(context: Context, value: String) {
+internal fun copy(context: Context, value: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("SmartConvo value", value))
+    cm.setPrimaryClip(ClipData.newPlainText("DoRe value", value))
     Toast.makeText(context, "Copied $value", Toast.LENGTH_SHORT).show()
 }

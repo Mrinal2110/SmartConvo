@@ -1,0 +1,244 @@
+# Paraphrase test set: each fact asked many ways. Single questions get their own conversation;
+# 'chain' sections are one conversation (follow-ups). Format as testdata/lookalike/questions.tsv.
+== holder 01 @ Statement-Mar-24-wallet.pdf
+holder	whose statement is this?	Kavya Reddy
+== holder 02 @ Statement-Mar-24-wallet.pdf
+holder	whose statement is this	Kavya Reddy
+== holder 03 @ Statement-Mar-24-wallet.pdf
+holder	whose statement	Kavya Reddy
+== holder 04 @ Statement-Mar-24-wallet.pdf
+holder	account holder	Kavya Reddy
+== holder 05 @ Statement-Mar-24-wallet.pdf
+holder	account holder name	Kavya Reddy
+== holder 06 @ Statement-Mar-24-wallet.pdf
+holder	who is the account holder	Kavya Reddy
+== holder 07 @ Statement-Mar-24-wallet.pdf
+holder	name on the account	Kavya Reddy
+== holder 08 @ Statement-Mar-24-wallet.pdf
+holder	who owns this account	Kavya Reddy
+== holder 09 @ Statement-Mar-24-wallet.pdf
+holder	customer name	Kavya Reddy
+== holder 10 @ Statement-Mar-24-wallet.pdf
+holder	name	Kavya Reddy
+== holder 11 @ Statement-Mar-24-wallet.pdf
+holder	what's my name	Kavya Reddy
+== holder 12 @ Statement-Mar-24-wallet.pdf
+holder	who is this statement for	Kavya Reddy
+== holder 13 @ Statement-Mar-24-wallet.pdf
+holder	statement belongs to whom	Kavya Reddy
+== holder 14 @ Statement-Mar-24-wallet.pdf
+holder	is this my statement or someone else's	Kavya Reddy
+== holder 15 @ Statement-Mar-24-wallet.pdf
+holder	ACCOUNT HOLDER	Kavya Reddy
+== holder 16 @ Statement-Mar-24-wallet.pdf
+holder	acount holder	Kavya Reddy
+== holder 17 @ Statement-Mar-24-wallet.pdf
+holder	holder name pls	Kavya Reddy
+== holder 18 @ Statement-Mar-24-wallet.pdf
+holder	account kiska hai	Kavya Reddy
+== holder 19 @ Statement-Mar-24-wallet.pdf
+holder	ye statement kiska hai	Kavya Reddy
+== address 01 @ Statement-Mar-24-wallet.pdf
+address	address	MADHAPUR||Green Park
+== address 02 @ Statement-Mar-24-wallet.pdf
+address	what is my address?	MADHAPUR||Green Park
+== address 03 @ Statement-Mar-24-wallet.pdf
+address	what's my address	MADHAPUR||Green Park
+== address 04 @ Statement-Mar-24-wallet.pdf
+address	where do I live	MADHAPUR||Green Park
+== address 05 @ Statement-Mar-24-wallet.pdf
+address	address on the file	MADHAPUR||Green Park
+== address 06 @ Statement-Mar-24-wallet.pdf
+address	any address on the file?	MADHAPUR||Green Park
+== address 07 @ Statement-Mar-24-wallet.pdf
+address	residential address	MADHAPUR||Green Park
+== address 08 @ Statement-Mar-24-wallet.pdf
+address	communication address	MADHAPUR||Green Park
+== address 09 @ Statement-Mar-24-wallet.pdf
+address	where does the account holder stay	MADHAPUR||Green Park
+== address 10 @ Statement-Mar-24-wallet.pdf
+address	full address	MADHAPUR||Green Park
+== address 11 @ Statement-Mar-24-wallet.pdf
+address	my adress	MADHAPUR||Green Park
+== address 12 @ Statement-Mar-24-wallet.pdf
+address	ADDRESS	MADHAPUR||Green Park
+== address 13 @ Statement-Mar-24-wallet.pdf
+address	mera address kya hai	MADHAPUR||Green Park
+== address 14 @ Statement-Mar-24-wallet.pdf
+address	address kya hai	MADHAPUR||Green Park
+== pincode 01 @ Statement-Mar-24-wallet.pdf
+pincode	pincode	500081
+== pincode 02 @ Statement-Mar-24-wallet.pdf
+pincode	pin code	500081
+== pincode 03 @ Statement-Mar-24-wallet.pdf
+pincode	what is the postal code	500081
+== pincode 04 @ Statement-Mar-24-wallet.pdf
+pincode	zip	500081
+== city 01 @ Statement-Mar-24-wallet.pdf
+city	which city	Hyderabad
+== city 02 @ Statement-Mar-24-wallet.pdf
+city	which city do I live in	Hyderabad
+== city 03 @ Statement-Mar-24-wallet.pdf
+city	city	Hyderabad
+== phone 01 @ Statement-Mar-24-wallet.pdf
+phone	phone number	9845012345
+== phone 02 @ Statement-Mar-24-wallet.pdf
+phone	phone number?	9845012345
+== phone 03 @ Statement-Mar-24-wallet.pdf
+phone	what's my phone number	9845012345
+== phone 04 @ Statement-Mar-24-wallet.pdf
+phone	my mobile number	9845012345
+== phone 05 @ Statement-Mar-24-wallet.pdf
+phone	mobile no	9845012345
+== phone 06 @ Statement-Mar-24-wallet.pdf
+phone	contact number	9845012345
+== phone 07 @ Statement-Mar-24-wallet.pdf
+phone	registered mobile	9845012345
+== phone 08 @ Statement-Mar-24-wallet.pdf
+phone	phone	9845012345
+== phone 09 @ Statement-Mar-24-wallet.pdf
+phone	which number is linked to this account	9845012345
+== phone 10 @ Statement-Mar-24-wallet.pdf
+phone	phnoe number	9845012345
+== phone 11 @ Statement-Mar-24-wallet.pdf
+phone	mobile number kya hai	9845012345
+== email 01 @ Statement-Mar-24-wallet.pdf
+email	email	kavya.reddy@mail.example
+== email 02 @ Statement-Mar-24-wallet.pdf
+email	email id	kavya.reddy@mail.example
+== email 03 @ Statement-Mar-24-wallet.pdf
+email	my mail address	kavya.reddy@mail.example
+== email 04 @ Statement-Mar-24-wallet.pdf
+email	what email is registered	kavya.reddy@mail.example
+== email 05 @ Statement-Mar-24-wallet.pdf
+email	e-mail	kavya.reddy@mail.example
+== account no 01 @ Statement-Mar-24-wallet.pdf
+account no	account number	919845012345
+== account no 02 @ Statement-Mar-24-wallet.pdf
+account no	a/c no	919845012345
+== account no 03 @ Statement-Mar-24-wallet.pdf
+account no	acc no	919845012345
+== account no 04 @ Statement-Mar-24-wallet.pdf
+account no	what is my account number	919845012345
+== account no 05 @ Statement-Mar-24-wallet.pdf
+account no	account no.	919845012345
+== nominee 01 @ Statement-Mar-24-wallet.pdf
+nominee	nominee	LATHA
+== nominee 02 @ Statement-Mar-24-wallet.pdf
+nominee	who is the nominee	LATHA
+== nominee 03 @ Statement-Mar-24-wallet.pdf
+nominee	nominee name	LATHA
+== nominee 04 @ Statement-Mar-24-wallet.pdf
+nominee	nomine	LATHA
+== nominee 05 @ Statement-Mar-24-wallet.pdf
+nominee	who did I nominate	LATHA
+== ifsc 01 @ Statement-Mar-24-wallet.pdf
+ifsc	ifsc	SNPB0001234
+== ifsc 02 @ Statement-Mar-24-wallet.pdf
+ifsc	ifsc code	SNPB0001234
+== ifsc 03 @ Statement-Mar-24-wallet.pdf
+ifsc	IFSC?	SNPB0001234
+== ifsc 04 @ Statement-Mar-24-wallet.pdf
+ifsc	bank code for transfers	SNPB0001234
+== account type 01 @ Statement-Mar-24-wallet.pdf
+account type	account type	SAVINGS
+== account type 02 @ Statement-Mar-24-wallet.pdf
+account type	what kind of account is this	SAVINGS
+== account type 03 @ Statement-Mar-24-wallet.pdf
+account type	savings or current	SAVINGS
+== opened 01 @ Statement-Mar-24-wallet.pdf
+opened	when was the account opened	5th Jun 2019||2019
+== opened 02 @ Statement-Mar-24-wallet.pdf
+opened	account open date	5th Jun 2019||2019
+== opened 03 @ Statement-Mar-24-wallet.pdf
+opened	since when do I have this account	5th Jun 2019||2019
+== opened 04 @ Statement-Mar-24-wallet.pdf
+opened	account opening date	5th Jun 2019||2019
+== period 01 @ Statement-Mar-24-wallet.pdf
+period	statement period	01 Mar 2024&&10 Mar 2024||1 Mar&&10 Mar
+== period 02 @ Statement-Mar-24-wallet.pdf
+period	which dates does this statement cover	01 Mar 2024&&10 Mar 2024||1 Mar&&10 Mar
+== period 03 @ Statement-Mar-24-wallet.pdf
+period	statement from when to when	01 Mar 2024&&10 Mar 2024||1 Mar&&10 Mar
+== period 04 @ Statement-Mar-24-wallet.pdf
+period	period	01 Mar 2024&&10 Mar 2024||1 Mar&&10 Mar
+== received 01 @ Statement-Mar-24-wallet.pdf
+received	how much did I receive?	16,012
+== received 02 @ Statement-Mar-24-wallet.pdf
+received	received in total?	16,012
+== received 03 @ Statement-Mar-24-wallet.pdf
+received	total received	16,012
+== received 04 @ Statement-Mar-24-wallet.pdf
+received	how much came in	16,012
+== received 05 @ Statement-Mar-24-wallet.pdf
+received	total deposits	16,012
+== received 06 @ Statement-Mar-24-wallet.pdf
+received	money in	16,012
+== received 07 @ Statement-Mar-24-wallet.pdf
+received	total credit	16,012
+== received 08 @ Statement-Mar-24-wallet.pdf
+received	total money credited	16,012
+== spent 01 @ Statement-Mar-24-wallet.pdf
+spent	total spent	11,024
+== spent 02 @ Statement-Mar-24-wallet.pdf
+spent	how much went out	11,024
+== spent 03 @ Statement-Mar-24-wallet.pdf
+spent	total withdrawal	11,024
+== spent 04 @ Statement-Mar-24-wallet.pdf
+spent	money out	11,024
+== spent 05 @ Statement-Mar-24-wallet.pdf
+spent	total debits	11,024
+== spent 06 @ Statement-Mar-24-wallet.pdf
+spent	how much did I spend	11,024
+== closing 01 @ Statement-Mar-24-wallet.pdf
+closing	closing balance	17,488
+== closing 02 @ Statement-Mar-24-wallet.pdf
+closing	balance at the end	17,488
+== closing 03 @ Statement-Mar-24-wallet.pdf
+closing	final balance	17,488
+== closing 04 @ Statement-Mar-24-wallet.pdf
+closing	how much is left	17,488
+== closing 05 @ Statement-Mar-24-wallet.pdf
+closing	ending balance	17,488
+== opening 01 @ Statement-Mar-24-wallet.pdf
+opening	opening balance	12,500
+== opening 02 @ Statement-Mar-24-wallet.pdf
+opening	starting balance	12,500
+== opening 03 @ Statement-Mar-24-wallet.pdf
+opening	balance at the start	12,500
+== rate 01 @ Statement-Mar-24-wallet.pdf
+rate	interest rate	2.5%
+== rate 02 @ Statement-Mar-24-wallet.pdf
+rate	what interest do I earn	2.5%
+== rate 03 @ Statement-Mar-24-wallet.pdf
+rate	rate of interest	2.5%
+== bank branch 01 @ Statement-Mar-24-wallet.pdf
+bank branch	which branch	Pune
+== bank branch 02 @ Statement-Mar-24-wallet.pdf
+bank branch	branch address	Pune
+== bank branch 03 @ Statement-Mar-24-wallet.pdf
+bank branch	where is my bank branch	Pune
+== bank holder 01 @ Statement-Apr-24-bank.pdf
+bank holder	whose statement is this	Arjun Mehta
+== bank holder 02 @ Statement-Apr-24-bank.pdf
+bank holder	account holder	Arjun Mehta
+== bank holder 03 @ Statement-Apr-24-bank.pdf
+bank holder	name on the account	Arjun Mehta
+== bank address 01 @ Statement-Apr-24-bank.pdf
+bank address	address	Hill Street
+== bank address 02 @ Statement-Apr-24-bank.pdf
+bank address	where do I live	Hill Street
+== bank address 03 @ Statement-Apr-24-bank.pdf
+bank address	what's my address	Hill Street
+== chain deposits @ Statement-Mar-24-wallet.pdf
+followup	total deposit	16,012
+followup	and withdrawals?	11,024
+followup	closing?	17,488
+== chain holder @ Statement-Mar-24-wallet.pdf
+followup	account holder	Kavya Reddy
+followup	her phone?	9845012345
+followup	and email	kavya.reddy@mail.example
+followup	where does she live	MADHAPUR||Green Park
+== chain date @ Statement-Mar-24-wallet.pdf
+followup	transactions on 7 Mar	4 transactions
+followup	received in total?	3,500

@@ -6,6 +6,10 @@ import app.smartconvo.engine.DocFormat
 import app.smartconvo.engine.ExtractedDocument
 import app.smartconvo.engine.ExtractionNotes
 import app.smartconvo.engine.SourceLocator
+import app.smartconvo.engine.index.Text
+import app.smartconvo.engine.index.Timeline
+import app.smartconvo.engine.layout.DocumentLayout
+import app.smartconvo.engine.layout.PageGlyphs
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -40,12 +44,13 @@ object FormatDetector {
         if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
             val lower = fileName.lowercase()
             if (lower.endsWith(".docx") || lower.endsWith(".docm") || DocxExtractor.looksLikeDocx(bytes)) return DocFormat.DOCX
-            throw ImportException("This is a compressed archive, not a Word document. Supported imports are PDF, DOCX and TXT.")
+            OfficeReaders.kindOf(bytes, fileName)?.let { return it }
+            throw ImportException("This is a compressed archive, not a document. Supported imports are PDF, Word, Excel, PowerPoint, OpenDocument, EPUB and text files.")
         }
         val lower = fileName.lowercase()
         if (lower.endsWith(".pdf")) throw ImportException("This file is named .pdf but is not a valid PDF. It may be corrupt.")
         if (lower.endsWith(".docx")) throw ImportException("This file is named .docx but is not a valid Word document. It may be corrupt.")
-        if (looksBinary(bytes)) throw ImportException("Unsupported file type. Supported imports are text-bearing PDF, DOCX and TXT.")
+        if (looksBinary(bytes)) throw ImportException("Unsupported file type. Supported imports are PDF, Word, Excel, PowerPoint, OpenDocument, EPUB and text files.")
         return DocFormat.TXT
     }
 
@@ -67,20 +72,50 @@ object TxtExtractor {
         // Group consecutive non-blank lines into paragraphs, keeping 1-based line ranges.
         var start = -1
         val buf = StringBuilder()
+        // The last title seen, so every paragraph under it knows its section ("Purchase Order PO-118").
+        var heading: String? = null
         fun flush(endLine: Int) {
             if (start >= 0) {
                 val t = buf.toString().trim()
-                if (t.isNotEmpty()) {
-                    val kind = if (start == endLine && isHeadingLike(t)) BlockKind.HEADING else BlockKind.LINE
-                    blocks += Block(blocks.size, kind, t, SourceLocator(lineStart = start, lineEnd = endLine))
+                // A title line sitting right on top of its text ("Room rent" / "Room rent is covered ...") is its own heading.
+                val first = t.substringBefore('\n').trim()
+                if (t.isNotEmpty() && start < endLine && '\n' in t && first.split(' ').size <= 6 && (isHeadingLike(first) || titleLine(first, t.substringAfter('\n'))) && !first.endsWith(':')) {
+                    heading = first
+                    blocks += Block(blocks.size, BlockKind.HEADING, first, SourceLocator(heading = first, lineStart = start, lineEnd = start))
+                    blocks += Block(blocks.size, BlockKind.LINE, t.substringAfter('\n').trim(), SourceLocator(heading = first, lineStart = start + 1, lineEnd = endLine))
+                } else if (t.isNotEmpty()) {
+                    // A lone short title line ("Quotation - Bluepeak Traders") is a heading too.
+                    val kind = if (start == endLine && (isHeadingLike(t) || loneTitle(t))) BlockKind.HEADING else BlockKind.LINE
+                    if (kind == BlockKind.HEADING) heading = t
+                    blocks += Block(blocks.size, kind, t, SourceLocator(heading = heading, lineStart = start, lineEnd = endLine))
                 }
             }
             start = -1
             buf.clear()
         }
+        // Markdown-style pipe tables ("| Item | Qty |") become table cells, like a Word table; "|---|" rules are dropped.
+        var table = -1; var row = -1; var inTable = false
         lines.forEachIndexed { i, raw ->
             val line = raw.trimEnd()
             val lineNo = i + 1
+            val pipeRow = PIPE_ROW.matches(line.trim())
+            if (pipeRow) {
+                flush(lineNo - 1)
+                if (!inTable) { table++; row = -1; inTable = true }
+                if (PIPE_RULE.matches(line.trim())) return@forEachIndexed
+                row++
+                // The row above a "|---|" rule is the header.
+                val header = row == 0 && lines.getOrNull(i + 1)?.trim()?.let { PIPE_RULE.matches(it) } == true
+                line.trim().removePrefix("|").removeSuffix("|").split('|').forEachIndexed { col, cell ->
+                    val t = cell.trim()
+                    if (t.isNotEmpty()) blocks += Block(
+                        blocks.size, BlockKind.CELL, t, SourceLocator(table = table, row = row, column = col, lineStart = lineNo, lineEnd = lineNo),
+                        role = if (header) "HEADER" else null,
+                    )
+                }
+                return@forEachIndexed
+            }
+            inTable = false
             if (line.isBlank()) {
                 flush(lineNo - 1)
             } else {
@@ -99,6 +134,18 @@ object TxtExtractor {
         if (blocks.isEmpty()) throw ImportException("The text file is empty.")
         return ExtractedDocument(name, DocFormat.TXT, blocks)
     }
+
+    private val PIPE_ROW = Regex("^\\|.*\\|.*\\|$")
+    private val PIPE_RULE = Regex("^\\|[\\s:|-]+\\|$")
+
+    private fun loneTitle(t: String): Boolean =
+        t.length in 3..60 && t.split(' ').size in 2..6 && t[0].isUpperCase() && t.last().isLetterOrDigit() && ':' !in t &&
+            !Regex("\\d\\s*(?:%|[a-zA-Z]{1,3}\\b)").containsMatchIn(t) && t.split(' ').count { it.firstOrNull()?.isUpperCase() == true } * 2 >= t.split(' ').size
+
+    /** "Room rent" or "9.2 Friction" over a longer sentence: short, capitalised or numbered, no closing mark. */
+    private fun titleLine(first: String, rest: String): Boolean =
+        first.length in 2..50 && (first[0].isUpperCase() || first[0].isDigit()) && first.last().isLetterOrDigit() &&
+            first.split(' ').size <= 5 && rest.trim().length > first.length * 2 && rest.trim().firstOrNull()?.isUpperCase() == true
 
     private fun isHeadingLike(t: String): Boolean =
         t.length in 2..60 && !t.endsWith('.') && !t.contains(':') &&
@@ -188,7 +235,7 @@ object DocxExtractor {
         var inPara = false
         var inText = false
         var paraStyle: String? = null
-        var outlineLevel = false
+        var outlineLevel: Int? = null
 
         fun endParagraph() {
             val t = para.toString().replace(Regex("[ \\t]+"), " ").trim()
@@ -196,16 +243,18 @@ object DocxExtractor {
                 if (t.isNotEmpty()) { if (cellText.isNotEmpty()) cellText.append('\n'); cellText.append(t) }
             } else if (t.isNotEmpty()) {
                 val style = paraStyle?.lowercase() ?: ""
-                val isHeading = outlineLevel || style.startsWith("heading") || style == "title" || style.startsWith("berschrift")
+                val isHeading = outlineLevel != null || style.startsWith("heading") || style == "title" || style.startsWith("berschrift")
                 if (isHeading) {
                     currentHeading = t
-                    blocks += Block(blocks.size, BlockKind.HEADING, t, SourceLocator(heading = t, paragraph = paraIndex))
+                    // "Heading2" / "berschrift2" carry the level; an outline level counts from 0; a title is level 1.
+                    val level = style.takeLastWhile { it.isDigit() }.toIntOrNull() ?: outlineLevel?.plus(1) ?: 1
+                    blocks += Block(blocks.size, BlockKind.HEADING, t, SourceLocator(heading = t, paragraph = paraIndex), level = level.coerceIn(1, 9))
                 } else {
                     blocks += Block(blocks.size, BlockKind.PARAGRAPH, t, SourceLocator(heading = currentHeading, paragraph = paraIndex))
                 }
                 paraIndex++
             }
-            para.clear(); paraStyle = null; outlineLevel = false
+            para.clear(); paraStyle = null; outlineLevel = null
         }
 
         for (m in TAG.findAll(xml)) {
@@ -224,7 +273,7 @@ object DocxExtractor {
                 "w:tab" -> if (inPara && !closing) para.append('\t')
                 "w:br", "w:cr" -> if (inPara && !closing) para.append('\n')
                 "w:pStyle" -> VAL_ATTR.find(attrs)?.let { paraStyle = it.groupValues[1] }
-                "w:outlineLvl" -> outlineLevel = true
+                "w:outlineLvl" -> outlineLevel = VAL_ATTR.find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it < 9 } ?: outlineLevel
                 "w:tbl" -> if (!closing) { tableDepth++; if (tableDepth == 1) { tableIndex++; row = -1 } } else tableDepth--
                 "w:tr" -> if (!closing && tableDepth == 1) { row++; col = -1 }
                 "w:tc" -> if (tableDepth == 1) {
@@ -251,6 +300,18 @@ object DocxExtractor {
 
 /** Builds a PDF document from per-page text produced by a platform PDF library. */
 object PdfPages {
+    /** Layout-aware reading from character positions (columns, tables, forms, headers and footers). */
+    fun fromLayout(name: String, pages: List<PageGlyphs>): ExtractedDocument {
+        val r = DocumentLayout.read(pages)
+        if (r.blocks.none { it.kind != BlockKind.FURNITURE }) throw ImportException(
+            "No readable text was found in this PDF. If it is a scan or photo, try a clearer copy."
+        )
+        val warnings = buildList {
+            if (r.skippedPages.isNotEmpty()) add("Skipped ${r.skippedPages.size} page(s) with no usable text: ${r.skippedPages.joinToString()}.")
+        }
+        return ExtractedDocument(name, DocFormat.PDF, r.blocks, ExtractionNotes(r.skippedPages, emptyList(), warnings), pages.size)
+    }
+
     /** Pages with fewer usable characters than this are treated as skipped (likely scanned). */
     const val MIN_PAGE_CHARS = 16
 
@@ -274,20 +335,27 @@ object PdfPages {
                     }
                 }
                 for (l in lines) {
-                    if (FieldPatterns.LABEL_VALUE.containsMatchIn(l)) {
+                    // Label lines, dated entries ("Analyst | Acme [Jan 2020 – Present]") and SECTION TITLES
+                    // stand alone so they cite cleanly instead of merging a whole page into one paragraph.
+                    if (FieldPatterns.LABEL_VALUE.containsMatchIn(l) || Timeline.isEntryLine(l) || FOOTER.containsMatchIn(l) || (buf.isNotEmpty() && Text.isSectionTitle(l))) {
                         flush()
                         blocks += Block(blocks.size, BlockKind.PARAGRAPH, l, SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++))
                     } else if (lines.size > 1 && l.length in 2..60 && !l.endsWith('.') && l.first().isUpperCase() && buf.isEmpty() && l.split(' ').size <= 6) {
                         flush()
                         heading = l
                         blocks += Block(blocks.size, BlockKind.HEADING, l, SourceLocator(page = pageNo, heading = l, paragraph = paraIdx++))
-                    } else buf += l
+                    } else {
+                        // A bullet or a table row ("Co-working day pass ₹500 Seat, Wi-Fi…") starts a new paragraph;
+                        // wrapped continuation lines join it.
+                        if (BULLET.containsMatchIn(l) || (buf.isNotEmpty() && isTableRow(buf.last()) && isTableRow(l))) flush()
+                        buf += l
+                    }
                 }
                 flush()
             }
         }
         if (blocks.isEmpty()) throw ImportException(
-            "No usable text was found in this PDF. It may be a scanned document; scanned pages are not supported in V1."
+            "No readable text was found in this PDF. If it is a scan or photo, try a clearer copy."
         )
         val warnings = buildList {
             if (skipped.isNotEmpty()) add("Skipped ${skipped.size} page(s) with no usable text: ${skipped.joinToString()}.")
@@ -295,6 +363,19 @@ object PdfPages {
         }
         return ExtractedDocument(name, DocFormat.PDF, blocks, ExtractionNotes(skipped, uncertainOrderPages, warnings), pages.size)
     }
+
+    private val BULLET = Regex("^(?:[•▪●◦‣∙·*–-]|o(?=\\s)|\\d{1,2}[.)](?=\\s))\\s*")
+
+    /** A running footer with a page number: "Forest Café & Co-Working · 4 · Indicative layout". */
+    private val FOOTER = Regex("\\s[·|•]\\s\\d{1,3}(?:\\s[·|•]\\s|\\s*$)")
+
+    /** A short line that starts a new item and carries a figure: a row of a slide or price table. */
+    private fun isTableRow(l: String): Boolean =
+        l.split(' ').size <= 14 && (l.first().isUpperCase() || l.first() in "₹$€£") && l.any(Char::isDigit) &&
+            !l.endsWith(',') && l.substringAfterLast(' ').lowercase() !in CONNECTORS
+
+    private val CONNECTORS = setOf("and", "or", "of", "the", "a", "an", "to", "in", "for", "with", "by", "at", "from", "across", "–", "—", "-")
+
 }
 
 /** Shared pattern for "Label: value" lines. */

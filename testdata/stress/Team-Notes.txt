@@ -1,0 +1,10 @@
+Team Notes - Northwind Labs
+
+Ananya Iyer joined Northwind Labs in 2021 as a data engineer.
+She leads a team of 8 analysts and reports to the CTO. Her main project is the billing dashboard, launched in March 2024.
+
+Northwind Labs Pvt Ltd is based in Kochi.
+The company employs about 140 people and was founded in 2015.
+
+Ravi Menon is the finance lead.
+He approves all purchases above Rs 50,000. His office is on the second floor.

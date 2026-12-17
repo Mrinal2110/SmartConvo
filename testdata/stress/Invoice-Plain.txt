@@ -1,0 +1,20 @@
+RETAIL INVOICE
+Invoice No: MT-88412        Date: 14/03/2026
+Sold By: Marigold  Traders, 22 Market Street, Indore 452001
+GSTIN: 23AAKFM4455Q1Z9
+Billed To: Neha Ver​ma, Flat 4B, Palm Residency, Indore
+
+| Item | Qty | Rate | Amount |
+|------|-----|------|--------|
+| Steel water bottle | 3 | 450.00 | 1,350.00 |
+| Cotton bedsheet (double) | 2 | 899.00 | 1,798.00 |
+| LED desk lamp | 1 | 1,250.00 | 1,250.00 |
+
+Subtotal: Rs 4,398.00
+GST @ 12%: Rs 527.76
+Grand Total: Rs 4,925.76
+Payment Due By: 28/03/2026
+
+Notes:
+• Goods once sold can be exchanged within 7 days.
+• Payment by UPI to marigold@upi or cash.

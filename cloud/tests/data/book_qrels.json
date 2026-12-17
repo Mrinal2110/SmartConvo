@@ -1,0 +1,193 @@
+{
+ "_note": "Made-up mini textbook + questions with the block that answers each, for recall@k and MRR.",
+ "blocks": [
+  {
+   "id": "h1",
+   "kind": "heading",
+   "text": "Chapter 9: Force and Laws of Motion"
+  },
+  {
+   "id": "m1",
+   "text": "Inertia is the tendency of a body to stay at rest or keep moving in a straight line."
+  },
+  {
+   "id": "m2",
+   "text": "When a moving bus brakes suddenly, passengers lean forward because their bodies tend to keep moving."
+  },
+  {
+   "id": "m3",
+   "text": "Newton's second law says force equals mass times acceleration."
+  },
+  {
+   "id": "m4",
+   "text": "Friction is the force that opposes motion between two surfaces in contact."
+  },
+  {
+   "id": "h2",
+   "kind": "heading",
+   "text": "Chapter 7: Life Processes"
+  },
+  {
+   "id": "l1",
+   "text": "Green plants make their own food by photosynthesis using sunlight, water and carbon dioxide."
+  },
+  {
+   "id": "l2",
+   "text": "Chlorophyll in the leaves absorbs light energy."
+  },
+  {
+   "id": "l3",
+   "text": "Respiration releases energy from food in all living cells."
+  },
+  {
+   "id": "l4",
+   "text": "Blood carries oxygen from the lungs to every part of the body."
+  },
+  {
+   "id": "h3",
+   "kind": "heading",
+   "text": "Rental terms"
+  },
+  {
+   "id": "r1",
+   "kind": "table_row",
+   "text": "Monthly rent | Rs 18,000 | due by the 5th"
+  },
+  {
+   "id": "r2",
+   "kind": "table_row",
+   "text": "Security deposit | Rs 54,000 | refundable at the end of the lease"
+  },
+  {
+   "id": "r3",
+   "text": "A late fee of Rs 500 applies if rent is paid after the due date."
+  },
+  {
+   "id": "r4",
+   "text": "The lessee must give two months notice before vacating the flat."
+  }
+ ],
+ "questions": [
+  {
+   "q": "Why do we go forward when the bus suddenly stops?",
+   "answer": [
+    "m2",
+    "m1"
+   ]
+  },
+  {
+   "q": "what is inertia",
+   "answer": [
+    "m1"
+   ]
+  },
+  {
+   "q": "how do plants make food",
+   "answer": [
+    "l1"
+   ]
+  },
+  {
+   "q": "what makes leaves green and catch light",
+   "answer": [
+    "l2"
+   ]
+  },
+  {
+   "q": "what opposes motion",
+   "answer": [
+    "m4"
+   ]
+  },
+  {
+   "q": "how much does the tenant pay every month",
+   "answer": [
+    "r1"
+   ]
+  },
+  {
+   "q": "do I get my deposit back",
+   "answer": [
+    "r2"
+   ]
+  },
+  {
+   "q": "what if I pay late",
+   "answer": [
+    "r3"
+   ]
+  },
+  {
+   "q": "how much notice before leaving the flat",
+   "answer": [
+    "r4"
+   ]
+  },
+  {
+   "q": "how does oxygen reach the body",
+   "answer": [
+    "l4"
+   ]
+  },
+  {
+   "q": "what is the formula for force",
+   "answer": [
+    "m3"
+   ]
+  },
+  {
+   "q": "how do cells get energy",
+   "answer": [
+    "l3"
+   ]
+  },
+  {
+   "q": "what happens if I miss the payment",
+   "answer": [
+    "r3"
+   ]
+  },
+  {
+   "q": "is the advance refundable",
+   "answer": [
+    "r2"
+   ]
+  },
+  {
+   "q": "what is the late payment penalty",
+   "answer": [
+    "r3"
+   ]
+  },
+  {
+   "q": "how many months warning to move out",
+   "answer": [
+    "r4"
+   ]
+  },
+  {
+   "q": "how much is the rentel",
+   "answer": [
+    "r1"
+   ]
+  },
+  {
+   "q": "why do passengers jerk forward",
+   "answer": [
+    "m2"
+   ]
+  },
+  {
+   "q": "what is the green pigment in leaves",
+   "answer": [
+    "l2"
+   ]
+  },
+  {
+   "q": "which law links mass and acceleration",
+   "answer": [
+    "m3"
+   ]
+  }
+ ]
+}
