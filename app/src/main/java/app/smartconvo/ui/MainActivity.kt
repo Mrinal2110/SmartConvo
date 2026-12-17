@@ -235,7 +235,7 @@ internal fun AddChoice(icon: Int, title: String, subtitle: String, onClick: () -
 
 /** Slide-up sheet with the exact source passages (highlighted) and any calculation. */
 @Composable
-fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, onShow: (String, Int) -> Unit = { _, _ -> }) {
+fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, onShow: (Citation) -> Unit = {}) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -248,7 +248,7 @@ fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, o
         }
         Spacer(Modifier.height(6.dp))
         val manyDocs = a.citations.map { it.docId }.distinct().size > 1
-        a.citations.forEachIndexed { i, c -> SourcePassage(vm, c, Accents[i % Accents.size], manyDocs) { onShow(c.docId, c.blockOrdinal) } }
+        a.citations.forEachIndexed { i, c -> SourcePassage(vm, c, Accents[i % Accents.size], manyDocs) { onShow(c) } }
         if (a.calculation.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Text("Calculation", fontWeight = FontWeight.SemiBold)

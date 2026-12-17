@@ -96,6 +96,7 @@ class ConversationTourTest {
         rule.waitUntil(60_000) { vm.imports.size == documents.size && vm.imports.all { it.ok != null } }
         assertEquals("Imports: ${vm.imports.toList()}", documents.size, vm.documents.size)
         Thread.sleep(2_000)
+        // 0.9.3 removed the on-device models (MiniLM, MobileBERT), so there is no model status to wait for.
         shot("00-documents")
 
         // The app opens on DoRe (bottom bar); the Ask shortcut only shows on My Space.

@@ -2,6 +2,7 @@ package app.smartconvo.data
 
 import app.smartconvo.engine.AnswerRecord
 import app.smartconvo.engine.Citation
+import app.smartconvo.engine.Confidence
 import app.smartconvo.engine.Outcome
 import app.smartconvo.engine.SourceLocator
 import org.json.JSONArray
@@ -16,6 +17,8 @@ object ChatCodec {
         if (a.calculation.isNotEmpty()) put("calc", JSONArray(a.calculation))
         if (a.options.isNotEmpty()) put("opt", JSONArray(a.options))
         if (a.citations.isNotEmpty()) put("c", JSONArray().apply { a.citations.forEach { put(cite(it)) } })
+        // "Not sure" survives reopening the chat, so its "check page N" chip and dashed source mark come back too.
+        if (a.confidence != Confidence.SURE) put("conf", a.confidence.name)
     }.toString()
 
     fun decode(s: String): AnswerRecord? = runCatching {
@@ -26,6 +29,7 @@ object ChatCodec {
             calculation = o.optJSONArray("calc")?.strings() ?: emptyList(),
             options = o.optJSONArray("opt")?.strings() ?: emptyList(),
             citations = o.optJSONArray("c")?.let { a -> (0 until a.length()).map { cite(a.getJSONObject(it)) } } ?: emptyList(),
+            confidence = o.optStringOrNull("conf")?.let { c -> Confidence.entries.firstOrNull { it.name == c } } ?: Confidence.SURE,
         )
     }.getOrNull()
 

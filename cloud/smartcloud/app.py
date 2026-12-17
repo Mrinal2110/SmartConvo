@@ -20,7 +20,7 @@ from .signals import Signal, open_store
 
 PUBLISHED_PACK = Path(os.environ.get("SC_PUBLISHED_PACK", Path(__file__).resolve().parent.parent / "packs" / "published"))
 
-app = FastAPI(title="SmartConvo cloud helper", version="0.9.3", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="SmartConvo cloud helper", version="0.9.4", docs_url=None, redoc_url=None, openapi_url=None)
 light = limiter(RateLimiter(per_minute=30, burst=10))
 _store = None
 
