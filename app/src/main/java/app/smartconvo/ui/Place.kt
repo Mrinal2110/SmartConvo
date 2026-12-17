@@ -83,6 +83,13 @@ internal fun FilePlace(
                 stack.docIds.forEach { id -> if (vm.document(id) != null) RefChip(R.drawable.nk_file, vm.titleOf(id), focus == id) { focus = id } }
             }
         }
+        // Talk is hidden for now (TALK_ENABLED): the place is its chat alone, with no tabs.
+        if (!TALK_ENABLED) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
+                AskScreen(vm, docId, onOpenSource, active = active, stackId = stackId, focusDoc = focus, embedded = true)
+            }
+            return@Column
+        }
         // Talk | Chat: an underline under the chosen tab, a hairline under both (revision.css .seg).
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             listOf("Talk", "Chat").forEachIndexed { i, label ->

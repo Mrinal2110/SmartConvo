@@ -283,27 +283,6 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit, stackId: Str
     if (embedded) body() else FullScreen { body() }
 }
 
-/** The kit's segmented switch: neutral track, the active segment on the warm tint with amber text. */
-@Composable
-private fun ModeSwitch(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(22.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(22.dp)).padding(5.dp)) {
-        labels.forEachIndexed { i, label ->
-            val on = i == selected
-            Row(
-                Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(18.dp)).background(if (on) Tint else Color.Transparent)
-                    .then(if (on) Modifier.border(1.dp, GoldText.copy(alpha = 0.25f), RoundedCornerShape(18.dp)) else Modifier)
-                    .clickable { onSelect(i) }.semantics { role = Role.Tab; this.selected = on },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-            ) {
-                val icon = when (i) { 0 -> R.drawable.nk_chat; 1 -> R.drawable.nk_wave; else -> R.drawable.nk_listen }
-                Icon(painterResource(icon), null, Modifier.size(19.dp), tint = if (on) GoldText else Muted)
-                Spacer(Modifier.width(8.dp))
-                Text(label, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (on) GoldText else Muted, maxLines = 1)
-            }
-        }
-    }
-}
-
 /** "dore" with the o as a face (kit): it smiles when ready, opens its mouth with the voice, looks up while listening. */
 @Composable
 internal fun FaceWordmark(state: Voice, level: Float, size: Float = 64f) {

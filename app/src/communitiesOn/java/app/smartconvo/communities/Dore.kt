@@ -155,6 +155,29 @@ object Dore {
         syncState()
     }
 
+    /**
+     * One way in by email: sign in when the address has an account, otherwise make one (and send the confirmation
+     * link). Firebase gives the same answer for "no such account" and "wrong password", so a failed sign-in tries
+     * to create the account; if the address is taken after all, the password was wrong. [newPasswordProblem] is why
+     * this password can't start a new account (null when it can).
+     */
+    suspend fun continueWithEmail(email: String, password: String, newPasswordProblem: String?) {
+        val signIn = runCatching { auth().signInWithEmailAndPassword(email.trim(), password).await() }
+        if (signIn.isSuccess) { PushTokens.register(); syncState(); return }
+        val e = signIn.exceptionOrNull()
+        if (e !is com.google.firebase.auth.FirebaseAuthInvalidCredentialsException && e !is com.google.firebase.auth.FirebaseAuthInvalidUserException) {
+            throw ApiError(0, authMessage(e ?: Exception()))
+        }
+        if (newPasswordProblem != null) throw ApiError(0, "That email or password isn't right. New to dore? $newPasswordProblem")
+        val created = runCatching { auth().createUserWithEmailAndPassword(email.trim(), password).await() }
+        created.exceptionOrNull()?.let { c ->
+            throw ApiError(0, if (c is com.google.firebase.auth.FirebaseAuthUserCollisionException) "That password isn't right. Try again, or tap Forgot password." else authMessage(c))
+        }
+        runCatching { created.getOrNull()?.user?.sendEmailVerification()?.await() }
+        PushTokens.register()
+        syncState()
+    }
+
     suspend fun signInWithEmail(email: String, password: String) {
         runCatching { auth().signInWithEmailAndPassword(email.trim(), password).await() }.getOrElse { throw ApiError(0, authMessage(it)) }
         PushTokens.register()
