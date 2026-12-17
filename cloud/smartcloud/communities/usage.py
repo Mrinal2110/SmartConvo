@@ -26,7 +26,7 @@ EVENTS = (
     "question_unsupported", "question_conflicting", "community_open", "community_follow",
     "community_create", "publication_open", "publication_publish", "note_sent", "note_replied",
     "listen_start", "listen_finish", "read_along_start", "bookmark_add", "find_in_file", "sleep_timer_set",
-    "voice_chosen", "pronunciations_saved",
+    "voice_chosen", "pronunciations_saved", "spotlight_answer", "source_changed",
 )
 PLATFORMS = ("android", "ios", "windows")
 RETENTION_DAYS = int(os.environ.get("SC_USAGE_DAYS", "90"))

@@ -22,6 +22,9 @@ The phone has the final say: it checks every answer against its own evidence. If
 or unreachable, the phone answers on its own.
 
 ### What 0.9.4 changed
+- **Spotlight (proof on the page):** tapping a source opens the file at the cited passage with the exact
+  words marked (PDFs on the cited page with a gold box); in single-file chat, tapping an answer lights its
+  source page behind the chat (Settings → Appearance → Spotlight). Nothing is marked if the file changed.
 - **Listen and read along:** the reader reads the file aloud with the phone's own voice, lights each word as
   it is said and follows along; start from the top, from where you stopped, or from any passage. Tables are
   read as sentences ("Item: Deposit; Amount: 55,000 rupees"), garbled OCR and page headers are skipped.
@@ -31,7 +34,7 @@ or unreachable, the phone answers on its own.
 - **Voice:** choose any installed voice (offline ones marked) and a "Say it like this" pronunciation list,
   used everywhere dore speaks. Chat answers read aloud now follow the Settings speed and voice.
 - **Data:** places, bookmarks and pronunciations are stored in the library database under the profile and
-  the file (schema v6), deleted with the file or the account. Eight new opt-in usage events
+  the file (schema v6), deleted with the file or the account. Ten new opt-in usage events
   (`design/analytics.json`); the cloud must be deployed before the app so the server accepts them.
 
 ### What 0.9.3 changed
