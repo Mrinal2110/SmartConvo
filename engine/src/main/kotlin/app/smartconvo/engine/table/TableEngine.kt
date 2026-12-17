@@ -290,5 +290,16 @@ object TableEngine {
         return if (parts.isEmpty()) "" else " (" + parts.joinToString(", ") + ")"
     }
 
-    fun fmt(v: BigDecimal): String = NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN")).apply { maximumFractionDigits = 2 }.format(v)
+    /** Indian digit grouping (CLDR en-IN: #,##,##0.##): 1,47,000 and 12,34,56,789, as Indian documents write them. */
+    fun fmt(v: BigDecimal): String {
+        val plain = v.setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+        val neg = plain.startsWith("-")
+        val body = plain.removePrefix("-")
+        val int = body.substringBefore('.'); val frac = body.substringAfter('.', "")
+        val grouped = if (int.length <= 3) int else {
+            val last3 = int.takeLast(3); val rest = int.dropLast(3)
+            rest.reversed().chunked(2).joinToString(",").reversed() + "," + last3
+        }
+        return (if (neg) "-" else "") + grouped + (if (frac.isNotEmpty()) ".$frac" else "")
+    }
 }
