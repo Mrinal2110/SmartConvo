@@ -159,7 +159,7 @@ fun MainScreen(vm: AppViewModel) {
                     val doc = vm.document(d.docId)
                     if (doc == null) LaunchedEffect(Unit) { pop() }
                     else ReaderScreen(
-                        doc, d.focus,
+                        vm, doc, d.focus,
                         FactsHook(vm.factsVersion, { vm.keyFacts(doc) }, { vm.factHistory(doc, it) }, { l, v -> vm.correctFact(doc, l, v) }, { vm.undoFact(doc, it) }),
                         testing = vm.showWhatDoreRead,
                     ) { pop() }

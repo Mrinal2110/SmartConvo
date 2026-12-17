@@ -35,7 +35,7 @@ import org.json.JSONObject
  * - The database lives in app-private storage, excluded from backups and device transfer.
  */
 class SqliteLibraryStore(context: Context) :
-    SQLiteOpenHelper(context, "smartconvo.db", null, 5), LibraryStore, FolderStore, ChatStore, NicknameStore {
+    SQLiteOpenHelper(context, "smartconvo.db", null, 6), LibraryStore, FolderStore, ChatStore, NicknameStore {
 
     private val vault = Vault.get(context)
 
@@ -66,6 +66,7 @@ class SqliteLibraryStore(context: Context) :
         createFolders(db)
         createChats(db)
         createNicknames(db)
+        createReading(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -73,6 +74,32 @@ class SqliteLibraryStore(context: Context) :
         if (oldVersion < 3) upgradeTo3(db)
         if (oldVersion < 4) upgradeTo4(db)
         if (oldVersion < 5) createNicknames(db)
+        if (oldVersion < 6) createReading(db)
+    }
+
+    /**
+     * Reading and listening (version 6), each row under its profile and file like every other table:
+     * where Listen and the reader stopped, bookmarked passages (by block, for the revision they were made
+     * on), and the profile's "Say it like this" list. Deleting a file deletes its rows (see [delete]).
+     */
+    private fun createReading(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS reading_places(
+                library_id TEXT NOT NULL, doc_id TEXT NOT NULL, revision INTEGER NOT NULL,
+                listen_part INTEGER, read_ordinal INTEGER, updated_at INTEGER NOT NULL,
+                PRIMARY KEY(library_id, doc_id))""",
+        )
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS bookmarks(
+                library_id TEXT NOT NULL, doc_id TEXT NOT NULL, revision INTEGER NOT NULL, ordinal INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY(library_id, doc_id, revision, ordinal))""",
+        )
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS pronunciations(
+                library_id TEXT NOT NULL, word TEXT NOT NULL, say TEXT NOT NULL, created_at INTEGER NOT NULL,
+                PRIMARY KEY(library_id, word))""",
+        )
     }
 
     /** Nicknames (version 5): a short name the person gives a file; the file name itself never changes. */
@@ -319,6 +346,76 @@ class SqliteLibraryStore(context: Context) :
             db.delete("documents", "library_id = ? AND doc_id = ?", arrayOf(libraryId, docId))
             db.delete("chats", "library_id = ? AND scope_key = ?", arrayOf(libraryId, "doc:$docId"))
             db.delete("nicknames", "library_id = ? AND doc_id = ?", arrayOf(libraryId, docId))
+            db.delete("reading_places", "library_id = ? AND doc_id = ?", arrayOf(libraryId, docId))
+            db.delete("bookmarks", "library_id = ? AND doc_id = ?", arrayOf(libraryId, docId))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    // ------------------------------------------------------------------ reading and listening
+
+    /** Where Listen (part index) and the reader (block ordinal) stopped in a file, for its current revision. */
+    data class Place(val listenPart: Int?, val readOrdinal: Int?)
+
+    fun loadPlaces(libraryId: String, revisions: Map<String, Int>): Map<String, Place> {
+        val out = mutableMapOf<String, Place>()
+        readableDatabase.rawQuery("SELECT doc_id, revision, listen_part, read_ordinal FROM reading_places WHERE library_id = ?", arrayOf(libraryId)).use { c ->
+            while (c.moveToNext()) {
+                val doc = c.getString(0)
+                // A place made on an older revision of the file points at blocks that may have moved: start over.
+                if (revisions[doc] != c.getInt(1)) continue
+                out[doc] = Place(if (c.isNull(2)) null else c.getInt(2), if (c.isNull(3)) null else c.getInt(3))
+            }
+        }
+        return out
+    }
+
+    fun savePlace(libraryId: String, docId: String, revision: Int, place: Place) {
+        writableDatabase.insertWithOnConflict("reading_places", null, ContentValues().apply {
+            put("library_id", libraryId); put("doc_id", docId); put("revision", revision)
+            if (place.listenPart != null) put("listen_part", place.listenPart) else putNull("listen_part")
+            if (place.readOrdinal != null) put("read_ordinal", place.readOrdinal) else putNull("read_ordinal")
+            put("updated_at", System.currentTimeMillis())
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    /** Bookmarked block ordinals per file, for each file's current revision only. */
+    fun loadBookmarks(libraryId: String, revisions: Map<String, Int>): Map<String, Set<Int>> {
+        val out = mutableMapOf<String, MutableSet<Int>>()
+        readableDatabase.rawQuery("SELECT doc_id, revision, ordinal FROM bookmarks WHERE library_id = ?", arrayOf(libraryId)).use { c ->
+            while (c.moveToNext()) if (revisions[c.getString(0)] == c.getInt(1)) out.getOrPut(c.getString(0)) { mutableSetOf() } += c.getInt(2)
+        }
+        return out
+    }
+
+    fun setBookmark(libraryId: String, docId: String, revision: Int, ordinal: Int, on: Boolean) {
+        val db = writableDatabase
+        if (on) db.insertWithOnConflict("bookmarks", null, ContentValues().apply {
+            put("library_id", libraryId); put("doc_id", docId); put("revision", revision); put("ordinal", ordinal); put("created_at", System.currentTimeMillis())
+        }, SQLiteDatabase.CONFLICT_IGNORE)
+        else db.delete("bookmarks", "library_id = ? AND doc_id = ? AND revision = ? AND ordinal = ?", arrayOf(libraryId, docId, revision.toString(), ordinal.toString()))
+    }
+
+    /** The profile's "Say it like this" list (sealed: it can hold names). */
+    fun loadPronunciations(libraryId: String): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        readableDatabase.rawQuery("SELECT word, say FROM pronunciations WHERE library_id = ? ORDER BY created_at", arrayOf(libraryId)).use { c ->
+            while (c.moveToNext()) { val w = vault.open(c.getString(0)); val s = vault.open(c.getString(1)); if (w != null && s != null) out[w] = s }
+        }
+        return out
+    }
+
+    fun savePronunciations(libraryId: String, list: Map<String, String>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("pronunciations", "library_id = ?", arrayOf(libraryId))
+            var at = System.currentTimeMillis()
+            for ((w, s) in list) db.insert("pronunciations", null, ContentValues().apply {
+                put("library_id", libraryId); put("word", vault.seal(w)); put("say", vault.seal(s)); put("created_at", at++)
+            })
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
