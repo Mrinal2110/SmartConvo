@@ -341,6 +341,35 @@ object Api {
     /** Deletes this account's data on the server (DPDP: erasure on request). */
     suspend fun deleteMe() { call("DELETE", "/me") }
 
+    /** Settings > Check for updates: the newest tester build (404 when CI hasn't uploaded one). */
+    suspend fun latestApp(): JSONObject = call("GET", "/app/latest")
+
+    /** Streams a signed link to [file] (no size cap, unlike [get]) and returns the file's SHA-256 in hex. */
+    suspend fun downloadTo(url: String, file: java.io.File, progress: (Long) -> Unit): String = withContext(Dispatchers.IO) {
+        val conn = https(url)
+        try {
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 120_000
+            if (conn.responseCode >= 300) throw ApiError(conn.responseCode, "Download failed, try again")
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.parentFile?.mkdirs()
+            conn.inputStream.use { input ->
+                file.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buf); if (n < 0) break
+                        out.write(buf, 0, n); digest.update(buf, 0, n)
+                        total += n; progress(total)
+                    }
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     /** The name and @username from the setup page; 409 when the username is taken. */
     suspend fun setProfile(name: String, username: String): JSONObject =
         call("PUT", "/me/profile", JSONObject().put("name", name).put("username", username))

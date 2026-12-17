@@ -143,7 +143,9 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 }
 
                 Section("About") {
-                    SetRow("Version", "dore beta ${BuildConfig.VERSION_NAME}", chevron = false) {}
+                    SetRow("Version", "dore beta ${BuildConfig.VERSION_NAME}" +
+                        if (BuildConfig.BUILD_NUMBER > 0) " · build ${BuildConfig.BUILD_NUMBER}" else "", chevron = false) {}
+                    CommunitiesEntry.UpdateRow()
                     if (CommunitiesEntry.ENABLED) {
                         SetRow("Sign out", color = Danger, chevron = false) { scope.launch { CommunitiesEntry.signOut(context) } }
                         SetRow("Delete account and all data", color = Danger, chevron = false) { confirmDelete = true }

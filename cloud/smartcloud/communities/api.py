@@ -1216,4 +1216,35 @@ def outbox_job(authorization: str | None = Header(default=None)) -> dict:
     return {"sent": drain_outbox(50)}
 
 
+# ---------------------------------------------------------------- tester updates
+
+APP_LATEST = "app/latest.json"   # written by CI (communities-app.yml) next to the APK it uploads
+
+
+def parse_latest(raw: bytes | None) -> dict | None:
+    """The newest tester build CI uploaded, or None when there is none (or the file is unreadable)."""
+    if not raw:
+        return None
+    try:
+        d = json.loads(raw)
+        build, path, sha = int(d["build"]), str(d["path"]), str(d["sha256"]).lower()
+    except (ValueError, KeyError, TypeError):
+        return None
+    if build <= 0 or not path.startswith("app/") or ".." in path or len(sha) != 64:
+        return None
+    return {"build": build, "version_name": str(d.get("version_name", "")), "commit": str(d.get("commit", ""))[:12],
+            "sha256": sha, "size": int(d.get("size") or 0), "notes": str(d.get("notes", ""))[:500], "path": path}
+
+
+@router.get("/app/latest")
+def app_latest(c: Caller = Depends(caller)) -> dict:
+    """Signed-in testers only: the newest build number and a short-lived download link, for Settings > Check for updates."""
+    be = backend.get()
+    latest = parse_latest(be.read_blob(APP_LATEST, 64 * 1024))
+    if latest is None:
+        raise HTTPException(404, "no tester build yet")
+    path = latest.pop("path")
+    return {**latest, "url": be.download_url(path), "expires_in": backend.SIGNED_URL_MINUTES * 60}
+
+
 from . import usage as _usage  # noqa: E402,F401  registers /me/usage and /usage/summary (opt-in analytics)
