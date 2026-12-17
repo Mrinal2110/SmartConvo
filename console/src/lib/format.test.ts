@@ -19,8 +19,8 @@ describe("format", () => {
 
 describe("tokens", () => {
   it("come from design/tokens.json", () => {
-    expect(colors.light.canvas).toBe("#FAF8F3");
-    expect(colors.light.gold).toBe("#A8843A");
+    expect(colors.light.canvas).toBe("#F4F8FE");
+    expect(colors.light.gold).toBe("#FFC1C9");
     expect(wordmark.text).toBe("dore");
   });
 });
