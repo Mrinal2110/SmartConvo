@@ -100,16 +100,16 @@ internal fun CommunityHome(host: CommunitiesHost) {
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(pulled && busy, { pulled = true; refresh++ }, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp + LocalDockSpace.current)) {
             item {
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Community", style = Type.display, modifier = Modifier.weight(1f))
-                    KitIconButton(R.drawable.nk_search, "Search") { host.openSearch() }
+                // The shared place bar: Search and Profile at the same spot as on dore and My Space; Inbox sits before them.
+                app.smartconvo.ui.PlaceTopBar(edge = 20.dp, start = {
+                    Text("Community", style = Type.display, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                }, extra = {
                     Box {
-                        KitIconButton(R.drawable.nk_inbox, "Inbox") { host.open("inbox", "") }
-                        if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(GoldText))
+                        app.smartconvo.ui.PlaceAction(R.drawable.nk_inbox, "Inbox") { host.open("inbox", "") }
+                        if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).clip(CircleShape).background(GoldText))
                     }
-                    Spacer(Modifier.width(4.dp))
-                    Avatar(host.vm.displayName.ifEmpty { Dore.displayName.orEmpty() }, 44.dp) { host.open("profile", "") }
-                }
+                    Spacer(Modifier.width(8.dp))
+                })
                 KitTabs(listOf("Following", "Discover"), tab) { tab = it }
                 ConfirmEmailBanner()
             }

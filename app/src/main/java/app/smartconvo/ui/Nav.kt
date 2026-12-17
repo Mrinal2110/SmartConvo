@@ -88,13 +88,19 @@ internal val DOCK_SPACE = 88.dp
 @Composable
 fun MainScreen(vm: AppViewModel) {
     val places = if (app.smartconvo.communities.CommunitiesEntry.ENABLED) listOf("My Space", "dore", "Community") else listOf("My Space", "dore")
-    // Not saved: a cold start always opens on dore, with nothing stacked on top and the keyboard closed.
-    val pager = remember { PagerState(currentPage = TAB_DORE) { places.size } }
-    val backStack = remember { mutableStateListOf<Dest>(Dest.Tabs) }
+    // A cold start always opens on dore with nothing stacked on top. Rotating, folding, a dark-mode switch or Android
+    // closing the app in the background keep the tab and every page you opened, so back still knows where to go.
+    val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = TAB_DORE) { places.size }
+    val backStack = androidx.compose.runtime.saveable.rememberSaveable(saver = DestStackSaver) { mutableStateListOf<Dest>(Dest.Tabs) }
     val scope = rememberCoroutineScope()
     val reduce = LocalReduceMotion.current
     fun go(page: Int) { scope.launch { if (reduce) pager.scrollToPage(page) else pager.animateScrollToPage(page) } }
-    fun push(d: Dest) { if (backStack.lastOrNull() != d) backStack.add(d) }
+    // Opening a page that is already open further down goes back to it instead of stacking a copy (no loops such as
+    // Profile > Settings > Profile > Settings, where back would walk through every repeat).
+    fun push(d: Dest) {
+        val at = backStack.indexOf(d)
+        if (at < 0) backStack.add(d) else while (backStack.size > at + 1) backStack.removeAt(backStack.lastIndex)
+    }
     fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
 
     var source by remember { mutableStateOf<AnswerRecord?>(null) }
@@ -133,6 +139,11 @@ fun MainScreen(vm: AppViewModel) {
             backStack = backStack,
             onBack = { pop() },
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+            // 300 ms slides instead of the library's 700 ms cross-fade: forward comes in from the right, back goes out
+            // to the right, and the back swipe follows your thumb. Off when the phone's animations are off.
+            transitionSpec = { PageMotion.forward(reduce) },
+            popTransitionSpec = { PageMotion.back(reduce) },
+            predictivePopTransitionSpec = { PageMotion.back(reduce) },
             entryProvider = entryProvider {
                 entry<Dest.Tabs> {
                     // Back from My Space or Community returns to dore; from dore it leaves the app.
@@ -220,4 +231,74 @@ fun MainScreen(vm: AppViewModel) {
         }
     }
     if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; go(TAB_SPACE) }
+}
+
+/** Page-to-page motion for the back stack: one duration and one curve everywhere. */
+internal object PageMotion {
+    const val MS = 300
+    private fun <T> spec() = androidx.compose.animation.core.tween<T>(MS, easing = Motion.Move)
+    private fun fade() = androidx.compose.animation.core.tween<Float>(MS / 2, easing = Motion.Ui)
+
+    fun forward(reduce: Boolean): androidx.compose.animation.ContentTransform =
+        if (reduce) androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None)
+        else androidx.compose.animation.ContentTransform(
+            androidx.compose.animation.slideInHorizontally(spec()) { it } + androidx.compose.animation.fadeIn(fade()),
+            androidx.compose.animation.slideOutHorizontally(spec()) { -it / 4 } + androidx.compose.animation.fadeOut(fade()),
+        )
+
+    fun back(reduce: Boolean): androidx.compose.animation.ContentTransform =
+        if (reduce) androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None)
+        else androidx.compose.animation.ContentTransform(
+            androidx.compose.animation.slideInHorizontally(spec()) { -it / 4 } + androidx.compose.animation.fadeIn(fade()),
+            androidx.compose.animation.slideOutHorizontally(spec()) { it } + androidx.compose.animation.fadeOut(fade()),
+            targetContentZIndex = -1f,
+        )
+}
+
+/** Saves the back stack across rotation and process death as short JSON lines. */
+internal val DestStackSaver = androidx.compose.runtime.saveable.listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<Dest>, String>(
+    save = { stack -> stack.map(::encodeDest) },
+    restore = { saved ->
+        mutableStateListOf<Dest>().apply {
+            addAll(saved.mapNotNull { runCatching { decodeDest(it) }.getOrNull() })
+            if (isEmpty() || first() != Dest.Tabs) { remove(Dest.Tabs); add(0, Dest.Tabs) }
+        }
+    },
+)
+
+internal fun encodeDest(d: Dest): String {
+    val o = org.json.JSONObject()
+    when (d) {
+        Dest.Tabs -> o.put("k", "tabs")
+        Dest.Settings -> o.put("k", "settings")
+        Dest.Search -> o.put("k", "search")
+        is Dest.DocChat -> o.put("k", "doc").put("doc", d.docId)
+        is Dest.StackChat -> o.put("k", "stack").put("stack", d.stackId).put("talk", d.talk)
+        is Dest.FileView -> o.put("k", "file").put("doc", d.docId).put("page", d.page ?: -1).put("unsure", d.unsure)
+            .put("marks", org.json.JSONArray(d.marks))
+        is Dest.WhatDoreRead -> o.put("k", "read").put("doc", d.docId).put("focus", d.focus ?: -1).put("start", d.start ?: -1).put("end", d.end ?: -1)
+        is Dest.Talk -> o.put("k", "talk").put("doc", d.docId ?: "")
+        is Dest.Extra -> o.put("k", "extra").put("route", d.route).put("arg", d.arg)
+    }
+    return o.toString()
+}
+
+internal fun decodeDest(s: String): Dest? {
+    val o = org.json.JSONObject(s)
+    fun int(k: String) = o.optInt(k, -1).takeIf { it >= 0 }
+    return when (o.getString("k")) {
+        "tabs" -> Dest.Tabs
+        "settings" -> Dest.Settings
+        "search" -> Dest.Search
+        "doc" -> Dest.DocChat(o.getString("doc"))
+        "stack" -> Dest.StackChat(o.getString("stack"), o.optBoolean("talk"))
+        "file" -> Dest.FileView(
+            o.getString("doc"), int("page"),
+            o.optJSONArray("marks")?.let { a -> List(a.length()) { a.getInt(it) } }.orEmpty(), o.optBoolean("unsure"),
+        )
+        "read" -> Dest.WhatDoreRead(o.getString("doc"), int("focus"), int("start"), int("end"))
+        "talk" -> Dest.Talk(o.optString("doc").ifEmpty { null })
+        "extra" -> Dest.Extra(o.getString("route"), o.getString("arg"))
+        else -> null
+    }
 }
