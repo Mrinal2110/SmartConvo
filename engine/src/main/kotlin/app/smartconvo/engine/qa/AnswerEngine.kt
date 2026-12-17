@@ -189,6 +189,9 @@ class AnswerEngine(
         answer = AnswerChecks.apply(q, answer, idx)
         // Never guess between look-alikes: "What is Rao's extension?" with Anil Rao and Kavya Rao on file.
         if (answer.outcome == Outcome.ANSWERED && (lastRoute == "field-or-prose" || lastRoute.startsWith("recovered"))) lookAlikes(q, answer, idx)?.let { answer = it }
+        // "How many days until the insurance renews?": the cited date, counted from today. "When does it end?"
+        // over "started on 1 October 2026 for 12 months": the start plus the stated length.
+        if (answer.outcome == Outcome.ANSWERED) dateMaths(q, answer)?.let { answer = it }
         // Lab: DCI Micro may only turn a doubtful answer into "not sure".
         // "50% of that" may only reuse an amount that was actually answered just before.
         if (answer.outcome != Outcome.ANSWERED && answer.outcome != Outcome.CALCULATED) state.lastField = null
@@ -712,6 +715,33 @@ class AnswerEngine(
         val text = "I found ${others.size} that match. Which one do you mean?\n" + lines.joinToString("\n")
         val cites = others.map { (d, b, sen) -> val i = b.text.indexOf(sen).coerceAtLeast(0); Citation(d.docId, d.revision, d.name, b.ordinal, b.locator, i, i + sen.length, b.text) }
         return AnswerRecord(Outcome.CLARIFICATION, text, text, citations = cites, options = others.map { it.third.take(60) })
+    }
+
+    private fun dateMaths(q: String, a: AnswerRecord): AnswerRecord? {
+        val c = a.citations.singleOrNull() ?: return null
+        val span = c.spanText
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)
+        HOW_LONG_UNTIL.find(q)?.let { m ->
+            val d = app.smartconvo.engine.table.Transactions.parseDate(span) ?: return null
+            val now = today()
+            if (d.isBefore(now)) {
+                val t = "That date has passed: ${d.format(fmt)} (${java.time.temporal.ChronoUnit.DAYS.between(d, now)} days ago)."
+                return a.copy(outcome = Outcome.CALCULATED, display = t, speech = t, calculation = listOf("${d.format(fmt)} is before today, ${now.format(fmt)}"))
+            }
+            val unit = m.groupValues[1].lowercase()
+            val n = when { unit.startsWith("month") -> java.time.temporal.ChronoUnit.MONTHS.between(now, d); unit.startsWith("week") -> java.time.temporal.ChronoUnit.WEEKS.between(now, d); else -> java.time.temporal.ChronoUnit.DAYS.between(now, d) }
+            val word = unit.trimEnd('s') + if (n == 1L) "" else "s"
+            val t = "$n $word, from today (${now.format(fmt)}) to ${d.format(fmt)}."
+            return a.copy(outcome = Outcome.CALCULATED, display = t, speech = t, calculation = listOf("${d.format(fmt)} − ${now.format(fmt)} = $n $word"))
+        }
+        if (END_Q.containsMatchIn(q)) FOR_PERIOD.find(span)?.let { m ->
+            val start = app.smartconvo.engine.table.Transactions.parseDate(span.substring(0, m.range.first)) ?: return null
+            val n = m.groupValues[1].toLong()
+            val end = when { m.groupValues[2].startsWith("month") -> start.plusMonths(n); m.groupValues[2].startsWith("year") -> start.plusYears(n); m.groupValues[2].startsWith("week") -> start.plusWeeks(n); else -> start.plusDays(n) }
+            val t = "${end.format(fmt)} (${start.format(fmt)} + $n ${m.groupValues[2]})."
+            return a.copy(outcome = Outcome.CALCULATED, display = t, speech = t, calculation = listOf("${start.format(fmt)} + $n ${m.groupValues[2]} = ${end.format(fmt)}"))
+        }
+        return null
     }
 
     /** "What are his skills?" → the lines under a SECTION TITLE such as "CORE SKILLS" or "EDUCATION". */
@@ -1265,6 +1295,9 @@ class AnswerEngine(
         private val CONDITION_Q = Regex("(?i)\\b(not|never|except|unless|doesn't|don't|isn't|aren't|without)\\b")
         private val DEFINITION_Q = Regex("(?i)^\\s*(what is|what are|what does .+ mean|define)\\b")
         private val DEFINES = Regex("(?i)\\b(means|is defined as|refers to|is called|is the process)\\b")
+        private val HOW_LONG_UNTIL = Regex("(?i)^\\s*how many (days|weeks|months)\\b.*\\b(until|till|before|left|to go|remain)")
+        private val END_Q = Regex("(?i)\\b(end|ends|expire|expires|finish|over|valid till|valid until)\\b")
+        private val FOR_PERIOD = Regex("(?i)\\bfor (\\d{1,3}) (months?|years?|weeks?|days?)\\b")
         private val LOOK_ALIKE_IGNORE = setOf("what", "which", "who", "when", "where", "how", "much", "many", "does", "did", "the", "is", "are", "my", "me", "do")
         private val TWO_PART = Regex("^((?:how|what|when|where|who|which)\\b.+?)\\s+and\\s+(how|what|when|where|who|which)\\b(.+)$", RegexOption.IGNORE_CASE)
         private val WHEN_ASKED = Regex("\\b(when|what time|what date|how soon|which (day|month|year))\\b", RegexOption.IGNORE_CASE)
