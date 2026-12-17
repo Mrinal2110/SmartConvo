@@ -234,19 +234,15 @@ internal object Passwords {
 
 /**
  * Kit 20, once per account: photo, name, a @username (checked as you type; shared with community handles), and
- * where files are kept. In beta builds (BuildConfig.BETA_CLOUD_DEFAULT) the cloud choice starts selected and a
- * tester notice is shown; with the flag off, neither is preselected (DPDP).
+ * a plain statement that files stay on the phone (0.9.3 has no cloud copy, so there is no choice to make).
  */
 @Composable
 internal fun SetupScreen(vm: AppViewModel) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(vm.displayName.ifEmpty { Dore.displayName.orEmpty() }) }
     var username by remember { mutableStateOf(suggestUsername(Dore.displayName ?: Dore.email.orEmpty())) }
-    val beta = app.smartconvo.BuildConfig.BETA_CLOUD_DEFAULT
-    var keep by remember { mutableStateOf(vm.keepFiles ?: if (beta) "cloud" else null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var cloudInfo by remember { mutableStateOf(false) }
     var check by remember { mutableStateOf<Pair<Boolean, String?>?>(null) }
     val handle = username.trim().removePrefix("@").lowercase()
     val handleOk = Regex("^[a-z0-9_]{3,30}$").matches(handle)
@@ -284,66 +280,47 @@ internal fun SetupScreen(vm: AppViewModel) {
                     }
                 },
             )
-            Text("Where should dore keep your files?", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 24.dp))
-            Text("Pick one. You can change it any time in Settings.", fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
-            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StorageCard("phone", "Keep everything on this phone", "Works offline. Nothing leaves the phone.", R.drawable.nk_phone, keep == "phone", Modifier.weight(1f)) { keep = "phone" }
-                StorageCard("cloud", "Use the cloud for better answers", "Backup across phones. Delete it all any time.", R.drawable.nk_cloud, keep == "cloud", Modifier.weight(1f)) { keep = "cloud" }
+            // 0.9.3: files stay on the phone; there is no cloud copy, so there is nothing to choose here.
+            Row(
+                Modifier.fillMaxWidth().padding(top = 24.dp).clip(RoundedCornerShape(18.dp)).background(Tint).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.nk_phone), null, Modifier.size(24.dp), tint = GoldText)
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text("Your files never leave your phone", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(
+                        "dore reads and answers on this phone, offline. Your files and chats are never uploaded.",
+                        fontSize = 14.sp, color = Muted, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
             }
             Text(
-                "What the cloud stores and for how long", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-                modifier = Modifier.padding(top = 14.dp).pressable { cloudInfo = !cloudInfo }.padding(vertical = 4.dp),
-            )
-            if (cloudInfo) Text(
-                "In this beta nothing is uploaded yet: backup comes in a later update. When it does, the cloud keeps what dore " +
-                    "understood about your files (not the files) until you delete it in Settings, or delete your account.",
-                fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp),
-            )
-            if (beta) Text(
-                "This is a beta test build. To help dore get better, it records what it understood about your files and " +
-                    "how well it answered, never the files or their text. By continuing you agree to this.",
-                fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 14.dp),
+                "What does go to dore: your account and profile, what you post or ask in Community, answers you choose to " +
+                    "report, and usage stats if you turn them on.",
+                fontSize = 13.sp, color = Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 12.dp),
             )
             Status(error, true)
         }
         PillButton(
             if (busy) "One moment" else "Continue", modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            enabled = !busy && name.isNotBlank() && handleOk && keep != null && check?.first != false,
+            enabled = !busy && name.isNotBlank() && handleOk && check?.first != false,
         ) {
             scope.work({ busy = it }, { error = it }) {
                 try { Api.setProfile(name.trim(), handle) } catch (e: ApiError) {
                     // An older server without profiles (404) doesn't stop setup; a taken username does.
                     if (e.code != 404) throw e
                 }
-                runCatching { Api.editBio("", keep) }
+                runCatching { Api.editBio("", "phone") }
                 vm.updateDisplayName(name)
-                vm.updateKeepFiles(keep!!)
+                vm.updateKeepFiles("phone")
                 Dore.finishSetup()
             }
         }
         Text(
-            if (keep == null) "Choose where to keep your files to continue" else "You can change these later in Settings",
+            "You can change your name later in Profile",
             fontSize = 14.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
         )
-    }
-}
-
-@Composable
-private fun StorageCard(key: String, title: String, sub: String, icon: Int, on: Boolean, modifier: Modifier, onPick: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(18.dp)).background(if (on) Tint else Card)
-            .border(if (on) 1.5.dp else 0.5.dp, if (on) GoldText else Line, RoundedCornerShape(18.dp))
-            .pressable(label = title, onClick = onPick).padding(14.dp),
-    ) {
-        Row(Modifier.fillMaxWidth()) {
-            Icon(painterResource(icon), null, Modifier.size(24.dp), tint = GoldText)
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.size(20.dp).clip(CircleShape).border(1.5.dp, if (on) GoldText else Muted, CircleShape), contentAlignment = Alignment.Center) {
-                if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(GoldText))
-            }
-        }
-        Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 12.dp))
-        Text(sub, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
