@@ -180,3 +180,13 @@ def test_step_misses_are_counted_not_shown_as_questions():
     sig = [usage.signal_of(f"install-{i:04d}", "question_missing", 1.0, {"step": "table"}) for i in range(6)]
     out = packs.propose(sig, min_installs=5)
     assert out["unanswered"] == [] and out["missed_steps"] == [{"step": "table", "installs": 6}]
+
+
+def test_deck_settings_defaults_and_bounds():
+    from smartcloud.communities import config
+    d = config.validate("deck", {})
+    assert d["shrink_pct"] == 8 and d["snap"] is False and d["page_size"] == 20
+    assert config.validate("deck", {"lag_pct": 50})["lag_pct"] == 50
+    import pytest
+    with pytest.raises(ValueError):
+        config.validate("deck", {"page_size": 500})
