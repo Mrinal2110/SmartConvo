@@ -28,7 +28,7 @@
     }
   },
   "database": {
-    "usage/{auto}": "one document per event: uid, install, platform, app_version, name, at, day (YYYYMMDD), expire_at (deleted by Firestore TTL after SC_USAGE_DAYS, 90 by default)",
+    "usage/{auto}": "one document per event: uid, install, platform, app_version, name, at, day (YYYYMMDD), expire_at (deleted by Firestore TTL after SC_USAGE_DAYS, 365 by default: India DPDP Rules 2025, rule 8(3))",
     "usage_daily/{YYYYMMDD}_{platform}": "counters per event name for the day, plus calls; for dashboards without reading every event",
     "users/{uid}.usage.{platform}": "app_version, first_seen, last_seen; written only for people who opted in",
     "on device": "Android keeps the switch and install id in SharedPreferences dore_beta (analytics, usage_install). Document data stays in the on-device library and is never part of analytics."

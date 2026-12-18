@@ -27,8 +27,9 @@ jobs:
       SC_COMMUNITY_BUCKET: ${{ vars.DORE_BUCKET }}
       NLTK_DATA: ${{ github.workspace }}/.nltk_data
       SC_READER_DIR: ${{ github.workspace }}/.reader
-      WORK: ${{ runner.temp }}/community-check
     steps:
+      - name: Work folder outside the repository
+        run: echo "WORK=$RUNNER_TEMP/community-check" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
