@@ -85,6 +85,14 @@ DEFAULTS = {
         "chip_lit_scale": 108,    # how much a lit chip grows (percent)
         "pull_dp": 60,    # how far to pull down before it refreshes
         "preload": 4,    # cards before the end when the next page loads
+        "show_source": True,     # card: who posted it (community name), top left
+        "show_date": True,       # card: "2h" / "3d" top right
+        "show_verified": True,   # card: the tick after a verified community's name
+        "show_pinned": True,     # card: the "Pinned" label
+        "show_file": True,       # card: the file box (type tag, file name, size)
+        "show_file_size": True,  # card: the file's size in the file box
+        "show_type_tag": True,   # card: the coloured PDF / DOCX tag in the file box
+        "card_min_dp": 0,        # card: least height (dp); 0 = as tall as its content
         "zoom_pct": 100,  # the whole deck's size, front card included (percent)
         "camera": 14,     # 3D strength: how far the eye is from the cards; lower = stronger 3D
         "lean": "back",   # the cards behind lean back (top away) or forward (top toward you)
@@ -134,6 +142,7 @@ BOUNDS = {
     "pull_dp": (30, 150),
     "preload": (1, 15),
     "zoom_pct": (70, 130),
+    "card_min_dp": (0, 600),
     "camera": (4, 40),
 }
 
@@ -208,7 +217,7 @@ def validate(name: str, value: dict) -> dict:
     if name == "deck":
         for key in ("shrink_pct", "fade_pct", "lag_pct", "snap_ms", "page_size", "corner_dp", "gap_dp", "pages", "desc_lines",
                     "behind", "tilt10", "max_tilt", "away_tilt10", "away_dp", "depth", "back_shrink10", "dim_pct", "speed_pct",
-                    "fling_pct", "follow_pct", "front_height_pct", "strip_dp", "side_dp", "top_gap_dp", "card_pad_dp", "title_sp", "body_sp", "away_fade_pct", "away_grow10", "chip_sp", "chip_blur10", "chip_opacity", "chip_lit_scale", "pull_dp", "preload", "zoom_pct", "camera"):
+                    "fling_pct", "follow_pct", "front_height_pct", "strip_dp", "side_dp", "top_gap_dp", "card_pad_dp", "title_sp", "body_sp", "away_fade_pct", "away_grow10", "chip_sp", "chip_blur10", "chip_opacity", "chip_lit_scale", "pull_dp", "preload", "zoom_pct", "camera", "card_min_dp"):
             lo, hi = BOUNDS[key]
             if not lo <= merged[key] <= hi:
                 raise ValueError(f"{key} must be between {lo} and {hi}")

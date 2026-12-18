@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -462,22 +463,22 @@ private fun DeckCard(
     val pinned = p.pinnedUntil != null
     val corner = look.cornerDp
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(corner.dp)).background(ink.bg)
+        modifier.fillMaxWidth().heightIn(min = look.cardMinDp.dp).clip(RoundedCornerShape(corner.dp)).background(ink.bg)
             .border(if (focused) 2.dp else 1.dp, if (focused) ink.accent else ink.line, RoundedCornerShape(corner.dp))
             .combinedClickable(onClick = onOpen, onDoubleClick = if (look.doubleTapSource) onSource else null, onClickLabel = "Open the post").padding(look.cardPadDp.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (pinned) {
+            if (pinned && look.showPinned) {
                 Icon(painterResource(R.drawable.nk_pin), null, Modifier.size(14.dp), tint = ink.accent)
                 Text("Pinned", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink.accent, modifier = Modifier.padding(start = 3.dp, end = 6.dp))
             }
-            Text(p.communityName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (p.verified) Box(
+            if (look.showSource) Text(p.communityName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (p.verified && look.showVerified) Box(
                 Modifier.padding(start = 4.dp).size(15.dp).clip(CircleShape).background(ink.accent),
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.nk_check), null, Modifier.size(10.dp), tint = ink.bg) }
             Spacer(Modifier.weight(1f))
-            Text(ago(p.publishedAt), fontSize = 12.sp, color = ink.muted)
+            if (look.showDate) Text(ago(p.publishedAt), fontSize = 12.sp, color = ink.muted)
         }
         Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = look.titleSp.sp, lineHeight = (look.titleSp * 1.24f).sp, color = ink.text, modifier = Modifier.padding(top = 8.dp))
         if (look.showReason) Text("@${p.communityHandle} · ${h.reason}", fontSize = 13.sp, color = ink.muted, modifier = Modifier.padding(top = 4.dp))
@@ -485,17 +486,17 @@ private fun DeckCard(
             marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.accent), fontSize = look.bodySp.sp, lineHeight = (look.bodySp * 1.4f).sp, color = ink.text, maxLines = look.descLines, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 10.dp),
         )
-        if (p.kind != "text") Row(
+        if (p.kind != "text" && look.showFile) Row(
             Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, ink.line, RoundedCornerShape(14.dp))
                 .pressable(label = "Open the file", onClick = onFile).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The file-type tag in its colour (prototype .ftag), white letters.
-            Text(typeOf(p).uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            if (look.showTypeTag) Text(typeOf(p).uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(typeColor(typeOf(p))).padding(horizontal = 5.dp, vertical = 2.dp))
-            Spacer(Modifier.width(10.dp))
+            if (look.showTypeTag) Spacer(Modifier.width(10.dp))
             Text(fileName(p), fontSize = 14.sp, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(deckSize(p.size), fontSize = 12.sp, color = ink.muted, modifier = Modifier.padding(start = 8.dp))
+            if (look.showFileSize) Text(deckSize(p.size), fontSize = 12.sp, color = ink.muted, modifier = Modifier.padding(start = 8.dp))
         }
         if (look.showBookmark || look.showLoved || look.showAsk) Row(
             Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
