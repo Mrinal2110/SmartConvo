@@ -42,7 +42,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -300,15 +300,17 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     val dockPx = with(density) { (LocalDockSpace.current + 24.dp).toPx() }
     val pullState = rememberPullToRefreshState()
     Box(Modifier.fillMaxSize().background(Bar)) {
-        PullToRefreshBox(
-            busy && loaded, { if (look.pullRefresh) refresh++ }, Modifier.fillMaxSize(), state = pullState,
-            indicator = {
-                if (look.pullRefresh) PullToRefreshDefaults.Indicator(
-                    state = pullState, isRefreshing = busy && loaded, threshold = look.pullDp.dp,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = with(density) { headBottomPx.toDp() }),
-                )
-            },
+        // Pull distance (Console pull_dp) is the trigger threshold; pull to refresh can be switched off in the Console.
+        Box(
+            Modifier.fillMaxSize().pullToRefresh(
+                isRefreshing = busy && loaded, state = pullState, enabled = look.pullRefresh,
+                threshold = look.pullDp.dp, onRefresh = { refresh++ },
+            ),
         ) {
+            if (look.pullRefresh) PullToRefreshDefaults.Indicator(
+                state = pullState, isRefreshing = busy && loaded, maxDistance = look.pullDp.dp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = with(density) { headBottomPx.toDp() }).zIndex(2f),
+            )
             LazyColumn(
                 Modifier.fillMaxSize().nestedScroll(headWatch),
                 state = list,
