@@ -112,6 +112,7 @@ fun MainScreen(vm: AppViewModel) {
     fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
 
     var source by remember { mutableStateOf<AnswerRecord?>(null) }
+    val navContext = androidx.compose.ui.platform.LocalContext.current
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.importShared(uris) }
@@ -167,6 +168,8 @@ fun MainScreen(vm: AppViewModel) {
     LaunchedEffect(Unit) { vm.scanFolders() }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) { vm.watchFolder(uri); go(TAB_SPACE) } }
     val nav = Navigator(::push, ::pop, ::go)
+    // A single file's chat opens the source straight away: the PDF page, or the text with the answer's sentence lit.
+    val openDirect: (AnswerRecord) -> Unit = { a -> SourceJump.open(vm, nav, navContext, a) }
     val composerFocus = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val host = CommunitiesHost(
         vm, openChat = { push(Dest.DocChat(it)) }, openDocument = { push(Dest.FileView(it)) }, back = { pop() },
@@ -218,7 +221,7 @@ fun MainScreen(vm: AppViewModel) {
                         }
                     }
                 }
-                entry<Dest.DocChat> { d -> FilePlace(vm, d.docId, null, startTalk = false, onOpenSource = { source = it }, active = top == d) }
+                entry<Dest.DocChat> { d -> FilePlace(vm, d.docId, null, startTalk = false, onOpenSource = openDirect, active = top == d) }
                 entry<Dest.StackChat> { d -> FilePlace(vm, null, d.stackId, startTalk = d.talk, onOpenSource = { source = it }, active = top == d) }
                 entry<Dest.FileView> { d ->
                     val doc = vm.document(d.docId)

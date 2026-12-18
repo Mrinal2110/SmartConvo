@@ -36,7 +36,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import app.smartconvo.data.PdfBoxTextSource
 import app.smartconvo.engine.AnswerRecord
+import app.smartconvo.engine.Box as PageBox
+import app.smartconvo.engine.layout.SpanBoxes
 import app.smartconvo.engine.Confidence
 import app.smartconvo.engine.DocFormat
 import kotlinx.coroutines.Dispatchers
@@ -44,8 +47,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Spotlight (0.9.5 experiment rules, Bru 18 Dec 2026): in a single PDF's chat, the cited page fills the chat edge to
- * edge behind the conversation. All of it is soft except a sharp band around the cited passage, which carries the
- * highlighter (gold, 45% multiply; a dashed outline when dore is not sure). The chat text sits on top.
+ * edge behind the conversation. All of it is soft except a sharp band around the cited passage. The highlighter sits
+ * on the answer's own sentence, line by line ([SpanBoxes]), or on the whole paragraph when the words can't be found
+ * (gold, 45% multiply; a dashed outline when dore is not sure). The chat text sits on top.
  *
  * - The page is sized once from the chat's full height (the caller passes [stageHeightPx]), so the keyboard opening
  *   never resizes or moves it: nothing shakes. With the keyboard open the page glides up so the passage sits at
@@ -71,13 +75,15 @@ internal fun spotlightLit(vm: AppViewModel, docId: String, answer: AnswerRecord?
     answer != null && SourceJump.marks(vm, answer, docId).any { it.page != null }
 
 @Composable
-internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRecord?, keyboard: Boolean, stageHeightPx: Int, modifier: Modifier = Modifier) {
+internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRecord?, keyboard: Boolean, stageHeightPx: Int, visible: Boolean = true, modifier: Modifier = Modifier) {
     val doc = vm.document(docId) ?: return
     if (!spotlightPossible(vm, docId) || stageHeightPx <= 0) return
     val pages by produceState<PdfPages?>(null, docId, doc.revision) {
         value = withContext(Dispatchers.IO) { runCatching { vm.originals.viewCopy(docId, doc.name)?.let { PdfPages(it) } }.getOrNull() }
     }
-    DisposableEffect(pages) { onDispose { pages?.close() } }
+    // Close the page reader this effect was started with. Reading `pages` inside onDispose would close the new one:
+    // when the reader arrives the key changes, the old effect is disposed, and `pages` already holds the new reader.
+    DisposableEffect(pages) { val held = pages; onDispose { held?.close() } }
     val p = pages ?: return
 
     val marks = remember(answer, doc.revision) { answer?.let { SourceJump.marks(vm, it, docId) }.orEmpty() }
@@ -86,9 +92,21 @@ internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRe
     val onPage = marks.filter { it.page == page && it.box != null }
     val unsure = answer?.confidence == Confidence.UNSURE
     val lit = page != null && page in 1..p.count
+    // The answer's own sentence, line by line, found again on the page; the whole paragraph when it can't be.
+    val boxes by produceState<List<PageBox>?>(null, answer, doc.revision, page) {
+        value = if (page == null || onPage.isEmpty()) null else withContext(Dispatchers.IO) {
+            val glyphs = vm.originals.read(docId)?.let { PdfBoxTextSource.pageGlyphs(it, page) }
+            onPage.flatMap { m ->
+                val text = doc.blocks.getOrNull(m.ordinal)?.text
+                val span = text?.takeIf { m.start >= 0 && m.end <= it.length && m.end > m.start }?.substring(m.start, m.end)
+                (if (glyphs != null && span != null) SpanBoxes.find(glyphs, m.box!!, span) else null) ?: listOf(m.box!!)
+            }
+        }
+    }
+    val lightBoxes = boxes ?: onPage.mapNotNull { it.box }
 
     val reduce = LocalReduceMotion.current
-    val alpha by animateFloatAsState(if (lit) 1f else 0.35f, if (reduce) tween(0) else tween(350), label = "spot")
+    val alpha by animateFloatAsState(if (!visible) 0f else if (lit) 1f else 0.35f, if (reduce) tween(0) else tween(350), label = "spot")
     val yFraction by animateFloatAsState(if (keyboard) KEYBOARD_Y else RESTING_Y, if (reduce) tween(0) else tween(300, easing = FastOutSlowInEasing), label = "spotY")
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -99,7 +117,7 @@ internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRe
         // Where on the page (0..1 of its height) the passage's middle is; the top of the page when nothing is lit.
         val idx = ((page ?: 1) - 1).coerceIn(0, p.count - 1)
         val pageHpx = wPx / p.ratios[idx]
-        val centre = onPage.mapNotNull { it.box }.let { bs -> if (bs.isEmpty()) null else ((bs.minOf { it.y0 } + bs.maxOf { it.y1 }) / 2f) / p.heights[idx] }
+        val centre = lightBoxes.let { bs -> if (bs.isEmpty()) null else ((bs.minOf { it.y0 } + bs.maxOf { it.y1 }) / 2f) / p.heights[idx] }
         val target = if (centre == null) 0f else stagePx * (if (keyboard) KEYBOARD_Y else RESTING_Y) - centre * pageHpx
         val y = remember(docId) { Animatable(target) }
         LaunchedEffect(target) { if (reduce) y.snapTo(target) else y.animateTo(target, tween(if (keyboard) 300 else 450, easing = FastOutSlowInEasing)) }
@@ -131,8 +149,8 @@ internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRe
                     Image(bmp.asImageBitmap(), null, pageMod, contentScale = ContentScale.FillBounds)
                     Canvas(pageMod) {
                         val pad = 3.dp.toPx()
-                        for (m in onPage) {
-                            val r = SourceJump.onPage(m.box!!, p.widths[idx], p.heights[idx], size.width, size.height)
+                        for (b in lightBoxes) {
+                            val r = SourceJump.onPage(b, p.widths[idx], p.heights[idx], size.width, size.height)
                             val tl = Offset(r[0] - pad, r[1] - pad); val sz = Size(r[2] - r[0] + 2 * pad, r[3] - r[1] + 2 * pad)
                             if (unsure) drawRoundRect(Gold, tl, sz, CornerRadius(4.dp.toPx()), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx()))))
                             else drawRoundRect(Gold.copy(alpha = 0.45f), tl, sz, CornerRadius(4.dp.toPx()), blendMode = BlendMode.Multiply)
