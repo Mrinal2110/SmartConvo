@@ -77,7 +77,9 @@ internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRe
     val pages by produceState<PdfPages?>(null, docId, doc.revision) {
         value = withContext(Dispatchers.IO) { runCatching { vm.originals.viewCopy(docId, doc.name)?.let { PdfPages(it) } }.getOrNull() }
     }
-    DisposableEffect(pages) { onDispose { pages?.close() } }
+    // Close the page reader this effect was started with. Reading `pages` inside onDispose would close the new one:
+    // when the reader arrives the key changes, the old effect is disposed, and `pages` already holds the new reader.
+    DisposableEffect(pages) { val held = pages; onDispose { held?.close() } }
     val p = pages ?: return
 
     val marks = remember(answer, doc.revision) { answer?.let { SourceJump.marks(vm, it, docId) }.orEmpty() }
