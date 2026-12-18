@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -79,7 +81,8 @@ val BrandDot get() = Colors.p.textHi
 val BrandInk get() = Colors.p.textHi
 
 /** The palette in use; set by [SmartConvoTheme] from the phone's light/dark setting (a change recreates the screen). */
-internal object Colors { var p: Palette = LightPalette }
+/** The current palette. Snapshot state, so every screen (keyword chips, pills, head) redraws when the phone's theme flips. */
+internal object Colors { var p: Palette by mutableStateOf(LightPalette) }
 
 val Bg get() = Colors.p.bg
 val Card get() = Colors.p.card
@@ -275,7 +278,7 @@ fun SmartConvoTheme(dark: Boolean = false, content: @Composable () -> Unit) {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
     val palette = if (dark) DarkPalette else LightPalette
-    Colors.p = palette
+    if (Colors.p !== palette) Colors.p = palette
     CompositionLocalProvider(LocalReduceMotion provides reduce) {
         MaterialTheme(colorScheme = scheme(palette), shapes = shapes, typography = typography, content = content)
     }
