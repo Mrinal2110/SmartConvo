@@ -199,18 +199,20 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
     return (
       <>
         <div className="flex items-center gap-1.5" style={{ fontSize: 12, color: c.muted }}>
-          <span className="inline-block rounded-full" style={{ width: 7, height: 7, background: TYPE_COLOR[p.type] }} />
-          <span className="font-mono font-bold" style={{ color: TYPE_COLOR[p.type] }}>{p.type}</span>
-          <span>· {p.source}{p.verified ? " ✓" : ""}</span>
-          {p.pinned && <span className="ml-auto font-semibold">Pinned</span>}
+          {d.show_pinned && p.pinned && <span className="font-semibold" style={{ color: c.accent }}>📌 Pinned</span>}
+          {d.show_source && <span className="font-semibold" style={{ color: c.text }}>{p.source}</span>}
+          {d.show_verified && p.verified && <span className="inline-flex items-center justify-center rounded-full" style={{ width: 15, height: 15, background: c.accent, color: c.bg, fontSize: 9 }}>✓</span>}
+          {d.show_date && <span className="ml-auto">{["2h", "5h", "1d", "2d", "3d", "4d", "5d", "6d"][POSTS.indexOf(p)]}</span>}
         </div>
         <div className="font-semibold leading-tight" style={{ fontSize: d.title_sp, marginTop: 6 }}>{p.title}</div>
         {d.show_reason && <div style={{ fontSize: 12, color: c.muted, marginTop: 2 }}>{p.verified ? "Verified" : "Following"} · {p.kws.map((k) => "#" + k).join(" ")}</div>}
         {d.desc_lines > 0 && <div style={{ fontSize: d.body_sp, lineHeight: 1.4, marginTop: 8, display: "-webkit-box", WebkitLineClamp: d.desc_lines, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{mark(p.desc, c.accent)}</div>}
         {d.show_char_count && <div style={{ fontSize: 11, color: c.muted, marginTop: 4 }}>{p.title.length + p.desc.length}/300</div>}
-        <div className="rounded-lg flex items-center gap-2" style={{ marginTop: 10, padding: "8px 10px", border: `1px solid ${c.muted}44`, fontSize: 12 }}>
-          <span className="font-mono font-bold" style={{ color: TYPE_COLOR[p.type] }}>{p.type}</span><span className="truncate">{p.title.toLowerCase().replace(/ /g, "-")}.{p.type.toLowerCase()}</span>
-        </div>
+        {d.show_file && <div className="rounded-lg flex items-center gap-2" style={{ marginTop: 10, padding: "8px 10px", border: `1px solid ${c.muted}44`, fontSize: 12 }}>
+          {d.show_type_tag && <span className="font-mono font-bold rounded" style={{ background: TYPE_COLOR[p.type], color: "#fff", fontSize: 10, padding: "1px 5px" }}>{p.type}</span>}
+          <span className="truncate flex-1">{p.title.toLowerCase().replace(/ /g, "-")}.{p.type.toLowerCase()}</span>
+          {d.show_file_size && <span style={{ color: c.muted }}>{["2.4 MB", "18 KB", "1.1 MB", "96 KB", "640 KB", "12 KB", "20 KB", "3.2 MB"][POSTS.indexOf(p)]}</span>}
+        </div>}
         {(d.show_bookmark || d.show_loved || d.show_ask) && <div className="flex gap-2" style={{ marginTop: 10, fontSize: 12 }}>
           {d.show_bookmark && <span className="rounded-full" style={{ padding: "4px 10px", border: `1px solid ${c.muted}66` }}>Bookmark{d.show_counts ? ` ${p.saves}` : ""}</span>}
           {d.show_loved && <span className="rounded-full" style={{ padding: "4px 10px", border: `1px solid ${c.muted}66` }}>Loved{d.show_counts ? ` ${p.likes}` : ""}</span>}
@@ -269,7 +271,7 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
                 return (
                   <div key={i} data-card={p ? p.id : "end"} ref={(el) => { if (el) cardEls.current.set(i, el); else cardEls.current.delete(i); }}
                     className="absolute left-0 top-0 overflow-hidden"
-                    style={{ left: d.side_dp, right: d.side_dp, padding: d.card_pad_dp, borderRadius: d.corner_dp, background: c.bg, color: c.text,
+                    style={{ left: d.side_dp, right: d.side_dp, padding: d.card_pad_dp, minHeight: d.card_min_dp || undefined, borderRadius: d.corner_dp, background: c.bg, color: c.text,
                       border: `1px solid ${page.line}`, boxShadow: "0 6px 22px rgba(0,0,0,.14)", transformOrigin: "50% 100%", willChange: "transform" }}>
                     {p ? cardBody(p) : endCard}
                     <div data-dim className="absolute inset-0 pointer-events-none" style={{ background: "#000", opacity: 0 }} />
@@ -324,7 +326,7 @@ function ListMode({ d, page, headH, cardBody, ink, endCard, onHead, stopAuto, on
         const i = kids.findIndex((k) => k.offsetTop + k.offsetHeight > y + headH + 8); onTop(Math.max(0, i));
       }}>
       {POSTS.map((p) => { const c = ink(p), others = focused != null && focused !== p.id; return (
-        <div key={p.id} data-lcard onClick={() => { if (d.tap_focus) onFocus(focused === p.id ? null : p.id); }} style={{ opacity: others ? 0.16 : 1, filter: others ? "blur(5px) brightness(.35)" : undefined, transition: "opacity .2s, filter .2s", padding: d.card_pad_dp, borderRadius: d.corner_dp, background: c.bg, color: c.text, border: `1px solid ${page.line}`, marginBottom: d.gap_dp, scrollSnapAlign: d.snap ? "start" : undefined, scrollMarginTop: headH + 8 }}>{cardBody(p)}</div>); })}
+        <div key={p.id} data-lcard onClick={() => { if (d.tap_focus) onFocus(focused === p.id ? null : p.id); }} style={{ minHeight: d.card_min_dp || undefined, opacity: others ? 0.16 : 1, filter: others ? "blur(5px) brightness(.35)" : undefined, transition: "opacity .2s, filter .2s", padding: d.card_pad_dp, borderRadius: d.corner_dp, background: c.bg, color: c.text, border: `1px solid ${page.line}`, marginBottom: d.gap_dp, scrollSnapAlign: d.snap ? "start" : undefined, scrollMarginTop: headH + 8 }}>{cardBody(p)}</div>); })}
       {d.show_end && <div style={{ padding: 20 }}>{endCard}</div>}
     </div>
   );

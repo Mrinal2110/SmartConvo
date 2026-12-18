@@ -50,6 +50,9 @@ data class DeckLook(
     val zoomPct: Int = 100,
     val camera: Int = 14,
     val lean: String = "back",
+    /** Each part of a card can be switched off in the Console; [cardMinDp] 0 = as tall as the content. */
+    val showSource: Boolean = true, val showDate: Boolean = true, val showVerified: Boolean = true, val showPinned: Boolean = true,
+    val showFile: Boolean = true, val showFileSize: Boolean = true, val showTypeTag: Boolean = true, val cardMinDp: Int = 0,
 )
 
 data class Community(
@@ -299,6 +302,9 @@ object Api {
             d.optInt("zoom_pct", x.zoomPct).coerceIn(70, 130),
             d.optInt("camera", x.camera).coerceIn(4, 40),
             d.optString("lean", x.lean).takeIf { it == "back" || it == "forward" } ?: x.lean,
+            d.optBoolean("show_source", x.showSource), d.optBoolean("show_date", x.showDate), d.optBoolean("show_verified", x.showVerified),
+            d.optBoolean("show_pinned", x.showPinned), d.optBoolean("show_file", x.showFile), d.optBoolean("show_file_size", x.showFileSize),
+            d.optBoolean("show_type_tag", x.showTypeTag), d.optInt("card_min_dp", x.cardMinDp).coerceIn(0, 600),
         )
     }
 
