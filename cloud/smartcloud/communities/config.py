@@ -1,6 +1,7 @@
-"""Settings staff can change from DoRe Console without a deploy: moderation thresholds and pause switches.
+"""Settings staff can change from DoRe Console without a deploy: moderation thresholds, pause switches and the
+Home deck's feel.
 
-Stored in Firestore config/moderation and config/switches, written only by the admin API. Every instance
+Stored in Firestore config/moderation, config/switches and config/deck, written only by the admin API. Every instance
 reads them at most once a minute; a missing document or field means the default below, so a fresh
 project behaves exactly as the constants in api.py used to.
 """
@@ -22,6 +23,17 @@ DEFAULTS = {
         "usage_paused": False,       # analytics intake: accept and drop
         "publishing_paused": False,  # no new communities or publications
     },
+    # Home deck feel (Bru: all design knobs admin-only, users get one fixed screen). The app reads these at
+    # start through GET /v1/c/app/look; the defaults are what the app was built with.
+    "deck": {
+        "shrink_pct": 8,        # how much the top card shrinks as it scrolls away (percent)
+        "fade_pct": 85,         # how much it fades as it scrolls away (percent)
+        "lag_pct": 35,          # how much it lags behind the scroll, the "back cards follow" feel (percent)
+        "snap": True,           # a fling settles on one card at a time
+        "snap_ms": 0,           # 0 = the phone's own fling; else how long a settle takes (ms)
+        "page_size": 20,        # posts loaded per page
+        "corner_dp": 22,        # card corner radius
+    },
 }
 
 # Allowed ranges, checked by the admin API before anything is written.
@@ -30,6 +42,12 @@ BOUNDS = {
     "new_account_days": (0, 365),
     "strict_after_strikes": (1, 50),
     "limit": (0, 1000),
+    "shrink_pct": (0, 30),
+    "fade_pct": (0, 100),
+    "lag_pct": (0, 80),
+    "snap_ms": (0, 1200),
+    "page_size": (5, 50),
+    "corner_dp": (0, 40),
 }
 
 _lock = threading.Lock()
@@ -93,4 +111,9 @@ def validate(name: str, value: dict) -> dict:
             for kind, n in merged[group].items():
                 if not lo <= n <= hi:
                     raise ValueError(f"{group}.{kind} must be between {lo} and {hi}")
+    if name == "deck":
+        for key in ("shrink_pct", "fade_pct", "lag_pct", "snap_ms", "page_size", "corner_dp"):
+            lo, hi = BOUNDS[key]
+            if not lo <= merged[key] <= hi:
+                raise ValueError(f"{key} must be between {lo} and {hi}")
     return merged

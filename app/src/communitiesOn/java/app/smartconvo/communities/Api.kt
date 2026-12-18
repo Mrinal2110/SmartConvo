@@ -13,6 +13,12 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.UUID
 
+/** Home deck feel from DoRe Console > Settings > Home deck feel. The defaults are the built-in look. */
+data class DeckLook(
+    val shrinkPct: Int = 8, val fadePct: Int = 85, val lagPct: Int = 35, val snap: Boolean = true, val snapMs: Int = 0,
+    val pageSize: Int = 20, val cornerDp: Int = 22,
+)
+
 data class Community(
     val id: String, val handle: String, val name: String, val description: String, val verified: Boolean,
     val followers: Int, val publications: Int, val following: Boolean = false, val muted: Boolean = false,
@@ -202,9 +208,20 @@ object Api {
         return o.optJSONArray("following").map(::community) to o.optJSONArray("owned").map { community(it).copy(role = "owner") }
     }
 
-    suspend fun feed(before: String? = null): Pair<List<Publication>, String?> {
-        val o = call("GET", "/feed" + (before?.let { "?before=${enc(it)}" } ?: ""))
+    suspend fun feed(before: String? = null, limit: Int? = null): Pair<List<Publication>, String?> {
+        val q = listOfNotNull(before?.let { "before=${enc(it)}" }, limit?.let { "limit=$it" }).joinToString("&")
+        val o = call("GET", "/feed" + (if (q.isEmpty()) "" else "?$q"))
         return o.optJSONArray("items").map(::publication) to o.str("next_before")
+    }
+
+    /** The Home deck's feel, set by admins in DoRe Console (same for everyone). Defaults when the cloud has none. */
+    suspend fun look(): DeckLook {
+        val d = call("GET", "/app/look").optJSONObject("deck") ?: return DeckLook()
+        val x = DeckLook()
+        return DeckLook(
+            d.optInt("shrink_pct", x.shrinkPct), d.optInt("fade_pct", x.fadePct), d.optInt("lag_pct", x.lagPct),
+            d.optBoolean("snap", x.snap), d.optInt("snap_ms", x.snapMs), d.optInt("page_size", x.pageSize), d.optInt("corner_dp", x.cornerDp),
+        )
     }
 
     suspend fun publications(communityId: String): Pair<List<Publication>, List<Publication>> {
