@@ -158,3 +158,13 @@ def test_only_moderators_read_the_summary(env):
     assert r.status_code == 200, r.text
     android = [d for d in r.json()["days"] if d["platform"] == "android"]
     assert android and android[0]["events"].get("source_open", 0) >= 1
+
+
+def test_deck_settings_defaults_and_bounds():
+    from smartcloud.communities import config
+    d = config.validate("deck", {})
+    assert d["shrink_pct"] == 8 and d["snap"] is True and d["page_size"] == 20
+    assert config.validate("deck", {"lag_pct": 50})["lag_pct"] == 50
+    import pytest
+    with pytest.raises(ValueError):
+        config.validate("deck", {"page_size": 500})

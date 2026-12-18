@@ -1241,6 +1241,12 @@ def parse_latest(raw: bytes | None) -> dict | None:
             "sha256": sha, "size": int(d.get("size") or 0), "notes": str(d.get("notes", ""))[:500], "path": path}
 
 
+@router.get("/app/look")
+def app_look(c: Caller = Depends(caller)) -> dict:
+    """The Home deck's feel, set by admins in DoRe Console (config/deck). Same for every user."""
+    return {"deck": config.get("deck")}
+
+
 @router.get("/app/latest")
 def app_latest(c: Caller = Depends(caller)) -> dict:
     """Signed-in testers only: the newest build number and a short-lived download link, for Settings > Check for updates."""
