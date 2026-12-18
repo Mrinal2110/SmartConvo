@@ -88,6 +88,9 @@ fun scopeOfKey(k: String): Scope? = when {
     else -> null
 }
 
+/** Shown when an image file is shared or picked: photos come in through Camera, which keeps the full-size page. */
+internal const val PHOTO_NOT_TAKEN = "Photos aren't imported as files. To read a paper page, use Camera in dore. Scans inside PDFs are read as usual."
+
 /**
  * One file being added. [stage] walks through [ImportStage]; [step] is how far the current stage is (0..1) and
  * [stepNote] what it is doing ("page 3 of 8"). [ok] is null while working, then true (added) or false (not added).
@@ -548,17 +551,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** A place to open when the app is brought up from outside (Share or Open with: My Space). */
     var pendingPlace by mutableStateOf<Int?>(null)
 
-    /** Files shared or opened from another app: photos are read as one-page scans, everything else as files. */
+    /**
+     * Files shared or opened from another app. Image files are not taken (Bru, 18 Dec): a page is scanned with
+     * Camera in dore, which keeps the full-size photo; scans inside PDFs are still read.
+     */
     fun importShared(uris: List<Uri>) {
         val resolver = getApplication<Application>().contentResolver
         val (photos, files) = uris.partition { resolver.getType(it)?.startsWith("image/") == true }
         if (files.isNotEmpty()) import(files)
-        photos.forEach { uri ->
-            viewModelScope.launch(Dispatchers.IO) {
-                val bmp = runCatching { resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
-                if (bmp != null) withContext(Dispatchers.Main) { importPhoto(bmp) }
-            }
-        }
+        photos.forEach { uri -> imports += ImportStatus(displayName(uri), "Not imported", false, PHOTO_NOT_TAKEN) }
     }
 
     // ------------------------------------------------------------------ folders dore keeps up with
@@ -779,19 +780,80 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("titles", org.json.JSONObject(titles).toString()).apply()
     }
 
-    /** Camera: the photo becomes a one-page PDF, so it is read (OCR on the phone) like any scanned page. */
-    fun importPhoto(photo: android.graphics.Bitmap) {
+    // ------------------------------------------------------------------ camera scans
+
+    /** Google's document scanner hands back one PDF of every page it scanned: imported like any scanned PDF. */
+    fun importScannedPdf(uri: Uri) {
+        val resolver = getApplication<Application>().contentResolver
+        val name = "Scan " + java.text.SimpleDateFormat("d MMM yyyy, HH.mm", java.util.Locale.getDefault()).format(java.util.Date()) + ".pdf"
+        importOne(name, { -1L }, { resolver.openInputStream(uri) }, null, null)
+    }
+
+    // Fallback when the scanner can't run: the phone's camera app, one full-size page at a time.
+
+    /** Pages taken so far in this camera scan: full-size photos from the phone's own camera app, in the app's cache. */
+    val scanPages = androidx.compose.runtime.mutableStateListOf<java.io.File>()
+
+    /** A new file for the camera app to write the next page into, shared with it through the app's file provider. */
+    fun nextScanPage(): Pair<java.io.File, Uri> {
+        val app = getApplication<Application>()
+        val dir = java.io.File(app.cacheDir, "scan").apply { mkdirs() }
+        val file = java.io.File(dir, "page-${System.currentTimeMillis()}.jpg")
+        return file to androidx.core.content.FileProvider.getUriForFile(app, app.packageName + ".view", file)
+    }
+
+    /** The camera app saved the page (or not: an empty file is dropped). */
+    fun addScanPage(file: java.io.File, saved: Boolean) {
+        // Android may have closed dore while the camera was open: pick up the pages taken in the last half hour.
+        if (scanPages.isEmpty()) file.parentFile?.listFiles { f -> f != file && f.length() > 0 }?.sortedBy { it.name }?.forEach { f ->
+            if (System.currentTimeMillis() - f.lastModified() < 30 * 60_000L) scanPages += f else f.delete()
+        }
+        if (saved && file.length() > 0) scanPages += file else file.delete()
+    }
+
+    fun cancelScan() { scanPages.forEach { it.delete() }; scanPages.clear() }
+
+    /**
+     * Camera scan done: every page, turned upright as the camera recorded it and kept large enough for small print,
+     * becomes one page of a PDF, so it is read (OCR and clean-up on the phone) like any scanned PDF.
+     */
+    fun finishScan() {
+        val pages = scanPages.toList()
+        scanPages.clear()
+        if (pages.isEmpty()) return
         viewModelScope.launch(Dispatchers.Default) {
             val pdf = android.graphics.pdf.PdfDocument()
-            val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(photo.width, photo.height, 1).create())
-            page.canvas.drawBitmap(photo, 0f, 0f, null)
-            pdf.finishPage(page)
-            val out = java.io.ByteArrayOutputStream()
-            pdf.writeTo(out); pdf.close()
-            val name = "Photo " + java.text.SimpleDateFormat("d MMM yyyy, HH.mm", java.util.Locale.getDefault()).format(java.util.Date()) + ".pdf"
-            withContext(Dispatchers.Main) { importBytes(name, out.toByteArray()) {} }
+            try {
+                for ((i, f) in pages.withIndex()) {
+                    val bmp = app.smartconvo.ocr.ScanPhoto.decode(f) ?: continue
+                    val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(bmp.width, bmp.height, i + 1).create())
+                    page.canvas.drawBitmap(bmp, 0f, 0f, null)
+                    pdf.finishPage(page)
+                    bmp.recycle()
+                }
+                val out = java.io.ByteArrayOutputStream()
+                pdf.writeTo(out)
+                val name = "Scan " + java.text.SimpleDateFormat("d MMM yyyy, HH.mm", java.util.Locale.getDefault()).format(java.util.Date()) + ".pdf"
+                withContext(Dispatchers.Main) { importBytes(name, out.toByteArray()) {} }
+            } catch (e: OutOfMemoryError) {
+                withContext(Dispatchers.Main) { imports += ImportStatus("Scan", "Not imported", false, "The photos are too large to process on this phone. Try fewer pages at a time.") }
+            } finally {
+                pdf.close()
+                pages.forEach { it.delete() }
+            }
         }
     }
+
+    /**
+     * Settings > Accuracy check: every question in a questions file is asked on its own against the documents
+     * already on this phone (scans read by the phone's OCR) and scored right, not sure or wrong. Nothing leaves the phone.
+     */
+    suspend fun accuracyCheck(questionsFile: String, onProgress: (Int, Int) -> Unit): app.smartconvo.engine.eval.AccuracyCheck.Report? =
+        withContext(Dispatchers.Default) {
+            val lib = library ?: return@withContext null
+            val (questions, skipped) = app.smartconvo.engine.eval.AccuracyCheck.parse(questionsFile)
+            app.smartconvo.engine.eval.AccuracyCheck.run(lib, questions, skipped, onProgress = onProgress)
+        }
 
     /**
      * "Did I make a mistake?": the same question asked again from scratch (no earlier chat to lean on) in the
