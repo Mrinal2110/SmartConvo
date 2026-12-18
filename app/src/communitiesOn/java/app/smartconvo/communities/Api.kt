@@ -31,6 +31,21 @@ data class DeckLook(
     val lightBg: String = "#FFFFFF", val lightText: String = "#0A0A0A", val lightMuted: String = "#6B7280", val lightAccent: String = "#005EA8",
     val darkBg: String = "#161616", val darkText: String = "#FAFAFA", val darkMuted: String = "#9CA3AF", val darkAccent: String = "#78CAFF",
     val darkFor: String = "people",
+    val frontHeightPct: Int = 60,
+    val stripDp: Int = 22,
+    val sideDp: Int = 22,
+    val topGapDp: Int = 12,
+    val cardPadDp: Int = 18,
+    val titleSp: Int = 21,
+    val bodySp: Int = 15,
+    val awayFadePct: Int = 110,
+    val awayGrow10: Int = 40,
+    val chipSp: Int = 9,
+    val chipBlur10: Int = 18,
+    val chipOpacity: Int = 65,
+    val chipLitScale: Int = 108,
+    val pullDp: Int = 60,
+    val preload: Int = 4,
 )
 
 data class Community(
@@ -262,6 +277,21 @@ object Api {
             d.optString("light_bg_hex", x.lightBg), d.optString("light_text_hex", x.lightText), d.optString("light_muted_hex", x.lightMuted),
             d.optString("light_accent_hex", x.lightAccent), d.optString("dark_bg_hex", x.darkBg), d.optString("dark_text_hex", x.darkText),
             d.optString("dark_muted_hex", x.darkMuted), d.optString("dark_accent_hex", x.darkAccent), d.optString("dark_for", x.darkFor),
+            d.optInt("front_height_pct", x.frontHeightPct).coerceIn(30, 90),
+            d.optInt("strip_dp", x.stripDp).coerceIn(8, 60),
+            d.optInt("side_dp", x.sideDp).coerceIn(0, 48),
+            d.optInt("top_gap_dp", x.topGapDp).coerceIn(0, 48),
+            d.optInt("card_pad_dp", x.cardPadDp).coerceIn(8, 32),
+            d.optInt("title_sp", x.titleSp).coerceIn(14, 30),
+            d.optInt("body_sp", x.bodySp).coerceIn(11, 20),
+            d.optInt("away_fade_pct", x.awayFadePct).coerceIn(20, 300),
+            d.optInt("away_grow10", x.awayGrow10).coerceIn(0, 150),
+            d.optInt("chip_sp", x.chipSp).coerceIn(7, 14),
+            d.optInt("chip_blur10", x.chipBlur10).coerceIn(0, 60),
+            d.optInt("chip_opacity", x.chipOpacity).coerceIn(10, 100),
+            d.optInt("chip_lit_scale", x.chipLitScale).coerceIn(100, 130),
+            d.optInt("pull_dp", x.pullDp).coerceIn(30, 150),
+            d.optInt("preload", x.preload).coerceIn(1, 15),
         )
     }
 

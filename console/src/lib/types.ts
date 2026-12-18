@@ -83,6 +83,7 @@ export type Deck = {
   light_bg_hex: string; light_text_hex: string; light_muted_hex: string; light_accent_hex: string;
   dark_bg_hex: string; dark_text_hex: string; dark_muted_hex: string; dark_accent_hex: string;
   dark_for: "people" | "verified" | "unverified" | "all" | "none";
+  front_height_pct: number; strip_dp: number; side_dp: number; top_gap_dp: number; card_pad_dp: number; title_sp: number; body_sp: number; away_fade_pct: number; away_grow10: number; chip_sp: number; chip_blur10: number; chip_opacity: number; chip_lit_scale: number; pull_dp: number; preload: number;
 };
 
 export type Settings = {

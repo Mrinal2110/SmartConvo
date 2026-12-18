@@ -104,7 +104,8 @@ const PRESETS: Record<string, Partial<Deck>> = {
 
 type HexKey = `${"light" | "dark"}_${"bg" | "text" | "muted" | "accent"}_hex`;
 type Num = "shrink_pct" | "fade_pct" | "lag_pct" | "snap_ms" | "page_size" | "corner_dp" | "gap_dp" | "pages" | "desc_lines"
-  | "behind" | "tilt10" | "max_tilt" | "away_tilt10" | "away_dp" | "depth" | "back_shrink10" | "dim_pct" | "speed_pct" | "fling_pct" | "follow_pct";
+  | "behind" | "tilt10" | "max_tilt" | "away_tilt10" | "away_dp" | "depth" | "back_shrink10" | "dim_pct" | "speed_pct" | "fling_pct" | "follow_pct"
+  | "front_height_pct" | "strip_dp" | "side_dp" | "top_gap_dp" | "card_pad_dp" | "title_sp" | "body_sp" | "away_fade_pct" | "away_grow10" | "chip_sp" | "chip_blur10" | "chip_opacity" | "chip_lit_scale" | "pull_dp" | "preload";
 type Flag = "snap" | "hide_head" | "pull_refresh" | "double_tap_source" | "show_sources" | "show_types" | "show_reason"
   | "mark_keywords" | "show_bookmark" | "show_loved" | "show_ask" | "show_end" | "keyword_chips" | "tap_focus" | "show_counts" | "show_hud" | "show_char_count";
 
@@ -207,6 +208,26 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
           {slider("speed_pct", "Finger speed", "100% = one card per about 170 dp of drag.", "%")}
           {slider("fling_pct", "Flick strength", "How far a quick flick carries the deck.", "%")}
         </>)}
+        {d.style === "deck" && group("Deck sizes", <>
+          {slider("front_height_pct", "Front card height", "Most of the space the front card may take.", "%")}
+          {slider("strip_dp", "Back card strip", "Least of each back card that shows below the front one.", " dp")}
+          {slider("side_dp", "Side margin", "Space at the left and right of the cards.", " dp")}
+          {slider("top_gap_dp", "Gap under the top bar", "Space between the top bar and the front card.", " dp")}
+          {slider("away_fade_pct", "Fly-away fade", "How fast a leaving card fades.", "%")}
+          {slider("away_grow10", "Fly-away grow", "How much a leaving card grows, tenths of a percent per card.")}
+          {slider("preload", "Load ahead", "Cards before the end when the next page loads.")}
+        </>)}
+        {group("Card text", <>
+          {slider("card_pad_dp", "Card padding", "Space inside a card.", " dp")}
+          {slider("title_sp", "Title size", "Post title text size.", " sp")}
+          {slider("body_sp", "Description size", "Description text size.", " sp")}
+        </>)}
+        {d.keyword_chips && group("Keyword chips", <>
+          {slider("chip_sp", "Keyword chip size", "Text size of the keyword chips.", " sp")}
+          {slider("chip_blur10", "Chip blur", "Blur on chips that aren't lit, tenths of a dp.")}
+          {slider("chip_opacity", "Chip visibility", "How visible chips that aren't lit are.", "%")}
+          {slider("chip_lit_scale", "Lit chip size", "How much a lit chip grows.", "%")}
+        </>)}
         {group("Scrolling", <>
           {toggle("snap", "Settle on one card", "A fling stops on a card (feels like auto-moving). Off = free scrolling.")}
           {slider("snap_ms", "Settle time", "Only when settling is on. 0 uses the phone's own fling.", " ms")}
@@ -215,6 +236,8 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
           {d.style === "list" && slider("lag_pct", "Stack (pin the leaving card)", "100% = the card stays pinned at the top and the next one slides over it. 0% = plain list.", "%")}
           {toggle("hide_head", "Hide the top bar while scrolling", "It slides away going down and comes back going up.")}
           {toggle("pull_refresh", "Pull down to refresh", "Off = pulling at the top does nothing.")}
+          {slider("pull_dp", "Pull distance", "How far to pull down before Home refreshes.", " dp")}
+
         </>)}
         {group("Cards", <>
           {slider("corner_dp", "Card corners", "Corner radius of each card.", " dp")}
