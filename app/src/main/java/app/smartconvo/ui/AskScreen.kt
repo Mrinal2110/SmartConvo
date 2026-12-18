@@ -498,15 +498,16 @@ private fun RoundAction(icon: ImageVector, description: String, background: Colo
 
 internal fun formatAccent(f: DocFormat): Color = when (f) {
     DocFormat.PDF -> Pink
-    DocFormat.DOCX, DocFormat.ODT, DocFormat.EPUB -> Blue
-    DocFormat.XLSX, DocFormat.ODS -> Green
-    DocFormat.PPTX, DocFormat.ODP -> Yellow
+    DocFormat.DOCX, DocFormat.DOC, DocFormat.RTF, DocFormat.ODT, DocFormat.EPUB -> Blue
+    DocFormat.XLSX, DocFormat.XLS, DocFormat.ODS -> Green
+    DocFormat.PPTX, DocFormat.PPT, DocFormat.ODP -> Yellow
     DocFormat.TXT -> Card2
 }
 
 internal fun formatTag(f: DocFormat): String = when (f) {
     DocFormat.PDF -> "PDF"; DocFormat.DOCX -> "DOC"; DocFormat.TXT -> "TXT"; DocFormat.XLSX -> "XLS"; DocFormat.PPTX -> "PPT"
     DocFormat.ODT -> "ODT"; DocFormat.ODS -> "ODS"; DocFormat.ODP -> "ODP"; DocFormat.EPUB -> "EPUB"
+    DocFormat.RTF -> "RTF"; DocFormat.DOC -> "DOC"; DocFormat.XLS -> "XLS"; DocFormat.PPT -> "PPT"
 }
 
 /** "12 pages", "3 sheets", "1 slide", "8 chapters". */
@@ -516,7 +517,7 @@ internal fun partCount(f: DocFormat, n: Int): String = if (n == 1) "1 ${partWord
 internal fun partLabel(f: DocFormat, n: Int): String = "${partWord(f).replaceFirstChar { it.uppercase() }} $n"
 
 private fun partWord(f: DocFormat) = when (f) {
-    DocFormat.XLSX, DocFormat.ODS -> "sheet"; DocFormat.PPTX, DocFormat.ODP -> "slide"; DocFormat.EPUB -> "chapter"; else -> "page"
+    DocFormat.XLSX, DocFormat.XLS, DocFormat.ODS -> "sheet"; DocFormat.PPTX, DocFormat.PPT, DocFormat.ODP -> "slide"; DocFormat.EPUB -> "chapter"; else -> "page"
 }
 
 @Composable

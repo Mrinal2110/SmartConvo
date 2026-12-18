@@ -61,6 +61,7 @@ object LibraryQuestions {
     private val LAST = Regex("\\b(?:last|latest|most recent|newest) (?:document|doc|file|pdf|upload)\\b|\\bwhat did i (?:upload|add|import) last\\b|\\b(?:uploaded|added) (?:last|most recently)\\b")
     private val FORMAT_WORDS = linkedMapOf(
         Regex("\\bpdfs?\\b") to (setOf(DocFormat.PDF) to "PDF"),
-        Regex("\\b(?:word|docx?) (?:documents?|files?|docs?)\\b") to (setOf(DocFormat.DOCX) to "Word file"),
+        Regex("\\b(?:word|docx?) (?:documents?|files?|docs?)\\b") to (setOf(DocFormat.DOCX, DocFormat.DOC) to "Word file"),
+        Regex("\\brtf (?:documents?|files?|docs?)\\b") to (setOf(DocFormat.RTF) to "RTF file"),
     )
 }
