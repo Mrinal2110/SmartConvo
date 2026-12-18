@@ -99,7 +99,7 @@ private fun typeOf(p: Publication): String = when {
     else -> "File"
 }
 
-private fun sizeLabel(bytes: Long): String = if (bytes < 1_000_000) "${(bytes / 1024).coerceAtLeast(1)} KB" else "%.1f MB".format(bytes / 1_000_000.0)
+private fun deckSize(bytes: Long): String = if (bytes < 1_000_000) "${(bytes / 1024).coerceAtLeast(1)} KB" else "%.1f MB".format(bytes / 1_000_000.0)
 
 /**
  * Home (the centre place): the deck of posts from the people and communities you follow, plus posts that mention
@@ -311,7 +311,7 @@ private fun DeckCard(
             Text(typeOf(p).uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GoldText, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             Spacer(Modifier.width(10.dp))
             Text(fileName(p), fontSize = 14.sp, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(sizeLabel(p.size), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 8.dp))
+            Text(deckSize(p.size), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 8.dp))
         }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             CardAction(if (saved) "★ Saved" else "☆ Bookmark", saved, onSave)
