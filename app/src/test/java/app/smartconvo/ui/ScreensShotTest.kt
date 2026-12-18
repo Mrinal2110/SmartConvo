@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -102,6 +104,27 @@ class ScreensShotTest {
     @Test fun lakeAfternoon() = lake(Hour.AFTERNOON)
     @Test fun lakeEvening() = lake(Hour.EVENING)
     @Test fun lakeNight() = lake(Hour.NIGHT)
+    // The experiment's screens.
+    @Test fun welcome() { val v = vm(); shot("40-welcome-light", dark = false) { WelcomeGuide(v) } }
+    @Test fun welcomeDark() { val v = vm(); shot("40-welcome-dark") { WelcomeGuide(v) } }
+    @Test fun keywords() { val v = vm(); v.updateKeywords(listOf("water", "exams", "tax")); shot("41-keywords-light", dark = false) { KeywordPicker(v.keywords) { v.updateKeywords(it) } } }
+    @Test fun chatView() { val v = vm(); shot("42-chat-view-light", dark = false) { ChatViewSetting(v, startOpen = true) } }
+    @Test fun chatViewSpotOff() { val v = vm(); v.updateSpotlight(false); shot("42-chat-view-spotlight-off", dark = false) { ChatViewSetting(v, startOpen = true) } }
+    @Test fun spaceTags() {
+        val v = vm()
+        v.createFolder("Money", v.documents.map { it.docId }.toSet())
+        repeat(40) { if (v.folders.isEmpty()) { ShadowLooper.idleMainLooper(); Thread.sleep(50) } }
+        shot("43-my-space-tags-light", dark = false) { SpaceScreen(v) {} }
+        shot("43-my-space-tag-on", dark = false, then = { rule.onAllNodes(androidx.compose.ui.test.hasText("#Money"))[0].performClick() }) { SpaceScreen(v) {} }
+    }
+    @Test fun spaceSelect() {
+        val v = vm()
+        shot("44-my-space-select-light", dark = false, then = {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Statement Nov 23"))[0].performTouchInput { longClick() }
+            rule.mainClock.advanceTimeBy(800)
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Select several"))[0].performClick()
+        }) { SpaceScreen(v) {} }
+    }
     @Test fun homeLight() { val v = vm(); shot("01-home-light", dark = false) { MainScreen(v) } }
 
     companion object {
