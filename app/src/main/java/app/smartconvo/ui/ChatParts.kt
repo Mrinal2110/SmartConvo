@@ -60,12 +60,17 @@ import java.util.Calendar
 /** Home header (kit 01): chats on the left, the "dore" name in the middle, your picture on the right. Over the
  *  panorama the buttons lose their fill and the name turns white, like the kit. */
 @Composable
-internal fun HomeHeader(vm: AppViewModel, onHistory: () -> Unit, overScene: Boolean = false) {
+internal fun HomeHeader(vm: AppViewModel, onHistory: () -> Unit, overScene: Boolean = false, onBack: (() -> Unit)? = null) {
     // Glacier: round buttons on a soft dark glass over the morning lake. The bar is the shared place bar, so
     // Search and Profile sit exactly where they do on My Space and Community.
     val fill = if (overScene) Color(0x5C1A2430) else Card
     val ink = if (overScene) Color.White else TextHi
     PlaceTopBar(edge = 12.dp, fill = fill, ink = ink, start = {
+        if (onBack != null) {
+            // Opened from Home's chat button: back to Home, then "dore" as the page's name.
+            BackButton(onBack, ink)
+            Text("dore", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = ink, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+        }
         PlaceAction(R.drawable.nk_stack, "Chats", fill, ink, onHistory)
     })
 }

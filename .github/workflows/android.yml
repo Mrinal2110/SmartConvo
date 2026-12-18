@@ -33,6 +33,8 @@ jobs:
           python3 scripts/apk-security-check.py "$aapt2" "$apk"
           if unzip -l "$apk" | grep -qE "\.onnx$|libonnxruntime"; then echo "::error::0.9.3 ships no ONNX models or runtime"; exit 1; fi
           ls -l "$apk"
+      - name: Community code compiles (compile only, nothing is published or offered to testers)
+        run: ./gradlew :app:compileDebugKotlin --console=plain -Pdore.communities=true
       - name: Build the shrunk release APK (arm64, R8, signed with the debug key)
         run: ./gradlew :app:assembleRelease --console=plain -Pdore.offlineCheck=true
       - name: APK size breakdown

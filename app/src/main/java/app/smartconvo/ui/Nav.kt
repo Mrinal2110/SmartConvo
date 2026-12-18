@@ -57,6 +57,8 @@ sealed interface Dest {
     /** dore's text view; [focus] is a cited block, and [start]..[end] the exact cited characters in it. */
     data class WhatDoreRead(val docId: String, val focus: Int? = null, val start: Int? = null, val end: Int? = null) : Dest
     data object Settings : Dest
+    /** The dore chat (all your files), opened from Home's chat button when Home is the deck. */
+    data object DoreChat : Dest
     /** The one Search page. */
     data object Search : Dest
     data class Talk(val docId: String? = null) : Dest
@@ -73,6 +75,12 @@ internal val LocalNav = androidx.compose.runtime.staticCompositionLocalOf { Navi
  * Its code stays; set this to true to bring back the Talk button, the Talk | Chat tabs and Talk on My Space.
  */
 const val TALK_ENABLED = false
+
+/**
+ * Home is the deck of posts (people and communities you follow, and your keywords) when Community is built in;
+ * the dore chat then opens from Home's chat button. The offline build keeps the dore chat in the middle.
+ */
+val HOME_DECK: Boolean get() = app.smartconvo.communities.CommunitiesEntry.ENABLED
 
 const val TAB_SPACE = 0
 const val TAB_DORE = 1
@@ -130,7 +138,7 @@ fun MainScreen(vm: AppViewModel) {
     CompositionLocalProvider(
         LocalNav provides nav,
         LocalShell provides Shell(
-            { adding = true }, { push(Dest.Settings) }, onLibrary = { go(TAB_SPACE) }, onChat = { go(TAB_DORE) }, onCommunities = { go(TAB_COMMUNITY) },
+            { adding = true }, { push(Dest.Settings) }, onLibrary = { go(TAB_SPACE) }, onChat = { if (HOME_DECK) push(Dest.DoreChat) else go(TAB_DORE) }, onCommunities = { go(TAB_COMMUNITY) },
             onProfile = { if (app.smartconvo.communities.CommunitiesEntry.ENABLED) push(Dest.Extra("profile", "")) else push(Dest.Settings) },
             onSearch = { push(Dest.Search) },
         ),
@@ -158,7 +166,8 @@ fun MainScreen(vm: AppViewModel) {
                                 when (page) {
                                     TAB_SPACE -> Box(Modifier.fillMaxSize().statusBarsPadding()) { SpaceScreen(vm, onOpen = { push(Dest.DocChat(it)) }) }
                                     TAB_COMMUNITY -> Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Screen(host) }
-                                    else -> AskScreen(vm, docId = null, onOpenSource = { source = it }, active = pager.currentPage == TAB_DORE && top == Dest.Tabs)
+                                    else -> if (HOME_DECK) app.smartconvo.communities.CommunitiesEntry.Home(host) { push(Dest.DoreChat) }
+                                        else AskScreen(vm, docId = null, onOpenSource = { source = it }, active = pager.currentPage == TAB_DORE && top == Dest.Tabs)
                                 }
                             }
                             androidx.compose.animation.AnimatedVisibility(
@@ -192,6 +201,7 @@ fun MainScreen(vm: AppViewModel) {
                     ) { pop() }
                 }
                 entry<Dest.Settings> { SettingsScreen(vm, onBack = { pop() }) }
+                entry<Dest.DoreChat> { FullScreen { AskScreen(vm, docId = null, onOpenSource = { source = it }, active = top == Dest.DoreChat, onBack = { pop() }) } }
                 entry<Dest.Search> { SearchScreen(vm, host, onBack = { pop() }) }
                 entry<Dest.Talk> { d -> if (d.docId != null) FilePlace(vm, d.docId, null, startTalk = true, onOpenSource = { source = it }, active = top == d) else TalkScreen(vm, null, onEnd = { pop() }) }
                 // Community pages (publication, profile, publish, …) open full screen over the places.
@@ -272,6 +282,7 @@ internal fun encodeDest(d: Dest): String {
         Dest.Tabs -> o.put("k", "tabs")
         Dest.Settings -> o.put("k", "settings")
         Dest.Search -> o.put("k", "search")
+        Dest.DoreChat -> o.put("k", "dore")
         is Dest.DocChat -> o.put("k", "doc").put("doc", d.docId)
         is Dest.StackChat -> o.put("k", "stack").put("stack", d.stackId).put("talk", d.talk)
         is Dest.FileView -> o.put("k", "file").put("doc", d.docId).put("page", d.page ?: -1).put("unsure", d.unsure)
@@ -290,6 +301,7 @@ internal fun decodeDest(s: String): Dest? {
         "tabs" -> Dest.Tabs
         "settings" -> Dest.Settings
         "search" -> Dest.Search
+        "dore" -> Dest.DoreChat
         "doc" -> Dest.DocChat(o.getString("doc"))
         "stack" -> Dest.StackChat(o.getString("stack"), o.optBoolean("talk"))
         "file" -> Dest.FileView(

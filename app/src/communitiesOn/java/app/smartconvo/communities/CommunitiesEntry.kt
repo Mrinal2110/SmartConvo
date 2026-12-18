@@ -72,6 +72,10 @@ object CommunitiesEntry {
     @Composable
     fun Screen(host: CommunitiesHost) = CommunityHome(host)
 
+    /** Home, the centre place: the deck of posts. [openChat] opens the dore chat (all your files). */
+    @Composable
+    fun Home(host: CommunitiesHost, openChat: () -> Unit) = HomeDeck(host, openChat)
+
     /** Communities in the app's one Search page. */
     @Composable
     fun SearchResults(host: CommunitiesHost, query: String) { if (Dore.configured && Dore.signedIn.value) CommunitySearchResults(host, query) }

@@ -161,6 +161,8 @@ fun AskScreen(
     stackId: String? = null, focusDoc: String? = null,
     /** Inside a file or stack place, which draws the header and the Talk | Chat tabs itself. */
     embedded: Boolean = false,
+    /** The dore chat opened as a page from Home's chat button: shows a back arrow. */
+    onBack: (() -> Unit)? = null,
 ) {
     val home = docId == null && stackId == null
     val context = LocalContext.current
@@ -271,7 +273,7 @@ fun AskScreen(
     Box(Modifier.fillMaxSize()) {
     if (panorama) Scene(hour, Modifier.fillMaxWidth().fillMaxHeight(0.6f), active = active)
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(horizontal = 12.dp)) {
-        if (home) HomeHeader(vm, onHistory = { vm.loadHistory(); showingHistory = true }, overScene = panorama)
+        if (home) HomeHeader(vm, onHistory = { vm.loadHistory(); showingHistory = true }, overScene = panorama, onBack = onBack)
         else if (!embedded && docId != null) { DocHeader(vm, docId); if (TALK_ENABLED) ChatTalkSwitch { nav.push(Dest.Talk(docId)) } }
         WorkCard(vm, Modifier.padding(horizontal = 6.dp))
         // Spotlight: the answer whose source is lit behind the chat; the latest until another is tapped.
