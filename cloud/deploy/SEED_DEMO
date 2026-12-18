@@ -1,2 +1,2 @@
 apply
-# The first word picks what .github/workflows/seed-demo.yml does on push: status, apply or remove.
+# The first word picks what .github/workflows/seed-demo.yml does on push: status, apply or remove. (run 2)
