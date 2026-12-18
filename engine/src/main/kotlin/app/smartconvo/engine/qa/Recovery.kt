@@ -168,6 +168,8 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
     /** True when none of the question's own words (stemmed, two letters or more) appear in the answer or its passage. */
     private fun offTopic(q: String, a: AnswerRecord): Boolean {
         if (a.field != null || a.subject != null || a.options.isNotEmpty()) return false  // a structured reader answered
+        // "Contact details?" answered with the phone numbers or an email: on topic, even with no word in common.
+        if (CONTACT_ASK.containsMatchIn(q) && (app.smartconvo.engine.structure.Contacts.phones(a.display).isNotEmpty() || '@' in a.display)) return false
         val asked = Text.contentTokens(q).filter { it !in GENERIC && it.length > 2 }.map { Text.stem(it) }.toSet()
         if (asked.isEmpty()) return false
         val seen = (Text.contentTokens(a.display) + a.citations.flatMap { Text.contentTokens(it.blockText) }).map { Text.stem(it) }.toSet()
@@ -416,6 +418,7 @@ class Recovery(private val k: Knowledge = Knowledge.bundled) {
     }
 
     companion object {
+        private val CONTACT_ASK = Regex("(?i)\\b(?:cont[ae]ct|phone|mobile|call|reach|e-?mail|whats ?app|number)")
         private const val CUE_MATCH = 0.6
         private const val FEEDBACK_TERMS = 5
         private const val MIN_SEARCH_WORDS = 2

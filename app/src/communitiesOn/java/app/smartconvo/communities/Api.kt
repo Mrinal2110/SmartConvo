@@ -13,6 +13,48 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.UUID
 
+/** Home deck feel from DoRe Console > Settings > Home deck feel. The defaults are the built-in look. */
+data class DeckLook(
+    val shrinkPct: Int = 8, val fadePct: Int = 85, val lagPct: Int = 100, val snap: Boolean = false, val snapMs: Int = 0,
+    val pageSize: Int = 20, val cornerDp: Int = 22,
+    val gapDp: Int = 14, val pages: Int = 5, val descLines: Int = 6,
+    val hideHead: Boolean = true, val pullRefresh: Boolean = true, val doubleTapSource: Boolean = true,
+    val showSources: Boolean = true, val showTypes: Boolean = true, val showReason: Boolean = true, val markKeywords: Boolean = true,
+    val showBookmark: Boolean = true, val showLoved: Boolean = true, val showAsk: Boolean = true, val showEnd: Boolean = true,
+    /** "deck" = the prototype's 3D stack, "list" = a plain list. */
+    val style: String = "deck", val behind: Int = 4, val tilt10: Int = 32, val maxTilt: Int = 16, val awayTilt10: Int = 55,
+    val awayDp: Int = 280, val depth: Int = 90, val backShrink10: Int = 35, val dimPct: Int = 50, val speedPct: Int = 100,
+    val flingPct: Int = 100, val keywordChips: Boolean = true,
+    val followPct: Int = 20, val tapFocus: Boolean = true, val showCounts: Boolean = true, val showHud: Boolean = true,
+    val showCharCount: Boolean = true,
+    /** Card colours (#RRGGBB) and which posts get the dark card: people, verified, unverified, all or none. */
+    val lightBg: String = "#FFFFFF", val lightText: String = "#0A0A0A", val lightMuted: String = "#6B7280", val lightAccent: String = "#005EA8",
+    val darkBg: String = "#161616", val darkText: String = "#FAFAFA", val darkMuted: String = "#9CA3AF", val darkAccent: String = "#78CAFF",
+    val darkFor: String = "people",
+    val frontHeightPct: Int = 60,
+    val stripDp: Int = 22,
+    val sideDp: Int = 22,
+    val topGapDp: Int = 12,
+    val cardPadDp: Int = 18,
+    val titleSp: Int = 21,
+    val bodySp: Int = 15,
+    val awayFadePct: Int = 110,
+    val awayGrow10: Int = 40,
+    val chipSp: Int = 9,
+    val chipBlur10: Int = 18,
+    val chipOpacity: Int = 65,
+    val chipLitScale: Int = 108,
+    val pullDp: Int = 60,
+    val preload: Int = 4,
+    /** The whole deck's size (percent), 3D strength (camera distance; lower = stronger), lean of the cards behind. */
+    val zoomPct: Int = 100,
+    val camera: Int = 14,
+    val lean: String = "back",
+    /** Each part of a card can be switched off in the Console; [cardMinDp] 0 = as tall as the content. */
+    val showSource: Boolean = true, val showDate: Boolean = true, val showVerified: Boolean = true, val showPinned: Boolean = true,
+    val showFile: Boolean = true, val showFileSize: Boolean = true, val showTypeTag: Boolean = true, val cardMinDp: Int = 0,
+)
+
 data class Community(
     val id: String, val handle: String, val name: String, val description: String, val verified: Boolean,
     val followers: Int, val publications: Int, val following: Boolean = false, val muted: Boolean = false,
@@ -53,9 +95,21 @@ data class PublishOptions(
 /** Where a publish is, for the moving bar (no percentage): sending the file, then the server reading it. */
 enum class PublishStage { UPLOADING, PREPARING }
 
+/** A person (0.9.6): friends = you follow each other. */
+data class Person(
+    val username: String, val name: String, val bio: String = "", val followers: Int = 0, val following: Int = 0,
+    val youFollow: Boolean = false, val followsYou: Boolean = false, val friend: Boolean = false, val me: Boolean = false,
+)
+
+data class People(val followers: List<Person>, val following: List<Person>, val friends: List<Person>)
+
+data class PersonView(val person: Person, val communities: List<Community>, val posts: List<Publication>)
+
 data class Profile(
     val name: String?, val username: String?, val bio: String, val keepFiles: String?, val setupDone: Boolean,
     val followers: Int, val following: Int, val communities: List<Community>,
+    /** People (0.9.6): who follows you, and how many people you follow. */
+    val peopleFollowers: Int = 0, val peopleFollowing: Int = 0,
 )
 
 data class Discussion(
@@ -202,9 +256,56 @@ object Api {
         return o.optJSONArray("following").map(::community) to o.optJSONArray("owned").map { community(it).copy(role = "owner") }
     }
 
-    suspend fun feed(before: String? = null): Pair<List<Publication>, String?> {
-        val o = call("GET", "/feed" + (before?.let { "?before=${enc(it)}" } ?: ""))
+    suspend fun feed(before: String? = null, limit: Int? = null): Pair<List<Publication>, String?> {
+        val q = listOfNotNull(before?.let { "before=${enc(it)}" }, limit?.let { "limit=$it" }).joinToString("&")
+        val o = call("GET", "/feed" + (if (q.isEmpty()) "" else "?$q"))
         return o.optJSONArray("items").map(::publication) to o.str("next_before")
+    }
+
+    /** The Home deck's feel, set by admins in DoRe Console (same for everyone). Defaults when the cloud has none. */
+    suspend fun look(): DeckLook {
+        val d = call("GET", "/app/look").optJSONObject("deck") ?: return DeckLook()
+        val x = DeckLook()
+        return DeckLook(
+            d.optInt("shrink_pct", x.shrinkPct), d.optInt("fade_pct", x.fadePct), d.optInt("lag_pct", x.lagPct),
+            d.optBoolean("snap", x.snap), d.optInt("snap_ms", x.snapMs), d.optInt("page_size", x.pageSize), d.optInt("corner_dp", x.cornerDp),
+            d.optInt("gap_dp", x.gapDp), d.optInt("pages", x.pages).coerceIn(1, 10), d.optInt("desc_lines", x.descLines),
+            d.optBoolean("hide_head", x.hideHead), d.optBoolean("pull_refresh", x.pullRefresh), d.optBoolean("double_tap_source", x.doubleTapSource),
+            d.optBoolean("show_sources", x.showSources), d.optBoolean("show_types", x.showTypes), d.optBoolean("show_reason", x.showReason),
+            d.optBoolean("mark_keywords", x.markKeywords), d.optBoolean("show_bookmark", x.showBookmark), d.optBoolean("show_loved", x.showLoved),
+            d.optBoolean("show_ask", x.showAsk), d.optBoolean("show_end", x.showEnd),
+            d.optString("style", x.style).let { if (it == "list") "list" else "deck" }, d.optInt("behind", x.behind).coerceIn(1, 8),
+            d.optInt("tilt10", x.tilt10), d.optInt("max_tilt", x.maxTilt), d.optInt("away_tilt10", x.awayTilt10),
+            d.optInt("away_dp", x.awayDp), d.optInt("depth", x.depth), d.optInt("back_shrink10", x.backShrink10),
+            d.optInt("dim_pct", x.dimPct), d.optInt("speed_pct", x.speedPct).coerceAtLeast(10), d.optInt("fling_pct", x.flingPct),
+            d.optBoolean("keyword_chips", x.keywordChips),
+            d.optInt("follow_pct", x.followPct).coerceIn(5, 100), d.optBoolean("tap_focus", x.tapFocus),
+            d.optBoolean("show_counts", x.showCounts), d.optBoolean("show_hud", x.showHud), d.optBoolean("show_char_count", x.showCharCount),
+            d.optString("light_bg_hex", x.lightBg), d.optString("light_text_hex", x.lightText), d.optString("light_muted_hex", x.lightMuted),
+            d.optString("light_accent_hex", x.lightAccent), d.optString("dark_bg_hex", x.darkBg), d.optString("dark_text_hex", x.darkText),
+            d.optString("dark_muted_hex", x.darkMuted), d.optString("dark_accent_hex", x.darkAccent), d.optString("dark_for", x.darkFor),
+            d.optInt("front_height_pct", x.frontHeightPct).coerceIn(30, 90),
+            d.optInt("strip_dp", x.stripDp).coerceIn(8, 60),
+            d.optInt("side_dp", x.sideDp).coerceIn(0, 48),
+            d.optInt("top_gap_dp", x.topGapDp).coerceIn(0, 48),
+            d.optInt("card_pad_dp", x.cardPadDp).coerceIn(8, 32),
+            d.optInt("title_sp", x.titleSp).coerceIn(14, 30),
+            d.optInt("body_sp", x.bodySp).coerceIn(11, 20),
+            d.optInt("away_fade_pct", x.awayFadePct).coerceIn(20, 300),
+            d.optInt("away_grow10", x.awayGrow10).coerceIn(0, 150),
+            d.optInt("chip_sp", x.chipSp).coerceIn(7, 14),
+            d.optInt("chip_blur10", x.chipBlur10).coerceIn(0, 60),
+            d.optInt("chip_opacity", x.chipOpacity).coerceIn(10, 100),
+            d.optInt("chip_lit_scale", x.chipLitScale).coerceIn(100, 130),
+            d.optInt("pull_dp", x.pullDp).coerceIn(30, 150),
+            d.optInt("preload", x.preload).coerceIn(1, 15),
+            d.optInt("zoom_pct", x.zoomPct).coerceIn(70, 130),
+            d.optInt("camera", x.camera).coerceIn(4, 40),
+            d.optString("lean", x.lean).takeIf { it == "back" || it == "forward" } ?: x.lean,
+            d.optBoolean("show_source", x.showSource), d.optBoolean("show_date", x.showDate), d.optBoolean("show_verified", x.showVerified),
+            d.optBoolean("show_pinned", x.showPinned), d.optBoolean("show_file", x.showFile), d.optBoolean("show_file_size", x.showFileSize),
+            d.optBoolean("show_type_tag", x.showTypeTag), d.optInt("card_min_dp", x.cardMinDp).coerceIn(0, 600),
+        )
     }
 
     suspend fun publications(communityId: String): Pair<List<Publication>, List<Publication>> {
@@ -272,10 +373,32 @@ object Api {
 
     // ---------------------------------------------------------------- 0.9.1: profile, discover, passages, activity
 
+    private fun person(o: JSONObject) = Person(
+        o.optString("username"), o.optString("name", "Reader"), o.optString("bio"), o.optInt("followers"), o.optInt("following"),
+        o.optBoolean("you_follow"), o.optBoolean("follows_you"), o.optBoolean("friend"), o.optBoolean("me"),
+    )
+
+    suspend fun myPeople(): People {
+        val o = call("GET", "/me/people")
+        return People(o.optJSONArray("followers").map(::person), o.optJSONArray("following").map(::person), o.optJSONArray("friends").map(::person))
+    }
+
+    suspend fun personPage(username: String): PersonView {
+        val o = call("GET", "/people/${enc(username)}")
+        return PersonView(person(o), o.optJSONArray("communities").map(::community), o.optJSONArray("posts").map(::publication))
+    }
+
+    suspend fun followPerson(username: String) = person(call("PUT", "/people/${enc(username)}/follow"))
+    suspend fun unfollowPerson(username: String) = person(call("DELETE", "/people/${enc(username)}/follow"))
+    suspend fun removeFollower(username: String) = person(call("DELETE", "/me/followers/${enc(username)}"))
+    suspend fun unfriend(username: String) = person(call("DELETE", "/people/${enc(username)}/friend"))
+    suspend fun searchPeople(q: String) = call("GET", "/people?q=${enc(q)}").optJSONArray("people").map(::person)
+
     suspend fun myProfile(): Profile {
         val o = call("GET", "/me/profile")
         return Profile(o.str("name"), o.str("username"), o.str("bio").orEmpty(), o.str("keep_files"), o.optBoolean("setup_done"),
-            o.optInt("followers"), o.optInt("following"), o.optJSONArray("communities").map { community(it).copy(role = "owner") })
+            o.optInt("followers"), o.optInt("following"), o.optJSONArray("communities").map { community(it).copy(role = "owner") },
+            o.optInt("followers_people"), o.optInt("following_people"))
     }
 
     suspend fun editBio(bio: String, keepFiles: String? = null) {
@@ -286,6 +409,20 @@ object Api {
     suspend fun usernameAvailable(u: String): Pair<Boolean, String?> {
         val o = call("GET", "/usernames/${enc(u.removePrefix("@"))}")
         return o.optBoolean("available") to o.str("problem")
+    }
+
+    /**
+     * Every published post that mentions one of [keywords] (title, description or the document's own words),
+     * newest first, with the keywords each one matched. The keywords are sent for this search only; the server
+     * doesn't keep them.
+     */
+    suspend fun posts(keywords: Collection<String>): List<Pair<Publication, List<String>>> {
+        if (keywords.isEmpty()) return emptyList()
+        val o = call("GET", "/posts?keywords=${enc(keywords.take(30).joinToString(","))}")
+        return o.optJSONArray("items").map { p ->
+            val m = p.optJSONArray("matched")
+            publication(p) to (0 until (m?.length() ?: 0)).map { m!!.getString(it) }
+        }
     }
 
     suspend fun discover(kind: String = "all"): Discover {

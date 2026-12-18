@@ -1,12 +1,12 @@
 # Free-form phrasing: the same facts asked the way people actually type or say them.
 # Casual, short, no question mark, all caps, typos, polite padding, Hinglish. Same format as questions.tsv.
 == Résumé casual
-casual	so where does mrinal work now	Nirmaan
-short	mrinal current job	Nirmaan
-caps	WHERE DID HE STUDY	University of West Florida
-typo	wher did he studdy?	University of West Florida
-polite	could you please tell me how long he was at google	3 years && 7 months
-hinglish	mrinal google mein kab tha?	Aug 2019 && Mar 2023
+casual	so where does arvind work now	Udaya
+short	arvind current job	Udaya
+caps	WHERE DID HE STUDY	Coastal Plains University
+typo	wher did he studdy?	Coastal Plains University
+polite	could you please tell me how long he was at northpeak	3 years && 7 months
+hinglish	arvind northpeak mein kab tha?	Aug 2019 && Mar 2023
 hinglish	uski skills kya hai	GA4
 casual	he ever work at microsoft or nah	Microsoft
 == Pitch deck casual

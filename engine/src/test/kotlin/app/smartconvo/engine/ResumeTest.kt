@@ -36,34 +36,34 @@ class ResumeTest {
 
     @Test fun `year inside a job's date range names the employer`() {
         val e = engine()
-        assertHas(e.say("where did mrinal work in 2020"), "Google", "Aug 2019 – Mar 2023")
-        assertHas(e.say("where did mrinal work in 2018"), "Cognizant", "Amazon")
-        assertHas(e.say("what was he doing in 2016"), "Sri Mani Solutions")
-        assertHas(e.say("where did mrinal work in 2012"), "None of the dated entries", "2012", "Jan 2015")
+        assertHas(e.say("where did arvind work in 2020"), "Northpeak Media", "Aug 2019 – Mar 2023")
+        assertHas(e.say("where did arvind work in 2018"), "Tellwave Systems", "Brookline Retail")
+        assertHas(e.say("what was he doing in 2016"), "Lotus Lane Solutions")
+        assertHas(e.say("where did arvind work in 2012"), "None of the dated entries", "2012", "Jan 2015")
     }
 
     @Test fun `when did X work at an employer gives the dates`() {
         val e = engine()
-        val a = e.ask("when did mrinal work in google")
+        val a = e.ask("when did arvind work in northpeak")
         assertEquals(Outcome.ANSWERED, a.outcome)
-        assertHas(a.display, "Google", "Aug 2019 to Mar 2023")
+        assertHas(a.display, "Northpeak Media", "Aug 2019 to Mar 2023")
         assertFalse(a.display.contains("Analytics Tools"))
-        assertHas(e.say("when did mrinal work at Amazon"), "Feb 2017 to May 2018")
-        assertHas(e.say("how long did mrinal work at google?"), "3 years and 7 months")
-        assertHas(e.say("when did mrinal work at Microsoft"), "I don't see Microsoft", "Google (2019 to 2023)")
+        assertHas(e.say("when did arvind work at Brookline Retail"), "Feb 2017 to May 2018")
+        assertHas(e.say("how long did arvind work at northpeak?"), "3 years and 7 months")
+        assertHas(e.say("when did arvind work at Microsoft"), "I don't see Microsoft", "Northpeak Media (2019 to 2023)")
     }
 
     @Test fun `list questions get a short list, details only when asked`() {
         val e = engine()
-        val a = e.say("where has he worked?").let { e.newConversation(); e.say("where has mrinal worked?") }
-        assertHas(a, "Google (2019 to 2023)", "Amazon (2017 to 2018)", "Sri Mani Solutions (2015 to 2016)", "(2025 to now)")
+        val a = e.say("where has he worked?").let { e.newConversation(); e.say("where has arvind worked?") }
+        assertHas(a, "Northpeak Media (2019 to 2023)", "Brookline Retail (2017 to 2018)", "Lotus Lane Solutions (2015 to 2016)", "(2025 to now)")
         assertFalse(a.contains("Senior Analytics Lead"), a) // job titles only when asked
         assertTrue(a.length <= 260, "too long (${a.length}): $a")
     }
 
     @Test fun `follow ups restate or challenge the previous question`() {
         val e = engine()
-        e.ask("when did mrinal work in google")
+        e.ask("when did arvind work in northpeak")
         val asked = e.say("i asked when?")
         assertHas(asked, "Aug 2019 to Mar 2023")
         assertFalse(asked.contains("couldn't find an asked"))
@@ -72,45 +72,45 @@ class ResumeTest {
 
     @Test fun `current role and what is he doing now`() {
         val e = engine()
-        assertHas(e.say("what's is MRINAL role?"), "Senior Data & Analytics at Nirmaan Organization (USA)", "Jul 2025")
-        assertHas(e.say("currently what is he doing?"), "Nirmaan Organization", "currently")
-        assertHas(e.say("where is he working now?"), "Nirmaan Organization")
-        val role = e.ask("what's is MRINAL role?")
+        assertHas(e.say("what's is ARVIND role?"), "Senior Data & Analytics at Udaya Foundation (USA)", "Jul 2025")
+        assertHas(e.say("currently what is he doing?"), "Udaya Foundation", "currently")
+        assertHas(e.say("where is he working now?"), "Udaya Foundation")
+        val role = e.ask("what's is ARVIND role?")
         assertTrue(role.display.length < 160, "short answer expected: ${role.display}")
     }
 
     @Test fun `tell me about gives the profile summary`() {
         val e = engine()
-        val a = e.ask("tell me about mrinal")
+        val a = e.ask("tell me about arvind")
         assertEquals(Outcome.ANSWERED, a.outcome)
-        assertHas(a.display, "Data & Analytics professional with 10+ years", "Current role: Senior Data & Analytics at Nirmaan Organization (USA)")
+        assertHas(a.display, "Data & Analytics professional with 10+ years", "Current role: Senior Data & Analytics at Udaya Foundation (USA)")
         assertTrue(a.display.length < 500, a.display)
     }
 
     @Test fun `work history lists entries newest first`() {
-        val a = engine().say("where did mrinal work?")
-        assertHas(a, "Nirmaan", "Radiant", "Google", "Cognizant", "Amazon")
-        assertTrue(a.indexOf("Nirmaan") < a.indexOf("Google") && a.indexOf("Google") < a.indexOf("Amazon"))
+        val a = engine().say("where did arvind work?")
+        assertHas(a, "Udaya", "Brightcup", "Northpeak Media", "Tellwave Systems", "Brookline Retail")
+        assertTrue(a.indexOf("Udaya") < a.indexOf("Northpeak Media") && a.indexOf("Northpeak Media") < a.indexOf("Brookline Retail"))
     }
 
     @Test fun `pdf job lines are cited on their own`() {
-        val a = engine().ask("when did mrinal work in google")
-        assertEquals("Senior Analytics Lead (Product & Data Analytics) | Google [Aug 2019 – Mar 2023]", a.citations.single().blockText.trim())
+        val a = engine().ask("when did arvind work in northpeak")
+        assertEquals("Senior Analytics Lead (Product & Data Analytics) | Northpeak Media [Aug 2019 – Mar 2023]", a.citations.single().blockText.trim())
     }
 
     @Test fun `section questions return the section, not its bare title`() {
         val e = engine()
-        e.ask("tell me about mrinal")
-        assertHas(e.say("where did he study?"), "University of West Florida", "Vignan's University")
+        e.ask("tell me about arvind")
+        assertHas(e.say("where did he study?"), "Coastal Plains University", "Krishna Valley University")
         assertHas(e.say("what are his skills?"), "GA4", "SQL")
         assertFalse(e.say("what is his education").contains("“EDUCATION”"))
         // A section heading must not steal the conversation's subject.
-        assertHas(e.say("when did he work at Radiant"), "Mrinal was", "Mar 2023 to Oct 2023")
+        assertHas(e.say("when did he work at Brightcup"), "Arvind was", "Mar 2023 to Oct 2023")
     }
 
     @Test fun `leftover words never become a fake field name`() {
         val e = engine()
-        e.ask("tell me about mrinal")
+        e.ask("tell me about arvind")
         for (q in listOf("blah blah?", "what about the zebra crossing", "i asked nothing")) {
             val a = e.say(q)
             assertFalse(Regex("couldn't find an? (blah|zebra|nothing|asked)").containsMatchIn(a), a)
@@ -119,11 +119,11 @@ class ResumeTest {
 
     @Test fun `documents imported before the extractor change still answer`() {
         val e = legacyEngine()
-        assertHas(e.say("where did mrinal work in 2020"), "Senior Analytics Lead (Product & Data Analytics) at Google")
-        assertHas(e.say("when did mrinal work in google"), "Aug 2019 to Mar 2023")
-        assertHas(e.say("where did he work in 2015"), "E-Commerce Development Intern", "Sri Mani Solutions")
-        assertHas(e.say("currently what is he doing?"), "Senior Data & Analytics at Nirmaan Organization (USA)")
-        assertHas(e.say("tell me about mrinal"), "Data & Analytics professional with 10+ years")
+        assertHas(e.say("where did arvind work in 2020"), "Senior Analytics Lead (Product & Data Analytics) at Northpeak Media")
+        assertHas(e.say("when did arvind work in northpeak"), "Aug 2019 to Mar 2023")
+        assertHas(e.say("where did he work in 2015"), "E-Commerce Development Intern", "Lotus Lane Solutions")
+        assertHas(e.say("currently what is he doing?"), "Senior Data & Analytics at Udaya Foundation (USA)")
+        assertHas(e.say("tell me about arvind"), "Data & Analytics professional with 10+ years")
     }
 }
 

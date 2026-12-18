@@ -1,0 +1,192 @@
+"""People (0.9.6, Bru): follow a person, see your followers and who you follow, friends (you follow each other),
+unfollow, remove a follower, and a person's profile. Following a person brings their communities' posts into
+your Home feed (api.feed adds the communities they own).
+
+One record per follow in people_follows/{follower}_{followee}. Counters on users/{uid} (followers_people,
+following_people) change in the same transaction. Only first names and @usernames are shown, as elsewhere.
+Everything is erased with the account (api.delete_me calls erase()).
+"""
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from ..auth import require_app
+from . import backend, rules
+from .api import Caller, _fs, _now, caller, community_out, publication_out
+
+router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
+LIST_MAX = 500
+
+
+def _uid_for(db, username: str) -> str:
+    u = rules.clean_handle(username)[:31]
+    snap = db.collection("handles").document(u).get() if u else None
+    uid = (snap.to_dict() or {}).get("user_uid") if snap is not None and snap.exists else None
+    if not uid:
+        raise HTTPException(404, "person not found")
+    return uid
+
+
+def _edge(db, a: str, b: str) -> bool:
+    return db.collection("people_follows").document(f"{a}_{b}").get().exists
+
+
+def person_out(db, uid: str, me: str, d: dict | None = None) -> dict:
+    d = d if d is not None else (db.collection("users").document(uid).get().to_dict() or {})
+    name = (d.get("name") or "").strip()
+    you_follow = _edge(db, me, uid) if uid != me else False
+    follows_you = _edge(db, uid, me) if uid != me else False
+    return {"username": d.get("username"), "name": name.split(" ")[0] if name else "Reader", "bio": d.get("bio", ""),
+            "followers": int(d.get("followers_people", 0)), "following": int(d.get("following_people", 0)),
+            "you_follow": you_follow, "follows_you": follows_you, "friend": you_follow and follows_you,
+            "me": uid == me, "demo": bool(d.get("demo"))}
+
+
+def _set(db, follower: str, followee: str, on: bool) -> bool:
+    """Make follower follow (or stop following) followee. Returns whether anything changed."""
+    fs = _fs()
+    ref = db.collection("people_follows").document(f"{follower}_{followee}")
+    a = db.collection("users").document(follower)
+    b = db.collection("users").document(followee)
+
+    @fs.transactional
+    def run(txn):
+        there = ref.get(transaction=txn).exists
+        if on and not there:
+            txn.set(ref, {"follower": follower, "followee": followee, "created_at": _now()})
+            txn.set(a, {"following_people": fs.Increment(1)}, merge=True)
+            txn.set(b, {"followers_people": fs.Increment(1)}, merge=True)
+            return True
+        if not on and there:
+            txn.delete(ref)
+            txn.set(a, {"following_people": fs.Increment(-1)}, merge=True)
+            txn.set(b, {"followers_people": fs.Increment(-1)}, merge=True)
+            return True
+        return False
+
+    return run(db.transaction())
+
+
+@router.put("/people/{username}/follow")
+def follow_person(username: str, c: Caller = Depends(caller)) -> dict:
+    db = backend.get().db
+    uid = _uid_for(db, username)
+    if uid == c.uid:
+        raise HTTPException(422, "you can't follow yourself")
+    _set(db, c.uid, uid, True)
+    return person_out(db, uid, c.uid)
+
+
+@router.delete("/people/{username}/follow")
+def unfollow_person(username: str, c: Caller = Depends(caller)) -> dict:
+    """Unfollow. If you were friends, you stop being friends (they still follow you until you remove them)."""
+    db = backend.get().db
+    uid = _uid_for(db, username)
+    _set(db, c.uid, uid, False)
+    return person_out(db, uid, c.uid)
+
+
+@router.delete("/me/followers/{username}")
+def remove_follower(username: str, c: Caller = Depends(caller)) -> dict:
+    """Remove someone from your followers (they are not told)."""
+    db = backend.get().db
+    uid = _uid_for(db, username)
+    _set(db, uid, c.uid, False)
+    return person_out(db, uid, c.uid)
+
+
+@router.delete("/people/{username}/friend")
+def unfriend(username: str, c: Caller = Depends(caller)) -> dict:
+    """Unfriend: both follows go, so neither sees the other's posts through following."""
+    db = backend.get().db
+    uid = _uid_for(db, username)
+    _set(db, c.uid, uid, False)
+    _set(db, uid, c.uid, False)
+    return person_out(db, uid, c.uid)
+
+
+@router.get("/me/people")
+def my_people(c: Caller = Depends(caller)) -> dict:
+    """Followers, following and friends (people who follow each other), newest first."""
+    db = backend.get().db
+    fs = _fs()
+    col = db.collection("people_follows")
+    ers = [s.to_dict() for s in col.where(filter=fs.FieldFilter("followee", "==", c.uid)).limit(LIST_MAX).stream()]
+    ing = [s.to_dict() for s in col.where(filter=fs.FieldFilter("follower", "==", c.uid)).limit(LIST_MAX).stream()]
+    ers.sort(key=lambda x: x.get("created_at") or 0, reverse=True)
+    ing.sort(key=lambda x: x.get("created_at") or 0, reverse=True)
+    ing_ids = {x["followee"] for x in ing}
+    ers_ids = {x["follower"] for x in ers}
+    users = {}
+    for uid in ing_ids | ers_ids:
+        users[uid] = db.collection("users").document(uid).get().to_dict() or {}
+
+    def row(uid: str) -> dict:
+        d = users.get(uid, {})
+        name = (d.get("name") or "").strip()
+        return {"username": d.get("username"), "name": name.split(" ")[0] if name else "Reader", "bio": d.get("bio", ""),
+                "you_follow": uid in ing_ids, "follows_you": uid in ers_ids, "friend": uid in ing_ids and uid in ers_ids,
+                "demo": bool(d.get("demo"))}
+
+    followers = [row(x["follower"]) for x in ers if users.get(x["follower"], {}).get("username")]
+    following = [row(x["followee"]) for x in ing if users.get(x["followee"], {}).get("username")]
+    friends = [p for p in following if p["friend"]]
+    return {"followers": followers, "following": following, "friends": friends}
+
+
+@router.get("/people/{username}")
+def person_profile(username: str, c: Caller = Depends(caller)) -> dict:
+    """A person's page: who they are, their communities and their latest posts."""
+    db = backend.get().db
+    fs = _fs()
+    uid = _uid_for(db, username)
+    out = person_out(db, uid, c.uid)
+    owned = [s for s in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", uid)).limit(50).stream()
+             if (s.to_dict() or {}).get("status") == "active"]
+    out["communities"] = [community_out(s.id, s.to_dict()) for s in owned]
+    posts = []
+    ids = [s.id for s in owned]
+    for i in range(0, len(ids), 30):
+        q = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "in", ids[i:i + 30]))
+             .where(filter=fs.FieldFilter("status", "==", "ready"))
+             .order_by("published_at", direction=fs.Query.DESCENDING).limit(20))
+        posts += [(s.id, s.to_dict()) for s in q.stream()]
+    posts.sort(key=lambda x: x[1].get("published_at") or 0, reverse=True)
+    out["posts"] = [publication_out(pid, d) for pid, d in posts[:20]]
+    return out
+
+
+@router.get("/people")
+def search_people(q: str = Query(min_length=1, max_length=40), c: Caller = Depends(caller)) -> dict:
+    """Find people by the start of their @username."""
+    db = backend.get().db
+    fs = _fs()
+    u = rules.clean_handle(q)[:31]
+    if not u:
+        return {"people": []}
+    snaps = (db.collection("users").where(filter=fs.FieldFilter("username", ">=", u))
+             .where(filter=fs.FieldFilter("username", "<", u + "\uf8ff")).limit(20).stream())
+    return {"people": [person_out(db, s.id, c.uid, s.to_dict()) for s in snaps if s.id != c.uid]}
+
+
+def followed_people_communities(db, uid: str) -> list[str]:
+    """Communities owned by the people [uid] follows (their posts come into Home)."""
+    fs = _fs()
+    people = [s.to_dict()["followee"] for s in
+              db.collection("people_follows").where(filter=fs.FieldFilter("follower", "==", uid)).limit(LIST_MAX).stream()]
+    out = []
+    for i in range(0, len(people), 30):
+        out += [s.id for s in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "in", people[i:i + 30]))
+                .limit(200).stream() if (s.to_dict() or {}).get("status") == "active"]
+    return out
+
+
+def erase(db, uid: str) -> None:
+    """Called by DELETE /me: every follow to or from this person, counters kept honest."""
+    fs = _fs()
+    col = db.collection("people_follows")
+    for s in col.where(filter=fs.FieldFilter("follower", "==", uid)).limit(2000).stream():
+        db.collection("users").document(s.to_dict()["followee"]).set({"followers_people": fs.Increment(-1)}, merge=True)
+        s.reference.delete()
+    for s in col.where(filter=fs.FieldFilter("followee", "==", uid)).limit(5000).stream():
+        db.collection("users").document(s.to_dict()["follower"]).set({"following_people": fs.Increment(-1)}, merge=True)
+        s.reference.delete()

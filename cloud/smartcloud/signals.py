@@ -13,7 +13,8 @@ from dataclasses import asdict, dataclass
 
 from .privacy import scrub
 
-RETENTION_DAYS = int(os.environ.get("SC_SIGNAL_DAYS", "90"))
+# One year: India's DPDP Rules 2025, rule 8(3), keep processing logs at least a year, then erase.
+RETENTION_DAYS = int(os.environ.get("SC_SIGNAL_DAYS", "365"))
 KINDS = {"miss", "recovered", "verify_fail", "user_flag", "user_ok"}
 DOC_KINDS = {"lease", "invoice", "statement", "textbook", "manual", "policy", "form", "letter", "other"}
 

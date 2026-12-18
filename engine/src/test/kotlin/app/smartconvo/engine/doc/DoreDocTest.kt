@@ -33,7 +33,7 @@ class DoreDocTest {
 
     /** Every made-up document in testdata, read the way the phone reads it. */
     private fun samples(): List<ExtractedDocument> {
-        val names = listOf("Mrinal-Resume.pdf", "Forest-Cafe-Pitch-Deck.pdf", "Leave-Policy.txt", "Invoice-INV-2026-0417.docx") +
+        val names = listOf("Arvind-Resume.pdf", "Forest-Cafe-Pitch-Deck.pdf", "Leave-Policy.txt", "Invoice-INV-2026-0417.docx") +
             File(DoreDocTest::class.java.getResource("/lookalike")!!.toURI()).list()!!.filter { it.endsWith(".pdf") || it.endsWith(".txt") }.sorted().map { "lookalike/$it" }
         return names.map { Importer.extract(it.substringAfterLast('/'), resource("/$it"), JvmPdfGlyphs) }
     }

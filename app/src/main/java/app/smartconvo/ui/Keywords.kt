@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Keywords: what the person wants to see on Home. They are kept on the phone only. About 100 are offered in groups;
+ * Keywords: what the person wants to see on Home. They are saved on the phone; Home sends them to the cloud only to search posts, and the cloud does not keep them. About 100 are offered in groups;
  * a person picks up to [MAX]. A post shows on Home when it comes from someone they follow or mentions one of them.
  */
 object Keywords {
@@ -58,7 +58,7 @@ internal fun KeywordPicker(picked: List<String>, modifier: Modifier = Modifier, 
             Text("Keywords", style = Type.title, modifier = Modifier.weight(1f))
             Text("${picked.size}/${Keywords.MAX}", color = Muted, fontSize = 14.sp)
         }
-        Text("Posts that mention them come to Home. Kept on this phone only.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("Posts that mention them come to Home. Saved on this phone; used only to search posts.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
         Keywords.GROUPS.forEach { (group, list) ->
             Overline(group)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

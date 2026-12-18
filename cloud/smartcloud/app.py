@@ -57,6 +57,8 @@ if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off 
     app.include_router(communities_router)
     from .communities.social import router as social_router
     app.include_router(social_router)
+    from .communities.people import router as people_router
+    app.include_router(people_router)
     from .answer_review import router as admin_router  # kit 23: Answer review page for moderators
     app.include_router(admin_router)
 

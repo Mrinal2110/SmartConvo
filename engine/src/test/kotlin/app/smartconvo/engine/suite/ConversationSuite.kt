@@ -29,7 +29,7 @@ data class SuiteResult(val q: SuiteQuestion, val answer: String, val ms: Long, v
 }
 
 object ConversationSuite {
-    val documents = listOf("Mrinal-Resume.pdf", "Forest-Cafe-Pitch-Deck.pdf", "Leave-Policy.txt", "Invoice-INV-2026-0417.docx")
+    val documents = listOf("Arvind-Resume.pdf", "Forest-Cafe-Pitch-Deck.pdf", "Leave-Policy.txt", "Invoice-INV-2026-0417.docx")
 
     /**
      * Answers open with the answer, like a colleague would: never with a file name or "According to …",

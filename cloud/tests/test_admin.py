@@ -130,6 +130,8 @@ ROUTES = [  # (method, path, body, roles allowed)
     ("GET", "/settings", None, {"admin", "moderator"}),
     ("GET", "/official", None, {"admin", "moderator"}),
     ("GET", "/audience", None, {"admin", "moderator"}),
+    ("GET", "/content", None, {"admin", "moderator"}),
+    ("GET", "/demo", None, {"admin", "moderator"}),
     ("GET", "/users", None, {"admin"}),
     ("GET", "/staff", None, {"admin"}),
     ("PUT", "/settings", {}, {"admin"}),
@@ -476,3 +478,60 @@ def test_audience_panel(w):
     assert out["accounts"]["total"] >= 5
     assert out["ga4"]["connected"] is False  # no Analytics export in the emulators
     assert "buckets" in out["questions_per_person"]
+
+
+# ------------------------------------------------------------------ content totals + demo data page
+
+def test_content_totals_and_demo_steps(w):
+    r = w["mod"].get("/content")
+    assert r.status_code == 200, r.text
+    c = r.json()["totals"]
+    assert c["communities"] >= 1 and c["publications"] >= 1
+    assert any(t["handle"] == "oak_school" for t in r.json()["top"])
+    # only admins may load or remove; a step reports done and the counts after it
+    assert w["mod"].post("/demo/remove", {"reason": "x"}).status_code == 403
+    assert w["boss"].post("/demo/bogus", {"reason": "x"}).status_code == 404
+    r = w["boss"].post("/demo/remove", {"reason": "clean up"})
+    assert r.status_code == 200, r.text
+    assert r.json()["done"] is True and r.json()["counts"]["communities"] == 0
+    # real content untouched
+    assert w["mod"].get("/content").json()["totals"]["communities"] == c["communities"]
+    # give one tester account the demo data: admins only, unknown names are refused, bad names rejected
+    assert w["mod"].post("/demo/account/link", {"username": "anyone", "reason": "x"}).status_code == 403
+    assert w["boss"].post("/demo/account/link", {"username": "nobody_here_x", "reason": "x"}).status_code == 404
+    assert w["boss"].post("/demo/account/people", {"username": "nobody_here_x", "reason": "x"}).status_code == 404
+    assert w["boss"].post("/demo/account/link", {"username": "bad name!", "reason": "x"}).status_code == 422
+    assert w["boss"].post("/demo/account/bogus", {"username": "anyone", "reason": "x"}).status_code == 404
+
+
+# ------------------------------------------------------------------ people: follow, friends, followers (0.9.6)
+
+def test_people_follow_friends_and_feed(w):
+    # fresh accounts: earlier tests block "victim" and change others
+    owner, user = w["owner"], Person(w["api"], w["app"], "ravi")
+    victim = Person(w["api"], w["app"], "meena")
+    for p, u in ((owner, "oak_owner"), (user, "ravi_reader"), (victim, "meena_reader")):
+        assert p.c("PUT", "/me/profile", {"name": p.name.title(), "username": u}).status_code == 200
+    assert user.c("PUT", "/people/oak_owner/follow").json()["you_follow"] is True
+    assert user.c("PUT", "/people/ravi_reader/follow").status_code == 422  # not yourself
+    assert user.c("PUT", "/people/nobody_here/follow").status_code == 404
+    # following the owner brings their community's posts into Home
+    assert any(i["id"] == w["pid"] for i in user.c("GET", "/feed").json()["items"])
+    # follow back = friends
+    r = owner.c("PUT", "/people/ravi_reader/follow").json()
+    assert r["friend"] is True and r["follows_you"] is True
+    mine = owner.c("GET", "/me/people").json()
+    assert [p["username"] for p in mine["friends"]] == ["ravi_reader"]
+    assert [p["username"] for p in mine["followers"]] == ["ravi_reader"]
+    victim.c("PUT", "/people/oak_owner/follow")
+    prof = user.c("GET", "/people/oak_owner").json()
+    assert prof["followers"] == 2 and prof["following"] == 1 and prof["friend"] is True
+    assert "oak_school" in [x["handle"] for x in prof["communities"]] and w["pid"] in [x["id"] for x in prof["posts"]]
+    # remove a follower, unfriend, unfollow
+    assert owner.c("DELETE", "/me/followers/meena_reader").json()["follows_you"] is False
+    r = user.c("DELETE", "/people/oak_owner/friend").json()
+    assert r["friend"] is False and r["you_follow"] is False and r["follows_you"] is False
+    mine = owner.c("GET", "/me/people").json()
+    assert mine["followers"] == [] and mine["following"] == [] and mine["friends"] == []
+    assert user.c("GET", "/people/oak_owner").json()["followers"] == 0
+    assert "oak_owner" in [p["username"] for p in user.c("GET", "/people?q=oak").json()["people"]]

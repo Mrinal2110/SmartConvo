@@ -227,11 +227,14 @@ object ValueText {
     }
 
     /** True when every number stated in [claim] is a value of the same amount (and kind, when both say) in [source]. */
+    private val LEADER_DOTS = Regex("[.…]{2,}|…")
+
     fun supported(claim: String, source: String): Boolean {
         // Plain numbers (years, counts, IDs) are left to the character check; this one owns money and percentages.
         val want = values(claim).filter { it.kind != Kind.NUMBER }
         if (want.isEmpty()) return true
-        val have = values(source)
+        // Dotted leaders ("Exam 1 ........30%") are spacing, not decimal points.
+        val have = values(source.replace(LEADER_DOTS, " "))
         return want.all { w -> have.any { h -> h.amount.compareTo(w.amount) == 0 && (w.kind == Kind.NUMBER || h.kind == Kind.NUMBER || w.kind == h.kind) } }
     }
 }

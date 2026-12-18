@@ -50,7 +50,7 @@ RM3 feedback made no difference on a set this small; it is meant for whole books
   bounded in-memory cache of plans for redacted questions.
 - **Shared learning keeps only the shape of a question.** Numbers, IDs, emails, phone numbers, links
   and capitalised names become `<n>`, `<id>`, `<email>`, `<phone>`, `<link>` and `<name>`, and long
-  text is dropped. No document text is accepted. Signals are deleted after 90 days (SQLite purge, or
+  text is dropped. No document text is accepted. Signals are deleted after one year (India DPDP Rules 2025, rule 8(3): at least a year, then erase) (SQLite purge, or
   a Firestore TTL policy).
 - **Packs carry word pairs only.** A suggestion needs at least 5 different phones before it is even
   proposed, and a person has to set `"approved": true` before it goes into a pack. Packs are signed

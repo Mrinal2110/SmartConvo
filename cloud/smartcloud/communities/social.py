@@ -46,7 +46,8 @@ def my_profile(c: Caller = Depends(caller)) -> dict:
     following = sum(1 for _ in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream())
     return {"name": d.get("name"), "username": d.get("username"), "bio": d.get("bio", ""),
             "keep_files": d.get("keep_files"), "setup_done": bool(d.get("username")),
-            "followers": sum(o["followers"] for o in owned), "following": following, "communities": owned}
+            "followers": sum(o["followers"] for o in owned), "following": following, "communities": owned,
+            "followers_people": int(d.get("followers_people", 0)), "following_people": int(d.get("following_people", 0))}
 
 
 class BioIn(BaseModel):
@@ -112,7 +113,8 @@ def discover(kind: str = Query(default="all", pattern="^(all|school|books|societ
     if kind != "all":
         q = q.where(filter=fs.FieldFilter("kind", "==", kind))
     communities = sorted(((s.id, s.to_dict()) for s in q.limit(100).stream()),
-                         key=lambda x: (not x[1].get("verified"), -x[1].get("followers", 0)))[:12]
+                         key=lambda x: (not x[1].get("official"), not x[1].get("verified"), -x[1].get("followers", 0),
+                                        x[1].get("handle", "")))[:12]
     return {"popular": [publication_out(pid, p) for pid, p in popular],
             "verified_new": [publication_out(pid, p) for pid, p in verified],
             "communities": [community_out(cid, d, _follows(db, c.uid, cid)) for cid, d in communities]}
