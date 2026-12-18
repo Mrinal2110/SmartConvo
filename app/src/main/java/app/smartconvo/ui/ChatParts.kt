@@ -86,7 +86,7 @@ internal fun Avatar(name: String, size: androidx.compose.ui.unit.Dp, onClick: ((
     ) { Text(name.trim().take(1).uppercase().ifEmpty { "D" }, fontFamily = Serif, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = GoldText) }
 }
 
-/** "Good morning," and the first name in an italic serif, in amber (kit 01), at the foot of the panorama. */
+/** "Good morning," and the first name on the line under it in the accent colour, at the foot of the panorama. */
 @Composable
 internal fun Greeting(vm: AppViewModel, hour: Hour = Hour.now()) {
     val first = vm.displayName.ifEmpty { app.smartconvo.communities.CommunitiesEntry.accountName.orEmpty() }.trim().substringBefore(' ')
@@ -97,15 +97,18 @@ internal fun Greeting(vm: AppViewModel, hour: Hour = Hour.now()) {
         )
         if (first.isNotEmpty()) Text(
             first, color = GoldText, modifier = Modifier.riseIn(1),
-            style = androidx.compose.ui.text.TextStyle(
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                fontSize = 45.sp, lineHeight = 52.sp,
-            ),
+            // Same face as the greeting (was a lone italic serif word, a common template look).
+            style = Type.display.copy(fontSize = 38.sp, lineHeight = 44.sp),
         )
-        if (vm.documents.isEmpty()) Text(
-            "Add a file in My Space, then ask anything about it. Files stay on this phone.",
-            fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 14.dp).riseIn(2),
-        )
+        if (vm.documents.isEmpty()) {
+            Text(
+                "Add a file, then ask anything about it. Files stay on this phone.",
+                fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 14.dp).riseIn(2),
+            )
+            // An empty Home gets a way forward, not just a sentence.
+            val shell = LocalShell.current
+            PillButton("Add a file", kit(R.drawable.nk_plus), Modifier.padding(top = 14.dp).riseIn(3), onClick = shell.onAdd)
+        }
         Spacer(Modifier.height(24.dp))
     }
 }

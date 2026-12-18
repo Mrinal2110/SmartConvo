@@ -284,15 +284,15 @@ fun SmartConvoTheme(dark: Boolean = false, content: @Composable () -> Unit) {
     }
 }
 
-/** Fade-and-rise entrance, staggered by [index] (60 ms apart). Skipped when motion is reduced. */
+/** Fade-and-rise entrance, staggered by [index] (40 ms apart, 320 ms each). Skipped when motion is reduced. */
 @Composable
 fun Modifier.riseIn(index: Int): Modifier {
     if (LocalReduceMotion.current || index > 10) return this
     val p = remember { Animatable(0f) }
     val lift = with(LocalDensity.current) { 18.dp.toPx() }
     LaunchedEffect(Unit) {
-        delay(80L + index * 60L)
-        p.animateTo(1f, tween(520, easing = Smooth))
+        delay(40L + index * 40L)
+        p.animateTo(1f, tween(320, easing = Smooth))
     }
     return graphicsLayer { alpha = p.value; translationY = (1f - p.value) * lift }
 }

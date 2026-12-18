@@ -119,7 +119,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Light by default whatever the phone's setting; dark only when chosen in Settings. */
     /** Theme: "system" (follow the phone), "light" or "dark". Earlier builds kept a dark on/off switch. */
     var theme by mutableStateOf(prefs.getString("theme", null) ?: if (prefs.contains("dark")) (if (prefs.getBoolean("dark", false)) "dark" else "light") else "system"); private set
-    fun updateTheme(t: String) { theme = t; prefs.edit().putString("theme", t).apply() }
+    fun updateTheme(t: String) { theme = t; prefs.edit().putString("theme", t).apply(); ThemeAtLaunch.apply(getApplication(), t) }
 
     /** Settings: read answers aloud, sources under answers, the testing view, text size. */
     var readAloud by mutableStateOf(prefs.getBoolean("read_aloud", false)); private set
@@ -327,20 +327,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Set when the files on this phone couldn't be opened; Home shows it with a Retry button instead of loading forever. */
+    var loadError by mutableStateOf<String?>(null); private set
+
+    /** Tries opening this phone's files again after [loadError]. */
+    fun retryOpen() { if (!busy) open(Mode.PERSONAL) }
+
     private fun open(m: Mode) {
-        busy = true
+        busy = true; loadError = null
         chat.clear(); imports.clear(); batchStart = 0
         val libId = libraryId
         viewModelScope.launch(Dispatchers.IO) {
-            val lib = Library(libId, store)
-            val book = Folders(libId, store)
-            val names = Nicknames(libId, store)
-            removeOldModelFiles()
-            val eng = AnswerEngine(lib, corrections = corrections)
-            withContext(Dispatchers.Main) {
-                library = lib; engine = eng; folderBook = book; nicknameBook = names; scope = Scope.Loose
-                refresh(); busy = false
-                loadChat()
+            try {
+                val lib = Library(libId, store)
+                val book = Folders(libId, store)
+                val names = Nicknames(libId, store)
+                runCatching { removeOldModelFiles() }
+                val eng = AnswerEngine(lib, corrections = corrections)
+                withContext(Dispatchers.Main) {
+                    library = lib; engine = eng; folderBook = book; nicknameBook = names; scope = Scope.Loose
+                    refresh(); busy = false
+                    loadChat()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // Without this the launch mark stayed on screen forever with no way out.
+                android.util.Log.e("dore", "Opening the library failed", e)
+                withContext(Dispatchers.Main) {
+                    loadError = "dore couldn't open your files on this phone. Your files are still here."
+                    busy = false
+                }
             }
         }
     }

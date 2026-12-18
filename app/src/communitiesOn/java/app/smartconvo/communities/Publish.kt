@@ -187,19 +187,22 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
 
     val current = communities.firstOrNull { it.id == cid }
     val hasContent = if (mode == 0) file != null else text.isNotBlank()
-    val ready = cid.isNotEmpty() && title.trim().length >= 2 && hasContent && (notice || rights) && stage == null && Dore.verified.value
+    // Set the moment Publish is tapped, before the upload reports progress, so a quick double tap can't upload twice.
+    var sending by remember { mutableStateOf(false) }
+    val ready = cid.isNotEmpty() && title.trim().length >= 2 && hasContent && (notice || rights) && stage == null && !sending && Dore.verified.value
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 20.dp)) {
             KitTop(if (notice) "New notice" else "New publication", host.back) {
-                if (done == null) PillButton("Publish", enabled = ready, modifier = Modifier.height(38.dp)) {
+                if (done == null) PillButton("Publish", enabled = ready, visual = 38.dp) {
                     val opts = PublishOptions(
                         category = CATEGORIES[category].first, description = description.trim(), pages = file?.pages,
                         contents = file?.contents.orEmpty(), allowSaving = allowSaving, allowDiscussions = discussions && !notice,
                         notify = notify, pinUntil = if (notice && pin) pinUntil.toString() else null, cover = cover,
                     )
-                    error = null
-                    scope.work({ if (!it) stage = null }, { error = it }) {
+                    if (sending) return@PillButton
+                    sending = true; error = null
+                    scope.work({ if (!it) { stage = null; sending = false } }, { error = it }) {
                         val f = file
                         val p = if (mode == 0 && f != null) Api.publishFile(cid, title.trim(), f.mime, f.bytes, opts) { stage = it }
                         else Api.publishText(cid, title.trim(), text.trim(), opts) { stage = it }

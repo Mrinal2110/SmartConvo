@@ -202,6 +202,7 @@ fun MainScreen(vm: AppViewModel) {
                     CompositionLocalProvider(LocalDockSpace provides if (typing) 0.dp else DOCK_SPACE, LocalComposerFocus provides composerFocus) {
                         Box(Modifier.fillMaxSize()) {
                             if (vm.busy) LaunchHold(Modifier.align(Alignment.Center))
+                            else if (vm.loadError != null) LoadFailed(vm.loadError!!, Modifier.align(Alignment.Center)) { vm.retryOpen() }
                             // Swipe left and right between the places; lists inside scroll first.
                             else HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { places[it] }) { page ->
                                 when (page) {
@@ -373,5 +374,17 @@ internal fun decodeDest(s: String): Dest? {
         "talk" -> Dest.Talk(o.optString("doc").ifEmpty { null })
         "extra" -> Dest.Extra(o.getString("route"), o.getString("arg"))
         else -> null
+    }
+}
+
+/** Shown when this phone's files couldn't be opened: what happened, and a way to try again (was an endless launch mark). */
+@Composable
+private fun LoadFailed(message: String, modifier: Modifier = Modifier, onRetry: () -> Unit) {
+    androidx.compose.foundation.layout.Column(
+        modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        androidx.compose.material3.Text(message, color = TextHi, fontSize = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        androidx.compose.foundation.layout.Spacer(Modifier.height(20.dp))
+        PillButton("Try again", onClick = onRetry)
     }
 }
