@@ -120,7 +120,8 @@ internal val MIMES = arrayOf(
     "text/csv", "text/comma-separated-values", "application/csv", "text/tab-separated-values",
 )
 /** Add a file also takes pictures (a photo of a page is read like a scan); followed folders don't, or every photo would come in. */
-internal val PICK_MIMES = MIMES + "image/*"
+/** What "Add a file" offers. Image files are left out on purpose (Bru, 18 Dec): Camera scans paper pages. */
+internal val PICK_MIMES = MIMES
 
 /** Actions the screen headers share: the add sheet, Settings, and moving between places. */
 internal class Shell(
