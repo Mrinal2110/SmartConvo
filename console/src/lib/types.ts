@@ -77,6 +77,8 @@ export type Deck = {
   gap_dp: number; pages: number; desc_lines: number;
   hide_head: boolean; pull_refresh: boolean; double_tap_source: boolean; show_sources: boolean; show_types: boolean;
   show_reason: boolean; mark_keywords: boolean; show_bookmark: boolean; show_loved: boolean; show_ask: boolean; show_end: boolean;
+  style: "deck" | "list"; behind: number; tilt10: number; max_tilt: number; away_tilt10: number; away_dp: number; depth: number;
+  back_shrink10: number; dim_pct: number; speed_pct: number; fling_pct: number; keyword_chips: boolean;
 };
 
 export type Settings = {
