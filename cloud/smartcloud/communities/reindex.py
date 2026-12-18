@@ -1,6 +1,7 @@
 """Give older posts their search keywords (posts published before keyword search had none).
 
-Run where the cloud's credentials are (the Community check workflow does): python -m smartcloud.communities.reindex
+The cloud runs it itself in the background (api._ensure_keywords, at most every 6 hours, with its own
+access); it can also be run by hand where the cloud's credentials are: python -m smartcloud.communities.reindex
 Prints counts only.
 """
 
