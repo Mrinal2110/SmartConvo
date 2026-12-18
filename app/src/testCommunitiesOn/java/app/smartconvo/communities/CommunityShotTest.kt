@@ -128,8 +128,8 @@ class CommunityShotTest {
     }
     @Test fun signIn() = shot("18-sign-in") { SignInScreen() }
     // The experiment's Home: the deck of posts with its top bar, rows and Loved / Bookmark / Ask.
-    @Test fun homeDeck() { vm.updateKeywords(listOf("water", "exams", "science")); shot("30-home-deck", dark = true) { HomeDeck(host) {} } }
-    @Test fun homeDeckLight() { vm.updateKeywords(listOf("water", "exams")); shot("30-home-deck-light", dark = false) { HomeDeck(host) {} } }
+    @Test fun homeDeck() { vm.updateKeywords(listOf("water", "exams", "science")); shot("30-home-deck", dark = true) { HomeFeed(host) {} } }
+    @Test fun homeDeckLight() { vm.updateKeywords(listOf("water", "exams")); shot("30-home-deck-light", dark = false) { HomeFeed(host) {} } }
     @Test fun communityTabLight() = shot("31-community-tab-light", dark = false) { CommunityHome(host) }
     @Test fun setup() = shot("20-setup") { SetupScreen(vm) }
 }

@@ -13,46 +13,21 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.UUID
 
-/** Home deck feel from DoRe Console > Settings > Home deck feel. The defaults are the built-in look. */
-data class DeckLook(
-    val shrinkPct: Int = 8, val fadePct: Int = 85, val lagPct: Int = 100, val snap: Boolean = false, val snapMs: Int = 0,
-    val pageSize: Int = 20, val cornerDp: Int = 22,
-    val gapDp: Int = 14, val pages: Int = 5, val descLines: Int = 6,
-    val hideHead: Boolean = true, val pullRefresh: Boolean = true, val doubleTapSource: Boolean = true,
-    val showSources: Boolean = true, val showTypes: Boolean = true, val showReason: Boolean = true, val markKeywords: Boolean = true,
-    val showBookmark: Boolean = true, val showLoved: Boolean = true, val showAsk: Boolean = true, val showEnd: Boolean = true,
-    /** "deck" = the prototype's 3D stack, "list" = a plain list. */
-    val style: String = "deck", val behind: Int = 4, val tilt10: Int = 32, val maxTilt: Int = 16, val awayTilt10: Int = 55,
-    val awayDp: Int = 280, val depth: Int = 90, val backShrink10: Int = 35, val dimPct: Int = 50, val speedPct: Int = 100,
-    val flingPct: Int = 100, val keywordChips: Boolean = true,
-    val followPct: Int = 20, val tapFocus: Boolean = true, val showCounts: Boolean = true, val showHud: Boolean = true,
-    val showCharCount: Boolean = true,
-    /** Card colours (#RRGGBB) and which posts get the dark card: people, verified, unverified, all or none. */
-    val lightBg: String = "#FFFFFF", val lightText: String = "#0A0A0A", val lightMuted: String = "#6B7280", val lightAccent: String = "#005EA8",
-    val darkBg: String = "#161616", val darkText: String = "#FAFAFA", val darkMuted: String = "#9CA3AF", val darkAccent: String = "#78CAFF",
-    val darkFor: String = "people",
-    val frontHeightPct: Int = 60,
-    val stripDp: Int = 22,
-    val sideDp: Int = 22,
-    val topGapDp: Int = 12,
-    val cardPadDp: Int = 18,
-    val titleSp: Int = 21,
-    val bodySp: Int = 15,
-    val awayFadePct: Int = 110,
-    val awayGrow10: Int = 40,
-    val chipSp: Int = 9,
-    val chipBlur10: Int = 18,
-    val chipOpacity: Int = 65,
-    val chipLitScale: Int = 108,
-    val pullDp: Int = 60,
-    val preload: Int = 4,
-    /** The whole deck's size (percent), 3D strength (camera distance; lower = stronger), lean of the cards behind. */
-    val zoomPct: Int = 100,
-    val camera: Int = 14,
-    val lean: String = "back",
-    /** Each part of a card can be switched off in the Console; [cardMinDp] 0 = as tall as the content. */
+/**
+ * Home's look from DoRe Console > App look (cloud config/home). The defaults are Bru's monochrome file feed
+ * (18 Dec), which replaced the 3D deck. Colours and fonts are the app's own.
+ */
+data class HomeLook(
+    val pageSize: Int = 20, val pages: Int = 3, val preload: Int = 4, val pullRefresh: Boolean = true, val pullDp: Int = 60,
+    val hideHead: Boolean = true, val hideAfterDp: Int = 60, val showAgainDp: Int = 4,
+    val keywordChips: Boolean = true, val edgeDots: Boolean = false, val litBy: String = "visible", val chipSp: Int = 9, val chipOpacity: Int = 42, val chipLitScale: Int = 108,
+    val sideDp: Int = 32, val gapDp: Int = 14, val cardPadDp: Int = 18, val cornerDp: Int = 22, val titleSp: Int = 17, val bodySp: Int = 13,
+    val descLines: Int = 2, val cardMinDp: Int = 210, val focusBorder: Boolean = true,
     val showSource: Boolean = true, val showDate: Boolean = true, val showVerified: Boolean = true, val showPinned: Boolean = true,
-    val showFile: Boolean = true, val showFileSize: Boolean = true, val showTypeTag: Boolean = true, val cardMinDp: Int = 0,
+    val showTypeTag: Boolean = true, val showFileSize: Boolean = true, val showCardKeywords: Boolean = true, val showReason: Boolean = false,
+    val markKeywords: Boolean = false, val showFile: Boolean = true, val showBookmark: Boolean = true, val showLoved: Boolean = true,
+    val showAsk: Boolean = true, val showCounts: Boolean = false, val showCharCount: Boolean = false, val showEnd: Boolean = true,
+    val doubleTapSource: Boolean = true,
 )
 
 data class Community(
@@ -82,6 +57,8 @@ data class Publication(
     val discussions: Int = 0,
     val saves: Int = 0,
     val reactions: Map<String, Int> = emptyMap(),
+    /** The words the cloud found in the post: Home's keyword tags (newer clouds only). */
+    val keywords: List<String> = emptyList(),
 )
 
 /** What the publisher chose on the New publication page. */
@@ -216,6 +193,7 @@ object Api {
         o.optBoolean("has_cover"), o.optBoolean("allow_discussions", true), o.str("pinned_until"),
         o.optInt("discussions"), o.optInt("saves"),
         o.optJSONObject("reactions")?.let { r -> r.keys().asSequence().associateWith { r.optInt(it) } } ?: emptyMap(),
+        o.optJSONArray("keywords")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } } ?: emptyList(),
     )
 
     private fun discussion(o: JSONObject) = Discussion(
@@ -262,49 +240,28 @@ object Api {
         return o.optJSONArray("items").map(::publication) to o.str("next_before")
     }
 
-    /** The Home deck's feel, set by admins in DoRe Console (same for everyone). Defaults when the cloud has none. */
-    suspend fun look(): DeckLook {
-        val d = call("GET", "/app/look").optJSONObject("deck") ?: return DeckLook()
-        val x = DeckLook()
-        return DeckLook(
-            d.optInt("shrink_pct", x.shrinkPct), d.optInt("fade_pct", x.fadePct), d.optInt("lag_pct", x.lagPct),
-            d.optBoolean("snap", x.snap), d.optInt("snap_ms", x.snapMs), d.optInt("page_size", x.pageSize), d.optInt("corner_dp", x.cornerDp),
-            d.optInt("gap_dp", x.gapDp), d.optInt("pages", x.pages).coerceIn(1, 10), d.optInt("desc_lines", x.descLines),
-            d.optBoolean("hide_head", x.hideHead), d.optBoolean("pull_refresh", x.pullRefresh), d.optBoolean("double_tap_source", x.doubleTapSource),
-            d.optBoolean("show_sources", x.showSources), d.optBoolean("show_types", x.showTypes), d.optBoolean("show_reason", x.showReason),
-            d.optBoolean("mark_keywords", x.markKeywords), d.optBoolean("show_bookmark", x.showBookmark), d.optBoolean("show_loved", x.showLoved),
-            d.optBoolean("show_ask", x.showAsk), d.optBoolean("show_end", x.showEnd),
-            d.optString("style", x.style).let { if (it == "list") "list" else "deck" }, d.optInt("behind", x.behind).coerceIn(1, 8),
-            d.optInt("tilt10", x.tilt10), d.optInt("max_tilt", x.maxTilt), d.optInt("away_tilt10", x.awayTilt10),
-            d.optInt("away_dp", x.awayDp), d.optInt("depth", x.depth), d.optInt("back_shrink10", x.backShrink10),
-            d.optInt("dim_pct", x.dimPct), d.optInt("speed_pct", x.speedPct).coerceAtLeast(10), d.optInt("fling_pct", x.flingPct),
-            d.optBoolean("keyword_chips", x.keywordChips),
-            d.optInt("follow_pct", x.followPct).coerceIn(5, 100), d.optBoolean("tap_focus", x.tapFocus),
-            d.optBoolean("show_counts", x.showCounts), d.optBoolean("show_hud", x.showHud), d.optBoolean("show_char_count", x.showCharCount),
-            d.optString("light_bg_hex", x.lightBg), d.optString("light_text_hex", x.lightText), d.optString("light_muted_hex", x.lightMuted),
-            d.optString("light_accent_hex", x.lightAccent), d.optString("dark_bg_hex", x.darkBg), d.optString("dark_text_hex", x.darkText),
-            d.optString("dark_muted_hex", x.darkMuted), d.optString("dark_accent_hex", x.darkAccent), d.optString("dark_for", x.darkFor),
-            d.optInt("front_height_pct", x.frontHeightPct).coerceIn(30, 90),
-            d.optInt("strip_dp", x.stripDp).coerceIn(8, 60),
-            d.optInt("side_dp", x.sideDp).coerceIn(0, 48),
-            d.optInt("top_gap_dp", x.topGapDp).coerceIn(0, 48),
-            d.optInt("card_pad_dp", x.cardPadDp).coerceIn(8, 32),
-            d.optInt("title_sp", x.titleSp).coerceIn(14, 30),
-            d.optInt("body_sp", x.bodySp).coerceIn(11, 20),
-            d.optInt("away_fade_pct", x.awayFadePct).coerceIn(20, 300),
-            d.optInt("away_grow10", x.awayGrow10).coerceIn(0, 150),
-            d.optInt("chip_sp", x.chipSp).coerceIn(7, 14),
-            d.optInt("chip_blur10", x.chipBlur10).coerceIn(0, 60),
-            d.optInt("chip_opacity", x.chipOpacity).coerceIn(10, 100),
-            d.optInt("chip_lit_scale", x.chipLitScale).coerceIn(100, 130),
-            d.optInt("pull_dp", x.pullDp).coerceIn(30, 150),
-            d.optInt("preload", x.preload).coerceIn(1, 15),
-            d.optInt("zoom_pct", x.zoomPct).coerceIn(70, 130),
-            d.optInt("camera", x.camera).coerceIn(4, 40),
-            d.optString("lean", x.lean).takeIf { it == "back" || it == "forward" } ?: x.lean,
-            d.optBoolean("show_source", x.showSource), d.optBoolean("show_date", x.showDate), d.optBoolean("show_verified", x.showVerified),
-            d.optBoolean("show_pinned", x.showPinned), d.optBoolean("show_file", x.showFile), d.optBoolean("show_file_size", x.showFileSize),
-            d.optBoolean("show_type_tag", x.showTypeTag), d.optInt("card_min_dp", x.cardMinDp).coerceIn(0, 600),
+    /** Home's look, set by admins in DoRe Console (same for everyone). Defaults when the cloud has none. */
+    suspend fun look(): HomeLook {
+        val d = call("GET", "/app/look").optJSONObject("home") ?: return HomeLook()
+        val x = HomeLook()
+        fun i(k: String, v: Int, lo: Int, hi: Int) = d.optInt(k, v).coerceIn(lo, hi)
+        fun b(k: String, v: Boolean) = d.optBoolean(k, v)
+        fun t(k: String, v: String) = d.optString(k, v)
+        return HomeLook(
+            pageSize = i("page_size", x.pageSize, 5, 50), pages = i("pages", x.pages, 1, 10), preload = i("preload", x.preload, 1, 15),
+            pullRefresh = b("pull_refresh", x.pullRefresh), pullDp = i("pull_dp", x.pullDp, 30, 150),
+            hideHead = b("hide_head", x.hideHead), hideAfterDp = i("hide_after_dp", x.hideAfterDp, 0, 300), showAgainDp = i("show_again_dp", x.showAgainDp, 0, 60),
+            keywordChips = b("keyword_chips", x.keywordChips), edgeDots = b("edge_dots", x.edgeDots), litBy = if (t("lit_by", x.litBy) == "top") "top" else "visible",
+            chipSp = i("chip_sp", x.chipSp, 7, 14), chipOpacity = i("chip_opacity", x.chipOpacity, 10, 100), chipLitScale = i("chip_lit_scale", x.chipLitScale, 100, 130),
+            sideDp = i("side_dp", x.sideDp, 0, 48), gapDp = i("gap_dp", x.gapDp, 0, 40), cardPadDp = i("card_pad_dp", x.cardPadDp, 6, 32),
+            cornerDp = i("corner_dp", x.cornerDp, 0, 40), titleSp = i("title_sp", x.titleSp, 11, 30), bodySp = i("body_sp", x.bodySp, 9, 20),
+            descLines = i("desc_lines", x.descLines, 0, 12), cardMinDp = i("card_min_dp", x.cardMinDp, 0, 600), focusBorder = b("focus_border", x.focusBorder),
+            showSource = b("show_source", x.showSource), showDate = b("show_date", x.showDate), showVerified = b("show_verified", x.showVerified),
+            showPinned = b("show_pinned", x.showPinned), showTypeTag = b("show_type_tag", x.showTypeTag), showFileSize = b("show_file_size", x.showFileSize),
+            showCardKeywords = b("show_card_keywords", x.showCardKeywords), showReason = b("show_reason", x.showReason),
+            markKeywords = b("mark_keywords", x.markKeywords), showFile = b("show_file", x.showFile), showBookmark = b("show_bookmark", x.showBookmark),
+            showLoved = b("show_loved", x.showLoved), showAsk = b("show_ask", x.showAsk), showCounts = b("show_counts", x.showCounts),
+            showCharCount = b("show_char_count", x.showCharCount), showEnd = b("show_end", x.showEnd), doubleTapSource = b("double_tap_source", x.doubleTapSource),
         )
     }
 

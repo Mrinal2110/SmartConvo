@@ -77,7 +77,7 @@ object CommunitiesEntry {
 
     /** Home, the centre place: the deck of posts. [openChat] opens the dore chat (all your files). */
     @Composable
-    fun Home(host: CommunitiesHost, openChat: () -> Unit) = HomeDeck(host, openChat)
+    fun Home(host: CommunitiesHost, openChat: () -> Unit) = HomeFeed(host, openChat)
 
     /** Communities in the app's one Search page. */
     @Composable
