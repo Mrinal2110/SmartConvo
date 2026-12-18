@@ -199,17 +199,21 @@ fun KitField(
 ) {
     Row(
         modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(Card)
-            .border(0.5.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+            .border(0.5.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = if (value.isEmpty()) 14.dp else 7.dp),
         verticalAlignment = if (minLines > 1) Alignment.Top else Alignment.CenterVertically,
     ) {
         if (prefix != null) Text(prefix, fontSize = 16.sp, color = Muted)
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(hint, fontSize = 16.sp, color = Muted)
-            BasicTextField(
-                value, onChange, Modifier.fillMaxWidth(), enabled = enabled, singleLine = singleLine, minLines = minLines,
-                textStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, color = TextHi, fontFamily = Sans),
-                cursorBrush = SolidColor(GoldText), keyboardOptions = keyboard, visualTransformation = visual,
-            )
+        Column(Modifier.weight(1f)) {
+            // Once something is typed the hint moves up as a small label, so the field never loses its name.
+            if (value.isNotEmpty()) Text(hint, fontSize = 12.sp, lineHeight = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box {
+                if (value.isEmpty()) Text(hint, fontSize = 16.sp, color = Muted)
+                BasicTextField(
+                    value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = hint }, enabled = enabled, singleLine = singleLine, minLines = minLines,
+                    textStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, color = TextHi, fontFamily = Sans),
+                    cursorBrush = SolidColor(GoldText), keyboardOptions = keyboard, visualTransformation = visual,
+                )
+            }
         }
         if (trailing != null) { Spacer(Modifier.width(8.dp)); trailing() }
     }

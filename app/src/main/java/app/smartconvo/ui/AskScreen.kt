@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.indication
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -474,16 +476,22 @@ private fun MentionList(sigil: Char, items: List<Pair<Scope, app.smartconvo.engi
 /** What the question is about (a file or a stack); the cross goes back to all documents. */
 @Composable
 private fun ScopeChip(label: String, stack: Boolean, onClear: () -> Unit) {
-    Row(
-        Modifier.padding(start = 4.dp, bottom = 6.dp).clip(CircleShape).border(0.5.dp, Line, CircleShape).background(Bar)
-            .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    // The whole chip clears it, inside a touch area at least 48 dp tall (the cross alone was 28 dp, easy to miss).
+    val source = remember { MutableInteractionSource() }
+    Box(
+        Modifier.padding(start = 4.dp).minimumInteractiveComponentSize().clickable(source, indication = null, onClick = onClear)
+            .semantics(mergeDescendants = true) { contentDescription = "Ask all documents"; role = Role.Button },
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Text((if (stack) "#" else "/") + label, color = GoldText, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
-        Box(
-            Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onClear).semantics { contentDescription = "Ask all documents"; role = Role.Button },
-            contentAlignment = Alignment.Center,
-        ) { Icon(kit(app.smartconvo.R.drawable.nk_close), null, Modifier.size(14.dp), tint = Muted) }
+        Row(
+            Modifier.clip(CircleShape).border(0.5.dp, Line, CircleShape).background(Bar)
+                .indication(source, androidx.compose.material3.ripple())
+                .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text((if (stack) "#" else "/") + label, color = GoldText, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
+            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { Icon(kit(app.smartconvo.R.drawable.nk_close), null, Modifier.size(14.dp), tint = Muted) }
+        }
     }
 }
 
@@ -630,7 +638,7 @@ fun TurnView(
                                 )
                             }
                         }
-                        if (lit) Text("Lit on the page behind", fontSize = 11.sp, color = GoldText, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                        if (lit) Text("Lit on the page behind", fontSize = 12.sp, color = GoldText, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                         if (a.confidence == app.smartconvo.engine.Confidence.UNSURE) {
                             val page = a.citations.firstOrNull()?.locator?.page
                             Text(
@@ -816,8 +824,10 @@ internal fun RevealText(text: String, animate: Boolean) {
     LaunchedEffect(text) {
         try {
             if (play) {
+                // Never longer than 0.7 s whatever the answer's length (a long answer used to take several seconds, on
+                // the action people repeat most), easing out so the words land softly.
                 val step = (1000L / words.size.coerceAtLeast(1)).coerceIn(16L, 55L)
-                progress.animateTo(end, tween(((words.size + 4) * step).toInt(), easing = LinearEasing))
+                progress.animateTo(end, tween(((words.size + 4) * step).coerceAtMost(700L).toInt(), easing = Motion.Enter))
             }
         } finally {
             finished = true // cancelled or done: from here on the whole answer is drawn normally
