@@ -162,7 +162,7 @@ object AccuracyCheck {
     private fun score(engine: AnswerEngine, all: List<DocumentRevision>, q: Question, notes: List<String> = emptyList()): Result {
         val docs = documentsFor(all, q.document)
         if (docs.isEmpty()) {
-            // A file that dore refused (over 50 MB, over the 10 MB text allowance) is named in the notes with the
+            // A file that dore refused (it could not be read, or the phone ran out of memory) is named in the notes with the
             // reason: say that, not just "no document named".
             val stem = q.document.trim().lowercase().let { n -> n.substringBeforeLast('.').ifEmpty { n } }
             val refused = notes.firstOrNull { it.lowercase().startsWith(stem) }
