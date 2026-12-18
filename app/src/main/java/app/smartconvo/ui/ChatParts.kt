@@ -145,6 +145,7 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
     var stacking by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf(false) }
     // Kit 06 File chat: back, the file's tile, its name with "My Space · @nickname", the menu; then Chat | Talk to dore.
     Row(
         Modifier.fillMaxWidth().bleed(12.dp).padding(horizontal = BAR_INSET).padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -185,6 +186,7 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
                 item(R.drawable.nk_tag, "Change nickname" + (vm.nicknames[docId]?.let { " (@$it)" } ?: "")) { nicknaming = true }()
                 item(R.drawable.nk_grid, "Add to a stack") { stacking = true }()
                 if (app.smartconvo.communities.CommunitiesEntry.ENABLED) item(R.drawable.nk_people, "Share to Community") { nav.push(Dest.Extra("publish", "|doc=$docId")) }()
+item(R.drawable.nk_read, "Chat view") { viewing = true }()
                 item(R.drawable.nk_chat, "Clear this chat") { clearing = true }()
                 HorizontalDivider(color = Line)
                 item(R.drawable.nk_trash, "Delete document", Danger) { deleting = true }()
@@ -222,6 +224,12 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
                 vm.createFolder(it.trim().ifEmpty { vm.suggestFolderName() }, listOf(docId)); naming = false; null
             }
         }
+    }
+    if (viewing) ModalBottomSheet(
+        onDismissRequest = { viewing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Bg, contentColor = TextHi, shape = SHEET_SHAPE,
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) { ChatViewSetting(vm, startOpen = true) { viewing = false } }
     }
     if (clearing) AlertDialog(
         onDismissRequest = { clearing = false }, containerColor = Card,

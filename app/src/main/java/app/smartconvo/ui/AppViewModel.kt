@@ -129,6 +129,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Spotlight: the cited page of a PDF behind its chat, with the source lit. On unless turned off in Settings. */
     var spotlight by mutableStateOf(prefs.getBoolean("spotlight", true)); private set
     fun updateSpotlight(on: Boolean) { spotlight = on; prefs.edit().putBoolean("spotlight", on).apply() }
+    /** Chat view: where an answer came from (page, paragraph, lines) under each answer in a single file's chat.
+     *  Off by default while Spotlight shows the page; always on while Spotlight is off, so a source is never hidden. */
+    var showWherePref by mutableStateOf(prefs.getBoolean("show_where", false)); private set
+    val showWhere: Boolean get() = !spotlight || showWherePref
+    fun updateShowWhere(on: Boolean) { showWherePref = on; prefs.edit().putBoolean("show_where", on).apply() }
     var speechRate by mutableStateOf(prefs.getFloat("speech_rate", 1.0f)); private set
     fun updateSpeechRate(r: Float) { speechRate = r; prefs.edit().putFloat("speech_rate", r).apply() }
     /** dore's voice language (speaking and listening), e.g. "en-IN", "hi-IN", "te-IN". The app's own text follows the phone. */

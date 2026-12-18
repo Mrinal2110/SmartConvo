@@ -42,21 +42,37 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Spotlight, step 2: in a single file's chat, the cited page sits behind the conversation. The page is soft,
- * one band around the cited passage is sharp, and the passage is marked in gold (an amber dashed outline when
- * dore is not sure). Everything comes from the answer's own citations and the file kept on the phone.
+ * Spotlight (0.9.5 experiment rules, Bru 18 Dec 2026): in a single PDF's chat, the cited page fills the chat edge to
+ * edge behind the conversation. All of it is soft except a sharp band around the cited passage, which carries the
+ * highlighter (gold, 45% multiply; a dashed outline when dore is not sure). The chat text sits on top.
  *
- * - The page area is 70%, 54% then 36% of the chat as questions pile up, and the passage sits 46% down it.
- * - Only a citation that still matches the file is lit. An answer with no source (missing, a question back,
- *   unsupported) or a changed file leaves the page dim and unmarked: no light without proof.
- * - Hidden while the keyboard is open, and while reduce motion is on it moves without animation.
- * - Kept PDFs only: other formats keep the source card and the text view from step 1.
+ * - The page is sized once from the chat's full height (the caller passes [stageHeightPx]), so the keyboard opening
+ *   never resizes or moves it: nothing shakes. With the keyboard open the page glides up so the passage sits at
+ *   [KEYBOARD_Y] instead of [RESTING_Y] of the stage, and stays in view.
+ * - Only a citation that still matches the file is lit. An answer with no source leaves the page dim and unmarked.
+ * - PDFs with a kept original only ([spotlightPossible]). Other files never try: their chats show page, paragraph and
+ *   line under each answer instead.
  * - The blur is a small render scaled up, so it looks the same on Android 8 as on 12 and later.
  */
+internal const val RESTING_Y = 0.27f
+internal const val KEYBOARD_Y = 0.11f
+/** Half the height of the sharp band around the passage. */
+internal val SPOT_HALF_BAND = 39.dp
+
+/** Whether this file can have a Spotlight at all: a PDF whose original is kept on the phone. */
+internal fun spotlightPossible(vm: AppViewModel, docId: String): Boolean {
+    val doc = vm.document(docId) ?: return false
+    return doc.format == DocFormat.PDF && vm.originals.has(docId)
+}
+
+/** Whether [answer] lights a passage: a fresh citation in [docId] with a page. */
+internal fun spotlightLit(vm: AppViewModel, docId: String, answer: AnswerRecord?): Boolean =
+    answer != null && SourceJump.marks(vm, answer, docId).any { it.page != null }
+
 @Composable
-internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRecord?, turns: Int, hidden: Boolean, modifier: Modifier = Modifier) {
+internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRecord?, keyboard: Boolean, stageHeightPx: Int, modifier: Modifier = Modifier) {
     val doc = vm.document(docId) ?: return
-    if (doc.format != DocFormat.PDF || !vm.originals.has(docId)) return
+    if (!spotlightPossible(vm, docId) || stageHeightPx <= 0) return
     val pages by produceState<PdfPages?>(null, docId, doc.revision) {
         value = withContext(Dispatchers.IO) { runCatching { vm.originals.viewCopy(docId, doc.name)?.let { PdfPages(it) } }.getOrNull() }
     }
@@ -71,23 +87,21 @@ internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRe
     val lit = page != null && page in 1..p.count
 
     val reduce = LocalReduceMotion.current
-    val fraction = when { turns <= 1 -> 0.70f; turns == 2 -> 0.54f; else -> 0.36f }
-    val shownFraction by animateFloatAsState(fraction, if (reduce) tween(0) else tween(500), label = "stage")
-    val alpha by animateFloatAsState(if (hidden) 0f else if (lit) 1f else 0.35f, if (reduce) tween(0) else tween(350), label = "spot")
-    if (alpha == 0f && hidden) return
+    val alpha by animateFloatAsState(if (lit) 1f else 0.35f, if (reduce) tween(0) else tween(350), label = "spot")
+    val yFraction by animateFloatAsState(if (keyboard) KEYBOARD_Y else RESTING_Y, if (reduce) tween(0) else tween(300, easing = FastOutSlowInEasing), label = "spotY")
 
     BoxWithConstraints(modifier.fillMaxWidth().clearAndSetSemantics {}) {
         val density = LocalDensity.current
         val wPx = with(density) { maxWidth.toPx() }
-        val stageH = maxHeight * shownFraction
-        val stagePx = with(density) { stageH.toPx() }
+        val stagePx = stageHeightPx.toFloat()
+        val stageH = with(density) { stagePx.toDp() }
         // Where on the page (0..1 of its height) the passage's middle is; the top of the page when nothing is lit.
         val idx = ((page ?: 1) - 1).coerceIn(0, p.count - 1)
         val pageHpx = wPx / p.ratios[idx]
         val centre = onPage.mapNotNull { it.box }.let { bs -> if (bs.isEmpty()) null else ((bs.minOf { it.y0 } + bs.maxOf { it.y1 }) / 2f) / p.heights[idx] }
-        val target = if (centre == null) 0f else stagePx * 0.46f - centre * pageHpx
+        val target = if (centre == null) 0f else stagePx * (if (keyboard) KEYBOARD_Y else RESTING_Y) - centre * pageHpx
         val y = remember(docId) { Animatable(target) }
-        LaunchedEffect(target) { if (reduce) y.snapTo(target) else y.animateTo(target, tween(700, easing = FastOutSlowInEasing)) }
+        LaunchedEffect(target) { if (reduce) y.snapTo(target) else y.animateTo(target, tween(if (keyboard) 300 else 450, easing = FastOutSlowInEasing)) }
 
         val soft by produceState<Bitmap?>(null, idx, wPx) { value = withContext(Dispatchers.IO) { p.render(idx, (wPx / 4).toInt()) } }
         val sharp by produceState<Bitmap?>(null, idx, wPx, lit) { value = if (lit) withContext(Dispatchers.IO) { p.render(idx, wPx.toInt()) } else null }
@@ -98,11 +112,11 @@ internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRe
             soft?.let { Image(it.asImageBitmap(), null, pageMod, contentScale = ContentScale.FillBounds) }
             // The sharp band: the full-resolution page, faded out above and below the passage.
             if (lit && centre != null) sharp?.let { bmp ->
-                val mid = stagePx * 0.46f
-                val half = with(density) { 39.dp.toPx() }; val outer = with(density) { 75.dp.toPx() }
+                val half = with(density) { SPOT_HALF_BAND.toPx() }; val outer = with(density) { 75.dp.toPx() }
                 Box(
                     Modifier.fillMaxWidth().height(stageH).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                         drawContent()
+                        val mid = stagePx * yFraction
                         drawRect(
                             Brush.verticalGradient(
                                 0f to Color.Transparent, ((mid - outer) / size.height).coerceIn(0f, 1f) to Color.Transparent,
@@ -125,9 +139,9 @@ internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRe
                     }
                 }
             }
-            // The shade: keeps the chat readable in both themes, darkest where the answers sit.
+            // The shade: keeps the chat readable in both themes, darkest at the bottom where the newest messages sit.
             Canvas(Modifier.fillMaxWidth().height(stageH)) {
-                val s = stagePx; val spot = s * 0.46f
+                val s = stagePx; val spot = s * yFraction
                 drawRect(Brush.verticalGradient(
                     0f to bg.copy(alpha = 0.55f), (spot / s * 0.5f) to bg.copy(alpha = 0.10f), (spot / s) to bg.copy(alpha = 0.05f),
                     ((spot + s) / 2f / s) to bg.copy(alpha = 0.75f), 1f to bg,
