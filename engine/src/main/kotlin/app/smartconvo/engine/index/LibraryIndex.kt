@@ -112,7 +112,18 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
             if (subjectName != null) subjects += Subject(subjectKey!!, subjectName, doc.docId, aliasesFor(subjectName))
             if (subjectKey != null) carried = subjectKey
             for ((label, b, r) in sectionFields) {
-                fields += Field(subjectKey, label, Text.contentTokens(label), cite(doc, b, r.first, r.last + 1))
+                // "Site Address:" whose line ran on into a disclaimer (a brochure's text flow): the address is the
+                // address-looking paragraph right after it, not the words glued to the label.
+                val moved = if (PLACE_LABEL.containsMatchIn(label) && !addressLike(b.text.substring(r.first, r.last + 1))) addressAfter(doc, b) else null
+                fields += Field(subjectKey, label, Text.contentTokens(label), moved ?: cite(doc, b, r.first, r.last + 1))
+            }
+            // "Contact for further details:" alone, with the details in the next short paragraph.
+            for (b in blocks.filter { it.kind != BlockKind.CELL }) {
+                val m = LABEL_ONLY.matchEntire(b.text.trim()) ?: continue
+                val next = doc.blocks.getOrNull(b.ordinal + 1)?.takeIf { it.kind != BlockKind.HEADING && it.text.split(WS).size <= 25 } ?: continue
+                val label = m.groupValues[1].trim()
+                val value = if (PLACE_LABEL.containsMatchIn(label) && !addressLike(next.text)) addressAfter(doc, b) ?: continue else cite(doc, next, 0, next.text.length)
+                fields += Field(subjectKey, label, Text.contentTokens(label), value)
             }
             indexTables(doc, blocks.filter { it.kind == BlockKind.CELL }, subjectKey)
             for (b in blocks) {
@@ -172,6 +183,21 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
         return e
     }
 
+    /** The first address-looking paragraph within the two after [b], unless another label starts first. */
+    private fun addressAfter(doc: DocumentRevision, b: Block): Citation? {
+        for (n in doc.blocks.drop(b.ordinal + 1).take(2)) {
+            val first = n.text.lineSequence().firstOrNull { it.isNotBlank() } ?: continue
+            if (FieldPatterns.LABEL_VALUE.find(first) != null) return null
+            if (addressLike(n.text)) return cite(doc, n, 0, n.text.length)
+        }
+        return null
+    }
+
+    private fun addressLike(t: String): Boolean {
+        val s = t.trim()
+        return s.isNotEmpty() && s.split(WS).size <= 30 && !s.startsWith("\"") && !s.startsWith("“") && ADDRESSISH.containsMatchIn(s)
+    }
+
     private fun cite(doc: DocumentRevision, b: Block, start: Int, end: Int) =
         Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, start, end, b.text)
 
@@ -229,6 +255,10 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
     private fun boundary(s: String, i: Int) = i < 0 || i >= s.length || !(s[i].isLetterOrDigit())
 
     companion object {
+        private val PLACE_LABEL = Regex("(?i)\\b(address|location|venue|site)\\b")
+        private val LABEL_ONLY = Regex("^([\\p{L}][\\p{L}\\p{N} ./()&'’-]{2,48}?)\\s*[:：]$")
+        private val WS = Regex("\\s+")
+        private val ADDRESSISH = Regex("(?i)\\b(road|rd|street|lane|marg|nagar|colony|plot|layout|sector|block|flat|floor|tower|village|mandal|district|taluk|near|opp|cross|main|avenue|hills|city|hyderabad|bengaluru|bangalore|chennai|mumbai|delhi|pune|kolkata|telangana|karnataka|maharashtra)\\b|\\b\\d{6}\\b")
         /** E-sign and mail-merge placeholders left in a filled form: "$H - S$", "$e-Doc Signer - D$", "{{name}}". */
         val PLACEHOLDER = Regex("\\$[^$\\n]{1,40}\\$|\\{\\{[^}]{1,40}\\}\\}")
 

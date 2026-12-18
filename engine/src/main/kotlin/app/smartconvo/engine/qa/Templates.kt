@@ -56,7 +56,7 @@ object Templates {
 
     fun fact(subject: String?, pronoun: String?, f: Field): AnswerRecord {
         val label = labelPhrase(f.label)
-        val value = f.value
+        val value = f.value.trimEnd().trimEnd('.')
         val possessive = when (pronoun) {
             "his", "he", "him" -> "His"
             "her", "she", "hers" -> "Her"
