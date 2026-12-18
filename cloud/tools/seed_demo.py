@@ -203,8 +203,9 @@ def _caller():
 def _testers(limit: int = MAX_FOLLOWERS) -> list[str]:
     """Signed-in accounts that should follow the demo communities: real Firebase users (the app's testers)."""
     from firebase_admin import auth
+    from smartcloud.communities import backend
     out = []
-    for u in auth.list_users().iterate_all():
+    for u in auth.list_users(app=backend.get().app).iterate_all():
         if u.uid != DEMO_UID and not u.disabled:
             out.append(u.uid)
         if len(out) >= limit:
