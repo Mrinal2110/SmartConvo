@@ -39,7 +39,8 @@ PROPS = {
                       "reason": ("unsupported", "too_large", "protected", "corrupt", "unread_scan", "limit", "other")},
 }
 PLATFORMS = ("android", "ios", "windows")
-RETENTION_DAYS = int(os.environ.get("SC_USAGE_DAYS", "90"))
+# One year: India's DPDP Rules 2025, rule 8(3), keep processing logs at least a year, then erase.
+RETENTION_DAYS = int(os.environ.get("SC_USAGE_DAYS", "365"))
 CALLS_PER_DAY = 300          # per account; clients batch, so a normal day is a few dozen
 MAX_EVENTS = 50
 CLOCK_SKEW = 300             # seconds an event may claim to be in the future

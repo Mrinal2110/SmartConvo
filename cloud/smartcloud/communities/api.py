@@ -1013,8 +1013,9 @@ class AnswerReportIn(BaseModel):
 
 
 _REPORT_KEYS = {"question": 300, "answer": 300, "outcome": 20, "confidence": 10, "expected": 10, "reason": 60, "app_version": 20}
-# The answer quotes the reporter's own document, so a report is kept only as long as review needs (Firestore TTL).
-REPORT_DAYS = 180
+# The answer quotes the reporter's own document. India's DPDP Rules 2025, rule 8(3): keep processing records at least
+# one year, then erase (Firestore TTL). Deleting the account removes them sooner.
+REPORT_DAYS = 365
 
 
 @router.post("/answer-reports", status_code=202)
