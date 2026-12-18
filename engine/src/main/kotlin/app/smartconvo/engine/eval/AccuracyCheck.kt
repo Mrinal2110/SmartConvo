@@ -21,6 +21,9 @@ import java.time.LocalDate
  * - document: the file's name as shown in dore (or the start of it). Empty = ask the whole library.
  * - phrase: a few words that appear on the line that answers the question, as printed. Write NOT IN DOC
  *   when the documents don't answer the question: then "not found" is the right answer.
+ * - phrase starting with "=": an answer key instead of a line ("=Rs 500 after the 5th", a publisher's reply). The
+ *   answer is right when it agrees with the key: the figures of one are all in the other, or, without figures,
+ *   most of the longer words of the shorter one are in the other. Used by the Community check.
  * - page: optional, for PDFs and scans. When given, the cited line must be on that page.
  * - Lines starting with # are notes. A first line starting with "document" is taken as a header.
  *
@@ -48,6 +51,8 @@ object AccuracyCheck {
 
     data class Question(val line: Int, val document: String, val question: String, val expected: String, val page: Int?) {
         val notInDoc: Boolean get() = expected.equals(NOT_IN_DOC, ignoreCase = true)
+        /** An answer key ("=…") rather than a phrase from the line. */
+        val key: String? get() = expected.takeIf { it.startsWith("=") }?.drop(1)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     enum class Verdict { RIGHT, NOT_SURE, WRONG }
@@ -168,17 +173,33 @@ object AccuracyCheck {
             return if (shownAsSure) Result(q, Verdict.WRONG, null, a.display, cited)
             else Result(q, Verdict.RIGHT, null, a.display, cited)
         }
+        val key = q.key
         val phrase = squash(q.expected)
-        val hit = a.citations.any { c -> squash(c.blockText).contains(phrase) && pageFits(q.page, c.locator.page) }
+        val hit = if (key != null) agrees(a.display, key) && (q.page == null || a.citations.any { pageFits(q.page, it.locator.page) })
+            else a.citations.any { c -> squash(c.blockText).contains(phrase) && pageFits(q.page, c.locator.page) }
         if (shownAsSure && hit) return Result(q, Verdict.RIGHT, null, a.display, cited)
         val verdict = if (shownAsSure) Verdict.WRONG else Verdict.NOT_SURE
-        return Result(q, verdict, stageOf(engine, docs, q, phrase), a.display, cited)
+        val holds: (String) -> Boolean = if (key != null) { t -> agrees(t, key) } else { t -> squash(t).contains(phrase) }
+        return Result(q, verdict, stageOf(engine, docs, q, holds), a.display, cited)
+    }
+
+    /** Same rule as the cloud's learning.reply_supported: one side's figures all in the other, or shared words. */
+    internal fun agrees(answer: String, key: String): Boolean {
+        if (answer.isBlank() || key.isBlank()) return false
+        fun figures(s: String) = Regex("\\d[\\d,]*(?:\\.\\d+)?").findAll(s).map { it.value.replace(",", "") }.toSet()
+        val a = figures(answer); val k = figures(key)
+        if (a.isNotEmpty() && k.isNotEmpty()) return a.containsAll(k) || k.containsAll(a)
+        if (a.isNotEmpty() || k.isNotEmpty()) return false
+        fun words(s: String) = Regex("[a-z]{4,}").findAll(s.lowercase()).map { it.value }.toSet()
+        val wa = words(answer); val wk = words(key)
+        val small = minOf(wa.size, wk.size)
+        return small > 0 && wa.intersect(wk).size >= 0.6 * small
     }
 
     /** Which step lost the right line: it was never read, never found by the search, or found but not picked. */
-    private fun stageOf(engine: AnswerEngine, docs: List<DocumentRevision>, q: Question, phrase: String): Stage {
+    private fun stageOf(engine: AnswerEngine, docs: List<DocumentRevision>, q: Question, holds: (String) -> Boolean): Stage {
         val ids = docs.map { it.docId }.toSet()
-        val holders = docs.flatMap { d -> d.blocks.filter { b -> squash(b.text).contains(phrase) && pageFits(q.page, b.locator.page) }.map { b -> d.docId to b.ordinal } }.toSet()
+        val holders = docs.flatMap { d -> d.blocks.filter { b -> holds(b.text) && pageFits(q.page, b.locator.page) }.map { b -> d.docId to b.ordinal } }.toSet()
         if (holders.isEmpty()) return Stage.READING
         val asked = Text.contentTokens(q.question)
         val query = (asked.flatMap { Synonyms.expand(it) } + asked).distinct()

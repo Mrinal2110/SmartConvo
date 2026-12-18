@@ -10,7 +10,7 @@ import app.smartconvo.ui.CommunitiesHost
 object CommunitiesEntry {
     const val ENABLED = false
     fun init(app: Application) {}
-    fun event(event: Event?) {}
+    fun event(event: Event?, props: Map<String, String> = emptyMap()) {}
     /** No account in the offline build: the app opens straight away. */
     @Composable fun StartGate(vm: AppViewModel, content: @Composable () -> Unit) = content()
     @Composable fun Screen(host: CommunitiesHost) {}

@@ -36,6 +36,18 @@ def test_contract_server_and_android_use_the_same_event_names():
     assert all(re.fullmatch(r"[a-z][a-z0-9_]{0,39}", n) for n in names)  # GA4 event name rules
 
 
+def test_contract_and_server_allow_the_same_props():
+    contract = json.loads((ROOT / "design/analytics.json").read_text())
+    listed = {e["name"]: {k: tuple(v) for k, v in e["props"].items()} for e in contract["events"] if "props" in e}
+    assert listed == _server_events().PROPS
+    usage = _server_events()
+    assert usage.bad_props("import_success", {"format": "pdf", "pages": "2-5", "scan": "none"}) is None
+    assert usage.bad_props("import_success", None) is None
+    assert usage.bad_props("import_success", {"name": "salary.pdf"})  # never a file name
+    assert usage.bad_props("import_success", {"format": "salary.pdf"})
+    assert usage.bad_props("question_answered", {"format": "pdf"})  # events without props take none
+
+
 def test_windows_events_go_to_ga4_only_when_configured(monkeypatch):
     usage = _server_events()
     sent = []
@@ -102,6 +114,24 @@ def test_usage_is_stored_counted_and_seen(env):
     assert person.post("/me/usage", dict(batch, events=[{"name": "beta_open", "at": now}])).status_code == 202
     usage = be.db.collection("users").document(person.uid).get().to_dict()["usage"]
     assert set(usage) == {"android", "windows"} and usage["android"]["first_seen"] == first
+
+
+@emulators
+def test_file_facts_are_stored_and_counted(env):
+    client, be, _ = env
+    person = Account(client, "facts")
+    batch = {"install": "abcdef1234", "platform": "android", "app_version": "0.9.5",
+             "events": [{"name": "import_success", "props": {"format": "pdf", "pages": "21-100", "scan": "some"}},
+                        {"name": "import_failed", "props": {"format": "doc", "reason": "protected"}}]}
+    assert person.post("/me/usage", batch).status_code == 202
+    docs = {d.to_dict()["name"]: d.to_dict() for d in be.db.collection("usage").where(filter=_fs().FieldFilter("uid", "==", person.uid)).stream()}
+    assert docs["import_success"]["props"] == {"format": "pdf", "pages": "21-100", "scan": "some"}
+    day = time.strftime("%Y%m%d", time.gmtime())
+    daily = be.db.collection("usage_daily").document(f"{day}_android").get().to_dict()
+    assert daily["import_success__format__pdf"] >= 1 and daily["import_success__pages__21_100"] >= 1
+    assert daily["import_failed__reason__protected"] >= 1
+    bad = dict(batch, events=[{"name": "import_success", "props": {"file": "salary.pdf"}}])
+    assert person.post("/me/usage", bad).status_code == 422
 
 
 @emulators
