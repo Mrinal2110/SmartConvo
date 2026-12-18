@@ -182,6 +182,22 @@ class ExperimentTourTest {
             assertTrue("The answer should cite a page of the PDF, got ${cite?.locator}", cite?.locator?.page != null)
         }
 
+        step("spotlight-diagnosis") {
+            // What the Spotlight has to draw with: the cited box, the kept original and a rendered page with ink on it.
+            val pdfDoc = vm.documents.first { it.name.startsWith("Leave") }
+            val a = vm.chat.last().answer!!
+            val marks = app.smartconvo.ui.SourceJump.marks(vm, a, pdfDoc.docId)
+            val file = vm.originals.viewCopy(pdfDoc.docId, pdfDoc.name)
+            val pages = file?.let { app.smartconvo.ui.PdfPages(it) }
+            val bmp = pages?.let { kotlinx.coroutines.runBlocking { it.render(0, 600) } }
+            var ink = 0
+            if (bmp != null) for (yy in 0 until bmp.height step 2) for (xx in 0 until bmp.width step 2) if (android.graphics.Color.red(bmp.getPixel(xx, yy)) < 128) ink++
+            val info = "marks=${marks.map { "p${it.page} box=${it.box}" }} file=${file?.length()} pages=${pages?.count} size=${pages?.widths?.firstOrNull()}x${pages?.heights?.firstOrNull()} ink=$ink"
+            pages?.close()
+            assertTrue("Spotlight inputs: $info", marks.any { it.page != null && it.box != null } && ink > 50)
+            results.append("spotlight-info\tinfo\t").append(info).append('\n')
+        }
+
         step("pdf-chat-keyboard-open") {
             rule.onNode(hasSetTextAction() and hasImeAction(androidx.compose.ui.text.input.ImeAction.Send)).performClick()
             Thread.sleep(800)
@@ -202,7 +218,7 @@ class ExperimentTourTest {
         }
 
         step("spotlight-off-shows-where") {
-            device.pressBack(); rule.waitForIdle()
+            rule.waitForIdle()
             rule.waitUntilAtLeastOneExists(hasText("Page 1", substring = true), 5_000)
         }
 
