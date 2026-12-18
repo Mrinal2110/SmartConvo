@@ -51,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -219,7 +220,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
     // The 3D deck (prototype): the head shows at the start and while going back, hides while going forward.
     val deckMode = look.style != "list"
     val deck = remember { DeckState() }
-    LaunchedEffect(chosen, type) { deck.index.snapTo(0f) }
+    LaunchedEffect(chosen, type) { deck.velocity = 0f; deck.index.snapTo(0f) }
     val headWant = if (!look.hideHead || deck.index.value < 0.5f || deck.dir < 0f) 1f else if (deck.dir > 0f) 0f else 1f
     val headShownF by androidx.compose.animation.core.animateFloatAsState(headWant, label = "head")
     val hideable = (headPx - statusPx).coerceAtLeast(0).toFloat()
@@ -276,7 +277,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
             if (look.keywordChips) {
                 val frontI = deck.index.value.roundToInt().coerceIn(0, (shown.size - 1).coerceAtLeast(0))
                 val lit = shown.getOrNull(frontI)?.matched.orEmpty().map { it.lowercase() }.toSet()
-                KeywordChips(keywords, lit, topPx = deckTopPx, bottomPx = dockPx, modifier = Modifier.zIndex(1f), look = look)
+                KeywordChips(keywords, lit, topPx = deckTopPx, bottomPx = dockPx, modifier = if (deck.focused != null) Modifier.zIndex(-1f).alpha(0.55f) else Modifier.zIndex(1f), look = look)
             }
         } else androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             busy && loaded, { if (look.pullRefresh) refresh++ }, Modifier.fillMaxSize(), state = pullState,

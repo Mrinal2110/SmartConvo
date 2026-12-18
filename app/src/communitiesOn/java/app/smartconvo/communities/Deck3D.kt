@@ -1,9 +1,5 @@
 package app.smartconvo.communities
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
@@ -27,7 +23,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,15 +47,24 @@ import app.smartconvo.ui.Line
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
 import kotlin.math.ceil
+import kotlin.math.pow
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
+
+internal class DeckIndex {
+    var value by mutableFloatStateOf(0f)
+    fun snapTo(v: Float) { value = v }
+}
 
 /** Where the 3D deck is: [index] 0 = the first card in front, 1.5 = halfway between the second and third. */
 internal class DeckState {
-    val index = Animatable(0f)
+    /** Where the deck is (cards). Moved by the frame loop in [Deck3D], prototype style: momentum, friction, then it settles. */
+    val index = DeckIndex()
+    /** Cards per frame (60 fps), like the prototype's velocity. A swipe adds to it; friction takes it away. */
+    var velocity = 0f
+    var touching = false
     /** The last finger direction: > 0 going forward (the head hides), < 0 going back (it returns). */
     var dir by mutableFloatStateOf(0f)
     /** The focused card's key (tap = focus, prototype): it comes forward and stays; a scroll releases it. */
@@ -82,9 +86,11 @@ internal fun Deck3D(
     state: DeckState, count: Int, keyOf: (Int) -> Any, look: DeckLook, topPx: Float, bottomPx: Float,
     onPull: (() -> Unit)?, modifier: Modifier = Modifier, item: @Composable (Int) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val d = LocalDensity.current
-    val pxPerCard = with(d) { 170.dp.toPx() } * 100f / look.speedPct.coerceAtLeast(10)
+    // Prototype Calm feel: each dp of finger travel adds 0.006 cards/frame of speed; Console "speed" scales it,
+    // "fling" scales the top speed. Friction 0.9 per frame, then the deck settles on the nearest card.
+    val touch = 0.006f * look.speedPct / 100f / d.density
+    val maxV = 0.22f * look.flingPct / 100f
     val heights = remember { mutableStateMapOf<Any, Int>() }
     val pullMax = with(d) { 90.dp.toPx() }
     val pullGo = with(d) { look.pullDp.dp.toPx() }
@@ -93,28 +99,22 @@ internal fun Deck3D(
         if (onPull != null && state.index.value <= 0.001f && (dy > 0f || state.pull > 0f)) {
             state.pull = (state.pull + dy * 0.5f).coerceIn(0f, pullMax)
         } else {
-            state.dir = -dy
-            scope.launch { state.index.snapTo((state.index.value - dy / pxPerCard).coerceIn(0f, last)) }
+            state.focused = null
+            state.velocity = (state.velocity - dy * touch).coerceIn(-maxV, maxV)
         }
     }
     BoxWithConstraints(
         modifier.fillMaxSize().draggable(
             drag, Orientation.Vertical,
-            onDragStarted = { state.index.stop(); state.focused = null },
-            onDragStopped = { v ->
+            onDragStarted = { state.touching = true; state.focused = null },
+            onDragStopped = { _ ->
+                state.touching = false
                 if (state.pull > 0f) {
                     if (state.pull >= pullGo) onPull?.invoke()
                     androidx.compose.animation.core.animate(state.pull, 0f) { x, _ -> state.pull = x }
                     return@draggable
                 }
-                val vIdx = -v / pxPerCard * look.flingPct / 100f
-                state.index.updateBounds(0f, last)
-                // The 3D deck always comes to rest on one card (prototype): a card left half-way looks stuck.
-                // The Console's "Settle on a card" switch is for the plain list.
-                run {
-                    val target = (state.index.value + vIdx * 0.25f).roundToInt().toFloat().coerceIn(0f, last)
-                    state.index.animateTo(target, if (look.snapMs > 0) tween(look.snapMs) else spring(stiffness = Spring.StiffnessLow), vIdx)
-                }
+                state.touching = false
             },
         ),
     ) {
@@ -174,11 +174,29 @@ internal fun Deck3D(
 
         // Cards behind follow the front one with a little delay (prototype F.follow); 100% = no delay.
         val follow = look.followPct / 100f
-        LaunchedEffect(follow, count) {
+        LaunchedEffect(follow, count, look) {
             state.rel.clear()
+            var prev = 0L
             while (true) {
-                withFrameNanos { }
-                val i0 = state.index.value
+                val now = withFrameNanos { it }
+                val f = if (prev == 0L) 1f else ((now - prev) / 16_666_667f).coerceIn(0f, 3f) // frames at 60 fps
+                prev = now
+                // Momentum, friction, then settle on the nearest card (prototype animate()). Nothing stops half-way.
+                var v = state.velocity.coerceIn(-maxV, maxV) * 0.9f.pow(f)
+                if (kotlin.math.abs(v) < 0.001f) v = 0f
+                var idx = state.index.value + v * f
+                if (!state.touching && kotlin.math.abs(v) < 0.03f) {
+                    val g = idx.roundToInt().toFloat()
+                    val rate = if (look.snapMs > 0) 1f - kotlin.math.exp(-f * 16.67f * 3f / look.snapMs) else 1f - 0.88f.pow(f)
+                    idx += (g - idx) * rate
+                    if (kotlin.math.abs(g - idx) < 0.002f) idx = g
+                }
+                if (idx < 0f) { idx = 0f; v = 0f }
+                if (idx > last) { idx = last; v = 0f }
+                state.velocity = v
+                if (v < -0.004f) state.dir = -1f else if (v > 0.004f) state.dir = 1f
+                if (idx != state.index.value) state.index.value = idx
+                val i0 = idx
                 val (a, b) = window
                 if (count == 0) continue
                 for (i in a..b) {
@@ -204,15 +222,17 @@ internal fun Deck3D(
                     Modifier.fillMaxWidth().padding(horizontal = look.sideDp.dp)
                         .zIndex(if (state.focused == k) 1f else -i.toFloat()) // the front card (lowest index) on top; a focused card above all
                         .onSizeChanged { heights[k] = it.height }
+                        .then(if (state.focused != null && state.focused != k) Modifier.blur(5.dp) else Modifier)
                         .graphicsLayer {
                             val p = place(i, k)
-                            translationY = p[0]; rotationX = p[1]; scaleX = p[2]; scaleY = p[2]; alpha = p[3]
+                            val others = state.focused != null && state.focused != k
+                            translationY = p[0]; rotationX = p[1]; scaleX = p[2]; scaleY = p[2]; alpha = if (others) 0.16f else p[3]
                             transformOrigin = TransformOrigin(0.5f, 1f)
                             cameraDistance = 14f * density
                         }
                         .drawWithContent {
                             drawContent()
-                            val dim = place(i, k)[4]
+                            val dim = if (state.focused != null && state.focused != k) 0.65f else place(i, k)[4]
                             if (dim > 0.004f) drawRoundRect(Color.Black.copy(alpha = dim), cornerRadius = CornerRadius(corner, corner))
                         },
                 ) { item(i) }
@@ -242,9 +262,12 @@ internal fun KeywordChips(picked: List<String>, lit: Set<String>, topPx: Float, 
             val x = (4 + (if (isLeft) idx % 2 else (idx + 1) % 2) * 14).dp
             val on = kw.lowercase() in lit
             key(kw, isLeft) {
+                // Modifier.blur only works on Android 12+; older phones get the same soft look from a blurred text shadow.
+                val oldBlur = !on && android.os.Build.VERSION.SDK_INT < 31
                 Text(
                     kw, fontSize = look.chipSp.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, fontFamily = FontFamily.Monospace,
-                    color = if (on) OnPill else Muted, maxLines = 1, softWrap = false,
+                    color = if (on) OnPill else if (oldBlur) Color.Transparent else Muted, maxLines = 1, softWrap = false,
+                    style = if (oldBlur) androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Muted, androidx.compose.ui.geometry.Offset.Zero, look.chipBlur10 / 10f * 3f + 4f)) else androidx.compose.ui.text.TextStyle.Default,
                     modifier = Modifier.align(if (isLeft) Alignment.TopStart else Alignment.TopEnd)
                         .offset(x = if (isLeft) x else -x, y = y)
                         .graphicsLayer { val s = if (on) look.chipLitScale / 100f else 1f; scaleX = s; scaleY = s }

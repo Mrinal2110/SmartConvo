@@ -1,7 +1,7 @@
 // A live, playable copy of the phone's Home (3D deck or list), driven by the App look settings.
 // Same maths as the app (Deck3D.kt place() and the trailing loop), at real phone size (360 dp wide) scaled down,
 // so every number in the Console means the same thing here as on a phone. Scroll, drag, tap and double tap work.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Deck } from "../lib/types";
 
 type Post = { id: string; title: string; desc: string; source: string; verified: boolean; type: "PDF" | "Text" | "DOCX"; kws: string[]; likes: number; saves: number; pinned?: boolean };
@@ -31,7 +31,7 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
 
   // ---------------------------------------------------------------- motion state (kept out of React for speed)
   const s = useRef({ index: 0, vel: 0, target: null as number | null, tweenFrom: 0, tweenStart: 0, rel: new Map<number, number>(), dir: 0,
-    drag: null as null | { y: number; t: number; v: number; moved: number }, focused: null as string | null, pull: 0, headF: 1, lastTap: 0, autoAt: 0 });
+    drag: null as null | { y: number; t: number; v: number; moved: number }, focused: null as string | null, pull: 0, headF: 1, lastTap: 0, autoAt: 0, lastWheel: 0 });
   const cardEls = useRef(new Map<number, HTMLDivElement>());
   const heights = useRef(new Map<number, number>());
   const dRef = useRef(d); dRef.current = d;
@@ -39,16 +39,8 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
   const headH = STATUS + 44 + (d.show_sources ? 30 : 0) + (d.show_types ? 30 : 0) + 6;
   const headRef = useRef(headH); headRef.current = headH;
 
-  const pxPerCard = () => 170 * 100 / Math.max(10, dRef.current.speed_pct);
   const top = () => STATUS + (headRef.current - STATUS) * s.current.headF + dRef.current.top_gap_dp;
 
-  const settle = useCallback((vIdx: number) => {
-    const st = s.current, dd = dRef.current;
-    if (dd.snap || dd.style !== "list") { // the 3D deck always rests on one card, like the app
-      st.target = Math.min(last, Math.max(0, Math.round(st.index + vIdx * 0.25)));
-      st.tweenFrom = st.index; st.tweenStart = performance.now(); st.vel = vIdx;
-    } else { st.target = null; st.vel = vIdx; }
-  }, [last]);
 
   // ---------------------------------------------------------------- the frame loop (Deck3D place() + follow + head)
   useEffect(() => {
@@ -60,25 +52,26 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
         st.autoAt = now; st.focused = null;
         const next = Math.round(st.index) >= last ? 0 : Math.round(st.index) + 1;
         st.dir = next > st.index ? 1 : -1;
-        st.target = next; st.tweenFrom = st.index; st.tweenStart = now; st.vel = 0;
+        st.target = next; st.vel = 0;
       }
-      if (!st.drag) {
-        if (st.target != null) {
-          if (dd.snap_ms > 0) {
-            const k = Math.min(1, (now - st.tweenStart) / dd.snap_ms), e = 1 - Math.pow(1 - k, 3);
-            st.index = st.tweenFrom + (st.target - st.tweenFrom) * e;
-            if (k >= 1) { st.index = st.target; st.target = null; }
-          } else { // soft spring, like Spring.StiffnessLow
-            const f = (st.target - st.index) * 40 - st.vel * 2 * Math.sqrt(40);
-            st.vel += f * dt; st.index += st.vel * dt;
-            if (Math.abs(st.target - st.index) < 0.001 && Math.abs(st.vel) < 0.01) { st.index = st.target; st.target = null; st.vel = 0; }
-          }
-        } else if (Math.abs(st.vel) > 0.01) { // free fling with friction
-          st.index += st.vel * dt; st.vel *= Math.exp(-1.6 * 4 * dt);
-          if (st.index < 0 || st.index > last) { st.index = Math.min(last, Math.max(0, st.index)); st.vel = 0; }
+      // Same motion as the app (prototype animate()): momentum, friction 0.9 per frame, then it settles on a card.
+      const f = dt * 60, maxV = 0.22 * dd.fling_pct / 100;
+      if (st.target != null) { // auto play glides to the next card
+        st.index += (st.target - st.index) * (1 - Math.pow(0.9, f));
+        if (Math.abs(st.target - st.index) < 0.002) { st.index = st.target; st.target = null; }
+      } else {
+        let v = Math.max(-maxV, Math.min(maxV, st.vel)) * Math.pow(0.9, f);
+        if (Math.abs(v) < 0.001) v = 0;
+        st.index += v * f;
+        if (!st.drag && Date.now() - st.lastWheel > 120 && Math.abs(v) < 0.03) {
+          const g = Math.round(st.index), rate = dd.snap_ms > 0 ? 1 - Math.exp(-f * 16.67 * 3 / dd.snap_ms) : 1 - Math.pow(0.88, f);
+          st.index += (g - st.index) * rate; if (Math.abs(g - st.index) < 0.002) st.index = g;
         }
-        if (st.pull > 0) st.pull = Math.max(0, st.pull - 300 * dt);
+        if (st.index < 0) { st.index = 0; v = 0; } if (st.index > last) { st.index = last; v = 0; }
+        st.vel = v;
+        if (v < -0.004) st.dir = -1; else if (v > 0.004) st.dir = 1;
       }
+      if (!st.drag && st.pull > 0) st.pull = Math.max(0, st.pull - 300 * dt);
       // head: shown at the start and when going back, hidden while going forward (if the setting is on)
       const want = !dd.hide_head || st.index < 0.5 || st.dir <= 0 ? 1 : 0;
       st.headF += (want - st.headF) * Math.min(1, dt * 10);
@@ -117,7 +110,9 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
         const hidden = rel > behind + 1 || a <= 0.001;
         el.style.visibility = hidden ? "hidden" : "visible";
         el.style.transform = `translateY(${y}px) perspective(${14 * 60}px) rotateX(${rx}deg) scale(${sc})`;
-        el.style.opacity = String(a);
+        const others = st.focused != null && st.focused !== key; // focus: the rest fade, blur and darken (prototype)
+        el.style.opacity = String(others ? 0.16 : a);
+        el.style.filter = others ? "blur(5px) brightness(.35)" : "";
         el.style.zIndex = String(st.focused === key ? 500 : 300 - i);
         const shade = el.querySelector<HTMLDivElement>("[data-dim]"); if (shade) shade.style.opacity = String(dim);
       }
@@ -137,12 +132,9 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
     if (!deckMode) return;
     e.preventDefault();
     stopAuto();
-    const st = s.current; st.focused = null; st.target = null; st.vel = 0;
-    st.dir = Math.sign(e.deltaY);
-    st.index = Math.min(last, Math.max(0, st.index + e.deltaY / pxPerCard()));
-    clearTimeout(wheelEnd.current); wheelEnd.current = window.setTimeout(() => settle(0), 140);
+    const st = s.current; st.focused = null; st.target = null; st.lastWheel = Date.now();
+    st.vel += e.deltaY * 0.0012 * dRef.current.speed_pct / 100;
   };
-  const wheelEnd = useRef(0);
   const phoneEl = useRef<HTMLDivElement>(null);
   const wheelRef = useRef(onWheel); wheelRef.current = onWheel;
   useEffect(() => {
@@ -163,7 +155,7 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
     st.drag.moved += Math.abs(dy);
     if (st.drag.moved > 6) st.focused = null;
     if (dRef.current.pull_refresh && st.index <= 0.001 && (dy > 0 || st.pull > 0)) st.pull = Math.min(90, Math.max(0, st.pull + dy * 0.5));
-    else { st.dir = -dy; st.index = Math.min(last, Math.max(0, st.index - dy / pxPerCard())); }
+    else st.vel -= dy * 0.006 * dRef.current.speed_pct / 100;
     st.drag.v = 0.7 * st.drag.v + 0.3 * (dy / Math.max(1, now - st.drag.t) * 1000); st.drag.y = e.clientY; st.drag.t = now;
   };
   const onUp = (e: React.PointerEvent) => {
@@ -173,7 +165,6 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
       if (st.pull >= dRef.current.pull_dp) { setHud((h) => ({ ...h, note: "Refreshing…" })); setTimeout(() => setHud((h) => ({ ...h, note: "" })), 900); }
       return;
     }
-    settle(-dr.v / pxPerCard() * dRef.current.fling_pct / 100);
   };
   const tap = (e: React.PointerEvent) => {
     const st = s.current, now = performance.now(), dd = dRef.current;
@@ -234,9 +225,9 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
       const pct = isLeft ? 3 + idx * step + (idx % 2 ? step * 0.38 : 0) : 2 + idx * step + (idx % 2 ? 0 : step * 0.38);
       const x = 4 + (isLeft ? idx % 2 : (idx + 1) % 2) * 14, on = lit.has(kw);
       return <span key={kw} className="absolute font-mono pointer-events-none" style={{
-        top: t + h * pct / 100, [isLeft ? "left" : "right"]: x, zIndex: 600, fontSize: d.chip_sp, fontWeight: on ? 700 : 600,
+        top: t + h * pct / 100, [isLeft ? "left" : "right"]: x, zIndex: hud.focused ? 100 : 600, fontSize: d.chip_sp, fontWeight: on ? 700 : 600,
         padding: "4px 8px", borderRadius: 6, border: `1px solid ${on ? "#005EA8" : page.line}`, background: on ? "#005EA8" : page.chip, color: on ? "#fff" : page.muted,
-        filter: on ? undefined : `blur(${d.chip_blur10 / 10}px)`, opacity: on ? 1 : d.chip_opacity / 100,
+        filter: on ? undefined : `blur(${d.chip_blur10 / 10}px)`, opacity: (on ? 1 : d.chip_opacity / 100) * (hud.focused ? 0.55 : 1),
         transform: `scale(${on ? d.chip_lit_scale / 100 : 1})`, transition: "all .25s" }}>{kw}</span>;
     }));
   };
