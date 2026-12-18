@@ -33,13 +33,15 @@ class StructureQuestions {
             ?: Agreements.answer(q, docs)
             ?: Parties.answer(q, docs)
             ?: InlineIds.answer(q, docs)
+            // Phone numbers and emails before the section readers: "Contact details?" is the numbers under a
+            // "Contact for further details:" heading, not the heading itself.
+            ?: Contacts.answer(q, docs)
             ?: sectionRef(q, docs)
             ?: nextSection(q)
             ?: whichSection(q, docs)
             ?: listSections(q, docs)
             ?: definition(q, docs)
             ?: Letters.answer(q, docs)
-            ?: Contacts.answer(q, docs)
             ?: Limits.answer(q, docs)
             ?: Sections.answer(q, docs)
             ?: Lists.answer(q, docs)

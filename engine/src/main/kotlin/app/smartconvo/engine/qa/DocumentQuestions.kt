@@ -136,7 +136,10 @@ object DocumentQuestions {
 
     /** Where: a stated address or location line, else the place the document keeps naming ("in Hyderabad"). */
     fun location(doc: DocumentRevision, idx: LibraryIndex): Pair<String?, Citation>? {
-        idx.fields.firstOrNull { f -> f.citation.docId == doc.docId && f.labelTokens.any { it in LOCATION_LABELS } }?.let { return null to it.citation }
+        // A site, venue or location beats an office address ("Location?" on a property brochure is the site).
+        idx.fields.filter { f -> f.citation.docId == doc.docId && f.labelTokens.any { it in LOCATION_LABELS } && !f.value.trimStart().startsWith("\"") }
+            .minByOrNull { f -> when { f.labelTokens.any { it in PLACE_FIRST } -> 0; "office" in f.labelTokens -> 2; else -> 1 } }
+            ?.let { return null to it.citation }
         for (b in doc.blocks) {
             val m = Regex("\\b(located (?:in|at)|situated (?:in|at)|address(?:ed)? (?:is|at))\\s+([^.;\\n]{3,80})", RegexOption.IGNORE_CASE).find(b.text) ?: continue
             return m.groupValues[2].trim() to Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, m.range.first, m.range.last + 1, b.text)
@@ -173,7 +176,8 @@ object DocumentQuestions {
 
     private val CURRENCY = Regex("(?:₹|\\$|€|£|Rs\\.?\\s?|INR\\s?|USD\\s?)\\s?\\d|\\d[\\d,.]*\\s?(?:rupees|dollars|euros)\\b", RegexOption.IGNORE_CASE)
     private val AUDIENCE_LABELS = setOf("bill to", "billed to", "customer", "client", "buyer", "recipient", "issued to", "prepared for", "audience", "target audience")
-    private val LOCATION_LABELS = setOf("address", "location", "venue", "city", "based", "located", "office")
+    private val LOCATION_LABELS = setOf("address", "location", "venue", "city", "based", "located", "office", "site")
+    private val PLACE_FIRST = setOf("site", "location", "venue", "located")
     private val PLACE_AFTER = Regex("\\b(?:in|at|near|based in|from)\\s+(\\p{Lu}[\\p{L}]{2,}(?:\\s+City)?)(?![\\p{L}])")
     private val NOT_PLACES = setOf(
         "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
