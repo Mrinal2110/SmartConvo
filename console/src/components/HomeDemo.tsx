@@ -103,13 +103,14 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
           sc = Math.max(0.8, 1 - rel * dd.back_shrink10 / 1000) * 900 / (900 + rel * dd.depth);
           const bottom = t0 + bigH + rel * strip;
           y = rel < 1 ? t0 + rel * (bottom - h - t0) : bottom - h; y = Math.max(y, t0 + rel * 6);
-          rx = Math.max(-dd.max_tilt, -rel * dd.tilt10 / 10);
+          rx = Math.max(-dd.max_tilt, -rel * dd.tilt10 / 10); if (dd.lean === "forward") rx = -rx;
           a = rel > behind ? Math.max(0, 1 - (rel - behind) * 1.2) : 1;
           dim = phoneDarkRef.current ? Math.min(dd.dim_pct / 100, rel * 0.1) : Math.min(dd.dim_pct / 100 / 3, rel * 0.035);
         } else { const k = -rel; y = t0 - k * dd.away_dp; rx = k * dd.away_tilt10 / 10; sc = 1 + k * dd.away_grow10 / 1000; a = Math.max(0, 1 - k * dd.away_fade_pct / 100); dim = 0; }
         const hidden = rel > behind + 1 || a <= 0.001;
         el.style.visibility = hidden ? "hidden" : "visible";
-        el.style.transform = `translateY(${y}px) perspective(${14 * 60}px) rotateX(${rx}deg) scale(${sc})`;
+        const z = dd.zoom_pct / 100;
+        el.style.transform = `translateY(${y + h * sc * (z - 1)}px) perspective(${dd.camera * 60}px) rotateX(${rx}deg) scale(${sc * z})`;
         const others = st.focused != null && st.focused !== key; // focus: the rest fade, blur and darken (prototype)
         el.style.opacity = String(others ? 0.16 : a);
         el.style.filter = others ? "blur(5px) brightness(.35)" : "";

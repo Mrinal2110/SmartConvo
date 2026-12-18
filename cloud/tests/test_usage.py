@@ -199,3 +199,6 @@ def test_deck_settings_defaults_and_bounds():
     assert config.validate("deck", {"style": "spiral"})["style"] == "deck"
     d = config.validate("deck", {"dark_bg_hex": "#112233", "light_bg_hex": "red", "dark_for": "all"})
     assert d["dark_bg_hex"] == "#112233" and d["light_bg_hex"] == "#FFFFFF" and d["dark_for"] == "all"
+    d = config.validate("deck", {"zoom_pct": 120, "camera": 8, "lean": "forward"})
+    assert d["zoom_pct"] == 120 and d["camera"] == 8 and d["lean"] == "forward"
+    assert config.validate("deck", {"lean": "sideways"})["lean"] == "back"
