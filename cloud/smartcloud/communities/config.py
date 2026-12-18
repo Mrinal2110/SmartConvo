@@ -6,6 +6,7 @@ reads them at most once a minute; a missing document or field means the default 
 project behaves exactly as the constants in api.py used to.
 """
 
+import re
 import threading
 import time
 
@@ -65,6 +66,10 @@ DEFAULTS = {
         "show_counts": True,    # bookmark and loved counts on the card buttons
         "show_hud": True,       # "03/25" position counter next to the file-type chips
         "show_char_count": True,  # "120/300" characters used, bottom right of each card
+        # Card colours (prototype: white community card, near-black person card), the same in light and dark mode.
+        "light_bg_hex": "#FFFFFF", "light_text_hex": "#0A0A0A", "light_muted_hex": "#6B7280", "light_accent_hex": "#005EA8",
+        "dark_bg_hex": "#161616", "dark_text_hex": "#FAFAFA", "dark_muted_hex": "#9CA3AF", "dark_accent_hex": "#78CAFF",
+        "dark_for": "people",   # which posts get the dark card: people (a person's own posts; none yet), verified, unverified, all, none
     },
 }
 
@@ -97,7 +102,8 @@ BOUNDS = {
 }
 
 # Settings that are one word from a fixed list.
-CHOICES = {"style": ("deck", "list")}
+CHOICES = {"style": ("deck", "list"), "dark_for": ("people", "verified", "unverified", "all", "none")}
+_HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 _lock = threading.Lock()
 _cache: dict[str, tuple[float, dict]] = {}
@@ -114,7 +120,8 @@ def _merge(default: dict, stored: dict) -> dict:
         elif isinstance(v, int):
             out[k] = s if isinstance(s, int) and not isinstance(s, bool) else v
         elif isinstance(v, str):
-            out[k] = s if isinstance(s, str) and s in CHOICES.get(k, (v,)) else v
+            ok = isinstance(s, str) and (bool(_HEX.match(s)) if k.endswith("_hex") else s in CHOICES.get(k, (v,)))
+            out[k] = s.upper() if ok and k.endswith("_hex") else (s if ok else v)
         else:
             out[k] = v
     return out

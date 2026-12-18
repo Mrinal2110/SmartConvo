@@ -235,7 +235,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 if (i < shown.size) {
                     val h = shown[i]
                     DeckCard(
-                        h, saved = h.p.id in saved, loved = h.p.id in loved, keywords = keywords, look = look,
+                        h, saved = h.p.id in saved, loved = h.p.id in loved, keywords = keywords, look = look, ink = inkFor(h.p, look),
                         // Prototype: one tap focuses the card (it comes forward and stays), a second tap releases it.
                         onOpen = { if (look.tapFocus) deck.focused = if (deck.focused == h.p.id) null else h.p.id else host.open("publication", h.p.id) },
                         onSource = { host.open("community", h.p.communityId) },
@@ -303,7 +303,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 }
                 itemsIndexed(shown, key = { _, it -> it.p.id }) { i, h ->
                     DeckCard(
-                        h, saved = h.p.id in saved, loved = h.p.id in loved, keywords = keywords, look = look,
+                        h, saved = h.p.id in saved, loved = h.p.id in loved, keywords = keywords, look = look, ink = inkFor(h.p, look),
                         onOpen = { host.open("publication", h.p.id) },
                         onSource = { host.open("community", h.p.communityId) },
                         onSave = { toggleSave(h.p) }, onLove = { toggleLove(h.p) },
@@ -583,4 +583,22 @@ private fun SheetButton(label: String, primary: Boolean, modifier: Modifier = Mo
             .border(1.dp, if (primary) Pill else Line, CircleShape).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (primary) OnPill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+}
+
+private fun hex(s: String, fallback: Color): Color =
+    runCatching { Color(android.graphics.Color.parseColor(s)) }.getOrDefault(fallback)
+
+/** The card colours for [p], from DoRe Console (App look): the light card, or the dark one where the rule says. */
+private fun inkFor(p: Publication, look: DeckLook): CardInk {
+    val dark = when (look.darkFor) {
+        "all" -> true; "verified" -> p.verified; "unverified" -> !p.verified
+        else -> false // "people": a person's own posts (none in the cloud yet); "none"
+    }
+    return if (dark) {
+        val bg = hex(look.darkBg, PERSON_INK.bg); val text = hex(look.darkText, PERSON_INK.text)
+        CardInk(bg, text, hex(look.darkMuted, PERSON_INK.muted), text.copy(alpha = 0.18f), text, bg, hex(look.darkAccent, PERSON_INK.accent))
+    } else {
+        val bg = hex(look.lightBg, COMMUNITY_INK.bg); val text = hex(look.lightText, COMMUNITY_INK.text)
+        CardInk(bg, text, hex(look.lightMuted, COMMUNITY_INK.muted), text.copy(alpha = 0.10f), text, bg, hex(look.lightAccent, COMMUNITY_INK.accent))
+    }
 }

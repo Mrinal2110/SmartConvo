@@ -197,3 +197,5 @@ def test_deck_settings_defaults_and_bounds():
     d = config.validate("deck", {"style": "list", "tilt10": 70})
     assert d["style"] == "list" and d["tilt10"] == 70 and d["keyword_chips"] is True
     assert config.validate("deck", {"style": "spiral"})["style"] == "deck"
+    d = config.validate("deck", {"dark_bg_hex": "#112233", "light_bg_hex": "red", "dark_for": "all"})
+    assert d["dark_bg_hex"] == "#112233" and d["light_bg_hex"] == "#FFFFFF" and d["dark_for"] == "all"
