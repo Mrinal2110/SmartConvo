@@ -250,6 +250,9 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 when {
                     !Dore.configured -> EndCard("Community isn't connected", "This build has no Community server, so Home has nothing to show.")
                     !loaded && busy -> Spinner()
+                    // A filter that matches nothing (prototype end card); not shown on first open.
+                    loaded && shown.isEmpty() && (chosen.isNotEmpty() || type != "All") ->
+                        EndCard("No posts match this filter", "Tap ✕ in the row above to clear the filters.", solid = true)
                 }
                 error?.let { Status(it, true) }
             }
