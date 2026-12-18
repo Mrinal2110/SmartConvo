@@ -105,6 +105,9 @@ android {
         buildConfigField("boolean", "BETA_CLOUD_DEFAULT", (findProperty("dore.betaCloudDefault") as String? ?: "true"))
         // Tester builds: CI passes its run number, so Settings > Check for updates can tell builds of one version apart.
         buildConfigField("int", "BUILD_NUMBER", ((findProperty("dore.buildNumber") as String?)?.toIntOrNull() ?: 0).toString())
+        // App Check in release builds: "play" (Play Integrity, for copies installed from Google Play) or "off"
+        // (sideloaded tester builds, which Play Integrity can't vouch for; the cloud must stay in monitor mode).
+        buildConfigField("String", "APP_CHECK", quoted((findProperty("dore.appCheck") as String?) ?: "play"))
         buildConfigField("String", "DORE_API_URL", quoted(findProperty("dore.apiUrl") as String?))
         // Word packs from the cloud are used only when signed by this key (base64 Ed25519 public key; empty = off).
         buildConfigField("String", "PACK_PUBLIC_KEY", quoted(findProperty("dore.packPublicKey") as String? ?: System.getenv("DORE_PACK_PUBLIC_KEY")))

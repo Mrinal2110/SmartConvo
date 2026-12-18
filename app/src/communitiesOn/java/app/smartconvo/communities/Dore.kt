@@ -64,7 +64,10 @@ object Dore {
                     .getMethod("getInstance").invoke(null) as com.google.firebase.appcheck.AppCheckProviderFactory
                 checks.installAppCheckProviderFactory(factory)
             }
-        } else {
+        } else if (BuildConfig.APP_CHECK == "play") {
+            // Play Integrity only vouches for copies installed from Google Play. Sideloaded tester builds
+            // (Check for updates) are built with -Pdore.appCheck=off and skip it: the cloud runs App Check in
+            // monitor mode for them, and Firebase sign-in is still checked on every call.
             checks.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
         }
         app = fb
@@ -110,8 +113,13 @@ object Dore {
         user.getIdToken(false).await().claims["role"] as? String
     }.getOrNull()?.takeIf { it == "admin" || it == "moderator" }
 
-    suspend fun appCheckToken(): String? =
-        runCatching { FirebaseAppCheck.getInstance(app!!).getAppCheckToken(false).await().token }.getOrNull()
+    suspend fun appCheckToken(): String? {
+        if (!BuildConfig.DEBUG && BuildConfig.APP_CHECK != "play") return null
+        // Never let a slow attestation hold up a screen: without a token the call still goes (monitor mode).
+        return kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+            runCatching { FirebaseAppCheck.getInstance(app!!).getAppCheckToken(false).await().token }.getOrNull()
+        }
+    }
 
     /** Google sign-in, the only way in (no guest accounts; an old guest session is replaced). */
     suspend fun signInWithGoogle(context: Context) {
