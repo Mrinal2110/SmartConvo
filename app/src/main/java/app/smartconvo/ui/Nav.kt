@@ -112,11 +112,50 @@ fun MainScreen(vm: AppViewModel) {
     fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
 
     var source by remember { mutableStateOf<AnswerRecord?>(null) }
+    val navContext = androidx.compose.ui.platform.LocalContext.current
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.importShared(uris) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
-        if (bmp != null) vm.importPhoto(bmp)
+    // Camera: the phone's own camera app takes each page at full size into a file of ours; dore cleans it up and reads it.
+    // Kept across Android closing dore in the background while the camera app is open (common on budget phones).
+    var shooting by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var askMorePages by remember { mutableStateOf(false) }
+    var cameraMissing by remember { mutableStateOf(false) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        shooting?.let { vm.addScanPage(java.io.File(it), saved) }
+        shooting = null
+        if (vm.scanPages.isNotEmpty()) askMorePages = true
+    }
+    // Google's document scanner first; a phone that can't run it (no Play services, under 1.7 GB of memory) uses the camera app.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val docScanner = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult.fromActivityResultIntent(result.data)?.pdf?.uri?.let { vm.importScannedPdf(it); go(TAB_SPACE) }
+        }
+    }
+    fun scanPages(fallback: () -> Unit) {
+        var c = context
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        val activity = c as? android.app.Activity ?: return fallback()
+        val options = com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(false) // paper pages only: image files aren't imported (Bru, 18 Dec)
+            .setPageLimit(30) // the most scanned pages dore reads from one file
+            .setResultFormats(com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
+            .setScannerMode(com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build()
+        runCatching {
+            com.google.mlkit.vision.documentscanner.GmsDocumentScanning.getClient(options).getStartScanIntent(activity)
+                .addOnSuccessListener { sender -> runCatching { docScanner.launch(androidx.activity.result.IntentSenderRequest.Builder(sender).build()) }.onFailure { fallback() } }
+                .addOnFailureListener { fallback() }
+        }.onFailure { fallback() }
+    }
+    fun shootPage() {
+        val (file, uri) = vm.nextScanPage()
+        shooting = file.path
+        try { camera.launch(uri) } catch (e: android.content.ActivityNotFoundException) {
+            vm.addScanPage(file, false); shooting = null; cameraMissing = true
+            if (vm.scanPages.isNotEmpty()) askMorePages = true
+        }
     }
     LaunchedEffect(source) { if (source != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.SOURCE_OPEN) }
     val top = backStack.lastOrNull()
@@ -129,6 +168,8 @@ fun MainScreen(vm: AppViewModel) {
     LaunchedEffect(Unit) { vm.scanFolders() }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) { vm.watchFolder(uri); go(TAB_SPACE) } }
     val nav = Navigator(::push, ::pop, ::go)
+    // A single file's chat opens the source straight away: the PDF page, or the text with the answer's sentence lit.
+    val openDirect: (AnswerRecord) -> Unit = { a -> SourceJump.open(vm, nav, navContext, a) }
     val composerFocus = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val host = CommunitiesHost(
         vm, openChat = { push(Dest.DocChat(it)) }, openDocument = { push(Dest.FileView(it)) }, back = { pop() },
@@ -180,7 +221,7 @@ fun MainScreen(vm: AppViewModel) {
                         }
                     }
                 }
-                entry<Dest.DocChat> { d -> FilePlace(vm, d.docId, null, startTalk = false, onOpenSource = { source = it }, active = top == d) }
+                entry<Dest.DocChat> { d -> FilePlace(vm, d.docId, null, startTalk = false, onOpenSource = openDirect, active = top == d) }
                 entry<Dest.StackChat> { d -> FilePlace(vm, null, d.stackId, startTalk = d.talk, onOpenSource = { source = it }, active = top == d) }
                 entry<Dest.FileView> { d ->
                     val doc = vm.document(d.docId)
@@ -233,13 +274,33 @@ fun MainScreen(vm: AppViewModel) {
                     KitIconButton(app.smartconvo.R.drawable.nk_close, "Close") { adding = false }
                 }
                 Spacer(Modifier.height(6.dp))
-                AddChoice(app.smartconvo.R.drawable.nk_file, "Add a file", "PDF, Word, Excel, CSV, slides, EPUB or a photo") { adding = false; picker.launch(PICK_MIMES) }
+                AddChoice(app.smartconvo.R.drawable.nk_file, "Add a file", "PDF, Word, Excel, CSV, slides or EPUB") { adding = false; picker.launch(PICK_MIMES) }
                 AddChoice(app.smartconvo.R.drawable.nk_paste, "Paste text", "Turn copied text into a file") { adding = false; pasting = true }
-                AddChoice(app.smartconvo.R.drawable.nk_camera, "Camera", "Scan pages with dore") { adding = false; camera.launch(null) }
+                AddChoice(app.smartconvo.R.drawable.nk_camera, "Camera", "Scan paper pages with your camera") { adding = false; scanPages { shootPage() } }
                 AddChoice(app.smartconvo.R.drawable.nk_folder, "Follow a folder", "Downloads, Documents or WhatsApp: new files come in by themselves") { adding = false; folderPicker.launch(null) }
             }
         }
     }
+    if (askMorePages) {
+        val n = vm.scanPages.size
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {}, containerColor = Card,
+            title = { Text(if (n == 1) "1 page scanned" else "$n pages scanned") },
+            text = { Text("Add the next page of the same document, or finish and dore reads it.", color = Muted) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { askMorePages = false; vm.finishScan(); go(TAB_SPACE) }) { Text("Done", color = Pill) } },
+            dismissButton = {
+                Row {
+                    androidx.compose.material3.TextButton(onClick = { askMorePages = false; vm.cancelScan() }) { Text("Discard", color = Danger) }
+                    androidx.compose.material3.TextButton(onClick = { askMorePages = false; shootPage() }) { Text("Add another page", color = Pill) }
+                }
+            },
+        )
+    }
+    if (cameraMissing) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { cameraMissing = false }, containerColor = Card,
+        title = { Text("No camera app") }, text = { Text("This phone has no camera app that dore can open.", color = Muted) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { cameraMissing = false }) { Text("OK", color = Pill) } },
+    )
     if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; go(TAB_SPACE) }
 }
 

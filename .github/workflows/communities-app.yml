@@ -11,6 +11,10 @@ on:
       api_url:
         description: "Cloud Run URL for this build (blank = screens show 'not connected')"
         required: false
+      offer_testers:
+        description: "Offer this build in Settings > Check for updates to every signed-in tester (off = GitHub pre-release only)"
+        type: boolean
+        default: true
 
 jobs:
   build:
@@ -87,12 +91,12 @@ jobs:
           fi
           gh release create "$tag" "out/dore-${ver}.apk" --repo "$GITHUB_REPOSITORY" --prerelease \
             --target "$GITHUB_SHA" --title "${name} (${GITHUB_SHA::7})" \
-            --notes "${name}: Google sign-in at start, Community, My Space nicknames with @ and # on the dore screen, slim message bar, script wordmark, opt-in usage stats. Test build signed with the DoRe key. Uninstall any earlier DoRe build first if Android refuses to install it."
+            --notes "${name}: monochrome look, Home deck from your keywords, welcome guide, messenger-style file chats with Spotlight (the answer's sentence lit on the PDF page), tags in My Space (tap a file to chat), / short names, no file limit, better file reading (RTF, old Office files), Hindi scans, Google document scanner. Test build signed with the DoRe key."
       # Settings > Check for updates: the APK and app/latest.json go to the Community bucket; the cloud hands
       # signed-in testers a 10-minute link (/v1/c/app/latest). Skipped, never failing the build, without GCP access.
       - name: Sign in to Google Cloud (tester updates)
         id: gcp
-        if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && vars.GCP_WIF_PROVIDER != '' && vars.DORE_BUCKET != ''
+        if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.offer_testers)) && vars.GCP_WIF_PROVIDER != '' && vars.DORE_BUCKET != ''
         continue-on-error: true
         uses: google-github-actions/auth@v2
         with:

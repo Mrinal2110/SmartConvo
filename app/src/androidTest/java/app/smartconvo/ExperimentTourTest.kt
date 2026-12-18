@@ -173,13 +173,48 @@ class ExperimentTourTest {
         step("pdf-chat-with-spotlight") {
             val pdfDoc = vm.documents.first { it.name.startsWith("Leave") }
             assertTrue("The PDF's original should be kept for Spotlight", vm.originals.has(pdfDoc.docId))
+            // Tapping the file goes straight to its chat (the chevron alone opens its details).
+            rule.onNode(androidx.compose.ui.test.hasTestTag("details-" + pdfDoc.docId)).performClick()
+            rule.waitUntilAtLeastOneExists(hasText("View file", substring = true), 5_000)
+            shot("details-from-chevron")
+            rule.onNode(androidx.compose.ui.test.hasTestTag("details-" + pdfDoc.docId)).performClick()
+            rule.waitUntil(5_000) { rule.onAllNodesWithText("View file", substring = true).fetchSemanticsNodes().isEmpty() }
             rule.onAllNodesWithText("Leave Policy", substring = true).onFirst().performClick()
-            rule.waitUntilAtLeastOneExists(hasText("Chat"), 5_000)
-            rule.onAllNodesWithText("Chat").onLast().performClick()
             rule.waitUntil(10_000) { vm.scope == Scope.OneDocument(pdfDoc.docId) }
             ask("When do I need a doctor's note for sick leave?", "3 days")
             val cite = vm.chat.last().answer?.citations?.firstOrNull()
             assertTrue("The answer should cite a page of the PDF, got ${cite?.locator}", cite?.locator?.page != null)
+        }
+
+        step("spotlight-diagnosis") {
+            // What the Spotlight has to draw with: the cited box, the kept original and a rendered page with ink on it.
+            val pdfDoc = vm.documents.first { it.name.startsWith("Leave") }
+            val a = vm.chat.last().answer!!
+            val marks = app.smartconvo.ui.SourceJump.marks(vm, a, pdfDoc.docId)
+            val file = vm.originals.viewCopy(pdfDoc.docId, pdfDoc.name)
+            val pages = file?.let { app.smartconvo.ui.PdfPages(it) }
+            val bmp = pages?.let { kotlinx.coroutines.runBlocking { it.render(0, 600) } }
+            var ink = 0
+            if (bmp != null) for (yy in 0 until bmp.height step 2) for (xx in 0 until bmp.width step 2) if (android.graphics.Color.red(bmp.getPixel(xx, yy)) < 128) ink++
+            val info = "marks=${marks.map { "p${it.page} box=${it.box}" }} file=${file?.length()} pages=${pages?.count} size=${pages?.widths?.firstOrNull()}x${pages?.heights?.firstOrNull()} ink=$ink"
+            pages?.close()
+            assertTrue("Spotlight inputs: $info", marks.any { it.page != null && it.box != null } && ink > 50)
+            results.append("spotlight-info\tinfo\t").append(info).append('\n')
+            // The highlighter should sit on the answer's sentence, not the whole paragraph.
+            val m = marks.first { it.box != null }
+            val blockText = pdfDoc.blocks[m.ordinal].text
+            val glyphs = vm.originals.read(pdfDoc.docId)?.let { app.smartconvo.data.PdfBoxTextSource.pageGlyphs(it, m.page ?: 1) }
+            val lines = glyphs?.let { app.smartconvo.engine.layout.SpanBoxes.find(it, m.box!!, blockText.substring(m.start, m.end)) }
+            results.append("spotlight-sentence\tinfo\t").append("block=${m.box} sentence=$lines").append('\n')
+            assertTrue("The sentence should be found on the page and be smaller than its paragraph: $lines vs ${m.box}",
+                lines != null && lines.sumOf { (it.y1 - it.y0).toDouble() } < (m.box!!.y1 - m.box!!.y0))
+            // Is the page actually on screen behind the chat?
+            Thread.sleep(1500)
+            val stage = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("spotlight-stage"), useUnmergedTree = true).fetchSemanticsNodes()
+            val soft = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("spotlight-soft"), useUnmergedTree = true).fetchSemanticsNodes()
+            val drawn = "stage=${stage.map { it.boundsInRoot }} soft=${soft.map { it.boundsInRoot }} spotlight=${vm.spotlight}"
+            results.append("spotlight-drawn\tinfo\t").append(drawn).append('\n')
+            assertTrue("The page should be drawn behind the chat: $drawn", stage.isNotEmpty() && soft.isNotEmpty())
         }
 
         step("pdf-chat-keyboard-open") {
@@ -202,11 +237,17 @@ class ExperimentTourTest {
         }
 
         step("spotlight-off-shows-where") {
-            device.pressBack(); rule.waitForIdle()
+            rule.waitForIdle()
             rule.waitUntilAtLeastOneExists(hasText("Page 1", substring = true), 5_000)
         }
 
-        step("spotlight-back-on") { rule.runOnUiThread { vm.updateSpotlight(true) }; rule.waitForIdle() }
+        step("spotlight-back-on") {
+            rule.runOnUiThread { vm.updateSpotlight(true) }
+            rule.waitForIdle()
+            // The page must come back behind the chat, not leave a blank background.
+            rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("spotlight-soft"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            Thread.sleep(600)
+        }
 
         step("clear-chat") {
             rule.onAllNodesWithContentDescription("File menu").onFirst().performClick()

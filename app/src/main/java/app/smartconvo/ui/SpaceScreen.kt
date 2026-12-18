@@ -40,6 +40,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -216,7 +217,8 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     TimelineEntry(
                         vm, d, first = i == 0, last = i == docs.lastIndex, showDate = showDate, expanded = opened == d.docId,
                         selecting = selected.isNotEmpty(), selected = d.docId in selected,
-                        onClick = { if (selected.isNotEmpty()) toggle(d.docId) else opened = if (opened == d.docId) null else d.docId },
+                        onClick = { if (selected.isNotEmpty()) toggle(d.docId) else onOpen(d.docId) },
+                        onToggle = { opened = if (opened == d.docId) null else d.docId },
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
                         onTalk = { nav.push(Dest.Talk(d.docId)) }, onChat = { onOpen(d.docId) },
                         onSource = { ordinal -> nav.push(SourceJump.block(vm, d.docId, ordinal)) },
@@ -345,14 +347,15 @@ private fun metaLine(vm: AppViewModel, d: DocumentRevision): String {
 
 /**
  * One file on the Glacier Timeline: the day on the left (Today in accent), a dot on the line, the file's @nickname
- * (or its title), its type and a chevron. Tap to open its details in place: title, stack and contents, what dore
- * found (with the page), and Talk and Chat. Tap again to close. Long-press for its options.
+ * (or its title), its type and a chevron. Tap the file to go straight to its chat (Bru, 18 Dec). Tap the chevron to
+ * open its details in place (title, stack and contents, what dore found, Talk and Chat) and again to close them.
+ * Long-press for its options.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TimelineEntry(
     vm: AppViewModel, d: DocumentRevision, first: Boolean, last: Boolean, showDate: Boolean, expanded: Boolean,
-    selecting: Boolean, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onTalk: () -> Unit, onChat: () -> Unit,
+    selecting: Boolean, selected: Boolean, onClick: () -> Unit, onToggle: () -> Unit, onLongClick: () -> Unit, onTalk: () -> Unit, onChat: () -> Unit,
     onSource: (Int?) -> Unit, modifier: Modifier = Modifier,
 ) {
     val title = vm.titleOf(d.docId)
@@ -384,7 +387,7 @@ private fun TimelineEntry(
         ) {
             Row(
                 Modifier.fillMaxWidth().height(54.dp)
-                    .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Options", onClickLabel = if (expanded) "Close details" else "Show details")
+                    .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Options", onClickLabel = "Chat")
                     .padding(start = if (expanded) 13.dp else 10.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -393,7 +396,10 @@ private fun TimelineEntry(
                 if (selecting) Icon(
                     if (selected) kit(app.smartconvo.R.drawable.nk_check) else Icons.Default.RadioButtonUnchecked,
                     if (selected) "Selected" else "Not selected", Modifier.size(20.dp), tint = if (selected) Pill else Muted,
-                ) else Icon(painterResource(R.drawable.nk_down), null, Modifier.size(18.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f }, tint = Muted)
+                ) else Box(
+                    Modifier.testTag("details-" + d.docId).size(40.dp).clip(CircleShape).clickable(onClickLabel = if (expanded) "Close details" else "Show details", onClick = onToggle),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(painterResource(R.drawable.nk_down), if (expanded) "Close details" else "Show details", Modifier.size(18.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f }, tint = Muted) }
             }
             vm.backgroundReading[d.docId]?.first?.let { SlimBar(it, "Reading scanned pages", Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) }
             if (expanded) FileDetails(vm, d, title, onTalk, onChat, onSource)

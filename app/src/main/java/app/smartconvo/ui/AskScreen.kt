@@ -294,8 +294,9 @@ fun AskScreen(
         val fadeA by animateFloatAsState(fadeTarget, tween(300), label = "fade")
         val fadeB = fadeA + with(density) { 70.dp.toPx() }
         Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { if (it.height > stagePx) stagePx = it.height }) {
-            if (spotOn) SpotlightBackdrop(
-                vm, docId!!, shown?.answer, keyboard = imeVisible, stageHeightPx = stagePx,
+            // Kept loaded whenever the file can have one, so turning Spotlight back on shows the page at once.
+            if (canSpot) SpotlightBackdrop(
+                vm, docId!!, shown?.answer, keyboard = imeVisible, stageHeightPx = stagePx, visible = spotOn,
                 modifier = Modifier.align(Alignment.TopCenter).wrapContentHeight(Alignment.Top, unbounded = true),
             )
             if (vm.chat.isEmpty()) { if (home) Greeting(vm, hour) else ChatIntro(vm, docId, stackId) { q -> vm.ask(q, focusDoc?.let { Scope.OneDocument(it) }) } }
