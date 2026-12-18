@@ -40,6 +40,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -166,20 +170,29 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
     val shown = posts.filter { (chosen.isEmpty() || it.p.communityId in chosen) && (type == "All" || typeOf(it.p) == type) }
     val list = rememberLazyListState()
     LaunchedEffect(chosen, type) { list.scrollToItem(0) }
-    // The head hides while you scroll forward and comes back on the way back.
-    var headShown by remember { mutableStateOf(true) }
+    // The head moves with your finger (Bru, build 102: it used to jump away on the smallest scroll and leave the
+    // top card fading in empty space). It slides up by as much as the page scrolls, down again on the way back,
+    // and settles fully shown or fully hidden when the scroll stops. The status bar strip always stays.
+    var headPx by remember { mutableIntStateOf(0) }
+    val headDp = with(LocalDensity.current) { headPx.toDp() }
+    val statusPx = WindowInsets.statusBars.getTop(LocalDensity.current)
+    var headOffset by remember { mutableFloatStateOf(0f) } // 0 = shown, -(headPx - statusPx) = hidden
     val hideOnScroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!look.hideHead) headShown = true else if (available.y < -6f) headShown = false else if (available.y > 6f) headShown = true
+                val most = (headPx - statusPx).coerceAtLeast(0).toFloat()
+                headOffset = if (!look.hideHead) 0f else (headOffset + available.y).coerceIn(-most, 0f)
                 return Offset.Zero
             }
         }
     }
     val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 8 } }
-    LaunchedEffect(atTop) { if (atTop) headShown = true }
-    var headPx by remember { mutableIntStateOf(0) }
-    val headDp = with(LocalDensity.current) { headPx.toDp() }
+    LaunchedEffect(list.isScrollInProgress, atTop) {
+        if (list.isScrollInProgress) return@LaunchedEffect
+        val most = (headPx - statusPx).coerceAtLeast(0).toFloat()
+        val target = if (atTop || !look.hideHead || headOffset > -most / 2) 0f else -most
+        if (headOffset != target) androidx.compose.animation.core.animate(headOffset, target) { v, _ -> headOffset = v }
+    }
 
     fun toggleSave(p: Publication) {
         val on = p.id !in saved
@@ -228,14 +241,21 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                         onSave = { toggleSave(h.p) }, onLove = { toggleLove(h.p) },
                         onAsk = { host.open("publication", h.p.id) },
                         modifier = Modifier.graphicsLayer {
-                            // Swiping up sends the top card away: it shrinks and fades as it leaves, lagging a little.
+                            // Swiping up sends the top card away: it shrinks and fades only once it reaches the head's
+                            // bottom edge (wherever the head is now), lagging a little. Above that it would be hidden anyway.
                             val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == h.p.id }
-                            if (info != null && info.offset < 0 && info.size > 0) {
-                                val t = (-info.offset.toFloat() / info.size).coerceIn(0f, 1f)
-                                val shrink = look.shrinkPct / 100f
-                                scaleX = 1f - shrink * t; scaleY = 1f - shrink * t
-                                alpha = 1f - look.fadePct / 100f * t
-                                translationY = -info.offset * (look.lagPct / 100f)
+                            if (info != null && info.size > 0) {
+                                val screenTop = info.offset + headPx + 8.dp.toPx()
+                                val headBottom = headPx + headOffset
+                                val under = headBottom - screenTop
+                                if (under > 0f) {
+                                    val t = (under / info.size).coerceIn(0f, 1f)
+                                    val shrink = look.shrinkPct / 100f
+                                    scaleX = 1f - shrink * t; scaleY = 1f - shrink * t
+                                    alpha = 1f - look.fadePct / 100f * t
+                                    translationY = under * (look.lagPct / 100f)
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                                }
                             }
                         },
                     )
@@ -247,10 +267,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
         }
 
         // The head: top bar, then the source row and the file-type row.
-        AnimatedVisibility(
-            headShown, Modifier.align(Alignment.TopCenter),
-            enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut(),
-        ) {
+        Box(Modifier.align(Alignment.TopCenter).graphicsLayer { translationY = headOffset }) {
             Column(Modifier.fillMaxWidth().background(Bar).statusBarsPadding().onSizeChanged { if (it.height > headPx) headPx = it.height }.padding(bottom = 8.dp)) {
                 Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp)) {
                     Row(Modifier.align(Alignment.CenterStart)) {
@@ -285,6 +302,9 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 }
             }
         }
+        // The status bar strip stays solid while the head slides under it.
+        if (look.hideHead) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
+            .windowInsetsTopHeight(WindowInsets.statusBars).background(Bar))
     }
 
     if (picking) ModalBottomSheet(
