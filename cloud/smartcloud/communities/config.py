@@ -28,7 +28,7 @@ DEFAULTS = {
     "deck": {
         "shrink_pct": 8,        # how much the top card shrinks as it scrolls away (percent)
         "fade_pct": 85,         # how much it fades as it scrolls away (percent)
-        "lag_pct": 35,          # how much it lags behind the scroll, the "back cards follow" feel (percent)
+        "lag_pct": 100,         # how much the leaving card stays behind: 100 = pinned at the top while the next slides over it (Bru: one over another)
         "snap": False,          # a fling settles on one card at a time (Bru 18 Dec: off, it felt like auto-moving)
         "snap_ms": 0,           # 0 = the phone's own fling; else how long a settle takes (ms)
         "page_size": 20,        # posts loaded per page
@@ -58,7 +58,7 @@ BOUNDS = {
     "limit": (0, 1000),
     "shrink_pct": (0, 30),
     "fade_pct": (0, 100),
-    "lag_pct": (0, 80),
+    "lag_pct": (0, 100),
     "snap_ms": (0, 1200),
     "page_size": (5, 50),
     "corner_dp": (0, 40),

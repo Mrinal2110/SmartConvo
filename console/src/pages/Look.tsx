@@ -33,10 +33,12 @@ function DeckPreview({ d }: { d: Deck }) {
       <div className="px-3 pb-8" style={{ paddingTop: 36 + (d.show_sources ? 20 : 0) + (d.show_types ? 20 : 0) }}>
         {titles.map((title, i) => {
           const top = i === 0;
+          // Halfway through a swipe: the top card has moved up by (1 - stack) of the scroll, the next one slides over it.
           const style = top ? {
             transform: `translateY(${-50 * (1 - d.lag_pct / 100)}px) scale(${1 - (d.shrink_pct / 100) * t})`,
-            opacity: 1 - (d.fade_pct / 100) * t,
-          } : {};
+            transformOrigin: "top center", opacity: 1 - (d.fade_pct / 100) * t,
+          } : { position: "relative" as const, zIndex: i, marginTop: i === 1 ? -50 * (d.lag_pct / 100) : 0,
+            boxShadow: i === 1 && d.lag_pct > 0 ? "0 -6px 16px rgba(0,0,0,.12)" : undefined };
           return (
             <div key={title} className="bg-base-100 border border-base-300 p-3 transition-all duration-300"
               style={{ borderRadius: d.corner_dp, marginBottom: d.gap_dp, ...style }}>
@@ -101,7 +103,7 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
           {slider("snap_ms", "Settle time", "Only when settling is on. 0 uses the phone's own fling.", " ms")}
           {slider("shrink_pct", "Shrink as it leaves", "How much the top card shrinks while it scrolls away.", "%")}
           {slider("fade_pct", "Fade as it leaves", "How much the top card fades while it scrolls away.", "%")}
-          {slider("lag_pct", "Lag behind the scroll", "How far the leaving card trails the scroll (the calm, layered feel).", "%")}
+          {slider("lag_pct", "Stack (pin the leaving card)", "100% = the card stays pinned at the top and the next one slides over it. 0% = plain list.", "%")}
           {toggle("hide_head", "Hide the top bar while scrolling", "It slides away going down and comes back going up.")}
           {toggle("pull_refresh", "Pull down to refresh", "Off = pulling at the top does nothing.")}
         </>)}
