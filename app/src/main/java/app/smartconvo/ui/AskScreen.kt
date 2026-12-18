@@ -1,6 +1,15 @@
 package app.smartconvo.ui
 
 import app.smartconvo.engine.library.Mentions
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import android.Manifest
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -267,16 +276,41 @@ fun AskScreen(
         WorkCard(vm, Modifier.padding(horizontal = 6.dp))
         // Spotlight: the answer whose source is lit behind the chat; the latest until another is tapped.
         var spotSeq by remember(docId) { mutableStateOf<Long?>(null) }
-        val spotOn = docId != null && stackId == null && !home && vm.spotlight
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (spotOn && vm.chat.isNotEmpty()) {
-                val done = vm.chat.filter { it.state == TurnState.DONE && it.answer != null }
-                val shown = done.firstOrNull { it.seq == spotSeq } ?: done.lastOrNull()
-                SpotlightBackdrop(vm, docId!!, shown?.answer, turns = vm.chat.size, hidden = imeVisible)
-            }
+        // A single file's chat reads like a messenger. Spotlight only where it can draw the page (a kept PDF); other
+        // files never try and show page, paragraph and line under each answer instead.
+        val single = docId != null && stackId == null && !home
+        val canSpot = single && remember(docId, vm.documents) { spotlightPossible(vm, docId!!) }
+        val spotOn = canSpot && vm.spotlight
+        // The page is sized once from the tallest the chat area has been (keyboard closed), so it never resizes.
+        var stagePx by remember(docId) { mutableIntStateOf(0) }
+        val doneTurns = vm.chat.filter { it.state == TurnState.DONE && it.answer != null }
+        val shown = doneTurns.firstOrNull { it.seq == spotSeq } ?: doneTurns.lastOrNull()
+        val lit = spotOn && remember(shown?.seq, shown?.answer, vm.documents) { spotlightLit(vm, docId!!, shown?.answer) }
+        val density = LocalDensity.current
+        // Messages fade out completely before they reach the lit passage, and come back as you scroll down.
+        val fadeTarget = if (!lit || stagePx == 0) 0f else stagePx * (if (imeVisible) KEYBOARD_Y else RESTING_Y) + with(density) { (SPOT_HALF_BAND + 10.dp).toPx() }
+        val fadeA by animateFloatAsState(fadeTarget, tween(300), label = "fade")
+        val fadeB = fadeA + with(density) { 70.dp.toPx() }
+        Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { if (it.height > stagePx) stagePx = it.height }) {
+            if (spotOn) SpotlightBackdrop(
+                vm, docId!!, shown?.answer, keyboard = imeVisible, stageHeightPx = stagePx,
+                modifier = Modifier.align(Alignment.TopCenter).wrapContentHeight(Alignment.Top, unbounded = true),
+            )
             if (vm.chat.isEmpty()) { if (home) Greeting(vm, hour) else ChatIntro(vm, docId, stackId) { q -> vm.ask(q, focusDoc?.let { Scope.OneDocument(it) }) } }
             else LazyColumn(
-                Modifier.fillMaxSize().padding(horizontal = 6.dp), state = listState, reverseLayout = true,
+                Modifier.fillMaxSize().then(
+                    if (fadeA > 0f) Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+                        drawContent()
+                        val h = size.height
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent, (fadeA / h).coerceIn(0f, 1f) to Color.Transparent,
+                                ((fadeA + fadeB) / 2f / h).coerceIn(0f, 1f) to Color.Black.copy(alpha = 0.35f), (fadeB / h).coerceIn(0f, 1f) to Color.Black,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    } else Modifier,
+                ).padding(horizontal = 6.dp), state = listState, reverseLayout = true,
                 contentPadding = PaddingValues(vertical = 12.dp),
             ) {
                 // Newest first (the list is drawn from the bottom). A day divider sits above each day's first question.
@@ -292,6 +326,8 @@ fun AskScreen(
                             onShowPage = { a -> SourceJump.open(vm, nav, context, a) },
                             onCheck = { checking = turn }, onReport = { reporting = turn },
                             footer = { a -> app.smartconvo.communities.CommunitiesEntry.AnswerFooter(vm, turn.question, a) },
+                            bubble = single, lit = lit && turn.seq == shown?.seq, overPage = spotOn,
+                            showSource = !single || !spotOn || vm.showWherePref, whereOnly = single,
                         )
                     }
                     val prev = turns.getOrNull(i - 1)
@@ -509,6 +545,16 @@ fun TurnView(
     footer: @Composable (AnswerRecord) -> Unit = {},
     /** Spotlight: tapping the answer lights its source behind the chat (single-file chat only). */
     onSpot: (() -> Unit)? = null,
+    /** A single file's chat: the answer in a bubble, like a messenger. */
+    bubble: Boolean = false,
+    /** This answer's passage is the one lit behind the chat: a gold edge and a quiet line say so. */
+    lit: Boolean = false,
+    /** The bubble sits over the Spotlight page: slightly see-through so the page reads as one surface. */
+    overPage: Boolean = false,
+    /** Where it came from, under the answer (Chat view setting). */
+    showSource: Boolean = true,
+    /** In a single file's chat the file name is the title already: show only page, paragraph and lines. */
+    whereOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -523,7 +569,15 @@ fun TurnView(
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.padding(horizontal = 4.dp)) {
-            Column(Modifier.weight(1f)) {
+            val bubbleShape = RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp)
+            val gold = Gold
+            Column(
+                if (bubble && turn.state == TurnState.DONE && turn.answer != null) Modifier.weight(1f, fill = false).widthIn(max = 340.dp).clip(bubbleShape)
+                    .background(if (overPage) Card.copy(alpha = 0.92f) else Card).border(1.dp, Line, bubbleShape)
+                    .drawBehind { if (lit) drawRect(gold, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }
+                    .padding(start = 14.dp, end = 13.dp, top = 10.dp, bottom = 10.dp)
+                else Modifier.weight(1f),
+            ) {
                 val a = turn.answer
                 if (turn.state == TurnState.THINKING) ThinkingDots()
                 else if (turn.state == TurnState.FAILED || a == null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -537,7 +591,7 @@ fun TurnView(
                     }
                 else {
                         // Kit: a small amber "dore" over each answer.
-                        BrandMark(19f, Modifier.padding(bottom = 6.dp))
+                        if (!bubble) BrandMark(19f, Modifier.padding(bottom = 6.dp))
                         Box(
                             Modifier.combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() }, indication = null,
@@ -572,6 +626,7 @@ fun TurnView(
                                 )
                             }
                         }
+                        if (lit) Text("Lit on the page behind", fontSize = 11.sp, color = GoldText, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                         if (a.confidence == app.smartconvo.engine.Confidence.UNSURE) {
                             val page = a.citations.firstOrNull()?.locator?.page
                             Text(
@@ -588,7 +643,17 @@ fun TurnView(
                         // again live in the long-press menu, so the chat stays clean.
                         // The source as one quiet capsule: a hairline, a small page mark and the source in gold words.
                         // Kit: the source as a card under the answer: where it is, and the words it came from on the warm tint.
-                        if (a.citations.isNotEmpty() || a.calculation.isNotEmpty()) Column(
+                        if (showSource && whereOnly && a.citations.isNotEmpty()) Row(
+                            Modifier.padding(top = 10.dp).clip(RoundedCornerShape(9.dp)).border(1.dp, Line, RoundedCornerShape(9.dp))
+                                .pressable(label = "Show the source") { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenSource(a) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(painterResource(app.smartconvo.R.drawable.nk_file), null, Modifier.size(14.dp), tint = Muted)
+                            Spacer(Modifier.width(6.dp))
+                            Text(whereOf(a), fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        else if (showSource && (a.citations.isNotEmpty() || a.calculation.isNotEmpty())) Column(
                             Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card)
                                 .border(1.dp, Line, RoundedCornerShape(18.dp))
                                 .pressable(label = "Show the source") { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenSource(a) }
@@ -719,6 +784,12 @@ private fun dayLabel(millis: Long): String {
 
 
 /** "Leave Policy · p. 2 · +1" or "Show calculation": a hint, not part of the answer. */
+/** Where in the file an answer came from, without the file's name: "Page 2 · paragraph 4 · lines 7–8". */
+internal fun whereOf(a: AnswerRecord): String {
+    val c = a.citations.firstOrNull() ?: return sourceHint(a)
+    return c.locator.describe().split(", ").filter { it.isNotBlank() }.joinToString(" · ").replaceFirstChar { it.uppercase() }.ifBlank { "Show the source" }
+}
+
 internal fun sourceHint(a: AnswerRecord): String =
     app.smartconvo.engine.qa.ChatMessages.answer(a) { displayTitle(it) }.sourceHint ?: "Show calculation"
 
