@@ -56,3 +56,22 @@ def test_learning_export_skips_demo_posts(tmp_path):
     exp = learning.build(pubs, {"p1": [{"question": "what", "reply": "x", "status": "replied"}]},
                          lambda p: None, lambda pid, p: [], tmp_path)
     assert "Demo" not in (tmp_path / "accuracy.tsv").read_text()
+
+
+def test_crowd_fills_home_and_profile_and_removes_cleanly():
+    from smartcloud.communities import backend
+    from tools import seed_demo
+    be = backend.get()
+    host = os.environ["FIRESTORE_EMULATOR_HOST"]
+    httpx.delete(f"http://{host}/emulator/v1/projects/{PROJECT}/databases/(default)/documents")
+    made = seed_demo.crowd(be, tester="bru")
+    assert made["communities"] == 51 and made["publications"] == 250 and made["follows"] == 50 + seed_demo.CROWD_READERS
+    from smartcloud.communities.social import my_profile
+    from smartcloud.communities.api import Caller
+    prof = my_profile(Caller("bru", anonymous=False, moderator=False))
+    assert prof["following"] == 50 and prof["followers"] == seed_demo.CROWD_READERS
+    p = next(s.to_dict() for s in be.db.collection("publications").limit(1).stream())
+    assert p["demo"] and p["keywords"] and "loved" in p["reactions"]
+    assert seed_demo.crowd(be, tester="bru")["publications"] == 0  # repeatable
+    seed_demo.remove(be)
+    assert seed_demo.status(be) == {"communities": 0, "publications": 0, "handles": 0, "follows": 0}
