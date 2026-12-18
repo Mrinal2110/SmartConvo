@@ -158,7 +158,7 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
           {slider("chip_lit_scale", "Lit chip size", "How much a lit chip grows.", "%")}
         </>)}
         {group("Scrolling", <>
-          {toggle("snap", "Settle on one card", "A fling stops on a card (feels like auto-moving). Off = free scrolling.")}
+          {toggle("snap", "Settle on one card (plain list)", "Plain list only: a fling stops on a card. The 3D deck always rests on one card, so no card is left half-way.")}
           {slider("snap_ms", "Settle time", "Only when settling is on. 0 uses the phone's own fling.", " ms")}
           {d.style === "list" && slider("shrink_pct", "Shrink as it leaves", "How much the top card shrinks while it scrolls away.", "%")}
           {d.style === "list" && slider("fade_pct", "Fade as it leaves", "How much the top card fades while it scrolls away.", "%")}

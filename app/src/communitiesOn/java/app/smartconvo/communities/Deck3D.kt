@@ -2,7 +2,6 @@ package app.smartconvo.communities
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -110,11 +109,11 @@ internal fun Deck3D(
                 }
                 val vIdx = -v / pxPerCard * look.flingPct / 100f
                 state.index.updateBounds(0f, last)
-                if (look.snap) {
+                // The 3D deck always comes to rest on one card (prototype): a card left half-way looks stuck.
+                // The Console's "Settle on a card" switch is for the plain list.
+                run {
                     val target = (state.index.value + vIdx * 0.25f).roundToInt().toFloat().coerceIn(0f, last)
                     state.index.animateTo(target, if (look.snapMs > 0) tween(look.snapMs) else spring(stiffness = Spring.StiffnessLow), vIdx)
-                } else {
-                    state.index.animateDecay(vIdx, exponentialDecay(frictionMultiplier = 1.6f))
                 }
             },
         ),

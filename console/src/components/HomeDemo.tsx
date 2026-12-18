@@ -44,7 +44,7 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
 
   const settle = useCallback((vIdx: number) => {
     const st = s.current, dd = dRef.current;
-    if (dd.snap) {
+    if (dd.snap || dd.style !== "list") { // the 3D deck always rests on one card, like the app
       st.target = Math.min(last, Math.max(0, Math.round(st.index + vIdx * 0.25)));
       st.tweenFrom = st.index; st.tweenStart = performance.now(); st.vel = vIdx;
     } else { st.target = null; st.vel = vIdx; }
