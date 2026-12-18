@@ -202,3 +202,7 @@ def test_deck_settings_defaults_and_bounds():
     d = config.validate("deck", {"zoom_pct": 120, "camera": 8, "lean": "forward"})
     assert d["zoom_pct"] == 120 and d["camera"] == 8 and d["lean"] == "forward"
     assert config.validate("deck", {"lean": "sideways"})["lean"] == "back"
+    d = config.validate("deck", {"show_file": False, "show_date": False, "card_min_dp": 320})
+    assert d["show_file"] is False and d["show_date"] is False and d["card_min_dp"] == 320 and d["show_source"] is True
+    with pytest.raises(ValueError):
+        config.validate("deck", {"card_min_dp": 900})

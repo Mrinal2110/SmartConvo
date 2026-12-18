@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -51,6 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -220,6 +222,14 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
     // The 3D deck (prototype): the head shows at the start and while going back, hides while going forward.
     val deckMode = look.style != "list"
     val deck = remember { DeckState() }
+    // Plain list: tap = focus too (the rest fade and blur); scrolling releases it.
+    var listFocus by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) listFocus = null }
+    // The card at the top of the plain list (lights its keywords, "03/25").
+    val listTop by remember(shown) { derivedStateOf {
+        val ids = list.layoutInfo.visibleItemsInfo.map { it.key }
+        shown.indexOfFirst { h -> h.p.id in ids }.coerceAtLeast(0)
+    } }
     LaunchedEffect(chosen, type) { deck.velocity = 0f; deck.index.snapTo(0f) }
     // The head stays until you've moved past the first card (a small scroll no longer hides it, Bru 18 Dec),
     // and slides away and back at an even pace so the deck below doesn't lurch.
@@ -310,11 +320,14 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 itemsIndexed(shown, key = { _, it -> it.p.id }) { i, h ->
                     DeckCard(
                         h, saved = h.p.id in saved, loved = h.p.id in loved, keywords = keywords, look = look, ink = inkFor(h.p, look),
-                        onOpen = { host.open("publication", h.p.id) },
+                        onOpen = { if (look.tapFocus) listFocus = if (listFocus == h.p.id) null else h.p.id else host.open("publication", h.p.id) },
                         onSource = { host.open("community", h.p.communityId) },
                         onSave = { toggleSave(h.p) }, onLove = { toggleLove(h.p) },
                         onAsk = { host.open("publication", h.p.id) },
-                        modifier = Modifier.graphicsLayer {
+                        focused = listFocus == h.p.id, onFile = { fileSheet = h.p },
+                        modifier = Modifier
+                            .then(if (listFocus != null && listFocus != h.p.id) Modifier.blur(5.dp).alpha(0.16f) else Modifier)
+                            .graphicsLayer {
                             // Swiping up sends the top card away: it shrinks and fades only once it reaches the head's
                             // bottom edge (wherever the head is now), lagging a little. Above that it would be hidden anyway.
                             val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == h.p.id }
@@ -337,8 +350,31 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                     )
                     if (i == shown.lastIndex) Spacer(Modifier.height(4.dp))
                 }
+                if (loaded && shown.isEmpty() && (chosen.isNotEmpty() || type != "All"))
+                    item { EndCard("No posts match this filter", "Tap ✕ in the row above to clear the filters.", solid = true) }
                 if (shown.isNotEmpty() && look.showEnd) item { EndCard("You're all caught up", "Pick more keywords or follow more people to see more documents.") }
                 error?.let { e -> item { Status(e, true) } }
+            }
+        }
+
+        if (!deckMode) {
+            // Load the next page as the list nears the end (same "Load ahead" setting as the deck).
+            val nearEnd = listTop >= shown.size - look.preload - 3
+            LaunchedEffect(nearEnd, more) {
+                val cur = more
+                if (nearEnd && cur != null && !busy) {
+                    val (items, next) = runCatching { Api.feed(cur, look.pageSize) }.getOrNull() ?: return@LaunchedEffect
+                    more = next
+                    val have = posts.map { it.p.id }.toSet()
+                    posts = (posts + Seen.keepAll(items).filter { it.id !in have }.map { HomePost(it, "Following", matchedIn(it, keywords)) })
+                        .sortedByDescending { it.p.publishedAt.orEmpty() }
+                }
+            }
+            // The reader's keywords at the sides, lit for the card at the top of the list (same as the deck).
+            if (look.keywordChips) {
+                val lit = shown.getOrNull(listTop)?.matched.orEmpty().map { it.lowercase() }.toSet()
+                KeywordChips(keywords, lit, topPx = headPx + headOffset, bottomPx = dockPx,
+                    modifier = if (listFocus != null) Modifier.zIndex(-1f).alpha(0.55f) else Modifier.zIndex(1f), look = look)
             }
         }
 
@@ -376,8 +412,8 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                     items(types, key = { "t$it" }) { t -> HomeChip(t, t == type, dot = if (t == "All") null else typeColor(t)) { type = t } }
                     if (look.showHud) item {
                         // "03/25": where you are in the deck (prototype HUD); the list shows the total only.
-                        val pos = if (deckMode) (deck.index.value.roundToInt() + 1).coerceAtMost(shown.size) else shown.size
-                        Text(if (deckMode) "%02d/%02d".format(pos, shown.size) else "%02d".format(shown.size), color = Muted, fontSize = 13.sp,
+                        val pos = if (deckMode) (deck.index.value.roundToInt() + 1).coerceAtMost(shown.size) else (listTop + 1).coerceAtMost(shown.size)
+                        Text("%02d/%02d".format(pos, shown.size), color = Muted, fontSize = 13.sp,
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.padding(start = 6.dp))
                     }
                 }
@@ -427,22 +463,22 @@ private fun DeckCard(
     val pinned = p.pinnedUntil != null
     val corner = look.cornerDp
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(corner.dp)).background(ink.bg)
+        modifier.fillMaxWidth().heightIn(min = look.cardMinDp.dp).clip(RoundedCornerShape(corner.dp)).background(ink.bg)
             .border(if (focused) 2.dp else 1.dp, if (focused) ink.accent else ink.line, RoundedCornerShape(corner.dp))
             .combinedClickable(onClick = onOpen, onDoubleClick = if (look.doubleTapSource) onSource else null, onClickLabel = "Open the post").padding(look.cardPadDp.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (pinned) {
+            if (pinned && look.showPinned) {
                 Icon(painterResource(R.drawable.nk_pin), null, Modifier.size(14.dp), tint = ink.accent)
                 Text("Pinned", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink.accent, modifier = Modifier.padding(start = 3.dp, end = 6.dp))
             }
-            Text(p.communityName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (p.verified) Box(
+            if (look.showSource) Text(p.communityName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (p.verified && look.showVerified) Box(
                 Modifier.padding(start = 4.dp).size(15.dp).clip(CircleShape).background(ink.accent),
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.nk_check), null, Modifier.size(10.dp), tint = ink.bg) }
             Spacer(Modifier.weight(1f))
-            Text(ago(p.publishedAt), fontSize = 12.sp, color = ink.muted)
+            if (look.showDate) Text(ago(p.publishedAt), fontSize = 12.sp, color = ink.muted)
         }
         Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = look.titleSp.sp, lineHeight = (look.titleSp * 1.24f).sp, color = ink.text, modifier = Modifier.padding(top = 8.dp))
         if (look.showReason) Text("@${p.communityHandle} · ${h.reason}", fontSize = 13.sp, color = ink.muted, modifier = Modifier.padding(top = 4.dp))
@@ -450,17 +486,17 @@ private fun DeckCard(
             marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.accent), fontSize = look.bodySp.sp, lineHeight = (look.bodySp * 1.4f).sp, color = ink.text, maxLines = look.descLines, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 10.dp),
         )
-        if (p.kind != "text") Row(
+        if (p.kind != "text" && look.showFile) Row(
             Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, ink.line, RoundedCornerShape(14.dp))
                 .pressable(label = "Open the file", onClick = onFile).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The file-type tag in its colour (prototype .ftag), white letters.
-            Text(typeOf(p).uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            if (look.showTypeTag) Text(typeOf(p).uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(typeColor(typeOf(p))).padding(horizontal = 5.dp, vertical = 2.dp))
-            Spacer(Modifier.width(10.dp))
+            if (look.showTypeTag) Spacer(Modifier.width(10.dp))
             Text(fileName(p), fontSize = 14.sp, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(deckSize(p.size), fontSize = 12.sp, color = ink.muted, modifier = Modifier.padding(start = 8.dp))
+            if (look.showFileSize) Text(deckSize(p.size), fontSize = 12.sp, color = ink.muted, modifier = Modifier.padding(start = 8.dp))
         }
         if (look.showBookmark || look.showLoved || look.showAsk) Row(
             Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -35,9 +35,9 @@ const PRESETS: Record<string, Partial<Deck>> = {
 type HexKey = `${"light" | "dark"}_${"bg" | "text" | "muted" | "accent"}_hex`;
 type Num = "shrink_pct" | "fade_pct" | "lag_pct" | "snap_ms" | "page_size" | "corner_dp" | "gap_dp" | "pages" | "desc_lines"
   | "behind" | "tilt10" | "max_tilt" | "away_tilt10" | "away_dp" | "depth" | "back_shrink10" | "dim_pct" | "speed_pct" | "fling_pct" | "follow_pct"
-  | "front_height_pct" | "strip_dp" | "side_dp" | "top_gap_dp" | "card_pad_dp" | "title_sp" | "body_sp" | "away_fade_pct" | "away_grow10" | "chip_sp" | "chip_blur10" | "chip_opacity" | "chip_lit_scale" | "pull_dp" | "preload" | "zoom_pct" | "camera";
+  | "front_height_pct" | "strip_dp" | "side_dp" | "top_gap_dp" | "card_pad_dp" | "title_sp" | "body_sp" | "away_fade_pct" | "away_grow10" | "chip_sp" | "chip_blur10" | "chip_opacity" | "chip_lit_scale" | "pull_dp" | "preload" | "zoom_pct" | "camera" | "card_min_dp";
 type Flag = "snap" | "hide_head" | "pull_refresh" | "double_tap_source" | "show_sources" | "show_types" | "show_reason"
-  | "mark_keywords" | "show_bookmark" | "show_loved" | "show_ask" | "show_end" | "keyword_chips" | "tap_focus" | "show_counts" | "show_hud" | "show_char_count";
+  | "mark_keywords" | "show_source" | "show_date" | "show_verified" | "show_pinned" | "show_file" | "show_file_size" | "show_type_tag" | "show_bookmark" | "show_loved" | "show_ask" | "show_end" | "keyword_chips" | "tap_focus" | "show_counts" | "show_hud" | "show_char_count";
 
 /** Home deck feel (Bru: design knobs are admin-only; every user gets the same screen). Phones pick it up on their next start. */
 export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
@@ -190,6 +190,14 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
           {toggle("show_ask", "Ask button", "Ask the document a question.")}
           {toggle("show_counts", "Counts on buttons", "How many bookmarked and loved it.")}
           {toggle("show_char_count", "Characters used", "\"120/300\" at the bottom right of each card.")}
+          {toggle("show_source", "Who posted it", "The community's name at the top of the card.")}
+          {toggle("show_verified", "Verified tick", "The tick after a verified community's name.")}
+          {toggle("show_date", "Date", "\"2h\" or \"3d\" at the top right.")}
+          {toggle("show_pinned", "Pinned label", "\"Pinned\" on posts the community pinned.")}
+          {toggle("show_file", "File box", "The box with the file's type, name and size. Off = tap the card to reach the file.")}
+          {d.show_file && toggle("show_file_size", "File size", "\"2.4 MB\" in the file box.")}
+          {d.show_file && toggle("show_type_tag", "File type tag", "The coloured PDF / DOCX / Text tag in the file box.")}
+          {slider("card_min_dp", "Least card height", "Every card is at least this tall (0 = as tall as its content). Makes cards the same size.", " dp")}
         </>)}
         {group("Top and bottom of Home", <>
           {toggle("show_sources", "Who-posted row", "Chips under the top bar to show one community's posts.")}
