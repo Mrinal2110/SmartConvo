@@ -71,7 +71,7 @@ internal fun spotlightLit(vm: AppViewModel, docId: String, answer: AnswerRecord?
     answer != null && SourceJump.marks(vm, answer, docId).any { it.page != null }
 
 @Composable
-internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRecord?, keyboard: Boolean, stageHeightPx: Int, modifier: Modifier = Modifier) {
+internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRecord?, keyboard: Boolean, stageHeightPx: Int, visible: Boolean = true, modifier: Modifier = Modifier) {
     val doc = vm.document(docId) ?: return
     if (!spotlightPossible(vm, docId) || stageHeightPx <= 0) return
     val pages by produceState<PdfPages?>(null, docId, doc.revision) {
@@ -90,7 +90,7 @@ internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRe
     val lit = page != null && page in 1..p.count
 
     val reduce = LocalReduceMotion.current
-    val alpha by animateFloatAsState(if (lit) 1f else 0.35f, if (reduce) tween(0) else tween(350), label = "spot")
+    val alpha by animateFloatAsState(if (!visible) 0f else if (lit) 1f else 0.35f, if (reduce) tween(0) else tween(350), label = "spot")
     val yFraction by animateFloatAsState(if (keyboard) KEYBOARD_Y else RESTING_Y, if (reduce) tween(0) else tween(300, easing = FastOutSlowInEasing), label = "spotY")
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
