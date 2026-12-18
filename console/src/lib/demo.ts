@@ -94,6 +94,7 @@ const communities = {
 
 const publications = {
   items: [
+    { id: "dp1", title: "Term 2 exam timetable", kind: "file", mime: "application/pdf", size: 2100, status: "ready", community_id: "d1", community_handle: "maplewood_school", community_name: "Maplewood Public School", verified: true, reports: 0, allow_saving: true, created_at: iso(0.2), published_at: iso(0.2), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: "dore-dem", demo: true, saves: 12, discussions: 3 },
     { id: "p1", title: "Term 2 fee schedule", kind: "file", mime: "application/pdf", size: 182000, status: "ready", community_id: "c3", community_handle: "riverside_parents", community_name: "Riverside Parents", verified: true, reports: 0, allow_saving: true, created_at: iso(1), published_at: iso(1), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: "0c44e1aa" },
     { id: "p9z8y7", title: "Sports day volunteer list", kind: "file", mime: "application/pdf", size: 64000, status: "ready", community_id: "c3", community_handle: "riverside_parents", community_name: "Riverside Parents", verified: true, reports: 1, allow_saving: false, created_at: iso(2), published_at: iso(2), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: "0c44e1aa" },
     { id: "p1a2b3c4d5", title: "Class 10 maths guide, all chapters", kind: "file", mime: "application/pdf", size: 9400000, status: "hidden", community_id: "c9", community_handle: "brightminds", community_name: "Bright Minds Tuition", verified: false, reports: 5, allow_saving: true, created_at: iso(3), published_at: iso(3), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: "a81f02c3" },
@@ -127,7 +128,20 @@ const settings = {
   moderation: { auto_hide_reports: 5, new_account_days: 30, strict_after_strikes: 2,
     limits_new: { community: 1, publication: 5, note: 10, report: 10 }, limits_old: { community: 3, publication: 30, note: 30, report: 30 } },
   switches: { usage_paused: false, publishing_paused: false },
-  bounds: { auto_hide_reports: [2, 100], new_account_days: [0, 365], strict_after_strikes: [1, 50], limit: [0, 1000] },
+  deck: { shrink_pct: 8, fade_pct: 85, lag_pct: 100, snap: false, snap_ms: 0, page_size: 20, corner_dp: 22,
+    gap_dp: 14, pages: 5, desc_lines: 6, hide_head: true, pull_refresh: true, double_tap_source: true, show_sources: true,
+    show_types: true, show_reason: true, mark_keywords: true, show_bookmark: true, show_loved: true, show_ask: true, show_end: true,
+    style: "deck", behind: 4, tilt10: 32, max_tilt: 16, away_tilt10: 55, away_dp: 280, depth: 90, back_shrink10: 35, dim_pct: 50,
+    speed_pct: 100, fling_pct: 100, keyword_chips: true,
+    follow_pct: 20, tap_focus: true, show_counts: true, show_hud: true, show_char_count: true,
+    light_bg_hex: "#FFFFFF", light_text_hex: "#0A0A0A", light_muted_hex: "#6B7280", light_accent_hex: "#005EA8",
+    dark_bg_hex: "#161616", dark_text_hex: "#FAFAFA", dark_muted_hex: "#9CA3AF", dark_accent_hex: "#78CAFF", dark_for: "people",
+    front_height_pct: 60, strip_dp: 22, side_dp: 22, top_gap_dp: 12, card_pad_dp: 18, title_sp: 21, body_sp: 15, away_fade_pct: 110, away_grow10: 40, chip_sp: 9, chip_blur10: 18, chip_opacity: 65, chip_lit_scale: 108, pull_dp: 60, preload: 4, zoom_pct: 100, camera: 14, lean: "back", show_source: true, show_date: true, show_verified: true, show_pinned: true, show_file: true, show_file_size: true, show_type_tag: true, card_min_dp: 0 },
+  bounds: { auto_hide_reports: [2, 100], new_account_days: [0, 365], strict_after_strikes: [1, 50], limit: [0, 1000],
+    shrink_pct: [0, 30], fade_pct: [0, 100], lag_pct: [0, 100], snap_ms: [0, 1200], page_size: [5, 50], corner_dp: [0, 40], gap_dp: [0, 40], pages: [1, 10], desc_lines: [0, 12],
+    behind: [1, 8], tilt10: [0, 150], max_tilt: [0, 40], away_tilt10: [0, 200], away_dp: [100, 500], depth: [0, 300], back_shrink10: [0, 100],
+    dim_pct: [0, 80], speed_pct: [30, 300], fling_pct: [0, 300], follow_pct: [5, 100],
+    front_height_pct: [30, 90], strip_dp: [8, 60], side_dp: [0, 48], top_gap_dp: [0, 48], card_pad_dp: [8, 32], title_sp: [14, 30], body_sp: [11, 20], away_fade_pct: [20, 300], away_grow10: [0, 150], chip_sp: [7, 14], chip_blur10: [0, 60], chip_opacity: [10, 100], chip_lit_scale: [100, 130], pull_dp: [30, 150], preload: [1, 15], zoom_pct: [70, 130], camera: [4, 40], card_min_dp: [0, 600] },
   editable: true,
   info: { usage_retention_days: 90, audit_retention_days: 365, removed_hold_days: 30, ga4_forwarding: true, ga4_platforms: ["windows"], platforms: ["android", "ios", "windows"], appcheck_mode: "enforce" },
 };
@@ -139,11 +153,27 @@ const staff = {
   ],
 };
 
+let demoCounts = { communities: 59, publications: 311, handles: 59, follows: 466 };
+
+const content = {
+  totals: { communities: 63, publications: 318, follows: 472, saves: 41, reactions: 96, demo_communities: 59, demo_publications: 311 },
+  top: [
+    { id: "d1", name: "Maplewood Public School", handle: "maplewood_school", followers: 7, publications: 4, verified: true, demo: true },
+    { id: "c3", name: "Riverside Parents", handle: "riverside_parents", followers: 6, publications: 38, verified: false, demo: false },
+    { id: "d2", name: "Kestrel Heights Residents' Society", handle: "kestrel_heights", followers: 7, publications: 10, verified: true, demo: true },
+  ],
+};
+
 export async function demoFetch(method: string, path: string, _body?: unknown): Promise<Response> {
   await new Promise((r) => setTimeout(r, 120));
   const [p, query] = path.split("?");
   const q = new URLSearchParams(query || "");
   const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
+  if (method === "POST" && p.startsWith("/demo/account/")) return json({ done: true, result: { linked: true }, counts: demoCounts });
+  if (method === "POST" && p.startsWith("/demo/")) {
+    demoCounts = p.endsWith("/remove") ? { communities: 0, publications: 0, handles: 0, follows: 0 } : { communities: 59, publications: 311, handles: 59, follows: 466 };
+    return json({ done: true, counts: demoCounts });
+  }
   if (method !== "GET") return json({ ok: true, status: "removed", reports_closed: 1, email: "person@example.com", changed: [] });
   if (p === "/me") return json({ uid: "d00e5a11b2c3", email: "owner@example.com", name: "Demo Admin", role: "admin" });
   if (p === "/overview") return json(overview(q));
@@ -161,6 +191,9 @@ export async function demoFetch(method: string, path: string, _body?: unknown): 
   if (p.startsWith("/users/")) return json({ ...users.items[0], communities: [{ id: "c3", handle: "riverside_parents", status: "active" }], publications: 38 });
   if (p === "/audit") return json(audit);
   if (p === "/settings") return json(settings);
+  if (p === "/content") return json(content);
+  if (p === "/demo") return json({ counts: demoCounts, plan: { communities: 59, publications: 311 } });
+  if (p === "/official") return json({ items: [] });
   if (p === "/staff") return json(staff);
   return json({ detail: "not found" }, 404);
 }

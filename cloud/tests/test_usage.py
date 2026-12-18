@@ -158,3 +158,51 @@ def test_only_moderators_read_the_summary(env):
     assert r.status_code == 200, r.text
     android = [d for d in r.json()["days"] if d["platform"] == "android"]
     assert android and android[0]["events"].get("source_open", 0) >= 1
+
+
+def test_answer_facts_feed_the_learning_loop_without_questions():
+    from smartcloud.communities import usage
+    miss = usage.signal_of("install-1234", "question_missing", 1.0,
+                           {"step": "table", "recovered": "no", "confidence": "none", "check": "none"})
+    assert (miss.kind, miss.question, miss.strategy, miss.intent) == ("miss", "", "table", "table")
+    rescued = usage.signal_of("install-1234", "question_answered", 1.0,
+                              {"step": "field_or_prose", "recovered": "yes", "confidence": "sure", "check": "passed"})
+    assert (rescued.kind, rescued.strategy, rescued.confidence) == ("recovered", "recovered:field_or_prose", 0.9)
+    assert usage.signal_of("install-1234", "question_answered", 1.0,
+                           {"step": "table", "recovered": "no", "confidence": "sure", "check": "passed"}) is None
+    assert usage.bad_props("question_answered", {"step": "table", "recovered": "no"}) is None
+    assert usage.bad_props("question_answered", {"question": "anything"})
+
+
+def test_step_misses_are_counted_not_shown_as_questions():
+    from smartcloud import packs
+    from smartcloud.communities import usage
+    sig = [usage.signal_of(f"install-{i:04d}", "question_missing", 1.0, {"step": "table"}) for i in range(6)]
+    out = packs.propose(sig, min_installs=5)
+    assert out["unanswered"] == [] and out["missed_steps"] == [{"step": "table", "installs": 6}]
+
+
+def test_deck_settings_defaults_and_bounds():
+    from smartcloud.communities import config
+    d = config.validate("deck", {})
+    assert d["shrink_pct"] == 8 and d["snap"] is False and d["page_size"] == 20
+    assert config.validate("deck", {"lag_pct": 50})["lag_pct"] == 50
+    import pytest
+    with pytest.raises(ValueError):
+        config.validate("deck", {"page_size": 500})
+    d = config.validate("deck", {"show_ask": False, "pages": 3, "hide_head": "no"})
+    assert d["show_ask"] is False and d["pages"] == 3 and d["hide_head"] is True and d["gap_dp"] == 14
+    with pytest.raises(ValueError):
+        config.validate("deck", {"pages": 0})
+    d = config.validate("deck", {"style": "list", "tilt10": 70})
+    assert d["style"] == "list" and d["tilt10"] == 70 and d["keyword_chips"] is True
+    assert config.validate("deck", {"style": "spiral"})["style"] == "deck"
+    d = config.validate("deck", {"dark_bg_hex": "#112233", "light_bg_hex": "red", "dark_for": "all"})
+    assert d["dark_bg_hex"] == "#112233" and d["light_bg_hex"] == "#FFFFFF" and d["dark_for"] == "all"
+    d = config.validate("deck", {"zoom_pct": 120, "camera": 8, "lean": "forward"})
+    assert d["zoom_pct"] == 120 and d["camera"] == 8 and d["lean"] == "forward"
+    assert config.validate("deck", {"lean": "sideways"})["lean"] == "back"
+    d = config.validate("deck", {"show_file": False, "show_date": False, "card_min_dp": 320})
+    assert d["show_file"] is False and d["show_date"] is False and d["card_min_dp"] == 320 and d["show_source"] is True
+    with pytest.raises(ValueError):
+        config.validate("deck", {"card_min_dp": 900})

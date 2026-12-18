@@ -66,6 +66,7 @@ object CommunitiesEntry {
         PushTokens.init(app)
         Dore.init(app)
         Usage.init(app)
+        WordPacks.init(app)
         analytics = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).getBoolean("analytics", false)
         if (analytics) event(Event.BETA_OPEN)
         PushTokens.register()
@@ -97,6 +98,8 @@ object CommunitiesEntry {
             }
             "profile" -> ProfilePage(host)
             "activity" -> ActivityPage(host)
+            "people" -> PeoplePage(host, arg.toIntOrNull() ?: 0)
+            "person" -> PersonPage(host, arg)
             "search" -> androidx.compose.runtime.LaunchedEffect(route) { host.back(); host.openSearch() }
             "inbox" -> InboxPage(host)
             else -> androidx.compose.runtime.LaunchedEffect(route) { host.back() }

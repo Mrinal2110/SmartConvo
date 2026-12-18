@@ -33,7 +33,7 @@ export type ReportItem = {
 export type Community = {
   id: string; handle: string; name: string; description: string; status: string; verified: boolean;
   followers: number; publications: number; reports: number; created_at: string; removed_at: string | null;
-  removed_reason: string | null; owner: string | null; admins: number;
+  removed_reason: string | null; owner: string | null; admins: number; demo?: boolean;
 };
 
 export type Publication = {
@@ -41,6 +41,18 @@ export type Publication = {
   community_id: string; community_handle: string | null; community_name: string | null; verified: boolean;
   reports: number; allow_saving: boolean; created_at: string; published_at: string | null; removed_at: string | null;
   removed_reason: string | null; purge_after: string | null; purged_at: string | null; author: string | null;
+  demo?: boolean; saves?: number; discussions?: number;
+};
+
+export type Content = {
+  totals: { communities: number; publications: number; follows: number; saves: number; reactions: number;
+    demo_communities: number; demo_publications: number };
+  top: { id: string; name: string; handle: string; followers: number; publications: number; verified: boolean; demo: boolean }[];
+};
+
+export type DemoStatus = {
+  counts: { communities: number; publications: number; handles: number; follows: number; users?: number; people_follows?: number };
+  plan: { communities: number; publications: number };
 };
 
 export type UserRow = {
@@ -60,12 +72,28 @@ export type StaffRow = {
   revoked_at: string | null;
 };
 
+export type Deck = {
+  shrink_pct: number; fade_pct: number; lag_pct: number; snap: boolean; snap_ms: number; page_size: number; corner_dp: number;
+  gap_dp: number; pages: number; desc_lines: number;
+  hide_head: boolean; pull_refresh: boolean; double_tap_source: boolean; show_sources: boolean; show_types: boolean;
+  show_reason: boolean; mark_keywords: boolean; show_bookmark: boolean; show_loved: boolean; show_ask: boolean; show_end: boolean;
+  style: "deck" | "list"; behind: number; tilt10: number; max_tilt: number; away_tilt10: number; away_dp: number; depth: number;
+  back_shrink10: number; dim_pct: number; speed_pct: number; fling_pct: number; keyword_chips: boolean;
+  follow_pct: number; tap_focus: boolean; show_counts: boolean; show_hud: boolean; show_char_count: boolean;
+  light_bg_hex: string; light_text_hex: string; light_muted_hex: string; light_accent_hex: string;
+  dark_bg_hex: string; dark_text_hex: string; dark_muted_hex: string; dark_accent_hex: string;
+  dark_for: "people" | "verified" | "unverified" | "all" | "none";
+  front_height_pct: number; strip_dp: number; side_dp: number; top_gap_dp: number; card_pad_dp: number; title_sp: number; body_sp: number; away_fade_pct: number; away_grow10: number; chip_sp: number; chip_blur10: number; chip_opacity: number; chip_lit_scale: number; pull_dp: number; preload: number; zoom_pct: number; camera: number; lean: "back" | "forward";
+  show_source: boolean; show_date: boolean; show_verified: boolean; show_pinned: boolean; show_file: boolean; show_file_size: boolean; show_type_tag: boolean; card_min_dp: number;
+};
+
 export type Settings = {
   moderation: {
     auto_hide_reports: number; new_account_days: number; strict_after_strikes: number;
     limits_new: Record<string, number>; limits_old: Record<string, number>;
   };
   switches: { usage_paused: boolean; publishing_paused: boolean };
+  deck: Deck;
   bounds: Record<string, [number, number]>;
   editable: boolean;
   info: {

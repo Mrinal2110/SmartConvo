@@ -8,7 +8,7 @@ import { Card, ErrorBox, Loading, PageHeader, Segmented, Stat } from "../compone
 import { get, qs } from "../lib/api";
 import { SERIES } from "../lib/chart";
 import { change, day, eventLabel, num, pct, people, PLATFORM_LABEL } from "../lib/format";
-import type { Overview as O, Platform } from "../lib/types";
+import type { Content, Overview as O, Platform } from "../lib/types";
 import { useTheme } from "../lib/theme";
 
 const PLATFORMS: Platform[] = ["android", "ios", "windows"];
@@ -31,6 +31,7 @@ export function Overview() {
           </a>
         )}
       </PageHeader>
+      <ContentNow />
       {q.isLoading && <Loading />}
       {q.error && <ErrorBox error={q.error} />}
       {q.data && <Body o={q.data} />}
@@ -185,5 +186,37 @@ function ActiveChart({ o }: { o: O }) {
         </div>
       </details>
     </figure>
+  );
+}
+
+/** What is in Community right now (not usage): totals, how much is demo data, and the most followed communities. */
+function ContentNow() {
+  const q = useQuery({ queryKey: ["content"], queryFn: () => get<Content>("/content") });
+  if (q.isLoading) return <Loading />;
+  if (q.error) return <ErrorBox error={q.error} />;
+  const t = q.data!.totals;
+  return (
+    <div className="grid lg:grid-cols-[2fr_1fr] gap-5 mb-6">
+      <Card title="Community now">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-5">
+          <Stat label="Communities" value={num(t.communities)} hint={t.demo_communities ? `${num(t.demo_communities)} demo` : undefined} />
+          <Stat label="Posts" value={num(t.publications)} hint={t.demo_publications ? `${num(t.demo_publications)} demo` : undefined} />
+          <Stat label="Follows" value={num(t.follows)} />
+          <Stat label="Saves" value={num(t.saves)} />
+          <Stat label="Reactions" value={num(t.reactions)} />
+        </div>
+        {!!t.demo_publications && <p className="text-xs muted mt-4">Demo data is loaded. Manage it on the <a className="link" href="#/demo">Demo data</a> page.</p>}
+      </Card>
+      <Card title="Most followed">
+        <ol className="text-sm grid gap-1">
+          {q.data!.top.map((c) => (
+            <li key={c.id} className="flex justify-between gap-2">
+              <span className="truncate">{c.name}{c.demo && <span className="muted"> · demo</span>}</span>
+              <span className="tabular-nums muted">{num(c.followers)}</span>
+            </li>
+          ))}
+        </ol>
+      </Card>
+    </div>
   );
 }

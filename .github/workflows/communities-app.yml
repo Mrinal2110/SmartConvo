@@ -91,7 +91,7 @@ jobs:
           fi
           gh release create "$tag" "out/dore-${ver}.apk" --repo "$GITHUB_REPOSITORY" --prerelease \
             --target "$GITHUB_SHA" --title "${name} (${GITHUB_SHA::7})" \
-            --notes "${name}: monochrome look, Home deck from your keywords, welcome guide, messenger-style file chats with Spotlight (the answer's sentence lit on the PDF page), tags in My Space (tap a file to chat), / short names, no file limit, better file reading (RTF, old Office files), Hindi scans, Google document scanner. Test build signed with the DoRe key."
+            --notes "${name}: Home is a stacked deck (each card stays pinned while the next slides over it), the top bar moves with your finger, Home look set from the Console, keyword search over every Community post, answers help the cloud learn (only if you share usage stats), no boxed empty card. Test build signed with the DoRe key."
       # Settings > Check for updates: the APK and app/latest.json go to the Community bucket; the cloud hands
       # signed-in testers a 10-minute link (/v1/c/app/latest). Skipped, never failing the build, without GCP access.
       - name: Sign in to Google Cloud (tester updates)

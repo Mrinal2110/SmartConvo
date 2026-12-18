@@ -13,6 +13,8 @@ type Tab = "publications" | "communities";
 export function Library({ toast }: { toast: (m: string) => void }) {
   const [tab, setTab] = useState<Tab>("publications");
   const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
+  const [origin, setOrigin] = useState<"all" | "real" | "demo">("all");
   const [openPub, setOpenPub] = useState<Publication | null>(null);
   const [openCom, setOpenCom] = useState<Community | null>(null);
   const statuses = tab === "publications"
@@ -24,19 +26,37 @@ export function Library({ toast }: { toast: (m: string) => void }) {
     initialPageParam: "" as string,
     getNextPageParam: (p) => p.next ?? undefined,
   });
-  const items = q.data?.pages.flatMap((p) => p.items) ?? [];
+  const loaded = q.data?.pages.flatMap((p) => p.items) ?? [];
+  // Search and the demo filter work on what is loaded; "Load more" brings in older items.
+  const needle = search.trim().toLowerCase();
+  const items = loaded.filter((it) => {
+    const demo = !!(it as Publication).demo;
+    if (origin === "demo" && !demo) return false;
+    if (origin === "real" && demo) return false;
+    if (!needle) return true;
+    const hay = tab === "publications"
+      ? [(it as Publication).title, (it as Publication).community_name, (it as Publication).community_handle]
+      : [(it as Community).name, (it as Community).handle, (it as Community).description];
+    return hay.some((h) => (h ?? "").toLowerCase().includes(needle));
+  });
   return (
     <>
       <PageHeader title="Library" sub="Every community and publication, newest first. Metadata only.">
         <Segmented label="Show" value={tab} onChange={(t) => { setTab(t); setStatus(""); }}
           options={[{ value: "publications", label: "Publications" }, { value: "communities", label: "Communities" }]} />
+        <input className="input input-sm w-48" type="search" placeholder="Search title, community" aria-label="Search"
+          value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Segmented label="Origin" value={origin} onChange={setOrigin}
+          options={[{ value: "all", label: "All" }, { value: "real", label: "Real" }, { value: "demo", label: "Demo" }]} />
+        <button className="btn btn-ghost btn-sm" disabled={!items.length} onClick={() => exportCsv(tab, items)}>Export CSV</button>
         <select aria-label="Status" className="select select-sm w-36" value={status} onChange={(e) => setStatus(e.target.value)}>
           {statuses.map((s) => <option key={s} value={s}>{s ? s[0].toUpperCase() + s.slice(1) : "Any status"}</option>)}
         </select>
       </PageHeader>
       {q.isLoading && <Loading />}
       {q.error && <ErrorBox error={q.error} />}
-      {q.data && !items.length && <Card><Empty>Nothing here.</Empty></Card>}
+      {q.data && !items.length && <Card><Empty>{loaded.length ? "Nothing matches. Try Load more or clear the search." : "Nothing here."}</Empty></Card>}
+      {!!loaded.length && <p className="text-xs muted mb-2">Showing {items.length} of {loaded.length} loaded.</p>}
       {!!items.length && (
         <Card className="p-0 overflow-x-auto">
           {tab === "publications" ? (
@@ -45,7 +65,7 @@ export function Library({ toast }: { toast: (m: string) => void }) {
               <tbody>{(items as Publication[]).map((p) => (
                 <tr key={p.id} className="hover:bg-base-200 cursor-pointer" onClick={() => setOpenPub(p)} tabIndex={0}
                   onKeyDown={(e) => e.key === "Enter" && setOpenPub(p)}>
-                  <td className="max-w-[22rem] truncate font-medium">{p.title}</td>
+                  <td className="max-w-[22rem] truncate font-medium">{p.title}{p.demo && <span className="ml-2"><Badge tone="warn">demo</Badge></span>}</td>
                   <td className="muted">{p.community_name}</td>
                   <td><Badge tone={statusTone(p.status)}>{p.status}</Badge></td>
                   <td className="text-right tabular-nums">{num(p.reports)}</td>
@@ -60,7 +80,7 @@ export function Library({ toast }: { toast: (m: string) => void }) {
               <tbody>{(items as Community[]).map((c) => (
                 <tr key={c.id} className="hover:bg-base-200 cursor-pointer" onClick={() => setOpenCom(c)} tabIndex={0}
                   onKeyDown={(e) => e.key === "Enter" && setOpenCom(c)}>
-                  <td className="font-medium"><span className="inline-flex items-center gap-1">{c.name}{c.verified && <IconRosetteDiscountCheck size={16} stroke={1.5} className="text-accent" aria-label="Verified" />}</span></td>
+                  <td className="font-medium"><span className="inline-flex items-center gap-1">{c.name}{c.verified && <IconRosetteDiscountCheck size={16} stroke={1.5} className="text-accent" aria-label="Verified" />}{c.demo && <Badge tone="warn">demo</Badge>}</span></td>
                   <td className="muted">@{c.handle}</td>
                   <td><Badge tone={statusTone(c.status)}>{c.status}</Badge></td>
                   <td className="text-right tabular-nums">{num(c.followers)}</td>
@@ -158,4 +178,22 @@ function CommunityDrawer({ c, onClose, toast }: { c: Community; onClose: () => v
       {c.description && <p className="text-sm mt-6 whitespace-pre-wrap">{c.description}</p>}
     </Drawer>
   );
+}
+
+/** The rows on screen as a CSV file (opens in Excel or Sheets). */
+function exportCsv(tab: Tab, rows: (Publication | Community)[]) {
+  const cols = tab === "publications"
+    ? ["id", "title", "community_name", "status", "reports", "allow_saving", "published_at", "demo"]
+    : ["id", "name", "handle", "status", "followers", "publications", "reports", "created_at", "demo"];
+  const cell = (v: unknown) => {
+    const t = v === null || v === undefined ? "" : String(v);
+    // Quote everything, and stop spreadsheet formulas from text that starts with = + - @.
+    return `"${(/^[=+\-@]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`;
+  };
+  const csv = [cols.join(","), ...rows.map((r) => cols.map((c) => cell((r as Record<string, unknown>)[c])).join(","))].join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = `dore-${tab}-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
 }

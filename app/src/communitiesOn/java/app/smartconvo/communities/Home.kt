@@ -125,7 +125,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
                         Text(listOfNotNull(me?.username?.let { "@$it" }, me?.let { "${it.followers} followers · ${it.following} following" }).joinToString(" · "),
                             fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    PillButton("Post", modifier = Modifier.height(44.dp)) {
+                    PillButton("Post", modifier = Modifier.height(38.dp)) {
                         val mine = owned.ifEmpty { me?.communities.orEmpty() }
                         if (mine.isEmpty()) host.open("create", "") else host.open("publish", mine.first().id)
                     }
@@ -328,7 +328,7 @@ internal fun CommunityPage(host: CommunitiesHost, id: String) {
             Text("${count(cur.followers, "follower")} · ${count(cur.publications, "publication")}", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
             Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (cur.isAdmin) {
-                    PillButton("Publish", androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.nk_plus), modifier = Modifier.height(46.dp)) { host.open("publish", cur.id) }
+                    PillButton("Publish", androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.nk_plus), modifier = Modifier.height(38.dp)) { host.open("publish", cur.id) }
                     QuietButton("Notice", icon = R.drawable.nk_bell) { host.open("publish", cur.id + "|notice") }
                     QuietButton("Questions", icon = R.drawable.nk_inbox) { host.open("notes", cur.id) }
                 } else if (cur.following) {
@@ -390,7 +390,7 @@ internal fun CreatePage(host: CommunitiesHost) {
     val ok = name.trim().length >= 2 && handle.length >= 3 && Dore.verified.value
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         KitTop("New community", host.back) {
-            PillButton(if (busy) "Creating" else "Create", enabled = ok && !busy, modifier = Modifier.height(44.dp)) {
+            PillButton(if (busy) "Creating" else "Create", enabled = ok && !busy, modifier = Modifier.height(38.dp)) {
                 scope.work({ busy = it }, { error = it }) {
                     val c = Seen.keep(Api.create(handle, name.trim(), about.trim(), kinds[kind].first))
                     PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_CREATE)
