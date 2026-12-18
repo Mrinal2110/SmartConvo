@@ -526,19 +526,43 @@ class AnswerEngine(
     private fun withAskedNextSentence(q: String, a: AnswerRecord, idx: LibraryIndex): AnswerRecord {
         if (a.outcome != Outcome.ANSWERED || a.citations.size != 1) return a
         val c = a.citations.single()
-        val missing = Text.contentTokens(q).filter { it !in INTENT_WORDS }.map(Text::stem).toSet() - Text.contentTokens(a.display).map(Text::stem).toSet()
+        val baseMissing = Text.contentTokens(q).filter { it !in INTENT_WORDS }.map(Text::stem).toSet() - Text.contentTokens(a.display).map(Text::stem).toSet()
         val doc = idx.docById[c.docId]
         // A hard-wrapped text file with no full stops, cut mid-sentence ("… a measure of five or" /
         // "six characters to a word"): the next block's first line finishes it.
-        if (doc?.format == app.smartconvo.engine.DocFormat.TXT && c.end >= c.blockText.trimEnd().length &&
-            c.blockText.none { it in ".!?:" } && '\n' in c.blockText.trim()) {
+        val noStops = doc?.format == app.smartconvo.engine.DocFormat.TXT && c.blockText.none { it in ".!?:" } && '\n' in c.blockText.trim()
+        // The picked words stop short of the block's end ("… per line was used" / "such as 10 words per line"):
+        // without full stops there is no sentence end to stop at, so show the rest of the block.
+        val rest = c.blockText.substring(minOf(c.end, c.blockText.length)).trimEnd()
+        if (noStops && rest.isNotBlank() && rest.length <= 80) {
+            return a.copy(display = a.display.trimEnd() + " " + rest.trim().replace(Regex("\\s+"), " "),
+                speech = a.speech.trimEnd() + " " + rest.trim(), citations = listOf(c.copy(end = c.start + c.blockText.substring(c.start).trimEnd().length)))
+        }
+        if (noStops && c.end >= c.blockText.trimEnd().length) {
             val nb = doc.blocks.getOrNull(c.blockOrdinal + 1)?.takeIf { it.kind == app.smartconvo.engine.BlockKind.LINE } ?: return a
             val line = nb.text.lineSequence().first().trim()
             val joined = a.display.trimEnd() + " " + line
             return a.copy(display = joined, speech = a.speech.trimEnd() + " " + line,
                 citations = listOf(c, Citation(c.docId, c.revision, c.docName, nb.ordinal, nb.locator, 0, line.length, nb.text)))
         }
+        // "mean" is a stop word for "what does X mean", but in "the mean salary" it is the statistic asked for.
+        val statWords = Text.tokens(q).filter { it in AskKinds.STAT }.toSet() - Text.tokens(a.display).toSet()
+        val missing = baseMissing + statWords
         if (missing.isEmpty()) return a
+        // Nearby words (as 5W1H extraction scores candidates): "What is the mean starting salary?" answered
+        // with a sentence that lacks "mean", while "Mean: 24,329" sits right under "The starting salaries … were
+        // analyzed": a field whose label holds the missing word and whose surroundings hold the rest answers.
+        val askedAll = Text.contentTokens(q).filter { it !in INTENT_WORDS }.map(Text::stem).toSet() + Text.tokens(q).filter { it in AskKinds.STAT }
+        if (askedAll.size >= 2) {
+            val near = idx.fields.filter { f -> f.citation.docId == c.docId && Text.tokens(f.label).map(Text::stem).let { l -> l.isNotEmpty() && l.any { it in missing } && l.all { it in askedAll } } }
+                .filter { f ->
+                    val d = idx.docById[f.citation.docId] ?: return@filter false
+                    val around = (listOfNotNull(d.blocks.getOrNull(f.citation.blockOrdinal - 1), d.blocks.getOrNull(f.citation.blockOrdinal)).joinToString(" ") { it.text })
+                    val have = Text.tokens(around).map(Text::stem).toSet()
+                    askedAll.all { it in have }
+                }
+            if (near.size == 1) return Templates.fact(null, null, near.single())
+        }
         val next = Text.sentences(c.blockText).firstOrNull { it.first >= c.end - 1 && it.first > c.start } ?: return a
         val nextText = c.blockText.substring(next.first, next.last + 1).trim()
         if (nextText.split(Regex("\\s+")).size > 40 || Text.contentTokens(nextText).map(Text::stem).none { it in missing }) return a
@@ -1334,6 +1358,7 @@ class AnswerEngine(
         val ASK_AMOUNT = Regex("\\b(how much|how many|worth|weight(?:age)?|percent(?:age)?|what share|cost|price|fee|amount)\\b")
         val AMOUNTISH = Regex("\\d\\s*%|[₹$€£]\\s*\\d|\\b\\d[\\d,.]*\\s*(?:points?|marks?|rs\\.?|inr|usd|dollars?|rupees?)\\b", RegexOption.IGNORE_CASE)
         val DATEISH = Regex("\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d|\\b\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}\\b|\\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)\\b", RegexOption.IGNORE_CASE)
+        val STAT = setOf("mean", "median", "mode", "average", "variance", "minimum", "maximum")
         val ASK_TOOL = Regex("\\b(?:what|which)\\s+(?:tools?|software|library|libraries|framework|language|platform|technology|app)\\b")
         val PLACEISH = Regex("\\b(?:room|building|hall|floor|road|street|campus|centre|center|office|nagar|city|avenue|block)\\b", RegexOption.IGNORE_CASE)
     }

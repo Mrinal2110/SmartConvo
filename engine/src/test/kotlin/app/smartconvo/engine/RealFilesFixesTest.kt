@@ -105,4 +105,18 @@ class RealFilesFixesTest {
         val a = ask("s.txt", s, "When is the Exam 2 written portion due?")
         assertTrue("8:00pm" in a, a)
     }
+
+    @Test fun statisticUnderItsDescriptionIsFoundByNearbyWords() {
+        val s = "71. The starting salaries (in dollars) of a random sample of 90 graduates were analyzed:\nMean: 31,250\nMedian: 29,800\n\n" +
+            "911. Explain the answer.\n\nFor Company 1 the intercept is higher. Therefore, the starting salary is higher at Company 1."
+        val a = ask("book.txt", s, "What is the mean starting salary?")
+        assertTrue("31,250" in a, a)
+    }
+
+    @Test fun cutLineInAFileWithNoFullStopsIsFinished() {
+        val lines = (1..12).map { "plain words about counting and typing on this line number $it without any stops at all" }.toMutableList()
+        lines[5] = "to save the time often a rule of thumb for the average number of words per line was used such as 10 words per line"
+        val a = ask("t.txt", lines.joinToString("\n"), "What was the rule of thumb for words per line?")
+        assertTrue("10 words per line" in a, a)
+    }
 }
