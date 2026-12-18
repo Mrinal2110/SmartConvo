@@ -73,7 +73,9 @@ internal fun CommunityHome(host: CommunitiesHost) {
         return
     }
     val scope = rememberCoroutineScope()
+    // Yours (your communities and posts), Following, Discover. Opens on Following.
     var tab by remember { mutableIntStateOf(1) }
+    var me by remember { mutableStateOf<Profile?>(null) }
     var kind by remember { mutableIntStateOf(0) }
     var discover by remember { mutableStateOf<Discover?>(null) }
     var feed by remember { mutableStateOf<List<Publication>>(emptyList()) }
@@ -87,10 +89,13 @@ internal fun CommunityHome(host: CommunitiesHost) {
     LaunchedEffect(tab, kind, refresh) {
         error = null
         scope.work({ busy = it }, { error = it }) {
-            if (tab == 1) discover = Api.discover(KINDS[kind].first).also { Seen.keepAll(it.popular + it.verifiedNew) }
+            if (me == null || refresh > 0) me = runCatching { Api.myProfile() }.getOrNull() ?: me
+            if (tab == 2) discover = Api.discover(KINDS[kind].first).also { Seen.keepAll(it.popular + it.verifiedNew) }
             else {
-                feed = Seen.keepAll(Api.feed().first)
+                if (tab == 1) feed = Seen.keepAll(Api.feed().first)
                 Api.following().let { following = it.first; owned = it.second }
+                if (tab == 0) feed = owned.flatMap { c -> runCatching { Seen.keepAll(Api.publications(c.id).first) }.getOrDefault(emptyList()) }
+                    .sortedByDescending { it.publishedAt.orEmpty() }
             }
             unread = runCatching { Api.inbox().count { !it.read } }.getOrDefault(unread)
         }
@@ -110,10 +115,39 @@ internal fun CommunityHome(host: CommunitiesHost) {
                     }
                     Spacer(Modifier.width(8.dp))
                 })
-                KitTabs(listOf("Following", "Discover"), tab) { tab = it }
+                // Your profile and the one Post button (to your community; start one first if you have none).
+                val name = me?.name ?: CommunitiesEntry.accountName.orEmpty()
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(name, 52.dp) { host.open("profile", "") }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(name.ifEmpty { "You" }, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(me?.username?.let { "@$it" }, me?.let { "${it.followers} followers · ${it.following} following" }).joinToString(" · "),
+                            fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    PillButton("Post", modifier = Modifier.height(44.dp)) {
+                        val mine = owned.ifEmpty { me?.communities.orEmpty() }
+                        if (mine.isEmpty()) host.open("create", "") else host.open("publish", mine.first().id)
+                    }
+                }
+                KitTabs(listOf("Yours", "Following", "Discover"), tab) { tab = it }
                 ConfirmEmailBanner()
             }
-            if (tab == 1) {
+            if (tab == 0) {
+                if (busy && owned.isEmpty() && feed.isEmpty()) item { Spinner() }
+                if (owned.isNotEmpty()) {
+                    item { Overline("Your communities") }
+                    items(owned, key = { "y" + it.id }) { c -> CommunityRow(c) { host.open("community", c.id) } }
+                }
+                if (feed.isNotEmpty()) {
+                    item { Overline("Your posts") }
+                    items(feed, key = { "yp" + it.id }) { p -> PublicationRow(p, note = "${p.communityName} · ${ago(p.publishedAt)}") { host.open("publication", p.id) } }
+                }
+                if (!busy && owned.isEmpty() && error == null) item {
+                    Status("You haven't started a community yet. Start one to post documents for the people who follow you.")
+                }
+                item { QuietButton("Start a community", Modifier.padding(top = 16.dp), icon = R.drawable.nk_plus) { host.open("create", "") } }
+            } else if (tab == 2) {
                 item { KitChips(KINDS.map { it.second }, kind, Modifier.padding(top = 16.dp)) { kind = it } }
                 val d = discover
                 if (d == null) { if (busy) item { Spinner() } }
@@ -158,19 +192,16 @@ internal fun CommunityHome(host: CommunitiesHost) {
                 }
             } else {
                 if (busy && feed.isEmpty() && following.isEmpty()) item { Spinner() }
+
                 if (feed.isNotEmpty()) {
                     item { Overline("New for you") }
                     items(feed, key = { "f" + it.id }) { p -> PublicationRow(p, note = "${p.communityName} · ${ago(p.publishedAt)}") { host.open("publication", p.id) } }
-                }
-                if (owned.isNotEmpty()) {
-                    item { Overline("Yours") }
-                    items(owned, key = { "o" + it.id }) { c -> CommunityRow(c) { host.open("community", c.id) } }
                 }
                 if (following.isNotEmpty()) {
                     item { Overline("Following") }
                     items(following, key = { "g" + it.id }) { c -> CommunityRow(c) { host.open("community", c.id) } }
                 }
-                if (!busy && feed.isEmpty() && following.isEmpty() && owned.isEmpty() && error == null) item {
+                if (!busy && feed.isEmpty() && following.isEmpty() && error == null) item {
                     Status("Follow a community to see its new publications here. Discover shows what's popular.")
                 }
                 item { QuietButton("Start a community", Modifier.padding(top = 16.dp), icon = R.drawable.nk_plus) { host.open("create", "") } }

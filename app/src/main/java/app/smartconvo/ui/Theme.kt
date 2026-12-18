@@ -51,31 +51,32 @@ class Palette(
     val danger: Color, val gold: Color, val goldText: Color, val dark: Boolean,
 )
 
-// Morning Glacier tokens (Bru's package, Prototypes/colors.css, 2026-12-16): cool blue-white surfaces, one
-// blue accent ("ac") for the active place, selected state, sources and the one primary action per screen;
-// "ink" on the accent. Dark is Glacier's deep navy. The gold (#FFD450) is kept for the full stop of "dore." only.
+// Monochrome (0.9.5 experiment, Bru 18 Dec 2026): ink on white in light, white on black in dark, following the
+// phone. One accent = the ink itself (black button in light, white in dark). Colour is kept only where it carries
+// meaning: file-type tags and the Spotlight highlighter ([gold], the blue from Morning Glacier), so a lit passage
+// still reads as "the source" at a glance. Values mirror the HTML experiment (experiments/whole-app/app.src.html).
 val LightPalette = Palette(
-    bg = Color(0xFFF4F8FE), card = Color(0xFFFFFFFF), card2 = Color(0xFFE5EDF8), textHi = Color(0xFF102338),
-    muted = Color(0xFF50637B), bar = Color(0xFFFFFFFF), line = Color(0xFFC7D6E9), pill = Color(0xFF005EA8), onPill = Color(0xFFFFFFFF),
+    bg = Color(0xFFFAFAFA), card = Color(0xFFFFFFFF), card2 = Color(0xFFF0F0F1), textHi = Color(0xFF0A0A0A),
+    muted = Color(0xFF6B7280), bar = Color(0xFFFAFAFA), line = Color(0xFFE0E0E2), pill = Color(0xFF0A0A0A), onPill = Color(0xFFFFFFFF),
     yellow = Color(0xFFB2DAFA), green = Color(0xFF90DFCE), blue = Color(0xFFC6BAFA), pink = Color(0xFFFFC1C9),
     danger = Color(0xFFB3261E), gold = Color(0xFF005EA8), goldText = Color(0xFF005EA8), dark = false,
 )
 
 val DarkPalette = Palette(
-    bg = Color(0xFF0C1421), card = Color(0xFF162234), card2 = Color(0xFF213249), textHi = Color(0xFFEDF5FF),
-    muted = Color(0xFFA4B7CE), bar = Color(0xFF162234), line = Color(0xFF344962), pill = Color(0xFF78CAFF), onPill = Color(0xFF061D31),
+    bg = Color(0xFF000000), card = Color(0xFF121212), card2 = Color(0xFF1A1A1A), textHi = Color(0xFFF5F5F5),
+    muted = Color(0xFFA1A1AA), bar = Color(0xFF000000), line = Color(0xFF262626), pill = Color(0xFFF5F5F5), onPill = Color(0xFF000000),
     yellow = Color(0xFFB2DAFA), green = Color(0xFF90DFCE), blue = Color(0xFFC6BAFA), pink = Color(0xFFFFC1C9),
     danger = Color(0xFFFFAAA0), gold = Color(0xFF78CAFF), goldText = Color(0xFF78CAFF), dark = true,
 )
 
-/** Selection background (the package's "tint"): the active chip, the current place. */
-val Tint get() = if (Colors.p.dark) Color(0xFF173956) else Color(0xFFD8EBFF)
+/** Selection background: the active chip, the current place. Neutral grey in the monochrome look. */
+val Tint get() = if (Colors.p.dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
 /** Confirmed information (the kit's "ok"). */
 val Ok get() = if (Colors.p.dark) Color(0xFF90DFCE) else Color(0xFF1E7A4F)
-/** The full stop of "dore.": the one warm mark. */
-val BrandDot = Color(0xFFFFD450)
-/** The letters of the logo: Blue.svg on light, White.svg on dark (brand.css). */
-val BrandInk get() = if (Colors.p.dark) Color.White else Color(0xFF005EA8)
+/** The full stop of "dore.": the same ink as the letters in the monochrome look. */
+val BrandDot get() = Colors.p.textHi
+/** The letters of the logo: ink on light, white on dark. */
+val BrandInk get() = Colors.p.textHi
 
 /** The palette in use; set by [SmartConvoTheme] from the phone's light/dark setting (a change recreates the screen). */
 internal object Colors { var p: Palette = LightPalette }

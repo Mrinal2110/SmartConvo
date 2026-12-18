@@ -397,7 +397,8 @@ private fun PassageSheet(p: Publication, b: app.smartconvo.engine.Block, initial
             Text(b.text.trim(), fontFamily = BookSerif, fontSize = 17.sp, lineHeight = 24.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp))
         }
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(Triple("understood", "Understood", R.drawable.nk_lamp), Triple("loved", "Loved", R.drawable.nk_heart), Triple("doubt", "Doubt", R.drawable.nk_help)).forEach { (k, name, icon) ->
+            // Loved only (Bru, 18 Dec: Understood and Doubt are dropped; the cloud keeps their old counts).
+            listOf(Triple("loved", "Loved", R.drawable.nk_heart)).forEach { (k, name, icon) ->
                 val on = k in mine
                 Row(
                     Modifier.height(40.dp).clip(CircleShape).background(if (on) Tint else Card2)

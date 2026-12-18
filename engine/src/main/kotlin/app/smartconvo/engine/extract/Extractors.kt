@@ -36,21 +36,25 @@ object FormatDetector {
         if (bytes.size >= 4 && bytes[0] == '%'.code.toByte() && bytes[1] == 'P'.code.toByte() &&
             bytes[2] == 'D'.code.toByte() && bytes[3] == 'F'.code.toByte()
         ) return DocFormat.PDF
-        if (bytes.size >= 4 && bytes[0] == 0xD0.toByte() && bytes[1] == 0xCF.toByte() &&
-            bytes[2] == 0x11.toByte() && bytes[3] == 0xE0.toByte()
-        ) throw ImportException(
-            "This looks like a password-protected Word file or an old .doc file. Save it as an unprotected .docx and import again."
-        )
+        // Old Office (.doc, .xls, .ppt) and password-protected new Office files share one container format.
+        if (bytes.size >= 4 && bytes[0] == 0xD0.toByte() && bytes[1] == 0xCF.toByte() && bytes[2] == 0x11.toByte() && bytes[3] == 0xE0.toByte()) {
+            val ole = try { OleFile.open(bytes) } catch (e: ImportException) {
+                // A new-format name on an unreadable container is almost always a password-protected file.
+                if (Regex("\\.(docx|docm|xlsx|xlsm|pptx)$").containsMatchIn(fileName.lowercase())) throw ImportException(LegacyOffice.PROTECTED) else throw e
+            }
+            return LegacyOffice.kindOf(ole)
+        }
+        if (RtfReader.looksLikeRtf(bytes)) return DocFormat.RTF
         if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
             val lower = fileName.lowercase()
             if (lower.endsWith(".docx") || lower.endsWith(".docm") || DocxExtractor.looksLikeDocx(bytes)) return DocFormat.DOCX
             OfficeReaders.kindOf(bytes, fileName)?.let { return it }
-            throw ImportException("This is a compressed archive, not a document. Supported imports are PDF, Word, Excel, PowerPoint, OpenDocument, EPUB and text files.")
+            throw ImportException("This is a compressed archive, not a document. Supported imports are PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, RTF and text files.")
         }
         val lower = fileName.lowercase()
         if (lower.endsWith(".pdf")) throw ImportException("This file is named .pdf but is not a valid PDF. It may be corrupt.")
         if (lower.endsWith(".docx")) throw ImportException("This file is named .docx but is not a valid Word document. It may be corrupt.")
-        if (looksBinary(bytes)) throw ImportException("Unsupported file type. Supported imports are PDF, Word, Excel, PowerPoint, OpenDocument, EPUB and text files.")
+        if (looksBinary(bytes)) throw ImportException("Unsupported file type. Supported imports are PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, RTF and text files.")
         return DocFormat.TXT
     }
 
@@ -187,7 +191,7 @@ object DocxExtractor {
             ?: throw ImportException("This Word file has no document body. It may be corrupt or not a real .docx.")
         val blocks = parse(xml)
         if (blocks.isEmpty()) throw ImportException("This Word document contains no readable text.")
-        return ExtractedDocument(name, DocFormat.DOCX, blocks)
+        return ExtractedDocument(name, DocFormat.DOCX, blocks, pageCount = blocks.mapNotNull { it.locator.page }.maxOrNull())
     }
 
     private fun readPart(bytes: ByteArray, part: String): String? {
@@ -222,7 +226,26 @@ object DocxExtractor {
     private val TAG = Regex("<(/?)([A-Za-z0-9_:.-]+)([^>]*?)(/?)>|([^<]+)")
     private val VAL_ATTR = Regex("w:val=\"([^\"]*)\"")
 
+    /**
+     * Page numbers. Word saves where each page ended the last time it laid the document out
+     * (w:lastRenderedPageBreak); when a file has those, they are the page numbers a reader sees in Word.
+     * Files written by other tools often have none: then explicit breaks are counted instead (a page break,
+     * "page break before" on a paragraph, a next-page section break). A file with neither gets no page
+     * numbers, and citations keep using the paragraph number. Pages can drift if the file was edited
+     * after Word last laid it out, or opens with other fonts; it is the best the file itself says.
+     */
     internal fun parse(xml: String): List<Block> {
+        val rendered = xml.contains("lastRenderedPageBreak")
+        val explicit = !rendered && (xml.contains("w:type=\"page\"") || xml.contains("w:pageBreakBefore") ||
+            // Every body ends with one sectPr; more than one means section breaks inside the text.
+            Regex("<w:sectPr\\b").findAll(xml).take(2).count() > 1)
+        var page = 1
+        var paraPage = 1
+        var paraHasText = false
+        var inSectPr = false
+        var sectBreaks = false
+        var paraSectBreak = false
+        var paraBreakBefore = false
         val blocks = mutableListOf<Block>()
         var currentHeading: String? = null
         var paraIndex = 0
@@ -236,6 +259,15 @@ object DocxExtractor {
         var inText = false
         var paraStyle: String? = null
         var outlineLevel: Int? = null
+        var cellPage = 1
+
+        val paged = rendered || explicit
+        fun pageOf() = if (paged) paraPage else null
+        fun newPage() {
+            page++
+            // A break before any text puts this paragraph itself on the new page.
+            if (!paraHasText) paraPage = page
+        }
 
         fun endParagraph() {
             val t = para.toString().replace(Regex("[ \\t]+"), " ").trim()
@@ -248,19 +280,22 @@ object DocxExtractor {
                     currentHeading = t
                     // "Heading2" / "berschrift2" carry the level; an outline level counts from 0; a title is level 1.
                     val level = style.takeLastWhile { it.isDigit() }.toIntOrNull() ?: outlineLevel?.plus(1) ?: 1
-                    blocks += Block(blocks.size, BlockKind.HEADING, t, SourceLocator(heading = t, paragraph = paraIndex), level = level.coerceIn(1, 9))
+                    blocks += Block(blocks.size, BlockKind.HEADING, t, SourceLocator(page = pageOf(), heading = t, paragraph = paraIndex), level = level.coerceIn(1, 9))
                 } else {
-                    blocks += Block(blocks.size, BlockKind.PARAGRAPH, t, SourceLocator(heading = currentHeading, paragraph = paraIndex))
+                    blocks += Block(blocks.size, BlockKind.PARAGRAPH, t, SourceLocator(page = pageOf(), heading = currentHeading, paragraph = paraIndex))
                 }
                 paraIndex++
             }
             para.clear(); paraStyle = null; outlineLevel = null
+            // A next-page section break ends this paragraph's page.
+            if (explicit && paraSectBreak) page++
+            paraSectBreak = false; paraBreakBefore = false
         }
 
         for (m in TAG.findAll(xml)) {
             val text = m.groups[5]?.value
             if (text != null) {
-                if (inText) para.append(unescape(text))
+                if (inText) { para.append(unescape(text)); if (text.isNotBlank()) paraHasText = true }
                 continue
             }
             val closing = m.groupValues[1] == "/"
@@ -268,20 +303,34 @@ object DocxExtractor {
             val attrs = m.groupValues[3]
             val selfClosing = m.groupValues[4] == "/"
             when (tag) {
-                "w:p" -> if (!closing && !selfClosing) { inPara = true; para.clear() } else if (closing) { inPara = false; endParagraph() }
+                "w:p" -> if (!closing && !selfClosing) {
+                    inPara = true; para.clear(); paraHasText = false; paraPage = page
+                    // A table cell's first paragraph opens on the page where the cell starts.
+                } else if (closing) { inPara = false; endParagraph() }
+                "w:lastRenderedPageBreak" -> if (rendered) newPage()
+                "w:pageBreakBefore" -> if (explicit && !closing && !Regex("w:val=\"(?:0|false|off)\"").containsMatchIn(attrs) && !paraBreakBefore) { paraBreakBefore = true; if (paraIndex > 0 || blocks.isNotEmpty()) newPage() }
+                "w:sectPr" -> if (!closing && !selfClosing) { inSectPr = true; sectBreaks = inPara } else if (closing) {
+                    // A section break that lives in a paragraph's properties ends that paragraph's page,
+                    // unless it is continuous; the body's last sectPr closes the document.
+                    if (sectBreaks) paraSectBreak = true
+                    inSectPr = false; sectBreaks = false
+                } else if (selfClosing && inPara) paraSectBreak = true
+                "w:type" -> if (inSectPr && VAL_ATTR.find(attrs)?.groupValues?.get(1) == "continuous") sectBreaks = false
                 "w:t" -> inText = !closing && !selfClosing
                 "w:tab" -> if (inPara && !closing) para.append('\t')
-                "w:br", "w:cr" -> if (inPara && !closing) para.append('\n')
+                "w:br", "w:cr" -> if (inPara && !closing) {
+                    if (explicit && tag == "w:br" && attrs.contains("w:type=\"page\"")) newPage() else para.append('\n')
+                }
                 "w:pStyle" -> VAL_ATTR.find(attrs)?.let { paraStyle = it.groupValues[1] }
                 "w:outlineLvl" -> outlineLevel = VAL_ATTR.find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it < 9 } ?: outlineLevel
                 "w:tbl" -> if (!closing) { tableDepth++; if (tableDepth == 1) { tableIndex++; row = -1 } } else tableDepth--
                 "w:tr" -> if (!closing && tableDepth == 1) { row++; col = -1 }
                 "w:tc" -> if (tableDepth == 1) {
-                    if (!closing) { col++; cellText.clear() } else {
+                    if (!closing) { col++; cellText.clear(); cellPage = page } else {
                         val t = cellText.toString().trim()
                         if (t.isNotEmpty()) blocks += Block(
                             blocks.size, BlockKind.CELL, t,
-                            SourceLocator(heading = currentHeading, table = tableIndex, row = row, column = col),
+                            SourceLocator(page = if (paged) cellPage else null, heading = currentHeading, table = tableIndex, row = row, column = col),
                         )
                         cellText.clear()
                     }

@@ -271,7 +271,7 @@ internal fun ActivityPage(host: CommunitiesHost) {
                     if (s.busiestDiscussions > 0) add(R.drawable.nk_chat to "${count(s.busiestDiscussions, "discussion")} on “${s.busiestLabel.orEmpty()}”")
                     if (s.busiestDoubts > 0) add(R.drawable.nk_help to "${count(s.busiestDoubts, "doubt")} there. Readers may need a note.")
                     val r = p.reactions
-                    if ((r["understood"] ?: 0) + (r["loved"] ?: 0) > 0) add(R.drawable.nk_lamp to "${r["understood"] ?: 0} understood · ${r["loved"] ?: 0} loved")
+                    if ((r["loved"] ?: 0) > 0) add(R.drawable.nk_heart to "${r["loved"] ?: 0} loved")
                     if (p.saves > 0) add(R.drawable.nk_save to "${p.saves} saved it for offline")
                 }, "Open it") { host.open("publication", p.id) }
             }

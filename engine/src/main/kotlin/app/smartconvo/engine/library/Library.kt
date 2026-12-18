@@ -6,7 +6,8 @@ import app.smartconvo.engine.index.LibraryIndex
 import java.util.UUID
 
 object Quota {
-    const val MAX_DOCUMENTS = 20
+    /** No cap on how many files (Bru, 18 Dec): files stay on the phone. Only the text allowance below applies. */
+    const val MAX_DOCUMENTS = Int.MAX_VALUE
     /** 10 MB counted as 10,000,000 UTF-8 bytes of extracted text (proposed convention). */
     const val MAX_TEXT_BYTES = 10_000_000L
 }

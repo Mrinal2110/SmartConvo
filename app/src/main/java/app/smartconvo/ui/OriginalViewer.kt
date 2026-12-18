@@ -197,6 +197,10 @@ private fun mimeOf(f: DocFormat) = when (f) {
     DocFormat.EPUB -> "application/epub+zip"
     DocFormat.PDF -> "application/pdf"
     DocFormat.TXT -> "text/plain"
+    DocFormat.RTF -> "application/rtf"
+    DocFormat.DOC -> "application/msword"
+    DocFormat.XLS -> "application/vnd.ms-excel"
+    DocFormat.PPT -> "application/vnd.ms-powerpoint"
 }
 
 /**

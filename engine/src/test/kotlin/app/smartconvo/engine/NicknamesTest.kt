@@ -24,15 +24,17 @@ class NicknamesTest {
 
     @Test
     fun mentionTokenIsFoundOnlyAtAWordStart() {
-        assertEquals(Mentions.Token('@', "lea", 0, 4), Mentions.active("@lea"))
+        assertEquals(Mentions.Token('/', "lea", 0, 4), Mentions.active("/lea"))
         assertEquals(Mentions.Token('#', "ta", 8, 11), Mentions.active("what is #ta"))
-        assertEquals(Mentions.Token('@', "", 5, 6), Mentions.active("rent @"))
+        assertEquals(Mentions.Token('/', "", 5, 6), Mentions.active("rent /"))
         assertNull(Mentions.active("mail bru@example"))
-        assertNull(Mentions.active("@lease when"))
+        assertNull(Mentions.active("@bru")) // "@" is for people, never a file
+        assertNull(Mentions.active("rent and/or"))
+        assertNull(Mentions.active("/lease when"))
         assertNull(Mentions.active("plain text"))
-        val t = Mentions.active("when is rent due @lea")!!
-        assertEquals("when is rent due ", Mentions.remove("when is rent due @lea", t))
-        assertEquals("when is rent due", Mentions.remove("@lea when is rent due", Mentions.active("@lea when is rent due", 4)!!))
+        val t = Mentions.active("when is rent due /lea")!!
+        assertEquals("when is rent due ", Mentions.remove("when is rent due /lea", t))
+        assertEquals("when is rent due", Mentions.remove("/lea when is rent due", Mentions.active("/lea when is rent due", 4)!!))
     }
 
     @Test

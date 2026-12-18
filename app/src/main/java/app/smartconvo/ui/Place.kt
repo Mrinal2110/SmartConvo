@@ -142,8 +142,8 @@ private fun StackHeader(vm: AppViewModel, stack: app.smartconvo.engine.library.F
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(stack?.name ?: "Stack", fontFamily = Serif, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Stack · " + (stack?.docIds?.size ?: 0).let { if (it == 1) "1 file" else "$it files" }, fontSize = 14.sp, color = Muted, maxLines = 1)
+            Text(stack?.name?.let { "#$it" } ?: "Tag", fontFamily = Serif, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Tag · " + (stack?.docIds?.size ?: 0).let { if (it == 1) "1 file" else "$it files" }, fontSize = 14.sp, color = Muted, maxLines = 1)
         }
         if (stack != null) Box {
             Box(
@@ -152,7 +152,7 @@ private fun StackHeader(vm: AppViewModel, stack: app.smartconvo.engine.library.F
             ) { Icon(painterResource(R.drawable.nk_more), null, Modifier.size(22.dp), tint = TextHi) }
             DropdownMenu(menu, { menu = false }, containerColor = Card, shape = RoundedCornerShape(22.dp)) {
                 DropdownMenuItem(
-                    text = { Text("Rename stack", fontSize = 16.sp) },
+                    text = { Text("Rename tag", fontSize = 16.sp) },
                     leadingIcon = { Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(22.dp), tint = TextHi) },
                     onClick = { menu = false; renaming = true },
                 )
@@ -163,19 +163,19 @@ private fun StackHeader(vm: AppViewModel, stack: app.smartconvo.engine.library.F
                 )
                 HorizontalDivider(color = Line)
                 DropdownMenuItem(
-                    text = { Text("Delete stack", fontSize = 16.sp, color = Danger) },
+                    text = { Text("Delete tag", fontSize = 16.sp, color = Danger) },
                     leadingIcon = { Icon(painterResource(R.drawable.nk_trash), null, Modifier.size(22.dp), tint = Danger) },
                     onClick = { menu = false; deleting = true },
                 )
             }
         }
     }
-    if (renaming && stack != null) TextPrompt("Rename stack", null, stack.name, "Save", onDismiss = { renaming = false }) {
+    if (renaming && stack != null) TextPrompt("Rename tag", null, stack.name, "Save", onDismiss = { renaming = false }) {
         vm.renameFolder(stack.id, it); renaming = false; null
     }
     if (deleting && stack != null) androidx.compose.material3.AlertDialog(
         onDismissRequest = { deleting = false }, containerColor = Card,
-        title = { Text("Delete the stack ${stack.name}?") }, text = { Text("Only the stack goes. Its files stay in My Space.") },
+        title = { Text("Delete the tag #${stack.name}?") }, text = { Text("Only the tag goes. Its files stay in My Space.") },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { deleting = false; nav.pop(); vm.deleteFolder(stack.id) }) { Text("Delete", color = Danger) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = false }) { Text("Keep") } },
     )
