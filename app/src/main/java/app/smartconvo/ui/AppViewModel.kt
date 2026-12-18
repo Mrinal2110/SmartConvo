@@ -681,7 +681,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             if (scanLater) readScansLater(r.revision.docId, name, bytes)
                             ImportStatus(
                                 name, if (replaceDocId != null) "Replaced (revision ${r.revision.revision})" else "Imported", true,
-                                r.revision.notes.warnings.joinToString(" ").ifBlank { null },
+                                (r.revision.notes.warnings + listOfNotNull(
+                                    if (plain == null && pageOcr.hindiNotReady) "Some pages may be in Hindi, and Hindi reading is still downloading through Google Play services. Import the file again in a few minutes." else null,
+                                )).joinToString(" ").ifBlank { null },
                             )
                         }
                         is CommitResult.Rejected -> ImportStatus(name, "Not imported", false, r.reason)
