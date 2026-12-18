@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ThemeAtLaunch.beforeFirstFrame(this)
         if (savedInstanceState == null) receive(intent)
         setContent {
             // Status and navigation icons follow the app's own look (light unless dark is chosen), not the phone's.

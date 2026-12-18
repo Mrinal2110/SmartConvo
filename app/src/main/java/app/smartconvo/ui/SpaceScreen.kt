@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import app.smartconvo.R
 
 import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.indication
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.border
@@ -197,19 +199,28 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         Text(stack?.let { "#" + it.name } ?: "Timeline", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextHi, modifier = Modifier.weight(1f).semantics { heading() })
                         if (stack != null) TextButton(onClick = { onAsk(Scope.InFolder(stack.id)) }) { Text("Ask #" + stack.name, color = GoldText, fontWeight = FontWeight.SemiBold, maxLines = 1) }
                         Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).clickable { oldestFirst = !oldestFirst }
+                            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable { oldestFirst = !oldestFirst }
                                 .semantics { contentDescription = if (oldestFirst) "Sorted oldest first. Show newest first" else "Sorted newest first. Show oldest first"; role = Role.Button },
                             contentAlignment = Alignment.Center,
                         ) { Icon(painterResource(R.drawable.nk_sort), null, Modifier.size(21.dp), tint = if (oldestFirst) Pill else Muted) }
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(4.dp))
                         Box(
-                            Modifier.size(39.dp).clip(RoundedCornerShape(14.dp)).background(Pill).pressable(label = "Add a file", onClick = shell.onAdd),
+                            Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).pressable(label = "Add a file", onClick = shell.onAdd)
+                                .semantics { contentDescription = "Add a file"; role = Role.Button },
                             contentAlignment = Alignment.Center,
-                        ) { Icon(painterResource(R.drawable.nk_plus), null, tint = OnPill, modifier = Modifier.size(24.dp)) }
+                        ) {
+                            Box(Modifier.size(39.dp).clip(RoundedCornerShape(14.dp)).background(Pill), contentAlignment = Alignment.Center) {
+                                Icon(painterResource(R.drawable.nk_plus), null, tint = OnPill, modifier = Modifier.size(24.dp))
+                            }
+                        }
                     }
                 }
                 if (docs.isEmpty()) item {
-                    Text("No files with this tag yet.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 28.dp))
+                    Column(Modifier.padding(vertical = 28.dp)) {
+                        Text("No files with this tag yet.", color = Muted, fontSize = 15.sp)
+                        Spacer(Modifier.height(14.dp))
+                        PillButton("Add a file", kit(R.drawable.nk_plus), onClick = shell.onAdd)
+                    }
                 }
                 itemsIndexed(docs, key = { _, d -> d.docId }) { i, d ->
                     val prev = docs.getOrNull(i - 1)
@@ -505,14 +516,25 @@ private fun ImportList(vm: AppViewModel) {
 
 /** The light primary button used across the app. */
 @Composable
-internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(
-        modifier.height(42.dp).clip(CircleShape).background(if (enabled) Pill else Card2)
-            .pressable(enabled = enabled, onClick = onClick).padding(horizontal = 22.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, enabled: Boolean = true, visual: Dp = 42.dp, onClick: () -> Unit) {
+    // [visual] is the drawn height (38 dp in top bars). The touch area around it is at least 48 dp so thumbs don't miss;
+    // the ripple and the press feel stay on the visible pill. A fixed height or width in [modifier] still wins.
+    val source = remember { MutableInteractionSource() }
+    Box(
+        modifier.minimumInteractiveComponentSize()
+            .clickable(source, indication = null, enabled = enabled, onClick = onClick)
+            .semantics { role = Role.Button },
+        contentAlignment = Alignment.Center, propagateMinConstraints = true,
     ) {
-        if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = if (enabled) OnPill else Muted); Spacer(Modifier.width(8.dp)) }
-        Text(text, color = if (enabled) OnPill else Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Row(
+            Modifier.height(visual).pressFeel(source).clip(CircleShape).background(if (enabled) Pill else Card2)
+                .indication(source, androidx.compose.material3.ripple()).padding(horizontal = 22.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = if (enabled) OnPill else Muted); Spacer(Modifier.width(8.dp)) }
+            // One line always: a long label shortens with an ellipsis instead of breaking the button in two.
+            Text(text, color = if (enabled) OnPill else Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -523,18 +545,18 @@ private fun SelectionBar(count: Int, inFolder: Boolean, onClear: () -> Unit, onG
             .shadow(16.dp, CircleShape).clip(CircleShape).background(Card2).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClear).semantics { contentDescription = "Clear selection" }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClear).semantics { contentDescription = "Clear selection" }, contentAlignment = Alignment.Center) {
             Icon(kit(app.smartconvo.R.drawable.nk_close), null, tint = TextHi)
         }
         Text("$count selected", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 6.dp))
-        Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onDelete).semantics { contentDescription = "Delete the selected files" }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onDelete).semantics { contentDescription = "Delete the selected files" }, contentAlignment = Alignment.Center) {
             Icon(kit(app.smartconvo.R.drawable.nk_trash), null, tint = Danger)
         }
-        if (inFolder) PillButton("Untag", onClick = onTakeOut, modifier = Modifier.height(44.dp))
+        if (inFolder) PillButton("Untag", onClick = onTakeOut, visual = 44.dp)
         else {
             TextButton(onClick = onMove) { Text("Tag", color = TextHi) }
             // "Ask together": a new tag made of the picked files, then its chat (the engine asks across a tag).
-            PillButton("Ask together", kit(app.smartconvo.R.drawable.nk_chat), Modifier.height(44.dp), onClick = onGroup)
+            PillButton("Ask together", kit(app.smartconvo.R.drawable.nk_chat), visual = 44.dp, onClick = onGroup)
         }
     }
 }
