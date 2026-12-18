@@ -2,7 +2,7 @@ package app.smartconvo.engine.library
 
 /**
  * Short names a person gives their own files ("lease", "rent 2026"), kept beside the original file name,
- * which never changes. Used to call a file up while asking: "@lease when is rent due?". One nickname per
+ * which never changes. Used to call a file up while asking: "/lease when is rent due?". One nickname per
  * document, unique in the library (case does not matter). Shared by every DoRe app through the engine.
  */
 interface NicknameStore {
@@ -59,16 +59,16 @@ class Nicknames(private val libraryId: String, private val store: NicknameStore)
 
     companion object {
         const val MAX = 32
-        fun clean(s: String?): String? = s?.trim()?.trimStart('@', '#')?.trim()?.replace(Regex("\\s+"), " ")?.ifEmpty { null }
+        fun clean(s: String?): String? = s?.trim()?.trimStart('/', '@', '#')?.trim()?.replace(Regex("\\s+"), " ")?.ifEmpty { null }
     }
 }
 
 /**
- * "@" (a file, by nickname or name) and "#" (a stack) while typing a question. Pure text logic, so every
+ * "/" (a file, by short name or name) and "#" (a tag; "@" is for people) while typing a question. Pure text logic, so every
  * app shows the same suggestions in the same order.
  */
 object Mentions {
-    /** The "@lea" or "#tax" being typed just before the cursor, if any. */
+    /** The "/lea" or "#tax" being typed just before the cursor, if any. */
     data class Token(val sigil: Char, val query: String, val start: Int, val end: Int)
 
     /** Something that can be mentioned: [names] are matched (nickname first, then the file name). */
@@ -77,9 +77,9 @@ object Mentions {
     fun active(text: String, cursor: Int = text.length): Token? {
         val end = cursor.coerceIn(0, text.length)
         var i = end - 1
-        while (i >= 0 && !text[i].isWhitespace() && text[i] != '@' && text[i] != '#') i--
-        if (i < 0 || (text[i] != '@' && text[i] != '#')) return null
-        if (i > 0 && !text[i - 1].isWhitespace()) return null // an email address or "C#", not a mention
+        while (i >= 0 && !text[i].isWhitespace() && text[i] != '/' && text[i] != '#') i--
+        if (i < 0 || (text[i] != '/' && text[i] != '#')) return null
+        if (i > 0 && !text[i - 1].isWhitespace()) return null // "and/or", a date or "C#", not a mention
         return Token(text[i], text.substring(i + 1, end), i, end)
     }
 
