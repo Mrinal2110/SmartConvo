@@ -46,6 +46,10 @@ data class DeckLook(
     val chipLitScale: Int = 108,
     val pullDp: Int = 60,
     val preload: Int = 4,
+    /** The whole deck's size (percent), 3D strength (camera distance; lower = stronger), lean of the cards behind. */
+    val zoomPct: Int = 100,
+    val camera: Int = 14,
+    val lean: String = "back",
 )
 
 data class Community(
@@ -292,6 +296,9 @@ object Api {
             d.optInt("chip_lit_scale", x.chipLitScale).coerceIn(100, 130),
             d.optInt("pull_dp", x.pullDp).coerceIn(30, 150),
             d.optInt("preload", x.preload).coerceIn(1, 15),
+            d.optInt("zoom_pct", x.zoomPct).coerceIn(70, 130),
+            d.optInt("camera", x.camera).coerceIn(4, 40),
+            d.optString("lean", x.lean).takeIf { it == "back" || it == "forward" } ?: x.lean,
         )
     }
 

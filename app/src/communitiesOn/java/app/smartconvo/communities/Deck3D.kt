@@ -159,7 +159,8 @@ internal fun Deck3D(
                 var y = if (rel < 1f) top + rel * (bottom - h - top) else bottom - h
                 y = max(y, top + rel * step6)
                 out[0] = y
-                out[1] = max(-look.maxTilt.toFloat(), -rel * look.tilt10 / 10f)
+                val tilt = max(-look.maxTilt.toFloat(), -rel * look.tilt10 / 10f)
+                out[1] = if (look.lean == "forward") -tilt else tilt
                 out[2] = scale
                 out[3] = if (rel > behind) max(0f, 1f - (rel - behind) * 1.2f) else 1f
                 val most = look.dimPct / 100f
@@ -229,9 +230,12 @@ internal fun Deck3D(
                         .graphicsLayer {
                             val p = place(i, k)
                             val others = state.focused != null && state.focused != k
-                            translationY = p[0]; rotationX = p[1]; scaleX = p[2]; scaleY = p[2]; alpha = if (others) 0.16f else p[3]
+                            val z = look.zoomPct / 100f
+                            // Zoom grows or shrinks each card but keeps its top edge where it was.
+                            val hk = (heights[k] ?: 0).toFloat()
+                            translationY = p[0] + hk * p[2] * (z - 1f); rotationX = p[1]; scaleX = p[2] * z; scaleY = p[2] * z; alpha = if (others) 0.16f else p[3]
                             transformOrigin = TransformOrigin(0.5f, 1f)
-                            cameraDistance = 14f * density
+                            cameraDistance = look.camera * density
                         }
                         .drawWithContent {
                             drawContent()

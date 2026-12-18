@@ -26,15 +26,16 @@ const FEELS: Record<string, Partial<Deck>> = {
 };
 
 const PRESETS: Record<string, Partial<Deck>> = {
-  Tilt: { tilt10: 32, max_tilt: 16, back_shrink10: 35, away_dp: 280, away_tilt10: 55, depth: 90 },
-  Flat: { tilt10: 0, max_tilt: 0, back_shrink10: 25, away_dp: 300, away_tilt10: 0, depth: 60 },
-  Steep: { tilt10: 70, max_tilt: 28, back_shrink10: 50, away_dp: 250, away_tilt10: 120, depth: 140 },
+  Tilt: { lean: "back", tilt10: 32, max_tilt: 16, back_shrink10: 35, away_dp: 280, away_tilt10: 55, depth: 90 },
+  Flat: { lean: "back", tilt10: 0, max_tilt: 0, back_shrink10: 25, away_dp: 300, away_tilt10: 0, depth: 60 },
+  Steep: { lean: "back", tilt10: 70, max_tilt: 28, back_shrink10: 50, away_dp: 250, away_tilt10: 120, depth: 140 },
+  "Full width": { tilt10: 32, max_tilt: 16, back_shrink10: 0, away_dp: 280, away_tilt10: 55, depth: 0, lean: "forward" },
 };
 
 type HexKey = `${"light" | "dark"}_${"bg" | "text" | "muted" | "accent"}_hex`;
 type Num = "shrink_pct" | "fade_pct" | "lag_pct" | "snap_ms" | "page_size" | "corner_dp" | "gap_dp" | "pages" | "desc_lines"
   | "behind" | "tilt10" | "max_tilt" | "away_tilt10" | "away_dp" | "depth" | "back_shrink10" | "dim_pct" | "speed_pct" | "fling_pct" | "follow_pct"
-  | "front_height_pct" | "strip_dp" | "side_dp" | "top_gap_dp" | "card_pad_dp" | "title_sp" | "body_sp" | "away_fade_pct" | "away_grow10" | "chip_sp" | "chip_blur10" | "chip_opacity" | "chip_lit_scale" | "pull_dp" | "preload";
+  | "front_height_pct" | "strip_dp" | "side_dp" | "top_gap_dp" | "card_pad_dp" | "title_sp" | "body_sp" | "away_fade_pct" | "away_grow10" | "chip_sp" | "chip_blur10" | "chip_opacity" | "chip_lit_scale" | "pull_dp" | "preload" | "zoom_pct" | "camera";
 type Flag = "snap" | "hide_head" | "pull_refresh" | "double_tap_source" | "show_sources" | "show_types" | "show_reason"
   | "mark_keywords" | "show_bookmark" | "show_loved" | "show_ask" | "show_end" | "keyword_chips" | "tap_focus" | "show_counts" | "show_hud" | "show_char_count";
 
@@ -121,6 +122,16 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
           {toggle("mark_keywords", "Mark keywords in cards", "Their keywords stand out in the card text.")}
         </>)}
         {d.style === "deck" && group("3D deck", <>
+          {slider("zoom_pct", "Zoom", "The whole stack's size, front card included. Over 100 = bigger cards.", "%")}
+          <div>
+            <span className="text-sm font-medium">Cards behind lean</span>
+            <div className="join mt-1 block">
+              {(["back", "forward"] as const).map((v) => <button key={v} className={`btn btn-sm join-item ${d.lean === v ? "btn-primary" : ""}`} disabled={!s.editable}
+                onClick={() => setD({ ...d, lean: v })}>{v === "back" ? "Back (top away)" : "Forward (top toward you)"}</button>)}
+            </div>
+            <p className="text-xs muted mt-1">Which way the cards waiting behind tilt. How far comes from "Tilt per card" and "Most tilt".</p>
+          </div>
+          {slider("camera", "3D strength", "How close the eye is to the cards. Lower = stronger 3D (more tilt and depth you can see).")}
           {slider("behind", "Cards behind", "How many cards wait behind the front one.")}
           {slider("tilt10", "Tilt per card", "How far each card behind leans back, in tenths of a degree.")}
           {slider("max_tilt", "Most tilt", "The furthest back card never leans more than this.", "°")}
