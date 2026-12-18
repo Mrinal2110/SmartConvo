@@ -120,8 +120,26 @@ class StructureQuestions {
     }
 
     private fun docName(q: String, docs: List<DocumentRevision>): AnswerRecord? {
-        if (!DOC_NAME.containsMatchIn(q) || docs.size != 1) return null
+        if (docs.size != 1) return null
         val d = docs.single()
+        // Position counts (as in news "5W1H" extraction): what a document is, is said at its top.
+        val top = d.blocks.take(6)
+        if (COURSE_Q.containsMatchIn(q)) {
+            val i = top.indexOfFirst { COURSE_CODE.containsMatchIn(it.text) }.takeIf { it >= 0 } ?: return null
+            val b = top[i]
+            val code = b.text.lines().first().replace(Regex("\\s+"), " ").trim()
+            // "MAP 5196" with its name on the next line ("MATHEMATICS FOR DATA SCIENCES").
+            val name = top.getOrNull(i + 1)?.text?.trim()?.takeIf { n -> code.split(' ').size <= 3 && n.length <= 80 && n.any(Char::isLetter) && n == n.uppercase() }
+            val cites = listOfNotNull(cite(d, b), name?.let { cite(d, top[i + 1]) })
+            return answered("The course is $code${name?.let { ", " + it.replace(Regex("\\s+"), " ") } ?: ""}.", cites)
+        }
+        if (TITLE_Q.containsMatchIn(q)) {
+            for (b in top) {
+                val m = TITLE_FIELD.find(b.text) ?: continue
+                return answered("${m.groupValues[2].trim().trimEnd('.')}.", listOf(cite(d, b)))
+            }
+        }
+        if (!DOC_NAME.containsMatchIn(q) && !TITLE_Q.containsMatchIn(q)) return null
         val title = app.smartconvo.engine.qa.DocumentQuestions.title(d)
         val b = d.blocks.firstOrNull { it.text.trim() == title } ?: d.blocks.firstOrNull() ?: return null
         return answered("$title.", listOf(cite(d, b)))
@@ -184,6 +202,10 @@ class StructureQuestions {
                 "|^\\s*what does (?:the (?:word|term)\\s+)?[\"“]?(.+?)[\"”]? mean\\s*\\??$" +
                 "|^\\s*who (?:is|are) (?:an?|the) (.+?) (?:under|in|as per|according to) (?:this|the) (?:act|agreement|lease|contract|policy|document|law)\\s*\\??$",
         )
+        private val TITLE_Q = Regex("(?i)\\bwhat(?:'s| is) the (?:(?:project|paper|thesis|report|essay|proposal|book|document|assignment)\\s+)?(?:title|topic)\\b|\\bwhat(?:'s| is) (?:this|the) (?:project|paper|proposal|thesis) (?:called|about)\\b")
+        private val TITLE_FIELD = Regex("(?im)^\\s*((?:project|paper|thesis|report|essay|research)?\\s*(?:title|topic|proposal|subject))\\s*[:：-]\\s*(\\S.{3,150})$")
+        private val COURSE_Q = Regex("(?i)\\b(?:what|which) (?:course|class|subject|module)\\b.*\\b(?:this|it)\\b|\\bcourse (?:name|code|title)\\b")
+        private val COURSE_CODE = Regex("\\b[A-Z]{2,4}\\s?\\d{3,4}[A-Z]?\\b")
         private val DOC_NAME = Regex("(?i)\\bwhat(?:'s| is) the (?:name|title) of (?:this|the) (?:act|document|doc|file|policy|agreement|contract|book|report|law|letter|deck|brochure)\\b|\\bwhat (?:act|document|policy|law) is (?:this|it)\\b")
         private val NOT_A = Regex("(?i)^\\s*who (?:is|are) not (?:an?|the)\\s+(.+?)\\s*\\??$|\\bwho (?:is|are) (?:excluded|left out) from (?:being )?(?:an?|the)\\s+(.+?)\\s*\\??$")
         private val EXCLUSION = Regex("(?i)(?:other than|does not include|do not include|excluding|except|but not)\\s+([^;]{3,200}?)(?=[;)\\]]|\\s+(?:employed|and whether|whether)|$)")
