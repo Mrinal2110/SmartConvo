@@ -128,9 +128,11 @@ const settings = {
   moderation: { auto_hide_reports: 5, new_account_days: 30, strict_after_strikes: 2,
     limits_new: { community: 1, publication: 5, note: 10, report: 10 }, limits_old: { community: 3, publication: 30, note: 30, report: 30 } },
   switches: { usage_paused: false, publishing_paused: false },
-  deck: { shrink_pct: 8, fade_pct: 85, lag_pct: 35, snap: false, snap_ms: 0, page_size: 20, corner_dp: 22 },
+  deck: { shrink_pct: 8, fade_pct: 85, lag_pct: 35, snap: false, snap_ms: 0, page_size: 20, corner_dp: 22,
+    gap_dp: 14, pages: 5, desc_lines: 6, hide_head: true, pull_refresh: true, double_tap_source: true, show_sources: true,
+    show_types: true, show_reason: true, mark_keywords: true, show_bookmark: true, show_loved: true, show_ask: true, show_end: true },
   bounds: { auto_hide_reports: [2, 100], new_account_days: [0, 365], strict_after_strikes: [1, 50], limit: [0, 1000],
-    shrink_pct: [0, 30], fade_pct: [0, 100], lag_pct: [0, 80], snap_ms: [0, 1200], page_size: [5, 50], corner_dp: [0, 40] },
+    shrink_pct: [0, 30], fade_pct: [0, 100], lag_pct: [0, 80], snap_ms: [0, 1200], page_size: [5, 50], corner_dp: [0, 40], gap_dp: [0, 40], pages: [1, 10], desc_lines: [0, 12] },
   editable: true,
   info: { usage_retention_days: 90, audit_retention_days: 365, removed_hold_days: 30, ga4_forwarding: true, ga4_platforms: ["windows"], platforms: ["android", "ios", "windows"], appcheck_mode: "enforce" },
 };

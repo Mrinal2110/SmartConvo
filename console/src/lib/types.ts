@@ -74,6 +74,9 @@ export type StaffRow = {
 
 export type Deck = {
   shrink_pct: number; fade_pct: number; lag_pct: number; snap: boolean; snap_ms: number; page_size: number; corner_dp: number;
+  gap_dp: number; pages: number; desc_lines: number;
+  hide_head: boolean; pull_refresh: boolean; double_tap_source: boolean; show_sources: boolean; show_types: boolean;
+  show_reason: boolean; mark_keywords: boolean; show_bookmark: boolean; show_loved: boolean; show_ask: boolean; show_end: boolean;
 };
 
 export type Settings = {

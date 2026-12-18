@@ -33,6 +33,20 @@ DEFAULTS = {
         "snap_ms": 0,           # 0 = the phone's own fling; else how long a settle takes (ms)
         "page_size": 20,        # posts loaded per page
         "corner_dp": 22,        # card corner radius
+        "gap_dp": 14,           # space between cards
+        "pages": 5,             # pages loaded when Home opens (pages x page_size posts)
+        "desc_lines": 6,        # description lines shown on a card before "..."
+        "hide_head": True,      # the top bar hides while scrolling forward, returns on the way back
+        "pull_refresh": True,   # pull down at the top to reload
+        "double_tap_source": True,  # double tap a card opens the community that posted it
+        "show_sources": True,   # the row of "who posted" chips under the top bar
+        "show_types": True,     # the row of file-type chips (PDF, Word...)
+        "show_reason": True,    # "@handle . Following / Mentions #word" line on each card
+        "mark_keywords": True,  # the reader's keywords are marked in card text
+        "show_bookmark": True,  # card buttons
+        "show_loved": True,
+        "show_ask": True,
+        "show_end": True,       # "You're all caught up" text after the last card
     },
 }
 
@@ -48,6 +62,9 @@ BOUNDS = {
     "snap_ms": (0, 1200),
     "page_size": (5, 50),
     "corner_dp": (0, 40),
+    "gap_dp": (0, 40),
+    "pages": (1, 10),
+    "desc_lines": (0, 12),
 }
 
 _lock = threading.Lock()
@@ -112,7 +129,7 @@ def validate(name: str, value: dict) -> dict:
                 if not lo <= n <= hi:
                     raise ValueError(f"{group}.{kind} must be between {lo} and {hi}")
     if name == "deck":
-        for key in ("shrink_pct", "fade_pct", "lag_pct", "snap_ms", "page_size", "corner_dp"):
+        for key in ("shrink_pct", "fade_pct", "lag_pct", "snap_ms", "page_size", "corner_dp", "gap_dp", "pages", "desc_lines"):
             lo, hi = BOUNDS[key]
             if not lo <= merged[key] <= hi:
                 raise ValueError(f"{key} must be between {lo} and {hi}")
