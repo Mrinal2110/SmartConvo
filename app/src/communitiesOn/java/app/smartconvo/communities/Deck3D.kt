@@ -87,15 +87,12 @@ internal fun Deck3D(
     val d = LocalDensity.current
     val pxPerCard = with(d) { 170.dp.toPx() } * 100f / look.speedPct.coerceAtLeast(10)
     val heights = remember { mutableStateMapOf<Any, Int>() }
-    var pull: Float
-        get() = state.pull
-        set(v) { state.pull = v }
     val pullMax = with(d) { 90.dp.toPx() }
     val pullGo = with(d) { look.pullDp.dp.toPx() }
     val last = (count - 1).coerceAtLeast(0).toFloat()
     val drag = rememberDraggableState { dy ->
-        if (onPull != null && state.index.value <= 0.001f && (dy > 0f || pull > 0f)) {
-            pull = (pull + dy * 0.5f).coerceIn(0f, pullMax)
+        if (onPull != null && state.index.value <= 0.001f && (dy > 0f || state.pull > 0f)) {
+            state.pull = (state.pull + dy * 0.5f).coerceIn(0f, pullMax)
         } else {
             state.dir = -dy
             scope.launch { state.index.snapTo((state.index.value - dy / pxPerCard).coerceIn(0f, last)) }
@@ -106,9 +103,9 @@ internal fun Deck3D(
             drag, Orientation.Vertical,
             onDragStarted = { state.index.stop(); state.focused = null },
             onDragStopped = { v ->
-                if (pull > 0f) {
-                    if (pull >= pullGo) onPull?.invoke()
-                    androidx.compose.animation.core.animate(pull, 0f) { x, _ -> pull = x }
+                if (state.pull > 0f) {
+                    if (state.pull >= pullGo) onPull?.invoke()
+                    androidx.compose.animation.core.animate(state.pull, 0f) { x, _ -> state.pull = x }
                     return@draggable
                 }
                 val vIdx = -v / pxPerCard * look.flingPct / 100f
@@ -140,7 +137,7 @@ internal fun Deck3D(
 
         // Where card [i] sits right now. Same maths as the prototype, in pixels.
         fun place(i: Int, k: Any): FloatArray {
-            val top = topPx + pull
+            val top = topPx + state.pull
             val idx = state.index.value
             val rel = state.rel[i] ?: (i - idx)
             val front = keyOf(floor(idx).toInt().coerceIn(0, max(0, count - 1)))

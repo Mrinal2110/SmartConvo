@@ -169,6 +169,7 @@ export async function demoFetch(method: string, path: string, _body?: unknown): 
   const [p, query] = path.split("?");
   const q = new URLSearchParams(query || "");
   const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
+  if (method === "POST" && p.startsWith("/demo/account/")) return json({ done: true, result: { linked: true }, counts: demoCounts });
   if (method === "POST" && p.startsWith("/demo/")) {
     demoCounts = p.endsWith("/remove") ? { communities: 0, publications: 0, handles: 0, follows: 0 } : { communities: 59, publications: 311, handles: 59, follows: 466 };
     return json({ done: true, counts: demoCounts });

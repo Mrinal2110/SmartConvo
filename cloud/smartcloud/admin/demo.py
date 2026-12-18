@@ -19,6 +19,31 @@ class DemoIn(BaseModel):
     reason: str = Field(default="", max_length=300)
 
 
+class AccountIn(BaseModel):
+    username: str = Field(min_length=1, max_length=40, pattern=r"^@?[A-Za-z0-9_]+$")
+    reason: str = Field(default="", max_length=300)
+
+
+@router.post("/account/{action}")
+def demo_account(action: str, body: AccountIn, s: Staff = Depends(admin_only)) -> dict:
+    """Give one tester account the demo data: link = it follows every demo community and owns "My demo notes";
+    people = 60 made-up people follow it and it follows 40 back (friends). Repeatable."""
+    from tools import seed_demo
+    name = body.username.lstrip("@").lower()
+    if action == "link":
+        out = seed_demo.link(name)
+        ok = out.get("linked", False)
+    elif action == "people":
+        out = seed_demo.people(name)
+        ok = out.get("people") is not False
+    else:
+        raise HTTPException(404, "unknown action")
+    if not ok:
+        raise HTTPException(404, f"no account with the username @{name}")
+    audit.write(backend.get().db, s.uid, s.role, f"demo.{action}", "user", name, body.reason, before=None, after=out)
+    return {"done": True, "result": out, "counts": seed_demo.status()}
+
+
 @router.get("")
 def demo_status(s: Staff = Depends(any_staff)) -> dict:
     from tools import seed_demo
