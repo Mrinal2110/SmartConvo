@@ -74,9 +74,9 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
       }
       if (!st.drag && st.pull > 0) st.pull = Math.max(0, st.pull - 300 * dt);
       // head: shown at the start and when going back, hidden while going forward (if the setting is on)
-      const want = !dd.hide_head || st.index < 1 || st.dir <= 0 ? 1 : 0;
+      const want = !deckMode ? st.headF : !dd.hide_head || st.index < 1 || st.dir <= 0 ? 1 : 0; // the list moves its head itself
       st.headF += (want - st.headF) * Math.min(1, dt * 10);
-      if (headEl.current) headEl.current.style.transform = `translateY(${-(headRef.current - STATUS) * (1 - st.headF)}px)`;
+      if (headEl.current && deckMode) headEl.current.style.transform = `translateY(${-(headRef.current - STATUS) * (1 - st.headF)}px)`;
       // cards behind trail the front one (follow_pct)
       const follow = dd.follow_pct / 100;
       for (let i = 0; i < count; i++) {
@@ -282,7 +282,14 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
               {d.show_hud && <div className="absolute z-[650] font-mono" style={{ right: 14, bottom: DOCK + 4, fontSize: 11, color: page.muted }}>{String(Math.min(hud.front + 1, POSTS.length)).padStart(2, "0")}/{String(POSTS.length).padStart(2, "0")}</div>}
             </>
           ) : (
-            <ListMode d={d} page={page} headH={headH} cardBody={cardBody} ink={ink} endCard={endCard} onHead={(shown) => { if (headEl.current) headEl.current.style.transform = shown ? "" : `translateY(${-(headH - STATUS)}px)`; }} stopAuto={stopAuto} />
+            <>
+              <ListMode d={d} page={page} headH={headH} cardBody={cardBody} ink={ink} endCard={endCard} stopAuto={stopAuto}
+                focused={hud.focused} onFocus={(id) => { s.current.focused = id; setHud((h) => ({ ...h, focused: id })); }}
+                onTop={(i) => setHud((h) => (h.front === i ? h : { ...h, front: i }))}
+                onHead={(shown) => { s.current.headF = shown ? 1 : 0; if (headEl.current) headEl.current.style.transform = shown ? "" : `translateY(${-(headH - STATUS)}px)`; }} />
+              {d.keyword_chips && chips()}
+              {d.show_hud && <div className="absolute z-[650] font-mono" style={{ right: 14, bottom: DOCK + 4, fontSize: 11, color: page.muted }}>{String(Math.min(hud.front + 1, POSTS.length)).padStart(2, "0")}/{String(POSTS.length).padStart(2, "0")}</div>}
+            </>
           )}
 
           {hud.note && hud.note !== "Refreshing…" && <div className="absolute left-1/2 -translate-x-1/2 z-[900] rounded-full" style={{ bottom: DOCK + 30, padding: "8px 14px", fontSize: 12, background: page.text, color: page.bg }}>{hud.note}</div>}
@@ -302,16 +309,22 @@ function Pill({ y, text, page }: { y: number; text: string; page: { text: string
 }
 
 /** Plain list mode: a real scrolling list (with optional snapping) and the head hiding on scroll forward. */
-function ListMode({ d, page, headH, cardBody, ink, endCard, onHead, stopAuto }: {
+function ListMode({ d, page, headH, cardBody, ink, endCard, onHead, stopAuto, onTop, focused, onFocus }: {
   d: Deck; page: { bg: string; line: string; chip: string; text: string }; headH: number; cardBody: (p: Post) => React.ReactNode; ink: (p: Post) => { bg: string; text: string };
-  endCard: React.ReactNode; onHead: (shown: boolean) => void; stopAuto: () => void;
+  endCard: React.ReactNode; onHead: (shown: boolean) => void; stopAuto: () => void; onTop: (i: number) => void; focused: string | null; onFocus: (id: string | null) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null), lastY = useRef(0);
   return (
     <div ref={ref} className="absolute inset-0 overflow-y-auto" style={{ paddingTop: headH + 8, paddingBottom: DOCK + 40, paddingLeft: d.side_dp, paddingRight: d.side_dp, scrollSnapType: d.snap ? "y mandatory" : undefined, scrollbarWidth: "none" }}
-      onScroll={(e) => { stopAuto(); const y = e.currentTarget.scrollTop; if (d.hide_head) onHead(y < 20 || y < lastY.current); lastY.current = y; }}>
-      {POSTS.map((p) => { const c = ink(p); return (
-        <div key={p.id} style={{ padding: d.card_pad_dp, borderRadius: d.corner_dp, background: c.bg, color: c.text, border: `1px solid ${page.line}`, marginBottom: d.gap_dp, scrollSnapAlign: d.snap ? "start" : undefined, scrollMarginTop: headH + 8 }}>{cardBody(p)}</div>); })}
+      onScroll={(e) => {
+        stopAuto(); if (focused) onFocus(null);
+        const el = e.currentTarget, y = el.scrollTop; if (d.hide_head) onHead(y < 20 || y < lastY.current); lastY.current = y;
+        // the card at the top of the list lights its keywords and sets "03/08"
+        const kids = Array.from(el.querySelectorAll<HTMLElement>("[data-lcard]"));
+        const i = kids.findIndex((k) => k.offsetTop + k.offsetHeight > y + headH + 8); onTop(Math.max(0, i));
+      }}>
+      {POSTS.map((p) => { const c = ink(p), others = focused != null && focused !== p.id; return (
+        <div key={p.id} data-lcard onClick={() => { if (d.tap_focus) onFocus(focused === p.id ? null : p.id); }} style={{ opacity: others ? 0.16 : 1, filter: others ? "blur(5px) brightness(.35)" : undefined, transition: "opacity .2s, filter .2s", padding: d.card_pad_dp, borderRadius: d.corner_dp, background: c.bg, color: c.text, border: `1px solid ${page.line}`, marginBottom: d.gap_dp, scrollSnapAlign: d.snap ? "start" : undefined, scrollMarginTop: headH + 8 }}>{cardBody(p)}</div>); })}
       {d.show_end && <div style={{ padding: 20 }}>{endCard}</div>}
     </div>
   );
