@@ -39,6 +39,7 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
   const headH = STATUS + 44 + (d.show_sources ? 30 : 0) + (d.show_types ? 30 : 0) + 6;
   const headRef = useRef(headH); headRef.current = headH;
 
+  const perCard = () => dRef.current.away_dp * 100 / Math.max(10, dRef.current.speed_pct);
   const top = () => STATUS + (headRef.current - STATUS) * s.current.headF + dRef.current.top_gap_dp;
 
 
@@ -73,7 +74,7 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
       }
       if (!st.drag && st.pull > 0) st.pull = Math.max(0, st.pull - 300 * dt);
       // head: shown at the start and when going back, hidden while going forward (if the setting is on)
-      const want = !dd.hide_head || st.index < 0.5 || st.dir <= 0 ? 1 : 0;
+      const want = !dd.hide_head || st.index < 1 || st.dir <= 0 ? 1 : 0;
       st.headF += (want - st.headF) * Math.min(1, dt * 10);
       if (headEl.current) headEl.current.style.transform = `translateY(${-(headRef.current - STATUS) * (1 - st.headF)}px)`;
       // cards behind trail the front one (follow_pct)
@@ -81,7 +82,7 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
       for (let i = 0; i < count; i++) {
         const target = i - st.index, cur = st.rel.get(i);
         if (cur == null || follow >= 1) st.rel.set(i, target);
-        else { const k = target <= 0 ? 0.5 : follow / (1 + 0.55 * target); const n = cur + (target - cur) * k; st.rel.set(i, Math.abs(n - target) < 0.0005 ? target : n); }
+        else { const k1 = target <= 0 ? 0.5 : follow / (1 + 0.2 * target), k = 1 - Math.pow(1 - k1, f); const n = cur + (target - cur) * k; st.rel.set(i, Math.abs(n - target) < 0.0005 ? target : n); }
       }
       if (deckMode) place(st);
       setHud((h) => {
@@ -156,7 +157,7 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
     st.drag.moved += Math.abs(dy);
     if (st.drag.moved > 6) st.focused = null;
     if (dRef.current.pull_refresh && st.index <= 0.001 && (dy > 0 || st.pull > 0)) st.pull = Math.min(90, Math.max(0, st.pull + dy * 0.5));
-    else st.vel -= dy * 0.006 * dRef.current.speed_pct / 100;
+    else { st.vel = 0; if (dy) st.dir = dy < 0 ? 1 : -1; st.index = Math.min(last, Math.max(0, st.index - dy / perCard())); }
     st.drag.v = 0.7 * st.drag.v + 0.3 * (dy / Math.max(1, now - st.drag.t) * 1000); st.drag.y = e.clientY; st.drag.t = now;
   };
   const onUp = (e: React.PointerEvent) => {
@@ -166,6 +167,9 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Deck; scale?: number }) {
       if (st.pull >= dRef.current.pull_dp) { setHud((h) => ({ ...h, note: "Refreshing…" })); setTimeout(() => setHud((h) => ({ ...h, note: "" })), 900); }
       return;
     }
+    // keep the finger's speed (cards per frame at 60 fps), like the app
+    const dd = dRef.current, maxV = 0.22 * dd.fling_pct / 100;
+    st.vel = Math.max(-maxV, Math.min(maxV, -dr.v / perCard() / 60 * dd.fling_pct / 100));
   };
   const tap = (e: React.PointerEvent) => {
     const st = s.current, now = performance.now(), dd = dRef.current;

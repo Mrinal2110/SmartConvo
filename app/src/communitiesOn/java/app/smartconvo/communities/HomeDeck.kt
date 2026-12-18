@@ -221,8 +221,10 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
     val deckMode = look.style != "list"
     val deck = remember { DeckState() }
     LaunchedEffect(chosen, type) { deck.velocity = 0f; deck.index.snapTo(0f) }
-    val headWant = if (!look.hideHead || deck.index.value < 0.5f || deck.dir < 0f) 1f else if (deck.dir > 0f) 0f else 1f
-    val headShownF by androidx.compose.animation.core.animateFloatAsState(headWant, label = "head")
+    // The head stays until you've moved past the first card (a small scroll no longer hides it, Bru 18 Dec),
+    // and slides away and back at an even pace so the deck below doesn't lurch.
+    val headWant = if (!look.hideHead || deck.index.value < 1f || deck.dir < 0f) 1f else if (deck.dir > 0f) 0f else 1f
+    val headShownF by androidx.compose.animation.core.animateFloatAsState(headWant, androidx.compose.animation.core.tween(260), label = "head")
     val hideable = (headPx - statusPx).coerceAtLeast(0).toFloat()
     val deckTopPx = statusPx + headShownF * hideable + with(LocalDensity.current) { look.topGapDp.dp.toPx() }
     val dockPx = with(LocalDensity.current) { (LocalDockSpace.current + 24.dp).toPx() }
