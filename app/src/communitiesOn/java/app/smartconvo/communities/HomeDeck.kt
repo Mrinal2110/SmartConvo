@@ -54,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -91,7 +93,8 @@ import app.smartconvo.ui.Type
 import app.smartconvo.ui.pressable
 
 /** One post on Home and why it is there ("Following" or "Mentions #water"). */
-private data class HomePost(val p: Publication, val reason: String)
+/** [matched]: the reader's keywords this post mentions (they light up at the sides of Home). */
+private data class HomePost(val p: Publication, val reason: String, val matched: List<String> = emptyList())
 
 /** The file type a post carries, for the type row and the tag on the card. */
 private fun typeOf(p: Publication): String = when {
@@ -155,13 +158,13 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
             // that search falls back to matching titles among Discover's popular and verified posts.
             val searched = if (keywords.isEmpty()) emptyList() else runCatching { Api.posts(keywords) }.getOrNull()
             val byKeyword = if (searched != null) {
-                searched.filter { (p, m) -> p.id !in ids && m.isNotEmpty() }.map { (p, m) -> HomePost(Seen.keep(p), "Mentions #${m.first()}") }
+                searched.filter { (p, m) -> p.id !in ids && m.isNotEmpty() }.map { (p, m) -> HomePost(Seen.keep(p), "Mentions #${m.first()}", m) }
             } else {
                 val disc = runCatching { Api.discover("all") }.getOrNull()
                 val more = (disc?.popular.orEmpty() + disc?.verifiedNew.orEmpty()).distinctBy { it.id }.filter { it.id !in ids }
-                more.mapNotNull { p -> Keywords.firstMatch(p.title + " " + p.description, keywords)?.let { HomePost(Seen.keep(p), "Mentions #$it") } }
+                more.mapNotNull { p -> Keywords.firstMatch(p.title + " " + p.description, keywords)?.let { HomePost(Seen.keep(p), "Mentions #$it", matchedIn(p, keywords)) } }
             }
-            posts = (followed.map { HomePost(it, "Following") } + byKeyword).sortedByDescending { it.p.publishedAt.orEmpty() }
+            posts = (followed.map { HomePost(it, "Following", matchedIn(it, keywords)) } + byKeyword).sortedByDescending { it.p.publishedAt.orEmpty() }
             unread = runCatching { Api.inbox().count { !it.read } }.getOrDefault(unread)
             loaded = true
         }
@@ -209,8 +212,47 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
     }
 
     val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    // The 3D deck (prototype): the head shows at the start and while going back, hides while going forward.
+    val deckMode = look.style != "list"
+    val deck = remember { DeckState() }
+    LaunchedEffect(chosen, type) { deck.index.snapTo(0f) }
+    val headWant = if (!look.hideHead || deck.index.value < 0.5f || deck.dir < 0f) 1f else if (deck.dir > 0f) 0f else 1f
+    val headShownF by androidx.compose.animation.core.animateFloatAsState(headWant, label = "head")
+    val hideable = (headPx - statusPx).coerceAtLeast(0).toFloat()
+    val deckTopPx = statusPx + headShownF * hideable + with(LocalDensity.current) { 12.dp.toPx() }
+    val dockPx = with(LocalDensity.current) { (LocalDockSpace.current + 24.dp).toPx() }
+    val deckCount = shown.size + if (look.showEnd && shown.isNotEmpty()) 1 else 0
     Box(Modifier.fillMaxSize()) {
-        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        if (deckMode) {
+            if (deckCount > 0) Deck3D(
+                deck, deckCount, keyOf = { i -> if (i < shown.size) shown[i].p.id else "end" }, look = look,
+                topPx = deckTopPx, bottomPx = dockPx, onPull = if (look.pullRefresh) ({ refresh++ }) else null,
+            ) { i ->
+                if (i < shown.size) {
+                    val h = shown[i]
+                    DeckCard(
+                        h, saved = h.p.id in saved, loved = h.p.id in loved, keywords = keywords, look = look,
+                        onOpen = { host.open("publication", h.p.id) },
+                        onSource = { host.open("community", h.p.communityId) },
+                        onSave = { toggleSave(h.p) }, onLove = { toggleLove(h.p) },
+                        onAsk = { host.open("publication", h.p.id) },
+                    )
+                } else EndCard("You're all caught up", "Pick more keywords or follow more people to see more documents.", solid = true)
+            }
+            Column(Modifier.fillMaxWidth().padding(top = with(LocalDensity.current) { deckTopPx.toDp() }).padding(horizontal = 16.dp)) {
+                when {
+                    !Dore.configured -> EndCard("Community isn't connected", "This build has no Community server, so Home has nothing to show.")
+                    !loaded && busy -> Spinner()
+                    busy && loaded -> androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 40.dp), color = Muted)
+                }
+                error?.let { Status(it, true) }
+            }
+            if (look.keywordChips) {
+                val frontI = deck.index.value.roundToInt().coerceIn(0, (shown.size - 1).coerceAtLeast(0))
+                val lit = shown.getOrNull(frontI)?.matched.orEmpty().map { it.lowercase() }.toSet()
+                KeywordChips(keywords, lit, topPx = deckTopPx, bottomPx = dockPx, modifier = Modifier.zIndex(1f))
+            }
+        } else androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             busy && loaded, { if (look.pullRefresh) refresh++ }, Modifier.fillMaxSize(), state = pullState,
             // Pull to refresh can be switched off in the Console (App look): then the pull does nothing and shows nothing.
             indicator = { if (look.pullRefresh) androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
@@ -269,7 +311,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
         }
 
         // The head: top bar, then the source row and the file-type row.
-        Box(Modifier.align(Alignment.TopCenter).graphicsLayer { translationY = headOffset }) {
+        Box(Modifier.align(Alignment.TopCenter).zIndex(2f).graphicsLayer { translationY = if (deckMode) -(1f - headShownF) * hideable else headOffset }) {
             Column(Modifier.fillMaxWidth().background(Bar).statusBarsPadding().onSizeChanged { if (it.height > headPx) headPx = it.height }.padding(bottom = 8.dp)) {
                 Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp)) {
                     Row(Modifier.align(Alignment.CenterStart)) {
@@ -305,7 +347,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
             }
         }
         // The status bar strip stays solid while the head slides under it.
-        if (look.hideHead) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
+        if (look.hideHead) Box(Modifier.align(Alignment.TopCenter).zIndex(3f).fillMaxWidth()
             .windowInsetsTopHeight(WindowInsets.statusBars).background(Bar))
     }
 
@@ -328,7 +370,7 @@ private fun HomeChip(label: String, on: Boolean, dashed: Boolean = false, onClic
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DeckCard(
-    h: HomePost, saved: Boolean, loved: Boolean, keywords: List<String>, look: DeckLook = DeckLook(),
+    h: HomePost, saved: Boolean, loved: Boolean, keywords: List<String>, look: DeckLook = DeckLook(), ink: CardInk = COMMUNITY_INK,
     onOpen: () -> Unit, onSource: () -> Unit, onSave: () -> Unit, onLove: () -> Unit, onAsk: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -336,71 +378,92 @@ private fun DeckCard(
     val pinned = p.pinnedUntil != null
     val corner = look.cornerDp
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(corner.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(corner.dp))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(corner.dp)).background(ink.bg).border(1.dp, ink.line, RoundedCornerShape(corner.dp))
             .combinedClickable(onClick = onOpen, onDoubleClick = if (look.doubleTapSource) onSource else null, onClickLabel = "Open the post").padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (pinned) { Icon(painterResource(R.drawable.nk_pin), null, Modifier.size(14.dp), tint = GoldText); Spacer(Modifier.width(4.dp)) }
-            Text(p.communityName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Verified(p.verified)
+            if (pinned) { Icon(painterResource(R.drawable.nk_pin), null, Modifier.size(14.dp), tint = ink.accent); Spacer(Modifier.width(4.dp)) }
+            Text(p.communityName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (p.verified) Box(
+                Modifier.padding(start = 4.dp).size(15.dp).clip(CircleShape).background(ink.accent),
+                contentAlignment = Alignment.Center,
+            ) { Icon(painterResource(R.drawable.nk_check), null, Modifier.size(10.dp), tint = ink.bg) }
             Spacer(Modifier.weight(1f))
-            Text(ago(p.publishedAt), fontSize = 12.sp, color = Muted)
+            Text(ago(p.publishedAt), fontSize = 12.sp, color = ink.muted)
         }
-        Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 26.sp, color = TextHi, modifier = Modifier.padding(top = 8.dp))
-        if (look.showReason) Text("@${p.communityHandle} · ${h.reason}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+        Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 26.sp, color = ink.text, modifier = Modifier.padding(top = 8.dp))
+        if (look.showReason) Text("@${p.communityHandle} · ${h.reason}", fontSize = 13.sp, color = ink.muted, modifier = Modifier.padding(top = 4.dp))
         if (p.description.isNotBlank() && look.descLines > 0) Text(
-            marked(p.description, if (look.markKeywords) keywords else emptyList()), fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, maxLines = look.descLines, overflow = TextOverflow.Ellipsis,
+            marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.accent), fontSize = 15.sp, lineHeight = 21.sp, color = ink.text, maxLines = look.descLines, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 10.dp),
         )
         if (p.kind != "text") Row(
-            Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp))
+            Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, ink.line, RoundedCornerShape(14.dp))
                 .pressable(label = "Open the file", onClick = onOpen).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(typeOf(p).uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GoldText, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            Text(typeOf(p).uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ink.accent, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             Spacer(Modifier.width(10.dp))
-            Text(fileName(p), fontSize = 14.sp, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(deckSize(p.size), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 8.dp))
+            Text(fileName(p), fontSize = 14.sp, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(deckSize(p.size), fontSize = 12.sp, color = ink.muted, modifier = Modifier.padding(start = 8.dp))
         }
         if (look.showBookmark || look.showLoved || look.showAsk) Row(
             Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (look.showBookmark) CardAction(if (saved) "★ Saved" else "☆ Bookmark", saved, onSave)
+            if (look.showBookmark) CardAction(if (saved) "★ Saved" else "☆ Bookmark", saved, ink, onSave)
             val loves = (p.reactions["loved"] ?: 0)
-            if (look.showLoved) CardAction((if (loved) "♥ " else "♡ ") + "Loved" + if (loves > 0) " $loves" else "", loved, onLove)
-            if (look.showAsk) CardAction("Ask", false, onAsk)
+            if (look.showLoved) CardAction((if (loved) "♥ " else "♡ ") + "Loved" + if (loves > 0) " $loves" else "", loved, ink, onLove)
+            if (look.showAsk) CardAction("Ask", false, ink, onAsk)
         }
     }
 }
 
 @Composable
-private fun CardAction(label: String, on: Boolean, onClick: () -> Unit) {
+private fun CardAction(label: String, on: Boolean, ink: CardInk, onClick: () -> Unit) {
     Box(
-        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Pill else Color.Transparent)
-            .border(1.dp, if (on) Pill else Line, RoundedCornerShape(18.dp)).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
+        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) ink.pill else Color.Transparent)
+            .border(1.dp, if (on) ink.pill else ink.line, RoundedCornerShape(18.dp)).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1) }
+    ) { Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) ink.onPill else ink.text, maxLines = 1) }
 }
 
 /** The description with the reader's keywords marked. */
-private fun marked(text: String, keywords: List<String>): androidx.compose.ui.text.AnnotatedString = androidx.compose.ui.text.buildAnnotatedString {
+private fun marked(text: String, keywords: List<String>, mark: Color): androidx.compose.ui.text.AnnotatedString = androidx.compose.ui.text.buildAnnotatedString {
     append(text)
     keywords.forEach { k ->
         Regex("\\b" + Regex.escape(k) + "\\b", RegexOption.IGNORE_CASE).findAll(text).forEach { m ->
-            addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, color = GoldText), m.range.first, m.range.last + 1)
+            addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, color = mark), m.range.first, m.range.last + 1)
         }
     }
 }
 
 @Composable
-private fun EndCard(title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
+private fun EndCard(title: String, body: String, action: String? = null, solid: Boolean = false, onAction: () -> Unit = {}) {
     // Plain text under the cards, no box, so it reads as part of the page rather than a card of its own (Bru, 0.9.6).
-    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = Muted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Text(body, color = Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+    // In the 3D deck it is the last card, so it gets the card surface (solid) to cover the cards behind it.
+    Column(
+        Modifier.fillMaxWidth().then(if (solid) Modifier.clip(RoundedCornerShape(22.dp)).background(PERSON_INK.bg) else Modifier)
+            .padding(horizontal = 22.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, color = if (solid) PERSON_INK.text else Muted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(body, color = if (solid) PERSON_INK.muted else Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
         if (action != null) Box(
             Modifier.padding(top = 14.dp).height(40.dp).clip(CircleShape).background(Pill).pressable(label = action, onClick = onAction).padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
         ) { Text(action, color = OnPill, fontWeight = FontWeight.SemiBold) }
     }
 }
+
+/** The reader's keywords this post mentions in its title or description. */
+private fun matchedIn(p: Publication, keywords: List<String>): List<String> =
+    keywords.filter { k -> Keywords.firstMatch(p.title + " " + p.description, listOf(k)) != null }
+
+/**
+ * Card colours from the prototype (whole-app .deck-card): a community's post is a white card and a person's post is
+ * a near-black card, in light and dark mode alike, so you can tell them apart at a glance. The cloud has no
+ * person posts yet (every post belongs to a community), so today only the end card uses the dark one.
+ */
+internal class CardInk(val bg: Color, val text: Color, val muted: Color, val line: Color, val pill: Color, val onPill: Color, val accent: Color)
+internal val COMMUNITY_INK = CardInk(Color.White, Color(0xFF0A0A0A), Color(0xFF6B7280), Color(0x1A000000), Color(0xFF0A0A0A), Color.White, Color(0xFF005EA8))
+internal val PERSON_INK = CardInk(Color(0xFF161616), Color(0xFFFAFAFA), Color(0xFF9CA3AF), Color(0x2EFFFFFF), Color(0xFFFAFAFA), Color(0xFF161616), Color(0xFF78CAFF))

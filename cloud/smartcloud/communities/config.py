@@ -47,6 +47,19 @@ DEFAULTS = {
         "show_loved": True,
         "show_ask": True,
         "show_end": True,       # "You're all caught up" text after the last card
+        # The 3D deck from the HTML prototype (Bru: "one over other", the 3D effect, keywords at the sides).
+        "style": "deck",        # deck = 3D stack (front card on top, the rest tilted behind it); list = plain scrolling list
+        "behind": 4,            # cards visible behind the front one
+        "tilt10": 32,           # back-card tilt per card, tenths of a degree (Tilt 32, Flat 0, Steep 70)
+        "max_tilt": 16,         # most a back card tilts (degrees)
+        "away_tilt10": 55,      # tilt of a card flying away off the top, tenths of a degree per card
+        "away_dp": 280,         # how far a leaving card travels up per card
+        "depth": 90,            # how far back each card sits (bigger = smaller and further away)
+        "back_shrink10": 35,    # back-card shrink per card, tenths of a percent
+        "dim_pct": 50,          # how dark the furthest back card gets (dark mode; light mode a third of it)
+        "speed_pct": 100,       # finger speed: 100 = one card per ~170 dp of drag
+        "fling_pct": 100,       # how far a flick carries
+        "keyword_chips": True,  # the reader's keywords float at both sides; the front card's ones light up
     },
 }
 
@@ -65,7 +78,20 @@ BOUNDS = {
     "gap_dp": (0, 40),
     "pages": (1, 10),
     "desc_lines": (0, 12),
+    "behind": (1, 8),
+    "tilt10": (0, 150),
+    "max_tilt": (0, 40),
+    "away_tilt10": (0, 200),
+    "away_dp": (100, 500),
+    "depth": (0, 300),
+    "back_shrink10": (0, 100),
+    "dim_pct": (0, 80),
+    "speed_pct": (30, 300),
+    "fling_pct": (0, 300),
 }
+
+# Settings that are one word from a fixed list.
+CHOICES = {"style": ("deck", "list")}
 
 _lock = threading.Lock()
 _cache: dict[str, tuple[float, dict]] = {}
@@ -81,6 +107,8 @@ def _merge(default: dict, stored: dict) -> dict:
             out[k] = s if isinstance(s, bool) else v
         elif isinstance(v, int):
             out[k] = s if isinstance(s, int) and not isinstance(s, bool) else v
+        elif isinstance(v, str):
+            out[k] = s if isinstance(s, str) and s in CHOICES.get(k, (v,)) else v
         else:
             out[k] = v
     return out
@@ -129,7 +157,9 @@ def validate(name: str, value: dict) -> dict:
                 if not lo <= n <= hi:
                     raise ValueError(f"{group}.{kind} must be between {lo} and {hi}")
     if name == "deck":
-        for key in ("shrink_pct", "fade_pct", "lag_pct", "snap_ms", "page_size", "corner_dp", "gap_dp", "pages", "desc_lines"):
+        for key in ("shrink_pct", "fade_pct", "lag_pct", "snap_ms", "page_size", "corner_dp", "gap_dp", "pages", "desc_lines",
+                    "behind", "tilt10", "max_tilt", "away_tilt10", "away_dp", "depth", "back_shrink10", "dim_pct", "speed_pct",
+                    "fling_pct"):
             lo, hi = BOUNDS[key]
             if not lo <= merged[key] <= hi:
                 raise ValueError(f"{key} must be between {lo} and {hi}")

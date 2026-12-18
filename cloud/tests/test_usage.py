@@ -194,3 +194,6 @@ def test_deck_settings_defaults_and_bounds():
     assert d["show_ask"] is False and d["pages"] == 3 and d["hide_head"] is True and d["gap_dp"] == 14
     with pytest.raises(ValueError):
         config.validate("deck", {"pages": 0})
+    d = config.validate("deck", {"style": "list", "tilt10": 70})
+    assert d["style"] == "list" and d["tilt10"] == 70 and d["keyword_chips"] is True
+    assert config.validate("deck", {"style": "spiral"})["style"] == "deck"

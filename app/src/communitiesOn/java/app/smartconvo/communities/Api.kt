@@ -21,6 +21,10 @@ data class DeckLook(
     val hideHead: Boolean = true, val pullRefresh: Boolean = true, val doubleTapSource: Boolean = true,
     val showSources: Boolean = true, val showTypes: Boolean = true, val showReason: Boolean = true, val markKeywords: Boolean = true,
     val showBookmark: Boolean = true, val showLoved: Boolean = true, val showAsk: Boolean = true, val showEnd: Boolean = true,
+    /** "deck" = the prototype's 3D stack, "list" = a plain list. */
+    val style: String = "deck", val behind: Int = 4, val tilt10: Int = 32, val maxTilt: Int = 16, val awayTilt10: Int = 55,
+    val awayDp: Int = 280, val depth: Int = 90, val backShrink10: Int = 35, val dimPct: Int = 50, val speedPct: Int = 100,
+    val flingPct: Int = 100, val keywordChips: Boolean = true,
 )
 
 data class Community(
@@ -230,6 +234,11 @@ object Api {
             d.optBoolean("show_sources", x.showSources), d.optBoolean("show_types", x.showTypes), d.optBoolean("show_reason", x.showReason),
             d.optBoolean("mark_keywords", x.markKeywords), d.optBoolean("show_bookmark", x.showBookmark), d.optBoolean("show_loved", x.showLoved),
             d.optBoolean("show_ask", x.showAsk), d.optBoolean("show_end", x.showEnd),
+            d.optString("style", x.style).let { if (it == "list") "list" else "deck" }, d.optInt("behind", x.behind).coerceIn(1, 8),
+            d.optInt("tilt10", x.tilt10), d.optInt("max_tilt", x.maxTilt), d.optInt("away_tilt10", x.awayTilt10),
+            d.optInt("away_dp", x.awayDp), d.optInt("depth", x.depth), d.optInt("back_shrink10", x.backShrink10),
+            d.optInt("dim_pct", x.dimPct), d.optInt("speed_pct", x.speedPct).coerceAtLeast(10), d.optInt("fling_pct", x.flingPct),
+            d.optBoolean("keyword_chips", x.keywordChips),
         )
     }
 

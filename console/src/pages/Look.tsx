@@ -18,54 +18,80 @@ export function Look({ toast }: { toast: (m: string) => void }) {
   );
 }
 
-/** A still of Home halfway through a swipe: the top card leaving, the next ones under it. Follows every setting it can show. */
+/** A still of Home, using the same maths as the phone (3D deck or list), with the reader's keywords at the sides. */
 function DeckPreview({ d }: { d: Deck }) {
-  const t = 0.5;
-  const titles = ["Term 2 exam timetable", "Water cut on Sunday", "Market prices this week"];
-  const desc = "Dates and times for every class, with what to bring. Exams start on Monday in the main hall.";
+  const titles = ["Term 2 exam timetable", "Water cut on Sunday", "Market prices this week", "Library opens late", "Ward 12 meeting", "Bus pass forms"];
+  const kws = ["exam", "water", "fees", "bus", "library", "ward"];
+  const lit = new Set(["exam", "fees"]);
+  const head = 34 + (d.show_sources ? 20 : 0) + (d.show_types ? 20 : 0);
+  const W = 230, H = 460, TOP = head + 10, vpH = H - 40, cardH = 118, idx = 0.35;
+  const card = (title: string, style: React.CSSProperties) => (
+    <div key={title} className="absolute left-[18px] right-[18px] p-3 border overflow-hidden"
+      style={{ borderRadius: d.corner_dp, background: "#fff", color: "#0a0a0a", borderColor: "rgba(0,0,0,.1)", height: d.style === "deck" ? cardH : undefined, ...style }}>
+      <div className="text-[10px]" style={{ color: "#6b7280" }}>Maplewood Public School</div>
+      <div className="text-sm font-semibold leading-tight mt-1">{title}</div>
+      {d.show_reason && <div className="text-[10px]" style={{ color: "#6b7280" }}>@maplewood · Following</div>}
+      {d.desc_lines > 0 && <div className="text-[11px] mt-1 overflow-hidden" style={{ display: "-webkit-box", WebkitLineClamp: Math.min(d.desc_lines, 2), WebkitBoxOrient: "vertical" }}>
+        Dates and times for every {d.mark_keywords ? <b style={{ color: "#005EA8" }}>exam</b> : "exam"} class, with what to bring.</div>}
+      {(d.show_bookmark || d.show_loved || d.show_ask) && <div className="flex gap-1 mt-1">
+        {d.show_bookmark && <span className="badge badge-xs">Bookmark</span>}{d.show_loved && <span className="badge badge-xs">Loved</span>}{d.show_ask && <span className="badge badge-xs">Ask</span>}</div>}
+    </div>
+  );
+  let cards: React.ReactNode;
+  if (d.style === "deck") {
+    const behind = d.behind, bigH = Math.min(cardH, (vpH - TOP) * 0.6), strip = Math.max(14, (vpH - TOP - bigH - 8) / behind);
+    cards = titles.slice(0, behind + 2).map((t, i) => {
+      const rel = i - idx;
+      let y: number, rx: number, sc: number, a: number, dim = 1;
+      if (rel >= 0) {
+        sc = Math.max(0.8, 1 - rel * d.back_shrink10 / 1000) * 900 / (900 + rel * d.depth);
+        const bottom = TOP + bigH + rel * strip;
+        y = rel < 1 ? TOP + rel * (bottom - cardH - TOP) : bottom - cardH; y = Math.max(y, TOP + rel * 4);
+        rx = Math.max(-d.max_tilt, -rel * d.tilt10 / 10);
+        a = rel > behind ? Math.max(0, 1 - (rel - behind) * 1.2) : 1;
+        dim = 1 - Math.min(d.dim_pct / 100 / 3, rel * 0.035);
+      } else { const k = -rel; y = TOP - k * d.away_dp * 0.45; rx = k * d.away_tilt10 / 10; sc = 1 + k * 0.04; a = Math.max(0, 1 - k * 1.1); }
+      return card(t, { top: 0, transform: `translateY(${y}px) rotateX(${rx}deg) scale(${sc})`, transformOrigin: "center bottom", opacity: a,
+        filter: dim < 1 ? `brightness(${dim})` : undefined, zIndex: 100 - i, boxShadow: "0 4px 14px rgba(0,0,0,.12)" });
+    });
+  } else {
+    cards = <div className="absolute left-0 right-0" style={{ top: TOP }}>{titles.slice(0, 3).map((t) =>
+      <div key={t} className="relative h-[118px]" style={{ marginBottom: d.gap_dp }}>{card(t, { top: 0 })}</div>)}</div>;
+  }
+  const left = kws.slice(0, 3), right = kws.slice(3);
+  const chip = (k: string, i: number, side: "l" | "r", n: number) => {
+    const step = 92 / n, pct = side === "l" ? 3 + i * step + (i % 2 ? step * .38 : 0) : 2 + i * step + (i % 2 ? 0 : step * .38);
+    const x = 2 + ((side === "l" ? i : i + 1) % 2) * 8, on = lit.has(k);
+    return <span key={k} className="absolute font-mono text-[8px] px-1.5 py-0.5 rounded border" style={{
+      top: TOP + (vpH - TOP) * pct / 100, [side === "l" ? "left" : "right"]: x, zIndex: 150,
+      background: on ? "#005EA8" : "var(--color-base-100)", color: on ? "#fff" : undefined, borderColor: on ? "#005EA8" : "rgba(0,0,0,.12)",
+      filter: on ? undefined : "blur(1px)", opacity: on ? 1 : .65, fontWeight: on ? 700 : 600 }}>{k}</span>;
+  };
   return (
-    <div className="mx-auto w-[230px] h-[440px] rounded-[28px] border border-base-300 bg-base-200 overflow-hidden relative" aria-label="Preview of Home">
-      <div className="absolute top-0 left-0 right-0 bg-base-200 z-10 px-3 pt-2 pb-1">
+    <div className="mx-auto rounded-[28px] border border-base-300 bg-base-200 overflow-hidden relative" style={{ width: W, height: H, perspective: 900 }} aria-label="Preview of Home">
+      <div className="absolute top-0 left-0 right-0 bg-base-200 z-[200] px-3 pt-2 pb-1">
         <div className="flex items-center justify-between text-sm font-semibold"><span>#</span><span>dore.</span><span className="text-xs">◌ ◌</span></div>
         {d.show_sources && <div className="flex gap-1 mt-1">{["Maplewood", "Riverside"].map((x) => <span key={x} className="badge badge-xs badge-outline">{x}</span>)}</div>}
         {d.show_types && <div className="flex gap-1 mt-1">{["All", "PDF", "Text"].map((x) => <span key={x} className="badge badge-xs badge-outline">{x}</span>)}</div>}
       </div>
-      <div className="px-3 pb-8" style={{ paddingTop: 36 + (d.show_sources ? 20 : 0) + (d.show_types ? 20 : 0) }}>
-        {titles.map((title, i) => {
-          const top = i === 0;
-          // Halfway through a swipe: the top card has moved up by (1 - stack) of the scroll, the next one slides over it.
-          const style = top ? {
-            transform: `translateY(${-50 * (1 - d.lag_pct / 100)}px) scale(${1 - (d.shrink_pct / 100) * t})`,
-            transformOrigin: "top center", opacity: 1 - (d.fade_pct / 100) * t,
-          } : { position: "relative" as const, zIndex: i, marginTop: i === 1 ? -50 * (d.lag_pct / 100) : 0,
-            boxShadow: i === 1 && d.lag_pct > 0 ? "0 -6px 16px rgba(0,0,0,.12)" : undefined };
-          return (
-            <div key={title} className="bg-base-100 border border-base-300 p-3 transition-all duration-300"
-              style={{ borderRadius: d.corner_dp, marginBottom: d.gap_dp, ...style }}>
-              <div className="text-[10px] muted">Maplewood Public School</div>
-              <div className="text-sm font-semibold leading-tight mt-1">{title}</div>
-              {d.show_reason && <div className="text-[10px] muted">@maplewood · Following</div>}
-              {d.desc_lines > 0 && <div className="text-[11px] mt-1 overflow-hidden"
-                style={{ display: "-webkit-box", WebkitLineClamp: Math.min(d.desc_lines, 3), WebkitBoxOrient: "vertical" }}>
-                {d.mark_keywords ? <>Dates and times for every <mark className="bg-transparent underline font-semibold">exam</mark> class, with what to bring. Exams start on Monday in the main hall.</> : desc}
-              </div>}
-              {(d.show_bookmark || d.show_loved || d.show_ask) && <div className="flex gap-1 mt-2">
-                {d.show_bookmark && <span className="badge badge-xs">Bookmark</span>}
-                {d.show_loved && <span className="badge badge-xs">Loved</span>}
-                {d.show_ask && <span className="badge badge-xs">Ask</span>}
-              </div>}
-            </div>
-          );
-        })}
-      </div>
-      <div className="absolute bottom-0 left-0 right-0 py-2 bg-base-200 text-center text-[10px] muted z-10">{d.snap ? "Settles on one card" : "Free scroll"} · {d.page_size * d.pages} posts at open</div>
+      {cards}
+      {d.keyword_chips && <>{left.map((k, i) => chip(k, i, "l", left.length))}{right.map((k, i) => chip(k, i, "r", right.length))}</>}
+      <div className="absolute bottom-0 left-0 right-0 py-2 bg-base-200 text-center text-[10px] muted z-[200]">
+        {d.style === "deck" ? "3D deck" : "List"} · {d.snap ? "settles on a card" : "free"} · {d.page_size * d.pages} posts at open</div>
     </div>
   );
 }
 
-type Num = "shrink_pct" | "fade_pct" | "lag_pct" | "snap_ms" | "page_size" | "corner_dp" | "gap_dp" | "pages" | "desc_lines";
+const PRESETS: Record<string, Partial<Deck>> = {
+  Tilt: { tilt10: 32, max_tilt: 16, back_shrink10: 35, away_dp: 280, away_tilt10: 55, depth: 90 },
+  Flat: { tilt10: 0, max_tilt: 0, back_shrink10: 25, away_dp: 300, away_tilt10: 0, depth: 60 },
+  Steep: { tilt10: 70, max_tilt: 28, back_shrink10: 50, away_dp: 250, away_tilt10: 120, depth: 140 },
+};
+
+type Num = "shrink_pct" | "fade_pct" | "lag_pct" | "snap_ms" | "page_size" | "corner_dp" | "gap_dp" | "pages" | "desc_lines"
+  | "behind" | "tilt10" | "max_tilt" | "away_tilt10" | "away_dp" | "depth" | "back_shrink10" | "dim_pct" | "speed_pct" | "fling_pct";
 type Flag = "snap" | "hide_head" | "pull_refresh" | "double_tap_source" | "show_sources" | "show_types" | "show_reason"
-  | "mark_keywords" | "show_bookmark" | "show_loved" | "show_ask" | "show_end";
+  | "mark_keywords" | "show_bookmark" | "show_loved" | "show_ask" | "show_end" | "keyword_chips";
 
 /** Home deck feel (Bru: design knobs are admin-only; every user gets the same screen). Phones pick it up on their next start. */
 export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
@@ -98,21 +124,49 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
     <Card title="Home deck feel">
       <div className="grid lg:grid-cols-[1fr_250px] gap-6">
       <div>
+        <section className="mb-6">
+          <h3 className="text-xs uppercase tracking-wider muted mb-3">Home style</h3>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="join">
+              {(["deck", "list"] as const).map((v) => <button key={v} className={`btn btn-sm join-item ${d.style === v ? "btn-primary" : ""}`} disabled={!s.editable}
+                onClick={() => setD({ ...d, style: v })}>{v === "deck" ? "3D deck" : "Plain list"}</button>)}
+            </div>
+            {d.style === "deck" && <span className="text-xs muted">Angle preset:</span>}
+            {d.style === "deck" && Object.entries(PRESETS).map(([name, p]) => <button key={name} className="btn btn-xs btn-outline" disabled={!s.editable}
+              onClick={() => setD({ ...d, ...p })}>{name}</button>)}
+          </div>
+          <p className="text-xs muted mt-2">3D deck: the front card sits on top and the next ones wait behind it, tilted and darker, like the prototype. Plain list: cards one after another.</p>
+        </section>
+        {group("Keywords on Home", <>
+          {toggle("keyword_chips", "Keywords at the sides", "The reader's keywords float at both edges; the ones the front card mentions light up.")}
+          {toggle("mark_keywords", "Mark keywords in cards", "Their keywords stand out in the card text.")}
+        </>)}
+        {d.style === "deck" && group("3D deck", <>
+          {slider("behind", "Cards behind", "How many cards wait behind the front one.")}
+          {slider("tilt10", "Tilt per card", "How far each card behind leans back, in tenths of a degree.")}
+          {slider("max_tilt", "Most tilt", "The furthest back card never leans more than this.", "°")}
+          {slider("depth", "Depth", "How far back each card sits. Bigger looks further away.")}
+          {slider("back_shrink10", "Shrink per card", "How much smaller each card behind is, in tenths of a percent.")}
+          {slider("dim_pct", "Darken behind", "How dark the furthest card gets (dark mode; light mode a third of it).", "%")}
+          {slider("away_dp", "Fly-away distance", "How far the front card travels up as it leaves.", " dp")}
+          {slider("away_tilt10", "Fly-away tilt", "How much the leaving card tips as it goes, in tenths of a degree.")}
+          {slider("speed_pct", "Finger speed", "100% = one card per about 170 dp of drag.", "%")}
+          {slider("fling_pct", "Flick strength", "How far a quick flick carries the deck.", "%")}
+        </>)}
         {group("Scrolling", <>
           {toggle("snap", "Settle on one card", "A fling stops on a card (feels like auto-moving). Off = free scrolling.")}
           {slider("snap_ms", "Settle time", "Only when settling is on. 0 uses the phone's own fling.", " ms")}
-          {slider("shrink_pct", "Shrink as it leaves", "How much the top card shrinks while it scrolls away.", "%")}
-          {slider("fade_pct", "Fade as it leaves", "How much the top card fades while it scrolls away.", "%")}
-          {slider("lag_pct", "Stack (pin the leaving card)", "100% = the card stays pinned at the top and the next one slides over it. 0% = plain list.", "%")}
+          {d.style === "list" && slider("shrink_pct", "Shrink as it leaves", "How much the top card shrinks while it scrolls away.", "%")}
+          {d.style === "list" && slider("fade_pct", "Fade as it leaves", "How much the top card fades while it scrolls away.", "%")}
+          {d.style === "list" && slider("lag_pct", "Stack (pin the leaving card)", "100% = the card stays pinned at the top and the next one slides over it. 0% = plain list.", "%")}
           {toggle("hide_head", "Hide the top bar while scrolling", "It slides away going down and comes back going up.")}
           {toggle("pull_refresh", "Pull down to refresh", "Off = pulling at the top does nothing.")}
         </>)}
         {group("Cards", <>
           {slider("corner_dp", "Card corners", "Corner radius of each card.", " dp")}
-          {slider("gap_dp", "Space between cards", "Gap between one card and the next.", " dp")}
+          {d.style === "list" && slider("gap_dp", "Space between cards", "Gap between one card and the next.", " dp")}
           {slider("desc_lines", "Description lines", "Lines of description before it cuts off. 0 hides it.")}
           {toggle("show_reason", "Why it's here", "The \"@handle · Following / Mentions #word\" line.")}
-          {toggle("mark_keywords", "Mark the reader's keywords", "Their keywords stand out in the card text.")}
           {toggle("double_tap_source", "Double tap opens the community", "Off = double tap does the same as one tap.")}
           {toggle("show_bookmark", "Bookmark button", "Save a post for later.")}
           {toggle("show_loved", "Loved button", "With the count of loves.")}
