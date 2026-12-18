@@ -87,4 +87,16 @@ class RealFilesFixesTest {
         assertTrue("1,001" in a, a)
         assertFalse(a.startsWith("2"), a)
     }
+
+    @Test fun titleAndCourseComeFromTheTop() {
+        val hw = "ABC 4120\n\nLINEAR METHODS FOR ANALYSTS\n\nHomework 2\n\nQ1. Find the inverse of the matrix below and check your answer by multiplying."
+        assertTrue("ABC 4120" in ask("hw.txt", hw, "What course is this homework for?"))
+        val proposal = "Name: Arvind Bhaskar\n\nProject Proposal: Reading Weather Patterns from Farm Logs\n\nWe collected logs from three farms over two seasons and compared them."
+        assertTrue("Reading Weather Patterns" in ask("p.txt", proposal, "What is the project title?"))
+    }
+
+    @Test fun textbookFindsTheTextLine() {
+        val s = "Course Outline\n\nText: Practical Statistics for Field Work, 4th edition, by R. Menon\n\nPrerequisite: an introductory statistics course."
+        assertTrue("Practical Statistics" in ask("s.txt", s, "What is the textbook?"))
+    }
 }
