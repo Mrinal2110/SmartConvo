@@ -461,7 +461,7 @@ private fun MentionList(sigil: Char, items: List<Pair<Scope, app.smartconvo.engi
                 Icon(kit(if (target is Scope.InFolder) app.smartconvo.R.drawable.nk_stack else app.smartconvo.R.drawable.nk_file), null, Modifier.size(20.dp), tint = Pill)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(c.label, fontFamily = Serif, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text((if (sigil == '/') "/" else "#") + c.label, fontFamily = Serif, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     c.detail?.let { Text(it, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 type(target)?.let { Text(it, fontSize = 13.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp)) }

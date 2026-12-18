@@ -114,8 +114,7 @@ class ScreensShotTest {
         val v = vm()
         v.createFolder("Money", v.documents.map { it.docId }.toSet())
         repeat(40) { if (v.folders.isEmpty()) { ShadowLooper.idleMainLooper(); Thread.sleep(50) } }
-        shot("43-my-space-tags-light", dark = false) { SpaceScreen(v) {} }
-        shot("43-my-space-tag-on", dark = false, then = { rule.onAllNodes(androidx.compose.ui.test.hasText("#Money"))[0].performClick() }) { SpaceScreen(v) {} }
+        shot("43-my-space-tag-on-light", dark = false, then = { rule.onAllNodes(androidx.compose.ui.test.hasText("#Money"))[0].performClick() }) { SpaceScreen(v) {} }
     }
     @Test fun spaceSelect() {
         val v = vm()
