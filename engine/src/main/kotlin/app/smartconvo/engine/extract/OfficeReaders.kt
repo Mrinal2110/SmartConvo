@@ -176,8 +176,12 @@ object OfficeReaders {
         }
         val rels = relTargets(text(parts, "xl/_rels/workbook.xml.rels"), "xl/")
         val sheets = mutableListOf<Pair<String, String>>() // name, part
+        var date1904 = false
+        val cellFormats = xlsxCellFormats(text(parts, "xl/styles.xml"))
         text(parts, "xl/workbook.xml")?.let { xml ->
-            for (t in scanLocal(xml)) if (t.name == "sheet" && !t.closing) {
+            for (t in scanLocal(xml)) if (t.name == "workbookPr" && !t.closing) {
+                attr(t.attrs, "date1904")?.let { date1904 = it == "1" || it.equals("true", ignoreCase = true) }
+            } else if (t.name == "sheet" && !t.closing) {
                 val n = attr(t.attrs, "name") ?: "Sheet"
                 val rid = attr(t.attrs, "r:id")
                 val part = rid?.let { rels[it] } ?: "xl/worksheets/sheet${sheets.size + 1}.xml"
@@ -188,10 +192,11 @@ object OfficeReaders {
         for ((si, sheet) in sheets.withIndex()) {
             val xml = text(parts, sheet.second) ?: continue
             val rows = sortedMapOf<Int, MutableMap<Int, String>>()
-            var ref = ""; var type = ""; var inV = false; var inIs = false; val v = StringBuilder()
+            var ref = ""; var type = ""; var style = 0; var inV = false; var inIs = false; val v = StringBuilder()
             for (t in scanLocal(xml)) when {
                 t.name == "c" && !t.closing -> {
                     ref = attr(t.attrs, "r") ?: ""; type = attr(t.attrs, "t") ?: ""; v.clear()
+                    style = attr(t.attrs, "s")?.toIntOrNull() ?: 0
                     if (t.selfClosing) ref = ""
                 }
                 (t.name == "v" || (t.name == "t" && inIs)) && !t.closing && !t.selfClosing -> inV = true
@@ -205,7 +210,11 @@ object OfficeReaders {
                     val value = when (type) {
                         "s" -> raw.trim().toIntOrNull()?.let { shared.getOrNull(it) } ?: ""
                         "b" -> if (raw.trim() == "1") "TRUE" else "FALSE"
-                        // "str" (formula string) and "inlineStr" carry their text directly.
+                        // An ISO date cell ("2023-11-01T00:00:00"), written by some tools instead of a serial.
+                        "d" -> isoDate(raw)
+                        // A number shows as Excel shows it: dates, percentages and currency use the cell's format.
+                        "", "n" -> NumberFormats.format(raw, cellFormats.getOrNull(style), date1904)
+                        // "str" (formula string), "inlineStr" and "e" (error) carry their text directly.
                         else -> raw
                     }
                     if (value.isNotBlank()) rows.getOrPut(row) { mutableMapOf() }[col] = clean(value)
@@ -215,6 +224,39 @@ object OfficeReaders {
             tableBlocks(sheet.first, rows.values.map { r -> List(width) { r[it] ?: "" } }, si, si + 1, out)
         }
         return out
+    }
+
+    /**
+     * styles.xml → the format code of each cell style (the "s" index on a cell), or null for General.
+     * Custom codes come from numFmts; ids without one are Excel's built-in formats.
+     */
+    internal fun xlsxCellFormats(xml: String?): List<String?> {
+        if (xml == null) return emptyList()
+        val custom = HashMap<Int, String>()
+        val out = mutableListOf<String?>()
+        var inXfs = false
+        for (t in scanLocal(xml)) when {
+            t.name == "numFmt" && !t.closing -> {
+                val id = attr(t.attrs, "numFmtId")?.toIntOrNull(); val code = attr(t.attrs, "formatCode")
+                if (id != null && code != null) custom[id] = code
+            }
+            t.name == "cellXfs" -> inXfs = !t.closing && !t.selfClosing
+            t.name == "xf" && !t.closing && inXfs -> {
+                val id = attr(t.attrs, "numFmtId")?.toIntOrNull() ?: 0
+                out += if (id == 0) null else custom[id] ?: NumberFormats.builtin(id)
+            }
+        }
+        return out
+    }
+
+    private fun isoDate(raw: String): String {
+        val s = raw.trim()
+        return try {
+            if (s.length <= 10) java.time.LocalDate.parse(s).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH))
+            else java.time.LocalDateTime.parse(s.removeSuffix("Z")).let { dt ->
+                dt.format(java.time.format.DateTimeFormatter.ofPattern(if (dt.toLocalTime() == java.time.LocalTime.MIDNIGHT) "d MMM yyyy" else "d MMM yyyy HH:mm", java.util.Locale.ENGLISH))
+            }
+        } catch (e: Exception) { s }
     }
 
     /** "C12" → (2, 12). */

@@ -1,7 +1,10 @@
 package app.smartconvo.engine
 
-/** Supported import formats. */
-enum class DocFormat { PDF, DOCX, TXT, XLSX, PPTX, ODT, ODS, ODP, EPUB }
+/**
+ * Supported import formats. New values go at the end: the name is stored in the library database and
+ * in DoRe JSON. RTF is Rich Text; DOC, XLS and PPT are the old (Office 97-2003) Word, Excel and PowerPoint files.
+ */
+enum class DocFormat { PDF, DOCX, TXT, XLSX, PPTX, ODT, ODS, ODP, EPUB, RTF, DOC, XLS, PPT }
 
 /**
  * HEADING, PARAGRAPH, LINE: running text. CELL: one table cell (locator has table, row, column; row 0 of a

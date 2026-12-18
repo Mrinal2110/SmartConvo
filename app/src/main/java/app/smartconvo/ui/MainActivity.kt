@@ -114,6 +114,8 @@ internal val MIMES = arrayOf(
     "application/vnd.oasis.opendocument.spreadsheet",
     "application/vnd.oasis.opendocument.presentation",
     "application/epub+zip",
+    // RTF and the old Office 97-2003 formats (.doc, .xls, .ppt).
+    "application/rtf", "text/rtf", "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint",
     // CSV and TSV: phones label them in several ways.
     "text/csv", "text/comma-separated-values", "application/csv", "text/tab-separated-values",
 )
