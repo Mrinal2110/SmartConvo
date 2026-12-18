@@ -30,8 +30,23 @@ class Knowledge(
     companion object {
         private const val DIR = "knowledge/"
 
-        /** The packs bundled with the engine. */
-        val bundled: Knowledge by lazy { load { name -> Knowledge::class.java.classLoader!!.getResourceAsStream(DIR + name)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } } }
+        private fun resource(name: String): String? =
+            Knowledge::class.java.classLoader!!.getResourceAsStream(DIR + name)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+
+        @Volatile private var downloaded: Map<String, String>? = null
+
+        /**
+         * The knowledge the engine uses: the bundled packs, with the files of a downloaded, already verified word
+         * pack (see KnowledgePack) in their place when the app handed one over before the engine's first question.
+         * A pack that fails to load is ignored.
+         */
+        val bundled: Knowledge by lazy {
+            val d = downloaded
+            (if (d != null) runCatching { load { name -> d[name] ?: resource(name) } }.getOrNull() else null) ?: load(::resource)
+        }
+
+        /** Use a verified downloaded pack (file name to text). Only takes effect before the engine's first use. */
+        fun useDownloaded(files: Map<String, String>) { downloaded = files }
 
         /** Reads a pack through [read] (file name → text, or null when missing). Unknown keys are ignored. */
         fun load(read: (String) -> String?): Knowledge {
