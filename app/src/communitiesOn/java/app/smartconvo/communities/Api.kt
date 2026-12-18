@@ -237,12 +237,31 @@ object Api {
     suspend fun feed(before: String? = null, limit: Int? = null): Pair<List<Publication>, String?> {
         val q = listOfNotNull(before?.let { "before=${enc(it)}" }, limit?.let { "limit=$it" }).joinToString("&")
         val o = call("GET", "/feed" + (if (q.isEmpty()) "" else "?$q"))
+        if (before == null) lastFeedRaw = o.toString()
         return o.optJSONArray("items").map(::publication) to o.str("next_before")
     }
 
+    /** The newest feed page and Home look as the cloud sent them, so Home can show them at once on the next app open. */
+    @Volatile var lastFeedRaw: String? = null
+    @Volatile var lastLookRaw: String? = null
+
+    /** A feed page saved from [lastFeedRaw]; empty when it doesn't parse. */
+    fun feedOf(raw: String): Pair<List<Publication>, String?> = runCatching {
+        val o = JSONObject(raw); o.optJSONArray("items").map(::publication) to o.str("next_before")
+    }.getOrDefault(emptyList<Publication>() to null)
+
+    /** A Home look saved from [lastLookRaw]. */
+    fun lookOf(raw: String): HomeLook = runCatching { lookFrom(JSONObject(raw).optJSONObject("home")) }.getOrDefault(HomeLook())
+
     /** Home's look, set by admins in DoRe Console (same for everyone). Defaults when the cloud has none. */
     suspend fun look(): HomeLook {
-        val d = call("GET", "/app/look").optJSONObject("home") ?: return HomeLook()
+        val o = call("GET", "/app/look")
+        lastLookRaw = o.toString()
+        return lookFrom(o.optJSONObject("home"))
+    }
+
+    private fun lookFrom(d: JSONObject?): HomeLook {
+        if (d == null) return HomeLook()
         val x = HomeLook()
         fun i(k: String, v: Int, lo: Int, hi: Int) = d.optInt(k, v).coerceIn(lo, hi)
         fun b(k: String, v: Boolean) = d.optBoolean(k, v)
