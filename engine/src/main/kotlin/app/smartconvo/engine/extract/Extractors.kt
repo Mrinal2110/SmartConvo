@@ -91,7 +91,20 @@ object TxtExtractor {
                     // A lone short title line ("Quotation - Bluepeak Traders") is a heading too.
                     val kind = if (start == endLine && (isHeadingLike(t) || loneTitle(t))) BlockKind.HEADING else BlockKind.LINE
                     if (kind == BlockKind.HEADING) heading = t
-                    blocks += Block(blocks.size, kind, t, SourceLocator(heading = heading, lineStart = start, lineEnd = endLine))
+                    val rows = t.split('\n')
+                    if (kind == BlockKind.LINE && rows.size > LONG_PARAGRAPH_LINES) {
+                        // A hard-wrapped file with no blank lines would be one huge paragraph and every answer would
+                        // show all of it: cut it at line ends that close a sentence, or every few lines when none do.
+                        var from = 0
+                        for (i in rows.indices) {
+                            val ends = rows[i].trimEnd().lastOrNull()?.let { it in ".!?" } == true
+                            if (ends || i - from + 1 >= CHUNK_LINES || i == rows.lastIndex) {
+                                val chunk = rows.subList(from, i + 1).joinToString("\n").trim()
+                                if (chunk.isNotEmpty()) blocks += Block(blocks.size, BlockKind.LINE, chunk, SourceLocator(heading = heading, lineStart = start + from, lineEnd = start + i))
+                                from = i + 1
+                            }
+                        }
+                    } else blocks += Block(blocks.size, kind, t, SourceLocator(heading = heading, lineStart = start, lineEnd = endLine))
                 }
             }
             start = -1
@@ -139,6 +152,9 @@ object TxtExtractor {
         return ExtractedDocument(name, DocFormat.TXT, blocks)
     }
 
+    /** A paragraph longer than this many lines is a hard-wrapped file with no blank lines, cut into smaller blocks. */
+    private const val LONG_PARAGRAPH_LINES = 8
+    private const val CHUNK_LINES = 2
     private val PIPE_ROW = Regex("^\\|.*\\|.*\\|$")
     private val PIPE_RULE = Regex("^\\|[\\s:|-]+\\|$")
 

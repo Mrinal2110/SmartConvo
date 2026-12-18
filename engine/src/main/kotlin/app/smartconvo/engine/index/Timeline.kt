@@ -80,7 +80,10 @@ object Timeline {
             if (citation != null && title != null) {
                 out += TimelineEntry(clean(title), rangeText, start, end, citation)
             } else {
-                val prevLine = previousLine(text, m.range.first) ?: previous?.text?.lines()?.lastOrNull()?.takeIf { previous.text.length < 120 }
+                val prevLine = previousLine(text, m.range.first) ?: previous?.text?.takeIf { it.length < 120 }?.let { t ->
+                    // A short block above the dates is the whole title, even when it wraps ("Acme Pvt. Ltd, / Hyderabad — Associate").
+                    t.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ").takeIf { it.split(WS).size <= MAX_TITLE_WORDS } ?: t.lines().last()
+                }
                 if (prevLine != null && prevLine.split(WS).count { it.isNotBlank() } in 1..MAX_TITLE_WORDS) {
                     val cit = Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, m.range.first, m.range.last + 1, text)
                     out += TimelineEntry(clean(prevLine), rangeText, start, end, cit)

@@ -45,7 +45,7 @@ data class Resume(
         fun label(): String = listOfNotNull(role, company).joinToString(" at ").ifEmpty { rangeText }
     }
 
-    data class Study(val degree: String, val field: String?, val school: String?, val years: String?, val endYear: Int?, val block: Block, val level: Level) {
+    data class Study(val degree: String, val field: String?, val school: String?, val years: String?, val endYear: Int?, val block: Block, val level: Level, val score: String? = null) {
         enum class Level { DOCTORATE, MASTERS, BACHELORS, DIPLOMA, SCHOOL, OTHER }
         fun label(): String = degree + (field?.let { " in $it" } ?: "")
     }
@@ -128,7 +128,7 @@ private class Reader(val doc: DocumentRevision) {
                             openJob != null && (isPoint || openJob!!.points.isNotEmpty() || raw.length > 60) -> {
                                 val j = openJob!!
                                 openJob = j.copy(points = Clean.addPoints(j.points, raw), pointBlocks = j.pointBlocks + b)
-                                plainTail = !isPoint && raw.length <= 80 && '\n' !in raw.trim()
+                                plainTail = !isPoint && raw.length <= 80 && raw.trim().lines().size <= 2 // a wrapped "Company,\nCity — Role" line too
                                 return@run
                             }
                             openJob != null && openJob!!.company == null && raw.length <= 60 && !isPoint -> {
@@ -207,7 +207,25 @@ private class Reader(val doc: DocumentRevision) {
         val starts = DEGREE.findAll(raw).map { it.range.first }.toList()
         val out = mutableListOf<Resume.Study>()
         val head = raw.substring(0, starts.firstOrNull() ?: raw.length).trim()
-        if (head.isNotEmpty() && sofar.isNotEmpty() && sofar.last().school == null && SCHOOL.containsMatchIn(head)) {
+        var headSchool: String? = null
+        // Lines under a degree that only add to it: its dates ("JAN 2024 - DEC 2026") or its result ("Overall percentage of 70.92%").
+        // A sentence about the degree above ("Obtained a Bachelor's degree …, overall percentage of 70.92%") is its result, not a new degree.
+        if (sofar.isNotEmpty() && (starts.isEmpty() || (raw.length > 80 && Timeline.RANGE.find(raw) == null && YEAR.find(raw) == null))) {
+            val last = sofar.last()
+            SCORE.find(raw)?.let { m -> if (last.score == null) { sofar[sofar.size - 1] = last.copy(score = m.groupValues[1].trim()) }; return emptyList() }
+        }
+        if (starts.isEmpty() && sofar.isNotEmpty()) {
+            val last = sofar.last()
+            val range = Timeline.RANGE.find(raw) ?: YEAR_RANGE.find(raw)
+            if (range != null && raw.replace(range.value, "").count { it.isLetter() } <= 3) {
+                if (last.years == null) sofar[sofar.size - 1] = last.copy(years = Clean.range(range.value), endYear = YEAR.findAll(range.value).lastOrNull()?.value?.toInt())
+                return emptyList()
+            }
+        }
+        if (head.isNotEmpty() && starts.isNotEmpty() && SCHOOL.containsMatchIn(head) && (sofar.isEmpty() || sofar.last().school != null)) {
+            // "University Of West Florida, Florida, US — Masters in Data Science": the school leads its own degree.
+            headSchool = Clean.title(head.trimEnd('—', '–', '-', ',', ' '))
+        } else if (head.isNotEmpty() && sofar.isNotEmpty() && sofar.last().school == null && SCHOOL.containsMatchIn(head)) {
             sofar[sofar.size - 1] = sofar.last().copy(school = Clean.title(head))
         } else if (head.isNotEmpty() && starts.isEmpty() && sofar.isNotEmpty() && sofar.last().school == null && head.length <= 80) {
             sofar[sofar.size - 1] = sofar.last().copy(school = Clean.title(head))
@@ -230,7 +248,7 @@ private class Reader(val doc: DocumentRevision) {
                     degree = degree.substring(0, cut).trim(); field = tailField
                 }
             }
-            var school: String? = pieces.drop(1).firstOrNull { SCHOOL.containsMatchIn(it) }
+            var school: String? = (if (i == 0) headSchool else null) ?: pieces.drop(1).firstOrNull { SCHOOL.containsMatchIn(it) }
             val rest = pieces.drop(1).filter { it != school }.toMutableList()
             // "Bachelor of Science in Computer Science" written in one piece.
             Regex("^(.+?)\\s+in\\s+(.+)$").find(degree)?.let { m ->
@@ -284,13 +302,16 @@ private class Reader(val doc: DocumentRevision) {
             Regex("(?i)certifications?|awards?|achievements?|languages?|interests?|hobbies|references?|publications?|volunteering|activities|courses?|training") to Part.OTHER,
         )
         val ROLE_WORDS = Regex("(?i)\\b(analyst|engineer|manager|developer|intern|consultant|lead|designer|scientist|associate|director|officer|executive|specialist|architect|administrator|assistant|head|founder|teacher|lecturer|professor|accountant|coordinator|supervisor|technician|programmer|tester|trainee|representative|advisor|adviser|researcher|writer|editor|clerk|operator|owner|partner|president|vp|cto|ceo|cfo|agent|nurse|doctor|pharmacist|sales|marketing)\\b")
-        val DEGREE = Regex("(?i)\\b(?:master(?:'s)?(?: of| in)?|bachelor(?:'s)?(?: of| in)?|ph\\.?\\s?d\\.?|doctor(?:ate)? of|diploma(?: in)?|associate(?:'s)? degree|post ?graduate diploma|m\\.?\\s?b\\.?\\s?a\\b|b\\.?\\s?tech\\b|m\\.?\\s?tech\\b|b\\.?\\s?sc\\b|m\\.?\\s?sc\\b|b\\.?\\s?com\\b|m\\.?\\s?com\\b|b\\.?\\s?e\\.(?=\\s)|m\\.?\\s?e\\.(?=\\s)|b\\.?\\s?a\\.(?=\\s)|m\\.?\\s?a\\.(?=\\s)|bca\\b|mca\\b|bba\\b|class (?:x|xii|10|12)\\b|12th\\b|10th\\b|hsc\\b|ssc\\b|high school|higher secondary|senior secondary)")
+        val DEGREE = Regex("(?i)\\b(?:master(?:'s)?(?: of| in)?|bachelor(?:'s)?(?: of| in)?|ph\\.?\\s?d\\.?|doctor(?:ate)? of|diploma(?: in)?|associate(?:'s)? degree|post ?graduate diploma|m\\.?\\s?b\\.?\\s?a\\b|b\\.?\\s?tech\\b|m\\.?\\s?tech\\b|b\\.?\\s?sc\\b|m\\.?\\s?sc\\b|b\\.?\\s?com\\b|m\\.?\\s?com\\b|b\\.?\\s?e\\.(?=\\s)|m\\.?\\s?e\\.(?=\\s)|b\\.?\\s?a\\.(?=\\s)|m\\.?\\s?a\\.(?=\\s)|bca\\b|mca\\b|bba\\b|class (?:x|xii|10|12)\\b|12th\\b|10th\\b|hsc\\b|ssc\\b|high school|higher secondary|senior secondary|intermediate education|secondary education)")
         private val SCHOOL_WORD = Regex("\\b(University|College|Institute|School|Academy|Polytechnic|Vidyalaya|IIT|NIT|IIM|IIIT)\\b")
         val SCHOOL = Regex("(?i)\\b(university|college|institute|school|academy|polytechnic|vidyalaya|iit|nit|iim|iiit)\\b")
         private val FIELD_END = setOf("science", "sciences", "engineering", "technology", "arts", "commerce", "analytics", "management", "administration",
             "studies", "economics", "mathematics", "maths", "physics", "chemistry", "biology", "design", "finance", "accounting", "marketing",
             "statistics", "law", "medicine", "pharmacy", "education", "psychology", "history", "english", "literature", "applications", "systems", "communication", "electronics")
         private val YEAR = Regex("\\b(?:19|20)\\d{2}\\b")
+        /** A degree's result: "Overall percentage of 70.92%", "CGPA: 8.4/10", "GPA 3.7". */
+        private val SCORE = Regex("(?i)\\b(?:percentage|cgpa|gpa|grade|marks|score|aggregate)\\b[^\\d\\n]{0,20}(\\d{1,3}(?:\\.\\d+)?\\s*(?:%|/\\s*\\d+(?:\\.\\d+)?)?)")
+        private val YEAR_RANGE = Regex("\\b(?:19|20)\\d{2}\\s*[-–—]\\s*(?:19|20)\\d{2}\\b")
         private val STATUS = Regex("(?i)[\\[(]\\s*(in development|in progress|ongoing|completed|wip|planned)\\s*[\\])]")
         private val STATED = Regex("(?i)\\b(\\d{1,2}\\s?\\+?)\\s*(?:years?|yrs?)\\b(?:\\s+of)?(?:\\s+\\w+){0,3}?\\s+experience")
         private val CONTACT = Regex("@|\\+?\\d[\\d ()-]{7,}\\d|linkedin|github", RegexOption.IGNORE_CASE)
@@ -416,6 +437,8 @@ class ResumeQuestions(private val today: () -> YearMonth = { YearMonth.now() }) 
                 HOW_LONG.containsMatchIn(s) -> return say("${span(target.months(now))} at ${target.company ?: target.label()} (${dates(target)}).", r, target.block)
                     .copy(outcome = app.smartconvo.engine.Outcome.CALCULATED, calculation = listOf("${dates(target)} = ${span(target.months(now))}"))
                 TOOLS.containsMatchIn(s) -> toolsAt(target)?.let { return say(it, r, target.block, target.pointBlocks) }
+                ROLE_AT.containsMatchIn(s) && target.role != null && target.company != null ->
+                    return say("${target.role} at ${target.company} (${dates(target)}).", r, target.block)
                 DID.containsMatchIn(s) -> if (target.points.isNotEmpty()) return say("At ${target.company ?: target.label()}: ${joinPoints(target.points, 3)}.", r, target.block, target.pointBlocks)
             }
         }
@@ -438,6 +461,7 @@ class ResumeQuestions(private val today: () -> YearMonth = { YearMonth.now() }) 
             if (pick != null) {
                 lastStudy = pick
                 return when {
+                    SCORE_Q.containsMatchIn(s) -> say(pick.score?.let { "${pick.label()}: $it." } ?: "The résumé gives no result for the ${pick.label()}.", r, pick.block)
                     WHERE_STUDY.containsMatchIn(s) -> say(pick.school?.let { "$it." } ?: "The résumé doesn't name the school for the ${pick.label()}.", r, pick.block)
                     WHEN.containsMatchIn(s) || FINISH.containsMatchIn(s) -> say(pick.years?.let { y -> "${pick.label()}: $y." } ?: "The résumé gives no dates for the ${pick.label()}.", r, pick.block)
                     else -> say(study(pick) + ".", r, pick.block)
@@ -536,7 +560,7 @@ class ResumeQuestions(private val today: () -> YearMonth = { YearMonth.now() }) 
         Regex("\\b(masters?|master's|post ?grad\\w*|mba|m\\.?\\s?tech|m\\.?\\s?sc|pg)\\b").containsMatchIn(s) -> Resume.Study.Level.MASTERS
         Regex("\\b(bachelors?|bachelor's|under ?grad\\w*|graduation|b\\.?\\s?tech|b\\.?\\s?sc|b\\.?\\s?e|b\\.?\\s?com|ug|college degree)\\b").containsMatchIn(s) -> Resume.Study.Level.BACHELORS
         Regex("\\b(diploma)\\b").containsMatchIn(s) -> Resume.Study.Level.DIPLOMA
-        Regex("\\b(school|12th|10th|class (?:x|xii|10|12)|hsc|ssc)\\b").containsMatchIn(s) && !Regex("\\bschool(ing)? (name|for)\\b").containsMatchIn(s) -> Resume.Study.Level.SCHOOL
+        Regex("\\b(school|12th|10th|class (?:x|xii|10|12)|hsc|ssc|intermediate|inter|secondary)\\b").containsMatchIn(s) && !Regex("\\bschool(ing)? (name|for)\\b").containsMatchIn(s) -> Resume.Study.Level.SCHOOL
         else -> null
     }
 
@@ -583,12 +607,15 @@ class ResumeQuestions(private val today: () -> YearMonth = { YearMonth.now() }) 
         private val WORKED = Regex("\\b(work(?:ed|ing)?|employed|career|experience)\\b")
         private val TOOLS = Regex("\\b(tools?|tech(?:nologies|nology| stack)?|software|stack|languages?)\\b")
         private val TOOL_LINE = Regex("(?i)\\b(tools?|tech(?:nologies|nology| stack)?|software|stack|languages?|using|used)\\b")
+        /** "What was his role / position / designation at X": the title, not the duties. */
+        private val ROLE_AT = Regex("(?i)\\b(?:role|position|designation|title|post)\\b")
         private val DID = Regex("\\b(what did|what was (?:his|her|their|the) (?:work|job|role|responsibilit)|responsibilit|duties|achievements?|worked on|work on|do at|did at|accomplish)")
         private val WHEN = Regex("\\b(when|which year|what year|dates?|period|from when)\\b")
         private val ROLE = Regex("\\b(role|position|title|designation|job)\\b")
         private val CURRENT = Regex("\\b(current(?:ly)?|now|present(?:ly)?|these days|at the moment|latest|recent)\\b.*\\b(work|job|role|company|employer|position|designation|title|doing)\\b|\\b(?:where|who) does .* work\\b|\\bwhere (?:is|are) (?:he|she|they) working\\b|\\bcurrent (?:role|job|company|employer|position)\\b")
         private val FIRST_JOB = Regex("\\b(first|earliest|oldest)\\s+(?:job|role|company|employer|position|work)\\b|\\bwhere did (?:he|she|they) start (?:his|her|their)? ?career\\b")
         private val EDU = Regex("\\b(education|educated|qualifications?|degrees?|studied|study|studies|university|college|academic)\\b")
+        private val SCORE_Q = Regex("(?i)\\b(?:percentage|percent|cgpa|gpa|grade|marks|score)\\b")
         private val WHERE_STUDY = Regex("\\b(where|which (?:college|university|school|institute)|college|university|institute|school name)\\b")
         private val FINISH = Regex("\\b(finish(?:ed)?|complete(?:d)?|graduat(?:e|ed)|pass(?:ed)? out)\\b")
         private val KNOWS = Regex("^(?:does|do|can|is|has)\\s+(?:he|she|they|the candidate|the person|the applicant)\\s+(?:know|use|have(?: experience (?:in|with))?|work(?:ed)? (?:with|on)|familiar with|skilled in|good at)\\s+(.+)$")
