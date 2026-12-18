@@ -353,7 +353,7 @@ internal fun AnswerCheckSheet(vm: AppViewModel, turn: ChatTurn, onClose: () -> U
                     PillButton("Report", modifier = Modifier.weight(1f), enabled = reason != null) { vm.reportAnswer(turn, reason!!); sent = true }
                 }
                 Text(
-                    "Sent with your account: your question and dore's answer, which quotes a few words of your file. The rest of the file stays on your phone. Kept up to 180 days.",
+                    "Sent with your account: your question and dore's answer, which quotes a few words of your file. The rest of the file stays on your phone. Kept for one year, or until you delete your account.",
                     fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 10.dp),
                 )
             }
