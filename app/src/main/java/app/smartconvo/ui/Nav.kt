@@ -90,7 +90,7 @@ const val TAB_COMMUNITY = 2
 internal val LocalDockSpace = androidx.compose.runtime.compositionLocalOf { 0.dp }
 /** Ticks when dore is tapped in the dock while already on dore: the composer takes the cursor. */
 internal val LocalComposerFocus = androidx.compose.runtime.staticCompositionLocalOf { androidx.compose.runtime.mutableIntStateOf(0) }
-internal val DOCK_SPACE = 88.dp
+internal val DOCK_SPACE = 76.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
