@@ -94,6 +94,7 @@ const communities = {
 
 const publications = {
   items: [
+    { id: "dp1", title: "Term 2 exam timetable", kind: "file", mime: "application/pdf", size: 2100, status: "ready", community_id: "d1", community_handle: "maplewood_school", community_name: "Maplewood Public School", verified: true, reports: 0, allow_saving: true, created_at: iso(0.2), published_at: iso(0.2), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: "dore-dem", demo: true, saves: 12, discussions: 3 },
     { id: "p1", title: "Term 2 fee schedule", kind: "file", mime: "application/pdf", size: 182000, status: "ready", community_id: "c3", community_handle: "riverside_parents", community_name: "Riverside Parents", verified: true, reports: 0, allow_saving: true, created_at: iso(1), published_at: iso(1), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: "0c44e1aa" },
     { id: "p9z8y7", title: "Sports day volunteer list", kind: "file", mime: "application/pdf", size: 64000, status: "ready", community_id: "c3", community_handle: "riverside_parents", community_name: "Riverside Parents", verified: true, reports: 1, allow_saving: false, created_at: iso(2), published_at: iso(2), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: "0c44e1aa" },
     { id: "p1a2b3c4d5", title: "Class 10 maths guide, all chapters", kind: "file", mime: "application/pdf", size: 9400000, status: "hidden", community_id: "c9", community_handle: "brightminds", community_name: "Bright Minds Tuition", verified: false, reports: 5, allow_saving: true, created_at: iso(3), published_at: iso(3), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: "a81f02c3" },
@@ -141,11 +142,26 @@ const staff = {
   ],
 };
 
+let demoCounts = { communities: 59, publications: 311, handles: 59, follows: 466 };
+
+const content = {
+  totals: { communities: 63, publications: 318, follows: 472, saves: 41, reactions: 96, demo_communities: 59, demo_publications: 311 },
+  top: [
+    { id: "d1", name: "Maplewood Public School", handle: "maplewood_school", followers: 7, publications: 4, verified: true, demo: true },
+    { id: "c3", name: "Riverside Parents", handle: "riverside_parents", followers: 6, publications: 38, verified: false, demo: false },
+    { id: "d2", name: "Kestrel Heights Residents' Society", handle: "kestrel_heights", followers: 7, publications: 10, verified: true, demo: true },
+  ],
+};
+
 export async function demoFetch(method: string, path: string, _body?: unknown): Promise<Response> {
   await new Promise((r) => setTimeout(r, 120));
   const [p, query] = path.split("?");
   const q = new URLSearchParams(query || "");
   const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
+  if (method === "POST" && p.startsWith("/demo/")) {
+    demoCounts = p.endsWith("/remove") ? { communities: 0, publications: 0, handles: 0, follows: 0 } : { communities: 59, publications: 311, handles: 59, follows: 466 };
+    return json({ done: true, counts: demoCounts });
+  }
   if (method !== "GET") return json({ ok: true, status: "removed", reports_closed: 1, email: "person@example.com", changed: [] });
   if (p === "/me") return json({ uid: "d00e5a11b2c3", email: "owner@example.com", name: "Demo Admin", role: "admin" });
   if (p === "/overview") return json(overview(q));
@@ -163,6 +179,9 @@ export async function demoFetch(method: string, path: string, _body?: unknown): 
   if (p.startsWith("/users/")) return json({ ...users.items[0], communities: [{ id: "c3", handle: "riverside_parents", status: "active" }], publications: 38 });
   if (p === "/audit") return json(audit);
   if (p === "/settings") return json(settings);
+  if (p === "/content") return json(content);
+  if (p === "/demo") return json({ counts: demoCounts, plan: { communities: 59, publications: 311 } });
+  if (p === "/official") return json({ items: [] });
   if (p === "/staff") return json(staff);
   return json({ detail: "not found" }, 404);
 }

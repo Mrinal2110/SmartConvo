@@ -14,12 +14,13 @@ from ..auth import RateLimiter, limiter, require_app
 from ..communities import audit, backend, config
 from ..communities.api import ModerateIn, apply_moderation
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
-from . import analytics, audience, official, users
+from . import analytics, audience, demo, official, users
 from .auth import Staff, admin_fresh, admin_only, any_staff, scheduler_job
 
 LIMIT = RateLimiter(per_minute=120, burst=40)  # per client address; staff are few, this only stops runaway loops
 router = APIRouter(prefix="/v1/admin", dependencies=[Depends(require_app), Depends(limiter(LIMIT))])
 router.include_router(official.router)
+router.include_router(demo.router)
 PAGE = 50
 
 
@@ -66,6 +67,37 @@ def overview(days: int = Query(default=30, ge=7, le=90),
     out = analytics.overview(days, platform)
     out["ga4"] = bool(GA4_ID)
     return out
+
+
+@router.get("/content")
+def content(s: Staff = Depends(any_staff)) -> dict:
+    """What is in Community right now: totals (real and demo) and the most followed communities."""
+    db = backend.get().db
+    fs = _fs()
+
+    def count(q) -> int:
+        try:
+            return int(q.count().get()[0][0].value)
+        except Exception:  # noqa: BLE001 - aggregation unavailable (old emulator): count by streaming ids
+            return sum(1 for _ in q.select([]).stream())
+
+    pubs = db.collection("publications")
+    coms = db.collection("communities")
+    totals = {
+        "communities": count(coms.where(filter=fs.FieldFilter("status", "==", "active"))),
+        "publications": count(pubs.where(filter=fs.FieldFilter("status", "==", "ready"))),
+        "follows": count(db.collection("follows")),
+        "saves": count(db.collection("saves")),
+        "reactions": count(db.collection("reactions")),
+        "demo_communities": count(coms.where(filter=fs.FieldFilter("demo", "==", True))),
+        "demo_publications": count(pubs.where(filter=fs.FieldFilter("demo", "==", True))),
+    }
+    top = []
+    for snap in coms.order_by("followers", direction=fs.Query.DESCENDING).limit(8).stream():
+        d = snap.to_dict() or {}
+        top.append({"id": snap.id, "name": d.get("name"), "handle": d.get("handle"), "followers": d.get("followers", 0),
+                    "publications": d.get("publications", 0), "verified": bool(d.get("verified")), "demo": bool(d.get("demo"))})
+    return {"totals": totals, "top": top}
 
 
 @router.get("/audience")
@@ -131,10 +163,10 @@ def reports(s: Staff = Depends(any_staff)) -> dict:
 # ------------------------------------------------------------------ library
 
 _COMMUNITY_FIELDS = ("handle", "name", "description", "status", "verified", "followers", "publications", "reports",
-                     "created_at", "removed_at", "removed_reason")
+                     "created_at", "removed_at", "removed_reason", "demo")
 _PUBLICATION_FIELDS = ("title", "kind", "mime", "size", "status", "community_id", "community_handle", "community_name",
                        "verified", "reports", "allow_saving", "created_at", "published_at", "removed_at",
-                       "removed_reason", "purge_after", "purged_at", "document_date")
+                       "removed_reason", "purge_after", "purged_at", "document_date", "demo", "saves", "discussions")
 
 
 @router.get("/library/communities")

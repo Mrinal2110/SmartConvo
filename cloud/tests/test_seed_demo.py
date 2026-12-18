@@ -24,7 +24,7 @@ def test_seed_apply_is_repeatable_and_remove_cleans_everything():
     made = seed_demo.apply(be, testers=["tester1"])
     n_pubs = sum(len(c[6]) for c in seed_demo.COMMUNITIES) + len(seed_demo.NOTICES)
     n_com = len(seed_demo.COMMUNITIES) + len(seed_demo.MORE_COMMUNITIES)
-    assert made == {"communities": n_com, "publications": n_pubs, "follows": n_com, "skipped": 0}
+    assert made == {"communities": n_com, "publications": n_pubs, "follows": n_com, "skipped": 0, "done": True}
     pubs = [s.to_dict() for s in be.db.collection("publications").stream()]
     assert len(pubs) == n_pubs and all(p["demo"] and p["status"] == "ready" for p in pubs)
     # PDFs went through the real checks and their text was kept for the question check.

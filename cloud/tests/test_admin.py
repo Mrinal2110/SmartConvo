@@ -130,6 +130,8 @@ ROUTES = [  # (method, path, body, roles allowed)
     ("GET", "/settings", None, {"admin", "moderator"}),
     ("GET", "/official", None, {"admin", "moderator"}),
     ("GET", "/audience", None, {"admin", "moderator"}),
+    ("GET", "/content", None, {"admin", "moderator"}),
+    ("GET", "/demo", None, {"admin", "moderator"}),
     ("GET", "/users", None, {"admin"}),
     ("GET", "/staff", None, {"admin"}),
     ("PUT", "/settings", {}, {"admin"}),
@@ -476,3 +478,21 @@ def test_audience_panel(w):
     assert out["accounts"]["total"] >= 5
     assert out["ga4"]["connected"] is False  # no Analytics export in the emulators
     assert "buckets" in out["questions_per_person"]
+
+
+# ------------------------------------------------------------------ content totals + demo data page
+
+def test_content_totals_and_demo_steps(w):
+    r = w["mod"].get("/content")
+    assert r.status_code == 200, r.text
+    c = r.json()["totals"]
+    assert c["communities"] >= 1 and c["publications"] >= 1
+    assert any(t["handle"] == "oak_school" for t in r.json()["top"])
+    # only admins may load or remove; a step reports done and the counts after it
+    assert w["mod"].post("/demo/remove", {"reason": "x"}).status_code == 403
+    assert w["boss"].post("/demo/bogus", {"reason": "x"}).status_code == 404
+    r = w["boss"].post("/demo/remove", {"reason": "clean up"})
+    assert r.status_code == 200, r.text
+    assert r.json()["done"] is True and r.json()["counts"]["communities"] == 0
+    # real content untouched
+    assert w["mod"].get("/content").json()["totals"]["communities"] == c["communities"]
