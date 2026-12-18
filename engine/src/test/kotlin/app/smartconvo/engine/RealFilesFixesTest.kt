@@ -99,4 +99,10 @@ class RealFilesFixesTest {
         val s = "Course Outline\n\nText: Practical Statistics for Field Work, 4th edition, by R. Menon\n\nPrerequisite: an introductory statistics course."
         assertTrue("Practical Statistics" in ask("s.txt", s, "What is the textbook?"))
     }
+
+    @Test fun dueTimeInTheNextSentenceIsShown() {
+        val s = "Exam 2:\n\n(b) Written portion: The written exam will be emailed to you on Saturday by 6pm. The completed write-up will be due on the same day by 8:00pm. No computers are allowed."
+        val a = ask("s.txt", s, "When is the Exam 2 written portion due?")
+        assertTrue("8:00pm" in a, a)
+    }
 }

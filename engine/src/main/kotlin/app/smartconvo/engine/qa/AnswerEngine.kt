@@ -183,6 +183,7 @@ class AnswerEngine(
             } else { lastRoute = route; state.restore(before) }
         }
         answer = AnswerPolish.record(flagUnclearScan(answer))
+        if (lastRoute == "field-or-prose" || lastRoute.startsWith("recovered")) answer = withAskedNextSentence(q, answer, idx)
         // Every citation must still match its source, and nearby conditions ("only", "unless") are quoted.
         answer = PassageProof.includeConditions(Evidence.check(answer, idx), idx)
         // Type, evidence, math and confidence: a wrong kind of value is blocked, a doubtful one says "check page N".
@@ -518,6 +519,33 @@ class AnswerEngine(
      * A "which one?" question is only worth asking with a few real names to pick from: two to five distinct
      * names with letters in them. A list of 173 row numbers is not a question a person can answer.
      */
+    /**
+     * "When is the written portion due?" answered with "(b) Written portion: … emailed by 6pm." when the very next
+     * sentence, "… will be due the same day by 8:00pm", holds the asked word the answer lacks: show both.
+     */
+    private fun withAskedNextSentence(q: String, a: AnswerRecord, idx: LibraryIndex): AnswerRecord {
+        if (a.outcome != Outcome.ANSWERED || a.citations.size != 1) return a
+        val c = a.citations.single()
+        val missing = Text.contentTokens(q).filter { it !in INTENT_WORDS }.map(Text::stem).toSet() - Text.contentTokens(a.display).map(Text::stem).toSet()
+        val doc = idx.docById[c.docId]
+        // A hard-wrapped text file with no full stops, cut mid-sentence ("… a measure of five or" /
+        // "six characters to a word"): the next block's first line finishes it.
+        if (doc?.format == app.smartconvo.engine.DocFormat.TXT && c.end >= c.blockText.trimEnd().length &&
+            c.blockText.none { it in ".!?:" } && '\n' in c.blockText.trim()) {
+            val nb = doc.blocks.getOrNull(c.blockOrdinal + 1)?.takeIf { it.kind == app.smartconvo.engine.BlockKind.LINE } ?: return a
+            val line = nb.text.lineSequence().first().trim()
+            val joined = a.display.trimEnd() + " " + line
+            return a.copy(display = joined, speech = a.speech.trimEnd() + " " + line,
+                citations = listOf(c, Citation(c.docId, c.revision, c.docName, nb.ordinal, nb.locator, 0, line.length, nb.text)))
+        }
+        if (missing.isEmpty()) return a
+        val next = Text.sentences(c.blockText).firstOrNull { it.first >= c.end - 1 && it.first > c.start } ?: return a
+        val nextText = c.blockText.substring(next.first, next.last + 1).trim()
+        if (nextText.split(Regex("\\s+")).size > 40 || Text.contentTokens(nextText).map(Text::stem).none { it in missing }) return a
+        val joined = a.display.trimEnd() + " " + nextText
+        return a.copy(display = joined, speech = a.speech.trimEnd() + " " + nextText, citations = listOf(c.copy(end = next.last + 1)))
+    }
+
     /** Whether a field value is the kind of answer the question asks for; null when the question names no kind. */
     private fun fitsAsk(q: String, value: String): Boolean? {
         val l = q.lowercase()
