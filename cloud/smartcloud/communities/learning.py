@@ -79,7 +79,7 @@ def build(publications: list[tuple[str, dict]], notes_by_pub: dict[str, list[dic
     exp.rows.append("# Community check: questions readers asked that the phone couldn't answer, with the publisher's reply as the key.")
     exp.rows.append("document\tquestion\tphrase\tpage")
     for pid, p in publications:
-        if p.get("status") != "ready":
+        if p.get("status") != "ready" or p.get("demo"):  # made-up seed data never feeds the learning loop
             continue
         if p.get("kind") == "text":
             kind, data = "txt", (p.get("text") or "").encode()
