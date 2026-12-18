@@ -1013,12 +1013,16 @@ class AnswerReportIn(BaseModel):
 
 
 _REPORT_KEYS = {"question": 300, "answer": 300, "outcome": 20, "confidence": 10, "expected": 10, "reason": 60, "app_version": 20}
+# The answer quotes the reporter's own document, so a report is kept only as long as review needs (Firestore TTL).
+REPORT_DAYS = 180
 
 
 @router.post("/answer-reports", status_code=202)
 def answer_reports(body: AnswerReportIn, c: Caller = Depends(full_account)) -> dict:
-    """Answers people marked wrong from the long-press menu: the question, the answer, the kind of value asked
-    for and the four check results. Never document text. Read by moderators on the Answer review page."""
+    """Answers people marked wrong from the long-press menu: the question, dore's answer (which quotes a few
+    words of their document, and the app says so before sending), the kind of value asked for and the four check
+    results. Never the rest of the document. Read by moderators on the Answer review page; deleted after
+    REPORT_DAYS, or with the account."""
     db = backend.get().db
     for r in body.reports:
         row = {k: str(r.get(k, ""))[:n] for k, n in _REPORT_KEYS.items()}
@@ -1026,7 +1030,8 @@ def answer_reports(body: AnswerReportIn, c: Caller = Depends(full_account)) -> d
                    "note": str(x.get("note", ""))[:120]} for x in (r.get("checks") or [])[:6] if isinstance(x, dict)]
         failed = next((x["name"] for x in checks if x["passed"] is False), "none")
         db.collection("answer_reports").add({**row, "checks": checks, "failed_check": failed, "status": "open",
-                                             "reporter_uid": c.uid, "created_at": _now()})
+                                             "reporter_uid": c.uid, "created_at": _now(),
+                                             "expire_at": _now() + timedelta(days=REPORT_DAYS)})
     return {"ok": True}
 
 
