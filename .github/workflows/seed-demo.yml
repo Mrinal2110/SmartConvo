@@ -46,11 +46,13 @@ jobs:
       - name: Run it once as a Cloud Run job
         run: |
           MODE="${{ inputs.mode }}"
-          if [ -z "$MODE" ]; then MODE=$(awk 'NF{print $1; exit}' cloud/deploy/SEED_DEMO); fi
-          case "$MODE" in status|apply|crowd|keywords|remove) ;; *) echo "::error::mode must be status, apply, crowd, keywords or remove"; exit 1;; esac
+          ARG=""
+          if [ -z "$MODE" ]; then MODE=$(awk 'NF{print $1; exit}' cloud/deploy/SEED_DEMO); ARG=$(awk 'NF{print $2; exit}' cloud/deploy/SEED_DEMO); fi
+          case "$MODE" in status|apply|crowd|keywords|remove|link) ;; *) echo "::error::mode must be status, apply, crowd, keywords, remove or link"; exit 1;; esac
+          case "$ARG" in ""|[a-z0-9_]*) ;; *) echo "::error::bad argument"; exit 1;; esac
           gcloud run jobs deploy dore-seed-demo --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
             --service-account "${{ vars.GCP_RUN_SA }}" --max-retries 0 --task-timeout 900 --memory 1Gi \
-            --command python --args="-m,tools.seed_demo,$MODE" \
+            --command python --args="-m,tools.seed_demo,$MODE${ARG:+,$ARG}" \
             --set-env-vars "^##^SC_FIREBASE_PROJECT=$PROJECT##SC_FIRESTORE_DB=${{ vars.DORE_FIRESTORE_DB || '(default)' }}##SC_COMMUNITY_BUCKET=${{ vars.DORE_BUCKET }}##SC_SIGNER_EMAIL=${{ vars.GCP_RUN_SA }}"
           gcloud run jobs execute dore-seed-demo --project "$PROJECT" --region "$REGION" --wait
       - name: What the job printed (counts only)
