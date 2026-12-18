@@ -2,7 +2,7 @@ o  Introduced a simple rule: define what success looks like before spending mone
 systems before making claims about what worked 
 o  Ran workshops with business and marketing teams to align everyone on what questions the data should 
 answer before committing budget 
-Senior Analytics Lead (Product & Data Analytics) | Google [Aug 2019 – Mar 2023] 
+Senior Analytics Lead (Product & Data Analytics) | Northpeak Media [Aug 2019 – Mar 2023] 
 Digital analytics for global consumer and entertainment brands. Led a 23-person team, built measurement strategy, and 
 trained the broader organization. 
 •  Team Leadership (23 People): 
@@ -27,7 +27,7 @@ o  Set up and managed A/B testing programs — defined how experiments should be
 use, and when results were statistically valid 
 o  Created end-to-end customer journey reports connecting how users arrive, what they do, and what business 
 results follow — giving product teams the full picture instead of fragmented data 
-Senior Data Analyst | Cognizant [Jun 2018 – Jul 2019] 
+Senior Data Analyst | Tellwave Systems [Jun 2018 – Jul 2019] 
 •  Business Analytics: 
 o  Built dashboards and reports using SQL, Python, and Excel to help leadership make product and investment 
 decisions 
@@ -35,11 +35,11 @@ o  Turned vague business questions into clear analytical plans — defined what 
 delivered findings that informed $500K+ in budget decisions 
 o  Developed the habit of focusing on real user behavior and business results instead of surface-level activity 
 numbers — this approach shaped my entire analytics career going forward 
-Financial Data Analyst | Amazon [Feb 2017 – May 2018] 
+Financial Data Analyst | Brookline Retail [Feb 2017 – May 2018] 
 •  Financial Reporting & Automation: 
 o  Ran financial analysis and recurring business reports using SQL and Excel for finance and operations teams 
 across planning cycles 
 o  Built automated report workflows that cut manual reporting work by ~70% — freeing up time for higher-value 
 analysis 
-o  Learned Amazon's high standards for data accuracy and clear stakeholder communication — habits that 
+o  Learned Brookline Retail's high standards for data accuracy and clear stakeholder communication — habits that 
 became the foundation for every data role since 

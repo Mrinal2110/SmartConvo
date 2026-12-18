@@ -9,17 +9,17 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * "What's Mrinal's email?" with a résumé and an HR policy in the library: the answer is the person's own
- * address only. The policy's "contact HR at hr@..." belongs to HR, not to Mrinal.
+ * "What's Arvind's email?" with a résumé and an HR policy in the library: the answer is the person's own
+ * address only. The policy's "contact HR at hr@..." belongs to HR, not to Arvind.
  */
 class PersonEmailTest {
     private fun engine() = AnswerEngine(ConversationSuite.libraryOf(listOf(
         "Leave-Policy.txt" to File("../testdata/Leave-Policy.txt").readBytes(),
-        "Mrinal-Resume.pdf" to File("../testdata/Mrinal-Resume.pdf").readBytes(),
+        "Arvind-Resume.pdf" to File("../testdata/Arvind-Resume.pdf").readBytes(),
     )))
 
     @Test fun `a named person's email comes from their own document only`() {
-        val a = engine().ask("What's Mrinal's email?")
+        val a = engine().ask("What's Arvind's email?")
         assertFalse("hr@acme.example" in a.display, a.display)
         assertEquals("name@example.com.", a.display)
     }

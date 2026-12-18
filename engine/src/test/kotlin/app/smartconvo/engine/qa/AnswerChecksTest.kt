@@ -34,17 +34,17 @@ class AnswerChecksTest {
     }
 
     @Test fun `a phone question answered with an account number is blocked`() {
-        val lib = library(p(0, "Mandapaka Mrinal"), p(1, "ACCOUNT NUMBER: 917093260903"))
+        val lib = library(p(0, "Joshi Meena"), p(1, "ACCOUNT NUMBER: 919000054321"))
         val idx = LibraryIndex(lib.documents)
-        val checked = AnswerChecks.apply("Phone number?", answer(lib, "917093260903.", 1, "917093260903"), idx)
+        val checked = AnswerChecks.apply("Phone number?", answer(lib, "919000054321.", 1, "919000054321"), idx)
         assertEquals(Outcome.MISSING, checked.outcome)
         assertEquals(false, checked.checks.first { it.name == AnswerChecks.TYPE }.passed)
     }
 
     @Test fun `a name question answered with a number is blocked`() {
-        val lib = library(p(0, "ACCOUNT NUMBER: 917093260903"))
-        val a = AnswerRecord(Outcome.ANSWERED, "The ACCOUNT NUMBER is 917093260903.", "", rawValue = "917093260903",
-            citations = answer(lib, "x", 0, "917093260903").citations)
+        val lib = library(p(0, "ACCOUNT NUMBER: 919000054321"))
+        val a = AnswerRecord(Outcome.ANSWERED, "The ACCOUNT NUMBER is 919000054321.", "", rawValue = "919000054321",
+            citations = answer(lib, "x", 0, "919000054321").citations)
         assertEquals(Outcome.MISSING, AnswerChecks.apply("What is the account holder name?", a, LibraryIndex(lib.documents)).outcome)
     }
 
@@ -57,8 +57,8 @@ class AnswerChecksTest {
     }
 
     @Test fun `a right answer passes every check and is shown as sure`() {
-        val lib = library(p(0, "Mandapaka Mrinal"), p(1, "7093260903 , mrinal.myindia@gmail.com"))
-        val checked = AnswerChecks.apply("Phone number?", answer(lib, "7093260903.", 1, "7093260903"), LibraryIndex(lib.documents))
+        val lib = library(p(0, "Joshi Meena"), p(1, "9000054321 , meena.joshi@mail.example"))
+        val checked = AnswerChecks.apply("Phone number?", answer(lib, "9000054321.", 1, "9000054321"), LibraryIndex(lib.documents))
         assertEquals(Outcome.ANSWERED, checked.outcome)
         assertEquals(Confidence.SURE, checked.confidence)
         assertTrue(checked.checks.none { it.passed == false })
@@ -75,7 +75,7 @@ class AnswerChecksTest {
         )
         val cells = h.mapIndexed { c, t -> cell(i++, 0, c, t, t, "HEADER") } +
             rows.flatMapIndexed { r, row -> row.mapIndexedNotNull { c, t -> if (t.isEmpty()) null else cell(i++, r + 1, c, t, h[c]) } }
-        val lib = library(p(0, "Mandapaka Mrinal"), p(1, "TOTAL WITHDRAWAL: Rs. 4,500.00"), *cells.toTypedArray())
+        val lib = library(p(0, "Joshi Meena"), p(1, "TOTAL WITHDRAWAL: Rs. 4,500.00"), *cells.toTypedArray())
         val checked = AnswerChecks.apply("What is the total withdrawal?", answer(lib, "Rs. 4,500.00.", 1, "4,500.00"), LibraryIndex(lib.documents))
         assertEquals(Confidence.UNSURE, checked.confidence, checked.checks.toString())
         assertTrue("rows add up to ₹5,000.00" in checked.display, checked.display)
