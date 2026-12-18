@@ -238,7 +238,7 @@ internal fun KeywordChips(picked: List<String>, lit: Set<String>, topPx: Float, 
         if (h <= 0f) return@BoxWithConstraints
         val left = picked.take(picked.size / 2)
         val right = picked.drop(left.size)
-        fun chips(list: List<String>, isLeft: Boolean) = list.forEachIndexed { idx, kw ->
+        for ((list, isLeft) in listOf(left to true, right to false)) list.forEachIndexed { idx, kw ->
             val step = 92f / max(list.size, 1)
             val pct = if (isLeft) 3f + idx * step + (if (idx % 2 == 1) step * 0.38f else 0f)
                 else 2f + idx * step + (if (idx % 2 == 1) 0f else step * 0.38f)
@@ -259,7 +259,5 @@ internal fun KeywordChips(picked: List<String>, lit: Set<String>, topPx: Float, 
                 )
             }
         }
-        chips(left, true)
-        chips(right, false)
     }
 }
