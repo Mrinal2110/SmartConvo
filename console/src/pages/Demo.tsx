@@ -49,6 +49,7 @@ export function Demo({ role, toast }: { role: Role; toast: (m: string) => void }
               <Count label="Communities" value={c.communities} of={q.data.plan.communities} />
               <Count label="Posts" value={c.publications} of={q.data.plan.publications} />
               <Count label="Follows" value={c.follows} />
+              {c.users !== undefined && <Count label="Made-up people" value={c.users} />}
               <div className="flex items-end">{c.publications ? <Badge tone="warn">Demo data is showing in the apps</Badge> : <Badge tone="ok">No demo data</Badge>}</div>
             </div>
           </Card>
@@ -71,6 +72,7 @@ export function Demo({ role, toast }: { role: Role; toast: (m: string) => void }
             {running && <p className="text-xs muted mt-3">Big jobs run in steps of about 40 seconds. Keep this page open.</p>}
             {!!err && <div className="mt-3"><ErrorBox error={err} /></div>}
           </Card>
+          {admin && <GiveAccount toast={toast} />}
         </div>
       )}
       <ReasonDialog open={!!ask} danger={ask === "remove"} title={ask === "remove" ? "Remove all demo data?" : "Load demo data?"}
@@ -88,5 +90,41 @@ function Count({ label, value, of }: { label: string; value: number; of?: number
       <div className="text-3xl tabular-nums mt-1">{num(value)}</div>
       {of !== undefined && <div className="text-xs muted">of {num(of)} in the plan</div>}
     </div>
+  );
+}
+
+/** Give one tester account the demo data (Bru: "add dummy users to the new testing accounts"). */
+function GiveAccount({ toast }: { toast: (m: string) => void }) {
+  const qc = useQueryClient();
+  const [username, setUsername] = useState("");
+  const [busy, setBusy] = useState<null | "link" | "people">(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [last, setLast] = useState<string | null>(null);
+  const name = username.trim().replace(/^@/, "").toLowerCase();
+  async function go(action: "link" | "people") {
+    setBusy(action); setErr(null); setLast(null);
+    try {
+      const r = await post<{ result: Record<string, unknown> }>(`/demo/account/${action}`, { username: name, reason: `demo ${action} for @${name}` });
+      const msg = action === "link" ? `@${name} now follows every demo community and owns "My demo notes".`
+        : `@${name} now has 60 made-up followers and 40 friends.`;
+      setLast(msg); toast(msg);
+      ["demo", "content", "audit"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      void r;
+    } catch (e) { setErr(e); } finally { setBusy(null); }
+  }
+  return (
+    <Card title="Give a tester account the demo data">
+      <p className="text-sm muted mb-3">Type the account's @username from the app. Both steps can be repeated; nothing is added twice.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input className="input input-sm input-bordered w-64" placeholder="@username" value={username} aria-label="Tester username"
+          onChange={(e) => setUsername(e.target.value)} />
+        <button className="btn btn-sm btn-primary" disabled={!name || !!busy} onClick={() => go("link")}>
+          {busy === "link" ? "Linking…" : "Follow all demo communities"}</button>
+        <button className="btn btn-sm btn-outline" disabled={!name || !!busy} onClick={() => go("people")}>
+          {busy === "people" ? "Adding…" : "Add 60 made-up people (followers + friends)"}</button>
+      </div>
+      {last && <p className="text-sm mt-3">{last}</p>}
+      {!!err && <div className="mt-3"><ErrorBox error={err} /></div>}
+    </Card>
   );
 }

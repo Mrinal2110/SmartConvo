@@ -51,7 +51,7 @@ export type Content = {
 };
 
 export type DemoStatus = {
-  counts: { communities: number; publications: number; handles: number; follows: number };
+  counts: { communities: number; publications: number; handles: number; follows: number; users?: number; people_follows?: number };
   plan: { communities: number; publications: number };
 };
 

@@ -496,6 +496,12 @@ def test_content_totals_and_demo_steps(w):
     assert r.json()["done"] is True and r.json()["counts"]["communities"] == 0
     # real content untouched
     assert w["mod"].get("/content").json()["totals"]["communities"] == c["communities"]
+    # give one tester account the demo data: admins only, unknown names are refused, bad names rejected
+    assert w["mod"].post("/demo/account/link", {"username": "anyone", "reason": "x"}).status_code == 403
+    assert w["boss"].post("/demo/account/link", {"username": "nobody_here_x", "reason": "x"}).status_code == 404
+    assert w["boss"].post("/demo/account/people", {"username": "nobody_here_x", "reason": "x"}).status_code == 404
+    assert w["boss"].post("/demo/account/link", {"username": "bad name!", "reason": "x"}).status_code == 422
+    assert w["boss"].post("/demo/account/bogus", {"username": "anyone", "reason": "x"}).status_code == 404
 
 
 # ------------------------------------------------------------------ people: follow, friends, followers (0.9.6)
