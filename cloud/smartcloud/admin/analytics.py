@@ -1,7 +1,7 @@
 """Counts for the console's Overview page, and the nightly rollup that makes them cheap.
 
 Sources (all written by communities/usage.py, only for people who turned "Share usage stats" on):
-  usage/{auto}                   one document per event, deleted by TTL after 90 days
+  usage/{auto}                   one document per event, deleted by TTL after 365 days
   usage_daily/{day}_{platform}   event counters per day and platform (no TTL: counts only)
   users/{uid}.usage.{platform}   first and last seen
 The rollup reads one day's events once and keeps only counts in usage_rollup/{day}_{platform|all}: distinct

@@ -42,7 +42,7 @@ object Letters {
         return null
     }
 
-    /** "Himasree Raghumudri Chief People Officer Nirmaan Organization." → name, title, organisation. */
+    /** "Meena Joshi Chief People Officer Udaya Foundation." → name, title, organisation. */
     private fun split(text: String, doc: DocumentRevision, b: Block): Person {
         val lines = text.lines().map { it.trim().trimEnd('.', ',') }.filter { it.isNotEmpty() }
         if (lines.size >= 2) return Person(lines[0], lines.getOrNull(1), lines.getOrNull(2), doc, b)

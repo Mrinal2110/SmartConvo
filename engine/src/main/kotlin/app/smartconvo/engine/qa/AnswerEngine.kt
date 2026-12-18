@@ -370,7 +370,7 @@ class AnswerEngine(
         // 3. Identifiers typed in the question go to exact lookup.
         IDENT.findAll(q).map { it.value }.firstOrNull { isLookupIdentifier(it, idx) }?.let { return routed("exact", exactLookup(it, ctx)) }
 
-        // 3b. "Tell me about Mrinal", then dated entries: "where did he work in 2020", "when did he work at Google".
+        // 3b. "Tell me about Arvind", then dated entries: "where did he work in 2020", "when did he work at Google".
         DocumentQuestions.classify(q)?.let { kind -> documentAnswer(ctx, kind)?.let { return routed("doc-$kind", it) } }
         // "where is the café?" naming the document's own subject is "where is it?".
         WHERE_NAMED.find(q)?.let { m ->
@@ -424,7 +424,7 @@ class AnswerEngine(
             val best = scored.maxOf { it.second }
             val top = scored.filter { it.second == best }
             val entities = top.groupBy { Text.normalize(it.first.name).trim() }.map { (_, v) -> Entity(v.first().first.name, v.map { it.first }) }
-            // Show the name as the document writes it ("Mrinal"), not as typed ("MRINAL", "mrinal").
+            // Show the name as the document writes it ("Arvind"), not as typed ("ARVIND", "arvind").
             val aliasRaw = top.first().third?.let { a -> nameCase(top.first().first.name, a) ?: originalCase(q, a) }
             if (entities.size == 1) return Resolution(entities, aliasRaw, false)
             // Prefer the entity in focus, then entities that actually have the requested field.
@@ -963,7 +963,7 @@ class AnswerEngine(
         return listOfNotNull(c.idx.docs.maxByOrNull { it.importedAtMillis })
     }
 
-    /** "Tell me about Mrinal": the document's own summary paragraph plus the current or latest dated entry. */
+    /** "Tell me about Arvind": the document's own summary paragraph plus the current or latest dated entry. */
     private fun summary(c: Ctx): AnswerRecord? {
         val subjectWords = c.entity?.subjects?.flatMap { it.aliases }?.toSet() ?: emptySet()
         val rest = Text.contentTokens(c.q).filter { it !in subjectWords && it !in ABOUT_WORDS }

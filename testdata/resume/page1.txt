@@ -1,14 +1,14 @@
-Mrinal Mandapaka 
+Arvind Bhaskar 
 name@example.com | +1-000-000-0000 | linkedin.com/in/example
 PROFESSIONAL SUMMARY 
 Data & Analytics professional with 10+ years of experience helping organizations make better decisions through data. 
-Led a 23-person analytics team at Google covering digital measurement for major global brands. Trained ~200 people 
+Led a 23-person analytics team at Northpeak Media covering digital measurement for major global brands. Trained ~200 people 
 across 20+ teams on Google Analytics 4 (GA4), helping them move from gut-feel decisions to data-backed ones. Skilled 
 in GA4, BigQuery, SQL, Python, Power BI, Looker Studio, and Google Tag Manager. Have built analytics setups from 
 scratch at multiple companies — creating dashboards, defining key metrics, and making data easy for non-technical 
 teams to use. Equally comfortable doing hands-on analysis and leading teams. 
 PROFESSIONAL EXPERIENCE 
-Senior Data & Analytics | Nirmaan Organization (USA) [Jul 2025 – Present] 
+Senior Data & Analytics | Udaya Foundation (USA) [Jul 2025 – Present] 
 Nonprofit that funds education and relief programs in India. I own all analytics — from tracking donor behavior to measuring 
 fundraising results. 
 •  Donor Analytics: 
@@ -30,7 +30,7 @@ o  Built data matching workflows across Zoho CRM, GA4, and PayPal — clearly se
 actual payment data and documenting how to handle exceptions (duplicates, refunds, partial data) 
 o  Made complex data concepts easy for non-technical team members through clear documentation, 
 presentations, and one-on-one coaching 
-Analytics & Digital Marketing Lead | Radiant Consumer Appliances Ltd [Mar 2023 – Oct 2023] 
+Analytics & Digital Marketing Lead | Brightcup Appliances Ltd [Mar 2023 – Oct 2023] 
 Tea & coffee machine manufacturer selling in India and the Middle East. Built the company's analytics capability from zero. 
 •  Marketing Analytics: 
 o  Set up the company's first-ever marketing analytics system — GA4 tracking, UTM standards, and consistent 

@@ -30,6 +30,6 @@ class PhrasesTest {
         assertEquals("where did he study?", Typos.fix("wher did he studdy?", vocab))
         assertEquals("how much is a day pass", Typos.fix("how much is a dya pass", vocab))
         assertEquals("10 percent of 49560", Typos.fix("10 percent of 49560", vocab))
-        assertEquals("Mrinal", Typos.fix("Mrinal", vocab))
+        assertEquals("Arvind", Typos.fix("Arvind", vocab))
     }
 }
