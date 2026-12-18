@@ -27,6 +27,10 @@ data class DeckLook(
     val flingPct: Int = 100, val keywordChips: Boolean = true,
     val followPct: Int = 20, val tapFocus: Boolean = true, val showCounts: Boolean = true, val showHud: Boolean = true,
     val showCharCount: Boolean = true,
+    /** Card colours (#RRGGBB) and which posts get the dark card: people, verified, unverified, all or none. */
+    val lightBg: String = "#FFFFFF", val lightText: String = "#0A0A0A", val lightMuted: String = "#6B7280", val lightAccent: String = "#005EA8",
+    val darkBg: String = "#161616", val darkText: String = "#FAFAFA", val darkMuted: String = "#9CA3AF", val darkAccent: String = "#78CAFF",
+    val darkFor: String = "people",
 )
 
 data class Community(
@@ -255,6 +259,9 @@ object Api {
             d.optBoolean("keyword_chips", x.keywordChips),
             d.optInt("follow_pct", x.followPct).coerceIn(5, 100), d.optBoolean("tap_focus", x.tapFocus),
             d.optBoolean("show_counts", x.showCounts), d.optBoolean("show_hud", x.showHud), d.optBoolean("show_char_count", x.showCharCount),
+            d.optString("light_bg_hex", x.lightBg), d.optString("light_text_hex", x.lightText), d.optString("light_muted_hex", x.lightMuted),
+            d.optString("light_accent_hex", x.lightAccent), d.optString("dark_bg_hex", x.darkBg), d.optString("dark_text_hex", x.darkText),
+            d.optString("dark_muted_hex", x.darkMuted), d.optString("dark_accent_hex", x.darkAccent), d.optString("dark_for", x.darkFor),
         )
     }
 

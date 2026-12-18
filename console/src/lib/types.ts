@@ -80,6 +80,9 @@ export type Deck = {
   style: "deck" | "list"; behind: number; tilt10: number; max_tilt: number; away_tilt10: number; away_dp: number; depth: number;
   back_shrink10: number; dim_pct: number; speed_pct: number; fling_pct: number; keyword_chips: boolean;
   follow_pct: number; tap_focus: boolean; show_counts: boolean; show_hud: boolean; show_char_count: boolean;
+  light_bg_hex: string; light_text_hex: string; light_muted_hex: string; light_accent_hex: string;
+  dark_bg_hex: string; dark_text_hex: string; dark_muted_hex: string; dark_accent_hex: string;
+  dark_for: "people" | "verified" | "unverified" | "all" | "none";
 };
 
 export type Settings = {

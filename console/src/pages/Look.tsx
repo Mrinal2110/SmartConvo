@@ -25,14 +25,22 @@ function DeckPreview({ d }: { d: Deck }) {
   const lit = new Set(["exam", "fees"]);
   const head = 34 + (d.show_sources ? 20 : 0) + (d.show_types ? 20 : 0);
   const W = 230, H = 460, TOP = head + 10, vpH = H - 40, cardH = 118, idx = 0.35;
+  // Alternate cards are "verified" so the dark-card rule shows in the preview.
+  const verifiedTitle = (t: string) => titles.indexOf(t) % 2 === 0;
+  const ink = (t: string) => {
+    const v = verifiedTitle(t);
+    const dark = d.dark_for === "all" || (d.dark_for === "verified" && v) || (d.dark_for === "unverified" && !v);
+    const w = dark ? "dark" : "light";
+    return { bg: d[`${w}_bg_hex`], text: d[`${w}_text_hex`], muted: d[`${w}_muted_hex`], accent: d[`${w}_accent_hex`] };
+  };
   const card = (title: string, style: React.CSSProperties) => (
     <div key={title} className="absolute left-[18px] right-[18px] p-3 border overflow-hidden"
-      style={{ borderRadius: d.corner_dp, background: "#fff", color: "#0a0a0a", borderColor: "rgba(0,0,0,.1)", height: d.style === "deck" ? cardH : undefined, ...style }}>
-      <div className="text-[10px]" style={{ color: "#6b7280" }}>Maplewood Public School</div>
+      style={{ borderRadius: d.corner_dp, background: ink(title).bg, color: ink(title).text, borderColor: "rgba(0,0,0,.1)", height: d.style === "deck" ? cardH : undefined, ...style }}>
+      <div className="text-[10px]" style={{ color: ink(title).muted }}>{verifiedTitle(title) ? "Maplewood Public School ✓" : "Riverside Parents"}</div>
       <div className="text-sm font-semibold leading-tight mt-1">{title}</div>
-      {d.show_reason && <div className="text-[10px]" style={{ color: "#6b7280" }}>@maplewood · Following</div>}
+      {d.show_reason && <div className="text-[10px]" style={{ color: ink(title).muted }}>@maplewood · Following</div>}
       {d.desc_lines > 0 && <div className="text-[11px] mt-1 overflow-hidden" style={{ display: "-webkit-box", WebkitLineClamp: Math.min(d.desc_lines, 2), WebkitBoxOrient: "vertical" }}>
-        Dates and times for every {d.mark_keywords ? <b style={{ color: "#005EA8" }}>exam</b> : "exam"} class, with what to bring.</div>}
+        Dates and times for every {d.mark_keywords ? <b style={{ color: ink(title).accent }}>exam</b> : "exam"} class, with what to bring.</div>}
       {(d.show_bookmark || d.show_loved || d.show_ask) && <div className="flex gap-1 mt-1">
         {d.show_bookmark && <span className="badge badge-xs">Bookmark</span>}{d.show_loved && <span className="badge badge-xs">Loved</span>}{d.show_ask && <span className="badge badge-xs">Ask</span>}</div>}
     </div>
@@ -94,6 +102,7 @@ const PRESETS: Record<string, Partial<Deck>> = {
   Steep: { tilt10: 70, max_tilt: 28, back_shrink10: 50, away_dp: 250, away_tilt10: 120, depth: 140 },
 };
 
+type HexKey = `${"light" | "dark"}_${"bg" | "text" | "muted" | "accent"}_hex`;
 type Num = "shrink_pct" | "fade_pct" | "lag_pct" | "snap_ms" | "page_size" | "corner_dp" | "gap_dp" | "pages" | "desc_lines"
   | "behind" | "tilt10" | "max_tilt" | "away_tilt10" | "away_dp" | "depth" | "back_shrink10" | "dim_pct" | "speed_pct" | "fling_pct" | "follow_pct";
 type Flag = "snap" | "hide_head" | "pull_refresh" | "double_tap_source" | "show_sources" | "show_types" | "show_reason"
@@ -142,6 +151,40 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
               onClick={() => setD({ ...d, ...p })}>{name}</button>)}
           </div>
           <p className="text-xs muted mt-2">3D deck: the front card sits on top and the next ones wait behind it, tilted and darker, like the prototype. Plain list: cards one after another.</p>
+        </section>
+        <section className="mb-6">
+          <h3 className="text-xs uppercase tracking-wider muted mb-3">Card colours</h3>
+          <div className="grid md:grid-cols-2 gap-5">
+            {(["light", "dark"] as const).map((which) => (
+              <div key={which} className="rounded-xl border border-base-300 p-3"
+                style={{ background: d[`${which}_bg_hex`], color: d[`${which}_text_hex`] }}>
+                <div className="text-sm font-semibold mb-2">{which === "light" ? "Light card (communities)" : "Dark card (people)"}</div>
+                {(["bg", "text", "muted", "accent"] as const).map((part) => {
+                  const key = `${which}_${part}_hex` as HexKey;
+                  return (
+                    <label key={key} className="flex items-center gap-2 text-xs py-0.5">
+                      <input type="color" value={d[key]} disabled={!s.editable} aria-label={`${which} card ${part}`}
+                        onChange={(e) => setD({ ...d, [key]: e.target.value.toUpperCase() })} className="w-7 h-6 rounded border-0 bg-transparent" />
+                      <span className="w-16">{{ bg: "Background", text: "Text", muted: "Soft text", accent: "Accent" }[part]}</span>
+                      <code className="opacity-70">{d[key]}</code>
+                    </label>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+          <label className="flex items-center gap-3 mt-3 text-sm">
+            <span className="font-medium">Dark card for</span>
+            <select className="select select-sm select-bordered" value={d.dark_for} disabled={!s.editable}
+              onChange={(e) => setD({ ...d, dark_for: e.target.value as Deck["dark_for"] })}>
+              <option value="people">A person's own posts (none in the cloud yet)</option>
+              <option value="verified">Verified communities</option>
+              <option value="unverified">Communities that aren't verified</option>
+              <option value="all">Every post</option>
+              <option value="none">No post</option>
+            </select>
+          </label>
+          <p className="text-xs muted mt-1">Both cards look the same in the phone's light and dark mode. To try the dark card now, pick "Verified communities".</p>
         </section>
         {group("Keywords on Home", <>
           {toggle("keyword_chips", "Keywords at the sides", "The reader's keywords float at both edges; the ones the front card mentions light up.")}
