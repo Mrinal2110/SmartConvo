@@ -338,7 +338,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
 
         // The head: top bar, then the source row and the file-type row.
         Box(Modifier.align(Alignment.TopCenter).zIndex(2f).graphicsLayer { translationY = if (deckMode) -(1f - headShownF) * hideable else headOffset }) {
-            Column(Modifier.fillMaxWidth().background(Bar).statusBarsPadding().onSizeChanged { if (it.height > headPx) headPx = it.height }.padding(bottom = 8.dp)) {
+            Column(Modifier.fillMaxWidth().onSizeChanged { headPx = it.height }.background(Bar).statusBarsPadding().padding(bottom = 8.dp)) {
                 Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp)) {
                     Row(Modifier.align(Alignment.CenterStart)) {
                         Box(
