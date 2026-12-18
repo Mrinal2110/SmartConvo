@@ -385,7 +385,7 @@ fun AskScreen(
                 TextField(
                     value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).focusRequester(composer),
-                    placeholder = { Text(if (listening) "Listening…" else if (!home) "Ask dore…" else "Ask dore, or type @", color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text(if (listening) "Listening…" else if (!home) "Ask dore…" else "Ask dore, or type / for a file", color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     maxLines = 4,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
@@ -397,10 +397,10 @@ fun AskScreen(
                     ),
                 )
                 if (listening) { MicWave(micLevel); Spacer(Modifier.width(4.dp)) }
-                // Home: the file icon opens the document picker (it types "@").
+                // Home: the file icon opens the document picker (it types "/").
                 if (home && input.isBlank() && !listening) RoundAction(
                     ImageVector.vectorResource(app.smartconvo.R.drawable.nk_file), "Choose a document", background = Color.Transparent, tint = Muted, size = 44.dp,
-                ) { input = "@"; runCatching { composer.requestFocus() } }
+                ) { input = "/"; runCatching { composer.requestFocus() } }
                 // Mic: dictation, on Home and in a file's or stack's chat. What you say is typed into the box; you check
                 // it, then send. While listening it turns into a red stop button.
                 if (input.isBlank() || listening) RoundAction(
@@ -448,7 +448,7 @@ private fun MentionList(sigil: Char, items: List<Pair<Scope, app.smartconvo.engi
             .clip(RoundedCornerShape(22.dp)).background(Card).padding(vertical = 10.dp),
     ) {
         if (items.isEmpty()) Text(
-            if (sigil == '@') "No file matches. Give files a nickname in My Space." else "No stack matches.",
+            if (sigil == '/') "No file matches. Give files a short name in My Space." else "No tag matches.",
             fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
         )
         items.forEach { (target, c) ->
@@ -476,7 +476,7 @@ private fun ScopeChip(label: String, stack: Boolean, onClear: () -> Unit) {
             .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text((if (stack) "#" else "@") + label, color = GoldText, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
+        Text((if (stack) "#" else "/") + label, color = GoldText, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
         Box(
             Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onClear).semantics { contentDescription = "Ask all documents"; role = Role.Button },
             contentAlignment = Alignment.Center,
@@ -563,7 +563,7 @@ fun TurnView(
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             Column(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp)).background(Card2).padding(horizontal = 16.dp, vertical = 12.dp)) {
                 // Home: the file it was asked in ("@bank"), as a small gold tag over the question.
-                turn.mention?.let { m -> Text((if (turn.target is Scope.InFolder) "#" else "@") + m, fontSize = 12.sp, color = GoldText, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 2.dp)) }
+                turn.mention?.let { m -> Text((if (turn.target is Scope.InFolder) "#" else "/") + m, fontSize = 12.sp, color = GoldText, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 2.dp)) }
                 Text(turn.question, fontSize = 16.sp, lineHeight = 22.sp)
             }
         }

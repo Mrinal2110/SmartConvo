@@ -390,10 +390,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** What "@" (files, by nickname or name) or "#" (stacks) can call up while typing a question. */
+    /** What "/" (files, by short name or name) or "#" (stacks) can call up while typing a question. */
     fun mentionSuggestions(token: Mentions.Token): List<Pair<Scope, Mentions.Candidate>> {
         val scopes = mutableMapOf<String, Scope>()
-        val candidates = if (token.sigil == '@') documents.map { d ->
+        val candidates = if (token.sigil == '/') documents.map { d ->
             val nick = nicknames[d.docId]
             val title = displayTitle(d.name)
             scopes[d.docId] = Scope.OneDocument(d.docId)
@@ -420,9 +420,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A saved home question "@bank what's my balance": the file it was asked in, its label, the question. */
     private fun parseMention(stored: String): Triple<Scope?, String?, String> {
-        val m = Regex("^([@#])(\\S+(?: \\S+){0,5}?) (.+)$").find(stored) ?: return Triple(null, null, stored)
+        val m = Regex("^([/@#])(\\S+(?: \\S+){0,5}?) (.+)$").find(stored) ?: return Triple(null, null, stored)
         val (sigil, label, rest) = m.destructured
-        val target = if (sigil == "@") documents.firstOrNull { (nicknames[it.docId] ?: displayTitle(it.name)) == label }?.let { Scope.OneDocument(it.docId) }
+        val target = if (sigil == "/" || sigil == "@") documents.firstOrNull { (nicknames[it.docId] ?: displayTitle(it.name)) == label }?.let { Scope.OneDocument(it.docId) }
             else folders.firstOrNull { it.name == label }?.let { Scope.InFolder(it.id) }
         return if (target == null) Triple(null, null, stored) else Triple(target, label, rest)
     }
@@ -522,6 +522,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun createFolder(name: String, docIds: Collection<String>) = editFolders { it.create(name, docIds) }
+    /** Makes a tag of [docIds] and, once saved, hands its id back (My Space "Ask together"). */
+    fun createFolderThen(name: String, docIds: Collection<String>, then: (String) -> Unit) {
+        val book = folderBook ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val f = book.create(name, docIds)
+            withContext(Dispatchers.Main) { refresh(); then(f.id) }
+        }
+    }
     fun renameFolder(id: String, name: String) = editFolders { it.rename(id, name) }
     fun addToFolder(id: String, docIds: Collection<String>) = editFolders { it.add(id, docIds) }
     fun removeFromFolder(id: String, docIds: Collection<String>) = editFolders { it.remove(id, docIds) }
@@ -858,7 +866,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val ids = turn.target?.let { idsOf(it) } ?: scopeDocIds() // read on the main thread with the scope the user sees
         val gen = chatGen
         viewModelScope.launch(Dispatchers.Default) {
-            val stored = turn.mention?.let { m -> "${if (turn.target is Scope.InFolder) "#" else "@"}$m ${turn.question}" } ?: turn.question
+            val stored = turn.mention?.let { m -> "${if (turn.target is Scope.InFolder) "#" else "/"}$m ${turn.question}" } ?: turn.question
             runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, stored, null)) }
             // One question at a time, in the order asked: a follow-up always sees the answer before it (beta).
             // The order and the sources-changed check live in the engine (AskQueue), shared with other platforms.
