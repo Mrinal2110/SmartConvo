@@ -32,7 +32,7 @@ internal object Usage {
     private const val WAIT_MS = 30_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val queue = ArrayDeque<Pair<String, Long>>()
+    private val queue = ArrayDeque<Triple<String, Long, Map<String, String>>>()
     private val sending = Mutex()
     private var timer: Job? = null
     private var app: Application? = null
@@ -46,9 +46,9 @@ internal object Usage {
         }
     }
 
-    fun add(name: String) {
+    fun add(name: String, props: Map<String, String> = emptyMap()) {
         synchronized(queue) {
-            queue.addLast(name to System.currentTimeMillis() / 1000)
+            queue.addLast(Triple(name, System.currentTimeMillis() / 1000, props))
             while (queue.size > MAX_QUEUE) queue.removeFirst()
         }
         flushSoon(WAIT_MS)
@@ -77,7 +77,11 @@ internal object Usage {
                 .put("install", installId() ?: return@withLock)
                 .put("platform", "android")
                 .put("app_version", BuildConfig.VERSION_NAME.take(20))
-                .put("events", JSONArray().apply { batch.forEach { (n, at) -> put(JSONObject().put("name", n).put("at", at)) } })
+                .put("events", JSONArray().apply {
+                    batch.forEach { (n, at, props) ->
+                        put(JSONObject().put("name", n).put("at", at).apply { if (props.isNotEmpty()) put("props", JSONObject(props)) })
+                    }
+                })
             val sent = runCatching { Api.usage(body) }
             if (sent.isFailure) {
                 // 4xx other than a limit means the batch itself is wrong: drop it rather than retry forever.

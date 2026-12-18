@@ -80,4 +80,19 @@ class AccuracyCheckTest {
         assertFalse(report(44, 6, 0).passes)
         assertFalse(report(49, 0, 1).passes)
     }
+
+    @Test fun `an answer key from a publisher's reply is matched by figures or words`() {
+        assertTrue(AccuracyCheck.agrees("A late fee of Rs 500 applies after the 5th", "Rs 500"))
+        assertTrue(AccuracyCheck.agrees("Rs 500", "It is Rs 500 after the 5th."))
+        assertFalse(AccuracyCheck.agrees("Rs 18,000", "It is Rs 500"))
+        assertTrue(AccuracyCheck.agrees("Apply through the HR portal", "through the HR portal"))
+        val (qs, _) = AccuracyCheck.parse(
+            "Leave-Policy.txt\thow many days of annual leave do I get?\t=24 days a year\n" +
+                "Leave-Policy.txt\thow many days of annual leave do I get?\t=30 days\n",
+        )
+        val r = AccuracyCheck.run(library(), qs, emptyList(), today).results
+        assertEquals(Verdict.RIGHT, r[0].verdict, r[0].toString())
+        assertEquals(Verdict.WRONG, r[1].verdict, r[1].toString())
+        assertEquals(Stage.READING, r[1].stage)
+    }
 }

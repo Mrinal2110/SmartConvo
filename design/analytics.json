@@ -6,7 +6,7 @@
     "switch": "Share usage stats",
     "rule": "Nothing is sent, logged or stored until the person turns the switch on. Turning it off stops sending, drops anything queued, resets the Firebase Analytics data on the phone and makes a new install id."
   },
-  "privacy": "Fixed event names only. No document text, questions, answers, file names, message text, community names or ids are ever attached. No advertising ids.",
+  "privacy": "Fixed event names only, plus, for the events that list props, a few fixed choices (file type, a page-count range, whether pages were scanned, why an import failed). No document text, questions, answers, file names, message text, community names or ids are ever attached. No advertising ids.",
   "platforms": ["android", "ios", "windows"],
   "destinations": {
     "server": {
@@ -16,13 +16,13 @@
         "install": "random id made by the app for analytics only (UUID, 8 to 64 letters, digits or dashes); a new one after opt-out",
         "platform": "android | ios | windows",
         "app_version": "the app's version name, at most 20 characters",
-        "events": "1 to 50 items of {\"name\": event name, \"at\": unix seconds}"
+        "events": "1 to 50 items of {\"name\": event name, \"at\": unix seconds, \"props\": optional {key: value}, only the keys and values that event lists under props}"
       },
-      "reply": "202 {\"accepted\": n}; 422 for an unknown event, platform or bad body; 429 past the daily call limit",
+      "reply": "202 {\"accepted\": n}; 422 for an unknown event, platform, prop or bad body; 429 past the daily call limit",
       "batching": "Clients queue events and send them together, at most every 30 seconds, and when the app goes to the background. Keep at most 200 queued; drop the oldest."
     },
     "ga4": {
-      "android": "Firebase Analytics SDK, event name as is, no parameters. Collection is off in the manifest until opt-in.",
+      "android": "Firebase Analytics SDK, event name as is, its props as parameters. Collection is off in the manifest until opt-in.",
       "ios": "Firebase Analytics SDK, same rules as Android (FirebaseAnalytics.setAnalyticsCollectionEnabled).",
       "windows": "No SDK. The server forwards Windows events to GA4 through the Measurement Protocol (secret kept on the server, client_id = install)."
     }
@@ -36,7 +36,7 @@
   "events": [
     {"name": "beta_open", "when": "The app starts with sharing on."},
     {"name": "beta_opt_in", "when": "The person turns sharing on."},
-    {"name": "import_success", "when": "A file or pasted text is added to My Space."},
+    {"name": "import_success", "when": "A file or pasted text is added to My Space.", "props": {"format": ["pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "rtf", "doc", "xls", "ppt", "txt", "csv", "pasted", "other"], "pages": ["none", "1", "2-5", "6-20", "21-100", "101+"], "scan": ["none", "some", "all"]}},
     {"name": "reading_open", "when": "A document opens in the reader or the original viewer."},
     {"name": "source_open", "when": "The evidence sheet for an answer opens."},
     {"name": "question_answered", "when": "An answer was found in the documents."},
@@ -61,6 +61,7 @@
     {"name": "voice_chosen", "when": "A reading voice is chosen in Settings."},
     {"name": "pronunciations_saved", "when": "The Say it like this list is saved."},
     {"name": "spotlight_answer", "when": "An answer is tapped to light its source page behind the chat (Spotlight)."},
-    {"name": "source_changed", "when": "A source was opened but the file had changed since the answer, so nothing was marked."}
+    {"name": "source_changed", "when": "A source was opened but the file had changed since the answer, so nothing was marked."},
+    {"name": "import_failed", "when": "A file could not be added to My Space.", "props": {"format": ["pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "rtf", "doc", "xls", "ppt", "txt", "csv", "pasted", "other"], "reason": ["unsupported", "too_large", "protected", "corrupt", "unread_scan", "limit", "other"]}}
   ]
 }

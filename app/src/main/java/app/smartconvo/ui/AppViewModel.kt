@@ -559,7 +559,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val resolver = getApplication<Application>().contentResolver
         val (photos, files) = uris.partition { resolver.getType(it)?.startsWith("image/") == true }
         if (files.isNotEmpty()) import(files)
-        photos.forEach { uri -> imports += ImportStatus(displayName(uri), "Not imported", false, PHOTO_NOT_TAKEN) }
+        photos.forEach { uri ->
+            imports += ImportStatus(displayName(uri), "Not imported", false, PHOTO_NOT_TAKEN)
+            app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.IMPORT_FAILED, mapOf("format" to "other", "reason" to "unsupported"))
+        }
     }
 
     // ------------------------------------------------------------------ folders dore keeps up with
@@ -644,6 +647,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             viewModelScope.launch(Dispatchers.IO) {
                 var newDocId: String? = null
+                var facts: Map<String, String> = emptyMap()
                 val status = try {
                     val size = sizeOf()
                     val bytes = open()?.use { input ->
@@ -677,6 +681,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     when (val r = if (replaceDocId != null) lib.replace(replaceDocId, extracted) else lib.add(extracted)) {
                         is CommitResult.Committed -> {
                             newDocId = r.revision.docId
+                            facts = app.smartconvo.engine.extract.FileFacts.imported(r.revision)
                             // Keep the file itself (encrypted) so View shows the original; a failure here only costs that.
                             runCatching { originals.save(r.revision.docId, bytes) }
                             if (scanLater) readScansLater(r.revision.docId, name, bytes)
@@ -699,7 +704,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.Main) {
                     if (pos < imports.size) imports[pos] = status
                     refresh()
-                    if (newDocId != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.IMPORT_SUCCESS)
+                    // With usage stats on: the kind of file and how it read, or why it failed. Never the name or text.
+                    if (newDocId != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.IMPORT_SUCCESS, facts)
+                    else if (status.ok == false) app.smartconvo.communities.CommunitiesEntry.event(
+                        app.smartconvo.communities.Event.IMPORT_FAILED, app.smartconvo.engine.extract.FileFacts.failed(name, status.detail.orEmpty()))
                     onDone?.invoke(newDocId)
                 }
             }
@@ -752,9 +760,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         imports += ImportStatus(fileName, "Indexing for answers", null, stage = ImportStage.INDEX)
         viewModelScope.launch(Dispatchers.IO) {
             var newDocId: String? = null
+            var facts: Map<String, String> = emptyMap()
             val status = try {
                 when (val r = lib.add(TxtExtractor.extract(fileName, text.toByteArray(Charsets.UTF_8)))) {
-                    is CommitResult.Committed -> { newDocId = r.revision.docId; ImportStatus(fileName, "Imported", true) }
+                    is CommitResult.Committed -> { newDocId = r.revision.docId; facts = app.smartconvo.engine.extract.FileFacts.imported(r.revision, pasted = true); ImportStatus(fileName, "Imported", true) }
                     is CommitResult.Rejected -> ImportStatus(fileName, "Not imported", false, r.reason)
                 }
             } catch (e: ImportException) {
@@ -763,7 +772,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 if (pos < imports.size) imports[pos] = status
                 refresh()
-                if (newDocId != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.IMPORT_SUCCESS)
+                if (newDocId != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.IMPORT_SUCCESS, facts)
                 onDone?.invoke(newDocId)
             }
         }
