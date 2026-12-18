@@ -427,6 +427,33 @@ def feed(before: str | None = Query(default=None, max_length=40), limit: int = Q
     return {"items": [publication_out(pid, d) for pid, d in page], "next_before": nxt}
 
 
+KEYWORDS_EVERY = timedelta(hours=6)
+_keywords_checked: list[datetime] = []
+
+
+def _ensure_keywords(db) -> None:
+    """Posts that have no search keywords yet (published before keyword search, or written straight into the
+    database) get them, at most every few hours, in the background with the service's own access."""
+    now = _now()
+    if _keywords_checked and now - _keywords_checked[-1] < KEYWORDS_EVERY:
+        return
+    _keywords_checked.append(now)
+    marker = db.collection("config").document("keywords_index")
+    last = (marker.get().to_dict() or {}).get("last_run")
+    if last is not None and now - last < KEYWORDS_EVERY:
+        return
+    marker.set({"last_run": now}, merge=True)
+
+    def run():
+        try:
+            from . import reindex
+            log.info("keywords reindex: %s", reindex.run())
+        except Exception as e:
+            log.warning("keywords reindex failed: %s", e)
+    import threading
+    threading.Thread(target=run, daemon=True).start()
+
+
 @router.get("/posts")
 def posts_by_keyword(keywords: str = Query(min_length=1, max_length=900), c: Caller = Depends(caller)) -> dict:
     """Keyword search over every published post, not only popular or verified ones: newest first, each with the
@@ -436,6 +463,7 @@ def posts_by_keyword(keywords: str = Query(min_length=1, max_length=900), c: Cal
         return {"items": []}
     db = backend.get().db
     fs = _fs()
+    _ensure_keywords(db)
     q = (db.collection("publications").where(filter=fs.FieldFilter("status", "==", "ready"))
          .where(filter=fs.FieldFilter("keywords", "array_contains_any", wanted))
          .order_by("published_at", direction=fs.Query.DESCENDING).limit(60))

@@ -59,9 +59,6 @@ jobs:
           curl -fsSL -o tokenizer.json https://huggingface.co/onnx-community/tinyroberta-squad2-ONNX/resolve/$REV/tokenizer.json
           echo "4db70e7a019e32bf652fb9d30a5c24d18b6949fae2f1dd00d9fe6d43052b77cd  model_int8.onnx" | sha256sum -c -
           echo "7b62d797c95d1563d3467f48daad0eca3e150f2d587e7e687b557c9ef1b25473  tokenizer.json" | sha256sum -c -
-      - name: Give older posts their search keywords (counts only)
-        working-directory: cloud
-        run: python -m smartcloud.communities.reindex
       - name: Export publications and replied notes
         working-directory: cloud
         run: python -m smartcloud.communities.learning "$WORK"
