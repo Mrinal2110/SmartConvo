@@ -16,3 +16,4 @@ redeploy 2026-12-18T04:57:10Z experiment cloud: one-year retention (DPDP 8(3)), 
 redeploy 2026-12-18T05:46:59Z 0.9.6 cloud: keyword search, learning signals from answer facts, Discover order (Bru: deploy now)
 redeploy 2026-12-18T07:04:26Z 0.9.6 cloud+Console: 3D deck look (every knob), people follows/friends, Console give-account demo data (Bru: go live after CI)
 redeploy 2026-12-18T08:43:17Z deck zoom/camera/lean + Full width preset; build 105 to testers (Bru: card yes, ship all three)
+redeploy 2026-12-18T13:52:59Z list keywords/focus + card part switches; build 107 (Bru: card yes, ship all three)
