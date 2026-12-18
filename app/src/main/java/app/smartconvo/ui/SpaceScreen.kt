@@ -507,12 +507,12 @@ private fun ImportList(vm: AppViewModel) {
 @Composable
 internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
-        modifier.height(50.dp).clip(CircleShape).background(if (enabled) Pill else Card2)
+        modifier.height(42.dp).clip(CircleShape).background(if (enabled) Pill else Card2)
             .pressable(enabled = enabled, onClick = onClick).padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = if (enabled) OnPill else Muted); Spacer(Modifier.width(8.dp)) }
-        Text(text, color = if (enabled) OnPill else Muted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(text, color = if (enabled) OnPill else Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     }
 }
 

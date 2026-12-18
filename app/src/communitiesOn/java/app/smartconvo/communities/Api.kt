@@ -25,6 +25,8 @@ data class DeckLook(
     val style: String = "deck", val behind: Int = 4, val tilt10: Int = 32, val maxTilt: Int = 16, val awayTilt10: Int = 55,
     val awayDp: Int = 280, val depth: Int = 90, val backShrink10: Int = 35, val dimPct: Int = 50, val speedPct: Int = 100,
     val flingPct: Int = 100, val keywordChips: Boolean = true,
+    val followPct: Int = 20, val tapFocus: Boolean = true, val showCounts: Boolean = true, val showHud: Boolean = true,
+    val showCharCount: Boolean = true,
 )
 
 data class Community(
@@ -239,6 +241,8 @@ object Api {
             d.optInt("away_dp", x.awayDp), d.optInt("depth", x.depth), d.optInt("back_shrink10", x.backShrink10),
             d.optInt("dim_pct", x.dimPct), d.optInt("speed_pct", x.speedPct).coerceAtLeast(10), d.optInt("fling_pct", x.flingPct),
             d.optBoolean("keyword_chips", x.keywordChips),
+            d.optInt("follow_pct", x.followPct).coerceIn(5, 100), d.optBoolean("tap_focus", x.tapFocus),
+            d.optBoolean("show_counts", x.showCounts), d.optBoolean("show_hud", x.showHud), d.optBoolean("show_char_count", x.showCharCount),
         )
     }
 

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- dore Glacier Identity: the "d." monogram on Glacier Blue (Android/res/mipmap-anydpi-v26/ic_dore.xml), with a
+<!-- dore Glacier Identity: was the "d." monogram on Glacier Blue; 0.9.6 (Bru): white "dore." on black (Android/res/mipmap-anydpi-v26/ic_dore.xml), with a
      one-colour layer for themed icons on Android 13+. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/dore_glacier"/>
+    <background android:drawable="@color/dore_black"/>
     <foreground android:drawable="@drawable/dore_foreground"/>
     <monochrome android:drawable="@drawable/dore_monochrome"/>
 </adaptive-icon>

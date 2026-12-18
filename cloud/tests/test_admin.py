@@ -496,3 +496,34 @@ def test_content_totals_and_demo_steps(w):
     assert r.json()["done"] is True and r.json()["counts"]["communities"] == 0
     # real content untouched
     assert w["mod"].get("/content").json()["totals"]["communities"] == c["communities"]
+
+
+# ------------------------------------------------------------------ people: follow, friends, followers (0.9.6)
+
+def test_people_follow_friends_and_feed(w):
+    owner, user, victim = w["owner"], w["user"], w["victim"]
+    for p, u in ((owner, "oak_owner"), (user, "ravi_reader"), (victim, "meena_reader")):
+        assert p.c("PUT", "/me/profile", {"name": p.name.title(), "username": u}).status_code == 200
+    assert user.c("PUT", "/people/oak_owner/follow").json()["you_follow"] is True
+    assert user.c("PUT", "/people/ravi_reader/follow").status_code == 422  # not yourself
+    assert user.c("PUT", "/people/nobody_here/follow").status_code == 404
+    # following the owner brings their community's posts into Home
+    assert any(i["id"] == w["pid"] for i in user.c("GET", "/feed").json()["items"])
+    # follow back = friends
+    r = owner.c("PUT", "/people/ravi_reader/follow").json()
+    assert r["friend"] is True and r["follows_you"] is True
+    mine = owner.c("GET", "/me/people").json()
+    assert [p["username"] for p in mine["friends"]] == ["ravi_reader"]
+    assert [p["username"] for p in mine["followers"]] == ["ravi_reader"]
+    victim.c("PUT", "/people/oak_owner/follow")
+    prof = user.c("GET", "/people/oak_owner").json()
+    assert prof["followers"] == 2 and prof["following"] == 1 and prof["friend"] is True
+    assert prof["communities"][0]["handle"] == "oak_school" and prof["posts"][0]["id"] == w["pid"]
+    # remove a follower, unfriend, unfollow
+    assert owner.c("DELETE", "/me/followers/meena_reader").json()["follows_you"] is False
+    r = user.c("DELETE", "/people/oak_owner/friend").json()
+    assert r["friend"] is False and r["you_follow"] is False and r["follows_you"] is False
+    mine = owner.c("GET", "/me/people").json()
+    assert mine["followers"] == [] and mine["following"] == [] and mine["friends"] == []
+    assert user.c("GET", "/people/oak_owner").json()["followers"] == 0
+    assert [p["username"] for p in user.c("GET", "/people?q=oak").json()["people"]] == ["oak_owner"]

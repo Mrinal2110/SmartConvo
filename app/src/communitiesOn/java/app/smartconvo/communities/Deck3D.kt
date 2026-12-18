@@ -22,6 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -61,6 +64,12 @@ internal class DeckState {
     val index = Animatable(0f)
     /** The last finger direction: > 0 going forward (the head hides), < 0 going back (it returns). */
     var dir by mutableFloatStateOf(0f)
+    /** The focused card's key (tap = focus, prototype): it comes forward and stays; a scroll releases it. */
+    var focused by mutableStateOf<Any?>(null)
+    /** How far the page is pulled down at the top (px), for the "Pull to refresh" pill. */
+    var pull by mutableFloatStateOf(0f)
+    /** Each card's smoothed place (index minus deck position), so cards behind trail the front one (Calm feel). */
+    val rel = mutableStateMapOf<Int, Float>()
 }
 
 /**
@@ -78,7 +87,9 @@ internal fun Deck3D(
     val d = LocalDensity.current
     val pxPerCard = with(d) { 170.dp.toPx() } * 100f / look.speedPct.coerceAtLeast(10)
     val heights = remember { mutableStateMapOf<Any, Int>() }
-    var pull by remember { mutableFloatStateOf(0f) }
+    var pull: Float
+        get() = state.pull
+        set(v) { state.pull = v }
     val pullMax = with(d) { 90.dp.toPx() }
     val pullGo = with(d) { 60.dp.toPx() }
     val last = (count - 1).coerceAtLeast(0).toFloat()
@@ -93,7 +104,7 @@ internal fun Deck3D(
     BoxWithConstraints(
         modifier.fillMaxSize().draggable(
             drag, Orientation.Vertical,
-            onDragStarted = { state.index.stop() },
+            onDragStarted = { state.index.stop(); state.focused = null },
             onDragStopped = { v ->
                 if (pull > 0f) {
                     if (pull >= pullGo) onPull?.invoke()
@@ -131,12 +142,17 @@ internal fun Deck3D(
         fun place(i: Int, k: Any): FloatArray {
             val top = topPx + pull
             val idx = state.index.value
-            val rel = i - idx
+            val rel = state.rel[i] ?: (i - idx)
             val front = keyOf(floor(idx).toInt().coerceIn(0, max(0, count - 1)))
             val bigH = min((heights[front] ?: fallbackH.toInt()).toFloat(), (vpH - topPx) * 0.6f)
             val strip = max(minStrip, (vpH - topPx - bigH - gap8) / behind)
             val h = (heights[k] ?: fallbackH.toInt()).toFloat()
             val out = FloatArray(5) // y, rotationX, scale, alpha, dim
+            if (state.focused == k) {
+                // The focused card comes forward in the middle, flat and bright.
+                out[0] = max(top, (vpH - h) / 2f + step6 * 3f); out[1] = 0f; out[2] = 1f; out[3] = 1f; out[4] = 0f
+                return out
+            }
             if (rel >= 0f) {
                 var scale = max(0.8f, 1f - rel * look.backShrink10 / 1000f)
                 scale *= 900f / (900f + rel * look.depth) // further back looks smaller (no real z in Compose)
@@ -160,13 +176,37 @@ internal fun Deck3D(
             return out
         }
 
+        // Cards behind follow the front one with a little delay (prototype F.follow); 100% = no delay.
+        val follow = look.followPct / 100f
+        LaunchedEffect(follow, count) {
+            state.rel.clear()
+            while (true) {
+                withFrameNanos { }
+                val i0 = state.index.value
+                val (a, b) = window
+                if (count == 0) continue
+                for (i in a..b) {
+                    val target = i - i0
+                    val cur = state.rel[i]
+                    val next = when {
+                        cur == null || follow >= 1f -> target
+                        else -> {
+                            val k = if (target <= 0f) 0.5f else follow / (1f + 0.55f * target)
+                            val n = cur + (target - cur) * k
+                            if (kotlin.math.abs(n - target) < 0.0005f) target else n
+                        }
+                    }
+                    if (next != cur) state.rel[i] = next
+                }
+            }
+        }
         val (from, to) = window
         if (count > 0) for (i in from..to) {
             val k = keyOf(i)
             key(k) {
                 Box(
                     Modifier.fillMaxWidth().padding(horizontal = 22.dp)
-                        .zIndex(-i.toFloat()) // the front card (lowest index) on top
+                        .zIndex(if (state.focused == k) 1f else -i.toFloat()) // the front card (lowest index) on top; a focused card above all
                         .onSizeChanged { heights[k] = it.height }
                         .graphicsLayer {
                             val p = place(i, k)

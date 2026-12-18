@@ -133,22 +133,22 @@ internal fun ProfilePage(host: CommunitiesHost) {
                 ConfirmEmailBanner()
                 Row(Modifier.fillMaxWidth().padding(top = 21.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(Card).border(1.dp, app.smartconvo.ui.Line, RoundedCornerShape(14.dp))
+                        Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(12.dp)).background(Card).border(1.dp, app.smartconvo.ui.Line, RoundedCornerShape(14.dp))
                             .pressable(label = "Edit profile") { editing = true },
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(18.dp), tint = TextHi)
+                        Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(15.dp), tint = TextHi)
                         Spacer(Modifier.width(8.dp))
-                        Text("Edit profile", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi)
+                        Text("Edit profile", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = TextHi)
                     }
                     Row(
-                        Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(app.smartconvo.ui.Pill)
+                        Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(12.dp)).background(app.smartconvo.ui.Pill)
                             .pressable(label = "Publish") { host.open("publish", "") },
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(painterResource(R.drawable.nk_plus), null, Modifier.size(18.dp), tint = app.smartconvo.ui.OnPill)
+                        Icon(painterResource(R.drawable.nk_plus), null, Modifier.size(15.dp), tint = app.smartconvo.ui.OnPill)
                         Spacer(Modifier.width(8.dp))
-                        Text("Publish", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = app.smartconvo.ui.OnPill)
+                        Text("Publish", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = app.smartconvo.ui.OnPill)
                     }
                 }
                 // Shelf | Discussions, with their counts; the chosen one underlined in the accent.
@@ -174,7 +174,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
                         }.padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(18.dp), tint = TextHi)
+                    Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(15.dp), tint = TextHi)
                     Text(if (drafts == 1) "  1 unfinished upload" else "  $drafts unfinished uploads", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, modifier = Modifier.weight(1f))
                     Text("Finish", color = GoldText, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Icon(painterResource(R.drawable.nk_next), null, Modifier.padding(start = 4.dp).size(16.dp), tint = GoldText)
