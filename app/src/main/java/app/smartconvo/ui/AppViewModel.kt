@@ -521,7 +521,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Every stack the document is in (a document can be in several). */
     fun stacksOf(docId: String): List<Folder> = folders.filter { docId in it.docIds }
 
-    fun suggestFolderName(): String = folderBook?.suggestName() ?: "New stack"
+    fun suggestFolderName(): String = folderBook?.suggestName() ?: "New tag"
 
     private fun editFolders(change: (Folders) -> Unit) {
         val book = folderBook ?: return

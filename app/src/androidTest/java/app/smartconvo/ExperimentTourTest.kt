@@ -127,17 +127,18 @@ class ExperimentTourTest {
             rule.runOnUiThread { assertTrue(vm.setNickname(pump.docId, "pump") == null) }
             rule.waitForIdle()
             rule.onNode(hasSetTextAction() and hasImeAction(androidx.compose.ui.text.input.ImeAction.Send)).performTextInput("/pu")
-            rule.waitUntilAtLeastOneExists(hasText("/pump"), 5_000)
             shot("slash-suggestions")
-            rule.onAllNodesWithText("/pump").onFirst().performClick()
-            rule.waitForIdle()
+            // The suggestion row: "/pump" with the file's name under it.
+            rule.waitUntilAtLeastOneExists(hasText("Pump Manual"), 5_000)
+            rule.onAllNodesWithText("Pump Manual").onLast().performClick()
+            rule.waitUntil(5_000) { rule.onAllNodesWithText("Pump Manual").fetchSemanticsNodes().isEmpty() }
             ask("Can I use it at 40 °C?", "40")
         }
 
         step("at-sign-no-longer-picks-files") {
             rule.onNode(hasSetTextAction() and hasImeAction(androidx.compose.ui.text.input.ImeAction.Send)).performTextReplacement("@pu")
             rule.waitForIdle(); Thread.sleep(500)
-            assertTrue("@ should not suggest files", rule.onAllNodesWithText("/pump").fetchSemanticsNodes().isEmpty())
+            assertTrue("@ should not suggest files", rule.onAllNodesWithText("Pump Manual").fetchSemanticsNodes().isEmpty())
             rule.onNode(hasSetTextAction() and hasImeAction(androidx.compose.ui.text.input.ImeAction.Send)).performTextReplacement("")
         }
 
@@ -152,7 +153,7 @@ class ExperimentTourTest {
             shot("two-selected")
             rule.onAllNodesWithText("Ask together").onFirst().performClick()
             rule.waitUntilAtLeastOneExists(hasText("Tag and ask"), 5_000)
-            rule.onNode(hasSetTextAction()).performTextReplacement("Pump papers")
+            rule.onNode(hasSetTextAction() and hasText("New tag", substring = true)).performTextReplacement("Pump papers")
             rule.onAllNodesWithText("Tag and ask").onFirst().performClick()
             rule.waitUntil(10_000) { vm.folders.any { it.name == "Pump papers" && it.docIds.size == 2 } }
             rule.waitUntil(10_000) { vm.scope is Scope.InFolder }
