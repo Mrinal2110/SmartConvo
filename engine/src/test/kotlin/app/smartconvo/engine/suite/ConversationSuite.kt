@@ -80,7 +80,7 @@ object ConversationSuite {
      */
     fun libraryOf(files: List<Pair<String, ByteArray>>, layout: Boolean = System.getProperty("smartconvo.layout") != "off"): Library {
         val l = Library("personal", InMemoryStore())
-        // A refused file (over the text allowance) must say why, not vanish: the accuracy check then reported
+        // A refused file must say why, not vanish: the accuracy check then reported
         // "No document named …" for it.
         for ((name, bytes) in files) (l.add(Importer.extract(name, bytes, if (layout) JvmPdfGlyphs else JvmPdf)) as? CommitResult.Rejected)
             ?.let { throw IllegalStateException(it.reason) }

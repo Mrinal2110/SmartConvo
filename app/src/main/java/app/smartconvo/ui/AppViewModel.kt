@@ -21,7 +21,6 @@ import app.smartconvo.engine.Outcome
 import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.extract.ImportException
 import app.smartconvo.engine.extract.Importer
-import app.smartconvo.engine.extract.Limits
 import app.smartconvo.engine.extract.TxtExtractor
 import app.smartconvo.engine.library.CommitResult
 import app.smartconvo.engine.library.Folder
@@ -658,7 +657,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         while (true) {
                             val n = input.read(buf); if (n < 0) break
                             total += n
-                            if (total > Limits.MAX_FILE_BYTES) throw ImportException("The file is larger than 50 MB and cannot be imported.")
                             out.write(buf, 0, n)
                             if (size > 0) { val f = total.toFloat() / size; if (f - shown >= 0.1f) { shown = f; stage(ImportStage.UPLOAD, f) } }
                         }

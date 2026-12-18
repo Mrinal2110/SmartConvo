@@ -53,7 +53,7 @@ class RealDocumentsTest {
         val readable = setOf("pdf", "docx", "docm", "xlsx", "xlsm", "pptx", "doc", "xls", "ppt", "rtf", "txt", "csv", "tsv", "odt", "ods", "odp", "epub")
         val files = dir!!.listFiles { f -> f.extension.lowercase() in readable && f.name != "accuracy.tsv" && !f.name.endsWith(".blocks.txt") && !f.name.endsWith(".tables.txt") }!!.sortedBy { it.name }
         val failed = ArrayList<String>()
-        // One library, file by file: a file over 50 MB, or over the text allowance left, is noted with its reason.
+        // One library, file by file: a file that can't be read is noted with its reason.
         val library = ConversationSuite.libraryOf(emptyList())
         for (f in files) runCatching {
             val r = library.add(app.smartconvo.engine.extract.Importer.extract(f.name, f.readBytes(), if (System.getProperty("smartconvo.layout") != "off") JvmPdfGlyphs else ConversationSuite.JvmPdf))
