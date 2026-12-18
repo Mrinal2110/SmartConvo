@@ -252,7 +252,9 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                                     val t = (under / info.size).coerceIn(0f, 1f)
                                     val shrink = look.shrinkPct / 100f
                                     scaleX = 1f - shrink * t; scaleY = 1f - shrink * t
-                                    alpha = 1f - look.fadePct / 100f * t
+                                    // Fully gone once the next card has slid all the way over it (no ghost in the gaps).
+                                    alpha = if (t >= 1f) 0f else 1f - look.fadePct / 100f * t
+                                    // lag 100% = pinned under the head while the next card slides over it (a stacked deck).
                                     translationY = under * (look.lagPct / 100f)
                                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                                 }

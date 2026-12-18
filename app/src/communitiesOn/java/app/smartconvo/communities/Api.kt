@@ -15,7 +15,7 @@ import java.util.UUID
 
 /** Home deck feel from DoRe Console > Settings > Home deck feel. The defaults are the built-in look. */
 data class DeckLook(
-    val shrinkPct: Int = 8, val fadePct: Int = 85, val lagPct: Int = 35, val snap: Boolean = false, val snapMs: Int = 0,
+    val shrinkPct: Int = 8, val fadePct: Int = 85, val lagPct: Int = 100, val snap: Boolean = false, val snapMs: Int = 0,
     val pageSize: Int = 20, val cornerDp: Int = 22,
     val gapDp: Int = 14, val pages: Int = 5, val descLines: Int = 6,
     val hideHead: Boolean = true, val pullRefresh: Boolean = true, val doubleTapSource: Boolean = true,
