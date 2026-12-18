@@ -127,7 +127,7 @@ const settings = {
   moderation: { auto_hide_reports: 5, new_account_days: 30, strict_after_strikes: 2,
     limits_new: { community: 1, publication: 5, note: 10, report: 10 }, limits_old: { community: 3, publication: 30, note: 30, report: 30 } },
   switches: { usage_paused: false, publishing_paused: false },
-  deck: { shrink_pct: 8, fade_pct: 85, lag_pct: 35, snap: true, snap_ms: 0, page_size: 20, corner_dp: 22 },
+  deck: { shrink_pct: 8, fade_pct: 85, lag_pct: 35, snap: false, snap_ms: 0, page_size: 20, corner_dp: 22 },
   bounds: { auto_hide_reports: [2, 100], new_account_days: [0, 365], strict_after_strikes: [1, 50], limit: [0, 1000],
     shrink_pct: [0, 30], fade_pct: [0, 100], lag_pct: [0, 80], snap_ms: [0, 1200], page_size: [5, 50], corner_dp: [0, 40] },
   editable: true,
