@@ -91,7 +91,7 @@ internal fun Deck3D(
         get() = state.pull
         set(v) { state.pull = v }
     val pullMax = with(d) { 90.dp.toPx() }
-    val pullGo = with(d) { 60.dp.toPx() }
+    val pullGo = with(d) { look.pullDp.dp.toPx() }
     val last = (count - 1).coerceAtLeast(0).toFloat()
     val drag = rememberDraggableState { dy ->
         if (onPull != null && state.index.value <= 0.001f && (dy > 0f || pull > 0f)) {
@@ -131,7 +131,7 @@ internal fun Deck3D(
             }
         }
         val dark = Colors.p.dark
-        val minStrip = with(d) { 22.dp.toPx() }
+        val minStrip = with(d) { look.stripDp.dp.toPx() }
         val gap8 = with(d) { 8.dp.toPx() }
         val step6 = with(d) { 6.dp.toPx() }
         val awayPx = with(d) { look.awayDp.dp.toPx() }
@@ -144,7 +144,7 @@ internal fun Deck3D(
             val idx = state.index.value
             val rel = state.rel[i] ?: (i - idx)
             val front = keyOf(floor(idx).toInt().coerceIn(0, max(0, count - 1)))
-            val bigH = min((heights[front] ?: fallbackH.toInt()).toFloat(), (vpH - topPx) * 0.6f)
+            val bigH = min((heights[front] ?: fallbackH.toInt()).toFloat(), (vpH - topPx) * look.frontHeightPct / 100f)
             val strip = max(minStrip, (vpH - topPx - bigH - gap8) / behind)
             val h = (heights[k] ?: fallbackH.toInt()).toFloat()
             val out = FloatArray(5) // y, rotationX, scale, alpha, dim
@@ -169,8 +169,8 @@ internal fun Deck3D(
                 val a = -rel
                 out[0] = top - a * awayPx
                 out[1] = a * look.awayTilt10 / 10f
-                out[2] = 1f + a * 0.04f
-                out[3] = max(0f, 1f - a * 1.1f)
+                out[2] = 1f + a * look.awayGrow10 / 1000f
+                out[3] = max(0f, 1f - a * look.awayFadePct / 100f)
                 out[4] = 0f
             }
             return out
@@ -205,7 +205,7 @@ internal fun Deck3D(
             val k = keyOf(i)
             key(k) {
                 Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 22.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = look.sideDp.dp)
                         .zIndex(if (state.focused == k) 1f else -i.toFloat()) // the front card (lowest index) on top; a focused card above all
                         .onSizeChanged { heights[k] = it.height }
                         .graphicsLayer {
@@ -230,7 +230,7 @@ internal fun Deck3D(
  * the front card mentions light up. Touches pass through to the cards.
  */
 @Composable
-internal fun KeywordChips(picked: List<String>, lit: Set<String>, topPx: Float, bottomPx: Float, modifier: Modifier = Modifier) {
+internal fun KeywordChips(picked: List<String>, lit: Set<String>, topPx: Float, bottomPx: Float, modifier: Modifier = Modifier, look: DeckLook = DeckLook()) {
     if (picked.isEmpty()) return
     BoxWithConstraints(modifier.fillMaxSize()) {
         val d = LocalDensity.current
@@ -247,12 +247,12 @@ internal fun KeywordChips(picked: List<String>, lit: Set<String>, topPx: Float, 
             val on = kw.lowercase() in lit
             key(kw, isLeft) {
                 Text(
-                    kw, fontSize = 9.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, fontFamily = FontFamily.Monospace,
+                    kw, fontSize = look.chipSp.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, fontFamily = FontFamily.Monospace,
                     color = if (on) OnPill else Muted, maxLines = 1, softWrap = false,
                     modifier = Modifier.align(if (isLeft) Alignment.TopStart else Alignment.TopEnd)
                         .offset(x = if (isLeft) x else -x, y = y)
-                        .graphicsLayer { val s = if (on) 1.08f else 1f; scaleX = s; scaleY = s }
-                        .then(if (on) Modifier else Modifier.blur(1.8.dp).alpha(0.65f))
+                        .graphicsLayer { val s = if (on) look.chipLitScale / 100f else 1f; scaleX = s; scaleY = s }
+                        .then(if (on) Modifier else Modifier.blur((look.chipBlur10 / 10f).dp).alpha(look.chipOpacity / 100f))
                         .background(if (on) GoldText else Card, RoundedCornerShape(6.dp))
                         .border(1.dp, if (on) GoldText else Line, RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp),

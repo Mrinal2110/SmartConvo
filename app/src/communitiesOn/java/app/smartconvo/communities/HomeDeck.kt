@@ -223,7 +223,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
     val headWant = if (!look.hideHead || deck.index.value < 0.5f || deck.dir < 0f) 1f else if (deck.dir > 0f) 0f else 1f
     val headShownF by androidx.compose.animation.core.animateFloatAsState(headWant, label = "head")
     val hideable = (headPx - statusPx).coerceAtLeast(0).toFloat()
-    val deckTopPx = statusPx + headShownF * hideable + with(LocalDensity.current) { 12.dp.toPx() }
+    val deckTopPx = statusPx + headShownF * hideable + with(LocalDensity.current) { look.topGapDp.dp.toPx() }
     val dockPx = with(LocalDensity.current) { (LocalDockSpace.current + 24.dp).toPx() }
     val deckCount = shown.size + if (look.showEnd && shown.isNotEmpty()) 1 else 0
     Box(Modifier.fillMaxSize()) {
@@ -253,7 +253,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 error?.let { Status(it, true) }
             }
             // Pull to refresh pill and the focus hint (prototype #ptr, #focus-hint).
-            val pullGoPx = with(LocalDensity.current) { 60.dp.toPx() }
+            val pullGoPx = with(LocalDensity.current) { look.pullDp.dp.toPx() }
             val refreshing = busy && loaded
             if (deck.pull > 4f || refreshing) TopPill(
                 when { refreshing -> "Refreshing…"; deck.pull >= pullGoPx -> "Release to refresh"; else -> "Pull to refresh" },
@@ -263,9 +263,9 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 yPx = deckTopPx - with(LocalDensity.current) { 6.dp.toPx() })
             // Load the next page as the front card nears the end.
             val front = deck.index.value.roundToInt()
-            LaunchedEffect(front >= shown.size - 4, more) {
+            LaunchedEffect(front >= shown.size - look.preload, more) {
                 val cur = more
-                if (front >= shown.size - 4 && cur != null && !busy) {
+                if (front >= shown.size - look.preload && cur != null && !busy) {
                     val (items, next) = runCatching { Api.feed(cur, look.pageSize) }.getOrNull() ?: return@LaunchedEffect
                     more = next
                     val have = posts.map { it.p.id }.toSet()
@@ -276,7 +276,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
             if (look.keywordChips) {
                 val frontI = deck.index.value.roundToInt().coerceIn(0, (shown.size - 1).coerceAtLeast(0))
                 val lit = shown.getOrNull(frontI)?.matched.orEmpty().map { it.lowercase() }.toSet()
-                KeywordChips(keywords, lit, topPx = deckTopPx, bottomPx = dockPx, modifier = Modifier.zIndex(1f))
+                KeywordChips(keywords, lit, topPx = deckTopPx, bottomPx = dockPx, modifier = Modifier.zIndex(1f), look = look)
             }
         } else androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             busy && loaded, { if (look.pullRefresh) refresh++ }, Modifier.fillMaxSize(), state = pullState,
@@ -423,7 +423,7 @@ private fun DeckCard(
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(corner.dp)).background(ink.bg)
             .border(if (focused) 2.dp else 1.dp, if (focused) ink.accent else ink.line, RoundedCornerShape(corner.dp))
-            .combinedClickable(onClick = onOpen, onDoubleClick = if (look.doubleTapSource) onSource else null, onClickLabel = "Open the post").padding(18.dp),
+            .combinedClickable(onClick = onOpen, onDoubleClick = if (look.doubleTapSource) onSource else null, onClickLabel = "Open the post").padding(look.cardPadDp.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (pinned) {
@@ -438,10 +438,10 @@ private fun DeckCard(
             Spacer(Modifier.weight(1f))
             Text(ago(p.publishedAt), fontSize = 12.sp, color = ink.muted)
         }
-        Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 26.sp, color = ink.text, modifier = Modifier.padding(top = 8.dp))
+        Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = look.titleSp.sp, lineHeight = (look.titleSp * 1.24f).sp, color = ink.text, modifier = Modifier.padding(top = 8.dp))
         if (look.showReason) Text("@${p.communityHandle} · ${h.reason}", fontSize = 13.sp, color = ink.muted, modifier = Modifier.padding(top = 4.dp))
         if (p.description.isNotBlank() && look.descLines > 0) Text(
-            marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.accent), fontSize = 15.sp, lineHeight = 21.sp, color = ink.text, maxLines = look.descLines, overflow = TextOverflow.Ellipsis,
+            marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.accent), fontSize = look.bodySp.sp, lineHeight = (look.bodySp * 1.4f).sp, color = ink.text, maxLines = look.descLines, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 10.dp),
         )
         if (p.kind != "text") Row(

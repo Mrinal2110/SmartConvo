@@ -69,6 +69,22 @@ DEFAULTS = {
         # Card colours (prototype: white community card, near-black person card), the same in light and dark mode.
         "light_bg_hex": "#FFFFFF", "light_text_hex": "#0A0A0A", "light_muted_hex": "#6B7280", "light_accent_hex": "#005EA8",
         "dark_bg_hex": "#161616", "dark_text_hex": "#FAFAFA", "dark_muted_hex": "#9CA3AF", "dark_accent_hex": "#78CAFF",
+        # Fine sizes and motion (Bru: every scroll customisation in the Console).
+        "front_height_pct": 60,    # most of the space the front card may take (percent)
+        "strip_dp": 22,    # least of each back card that shows below the front
+        "side_dp": 22,    # space at the left and right of the cards
+        "top_gap_dp": 12,    # space between the top bar and the front card
+        "card_pad_dp": 18,    # padding inside a card
+        "title_sp": 21,    # title text size
+        "body_sp": 15,    # description text size
+        "away_fade_pct": 110,    # how fast a leaving card fades
+        "away_grow10": 40,    # how much a leaving card grows, tenths of a percent per card
+        "chip_sp": 9,    # keyword chip text size
+        "chip_blur10": 18,    # blur on keyword chips that aren't lit, tenths of a dp
+        "chip_opacity": 65,    # how visible keyword chips that aren't lit are (percent)
+        "chip_lit_scale": 108,    # how much a lit chip grows (percent)
+        "pull_dp": 60,    # how far to pull down before it refreshes
+        "preload": 4,    # cards before the end when the next page loads
         "dark_for": "people",   # which posts get the dark card: people (a person's own posts; none yet), verified, unverified, all, none
     },
 }
@@ -99,6 +115,21 @@ BOUNDS = {
     "speed_pct": (30, 300),
     "fling_pct": (0, 300),
     "follow_pct": (5, 100),
+    "front_height_pct": (30, 90),
+    "strip_dp": (8, 60),
+    "side_dp": (0, 48),
+    "top_gap_dp": (0, 48),
+    "card_pad_dp": (8, 32),
+    "title_sp": (14, 30),
+    "body_sp": (11, 20),
+    "away_fade_pct": (20, 300),
+    "away_grow10": (0, 150),
+    "chip_sp": (7, 14),
+    "chip_blur10": (0, 60),
+    "chip_opacity": (10, 100),
+    "chip_lit_scale": (100, 130),
+    "pull_dp": (30, 150),
+    "preload": (1, 15),
 }
 
 # Settings that are one word from a fixed list.
@@ -172,7 +203,7 @@ def validate(name: str, value: dict) -> dict:
     if name == "deck":
         for key in ("shrink_pct", "fade_pct", "lag_pct", "snap_ms", "page_size", "corner_dp", "gap_dp", "pages", "desc_lines",
                     "behind", "tilt10", "max_tilt", "away_tilt10", "away_dp", "depth", "back_shrink10", "dim_pct", "speed_pct",
-                    "fling_pct", "follow_pct"):
+                    "fling_pct", "follow_pct", "front_height_pct", "strip_dp", "side_dp", "top_gap_dp", "card_pad_dp", "title_sp", "body_sp", "away_fade_pct", "away_grow10", "chip_sp", "chip_blur10", "chip_opacity", "chip_lit_scale", "pull_dp", "preload"):
             lo, hi = BOUNDS[key]
             if not lo <= merged[key] <= hi:
                 raise ValueError(f"{key} must be between {lo} and {hi}")
