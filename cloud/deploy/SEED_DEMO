@@ -1,2 +1,2 @@
-crowd
-# The first word picks what .github/workflows/seed-demo.yml does on push: status, apply, crowd, keywords or remove.
+link mrinal_mandapaka
+# First word: status, apply, crowd, keywords, remove or link (then a @username). Pushing a change runs seed-demo.yml.

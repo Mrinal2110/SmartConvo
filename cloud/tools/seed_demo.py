@@ -210,18 +210,22 @@ def _testers(limit: int = MAX_FOLLOWERS) -> list[str]:
     return [u.uid for u in users[:limit]]
 
 
-def apply(be=None, testers: list[str] | None = None) -> dict:
+def apply(be=None, testers: list[str] | None = None, seconds: float | None = None) -> dict:
     from smartcloud.communities import backend
     from smartcloud.communities.api import (CommunityIn, PublicationIn, create_community, create_publication,
                                             follow, publish)
     be = be or backend.get()
     db = be.db
     c = _caller()
-    made = {"communities": 0, "publications": 0, "follows": 0, "skipped": 0}
+    made = {"communities": 0, "publications": 0, "follows": 0, "skipped": 0, "done": True}
+    out_of_time = _clock(seconds)
     follow_ids = []
     made_now: dict[str, tuple[str, bool]] = {}  # handle -> (community id, verified), only those created in this run
     base = datetime.now(timezone.utc)
     for ci, (handle, name, kind, desc, verified, should_follow, posts) in enumerate(COMMUNITIES):
+        if out_of_time():
+            made["done"] = False
+            return made
         h = db.collection("handles").document(handle).get()
         if h.exists:
             cid = h.to_dict()["community_id"]
@@ -256,6 +260,9 @@ def apply(be=None, testers: list[str] | None = None) -> dict:
     # The extra communities and the short notices (skipped where the community already exists).
     handles = {h: None for h in [c[0] for c in COMMUNITIES]}
     for handle, name, kind, desc, verified in MORE_COMMUNITIES:
+        if out_of_time():
+            made["done"] = False
+            return made
         h = db.collection("handles").document(handle).get()
         if h.exists:
             made["skipped"] += 1
@@ -271,7 +278,7 @@ def apply(be=None, testers: list[str] | None = None) -> dict:
     # Notices go only into communities made in this run, so a second run adds nothing twice.
     fresh = {h: v for h, v in handles.items() if v is not None}
     for i, (handle, title, text) in enumerate(NOTICES):
-        target = fresh.get(handle) or made_now.get(handle)
+        target = fresh.get(handle) or made_now.get(handle) or _empty_demo_community(db, handle)
         if target is None:
             continue
         cid, verified = target
@@ -383,7 +390,7 @@ def keywords_for(title: str, description: str, text: str) -> list[str]:
         return sorted({w for w in re.findall(r"[a-z]{3,}", (title + " " + description + " " + text).lower())})[:120]
 
 
-def crowd(be=None, tester: str | None = None) -> dict:
+def crowd(be=None, tester: str | None = None, seconds: float | None = None) -> dict:
     """The crowd on top of the first seed: 50 communities with 250 posts (likes and saves on each), followed by
     every tester; and one demo community owned by [tester] (the most recently signed-in account) with 60 made-up
     followers, so the profile shows followers too. Skips anything that already exists."""
@@ -396,10 +403,14 @@ def crowd(be=None, tester: str | None = None) -> dict:
     c = _caller()
     rnd = random.Random(11)
     base = datetime.now(timezone.utc)
-    made = {"communities": 0, "publications": 0, "follows": 0, "skipped": 0}
+    made = {"communities": 0, "publications": 0, "follows": 0, "skipped": 0, "done": True}
+    out_of_time = _clock(seconds)
     ids = []
     k = 0
     for com in crowd_plan():
+        if out_of_time():
+            made["done"] = False
+            return made
         h = db.collection("handles").document(com["handle"]).get()
         if h.exists:
             made["skipped"] += 1
@@ -462,22 +473,76 @@ def backfill_keywords(be=None) -> int:
     return n
 
 
+def _clock(seconds: float | None):
+    """A check that says when a time budget is spent (None = no limit), so the Console can run big jobs in steps."""
+    import time
+    end = None if seconds is None else time.monotonic() + seconds
+    return lambda: end is not None and time.monotonic() > end
+
+
+def _empty_demo_community(db, handle: str):
+    """(id, verified) of a demo community made earlier that still has no posts (a step stopped right after it)."""
+    h = db.collection("handles").document(handle).get()
+    if not h.exists:
+        return None
+    cid = h.to_dict()["community_id"]
+    d = db.collection("communities").document(cid).get().to_dict() or {}
+    if not d.get("demo") or d.get("publications", 0):
+        return None
+    return cid, bool(d.get("verified"))
+
+
+def link(username: str, be=None) -> dict:
+    """Ties the demo data to one account, found by its @username: it follows every demo community, and it owns
+    "My demo notes" (the demo community with 60 made-up followers), so its profile shows them."""
+    from smartcloud.communities import backend
+    from smartcloud.communities.api import Caller, follow
+    from firebase_admin import firestore
+    be = be or backend.get()
+    db = be.db
+    name = username.strip().lstrip("@").lower()
+    hits = [snap.id for snap in db.collection("users").where(filter=firestore.FieldFilter("username", "==", name)).limit(2).stream()]
+    if len(hits) != 1:
+        return {"linked": False, "found": len(hits)}
+    uid = hits[0]
+    made = {"linked": True, "follows": 0, "notes_moved": 0}
+    for cid in _demo_ids(db, "communities"):
+        d = db.collection("communities").document(cid).get().to_dict() or {}
+        if d.get("name") == "My demo notes" and d.get("owner_uid") != uid:
+            db.collection("communities").document(cid).update({"owner_uid": uid})
+            made["notes_moved"] += 1
+            continue
+        if d.get("owner_uid") == uid:
+            continue
+        if not db.collection("follows").document(f"{uid}_{cid}").get().exists:
+            follow(cid, None, Caller(uid, anonymous=False, moderator=False))
+            db.collection("follows").document(f"{uid}_{cid}").update({"demo": True})
+            made["follows"] += 1
+    return made
+
+
 def _demo_ids(db, coll: str) -> list[str]:
     from firebase_admin import firestore
     return [s.id for s in db.collection(coll).where(filter=firestore.FieldFilter("demo", "==", True)).stream()]
 
 
-def remove(be=None) -> dict:
+def remove(be=None, seconds: float | None = None) -> dict:
     """Deletes every demo community, publication, handle and follow, and what people did on the demo posts."""
     from firebase_admin import firestore
     from smartcloud.communities import backend
     be = be or backend.get()
     db = be.db
-    gone = {}
+    gone = {"done": True}
+    out_of_time = _clock(seconds)
     pubs = _demo_ids(db, "publications")
     cids = _demo_ids(db, "communities")
     n = 0
+    removed = 0
     for pid in pubs:
+        if out_of_time():
+            gone.update(done=False, publications=removed, activity=n)
+            return gone
+        removed += 1
         p = db.collection("publications").document(pid).get().to_dict() or {}
         for coll in ("saves", "reactions", "passages", "discussions", "notes"):
             for s in db.collection(coll).where(filter=firestore.FieldFilter("publication_id", "==", pid)).stream():
@@ -494,6 +559,9 @@ def remove(be=None) -> dict:
     gone["publications"], gone["activity"] = len(pubs), n
     follows = 0
     for cid in cids:
+        if out_of_time():
+            gone.update(done=False, communities=0, follows=follows)
+            return gone
         for s in db.collection("follows").where(filter=firestore.FieldFilter("community_id", "==", cid)).stream():
             s.reference.delete(); follows += 1
         db.collection("communities").document(cid).delete()
@@ -519,6 +587,10 @@ def main(argv: list[str]) -> int:
     backend.set_backend(backend.Backend(pusher=type("P", (), {"send_topic": lambda *a: None,
                                                               "send_tokens": lambda *a: []})()))
     cmd = argv[1] if len(argv) > 1 else "status"
+    if cmd == "link":
+        print("link", link(argv[2]))
+        print("status", status())
+        return 0
     if cmd == "crowd":
         out = {"first": apply(), "crowd": crowd(), "keywords": backfill_keywords()}
     else:
