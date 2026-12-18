@@ -69,6 +69,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
     var editingName by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
 
     var picking by remember { mutableStateOf<String?>(null) }
     var choosingVoice by remember { mutableStateOf(false) }
@@ -148,6 +149,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
 
                 Section("Testing") {
                     SwitchRow("Show what dore read", "Adds the structured view to each file's menu", vm.showWhatDoreRead) { vm.updateShowWhatDoreRead(it) }
+                    SetRow("Accuracy check", "Score answers") { checking = true }
                 }
 
                 Section("About") {
@@ -211,6 +213,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
             confirmButton = { TextButton(onClick = { picking = null }) { Text("Done", color = Pill) } },
         )
     }
+    if (checking) AccuracyCheckScreen(vm) { checking = false }
     if (choosingVoice) VoicePicker(vm) { choosingVoice = false }
     if (editingSay) SayItLikeThis(vm) { editingSay = false }
     if (editingName) TextPrompt("Your name", "Shown in your greeting and on what you publish", vm.displayName.ifEmpty { CommunitiesEntry.accountName.orEmpty() }, "Save", onDismiss = { editingName = false }) {
