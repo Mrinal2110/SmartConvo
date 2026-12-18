@@ -68,7 +68,7 @@ object AnswerChecks {
         val evidenceOk = when {
             a.citations.isEmpty() -> null
             figures.isEmpty() -> true
-            else -> { val cited = a.citations.joinToString(" ") { it.blockText }.replace(",", ""); app.smartconvo.engine.math.ValueText.supported(raw!!, a.citations.joinToString(" ") { it.blockText }) && figures.all { f -> Regex("(?<![0-9.])" + Regex.escape(f) + "(?![0-9]|\\.[0-9])").containsMatchIn(cited) || (YEAR.matches(f) && Regex("['’`]\\s?" + f.takeLast(2) + "(?!\\d)").containsMatchIn(cited)) } }
+            else -> { val cited = a.citations.joinToString(" ") { it.blockText }.replace(",", ""); app.smartconvo.engine.math.ValueText.supported(raw!!, a.citations.joinToString(" ") { it.blockText }) && figures.all { f -> Regex("(?<![0-9])(?<![0-9]\\.)" + Regex.escape(f) + "(?![0-9]|\\.[0-9])").containsMatchIn(cited) || (YEAR.matches(f) && Regex("['’`]\\s?" + f.takeLast(2) + "(?!\\d)").containsMatchIn(cited)) } }
         }
         checks += AnswerCheck(EVIDENCE, evidenceOk, when (evidenceOk) {
             null -> "no source to check"
