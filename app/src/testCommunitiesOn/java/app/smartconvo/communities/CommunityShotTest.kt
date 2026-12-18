@@ -81,6 +81,10 @@ class CommunityShotTest {
             .put("replies", JSONArray().put(discussion("d9", "Ananya", "Thanks, that clause makes sense now.").put("publication_id", "p5")))
             .put("from_communities", JSONArray().put(pub("p2", "Term 2 exam timetable", "notice", "Greenfield School")))
         path.startsWith("/me/inbox") -> JSONObject().put("items", JSONArray())
+        path.startsWith("/feed") -> JSONObject().put("items", JSONArray()
+            .put(pub("f1", "Term 2 exam timetable", "notice", "Greenfield School", "Exams start 12 January. Science and maths papers are in the first week.").put("kind", "file").put("mime", "application/pdf").put("size", 340_000))
+            .put(pub("f2", "Water supply in December", "notice", "Ward 12 Council", "Water will be off on Tuesdays for pipe repairs on Lake Road.").put("kind", "file").put("mime", "application/vnd.openxmlformats-officedocument.wordprocessingml.document").put("size", 52_000).put("pinned_until", "2026-12-30T00:00:00+00:00"))
+            .put(pub("f3", "😊", "other", "Anita Rao")))
         path.startsWith("/usernames/") -> JSONObject().put("available", true)
         else -> JSONObject()
     }
@@ -123,5 +127,9 @@ class CommunityShotTest {
         rule.onRoot().captureRoboImage("build/screens/13-discussion.png")
     }
     @Test fun signIn() = shot("18-sign-in") { SignInScreen() }
+    // The experiment's Home: the deck of posts with its top bar, rows and Loved / Bookmark / Ask.
+    @Test fun homeDeck() { vm.updateKeywords(listOf("water", "exams", "science")); shot("30-home-deck", dark = true) { HomeDeck(host) {} } }
+    @Test fun homeDeckLight() { vm.updateKeywords(listOf("water", "exams")); shot("30-home-deck-light", dark = false) { HomeDeck(host) {} } }
+    @Test fun communityTabLight() = shot("31-community-tab-light", dark = false) { CommunityHome(host) }
     @Test fun setup() = shot("20-setup") { SetupScreen(vm) }
 }
