@@ -1,2 +1,2 @@
-link mrinal_mandapaka
-# First word: status, apply, crowd, keywords, remove or link (then a @username). Pushing a change runs seed-demo.yml.
+people mrinal_mandapaka
+# First word: status, apply, crowd, keywords, remove, link or people (then a @username). Pushing a change runs seed-demo.yml.
