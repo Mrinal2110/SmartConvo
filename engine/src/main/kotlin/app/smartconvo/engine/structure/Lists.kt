@@ -66,7 +66,19 @@ object Lists {
             return if (hit != null) answered("Yes: ${StructureQuestions.short(ListMarkers.clean(hit.text).trim(), 140)}", listOf(cite(f.doc, hit)), speech = "Yes. ${ListMarkers.clean(hit.text).trim()}")
             else answered("No, it isn't listed under $label.", listOf(cite(f.doc, f.label)))
         }
-        if (HOW_MANY.containsMatchIn(q)) return answered("${texts.size}.", listOf(cite(f.doc, f.label)), speech = "${texts.size} items are listed under $label.")
+        if (HOW_MANY.containsMatchIn(q)) {
+            // A number the document states ("1,001 practice problems") beats counting a short list under a heading.
+            // The thing counted is what follows "how many" ("how many practice problems are in the book").
+            val noun = Regex("(?i)how many ((?:[\\p{L}-]+ ){0,2}?[\\p{L}-]+)(?= (?:are|is|were|was|do|does|did|in|on|for|can|will|have|has)\\b|\\??$)").find(q)
+                ?.groupValues?.get(1)?.split(' ')?.last()?.lowercase() ?: nouns.last()
+            val stated = Regex("(?i)\\b(\\d{1,3}(?:,\\d{3})+|\\d+)\\s+(?:[\\p{L}-]+\\s+){0,2}" + Regex.escape(noun.trimEnd('s')) + "s?\\b")
+            for (b in f.doc.blocks) {
+                val m = stated.find(b.text) ?: continue
+                if (m.groupValues[1].replace(",", "").toIntOrNull() != texts.size)
+                    return answered("${m.value.trim()}.", listOf(cite(f.doc, b)), speech = "${m.value.trim()}.")
+            }
+            return answered("${texts.size}, listed under $label.", listOf(cite(f.doc, f.label)), speech = "${texts.size} items are listed under $label.")
+        }
         ORDINAL.find(q)?.let { m ->
             val n = m.groupValues[1].toIntOrNull() ?: ORDINAL_WORDS[m.groupValues[2].lowercase()] ?: texts.size
             val item = f.items.getOrNull(n - 1) ?: return answered("There are only ${texts.size} items.", listOf(cite(f.doc, f.label)))

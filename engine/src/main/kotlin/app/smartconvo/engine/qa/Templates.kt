@@ -56,7 +56,7 @@ object Templates {
 
     fun fact(subject: String?, pronoun: String?, f: Field): AnswerRecord {
         val label = labelPhrase(f.label)
-        val value = f.value
+        val value = f.value.trimEnd().trimEnd('.')
         val possessive = when (pronoun) {
             "his", "he", "him" -> "His"
             "her", "she", "hers" -> "Her"
@@ -68,6 +68,9 @@ object Templates {
         val text = when {
             isBirth && subject != null -> "$subject was born on $value."
             possessive != null -> "$possessive $label is $value."
+            // A whole sentence under a label ("Make-up Exams: There will be no make-up exams…") reads wrong as
+            // "The make-up exams is There will be…": quote it instead.
+            value.split(' ').size > 8 && value.firstOrNull()?.isUpperCase() == true -> "About the $label, the document says: $value."
             subject != null -> "${possessiveOf(subject)} $label is $value."
             else -> "The $label is $value."
         }
