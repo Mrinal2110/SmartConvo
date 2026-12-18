@@ -367,7 +367,8 @@ internal object Clean {
         val mains = t.split(Regex("\\s*[•●▪■◦‣➢➤►▶✓✔\\uF0B7\\uF0A7\\uF076\\uF0D8\\uF0FC]\\s*")).map { it.trim() }.filter { it.isNotEmpty() }
         return mains.map { m ->
             val subs = m.split(Regex("\\s+o\\s+(?=[A-Z0-9(])|\\s+[-–]\\s+(?=[A-Z])")).map { title(it) }.filter { it.isNotEmpty() }
-            if (subs.size == 1) subs[0] else subs[0].trimEnd(':') + ": " + subs.drop(1).joinToString(if (subs.drop(1).any { it.length > 40 }) "; " else ", ")
+            // A piece that splits into nothing ("o" or "-" alone in running text) stays as it was.
+            if (subs.isEmpty()) m.trim() else if (subs.size == 1) subs[0] else subs[0].trimEnd(':') + ": " + subs.drop(1).joinToString(if (subs.drop(1).any { it.length > 40 }) "; " else ", ")
         }.map { it.trimEnd('.') }.filter { it.any(Char::isLetter) }
     }
 

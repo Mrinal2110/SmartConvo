@@ -4,6 +4,7 @@ import app.smartconvo.engine.extract.Importer
 import app.smartconvo.engine.extract.PdfText
 import app.smartconvo.engine.extract.PdfTextSource
 import app.smartconvo.engine.library.InMemoryStore
+import app.smartconvo.engine.library.CommitResult
 import app.smartconvo.engine.library.Library
 import app.smartconvo.engine.qa.AnswerEngine
 import org.apache.pdfbox.pdmodel.PDDocument
@@ -79,7 +80,10 @@ object ConversationSuite {
      */
     fun libraryOf(files: List<Pair<String, ByteArray>>, layout: Boolean = System.getProperty("smartconvo.layout") != "off"): Library {
         val l = Library("personal", InMemoryStore())
-        for ((name, bytes) in files) l.add(Importer.extract(name, bytes, if (layout) JvmPdfGlyphs else JvmPdf))
+        // A refused file (over the text allowance) must say why, not vanish: the accuracy check then reported
+        // "No document named …" for it.
+        for ((name, bytes) in files) (l.add(Importer.extract(name, bytes, if (layout) JvmPdfGlyphs else JvmPdf)) as? CommitResult.Rejected)
+            ?.let { throw IllegalStateException(it.reason) }
         return l
     }
 
