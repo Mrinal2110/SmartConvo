@@ -72,19 +72,16 @@ export type StaffRow = {
   revoked_at: string | null;
 };
 
-export type Deck = {
-  shrink_pct: number; fade_pct: number; lag_pct: number; snap: boolean; snap_ms: number; page_size: number; corner_dp: number;
-  gap_dp: number; pages: number; desc_lines: number;
-  hide_head: boolean; pull_refresh: boolean; double_tap_source: boolean; show_sources: boolean; show_types: boolean;
-  show_reason: boolean; mark_keywords: boolean; show_bookmark: boolean; show_loved: boolean; show_ask: boolean; show_end: boolean;
-  style: "deck" | "list"; behind: number; tilt10: number; max_tilt: number; away_tilt10: number; away_dp: number; depth: number;
-  back_shrink10: number; dim_pct: number; speed_pct: number; fling_pct: number; keyword_chips: boolean;
-  follow_pct: number; tap_focus: boolean; show_counts: boolean; show_hud: boolean; show_char_count: boolean;
-  light_bg_hex: string; light_text_hex: string; light_muted_hex: string; light_accent_hex: string;
-  dark_bg_hex: string; dark_text_hex: string; dark_muted_hex: string; dark_accent_hex: string;
-  dark_for: "people" | "verified" | "unverified" | "all" | "none";
-  front_height_pct: number; strip_dp: number; side_dp: number; top_gap_dp: number; card_pad_dp: number; title_sp: number; body_sp: number; away_fade_pct: number; away_grow10: number; chip_sp: number; chip_blur10: number; chip_opacity: number; chip_lit_scale: number; pull_dp: number; preload: number; zoom_pct: number; camera: number; lean: "back" | "forward";
-  show_source: boolean; show_date: boolean; show_verified: boolean; show_pinned: boolean; show_file: boolean; show_file_size: boolean; show_type_tag: boolean; card_min_dp: number;
+/** Home's look (cloud config/home): Bru's monochrome file feed, 18 Dec. Colours and fonts are the app's own. */
+export type Home = {
+  page_size: number; pages: number; preload: number; pull_refresh: boolean; pull_dp: number;
+  hide_head: boolean; hide_after_dp: number; show_again_dp: number;
+  keyword_chips: boolean; edge_dots: boolean; lit_by: "visible" | "top"; chip_sp: number; chip_opacity: number; chip_lit_scale: number;
+  side_dp: number; gap_dp: number; card_pad_dp: number; corner_dp: number; title_sp: number; body_sp: number; desc_lines: number; card_min_dp: number;
+  focus_border: boolean; show_source: boolean; show_date: boolean; show_verified: boolean; show_pinned: boolean; show_type_tag: boolean;
+  show_file_size: boolean; show_card_keywords: boolean; show_reason: boolean; mark_keywords: boolean; show_file: boolean;
+  show_bookmark: boolean; show_loved: boolean; show_ask: boolean; show_counts: boolean; show_char_count: boolean; show_end: boolean;
+  double_tap_source: boolean;
 };
 
 export type Settings = {
@@ -93,7 +90,7 @@ export type Settings = {
     limits_new: Record<string, number>; limits_old: Record<string, number>;
   };
   switches: { usage_paused: boolean; publishing_paused: boolean };
-  deck: Deck;
+  home: Home;
   bounds: Record<string, [number, number]>;
   editable: boolean;
   info: {
