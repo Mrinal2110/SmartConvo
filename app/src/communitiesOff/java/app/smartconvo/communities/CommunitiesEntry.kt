@@ -14,6 +14,8 @@ object CommunitiesEntry {
     /** No account in the offline build: the app opens straight away. */
     @Composable fun StartGate(vm: AppViewModel, content: @Composable () -> Unit) = content()
     @Composable fun Screen(host: CommunitiesHost) {}
+    /** No Home deck without Community: the offline build keeps the dore chat in the middle. */
+    @Composable fun Home(host: CommunitiesHost, openChat: () -> Unit) {}
     /** No communities to search in this build. */
     @Composable fun SearchResults(host: CommunitiesHost, query: String) {}
     /** Community pages: none in this build. */

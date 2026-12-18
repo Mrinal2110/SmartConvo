@@ -134,6 +134,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var showWherePref by mutableStateOf(prefs.getBoolean("show_where", false)); private set
     val showWhere: Boolean get() = !spotlight || showWherePref
     fun updateShowWhere(on: Boolean) { showWherePref = on; prefs.edit().putBoolean("show_where", on).apply() }
+
+    /** Home keywords, kept on this phone only (see Keywords). Empty until the person picks some. */
+    var keywords by mutableStateOf(prefs.getString("keywords", "").orEmpty().split('\n').filter { it.isNotBlank() }); private set
+    fun updateKeywords(list: List<String>) { keywords = list.take(Keywords.MAX); prefs.edit().putString("keywords", keywords.joinToString("\n")).apply() }
+    /** The welcome guide has been seen on this phone (new accounts and first sign-in here see it once). */
+    var welcomed by mutableStateOf(prefs.getBoolean("welcomed", false)); private set
+    fun finishWelcome() { welcomed = true; prefs.edit().putBoolean("welcomed", true).apply() }
     var speechRate by mutableStateOf(prefs.getFloat("speech_rate", 1.0f)); private set
     fun updateSpeechRate(r: Float) { speechRate = r; prefs.edit().putFloat("speech_rate", r).apply() }
     /** dore's voice language (speaking and listening), e.g. "en-IN", "hi-IN", "te-IN". The app's own text follows the phone. */

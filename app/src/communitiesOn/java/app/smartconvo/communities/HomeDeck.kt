@@ -1,0 +1,356 @@
+package app.smartconvo.communities
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.smartconvo.R
+import app.smartconvo.ui.Bar
+import app.smartconvo.ui.BrandMark
+import app.smartconvo.ui.Card
+import app.smartconvo.ui.CommunitiesHost
+import app.smartconvo.ui.GoldText
+import app.smartconvo.ui.KeywordPicker
+import app.smartconvo.ui.Keywords
+import app.smartconvo.ui.Line
+import app.smartconvo.ui.LocalDockSpace
+import app.smartconvo.ui.Muted
+import app.smartconvo.ui.OnPill
+import app.smartconvo.ui.Pill
+import app.smartconvo.ui.PlaceAction
+import app.smartconvo.ui.SHEET_SHAPE
+import app.smartconvo.ui.Serif
+import app.smartconvo.ui.TextHi
+import app.smartconvo.ui.Type
+import app.smartconvo.ui.pressable
+
+/** One post on Home and why it is there ("Following" or "Mentions #water"). */
+private data class HomePost(val p: Publication, val reason: String)
+
+/** The file type a post carries, for the type row and the tag on the card. */
+private fun typeOf(p: Publication): String = when {
+    p.kind == "text" -> "Text"
+    p.mime == "application/pdf" -> "PDF"
+    p.mime?.startsWith("image/") == true -> "Photo"
+    p.mime == "text/plain" -> "Text"
+    p.mime?.contains("word") == true -> "Word"
+    else -> "File"
+}
+
+private fun sizeLabel(bytes: Long): String = if (bytes < 1_000_000) "${(bytes / 1024).coerceAtLeast(1)} KB" else "%.1f MB".format(bytes / 1_000_000.0)
+
+/**
+ * Home (the centre place): the deck of posts from the people and communities you follow, plus posts that mention
+ * your keywords. Newest on top; swiping up sends a card away and the next settles in place. The top bar ("dore."
+ * in the middle, # keywords on the left, chat and bell on the right) and its source and file-type rows slide away
+ * while you scroll forward and come back when you scroll back.
+ *
+ * Tap a card to open the post; double-tap to open who posted it; tap the file to open the post too. Each card has
+ * Bookmark (the server's save), Loved (a reaction on the whole post) and Ask (dore on that document).
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
+    val vm = host.vm
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("dore_home", android.content.Context.MODE_PRIVATE) }
+    val scope = rememberCoroutineScope()
+    var posts by remember { mutableStateOf<List<HomePost>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var unread by remember { mutableIntStateOf(0) }
+    var picking by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf(setOf<String>()) }
+    var type by remember { mutableStateOf("All") }
+    var saved by remember { mutableStateOf(prefs.getStringSet("saved", emptySet()).orEmpty()) }
+    var loved by remember { mutableStateOf(prefs.getStringSet("loved", emptySet()).orEmpty()) }
+    val keywords = vm.keywords
+
+    LaunchedEffect(refresh, keywords) {
+        if (!Dore.configured) return@LaunchedEffect
+        error = null
+        scope.work({ busy = it }, { error = it }) {
+            val followed = Seen.keepAll(Api.feed().first)
+            val ids = followed.map { it.id }.toSet()
+            // Posts from outside what you follow come in only when they mention one of your keywords.
+            val disc = runCatching { Api.discover("all") }.getOrNull()
+            val more = (disc?.popular.orEmpty() + disc?.verifiedNew.orEmpty()).distinctBy { it.id }.filter { it.id !in ids }
+            val byKeyword = more.mapNotNull { p -> Keywords.firstMatch(p.title + " " + p.description, keywords)?.let { HomePost(Seen.keep(p), "Mentions #$it") } }
+            posts = (followed.map { HomePost(it, "Following") } + byKeyword).sortedByDescending { it.p.publishedAt.orEmpty() }
+            unread = runCatching { Api.inbox().count { !it.read } }.getOrDefault(unread)
+            loaded = true
+        }
+    }
+
+    val shown = posts.filter { (chosen.isEmpty() || it.p.communityId in chosen) && (type == "All" || typeOf(it.p) == type) }
+    val list = rememberLazyListState()
+    LaunchedEffect(chosen, type) { list.scrollToItem(0) }
+    // The head hides while you scroll forward and comes back on the way back.
+    var headShown by remember { mutableStateOf(true) }
+    val hideOnScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -6f) headShown = false else if (available.y > 6f) headShown = true
+                return Offset.Zero
+            }
+        }
+    }
+    val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 8 } }
+    LaunchedEffect(atTop) { if (atTop) headShown = true }
+    var headPx by remember { mutableIntStateOf(0) }
+    val headDp = with(LocalDensity.current) { headPx.toDp() }
+
+    fun toggleSave(p: Publication) {
+        val on = p.id !in saved
+        saved = if (on) saved + p.id else saved - p.id
+        prefs.edit().putStringSet("saved", saved).apply()
+        scope.work({}, { e -> error = e; saved = if (on) saved - p.id else saved + p.id }) { Api.save(p.id, on) }
+    }
+    fun toggleLove(p: Publication) {
+        val on = p.id !in loved
+        loved = if (on) loved + p.id else loved - p.id
+        prefs.edit().putStringSet("loved", loved).apply()
+        // "post" is the whole post's passage, so Loved counts on the publication like any other reaction.
+        scope.work({}, { e -> error = e; loved = if (on) loved - p.id else loved + p.id }) { Api.react(p.id, "post", "loved", on, "Post") }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(busy && loaded, { refresh++ }, Modifier.fillMaxSize()) {
+            LazyColumn(
+                Modifier.fillMaxSize().nestedScroll(hideOnScroll),
+                state = list,
+                flingBehavior = rememberSnapFlingBehavior(list),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headDp + 8.dp, bottom = 120.dp + LocalDockSpace.current),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                when {
+                    !Dore.configured -> item { EndCard("Community isn't connected", "This build has no Community server, so Home has nothing to show.") }
+                    !loaded && busy -> item { Spinner() }
+                    shown.isEmpty() && loaded -> item {
+                        if (posts.isEmpty()) EndCard("Nothing here yet", "Follow a person or a community, or pick keywords, and their posts land here.", "# Keywords") { picking = true }
+                        else EndCard("Nothing here yet", "No posts match this filter.")
+                    }
+                }
+                itemsIndexed(shown, key = { _, it -> it.p.id }) { i, h ->
+                    DeckCard(
+                        h, saved = h.p.id in saved, loved = h.p.id in loved, keywords = keywords,
+                        onOpen = { host.open("publication", h.p.id) },
+                        onSource = { host.open("community", h.p.communityId) },
+                        onSave = { toggleSave(h.p) }, onLove = { toggleLove(h.p) },
+                        onAsk = { host.open("publication", h.p.id) },
+                        modifier = Modifier.graphicsLayer {
+                            // Swiping up sends the top card away: it shrinks and fades as it leaves, lagging a little.
+                            val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == h.p.id }
+                            if (info != null && info.offset < 0 && info.size > 0) {
+                                val t = (-info.offset.toFloat() / info.size).coerceIn(0f, 1f)
+                                scaleX = 1f - 0.08f * t; scaleY = 1f - 0.08f * t
+                                alpha = 1f - 0.85f * t
+                                translationY = -info.offset * 0.35f
+                            }
+                        },
+                    )
+                    if (i == shown.lastIndex) Spacer(Modifier.height(4.dp))
+                }
+                if (shown.isNotEmpty()) item { EndCard("You're all caught up", "Pick more keywords or follow more people to see more documents.") }
+                error?.let { e -> item { Status(e, true) } }
+            }
+        }
+
+        // The head: top bar, then the source row and the file-type row.
+        AnimatedVisibility(
+            headShown, Modifier.align(Alignment.TopCenter),
+            enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut(),
+        ) {
+            Column(Modifier.fillMaxWidth().background(Bar).statusBarsPadding().onSizeChanged { if (it.height > headPx) headPx = it.height }.padding(bottom = 8.dp)) {
+                Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp)) {
+                    Row(Modifier.align(Alignment.CenterStart)) {
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape).background(Card).pressable(label = "Keywords") { picking = true }
+                                .semantics { contentDescription = "Keywords"; role = Role.Button },
+                            contentAlignment = Alignment.Center,
+                        ) { Text("#", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = TextHi) }
+                    }
+                    BrandMark(24f, Modifier.align(Alignment.Center))
+                    Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+                        PlaceAction(R.drawable.nk_chat, "Chat with dore") { openChat() }
+                        Spacer(Modifier.width(8.dp))
+                        Box {
+                            PlaceAction(R.drawable.nk_bell, "Inbox") { host.open("inbox", "") }
+                            if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(GoldText))
+                        }
+                    }
+                }
+                // Who posted: tap to show only them (several at once). The cross clears every filter.
+                val sources = posts.groupBy { it.p.communityId }.map { (id, l) -> Triple(id, l.first().p.communityName, l.size) }
+                    .sortedByDescending { it.first in chosen }
+                val filters = chosen.size + if (type != "All") 1 else 0
+                if (sources.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (filters > 0) item { HomeChip("✕ $filters", false, dashed = true) { chosen = emptySet(); type = "All" } }
+                    items(sources, key = { it.first }) { (id, name, n) -> HomeChip("$name  $n", id in chosen) { chosen = if (id in chosen) chosen - id else chosen + id } }
+                }
+                val types = listOf("All") + posts.map { typeOf(it.p) }.distinct().sorted()
+                if (posts.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(top = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    items(types, key = { "t$it" }) { t -> HomeChip(t, t == type) { type = t } }
+                    item { Text("%02d".format(shown.size), color = Muted, fontSize = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.padding(start = 6.dp)) }
+                }
+            }
+        }
+    }
+
+    if (picking) ModalBottomSheet(
+        onDismissRequest = { picking = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
+    ) { KeywordPicker(vm.keywords, Modifier.padding(horizontal = 20.dp)) { vm.updateKeywords(it) } }
+}
+
+@Composable
+private fun HomeChip(label: String, on: Boolean, dashed: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Pill else Color.Transparent)
+            .border(1.dp, if (on) Pill else if (dashed) Muted else Line, RoundedCornerShape(17.dp))
+            .pressable(label = label, onClick = onClick).semantics { role = Role.Button; selected = on }.padding(horizontal = 13.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1) }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DeckCard(
+    h: HomePost, saved: Boolean, loved: Boolean, keywords: List<String>,
+    onOpen: () -> Unit, onSource: () -> Unit, onSave: () -> Unit, onLove: () -> Unit, onAsk: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = h.p
+    val pinned = p.pinnedUntil != null
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(22.dp))
+            .combinedClickable(onClick = onOpen, onDoubleClick = onSource, onClickLabel = "Open the post").padding(18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (pinned) { Icon(painterResource(R.drawable.nk_pin), null, Modifier.size(14.dp), tint = GoldText); Spacer(Modifier.width(4.dp)) }
+            Text(p.communityName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Verified(p.verified)
+            Spacer(Modifier.weight(1f))
+            Text(ago(p.publishedAt), fontSize = 12.sp, color = Muted)
+        }
+        Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 26.sp, color = TextHi, modifier = Modifier.padding(top = 8.dp))
+        Text("@${p.communityHandle} · ${h.reason}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+        if (p.description.isNotBlank()) Text(
+            marked(p.description, keywords), fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, maxLines = 6, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        if (p.kind != "text") Row(
+            Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp))
+                .pressable(label = "Open the file", onClick = onOpen).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(typeOf(p).uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GoldText, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            Spacer(Modifier.width(10.dp))
+            Text(fileName(p), fontSize = 14.sp, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(sizeLabel(p.size), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 8.dp))
+        }
+        Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            CardAction(if (saved) "★ Saved" else "☆ Bookmark", saved, onSave)
+            Spacer(Modifier.width(8.dp))
+            val loves = (p.reactions["loved"] ?: 0)
+            CardAction((if (loved) "♥ " else "♡ ") + "Loved" + if (loves > 0) " $loves" else "", loved, onLove)
+            Spacer(Modifier.width(8.dp))
+            CardAction("Ask", false, onAsk)
+        }
+    }
+}
+
+@Composable
+private fun CardAction(label: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Pill else Color.Transparent)
+            .border(1.dp, if (on) Pill else Line, RoundedCornerShape(18.dp)).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1) }
+}
+
+/** The description with the reader's keywords marked. */
+private fun marked(text: String, keywords: List<String>): androidx.compose.ui.text.AnnotatedString = androidx.compose.ui.text.buildAnnotatedString {
+    append(text)
+    keywords.forEach { k ->
+        Regex("\\b" + Regex.escape(k) + "\\b", RegexOption.IGNORE_CASE).findAll(text).forEach { m ->
+            addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, color = GoldText), m.range.first, m.range.last + 1)
+        }
+    }
+}
+
+@Composable
+private fun EndCard(title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(1.dp, Line, RoundedCornerShape(22.dp)).padding(22.dp)) {
+        Text(title, style = Type.title, color = TextHi)
+        Text(body, color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
+        if (action != null) Box(
+            Modifier.padding(top = 14.dp).height(40.dp).clip(CircleShape).background(Pill).pressable(label = action, onClick = onAction).padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(action, color = OnPill, fontWeight = FontWeight.SemiBold) }
+    }
+}
