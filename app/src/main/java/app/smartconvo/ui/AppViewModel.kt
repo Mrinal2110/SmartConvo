@@ -138,7 +138,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val showWhere: Boolean get() = !spotlight || showWherePref
     fun updateShowWhere(on: Boolean) { showWherePref = on; prefs.edit().putBoolean("show_where", on).apply() }
 
-    /** Home keywords, kept on this phone only (see Keywords). Empty until the person picks some. */
+    /** Home keywords, saved on this phone and sent only to search posts (see Keywords). Empty until the person picks some. */
     var keywords by mutableStateOf(prefs.getString("keywords", "").orEmpty().split('\n').filter { it.isNotBlank() }); private set
     fun updateKeywords(list: List<String>) { keywords = list.take(Keywords.MAX); prefs.edit().putString("keywords", keywords.joinToString("\n")).apply() }
     /** The welcome guide has been seen on this phone (new accounts and first sign-in here see it once). */

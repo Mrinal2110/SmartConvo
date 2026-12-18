@@ -217,6 +217,17 @@ def test_feed_shows_followed_publications_only(world):
     assert world["stranger"].get("/feed").json()["items"] == []
 
 
+def test_keyword_search_finds_posts_from_communities_you_dont_follow(world):
+    # The stranger follows nothing; "uniform" is in the document's text and "term fees" in the title.
+    r = world["stranger"].get("/posts?keywords=Uniform,term fees,cricket")
+    assert r.status_code == 200, r.text
+    items = r.json()["items"]
+    assert [i["id"] for i in items] == [world["pid"]]
+    assert items[0]["matched"] == ["uniform", "term fees"]
+    assert world["stranger"].get("/posts?keywords=cricket").json()["items"] == []
+    assert world["guest"].get("/posts?keywords=uniform").status_code in (401, 403)
+
+
 def test_saving_is_off_unless_the_publisher_allows_it(world):
     assert world["follower"].get(f"/publications/{world['pid']}").json()["publication"]["allow_saving"] is False
     r = world["owner"].post(f"/communities/{world['cid']}/publications",

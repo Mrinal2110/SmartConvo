@@ -427,6 +427,32 @@ def feed(before: str | None = Query(default=None, max_length=40), limit: int = Q
     return {"items": [publication_out(pid, d) for pid, d in page], "next_before": nxt}
 
 
+@router.get("/posts")
+def posts_by_keyword(keywords: str = Query(min_length=1, max_length=900), c: Caller = Depends(caller)) -> dict:
+    """Keyword search over every published post, not only popular or verified ones: newest first, each with the
+    keywords it matched. The keywords come from the person's own picks on the phone and are not stored."""
+    wanted = rules.keyword_list(keywords)
+    if not wanted:
+        return {"items": []}
+    db = backend.get().db
+    fs = _fs()
+    q = (db.collection("publications").where(filter=fs.FieldFilter("status", "==", "ready"))
+         .where(filter=fs.FieldFilter("keywords", "array_contains_any", wanted))
+         .order_by("published_at", direction=fs.Query.DESCENDING).limit(60))
+    items = []
+    active: dict[str, bool] = {}
+    for s in q.stream():
+        d = s.to_dict()
+        cid = d["community_id"]
+        if cid not in active:
+            active[cid] = (db.collection("communities").document(cid).get().to_dict() or {}).get("status") == "active"
+        if not active[cid]:
+            continue  # hidden or removed community
+        have = set(d.get("keywords") or [])
+        items.append(publication_out(s.id, d) | {"matched": [k for k in wanted if k in have]})
+    return {"items": items}
+
+
 @router.get("/communities/{cid}/publications")
 def community_publications(cid: str, before: str | None = Query(default=None, max_length=40),
                            c: Caller = Depends(caller)) -> dict:
@@ -613,6 +639,7 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
         blocks = rules.extract_blocks(p["text"].encode(), "text/plain")
     be.write_blob(f"communities/{p['community_id']}/publications/{pid}/blocks.json",
                   json.dumps(blocks).encode(), "application/json")
+    keywords = rules.post_keywords(p.get("title", ""), p.get("description", ""), blocks)
     cref = db.collection("communities").document(p["community_id"])
     outbox = db.collection("outbox").document(f"pub_{pid}")
 
@@ -622,7 +649,8 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
         if cur["status"] != "draft":
             return cur
         now = _now()
-        txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified"))})
+        txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified")),
+                          "keywords": keywords})
         txn.update(cref, {"publications": fs.Increment(1), "last_published_at": now})
         if cur.get("notify", True):
             txn.set(outbox, {"kind": "topic", "topic": f"c_{p['community_id']}", "status": "pending", "attempts": 0,

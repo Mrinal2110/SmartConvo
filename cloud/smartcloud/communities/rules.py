@@ -95,6 +95,61 @@ def _fold(text: str) -> str:
     return "".join(c for c in t if not unicodedata.combining(c))
 
 
+# Common English words that never make a useful keyword.
+STOP = frozenset("""a about above after again all also am an and any are as at be because been before being below
+between both but by can could did do does doing done down during each else even every few for from further get gets
+got had has have having he her here hers him his how i if in into is it its itself just like made make many may me
+might more most much must my no nor not now of off on once one only or other our ours out over own per please same
+she should since so some such than that the their theirs them then there these they this those through to too two
+under until up upon us very was we were what when where which while who whom whose why will with within without would
+yes yet you your yours page pages section chapter www http https com org pdf""".split())
+MAX_KEYWORDS = 150
+
+
+def post_keywords(title: str, description: str, blocks: list[dict]) -> list[str]:
+    """The words a post can be found by in keyword search: every word of the title and description, plus the
+    document's most used words (60) and two-word phrases (20, used at least twice, so "street food" works).
+    Lowercase and accents folded, like what people type."""
+    def words(t: str) -> list[str]:
+        return [w for w in _WORD.findall(_fold(t)) if len(w) >= 2 and not w.isdigit()]
+
+    head = words(title + " " + description)
+    out: dict[str, None] = {}
+    for w in head:
+        if w not in STOP:
+            out[w] = None
+    for a, b in zip(head, head[1:]):
+        if a not in STOP and b not in STOP:
+            out[f"{a} {b}"] = None
+    counts: dict[str, int] = {}
+    pairs: dict[str, int] = {}
+    for blk in blocks:
+        ws = words(str(blk.get("text", "")))
+        for w in ws:
+            if len(w) >= 3 and w not in STOP:
+                counts[w] = counts.get(w, 0) + 1
+        for a, b in zip(ws, ws[1:]):
+            if a not in STOP and b not in STOP and len(a) >= 3 and len(b) >= 3:
+                pairs[f"{a} {b}"] = pairs.get(f"{a} {b}", 0) + 1
+    for w, _ in sorted(counts.items(), key=lambda x: (-x[1], x[0]))[:60]:
+        out[w] = None
+    for w, n in sorted(pairs.items(), key=lambda x: (-x[1], x[0]))[:20]:
+        if n >= 2:
+            out[w] = None
+    return list(out)[:MAX_KEYWORDS]
+
+
+def keyword_list(raw: str) -> list[str]:
+    """The keywords a search asks for ("farming,street food"), folded like post_keywords; at most 30
+    (Firestore's limit for one "any of" query)."""
+    out: dict[str, None] = {}
+    for k in raw.split(","):
+        k = " ".join(_WORD.findall(_fold(k)))[:40]
+        if k:
+            out[k] = None
+    return list(out)[:30]
+
+
 def query_words(q: str) -> list[str]:
     return [w[:15] for w in _WORD.findall(_fold(q)) if len(w) >= 3][:5]
 
