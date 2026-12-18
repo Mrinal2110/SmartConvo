@@ -98,6 +98,8 @@ object CommunitiesEntry {
             }
             "profile" -> ProfilePage(host)
             "activity" -> ActivityPage(host)
+            "people" -> PeoplePage(host, arg.toIntOrNull() ?: 0)
+            "person" -> PersonPage(host, arg)
             "search" -> androidx.compose.runtime.LaunchedEffect(route) { host.back(); host.openSearch() }
             "inbox" -> InboxPage(host)
             else -> androidx.compose.runtime.LaunchedEffect(route) { host.back() }

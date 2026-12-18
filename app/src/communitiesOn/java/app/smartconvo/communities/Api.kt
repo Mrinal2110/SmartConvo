@@ -69,9 +69,21 @@ data class PublishOptions(
 /** Where a publish is, for the moving bar (no percentage): sending the file, then the server reading it. */
 enum class PublishStage { UPLOADING, PREPARING }
 
+/** A person (0.9.6): friends = you follow each other. */
+data class Person(
+    val username: String, val name: String, val bio: String = "", val followers: Int = 0, val following: Int = 0,
+    val youFollow: Boolean = false, val followsYou: Boolean = false, val friend: Boolean = false, val me: Boolean = false,
+)
+
+data class People(val followers: List<Person>, val following: List<Person>, val friends: List<Person>)
+
+data class PersonView(val person: Person, val communities: List<Community>, val posts: List<Publication>)
+
 data class Profile(
     val name: String?, val username: String?, val bio: String, val keepFiles: String?, val setupDone: Boolean,
     val followers: Int, val following: Int, val communities: List<Community>,
+    /** People (0.9.6): who follows you, and how many people you follow. */
+    val peopleFollowers: Int = 0, val peopleFollowing: Int = 0,
 )
 
 data class Discussion(
@@ -311,10 +323,32 @@ object Api {
 
     // ---------------------------------------------------------------- 0.9.1: profile, discover, passages, activity
 
+    private fun person(o: JSONObject) = Person(
+        o.optString("username"), o.optString("name", "Reader"), o.optString("bio"), o.optInt("followers"), o.optInt("following"),
+        o.optBoolean("you_follow"), o.optBoolean("follows_you"), o.optBoolean("friend"), o.optBoolean("me"),
+    )
+
+    suspend fun myPeople(): People {
+        val o = call("GET", "/me/people")
+        return People(o.optJSONArray("followers").map(::person), o.optJSONArray("following").map(::person), o.optJSONArray("friends").map(::person))
+    }
+
+    suspend fun personPage(username: String): PersonView {
+        val o = call("GET", "/people/${enc(username)}")
+        return PersonView(person(o), o.optJSONArray("communities").map(::community), o.optJSONArray("posts").map(::publication))
+    }
+
+    suspend fun followPerson(username: String) = person(call("PUT", "/people/${enc(username)}/follow"))
+    suspend fun unfollowPerson(username: String) = person(call("DELETE", "/people/${enc(username)}/follow"))
+    suspend fun removeFollower(username: String) = person(call("DELETE", "/me/followers/${enc(username)}"))
+    suspend fun unfriend(username: String) = person(call("DELETE", "/people/${enc(username)}/friend"))
+    suspend fun searchPeople(q: String) = call("GET", "/people?q=${enc(q)}").optJSONArray("people").map(::person)
+
     suspend fun myProfile(): Profile {
         val o = call("GET", "/me/profile")
         return Profile(o.str("name"), o.str("username"), o.str("bio").orEmpty(), o.str("keep_files"), o.optBoolean("setup_done"),
-            o.optInt("followers"), o.optInt("following"), o.optJSONArray("communities").map { community(it).copy(role = "owner") })
+            o.optInt("followers"), o.optInt("following"), o.optJSONArray("communities").map { community(it).copy(role = "owner") },
+            o.optInt("followers_people"), o.optInt("following_people"))
     }
 
     suspend fun editBio(bio: String, keepFiles: String? = null) {

@@ -46,7 +46,8 @@ def my_profile(c: Caller = Depends(caller)) -> dict:
     following = sum(1 for _ in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream())
     return {"name": d.get("name"), "username": d.get("username"), "bio": d.get("bio", ""),
             "keep_files": d.get("keep_files"), "setup_done": bool(d.get("username")),
-            "followers": sum(o["followers"] for o in owned), "following": following, "communities": owned}
+            "followers": sum(o["followers"] for o in owned), "following": following, "communities": owned,
+            "followers_people": int(d.get("followers_people", 0)), "following_people": int(d.get("following_people", 0))}
 
 
 class BioIn(BaseModel):
