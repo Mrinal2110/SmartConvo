@@ -953,12 +953,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, stored, null)) }
             // One question at a time, in the order asked: a follow-up always sees the answer before it (beta).
             // The order and the sources-changed check live in the engine (AskQueue), shared with other platforms.
-            val a0 = queueFor(eng).ask(turn.question, ids, stillWanted = { gen == chatGen }, sourcesVersion = { library?.generation })
+            val asked = queueFor(eng).askWithRoute(turn.question, ids, stillWanted = { gen == chatGen }, sourcesVersion = { library?.generation })
+            val a0 = asked?.first
+            val route = asked?.second.orEmpty()
             if (gen != chatGen) return@launch // the chat was cleared or replaced meanwhile
             val a = a0?.let { stillReading(it, ids) }
             if (a != null) runCatching { store.saveTurn(lib, key, StoredTurn(turn.seq, turn.askedAtMillis, stored, ChatCodec.encode(a))) }
             if (a != null) replies.tryEmit(ChatMessages.answer(a))
-            if (a != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.answer(a.outcome))
+            // With "Share anonymous usage stats" on: which engine step answered and how sure, in fixed words (the
+            // cloud's learning loop). Never the question, the answer or the file's text.
+            if (a != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.answer(a.outcome),
+                app.smartconvo.engine.eval.AnswerFacts.of(a, route))
             withContext(Dispatchers.Main) {
                 if (scopeKey(scope) == key) replace(turn.copy(answer = a, state = if (a == null) TurnState.FAILED else TurnState.DONE))
             }

@@ -18,6 +18,16 @@ class AskQueue(val engine: AnswerEngine) {
     // A fair lock hands the engine to waiting questions in arrival order.
     private val order = ReentrantLock(true)
 
+    /** [ask], plus the engine step that produced the answer (read under the same lock, so it matches). */
+    fun askWithRoute(
+        question: String,
+        scopeDocIds: Set<String>?,
+        stillWanted: () -> Boolean = { true },
+        sourcesVersion: () -> Long? = { null },
+    ): Pair<AnswerRecord, String>? = order.withLock {
+        ask(question, scopeDocIds, stillWanted, sourcesVersion)?.let { it to engine.lastRoute }
+    }
+
     fun ask(
         question: String,
         scopeDocIds: Set<String>?,

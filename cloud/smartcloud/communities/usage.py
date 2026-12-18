@@ -38,6 +38,16 @@ PROPS = {
     "import_failed": {"format": _FORMATS,
                       "reason": ("unsupported", "too_large", "protected", "corrupt", "unread_scan", "limit", "other")},
 }
+# How an answer was reached, for the learning loop (Bru, 18 Dec): engine step, recovery, sureness, checks.
+STEPS = ("age", "calculator", "claim", "doc", "exact", "expiry", "explain", "field_or_prose", "folder", "folder_hops",
+         "follow_up", "holder", "label_intent", "library", "per_period", "percent", "plan", "range", "spec",
+         "statement_field", "structure", "summary", "table", "table_engine", "tax_bill", "tenure", "timeline",
+         "which_entity", "two_part", "small_talk", "none", "other")
+_ANSWER = {"step": STEPS, "recovered": ("yes", "no"), "confidence": ("sure", "unsure", "none"),
+           "check": ("passed", "failed", "none")}
+for _q in ("question_answered", "question_calculated", "question_clarification", "question_missing",
+           "question_unsupported", "question_conflicting"):
+    PROPS[_q] = _ANSWER
 PLATFORMS = ("android", "ios", "windows")
 # One year: India's DPDP Rules 2025, rule 8(3), keep processing logs at least a year, then erase.
 RETENTION_DAYS = int(os.environ.get("SC_USAGE_DAYS", "365"))
@@ -152,8 +162,45 @@ def usage(body: UsageIn, c: Caller = Depends(caller)) -> dict:
         merge=True)
     batch.commit()
 
+    learn_from(body.install, events, props)
     forward_ga4(body.install, body.platform, body.app_version, events)
     return {"accepted": len(events)}
+
+
+def signal_of(install: str, name: str, at: float, props: dict[str, str]):
+    """The learning loop's record for one answer event, or None when it teaches nothing: a miss, a check that
+    failed, or an answer the recovery step rescued. Only the fixed words above, never a question."""
+    from ..signals import Signal
+    if not name.startswith("question_") or "step" not in props:
+        return None
+    recovered = props.get("recovered") == "yes"
+    if name in ("question_answered", "question_calculated"):
+        kind = "verify_fail" if props.get("check") == "failed" else "recovered" if recovered else None
+    elif name == "question_missing":
+        kind = "miss"
+    else:
+        kind = None
+    if kind is None:
+        return None
+    step = props["step"]
+    return Signal(install=install, kind=kind, question="", strategy=("recovered:" if recovered else "") + step,
+                  doc_kind="other", lang="en", app_version=0, at=at, intent=step,
+                  confidence={"sure": 0.9, "unsure": 0.5}.get(props.get("confidence", ""), -1.0))
+
+
+def learn_from(install: str, events: list[tuple[str, float]], props: list[dict[str, str]]) -> int:
+    """Best effort: answer events also feed the signal store River learns from (same retention, same switch)."""
+    n = 0
+    try:
+        from ..app import store
+        for (name, at), extra in zip(events, props):
+            s = signal_of(install, name, at, extra)
+            if s is not None:
+                store().add(s)
+                n += 1
+    except Exception as e:  # never fail the usage call because of the learning store
+        log.warning("learning store failed: %s", e)
+    return n
 
 
 @router.get("/usage/summary")

@@ -158,3 +158,25 @@ def test_only_moderators_read_the_summary(env):
     assert r.status_code == 200, r.text
     android = [d for d in r.json()["days"] if d["platform"] == "android"]
     assert android and android[0]["events"].get("source_open", 0) >= 1
+
+
+def test_answer_facts_feed_the_learning_loop_without_questions():
+    from smartcloud.communities import usage
+    miss = usage.signal_of("install-1234", "question_missing", 1.0,
+                           {"step": "table", "recovered": "no", "confidence": "none", "check": "none"})
+    assert (miss.kind, miss.question, miss.strategy, miss.intent) == ("miss", "", "table", "table")
+    rescued = usage.signal_of("install-1234", "question_answered", 1.0,
+                              {"step": "field_or_prose", "recovered": "yes", "confidence": "sure", "check": "passed"})
+    assert (rescued.kind, rescued.strategy, rescued.confidence) == ("recovered", "recovered:field_or_prose", 0.9)
+    assert usage.signal_of("install-1234", "question_answered", 1.0,
+                           {"step": "table", "recovered": "no", "confidence": "sure", "check": "passed"}) is None
+    assert usage.bad_props("question_answered", {"step": "table", "recovered": "no"}) is None
+    assert usage.bad_props("question_answered", {"question": "anything"})
+
+
+def test_step_misses_are_counted_not_shown_as_questions():
+    from smartcloud import packs
+    from smartcloud.communities import usage
+    sig = [usage.signal_of(f"install-{i:04d}", "question_missing", 1.0, {"step": "table"}) for i in range(6)]
+    out = packs.propose(sig, min_installs=5)
+    assert out["unanswered"] == [] and out["missed_steps"] == [{"step": "table", "installs": 6}]
