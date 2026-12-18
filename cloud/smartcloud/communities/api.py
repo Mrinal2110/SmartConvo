@@ -176,7 +176,9 @@ def publication_out(pid: str, d: dict) -> dict:
             "has_cover": bool(d.get("cover_path")), "allow_discussions": d.get("allow_discussions", True),
             "pinned_until": _iso(d.get("pinned_until")), "notify": d.get("notify", True),
             "discussions": d.get("discussions", 0), "saves": d.get("saves", 0),
-            "reactions": d.get("reactions") or {}}
+            "reactions": d.get("reactions") or {},
+            # The words the cloud found in the post (title, description, the document): Home's keyword tags.
+            "keywords": (d.get("keywords") or [])[:12]}
 
 
 def _community(db, cid: str, include_hidden: bool = False) -> dict:
@@ -1310,8 +1312,8 @@ def parse_latest(raw: bytes | None) -> dict | None:
 
 @router.get("/app/look")
 def app_look(c: Caller = Depends(caller)) -> dict:
-    """The Home deck's feel, set by admins in DoRe Console (config/deck). Same for every user."""
-    return {"deck": config.get("deck")}
+    """Home's look, set by admins in DoRe Console (config/home). Same for every user."""
+    return {"home": config.get("home")}
 
 
 @router.get("/app/latest")

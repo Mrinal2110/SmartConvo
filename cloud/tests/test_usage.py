@@ -182,27 +182,23 @@ def test_step_misses_are_counted_not_shown_as_questions():
     assert out["unanswered"] == [] and out["missed_steps"] == [{"step": "table", "installs": 6}]
 
 
-def test_deck_settings_defaults_and_bounds():
+def test_home_settings_defaults_and_bounds():
     from smartcloud.communities import config
-    d = config.validate("deck", {})
-    assert d["shrink_pct"] == 8 and d["snap"] is False and d["page_size"] == 20
-    assert config.validate("deck", {"lag_pct": 50})["lag_pct"] == 50
     import pytest
+    d = config.validate("home", {})
+    assert d["page_size"] == 20 and d["hide_after_dp"] == 60 and d["edge_dots"] is False and d["lit_by"] == "visible"
     with pytest.raises(ValueError):
-        config.validate("deck", {"page_size": 500})
-    d = config.validate("deck", {"show_ask": False, "pages": 3, "hide_head": "no"})
+        config.validate("home", {"page_size": 500})
+    d = config.validate("home", {"show_ask": False, "pages": 3, "hide_head": "no"})
     assert d["show_ask"] is False and d["pages"] == 3 and d["hide_head"] is True and d["gap_dp"] == 14
     with pytest.raises(ValueError):
-        config.validate("deck", {"pages": 0})
-    d = config.validate("deck", {"style": "list", "tilt10": 70})
-    assert d["style"] == "list" and d["tilt10"] == 70 and d["keyword_chips"] is True
-    assert config.validate("deck", {"style": "spiral"})["style"] == "deck"
-    d = config.validate("deck", {"dark_bg_hex": "#112233", "light_bg_hex": "red", "dark_for": "all"})
-    assert d["dark_bg_hex"] == "#112233" and d["light_bg_hex"] == "#FFFFFF" and d["dark_for"] == "all"
-    d = config.validate("deck", {"zoom_pct": 120, "camera": 8, "lean": "forward"})
-    assert d["zoom_pct"] == 120 and d["camera"] == 8 and d["lean"] == "forward"
-    assert config.validate("deck", {"lean": "sideways"})["lean"] == "back"
-    d = config.validate("deck", {"show_file": False, "show_date": False, "card_min_dp": 320})
-    assert d["show_file"] is False and d["show_date"] is False and d["card_min_dp"] == 320 and d["show_source"] is True
+        config.validate("home", {"pages": 0})
+    assert config.validate("home", {"edge_dots": True, "lit_by": "top"})["lit_by"] == "top"
+    assert config.validate("home", {"lit_by": "all"})["lit_by"] == "visible"
+    # The 3D deck's settings are gone (Bru 18 Dec): old stored values are dropped.
+    d = config.validate("home", {"tilt10": 70, "style": "deck", "camera": 8})
+    assert "tilt10" not in d and "style" not in d and "camera" not in d
     with pytest.raises(ValueError):
-        config.validate("deck", {"card_min_dp": 900})
+        config.validate("home", {"card_min_dp": 900})
+    with pytest.raises(ValueError):
+        config.validate("deck", {})
