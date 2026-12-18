@@ -129,12 +129,22 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
     var saved by remember { mutableStateOf(prefs.getStringSet("saved", emptySet()).orEmpty()) }
     var loved by remember { mutableStateOf(prefs.getStringSet("loved", emptySet()).orEmpty()) }
     val keywords = vm.keywords
+    // The deck's feel comes from DoRe Console (admins only); the built-in look until it arrives.
+    val look by androidx.compose.runtime.produceState(DeckLook()) { if (Dore.configured) value = runCatching { Api.look() }.getOrDefault(DeckLook()) }
 
-    LaunchedEffect(refresh, keywords) {
+    LaunchedEffect(refresh, keywords, look.pageSize) {
         if (!Dore.configured) return@LaunchedEffect
         error = null
         scope.work({ busy = it }, { error = it }) {
-            val followed = Seen.keepAll(Api.feed().first)
+            // A few pages at once, so Home is full when it opens.
+            val pages = mutableListOf<Publication>()
+            var cursor: String? = null
+            for (n in 0 until 5) {
+                val (items, next) = Api.feed(cursor, look.pageSize)
+                pages += items
+                cursor = next ?: break
+            }
+            val followed = Seen.keepAll(pages.distinctBy { it.id })
             val ids = followed.map { it.id }.toSet()
             // Posts from outside what you follow come in only when they mention one of your keywords: the cloud
             // searches every post (its title, description and the document's own words). An older cloud without
@@ -190,7 +200,13 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
             LazyColumn(
                 Modifier.fillMaxSize().nestedScroll(hideOnScroll),
                 state = list,
-                flingBehavior = rememberSnapFlingBehavior(list),
+                flingBehavior = if (!look.snap) androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior()
+                    else if (look.snapMs <= 0) rememberSnapFlingBehavior(list)
+                    else androidx.compose.foundation.gestures.snapping.snapFlingBehavior(
+                        androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider(list),
+                        androidx.compose.animation.rememberSplineBasedDecay(),
+                        androidx.compose.animation.core.tween(look.snapMs),
+                    ),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headDp + 8.dp, bottom = 120.dp + LocalDockSpace.current),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -204,7 +220,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 }
                 itemsIndexed(shown, key = { _, it -> it.p.id }) { i, h ->
                     DeckCard(
-                        h, saved = h.p.id in saved, loved = h.p.id in loved, keywords = keywords,
+                        h, saved = h.p.id in saved, loved = h.p.id in loved, keywords = keywords, corner = look.cornerDp,
                         onOpen = { host.open("publication", h.p.id) },
                         onSource = { host.open("community", h.p.communityId) },
                         onSave = { toggleSave(h.p) }, onLove = { toggleLove(h.p) },
@@ -214,9 +230,10 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                             val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == h.p.id }
                             if (info != null && info.offset < 0 && info.size > 0) {
                                 val t = (-info.offset.toFloat() / info.size).coerceIn(0f, 1f)
-                                scaleX = 1f - 0.08f * t; scaleY = 1f - 0.08f * t
-                                alpha = 1f - 0.85f * t
-                                translationY = -info.offset * 0.35f
+                                val shrink = look.shrinkPct / 100f
+                                scaleX = 1f - shrink * t; scaleY = 1f - shrink * t
+                                alpha = 1f - look.fadePct / 100f * t
+                                translationY = -info.offset * (look.lagPct / 100f)
                             }
                         },
                     )
@@ -287,14 +304,14 @@ private fun HomeChip(label: String, on: Boolean, dashed: Boolean = false, onClic
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DeckCard(
-    h: HomePost, saved: Boolean, loved: Boolean, keywords: List<String>,
+    h: HomePost, saved: Boolean, loved: Boolean, keywords: List<String>, corner: Int = 22,
     onOpen: () -> Unit, onSource: () -> Unit, onSave: () -> Unit, onLove: () -> Unit, onAsk: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val p = h.p
     val pinned = p.pinnedUntil != null
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(22.dp))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(corner.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(corner.dp))
             .combinedClickable(onClick = onOpen, onDoubleClick = onSource, onClickLabel = "Open the post").padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

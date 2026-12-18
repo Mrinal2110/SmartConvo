@@ -18,7 +18,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 DEMO_UID = "dore-demo"
-MAX_FOLLOWERS = 5
+MAX_FOLLOWERS = 50
 
 # (handle, name, kind, description, verified, follow, posts). A post is (title, kind, category, description, body).
 # body: a str for a text update, or a list of lines for a one-page PDF.
@@ -201,16 +201,13 @@ def _caller():
 
 
 def _testers(limit: int = MAX_FOLLOWERS) -> list[str]:
-    """Signed-in accounts that should follow the demo communities: real Firebase users (the app's testers)."""
+    """Signed-in accounts that should follow the demo communities: real Firebase users (the app's testers), the most
+    recently signed-in first (that is the tester on the phone now)."""
     from firebase_admin import auth
     from smartcloud.communities import backend
-    out = []
-    for u in auth.list_users(app=backend.get().app).iterate_all():
-        if u.uid != DEMO_UID and not u.disabled:
-            out.append(u.uid)
-        if len(out) >= limit:
-            break
-    return out
+    users = [u for u in auth.list_users(app=backend.get().app).iterate_all() if u.uid != DEMO_UID and not u.disabled]
+    users.sort(key=lambda u: -((u.user_metadata.last_sign_in_timestamp or 0) if u.user_metadata else 0))
+    return [u.uid for u in users[:limit]]
 
 
 def apply(be=None, testers: list[str] | None = None) -> dict:
@@ -294,6 +291,177 @@ def apply(be=None, testers: list[str] | None = None) -> dict:
     return made
 
 
+# ---------------------------------------------------------------- crowd (Bru: 50+ follows, 200-300 posts, likes)
+
+PLACES = ["Hillcrest", "Cedar Grove", "Lotus Park", "Silver Oak", "Elm Street", "Copper Hill", "Bluewater", "Pinecrest",
+          "Harbour View", "Saffron Lane", "Banyan Court", "Amber Fields", "Willow Bend", "Coral Bay", "Granite Ridge",
+          "Jasmine Nagar", "Tamarind Road", "Peacock Hills", "Neem Square", "Mango Grove", "Sandstone", "Lakeside",
+          "Orchid Valley", "Falcon Ridge", "Monsoon Point"]
+TYPES = [  # (name suffix, kind, handle suffix, post templates (title, text)); {p} = place
+    ("High School", "school", "school", [
+        ("{p} exam results", "Class 10 and 12 results are on the notice board. Students who scored above 90 get a merit certificate. Parents can meet teachers on Saturday."),
+        ("Admissions and scholarships at {p}", "Admissions for the new year open on 1 February. Two scholarships cover full fees for students from low-income families."),
+        ("{p} sports and yoga week", "Sports week: cricket, football and yoga sessions for all students from 2 to 7 February."),
+        ("Maths olympiad practice", "Maths olympiad practice for students runs on Fridays at 3 pm in room 12. Teachers share past papers."),
+        ("Science lab safety rules", "Students must wear goggles in the science lab. Chemicals stay in the cupboard unless a teacher is present."),
+    ]),
+    ("Residents' Welfare Association", "society", "rwa", [
+        ("{p} water tank cleaning", "Water tanks will be cleaned on Saturday. Water supply stops from 9 am to 2 pm. Please store water the night before."),
+        ("Maintenance and housing dues", "Maintenance dues for the quarter are Rs 9,600. Pay by the 10th by bank transfer. Housing repairs fund is now Rs 4.2 lakh."),
+        ("{p} safety and security update", "New CCTV cameras at both gates. Visitors must sign in. Safety drill on Sunday at 10 am."),
+        ("Festival celebration in {p}", "Join the festivals evening on the lawn on Saturday at 6 pm: music, food stalls and games for children."),
+        ("Parking rules from next month", "Each flat gets one parking slot. A second car costs Rs 500 per month. Visitor parking is near Gate 2."),
+    ]),
+    ("Coaching Academy", "coaching", "academy", [
+        ("{p} batch for competitive exams", "A new evening batch for competitive exams starts Monday. Physics, chemistry and maths, 6 to 8 pm."),
+        ("Weekly test results", "Weekly test results are out. The topper scored 96. Students below 50 should attend Saturday revision."),
+        ("Scholarships test at {p}", "Our scholarships test is on Sunday. The top 10 students get 50% off fees for a year."),
+        ("Careers counselling for students", "Free careers counselling for students and parents on Saturday, about engineering, medicine and research."),
+        ("Coding and AI workshop", "A two-day coding and AI workshop for class 11 students: Python basics and simple projects."),
+    ]),
+    ("Public Library", "books", "library", [
+        ("New books at {p} library", "New books this week: history, science and children's stories. Members can reserve at the desk."),
+        ("{p} library opening hours", "The library is open 9 am to 8 pm from Tuesday to Sunday and closed on Mondays and public holidays."),
+        ("Book club for seniors", "The book club for seniors meets on Thursdays at 11 am. This month: a history of the old railways."),
+        ("Story hour for children", "Story hour for children every day at 4 pm. Parents are welcome to stay."),
+        ("Late fee and renewal rules", "Books are lent for 14 days. The late fee is Rs 5 per day. You can renew a book once online."),
+    ]),
+    ("Farmers' Producer Company", "other", "farmers", [
+        ("{p} market prices", "Market prices this week: rice Rs 2,200 per quintal, millets Rs 2,950, onions Rs 1,350, mangoes Rs 60 a kg."),
+        ("Seeds and fertiliser stock", "Seeds for rice and millets and organic fertiliser are in stock at the {p} store. Members get 10% off."),
+        ("Weather and irrigation advice", "Light rain is expected this week. Pause irrigation for two days and check drains in the fields."),
+        ("Dairy and fisheries meeting", "Members in dairy and fisheries meet on Sunday to plan the cooling centre and pond loans."),
+        ("Organic certification camp", "An organic certification camp in {p} on 26 January helps members register their farms."),
+    ]),
+    ("Community Health Centre", "other", "health", [
+        ("{p} vaccines schedule", "Vaccines for children are given on Tuesdays and Fridays, 9 am to 1 pm. Bring the vaccination card."),
+        ("Free eye camp", "A free eye camp for seniors on Sunday. Glasses are given at half price to those who need them."),
+        ("Mental health and fitness talk", "A talk on mental health and fitness for women and students on Saturday at 5 pm."),
+        ("Nutrition for children", "Nutrition advice for parents: millets, pulses and seasonal fruit help children grow. Free check-ups on Wednesday."),
+        ("Clinic timings change", "From Monday the clinic opens at 8 am and closes at 7 pm. Medicine counter closes at 6:30 pm."),
+    ]),
+    ("Employment Exchange", "other", "jobs", [
+        ("{p} jobs this week", "Jobs this week: 12 sales roles, 6 engineering roles and 4 office assistants. Apply with your CV at the desk."),
+        ("Internships in banking and media", "Paid internships in banking and media for graduates. Six months, Rs 15,000 per month."),
+        ("Training for careers in tech", "A free training course for careers in tech: computer basics, spreadsheets and coding, 8 weeks."),
+        ("Startups hiring in {p}", "Local startups are hiring in design, support and business development. Walk-in interviews on Friday."),
+        ("Volunteering opportunities", "Volunteering at the town library and the health centre. Certificates after 20 hours."),
+    ]),
+    ("Municipal Ward Office", "other", "ward", [
+        ("{p} road repairs", "Road repairs on Main Road from Monday for two weeks. Buses take the bypass. Expect delays in the morning."),
+        ("Property tax and permits", "Property tax is due by 31 March. Permits for shops and street food stalls are issued on Wednesdays."),
+        ("Bus transport changes", "Bus route 7 now stops at the hospital and the railway station every 15 minutes from 6 am."),
+        ("Budget meeting for {p}", "The ward budget meeting is open to all residents on Friday at 5 pm. The draft budget is online."),
+        ("Climate and environment drive", "Tree planting and a lake clean-up on Sunday morning as part of the climate and environment drive."),
+    ]),
+]
+CROWD_READERS = 60   # made-up follower accounts on the tester's own demo community
+
+
+def crowd_plan(n_communities: int = 50) -> list[dict]:
+    """[n_communities] made-up communities from PLACES x TYPES, each with its 5 posts (250 posts for 50)."""
+    import random
+    rnd = random.Random(7)
+    out = []
+    for i in range(n_communities):
+        place = PLACES[i % len(PLACES)]
+        suffix, kind, hsuf, posts = TYPES[(i * 3 + i // len(PLACES)) % len(TYPES)]
+        handle = (place.lower().replace(" ", "_") + "_" + hsuf)[:30]
+        out.append({"handle": handle, "name": f"{place} {suffix}", "kind": kind, "verified": rnd.random() < 0.3,
+                    "description": f"Notices and updates from {place} {suffix}. (Demo community)",
+                    "posts": [(t.format(p=place), x.format(p=place)) for t, x in posts]})
+    return out
+
+
+def keywords_for(title: str, description: str, text: str) -> list[str]:
+    """Keyword-search words for a post. The cloud's own rules.post_keywords when it has one (0.9.6), else plain words."""
+    try:
+        from smartcloud.communities.rules import post_keywords
+        return post_keywords(title, description, [{"text": text}])
+    except ImportError:
+        import re
+        return sorted({w for w in re.findall(r"[a-z]{3,}", (title + " " + description + " " + text).lower())})[:120]
+
+
+def crowd(be=None, tester: str | None = None) -> dict:
+    """The crowd on top of the first seed: 50 communities with 250 posts (likes and saves on each), followed by
+    every tester; and one demo community owned by [tester] (the most recently signed-in account) with 60 made-up
+    followers, so the profile shows followers too. Skips anything that already exists."""
+    import random
+    from smartcloud.communities import backend
+    from smartcloud.communities.api import (Caller, CommunityIn, PublicationIn, create_community, create_publication,
+                                            follow, publish)
+    be = be or backend.get()
+    db = be.db
+    c = _caller()
+    rnd = random.Random(11)
+    base = datetime.now(timezone.utc)
+    made = {"communities": 0, "publications": 0, "follows": 0, "skipped": 0}
+    ids = []
+    k = 0
+    for com in crowd_plan():
+        h = db.collection("handles").document(com["handle"]).get()
+        if h.exists:
+            made["skipped"] += 1
+            ids.append(h.to_dict()["community_id"])
+            continue
+        cid = create_community(CommunityIn(handle=com["handle"], name=com["name"], description=com["description"],
+                                           kind=com["kind"]), c)["community"]["id"]
+        db.collection("communities").document(cid).update({"demo": True, "verified": com["verified"]})
+        db.collection("handles").document(com["handle"]).update({"demo": True})
+        made["communities"] += 1
+        ids.append(cid)
+        for title, text in com["posts"]:
+            pin = PublicationIn(title=title, kind="text", text=text, category="notice", description=text[:160],
+                                rights_confirmed=True, notify=False, allow_saving=True)
+            pid = create_publication(cid, pin, c)["publication"]["id"]
+            publish(pid, c)
+            k += 1
+            db.collection("publications").document(pid).update({
+                "demo": True, "verified": com["verified"],
+                "published_at": base - timedelta(minutes=37 * k + rnd.randint(0, 30)),
+                "saves": rnd.randint(0, 40), "discussions": rnd.randint(0, 12),
+                "reactions": {"loved": rnd.randint(0, 180)},
+                "keywords": keywords_for(title, text[:160], text)})
+            made["publications"] += 1
+    testers = [tester] if tester else _testers()
+    for uid in testers:
+        for cid in ids:
+            if not db.collection("follows").document(f"{uid}_{cid}").get().exists:
+                follow(cid, None, Caller(uid, anonymous=False, moderator=False))
+                db.collection("follows").document(f"{uid}_{cid}").update({"demo": True})
+                made["follows"] += 1
+    # The tester's own demo community, with made-up followers (handles can't be reused, so one per tester).
+    for uid in testers[:1]:
+        handle = ("my_demo_" + hashlib.sha256(uid.encode()).hexdigest()[:8])
+        if db.collection("handles").document(handle).get().exists:
+            continue
+        mine = Caller(uid, anonymous=False, moderator=True, official=True)
+        cid = create_community(CommunityIn(handle=handle, name="My demo notes", kind="other",
+                                           description="Your own demo community, with made-up followers. (Demo community)"), mine)["community"]["id"]
+        db.collection("communities").document(cid).update({"demo": True})
+        db.collection("handles").document(handle).update({"demo": True})
+        made["communities"] += 1
+        for r in range(CROWD_READERS):
+            follow(cid, None, Caller(f"demo-reader-{r:02d}", anonymous=False, moderator=False))
+            db.collection("follows").document(f"demo-reader-{r:02d}_{cid}").update({"demo": True})
+            made["follows"] += 1
+    return made
+
+
+def backfill_keywords(be=None) -> int:
+    """Gives every demo post a keyword list (for the cloud's keyword search)."""
+    from smartcloud.communities import backend
+    db = (be or backend.get()).db
+    n = 0
+    for pid in _demo_ids(db, "publications"):
+        ref = db.collection("publications").document(pid)
+        p = ref.get().to_dict() or {}
+        ref.update({"keywords": keywords_for(p.get("title", ""), p.get("description", ""), p.get("text", ""))})
+        n += 1
+    return n
+
+
 def _demo_ids(db, coll: str) -> list[str]:
     from firebase_admin import firestore
     return [s.id for s in db.collection(coll).where(filter=firestore.FieldFilter("demo", "==", True)).stream()]
@@ -351,7 +519,11 @@ def main(argv: list[str]) -> int:
     backend.set_backend(backend.Backend(pusher=type("P", (), {"send_topic": lambda *a: None,
                                                               "send_tokens": lambda *a: []})()))
     cmd = argv[1] if len(argv) > 1 else "status"
-    out = {"apply": apply, "remove": remove, "status": status}[cmd]()
+    if cmd == "crowd":
+        out = {"first": apply(), "crowd": crowd(), "keywords": backfill_keywords()}
+    else:
+        out = {"apply": apply, "remove": remove, "status": status, "keywords": backfill_keywords}[cmd]()
+    print("accounts", len(_testers()))
     print(cmd, out)
     print("status", status())
     return 0

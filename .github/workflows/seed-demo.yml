@@ -14,7 +14,7 @@ on:
       mode:
         description: "apply = create the demo data, remove = delete all of it, status = count it"
         type: choice
-        options: [ status, apply, remove ]
+        options: [ status, apply, crowd, keywords, remove ]
         default: status
 
 permissions:
@@ -47,7 +47,7 @@ jobs:
         run: |
           MODE="${{ inputs.mode }}"
           if [ -z "$MODE" ]; then MODE=$(awk 'NF{print $1; exit}' cloud/deploy/SEED_DEMO); fi
-          case "$MODE" in status|apply|remove) ;; *) echo "::error::mode must be status, apply or remove"; exit 1;; esac
+          case "$MODE" in status|apply|crowd|keywords|remove) ;; *) echo "::error::mode must be status, apply, crowd, keywords or remove"; exit 1;; esac
           gcloud run jobs deploy dore-seed-demo --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
             --service-account "${{ vars.GCP_RUN_SA }}" --max-retries 0 --task-timeout 900 --memory 1Gi \
             --command python --args="-m,tools.seed_demo,$MODE" \

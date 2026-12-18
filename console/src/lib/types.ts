@@ -60,12 +60,17 @@ export type StaffRow = {
   revoked_at: string | null;
 };
 
+export type Deck = {
+  shrink_pct: number; fade_pct: number; lag_pct: number; snap: boolean; snap_ms: number; page_size: number; corner_dp: number;
+};
+
 export type Settings = {
   moderation: {
     auto_hide_reports: number; new_account_days: number; strict_after_strikes: number;
     limits_new: Record<string, number>; limits_old: Record<string, number>;
   };
   switches: { usage_paused: boolean; publishing_paused: boolean };
+  deck: Deck;
   bounds: Record<string, [number, number]>;
   editable: boolean;
   info: {
