@@ -66,6 +66,7 @@ object CommunitiesEntry {
         PushTokens.init(app)
         Dore.init(app)
         Usage.init(app)
+        WordPacks.init(app)
         analytics = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).getBoolean("analytics", false)
         if (analytics) event(Event.BETA_OPEN)
         PushTokens.register()

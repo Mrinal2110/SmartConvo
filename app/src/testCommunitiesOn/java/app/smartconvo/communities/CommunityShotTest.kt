@@ -73,7 +73,7 @@ class CommunityShotTest {
         path.startsWith("/communities/c1/publications") -> JSONObject().put("items", JSONArray().put(pub("p2", "Term 2 exam timetable", "notice", "Greenfield School"))).put("drafts", JSONArray())
         path.startsWith("/communities/") -> community
         path.startsWith("/me/following") -> JSONObject().put("following", JSONArray()).put("owned", JSONArray().put(community))
-        path.startsWith("/me/profile") -> JSONObject().put("name", "Mrinal Mandapaka").put("username", "livingasdesired").put("bio", "Notes and study material for students.")
+        path.startsWith("/me/profile") -> JSONObject().put("name", "Arvind Bhaskar").put("username", "arvind.reads").put("bio", "Notes and study material for students.")
             .put("setup_done", true).put("followers", 12).put("following", 4).put("communities", JSONArray().put(community))
         path.startsWith("/me/activity") -> JSONObject()
             .put("shelf", JSONArray().put(pub("p1", "The Little Prince", "book").put("busiest", JSONObject().put("label", "what is essential…").put("discussions", 5).put("doubts", 6)))
@@ -97,7 +97,7 @@ class CommunityShotTest {
         Api.fake = { m, p, _ -> answer(m, p) }
         Dore.verified.value = true
         vm = AppViewModel(ApplicationProvider.getApplicationContext())
-        vm.updateDisplayName("Mrinal Mandapaka")
+        vm.updateDisplayName("Arvind Bhaskar")
         host = CommunitiesHost(vm, {}, {}, {})
     }
 

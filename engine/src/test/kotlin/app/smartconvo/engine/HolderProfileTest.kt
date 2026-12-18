@@ -10,13 +10,13 @@ import kotlin.test.assertEquals
  * holder's address lines. Every wording here failed before the profile existed (reported from a real phone).
  */
 class HolderProfileTest {
-    private val text = """Mandapaka Mrinal
-# FLAT NO-502, D BLOCK,AGRAHARA DASARAHALLI,MAGADI
+    private val text = """Joshi Meena
+# FLAT NO-208, B BLOCK,SHANTI NAGAR,TEMPLE
 
 PPBL Noida branch, Skymark One, Sector-98, Noida- Uttar Pradesh, India GSTIN - 09AAICP7470Q1ZG
 
-ROAD,BANGALORE NORTH,BANGALORE,RAHEJA PARK,BASAVESHWARANAGAR,AGRAHARA KARNATAKA,INDIA,560079
-7093260903 , mrinal.myindia@gmail.com
+ROAD,MYSURU SOUTH,MYSURU,GREEN PARK,VIJAYANAGAR,SHANTI KARNATAKA,INDIA,570017
+9000054321 , meena.joshi@mail.example
 
 CKYC ID: XXXXXXXXXX5175*
 
@@ -30,22 +30,22 @@ TOTAL WITHDRAWAL: Rs. 75,432.72
 
 CLOSING BALANCE: Rs. 3,078.31
 
-ACCOUNT NUMBER: 917093260903
+ACCOUNT NUMBER: 919000054321
 
 ACCOUNT TYPE: SAVINGS
 
 IFSC: PYTM0123456
 
-NOMINEE: LAKSHMI
+NOMINEE: SITA
 """
     private fun engine() = AnswerEngine(ConversationSuite.libraryOf(listOf("Statement Nov 23.txt" to text.toByteArray())))
-    private val address = "Flat NO-502, D Block, Agrahara Dasarahalli, Magadi Road, Bangalore North, Bangalore, Raheja Park, Basaveshwaranagar, Agrahara Karnataka, India, 560079."
+    private val address = "Flat NO-208, B Block, Shanti Nagar, Temple Road, Mysuru South, Mysuru, Green Park, Vijayanagar, Shanti Karnataka, India, 570017."
 
     @Test fun `whose document it is`() {
         val e = engine()
-        assertEquals("It's Mandapaka Mrinal's statement.", e.ask("Whose statement is this?").display)
-        assertEquals("Mandapaka Mrinal.", e.ask("What is the account holder name?").display)
-        assertEquals("Mandapaka Mrinal.", e.ask("account holder name").display)
+        assertEquals("It's Joshi Meena's statement.", e.ask("Whose statement is this?").display)
+        assertEquals("Joshi Meena.", e.ask("What is the account holder name?").display)
+        assertEquals("Joshi Meena.", e.ask("account holder name").display)
     }
 
     @Test fun `the holder's address joined across the bank's column`() {
@@ -55,14 +55,14 @@ NOMINEE: LAKSHMI
     }
 
     @Test fun `phone is not the account number`() {
-        assertEquals("7093260903.", engine().ask("Phone number?").display)
-        assertEquals("7093260903.", engine().ask("What's my mobile number?").display)
+        assertEquals("9000054321.", engine().ask("Phone number?").display)
+        assertEquals("9000054321.", engine().ask("What's my mobile number?").display)
     }
 
     @Test fun `email and labelled fields still work`() {
         val e = engine()
-        assertEquals("mrinal.myindia@gmail.com.", e.ask("Email?").display)
-        assertEquals("Nominee: LAKSHMI.", e.ask("Who is the nominee?").display)
+        assertEquals("meena.joshi@mail.example.", e.ask("Email?").display)
+        assertEquals("Nominee: SITA.", e.ask("Who is the nominee?").display)
     }
 
     @Test fun `every profile answer cites the text it came from`() {

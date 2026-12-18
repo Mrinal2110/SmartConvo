@@ -35,7 +35,7 @@ class ScreensShotTest {
         FakeAndroidKeyStore.install()
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = AppViewModel(app)
-        vm.updateDisplayName("Mrinal Mandapaka")
+        vm.updateDisplayName("Arvind Bhaskar")
         // The library opens in the background; import once it's there.
         val lib = AppViewModel::class.java.getDeclaredField("library").apply { isAccessible = true }
         repeat(200) { if (lib.get(vm) == null) { ShadowLooper.idleMainLooper(); Thread.sleep(50) } }
@@ -127,6 +127,6 @@ class ScreensShotTest {
     @Test fun homeLight() { val v = vm(); shot("01-home-light", dark = false) { MainScreen(v) } }
 
     companion object {
-        const val SAMPLE = "Payments Bank\nStatement of account\nNAME : MRINAL MANDAPAKA\nOpening balance : Rs. 12,000.00\nClosing balance : Rs. 17,488.00\n"
+        const val SAMPLE = "Payments Bank\nStatement of account\nNAME : MEENA JOSHI\nOpening balance : Rs. 12,000.00\nClosing balance : Rs. 17,488.00\n"
     }
 }

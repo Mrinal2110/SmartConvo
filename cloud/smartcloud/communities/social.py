@@ -112,7 +112,8 @@ def discover(kind: str = Query(default="all", pattern="^(all|school|books|societ
     if kind != "all":
         q = q.where(filter=fs.FieldFilter("kind", "==", kind))
     communities = sorted(((s.id, s.to_dict()) for s in q.limit(100).stream()),
-                         key=lambda x: (not x[1].get("verified"), -x[1].get("followers", 0)))[:12]
+                         key=lambda x: (not x[1].get("official"), not x[1].get("verified"), -x[1].get("followers", 0),
+                                        x[1].get("handle", "")))[:12]
     return {"popular": [publication_out(pid, p) for pid, p in popular],
             "verified_new": [publication_out(pid, p) for pid, p in verified],
             "communities": [community_out(cid, d, _follows(db, c.uid, cid)) for cid, d in communities]}

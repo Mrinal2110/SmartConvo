@@ -39,7 +39,7 @@ class ConversationTourTest {
     private val ctx get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val testAssets get() = InstrumentationRegistry.getInstrumentation().context.assets
     private val shots by lazy { File(ctx.filesDir, "shots").apply { deleteRecursively(); mkdirs() } }
-    private val documents = listOf("Mrinal-Resume.pdf", "Forest-Cafe-Pitch-Deck.pdf", "Leave-Policy.txt", "Invoice-INV-2026-0417.docx")
+    private val documents = listOf("Arvind-Resume.pdf", "Forest-Cafe-Pitch-Deck.pdf", "Leave-Policy.txt", "Invoice-INV-2026-0417.docx")
 
     private data class Q(val conversation: String, val category: String, val question: String, val expect: String, val scope: List<String>) {
         fun accepts(a: String) = expect.split("||").any { alt -> alt.split("&&").all { a.contains(it.trim(), ignoreCase = true) } }

@@ -152,7 +152,7 @@ object Holder {
         return out
     }
 
-    /** "Name: Mandapaka Mrinal", or a "Customer Name" line with the value on the next line. */
+    /** "Name: Joshi Meena", or a "Customer Name" line with the value on the next line. */
     private fun labelled(doc: DocumentRevision, lines: List<Line>, label: Regex, joinFollowing: Boolean = false): Value? {
         for ((i, l) in lines.withIndex()) {
             val m = label.find(l.text) ?: continue

@@ -143,7 +143,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     SetRow("Clear chat history", chevron = false) { confirmClear = true }
                     if (CommunitiesEntry.ENABLED) {
                         var shared by remember { mutableStateOf(CommunitiesEntry.usageShared) }
-                        SwitchRow("Share anonymous usage stats", null, shared) { shared = it; CommunitiesEntry.shareUsage(it) }
+                        SwitchRow("Share anonymous usage stats", "Which features you use, your file types, and how dore found answers. Never your files, questions or answers. Kept one year.", shared) { shared = it; CommunitiesEntry.shareUsage(it) }
                     }
                 }
 
@@ -430,7 +430,7 @@ private fun VoicePicker(vm: AppViewModel, onDone: () -> Unit) {
     )
 }
 
-/** Say it like this: words the voice should say differently, whole words only ("GST" → "G S T", "Mrinal" → "Mri-nal"). */
+/** Say it like this: words the voice should say differently, whole words only ("GST" → "G S T", "Arvind" → "Ar-vind"). */
 @Composable
 private fun SayItLikeThis(vm: AppViewModel, onDone: () -> Unit) {
     val rows = remember { androidx.compose.runtime.mutableStateListOf<Pair<String, String>>().apply { addAll(vm.pronunciations.toList()); add("" to "") } }

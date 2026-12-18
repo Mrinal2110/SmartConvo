@@ -50,7 +50,7 @@ object Contacts {
             find(text).firstOrNull()?.let { m -> return answered("${m.value.trim()}.", listOf(cite(d, r.block, r.block.text.indexOf(m.value).coerceAtLeast(0), (r.block.text.indexOf(m.value) + m.value.length).coerceAtLeast(m.value.length)))) }
         }
         val blocks = docs.flatMap { d -> d.blocks.filter { it.kind != BlockKind.FURNITURE }.map { d to it } }
-        // Documents that name the subject ("Mrinal's email": the résumé, not the HR policy's "contact HR at").
+        // Documents that name the subject ("Arvind's email": the résumé, not the HR policy's "contact HR at").
         var about: Set<String>? = null
         if (subject.isNotEmpty()) {
             val named = blocks.filter { (_, b) -> val tt = Text.tokens(b.text); subject.all { it in tt } }
