@@ -47,15 +47,17 @@ object CommunitiesEntry {
     }
 
     /**
-     * Logs one fixed event name, with no parameters, only when analytics is on: to Firebase Analytics (GA4)
-     * and to DoRe's own database (Usage), the same way iOS and Windows do (design/analytics.json).
+     * Logs one fixed event name only when analytics is on: to Firebase Analytics (GA4) and to DoRe's own database
+     * (Usage), the same way iOS and Windows do (design/analytics.json). [props] are the event's fixed choices from
+     * that contract (file type, page range…), never a name or any text.
      */
-    fun event(event: Event?) {
+    fun event(event: Event?, props: Map<String, String> = emptyMap()) {
         val app = context ?: return
         if (!analytics || event == null || !Dore.configured) return
         val name = event.name.lowercase()
-        runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app).logEvent(name, null) }
-        Usage.add(name)
+        val params = if (props.isEmpty()) null else android.os.Bundle().apply { props.forEach { (k, v) -> putString(k, v) } }
+        runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app).logEvent(name, params) }
+        Usage.add(name, props)
     }
 
     fun init(app: Application) {
