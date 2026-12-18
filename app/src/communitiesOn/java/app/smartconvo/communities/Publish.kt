@@ -192,7 +192,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 20.dp)) {
             KitTop(if (notice) "New notice" else "New publication", host.back) {
-                if (done == null) PillButton("Publish", enabled = ready, modifier = Modifier.height(44.dp)) {
+                if (done == null) PillButton("Publish", enabled = ready, modifier = Modifier.height(38.dp)) {
                     val opts = PublishOptions(
                         category = CATEGORIES[category].first, description = description.trim(), pages = file?.pages,
                         contents = file?.contents.orEmpty(), allowSaving = allowSaving, allowDiscussions = discussions && !notice,

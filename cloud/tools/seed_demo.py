@@ -521,6 +521,72 @@ def link(username: str, be=None) -> dict:
     return made
 
 
+FIRST = ["Aarav", "Diya", "Kabir", "Meera", "Rohan", "Anaya", "Vihaan", "Isha", "Arjun", "Saanvi", "Dev", "Tara",
+         "Neel", "Kavya", "Yash", "Riya", "Ishan", "Nisha", "Kiran", "Leela", "Omar", "Zoya", "Sam", "Priya", "Jay",
+         "Asha", "Ravi", "Maya", "Nikhil", "Sara"]
+LAST = ["Rao", "Iyer", "Shah", "Nair", "Das"]
+DEMO_PEOPLE = 60     # made-up people: all follow the tester, the tester follows 40 back (friends), each owns a demo community
+
+
+def _person_names() -> list[tuple[str, str]]:
+    out = []
+    for i in range(DEMO_PEOPLE):
+        first, last = FIRST[i % len(FIRST)], LAST[(i // len(FIRST) + i) % len(LAST)]
+        out.append((f"{first} {last}", f"{first.lower()}_{last.lower()}_demo"[:31]))
+    return out
+
+
+def people(username: str, be=None) -> dict:
+    """Made-up people for the friends pages: 60 people (users + usernames, tagged demo), each owning one demo
+    community, all following [username]; [username] follows 40 of them back (friends); a few follow each other."""
+    from smartcloud.communities import backend
+    from smartcloud.communities.people import _set
+    from firebase_admin import firestore
+    be = be or backend.get()
+    db = be.db
+    name = username.strip().lstrip("@").lower()
+    hits = [snap.id for snap in db.collection("users").where(filter=firestore.FieldFilter("username", "==", name)).limit(2).stream()]
+    if len(hits) != 1:
+        return {"people": False, "found": len(hits)}
+    me = hits[0]
+    owned = sorted(cid for cid in _demo_ids(db, "communities")
+                   if (db.collection("communities").document(cid).get().to_dict() or {}).get("owner_uid") == DEMO_UID)
+    made = {"people": 0, "edges": 0, "communities_owned": 0}
+    uids = []
+    for i, (full, uname) in enumerate(_person_names()):
+        uid = f"demo-person-{i:02d}"
+        held = db.collection("handles").document(uname).get()
+        if held.exists and held.to_dict().get("user_uid") != uid:
+            continue  # a real account has this username: leave it alone
+        if not db.collection("users").document(uid).get().exists:
+            made["people"] += 1
+        db.collection("users").document(uid).set({"name": full, "username": uname, "demo": True,
+                                                  "bio": "Made-up person for testing dore.", "created_at": _now()}, merge=True)
+        db.collection("handles").document(uname).set({"user_uid": uid, "demo": True, "created_at": _now()})
+        if i < len(owned):
+            db.collection("communities").document(owned[i]).update({"owner_uid": uid})
+            made["communities_owned"] += 1
+        uids.append(uid)
+
+    def edge(a, b):
+        if _set(db, a, b, True):
+            made["edges"] += 1
+        db.collection("people_follows").document(f"{a}_{b}").update({"demo": True})
+
+    for i, uid in enumerate(uids):
+        edge(uid, me)
+        if i < 40:
+            edge(me, uid)
+        if i + 1 < len(uids) and i % 3 == 0:
+            edge(uid, uids[i + 1])
+    return made
+
+
+def _now():
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc)
+
+
 def _demo_ids(db, coll: str) -> list[str]:
     from firebase_admin import firestore
     return [s.id for s in db.collection(coll).where(filter=firestore.FieldFilter("demo", "==", True)).stream()]
@@ -570,6 +636,19 @@ def remove(be=None, seconds: float | None = None) -> dict:
     for h in hs:
         db.collection("handles").document(h).delete()
     gone["handles"] = len(hs)
+    # made-up people: their follows (counters on real accounts kept honest), then the people themselves
+    edges = 0
+    for e in db.collection("people_follows").where(filter=firestore.FieldFilter("demo", "==", True)).stream():
+        d = e.to_dict()
+        for uid, field in ((d.get("follower"), "following_people"), (d.get("followee"), "followers_people")):
+            if uid and not uid.startswith("demo-person-"):
+                db.collection("users").document(uid).set({field: firestore.Increment(-1)}, merge=True)
+        e.reference.delete(); edges += 1
+    gone["people_follows"] = edges
+    ppl = [u for u in _demo_ids(db, "users") if u.startswith("demo-person-")]
+    for u in ppl:
+        db.collection("users").document(u).delete()
+    gone["people"] = len(ppl)
     for s in db.collection("counters").where(filter=firestore.FieldFilter("__name__", ">=", db.collection("counters").document(DEMO_UID + "_"))) \
             .where(filter=firestore.FieldFilter("__name__", "<", db.collection("counters").document(DEMO_UID + "`"))).stream():
         s.reference.delete()
@@ -579,7 +658,7 @@ def remove(be=None, seconds: float | None = None) -> dict:
 def status(be=None) -> dict:
     from smartcloud.communities import backend
     db = (be or backend.get()).db
-    return {k: len(_demo_ids(db, k)) for k in ("communities", "publications", "handles", "follows")}
+    return {k: len(_demo_ids(db, k)) for k in ("communities", "publications", "handles", "follows", "users", "people_follows")}
 
 
 def main(argv: list[str]) -> int:
@@ -587,6 +666,10 @@ def main(argv: list[str]) -> int:
     backend.set_backend(backend.Backend(pusher=type("P", (), {"send_topic": lambda *a: None,
                                                               "send_tokens": lambda *a: []})()))
     cmd = argv[1] if len(argv) > 1 else "status"
+    if cmd == "people":
+        print("people", people(argv[2]))
+        print("status", status())
+        return 0
     if cmd == "link":
         print("link", link(argv[2]))
         print("status", status())

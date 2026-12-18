@@ -44,7 +44,7 @@ def test_seed_apply_is_repeatable_and_remove_cleans_everything():
     be.db.collection("saves").document(f"tester1_{pid}").set({"uid": "tester1", "publication_id": pid})
     gone = seed_demo.remove(be)
     assert gone["communities"] == n_com and gone["publications"] == n_pubs and gone["follows"] == n_com and gone["activity"] == 1
-    assert seed_demo.status(be) == {"communities": 0, "publications": 0, "handles": 0, "follows": 0}
+    assert seed_demo.status(be) == {"communities": 0, "publications": 0, "handles": 0, "follows": 0, "users": 0, "people_follows": 0}
     left = [s.id for s in be.db.collection("communities").stream()]
     assert left == ["real"]
     assert not list(be.db.collection("saves").stream())
@@ -74,4 +74,25 @@ def test_crowd_fills_home_and_profile_and_removes_cleanly():
     assert p["demo"] and p["keywords"] and "loved" in p["reactions"]
     assert seed_demo.crowd(be, tester="bru")["publications"] == 0  # repeatable
     seed_demo.remove(be)
-    assert seed_demo.status(be) == {"communities": 0, "publications": 0, "handles": 0, "follows": 0}
+    assert seed_demo.status(be) == {"communities": 0, "publications": 0, "handles": 0, "follows": 0, "users": 0, "people_follows": 0}
+
+
+def test_demo_people_follow_the_tester_and_remove_cleanly():
+    from smartcloud.communities import backend
+    from smartcloud.communities.api import Caller
+    from smartcloud.communities.people import my_people
+    from tools import seed_demo
+    be = backend.get()
+    host = os.environ["FIRESTORE_EMULATOR_HOST"]
+    httpx.delete(f"http://{host}/emulator/v1/projects/{PROJECT}/databases/(default)/documents")
+    seed_demo.crowd(be, tester="bru")
+    be.db.collection("users").document("bru").set({"name": "Bru", "username": "bru_test"})
+    made = seed_demo.people("bru_test", be)
+    assert made["people"] == seed_demo.DEMO_PEOPLE and made["communities_owned"] == seed_demo.DEMO_PEOPLE - 10
+    mine = my_people(Caller("bru", anonymous=False, moderator=False))
+    assert len(mine["followers"]) == 60 and len(mine["following"]) == 40 and len(mine["friends"]) == 40
+    assert seed_demo.people("bru_test", be)["edges"] == 0  # repeatable
+    seed_demo.remove(be)
+    assert seed_demo.status(be)["users"] == 0 and seed_demo.status(be)["people_follows"] == 0
+    d = be.db.collection("users").document("bru").get().to_dict()
+    assert d.get("followers_people", 0) == 0 and d.get("following_people", 0) == 0

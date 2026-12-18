@@ -82,6 +82,12 @@ function DeckPreview({ d }: { d: Deck }) {
   );
 }
 
+const FEELS: Record<string, Partial<Deck>> = {
+  Calm: { follow_pct: 20, speed_pct: 80, fling_pct: 80 },
+  Normal: { follow_pct: 30, speed_pct: 100, fling_pct: 120 },
+  Quick: { follow_pct: 100, speed_pct: 140, fling_pct: 200 },
+};
+
 const PRESETS: Record<string, Partial<Deck>> = {
   Tilt: { tilt10: 32, max_tilt: 16, back_shrink10: 35, away_dp: 280, away_tilt10: 55, depth: 90 },
   Flat: { tilt10: 0, max_tilt: 0, back_shrink10: 25, away_dp: 300, away_tilt10: 0, depth: 60 },
@@ -89,9 +95,9 @@ const PRESETS: Record<string, Partial<Deck>> = {
 };
 
 type Num = "shrink_pct" | "fade_pct" | "lag_pct" | "snap_ms" | "page_size" | "corner_dp" | "gap_dp" | "pages" | "desc_lines"
-  | "behind" | "tilt10" | "max_tilt" | "away_tilt10" | "away_dp" | "depth" | "back_shrink10" | "dim_pct" | "speed_pct" | "fling_pct";
+  | "behind" | "tilt10" | "max_tilt" | "away_tilt10" | "away_dp" | "depth" | "back_shrink10" | "dim_pct" | "speed_pct" | "fling_pct" | "follow_pct";
 type Flag = "snap" | "hide_head" | "pull_refresh" | "double_tap_source" | "show_sources" | "show_types" | "show_reason"
-  | "mark_keywords" | "show_bookmark" | "show_loved" | "show_ask" | "show_end" | "keyword_chips";
+  | "mark_keywords" | "show_bookmark" | "show_loved" | "show_ask" | "show_end" | "keyword_chips" | "tap_focus" | "show_counts" | "show_hud" | "show_char_count";
 
 /** Home deck feel (Bru: design knobs are admin-only; every user gets the same screen). Phones pick it up on their next start. */
 export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
@@ -150,6 +156,11 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
           {slider("dim_pct", "Darken behind", "How dark the furthest card gets (dark mode; light mode a third of it).", "%")}
           {slider("away_dp", "Fly-away distance", "How far the front card travels up as it leaves.", " dp")}
           {slider("away_tilt10", "Fly-away tilt", "How much the leaving card tips as it goes, in tenths of a degree.")}
+          <div className="md:col-span-2 flex items-center gap-2"><span className="text-xs muted">Feel preset:</span>
+            {Object.entries(FEELS).map(([name, p]) => <button key={name} className="btn btn-xs btn-outline" disabled={!s.editable}
+              onClick={() => setD({ ...d, ...p })}>{name}</button>)}</div>
+          {slider("follow_pct", "Back cards follow", "100% = the cards behind move at once. Lower = they trail calmly behind the front card.", "%")}
+          {toggle("tap_focus", "Tap to focus", "Tap brings a card forward and holds it; scrolling releases it. Off = tap opens the post.")}
           {slider("speed_pct", "Finger speed", "100% = one card per about 170 dp of drag.", "%")}
           {slider("fling_pct", "Flick strength", "How far a quick flick carries the deck.", "%")}
         </>)}
@@ -171,10 +182,13 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
           {toggle("show_bookmark", "Bookmark button", "Save a post for later.")}
           {toggle("show_loved", "Loved button", "With the count of loves.")}
           {toggle("show_ask", "Ask button", "Ask the document a question.")}
+          {toggle("show_counts", "Counts on buttons", "How many bookmarked and loved it.")}
+          {toggle("show_char_count", "Characters used", "\"120/300\" at the bottom right of each card.")}
         </>)}
         {group("Top and bottom of Home", <>
           {toggle("show_sources", "Who-posted row", "Chips under the top bar to show one community's posts.")}
-          {toggle("show_types", "File-type row", "Chips for PDF, Word, Text and so on, with the count.")}
+          {toggle("show_types", "File-type row", "Chips for PDF, Word, Text and so on, with coloured dots.")}
+          {toggle("show_hud", "Position counter", "\"03/25\" at the end of the file-type row.")}
           {toggle("show_end", "\"You're all caught up\" line", "Plain text after the last card.")}
         </>)}
         {group("Loading", <>

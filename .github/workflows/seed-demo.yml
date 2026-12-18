@@ -48,7 +48,7 @@ jobs:
           MODE="${{ inputs.mode }}"
           ARG=""
           if [ -z "$MODE" ]; then MODE=$(awk 'NF{print $1; exit}' cloud/deploy/SEED_DEMO); ARG=$(awk 'NF{print $2; exit}' cloud/deploy/SEED_DEMO); fi
-          case "$MODE" in status|apply|crowd|keywords|remove|link) ;; *) echo "::error::mode must be status, apply, crowd, keywords, remove or link"; exit 1;; esac
+          case "$MODE" in status|apply|crowd|keywords|remove|link|people) ;; *) echo "::error::mode must be status, apply, crowd, keywords, remove, link or people"; exit 1;; esac
           case "$ARG" in ""|[a-z0-9_]*) ;; *) echo "::error::bad argument"; exit 1;; esac
           gcloud run jobs deploy dore-seed-demo --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
             --service-account "${{ vars.GCP_RUN_SA }}" --max-retries 0 --task-timeout 900 --memory 1Gi \

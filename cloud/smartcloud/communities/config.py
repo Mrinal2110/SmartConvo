@@ -60,6 +60,11 @@ DEFAULTS = {
         "speed_pct": 100,       # finger speed: 100 = one card per ~170 dp of drag
         "fling_pct": 100,       # how far a flick carries
         "keyword_chips": True,  # the reader's keywords float at both sides; the front card's ones light up
+        "follow_pct": 20,       # how closely the back cards follow the front one: 100 = at once, 20 = calm trailing (prototype Calm)
+        "tap_focus": True,      # tap = focus the card (it comes forward; scroll releases it); off = tap opens the post
+        "show_counts": True,    # bookmark and loved counts on the card buttons
+        "show_hud": True,       # "03/25" position counter next to the file-type chips
+        "show_char_count": True,  # "120/300" characters used, bottom right of each card
     },
 }
 
@@ -88,6 +93,7 @@ BOUNDS = {
     "dim_pct": (0, 80),
     "speed_pct": (30, 300),
     "fling_pct": (0, 300),
+    "follow_pct": (5, 100),
 }
 
 # Settings that are one word from a fixed list.
@@ -159,7 +165,7 @@ def validate(name: str, value: dict) -> dict:
     if name == "deck":
         for key in ("shrink_pct", "fade_pct", "lag_pct", "snap_ms", "page_size", "corner_dp", "gap_dp", "pages", "desc_lines",
                     "behind", "tilt10", "max_tilt", "away_tilt10", "away_dp", "depth", "back_shrink10", "dim_pct", "speed_pct",
-                    "fling_pct"):
+                    "fling_pct", "follow_pct"):
             lo, hi = BOUNDS[key]
             if not lo <= merged[key] <= hi:
                 raise ValueError(f"{key} must be between {lo} and {hi}")

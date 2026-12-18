@@ -407,6 +407,9 @@ def feed(before: str | None = Query(default=None, max_length=40), limit: int = Q
     fs = _fs()
     ids = [s.to_dict()["community_id"] for s in
            db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream()]
+    # People you follow bring their communities with them (0.9.6).
+    from .people import followed_people_communities
+    ids = list(dict.fromkeys(ids + followed_people_communities(db, c.uid)))
     cutoff = None
     if before:
         try:
@@ -1182,6 +1185,8 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
     fs = _fs()
     for f in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream():
         f.reference.delete()
+    from .people import erase as erase_people
+    erase_people(db, c.uid)
     for t in db.collection("push_tokens").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(50).stream():
         t.reference.delete()
     user = db.collection("users").document(c.uid)

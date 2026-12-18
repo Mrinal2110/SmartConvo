@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -131,6 +132,8 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var unread by remember { mutableIntStateOf(0) }
     var picking by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf<String?>(null) } // the feed's next page, loaded as you near the end
+    var fileSheet by remember { mutableStateOf<Publication?>(null) }
     var chosen by remember { mutableStateOf(setOf<String>()) }
     var type by remember { mutableStateOf("All") }
     var saved by remember { mutableStateOf(prefs.getStringSet("saved", emptySet()).orEmpty()) }
@@ -151,6 +154,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 pages += items
                 cursor = next ?: break
             }
+            more = cursor
             val followed = Seen.keepAll(pages.distinctBy { it.id })
             val ids = followed.map { it.id }.toSet()
             // Posts from outside what you follow come in only when they mention one of your keywords: the cloud
@@ -232,10 +236,12 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                     val h = shown[i]
                     DeckCard(
                         h, saved = h.p.id in saved, loved = h.p.id in loved, keywords = keywords, look = look,
-                        onOpen = { host.open("publication", h.p.id) },
+                        // Prototype: one tap focuses the card (it comes forward and stays), a second tap releases it.
+                        onOpen = { if (look.tapFocus) deck.focused = if (deck.focused == h.p.id) null else h.p.id else host.open("publication", h.p.id) },
                         onSource = { host.open("community", h.p.communityId) },
                         onSave = { toggleSave(h.p) }, onLove = { toggleLove(h.p) },
                         onAsk = { host.open("publication", h.p.id) },
+                        focused = deck.focused == h.p.id, onFile = { fileSheet = h.p },
                     )
                 } else EndCard("You're all caught up", "Pick more keywords or follow more people to see more documents.", solid = true)
             }
@@ -243,9 +249,29 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 when {
                     !Dore.configured -> EndCard("Community isn't connected", "This build has no Community server, so Home has nothing to show.")
                     !loaded && busy -> Spinner()
-                    busy && loaded -> androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 40.dp), color = Muted)
                 }
                 error?.let { Status(it, true) }
+            }
+            // Pull to refresh pill and the focus hint (prototype #ptr, #focus-hint).
+            val pullGoPx = with(LocalDensity.current) { 60.dp.toPx() }
+            val refreshing = busy && loaded
+            if (deck.pull > 4f || refreshing) TopPill(
+                when { refreshing -> "Refreshing…"; deck.pull >= pullGoPx -> "Release to refresh"; else -> "Pull to refresh" },
+                spinning = refreshing, yPx = deckTopPx + deck.pull - with(LocalDensity.current) { 40.dp.toPx() },
+            )
+            if (deck.focused != null) TopPill("Focused · Scroll to release · Double-tap for the source", spinning = false,
+                yPx = deckTopPx - with(LocalDensity.current) { 6.dp.toPx() })
+            // Load the next page as the front card nears the end.
+            val front = deck.index.value.roundToInt()
+            LaunchedEffect(front >= shown.size - 4, more) {
+                val cur = more
+                if (front >= shown.size - 4 && cur != null && !busy) {
+                    val (items, next) = runCatching { Api.feed(cur, look.pageSize) }.getOrNull() ?: return@LaunchedEffect
+                    more = next
+                    val have = posts.map { it.p.id }.toSet()
+                    posts = (posts + Seen.keepAll(items).filter { it.id !in have }.map { HomePost(it, "Following", matchedIn(it, keywords)) })
+                        .sortedByDescending { it.p.publishedAt.orEmpty() }
+                }
             }
             if (look.keywordChips) {
                 val frontI = deck.index.value.roundToInt().coerceIn(0, (shown.size - 1).coerceAtLeast(0))
@@ -341,14 +367,26 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 }
                 val types = listOf("All") + posts.map { typeOf(it.p) }.distinct().sorted()
                 if (look.showTypes && posts.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(top = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    items(types, key = { "t$it" }) { t -> HomeChip(t, t == type) { type = t } }
-                    item { Text("%02d".format(shown.size), color = Muted, fontSize = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.padding(start = 6.dp)) }
+                    items(types, key = { "t$it" }) { t -> HomeChip(t, t == type, dot = if (t == "All") null else typeColor(t)) { type = t } }
+                    if (look.showHud) item {
+                        // "03/25": where you are in the deck (prototype HUD); the list shows the total only.
+                        val pos = if (deckMode) (deck.index.value.roundToInt() + 1).coerceAtMost(shown.size) else shown.size
+                        Text(if (deckMode) "%02d/%02d".format(pos, shown.size) else "%02d".format(shown.size), color = Muted, fontSize = 13.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.padding(start = 6.dp))
+                    }
                 }
             }
         }
         // The status bar strip stays solid while the head slides under it.
         if (look.hideHead) Box(Modifier.align(Alignment.TopCenter).zIndex(3f).fillMaxWidth()
             .windowInsetsTopHeight(WindowInsets.statusBars).background(Bar))
+    }
+
+    fileSheet?.let { fp ->
+        ModalBottomSheet(
+            onDismissRequest = { fileSheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
+        ) { FileSheet(fp, onClose = { fileSheet = null }, open = { r, id -> fileSheet = null; host.open(r, id) }) }
     }
 
     if (picking) ModalBottomSheet(
@@ -358,13 +396,18 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
 }
 
 @Composable
-private fun HomeChip(label: String, on: Boolean, dashed: Boolean = false, onClick: () -> Unit) {
+private fun HomeChip(label: String, on: Boolean, dashed: Boolean = false, dot: Color? = null, onClick: () -> Unit) {
     Box(
         Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Pill else Color.Transparent)
             .border(1.dp, if (on) Pill else if (dashed) Muted else Line, RoundedCornerShape(17.dp))
             .pressable(label = label, onClick = onClick).semantics { role = Role.Button; selected = on }.padding(horizontal = 13.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1) }
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (dot != null) { Box(Modifier.size(7.dp).clip(CircleShape).background(dot)); Spacer(Modifier.width(6.dp)) }
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1)
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -372,17 +415,21 @@ private fun HomeChip(label: String, on: Boolean, dashed: Boolean = false, onClic
 private fun DeckCard(
     h: HomePost, saved: Boolean, loved: Boolean, keywords: List<String>, look: DeckLook = DeckLook(), ink: CardInk = COMMUNITY_INK,
     onOpen: () -> Unit, onSource: () -> Unit, onSave: () -> Unit, onLove: () -> Unit, onAsk: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier, focused: Boolean = false, onFile: () -> Unit = onOpen,
 ) {
     val p = h.p
     val pinned = p.pinnedUntil != null
     val corner = look.cornerDp
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(corner.dp)).background(ink.bg).border(1.dp, ink.line, RoundedCornerShape(corner.dp))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(corner.dp)).background(ink.bg)
+            .border(if (focused) 2.dp else 1.dp, if (focused) ink.accent else ink.line, RoundedCornerShape(corner.dp))
             .combinedClickable(onClick = onOpen, onDoubleClick = if (look.doubleTapSource) onSource else null, onClickLabel = "Open the post").padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (pinned) { Icon(painterResource(R.drawable.nk_pin), null, Modifier.size(14.dp), tint = ink.accent); Spacer(Modifier.width(4.dp)) }
+            if (pinned) {
+                Icon(painterResource(R.drawable.nk_pin), null, Modifier.size(14.dp), tint = ink.accent)
+                Text("Pinned", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink.accent, modifier = Modifier.padding(start = 3.dp, end = 6.dp))
+            }
             Text(p.communityName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (p.verified) Box(
                 Modifier.padding(start = 4.dp).size(15.dp).clip(CircleShape).background(ink.accent),
@@ -399,10 +446,12 @@ private fun DeckCard(
         )
         if (p.kind != "text") Row(
             Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, ink.line, RoundedCornerShape(14.dp))
-                .pressable(label = "Open the file", onClick = onOpen).padding(horizontal = 12.dp, vertical = 10.dp),
+                .pressable(label = "Open the file", onClick = onFile).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(typeOf(p).uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ink.accent, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            // The file-type tag in its colour (prototype .ftag), white letters.
+            Text(typeOf(p).uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(typeColor(typeOf(p))).padding(horizontal = 5.dp, vertical = 2.dp))
             Spacer(Modifier.width(10.dp))
             Text(fileName(p), fontSize = 14.sp, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(deckSize(p.size), fontSize = 12.sp, color = ink.muted, modifier = Modifier.padding(start = 8.dp))
@@ -410,10 +459,20 @@ private fun DeckCard(
         if (look.showBookmark || look.showLoved || look.showAsk) Row(
             Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (look.showBookmark) CardAction(if (saved) "★ Saved" else "☆ Bookmark", saved, ink, onSave)
             val loves = (p.reactions["loved"] ?: 0)
-            if (look.showLoved) CardAction((if (loved) "♥ " else "♡ ") + "Loved" + if (loves > 0) " $loves" else "", loved, ink, onLove)
+            if (look.showCounts) {
+                // Prototype: "★ 12  ♥ 34  Ask", the counts right on the buttons.
+                if (look.showBookmark) CardAction("★ ${p.saves}", saved, ink, onSave)
+                if (look.showLoved) CardAction("♥ $loves", loved, ink, onLove)
+            } else {
+                if (look.showBookmark) CardAction(if (saved) "★ Saved" else "☆ Bookmark", saved, ink, onSave)
+                if (look.showLoved) CardAction((if (loved) "♥ " else "♡ ") + "Loved", loved, ink, onLove)
+            }
             if (look.showAsk) CardAction("Ask", false, ink, onAsk)
+            if (look.showCharCount) {
+                Spacer(Modifier.weight(1f))
+                Text("${p.title.length + p.description.length}/300", fontSize = 11.sp, color = ink.muted, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            }
         }
     }
 }
@@ -467,3 +526,61 @@ private fun matchedIn(p: Publication, keywords: List<String>): List<String> =
 internal class CardInk(val bg: Color, val text: Color, val muted: Color, val line: Color, val pill: Color, val onPill: Color, val accent: Color)
 internal val COMMUNITY_INK = CardInk(Color.White, Color(0xFF0A0A0A), Color(0xFF6B7280), Color(0x1A000000), Color(0xFF0A0A0A), Color.White, Color(0xFF005EA8))
 internal val PERSON_INK = CardInk(Color(0xFF161616), Color(0xFFFAFAFA), Color(0xFF9CA3AF), Color(0x2EFFFFFF), Color(0xFFFAFAFA), Color(0xFF161616), Color(0xFF78CAFF))
+
+/** File-type colours from the prototype (FT): PDF red, Word blue, sheets green, slides orange, photos purple. */
+private fun typeColor(t: String): Color = when (t) {
+    "PDF" -> Color(0xFFEF4444); "Word" -> Color(0xFF2563EB); "Sheet", "Excel" -> Color(0xFF16A34A)
+    "Slides", "PowerPoint" -> Color(0xFFEA580C); "Photo" -> Color(0xFF9333EA); "Text" -> Color(0xFF64748B)
+    else -> Color(0xFF64748B)
+}
+
+/** A small rounded label floating over the deck (prototype #ptr and #focus-hint). */
+@Composable
+private fun TopPill(text: String, spinning: Boolean, yPx: Float) {
+    Box(Modifier.fillMaxWidth().zIndex(1.5f).offset { androidx.compose.ui.unit.IntOffset(0, yPx.toInt()) }, contentAlignment = Alignment.TopCenter) {
+        Row(
+            Modifier.clip(CircleShape).background(Card).border(1.dp, Line, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (spinning) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), color = TextHi, strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(text, fontSize = 11.sp, color = TextHi)
+        }
+    }
+}
+
+/** Tap the file on a card (prototype openFiles): the file, then Open, Ask this file, Open post and the community. */
+@Composable
+private fun FileSheet(p: Publication, onClose: () -> Unit, open: (String, String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Text("${p.communityName} · ${ago(p.publishedAt)} · 1 file", fontSize = 12.sp, color = Muted)
+        Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextHi, modifier = Modifier.padding(top = 2.dp))
+        Text("${deckSize(p.size)}${p.pages?.let { " · $it pages" } ?: ""} · ${p.saves} bookmarks", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+        Row(
+            Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(typeOf(p).uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(typeColor(typeOf(p))).padding(horizontal = 5.dp, vertical = 2.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(fileName(p), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            SheetButton("Open", primary = false) { open("publication", p.id) }
+        }
+        Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SheetButton("Ask this file", primary = true, modifier = Modifier.weight(1f)) { open("publication", p.id) }
+            SheetButton("Open post", primary = false, modifier = Modifier.weight(1f)) { open("publication", p.id) }
+        }
+        SheetButton(p.communityName, primary = false, modifier = Modifier.padding(top = 10.dp).fillMaxWidth()) { open("community", p.communityId) }
+    }
+}
+
+@Composable
+private fun SheetButton(label: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.height(38.dp).clip(CircleShape).background(if (primary) Pill else Color.Transparent)
+            .border(1.dp, if (primary) Pill else Line, CircleShape).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (primary) OnPill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+}
