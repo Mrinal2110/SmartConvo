@@ -44,6 +44,13 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
     val fields = mutableListOf<Field>()
     val passages = mutableListOf<Passage>()
     private val df = HashMap<String, Int>()
+    /**
+     * One copy of each word for all passages: a long book has millions of words but only tens of thousands of
+     * different ones, and a separate copy of every word took about 11 bytes of memory per byte of text.
+     */
+    private val wordPool = HashMap<String, String>()
+    private fun shared(tokens: List<String>): List<String> = tokens.map { t -> wordPool.getOrPut(t) { t } }
+
     private var avgLen = 1.0
     val docById: Map<String, DocumentRevision> = docs.associateBy { it.docId }
 
@@ -62,6 +69,7 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
         for (doc in docs) indexDoc(doc)
         passages.forEach { p -> p.tokens.toSet().forEach { df[it] = (df[it] ?: 0) + 1 } }
         avgLen = if (passages.isEmpty()) 1.0 else passages.sumOf { it.tokens.size }.toDouble() / passages.size
+        wordPool.clear()
     }
 
     fun subject(key: String?): Subject? = key?.let { k -> subjects.firstOrNull { it.key == k } }
@@ -135,9 +143,9 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
             }
             indexTables(doc, blocks.filter { it.kind == BlockKind.CELL }, subjectKey)
             for (b in blocks) {
-                passages += Passage(doc, b, subjectKey, Text.tokens((heading?.text ?: "") + " " + b.text), heading?.text)
+                passages += Passage(doc, b, subjectKey, shared(Text.tokens((heading?.text ?: "") + " " + b.text)), heading?.text)
             }
-            if (heading != null) passages += Passage(doc, heading, subjectKey, Text.tokens(heading.text))
+            if (heading != null) passages += Passage(doc, heading, subjectKey, shared(Text.tokens(heading.text)))
         }
     }
 

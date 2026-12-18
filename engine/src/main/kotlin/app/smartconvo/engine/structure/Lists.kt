@@ -102,6 +102,8 @@ object Lists {
         var best: Triple<DocumentRevision, Block, List<String>>? = null
         for (d in docs) for (b in d.blocks) {
             if (b.kind == BlockKind.FURNITURE || b.kind == BlockKind.CELL) continue
+            // A cheap look for the joining word first: the list pattern tried at every letter of a long book took ~40 s.
+            if (!INLINE_WORD.containsMatchIn(b.text)) continue
             for (m in INLINE_LIST.findAll(b.text.replace(Regex("\\s+"), " "))) {
                 val lead = Text.contentTokens(m.groupValues[1])
                 if (lead.none { it in words }) continue
@@ -121,6 +123,8 @@ object Lists {
     }
 
     private const val INLINE_MAX = 12
+
+    private val INLINE_WORD = Regex("(?i)\\b(?:including|such\\s+as|namely)\\b")
 
     // "<lead words>, including[, without limitation,] A, B, C and D" up to a bracket, semicolon or full stop.
     private val INLINE_LIST = Regex("(?i)([^,;.()]{3,120}?),?\\s+(?:including|such as|namely)(?:,? (?:but not limited to|without limitation),?)?:?\\s+([^;.()]{10,400})")

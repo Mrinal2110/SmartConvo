@@ -63,6 +63,13 @@ object Typos {
         return out
     }
 
+    /**
+     * Different words above which there is no lookup table: every word with up to two letters dropped is about 40
+     * entries a word, so a long book's table took hundreds of MB. There each close-length word is measured
+     * instead (a few tens of milliseconds a question), which finds the same words.
+     */
+    private const val BIG_VOCABULARY = 5_000
+
     private val indexCache = java.util.WeakHashMap<Map<String, Int>, DeleteIndex>()
 
     private fun indexFor(vocab: Map<String, Int>): DeleteIndex = synchronized(indexCache) {
@@ -86,7 +93,8 @@ object Typos {
                 cmp == 0 && c != bestWord -> tie = true
             }
         }
-        for (c in indexFor(vocab).candidates(w)) consider(c, if (c in COMMON) 1_000_000 + (vocab[c] ?: 0) else vocab[c] ?: 0)
+        val candidates: Iterable<String> = if (vocab.size > BIG_VOCABULARY) (vocab.keys.asSequence().filter { it.length >= 3 } + COMMON.asSequence()).asIterable() else indexFor(vocab).candidates(w)
+        for (c in candidates) consider(c, if (c in COMMON) 1_000_000 + (vocab[c] ?: 0) else vocab[c] ?: 0)
         return bestWord.takeIf { !tie }
     }
 

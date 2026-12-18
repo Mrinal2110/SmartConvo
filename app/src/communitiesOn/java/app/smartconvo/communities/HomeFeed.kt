@@ -52,7 +52,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -76,7 +75,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,10 +97,14 @@ import app.smartconvo.ui.LocalDockSpace
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Pill
+import app.smartconvo.ui.PillButton
 import app.smartconvo.ui.PlaceAction
 import app.smartconvo.ui.SHEET_SHAPE
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.pressable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /*
  * Home (Bru 18 Dec): his monochrome file feed ("ARCHIVE" prototype, renamed for dore in
@@ -118,6 +120,19 @@ import app.smartconvo.ui.pressable
 
 /** One post on Home and why it is there ("Following" or "Mentions #water"). [matched]: the reader's keywords it has. */
 private data class HomePost(val p: Publication, val reason: String, val matched: List<String> = emptyList())
+
+/**
+ * Home's last posts, kept for the whole time the app runs (like [Seen]) and the newest page also on the phone, so Home
+ * shows at once: on app open from the last visit, and instantly when you come back from My Space or Community. The
+ * cloud's fresh posts replace them as soon as they arrive.
+ */
+private object HomeCache {
+    var posts: List<HomePost>? = null
+    var more: String? = null
+    var unread = 0
+    var look: HomeLook? = null
+    var keywords: List<String> = emptyList()
+}
 
 /** The file's extension tag (".PDF"), from the cloud's kind and mime. */
 internal fun extOf(p: Publication): String {
@@ -157,7 +172,6 @@ private fun typeColor(ext: String): Color = when (ext) {
     "PPTX", "PPT" -> Color(0xFFEA580C); "JPEG", "PNG", "IMAGE" -> Color(0xFF9333EA); else -> Color(0xFF64748B)
 }
 
-private val Mono = FontFamily.Monospace
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -167,52 +181,84 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     val density = LocalDensity.current
     val prefs = remember { context.getSharedPreferences("dore_home", android.content.Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
-    var posts by remember { mutableStateOf<List<HomePost>>(emptyList()) }
+    val keywords = vm.keywords
+    // Start from what Home showed last (this run, else saved on the phone), never from an empty screen.
+    val start = remember {
+        HomeCache.posts ?: prefs.getString("feed", null)?.let { raw ->
+            val (items, next) = Api.feedOf(raw)
+            HomeCache.more = next
+            Seen.keepAll(items).map { HomePost(it, "Following", matchedIn(it, keywords)) }
+        }
+    }
+    var posts by remember { mutableStateOf(start.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
-    var loaded by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(!start.isNullOrEmpty()) }
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
-    var unread by remember { mutableIntStateOf(0) }
+    var unread by remember { mutableIntStateOf(HomeCache.unread) }
     var picking by remember { mutableStateOf(false) }
-    var more by remember { mutableStateOf<String?>(null) }
+    var more by remember { mutableStateOf(HomeCache.more) }
     var detail by remember { mutableStateOf<HomePost?>(null) }
     // One filter at a time: one of the reader's keywords (an edge keyword or a tag on a post).
     // Tap it again, or ✕ on the banner, to clear it.
     var filter by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf(prefs.getStringSet("saved", emptySet()).orEmpty()) }
     var loved by remember { mutableStateOf(prefs.getStringSet("loved", emptySet()).orEmpty()) }
-    val keywords = vm.keywords
-    val look by produceState(HomeLook()) { if (Dore.configured) value = runCatching { Api.look() }.getOrDefault(HomeLook()) }
+    var look by remember { mutableStateOf(HomeCache.look ?: prefs.getString("look", null)?.let(Api::lookOf) ?: HomeLook()) }
     val ink = appInk()
 
-    LaunchedEffect(refresh, keywords, look.pageSize, look.pages) {
+    // One load on open, on pull and when the keywords change. Everything is asked at once; the newest page shows the
+    // moment it arrives, then older pages and posts that mention your keywords join it (before: five calls in a row).
+    LaunchedEffect(refresh, keywords) {
         if (!Dore.configured) return@LaunchedEffect
+        if (refresh == 0 && keywords == HomeCache.keywords && HomeCache.posts != null) return@LaunchedEffect // fresh this run
         error = null
         scope.work({ busy = it }, { error = it }) {
-            val pages = mutableListOf<Publication>()
-            var cursor: String? = null
-            for (n in 0 until look.pages) {
-                val (items, next) = Api.feed(cursor, look.pageSize)
-                pages += items
-                cursor = next ?: break
+            coroutineScope {
+                val lookJob = async { runCatching { Api.look() }.getOrNull() }
+                val first = async { Api.feed(null, look.pageSize) }
+                val searched = async { if (keywords.isEmpty()) emptyList() else runCatching { Api.posts(keywords) }.getOrNull() }
+                val inbox = async { runCatching { Api.inbox().count { !it.read } }.getOrNull() }
+                launch { lookJob.await()?.let { l -> look = l; HomeCache.look = l; Api.lastLookRaw?.let { prefs.edit().putString("look", it).apply() } } }
+                launch { inbox.await()?.let { unread = it; HomeCache.unread = it } }
+
+                fun show(followed: List<Publication>, extra: List<HomePost>) {
+                    val ids = followed.map { it.id }.toSet()
+                    posts = (followed.map { HomePost(it, "Following", matchedIn(it, keywords)) } + extra.filter { it.p.id !in ids })
+                        .sortedByDescending { it.p.publishedAt.orEmpty() }
+                    loaded = true
+                    HomeCache.posts = posts; HomeCache.more = more; HomeCache.keywords = keywords
+                }
+
+                val (items, next0) = first.await()
+                Api.lastFeedRaw?.let { prefs.edit().putString("feed", it).apply() }
+                val pages = Seen.keepAll(items).toMutableList()
+                more = next0
+                show(pages, emptyList())
+
+                // Posts from outside what you follow come in only when they mention one of your keywords (cloud search
+                // over every post); an older cloud without that search falls back to Discover's popular and verified posts.
+                val byKeyword = searched.await().let { found ->
+                    if (found != null) found.filter { (_, m) -> m.isNotEmpty() }.map { (p, m) -> HomePost(Seen.keep(p), "Mentions #${m.first()}", m) }
+                    else {
+                        val disc = runCatching { Api.discover("all") }.getOrNull()
+                        (disc?.popular.orEmpty() + disc?.verifiedNew.orEmpty()).distinctBy { it.id }
+                            .mapNotNull { p -> Keywords.firstMatch(p.title + " " + p.description, keywords)?.let { HomePost(Seen.keep(p), "Mentions #$it", matchedIn(p, keywords)) } }
+                    }
+                }
+                show(pages, byKeyword)
+
+                // The rest of the first pages (Console "pages"), shown as each arrives.
+                var cursor = next0
+                for (n in 1 until look.pages) {
+                    val c = cursor ?: break
+                    val (older, next) = Api.feed(c, look.pageSize)
+                    pages += Seen.keepAll(older).filter { o -> pages.none { it.id == o.id } }
+                    cursor = next; more = next
+                    show(pages, byKeyword)
+                }
             }
-            more = cursor
-            val followed = Seen.keepAll(pages.distinctBy { it.id })
-            val ids = followed.map { it.id }.toSet()
-            // Posts from outside what you follow come in only when they mention one of your keywords (cloud search
-            // over every post); an older cloud without that search falls back to Discover's popular and verified posts.
-            val searched = if (keywords.isEmpty()) emptyList() else runCatching { Api.posts(keywords) }.getOrNull()
-            val byKeyword = if (searched != null) {
-                searched.filter { (p, m) -> p.id !in ids && m.isNotEmpty() }.map { (p, m) -> HomePost(Seen.keep(p), "Mentions #${m.first()}", m) }
-            } else {
-                val disc = runCatching { Api.discover("all") }.getOrNull()
-                val extra = (disc?.popular.orEmpty() + disc?.verifiedNew.orEmpty()).distinctBy { it.id }.filter { it.id !in ids }
-                extra.mapNotNull { p -> Keywords.firstMatch(p.title + " " + p.description, keywords)?.let { HomePost(Seen.keep(p), "Mentions #$it", matchedIn(p, keywords)) } }
-            }
-            posts = (followed.map { HomePost(it, "Following", matchedIn(it, keywords)) } + byKeyword).sortedByDescending { it.p.publishedAt.orEmpty() }
-            unread = runCatching { Api.inbox().count { !it.read } }.getOrDefault(unread)
-            loaded = true
         }
     }
 
@@ -293,22 +339,25 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 val have = posts.map { it.p.id }.toSet()
                 posts = (posts + Seen.keepAll(items).filter { it.id !in have }.map { HomePost(it, "Following", matchedIn(it, keywords)) })
                     .sortedByDescending { it.p.publishedAt.orEmpty() }
+                HomeCache.posts = posts; HomeCache.more = more
             }
         }
     }
 
     val dockPx = with(density) { (LocalDockSpace.current + 24.dp).toPx() }
     val pullState = rememberPullToRefreshState()
+    var pulled by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) { if (!busy) pulled = false }
     Box(Modifier.fillMaxSize().background(Bar)) {
         // Pull distance (Console pull_dp) is the trigger threshold; pull to refresh can be switched off in the Console.
         Box(
             Modifier.fillMaxSize().pullToRefresh(
-                isRefreshing = busy && loaded, state = pullState, enabled = look.pullRefresh,
-                threshold = look.pullDp.dp, onRefresh = { refresh++ },
+                isRefreshing = pulled && busy, state = pullState, enabled = look.pullRefresh,
+                threshold = look.pullDp.dp, onRefresh = { pulled = true; refresh++ },
             ),
         ) {
             if (look.pullRefresh) PullToRefreshDefaults.Indicator(
-                state = pullState, isRefreshing = busy && loaded, maxDistance = look.pullDp.dp,
+                state = pullState, isRefreshing = pulled && busy, maxDistance = look.pullDp.dp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = with(density) { headBottomPx.toDp() }).zIndex(2f),
             )
             LazyColumn(
@@ -441,7 +490,7 @@ private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLoo
                         .clip(CircleShape).background(if (on) ink.bg else ink.muted))
                 }
                 val word = @Composable {
-                    if (!dots || on) Text(k.uppercase(), fontSize = look.chipSp.sp, fontFamily = Mono, fontWeight = FontWeight.SemiBold,
+                    if (!dots || on) Text(k.uppercase(), fontSize = look.chipSp.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold,
                         color = if (on) ink.bg else ink.muted, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
                 }
                 if (onLeft) { dot(); word() } else { word(); dot() }
@@ -469,16 +518,12 @@ private fun FeedCard(
         Column {
             if (look.showSource || look.showDate || look.showVerified || look.showPinned) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (look.showSource) {
-                    Box(Modifier.size(24.dp).clip(CircleShape).background(ink.elevated).border(1.dp, ink.subtle, CircleShape), contentAlignment = Alignment.Center) {
-                        Text(p.communityName.take(1).uppercase().ifBlank { "·" }, fontSize = 11.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text)
-                    }
+                    Monogram(p.communityName, 24) // the app's community mark, as on Community and post pages
                     Text("@${p.communityHandle}", fontSize = 13.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
                 }
-                // The app's verified tick after the name.
-                if (look.showVerified && p.verified) Box(Modifier.padding(start = 6.dp).size(15.dp).clip(CircleShape).background(ink.text), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.nk_check), "Verified", Modifier.size(10.dp), tint = ink.bg)
-                }
+                // The app's verified mark after the name, the same one Community shows.
+                if (look.showVerified) Verified(p.verified)
                 Spacer(Modifier.weight(1f))
                 if (look.showPinned && p.pinnedUntil != null) Text("Pinned", fontSize = 12.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text, modifier = Modifier.padding(start = 8.dp))
                 if (look.showDate) Text(ago(p.publishedAt), fontSize = 12.sp, color = ink.muted, modifier = Modifier.padding(start = 8.dp))
@@ -497,7 +542,7 @@ private fun FeedCard(
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(painterResource(R.drawable.nk_file), null, Modifier.size(15.dp).alpha(0.9f), tint = Color.White)
-                        Text(extOf(p), fontSize = 9.sp, fontFamily = Mono, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+                        Text(extOf(p), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                 }
@@ -544,14 +589,14 @@ private fun CardIcon(icon: Int, label: String, on: Boolean, count: Int?, ink: Fe
             Icon(painterResource(icon), label, Modifier.size(18.dp), tint = ink.text)
             if (on) Box(Modifier.align(Alignment.BottomEnd).size(6.dp).clip(CircleShape).background(ink.text))
         }
-        if (count != null) Text("$count", fontSize = 10.sp, fontFamily = Mono, color = ink.muted, modifier = Modifier.padding(start = 3.dp))
+        if (count != null) Text("$count", fontSize = 10.sp, color = ink.muted, modifier = Modifier.padding(start = 3.dp))
     }
 }
 
 @Composable
 private fun LoadingMore(ink: FeedInk, text: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CircularProgressIndicator(Modifier.size(16.dp), color = ink.muted, strokeWidth = 2.dp)
+        CircularProgressIndicator(Modifier.size(22.dp), color = Pill, strokeWidth = 2.5.dp) // the app's spinner (Spinner)
         Text(text, fontSize = 12.sp, color = ink.muted, modifier = Modifier.padding(top = 8.dp))
     }
 }
@@ -575,7 +620,7 @@ private fun DetailSheet(h: HomePost, look: HomeLook, saved: Boolean, onSave: () 
     val p = h.p
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(extOf(p), fontSize = 10.sp, fontFamily = Mono, fontWeight = FontWeight.Bold, color = Color.White,
+            Text(extOf(p), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White,
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(typeColor(extOf(p))).padding(horizontal = 6.dp, vertical = 2.dp))
             Text(p.communityName + if (p.verified) " · Verified" else "", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 8.dp))
         }
@@ -591,7 +636,7 @@ private fun DetailSheet(h: HomePost, look: HomeLook, saved: Boolean, onSave: () 
                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) }
         }
         Row(Modifier.padding(top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Open file", primary = true, modifier = Modifier.weight(1f)) { open("publication", p.id) }
+            PillButton("Open file", modifier = Modifier.weight(1f)) { open("publication", p.id) }
             if (look.showBookmark) SheetButton(if (saved) "Bookmarked" else "Bookmark", primary = false, modifier = Modifier.weight(1f), onClick = onSave)
         }
         Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
