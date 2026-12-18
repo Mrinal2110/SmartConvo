@@ -5,6 +5,7 @@ import { Card, ErrorBox, Loading, PageHeader } from "../components/ui";
 import { get } from "../lib/api";
 import type { Deck, Settings as S } from "../lib/types";
 import { useSave } from "./Settings";
+import { HomeDemo } from "../components/HomeDemo";
 
 export function Look({ toast }: { toast: (m: string) => void }) {
   const q = useQuery({ queryKey: ["settings"], queryFn: () => get<S>("/settings") });
@@ -15,78 +16,6 @@ export function Look({ toast }: { toast: (m: string) => void }) {
       {q.error && <ErrorBox error={q.error} />}
       {q.data && <DeckFeel s={q.data} toast={toast} />}
     </>
-  );
-}
-
-/** A still of Home, using the same maths as the phone (3D deck or list), with the reader's keywords at the sides. */
-function DeckPreview({ d }: { d: Deck }) {
-  const titles = ["Term 2 exam timetable", "Water cut on Sunday", "Market prices this week", "Library opens late", "Ward 12 meeting", "Bus pass forms"];
-  const kws = ["exam", "water", "fees", "bus", "library", "ward"];
-  const lit = new Set(["exam", "fees"]);
-  const head = 34 + (d.show_sources ? 20 : 0) + (d.show_types ? 20 : 0);
-  const W = 230, H = 460, TOP = head + 10, vpH = H - 40, cardH = 118, idx = 0.35;
-  // Alternate cards are "verified" so the dark-card rule shows in the preview.
-  const verifiedTitle = (t: string) => titles.indexOf(t) % 2 === 0;
-  const ink = (t: string) => {
-    const v = verifiedTitle(t);
-    const dark = d.dark_for === "all" || (d.dark_for === "verified" && v) || (d.dark_for === "unverified" && !v);
-    const w = dark ? "dark" : "light";
-    return { bg: d[`${w}_bg_hex`], text: d[`${w}_text_hex`], muted: d[`${w}_muted_hex`], accent: d[`${w}_accent_hex`] };
-  };
-  const card = (title: string, style: React.CSSProperties) => (
-    <div key={title} className="absolute left-[18px] right-[18px] p-3 border overflow-hidden"
-      style={{ borderRadius: d.corner_dp, background: ink(title).bg, color: ink(title).text, borderColor: "rgba(0,0,0,.1)", height: d.style === "deck" ? cardH : undefined, ...style }}>
-      <div className="text-[10px]" style={{ color: ink(title).muted }}>{verifiedTitle(title) ? "Maplewood Public School ✓" : "Riverside Parents"}</div>
-      <div className="text-sm font-semibold leading-tight mt-1">{title}</div>
-      {d.show_reason && <div className="text-[10px]" style={{ color: ink(title).muted }}>@maplewood · Following</div>}
-      {d.desc_lines > 0 && <div className="text-[11px] mt-1 overflow-hidden" style={{ display: "-webkit-box", WebkitLineClamp: Math.min(d.desc_lines, 2), WebkitBoxOrient: "vertical" }}>
-        Dates and times for every {d.mark_keywords ? <b style={{ color: ink(title).accent }}>exam</b> : "exam"} class, with what to bring.</div>}
-      {(d.show_bookmark || d.show_loved || d.show_ask) && <div className="flex gap-1 mt-1">
-        {d.show_bookmark && <span className="badge badge-xs">Bookmark</span>}{d.show_loved && <span className="badge badge-xs">Loved</span>}{d.show_ask && <span className="badge badge-xs">Ask</span>}</div>}
-    </div>
-  );
-  let cards: React.ReactNode;
-  if (d.style === "deck") {
-    const behind = d.behind, bigH = Math.min(cardH, (vpH - TOP) * 0.6), strip = Math.max(14, (vpH - TOP - bigH - 8) / behind);
-    cards = titles.slice(0, behind + 2).map((t, i) => {
-      const rel = i - idx;
-      let y: number, rx: number, sc: number, a: number, dim = 1;
-      if (rel >= 0) {
-        sc = Math.max(0.8, 1 - rel * d.back_shrink10 / 1000) * 900 / (900 + rel * d.depth);
-        const bottom = TOP + bigH + rel * strip;
-        y = rel < 1 ? TOP + rel * (bottom - cardH - TOP) : bottom - cardH; y = Math.max(y, TOP + rel * 4);
-        rx = Math.max(-d.max_tilt, -rel * d.tilt10 / 10);
-        a = rel > behind ? Math.max(0, 1 - (rel - behind) * 1.2) : 1;
-        dim = 1 - Math.min(d.dim_pct / 100 / 3, rel * 0.035);
-      } else { const k = -rel; y = TOP - k * d.away_dp * 0.45; rx = k * d.away_tilt10 / 10; sc = 1 + k * 0.04; a = Math.max(0, 1 - k * 1.1); }
-      return card(t, { top: 0, transform: `translateY(${y}px) rotateX(${rx}deg) scale(${sc})`, transformOrigin: "center bottom", opacity: a,
-        filter: dim < 1 ? `brightness(${dim})` : undefined, zIndex: 100 - i, boxShadow: "0 4px 14px rgba(0,0,0,.12)" });
-    });
-  } else {
-    cards = <div className="absolute left-0 right-0" style={{ top: TOP }}>{titles.slice(0, 3).map((t) =>
-      <div key={t} className="relative h-[118px]" style={{ marginBottom: d.gap_dp }}>{card(t, { top: 0 })}</div>)}</div>;
-  }
-  const left = kws.slice(0, 3), right = kws.slice(3);
-  const chip = (k: string, i: number, side: "l" | "r", n: number) => {
-    const step = 92 / n, pct = side === "l" ? 3 + i * step + (i % 2 ? step * .38 : 0) : 2 + i * step + (i % 2 ? 0 : step * .38);
-    const x = 2 + ((side === "l" ? i : i + 1) % 2) * 8, on = lit.has(k);
-    return <span key={k} className="absolute font-mono text-[8px] px-1.5 py-0.5 rounded border" style={{
-      top: TOP + (vpH - TOP) * pct / 100, [side === "l" ? "left" : "right"]: x, zIndex: 150,
-      background: on ? "#005EA8" : "var(--color-base-100)", color: on ? "#fff" : undefined, borderColor: on ? "#005EA8" : "rgba(0,0,0,.12)",
-      filter: on ? undefined : "blur(1px)", opacity: on ? 1 : .65, fontWeight: on ? 700 : 600 }}>{k}</span>;
-  };
-  return (
-    <div className="mx-auto rounded-[28px] border border-base-300 bg-base-200 overflow-hidden relative" style={{ width: W, height: H, perspective: 900 }} aria-label="Preview of Home">
-      <div className="absolute top-0 left-0 right-0 bg-base-200 z-[200] px-3 pt-2 pb-1">
-        <div className="flex items-center justify-between text-sm font-semibold"><span>#</span><span>dore.</span><span className="text-xs">◌ ◌</span></div>
-        {d.show_sources && <div className="flex gap-1 mt-1">{["Maplewood", "Riverside"].map((x) => <span key={x} className="badge badge-xs badge-outline">{x}</span>)}</div>}
-        {d.show_types && <div className="flex gap-1 mt-1">{["All", "PDF", "Text"].map((x) => <span key={x} className="badge badge-xs badge-outline">{x}</span>)}</div>}
-      </div>
-      {cards}
-      {d.keyword_chips && <>{left.map((k, i) => chip(k, i, "l", left.length))}{right.map((k, i) => chip(k, i, "r", right.length))}</>}
-      <div className="absolute bottom-0 left-0 right-0 py-2 bg-base-200 text-center text-[10px] muted z-[200]">
-        {d.style === "deck" ? "3D deck" : "List"} · {d.snap ? "settles on a card" : "free"} · {d.page_size * d.pages} posts at open</div>
-    </div>
   );
 }
 
@@ -138,7 +67,7 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
   );
   return (
     <Card title="Home deck feel">
-      <div className="grid lg:grid-cols-[1fr_250px] gap-6">
+      <div className="grid lg:grid-cols-[1fr_290px] gap-6">
       <div>
         <section className="mb-6">
           <h3 className="text-xs uppercase tracking-wider muted mb-3">Home style</h3>
@@ -263,7 +192,7 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
         </>)}
         <p className="text-xs muted">Every user gets these. Phones pick up changes the next time the app starts (build 103 and later).</p>
       </div>
-      <div className="lg:sticky lg:top-4 self-start"><DeckPreview d={d} /></div>
+      <div className="lg:sticky lg:top-4 self-start"><LiveDemo d={d} live={s.deck} dirty={dirty} /></div>
       </div>
       {save.error && <div className="mt-3"><ErrorBox error={save.error} /></div>}
       {s.editable && (
@@ -273,5 +202,20 @@ export function DeckFeel({ s, toast }: { s: S; toast: (m: string) => void }) {
         </div>
       )}
     </Card>
+  );
+}
+
+/** The live demo with a switch between the edits on this page and what phones have now. */
+function LiveDemo({ d, live, dirty }: { d: Deck; live: Deck; dirty: boolean }) {
+  const [showLive, setShowLive] = useState(false);
+  return (
+    <div>
+      <div className="join w-full mb-2">
+        <button className={`btn btn-sm join-item flex-1 ${!showLive ? "btn-primary" : ""}`} onClick={() => setShowLive(false)}>Your changes{dirty ? " •" : ""}</button>
+        <button className={`btn btn-sm join-item flex-1 ${showLive ? "btn-primary" : ""}`} onClick={() => setShowLive(true)}>On phones now</button>
+      </div>
+      <HomeDemo d={showLive ? live : d} />
+      {dirty && !showLive && <p className="text-[11px] text-warning text-center mt-1">Not saved yet: phones still show "On phones now".</p>}
+    </div>
   );
 }
