@@ -288,6 +288,20 @@ object Api {
         return o.optBoolean("available") to o.str("problem")
     }
 
+    /**
+     * Every published post that mentions one of [keywords] (title, description or the document's own words),
+     * newest first, with the keywords each one matched. The keywords are sent for this search only; the server
+     * doesn't keep them.
+     */
+    suspend fun posts(keywords: Collection<String>): List<Pair<Publication, List<String>>> {
+        if (keywords.isEmpty()) return emptyList()
+        val o = call("GET", "/posts?keywords=${enc(keywords.take(30).joinToString(","))}")
+        return o.optJSONArray("items").map { p ->
+            val m = p.optJSONArray("matched")
+            publication(p) to (0 until (m?.length() ?: 0)).map { m!!.getString(it) }
+        }
+    }
+
     suspend fun discover(kind: String = "all"): Discover {
         val o = call("GET", "/discover?kind=${enc(kind)}")
         return Discover(o.optJSONArray("popular").map(::publication), o.optJSONArray("verified_new").map(::publication),

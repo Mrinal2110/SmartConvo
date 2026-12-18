@@ -136,10 +136,17 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
         scope.work({ busy = it }, { error = it }) {
             val followed = Seen.keepAll(Api.feed().first)
             val ids = followed.map { it.id }.toSet()
-            // Posts from outside what you follow come in only when they mention one of your keywords.
-            val disc = runCatching { Api.discover("all") }.getOrNull()
-            val more = (disc?.popular.orEmpty() + disc?.verifiedNew.orEmpty()).distinctBy { it.id }.filter { it.id !in ids }
-            val byKeyword = more.mapNotNull { p -> Keywords.firstMatch(p.title + " " + p.description, keywords)?.let { HomePost(Seen.keep(p), "Mentions #$it") } }
+            // Posts from outside what you follow come in only when they mention one of your keywords: the cloud
+            // searches every post (its title, description and the document's own words). An older cloud without
+            // that search falls back to matching titles among Discover's popular and verified posts.
+            val searched = if (keywords.isEmpty()) emptyList() else runCatching { Api.posts(keywords) }.getOrNull()
+            val byKeyword = if (searched != null) {
+                searched.filter { (p, m) -> p.id !in ids && m.isNotEmpty() }.map { (p, m) -> HomePost(Seen.keep(p), "Mentions #${m.first()}") }
+            } else {
+                val disc = runCatching { Api.discover("all") }.getOrNull()
+                val more = (disc?.popular.orEmpty() + disc?.verifiedNew.orEmpty()).distinctBy { it.id }.filter { it.id !in ids }
+                more.mapNotNull { p -> Keywords.firstMatch(p.title + " " + p.description, keywords)?.let { HomePost(Seen.keep(p), "Mentions #$it") } }
+            }
             posts = (followed.map { HomePost(it, "Following") } + byKeyword).sortedByDescending { it.p.publishedAt.orEmpty() }
             unread = runCatching { Api.inbox().count { !it.read } }.getOrDefault(unread)
             loaded = true
