@@ -3,6 +3,7 @@ package app.smartconvo.communities
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -104,7 +106,8 @@ internal fun Deck3D(
         }
     }
     BoxWithConstraints(
-        modifier.fillMaxSize().draggable(
+        // A tap on the empty deck releases a focused card (prototype viewport click).
+        modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { state.focused = null } }.draggable(
             drag, Orientation.Vertical,
             onDragStarted = { state.touching = true; state.focused = null },
             onDragStopped = { _ ->
