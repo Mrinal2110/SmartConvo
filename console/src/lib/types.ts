@@ -33,7 +33,7 @@ export type ReportItem = {
 export type Community = {
   id: string; handle: string; name: string; description: string; status: string; verified: boolean;
   followers: number; publications: number; reports: number; created_at: string; removed_at: string | null;
-  removed_reason: string | null; owner: string | null; admins: number;
+  removed_reason: string | null; owner: string | null; admins: number; demo?: boolean;
 };
 
 export type Publication = {
@@ -41,6 +41,18 @@ export type Publication = {
   community_id: string; community_handle: string | null; community_name: string | null; verified: boolean;
   reports: number; allow_saving: boolean; created_at: string; published_at: string | null; removed_at: string | null;
   removed_reason: string | null; purge_after: string | null; purged_at: string | null; author: string | null;
+  demo?: boolean; saves?: number; discussions?: number;
+};
+
+export type Content = {
+  totals: { communities: number; publications: number; follows: number; saves: number; reactions: number;
+    demo_communities: number; demo_publications: number };
+  top: { id: string; name: string; handle: string; followers: number; publications: number; verified: boolean; demo: boolean }[];
+};
+
+export type DemoStatus = {
+  counts: { communities: number; publications: number; handles: number; follows: number };
+  plan: { communities: number; publications: number };
 };
 
 export type UserRow = {

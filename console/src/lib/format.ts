@@ -50,7 +50,7 @@ const ACTION_LABELS: Record<string, string> = {
   "moderation.verify": "Verified", "moderation.unverify": "Removed verified badge", "publication.preview": "Previewed file",
   "user.reveal_email": "Revealed email", "user.disable": "Disabled account", "user.enable": "Enabled account",
   "user.strikes_reset": "Reset strikes", "user.delete": "Deleted account", "staff.grant": "Granted role",
-  "staff.revoke": "Revoked role", "settings.update": "Changed settings", "job.rollup": "Analytics rollup",
+  "staff.revoke": "Revoked role", "settings.update": "Changed settings", "demo.load": "Loaded demo data", "demo.remove": "Removed demo data", "job.rollup": "Analytics rollup",
   "job.purge": "Purged removed files", "official.community_create": "Created official community",
   "official.publication_create": "Started official post", "official.publish": "Published official post",
 };
