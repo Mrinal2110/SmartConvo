@@ -60,12 +60,17 @@ import java.util.Calendar
 /** Home header (kit 01): chats on the left, the "dore" name in the middle, your picture on the right. Over the
  *  panorama the buttons lose their fill and the name turns white, like the kit. */
 @Composable
-internal fun HomeHeader(vm: AppViewModel, onHistory: () -> Unit, overScene: Boolean = false) {
+internal fun HomeHeader(vm: AppViewModel, onHistory: () -> Unit, overScene: Boolean = false, onBack: (() -> Unit)? = null) {
     // Glacier: round buttons on a soft dark glass over the morning lake. The bar is the shared place bar, so
     // Search and Profile sit exactly where they do on My Space and Community.
     val fill = if (overScene) Color(0x5C1A2430) else Card
     val ink = if (overScene) Color.White else TextHi
     PlaceTopBar(edge = 12.dp, fill = fill, ink = ink, start = {
+        if (onBack != null) {
+            // Opened from Home's chat button: back to Home, then "dore" as the page's name.
+            BackButton(onBack, ink)
+            Text("dore", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = ink, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+        }
         PlaceAction(R.drawable.nk_stack, "Chats", fill, ink, onHistory)
     })
 }
@@ -145,6 +150,7 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
     var stacking by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf(false) }
     // Kit 06 File chat: back, the file's tile, its name with "My Space · @nickname", the menu; then Chat | Talk to dore.
     Row(
         Modifier.fillMaxWidth().bleed(12.dp).padding(horizontal = BAR_INSET).padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -182,9 +188,10 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
                     onClick = { menu = false; nav.push(Dest.WhatDoreRead(docId)) },
                 )
                 item(R.drawable.nk_rename, "Rename") { renaming = true }()
-                item(R.drawable.nk_tag, "Change nickname" + (vm.nicknames[docId]?.let { " (@$it)" } ?: "")) { nicknaming = true }()
-                item(R.drawable.nk_grid, "Add to a stack") { stacking = true }()
+                item(R.drawable.nk_tag, "Short name" + (vm.nicknames[docId]?.let { " (/$it)" } ?: "")) { nicknaming = true }()
+                item(R.drawable.nk_grid, "Tag") { stacking = true }()
                 if (app.smartconvo.communities.CommunitiesEntry.ENABLED) item(R.drawable.nk_people, "Share to Community") { nav.push(Dest.Extra("publish", "|doc=$docId")) }()
+item(R.drawable.nk_read, "Chat view") { viewing = true }()
                 item(R.drawable.nk_chat, "Clear this chat") { clearing = true }()
                 HorizontalDivider(color = Line)
                 item(R.drawable.nk_trash, "Delete document", Danger) { deleting = true }()
@@ -194,7 +201,7 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
     if (renaming) TextPrompt("Rename", "The file stays as it is; dore shows this name.", vm.titleOf(docId), "Save", onDismiss = { renaming = false }) {
         vm.rename(docId, it); renaming = false; null
     }
-    if (nicknaming) TextPrompt("Nickname", "Ask about it from home with @nickname.", vm.nicknames[docId].orEmpty(), "Save", onDismiss = { nicknaming = false }) {
+    if (nicknaming) TextPrompt("Short name", "Ask about it from dore with /shortname.", vm.nicknames[docId].orEmpty(), "Save", onDismiss = { nicknaming = false }) {
         vm.setNickname(docId, it).also { e -> if (e == null) nicknaming = false }
     }
     if (stacking) ModalBottomSheet(
@@ -202,7 +209,7 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
     ) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-            Text("Add to a stack", style = Type.title)
+            Text("Tag", style = Type.title)
             Text("Stacks group files. The file stays where it is and keeps its own chat.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
             val inStacks = vm.stacksOf(docId).map { it.id }.toSet()
             vm.folders.forEach { f ->
@@ -213,15 +220,21 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("#" + f.name, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    if (f.id in inStacks) Icon(kit(app.smartconvo.R.drawable.nk_check), "In this stack", tint = GoldText)
+                    if (f.id in inStacks) Icon(kit(app.smartconvo.R.drawable.nk_check), "Has this tag", tint = GoldText)
                 }
             }
             var naming by remember { mutableStateOf(false) }
-            TextButton(onClick = { naming = true }) { Text("New stack", color = GoldText) }
-            if (naming) TextPrompt("New stack", null, vm.suggestFolderName(), "Create", onDismiss = { naming = false }) {
+            TextButton(onClick = { naming = true }) { Text("New tag", color = GoldText) }
+            if (naming) TextPrompt("New tag", null, vm.suggestFolderName(), "Create", onDismiss = { naming = false }) {
                 vm.createFolder(it.trim().ifEmpty { vm.suggestFolderName() }, listOf(docId)); naming = false; null
             }
         }
+    }
+    if (viewing) ModalBottomSheet(
+        onDismissRequest = { viewing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Bg, contentColor = TextHi, shape = SHEET_SHAPE,
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) { ChatViewSetting(vm, startOpen = true) { viewing = false } }
     }
     if (clearing) AlertDialog(
         onDismissRequest = { clearing = false }, containerColor = Card,

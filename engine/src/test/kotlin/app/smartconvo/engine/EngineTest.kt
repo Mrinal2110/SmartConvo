@@ -242,11 +242,9 @@ class EngineTest {
 }
 
 class ImportAndQuotaTest {
-    @Test fun `quota rejects 21st document and one byte overflow`() {
+    @Test fun `no file count cap, only the text allowance`() {
         val l = Library("m", InMemoryStore())
-        repeat(Quota.MAX_DOCUMENTS) { i -> assertIs<CommitResult.Committed>(l.add(TxtExtractor.extract("d$i.txt", "doc $i".toByteArray()))) }
-        val r = l.add(TxtExtractor.extract("x.txt", "one more".toByteArray()))
-        assertIs<CommitResult.Rejected>(r)
+        repeat(60) { i -> assertIs<CommitResult.Committed>(l.add(TxtExtractor.extract("d$i.txt", "doc $i".toByteArray()))) }
 
         val big = Library("b", InMemoryStore())
         val line = "a".repeat(999) + "\n\n"

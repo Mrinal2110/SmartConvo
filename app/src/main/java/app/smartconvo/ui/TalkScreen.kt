@@ -215,7 +215,7 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit, stackId: Str
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(docId?.let { vm.titleOf(it) } ?: "All your files", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull("My Space", docId?.let { vm.nicknames[it] }?.let { "@$it" }).joinToString(" · "), fontSize = 14.sp, color = Muted, maxLines = 1)
+                    Text(listOfNotNull("My Space", docId?.let { vm.nicknames[it] }?.let { "/$it" }).joinToString(" · "), fontSize = 14.sp, color = Muted, maxLines = 1)
                 }
             }
             if (!listenMode) {

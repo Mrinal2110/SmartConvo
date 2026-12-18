@@ -46,7 +46,7 @@ fun SearchScreen(vm: AppViewModel, host: CommunitiesHost, onBack: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BackHandler(onBack = onBack)
-    val q = query.trim().lowercase().removePrefix("#").removePrefix("@")
+    val q = query.trim().lowercase().removePrefix("#").removePrefix("@").removePrefix("/")
     val docs = if (q.isEmpty()) emptyList() else vm.documents.filter { d ->
         vm.titleOf(d.docId).lowercase().contains(q) || vm.nicknames[d.docId]?.lowercase()?.contains(q) == true ||
             vm.stacksOf(d.docId).any { it.name.lowercase().contains(q) }
@@ -70,7 +70,7 @@ fun SearchScreen(vm: AppViewModel, host: CommunitiesHost, onBack: () -> Unit) {
                 if (docs.isNotEmpty()) {
                     item { Overline("My Space") }
                     items(docs, key = { "d" + it.docId }) { d ->
-                        val sub = listOfNotNull(vm.nicknames[d.docId]?.let { "@$it" }, formatTag(d.format), vm.stacksOf(d.docId).firstOrNull()?.let { "#" + it.name })
+                        val sub = listOfNotNull(vm.nicknames[d.docId]?.let { "/$it" }, formatTag(d.format), vm.stacksOf(d.docId).firstOrNull()?.let { "#" + it.name })
                         ResultRow(R.drawable.nk_file, vm.titleOf(d.docId), sub.joinToString(" · ")) { nav.push(Dest.DocChat(d.docId)) }
                     }
                 }
