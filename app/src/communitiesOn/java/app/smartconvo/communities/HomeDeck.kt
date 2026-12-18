@@ -206,10 +206,6 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 when {
                     !Dore.configured -> item { EndCard("Community isn't connected", "This build has no Community server, so Home has nothing to show.") }
                     !loaded && busy -> item { Spinner() }
-                    shown.isEmpty() && loaded -> item {
-                        if (posts.isEmpty()) EndCard("Nothing here yet", "Follow a person or a community, or pick keywords, and their posts land here.", "# Keywords") { picking = true }
-                        else EndCard("Nothing here yet", "No posts match this filter.")
-                    }
                 }
                 itemsIndexed(shown, key = { _, it -> it.p.id }) { i, h ->
                     DeckCard(
@@ -362,9 +358,10 @@ private fun marked(text: String, keywords: List<String>): androidx.compose.ui.te
 
 @Composable
 private fun EndCard(title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(1.dp, Line, RoundedCornerShape(22.dp)).padding(22.dp)) {
-        Text(title, style = Type.title, color = TextHi)
-        Text(body, color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
+    // Plain text under the cards, no box, so it reads as part of the page rather than a card of its own (Bru, 0.9.6).
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = Muted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(body, color = Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
         if (action != null) Box(
             Modifier.padding(top = 14.dp).height(40.dp).clip(CircleShape).background(Pill).pressable(label = action, onClick = onAction).padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
