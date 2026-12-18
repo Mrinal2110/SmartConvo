@@ -106,6 +106,8 @@ android {
         // Tester builds: CI passes its run number, so Settings > Check for updates can tell builds of one version apart.
         buildConfigField("int", "BUILD_NUMBER", ((findProperty("dore.buildNumber") as String?)?.toIntOrNull() ?: 0).toString())
         buildConfigField("String", "DORE_API_URL", quoted(findProperty("dore.apiUrl") as String?))
+        // Word packs from the cloud are used only when signed by this key (base64 Ed25519 public key; empty = off).
+        buildConfigField("String", "PACK_PUBLIC_KEY", quoted(findProperty("dore.packPublicKey") as String? ?: System.getenv("DORE_PACK_PUBLIC_KEY")))
         // DoRe Console (staff only): -Pdore.consoleUrl, else the project's Hosting site <project>-console.web.app.
         buildConfigField("String", "DORE_CONSOLE_URL", quoted((findProperty("dore.consoleUrl") as String?)
             ?: firebaseIds["PROJECT_ID"]?.takeIf { it.isNotEmpty() }?.let { "https://$it-console.web.app" }))

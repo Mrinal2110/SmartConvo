@@ -45,14 +45,17 @@ def propose(signals: list[Signal], min_installs: int = MIN_INSTALLS) -> dict:
     installs: dict[tuple, set] = defaultdict(set)
     examples: dict[tuple, list] = defaultdict(list)
     misses: dict[str, set] = defaultdict(set)
+    step_misses: dict[str, set] = defaultdict(set)
     for s in signals:
         if s.kind == "recovered":
             for pair in _pairs(s.strategy):
                 installs[pair].add(s.install)
                 if len(examples[pair]) < 3 and s.question not in examples[pair]:
                     examples[pair].append(s.question)
-        elif s.kind == "miss":
+        elif s.kind == "miss" and s.question:
             misses[s.question].add(s.install)
+        elif s.kind == "miss":  # from the app's answer facts: no question, only the engine step that missed
+            step_misses[s.intent or "none"].add(s.install)
     candidates = [
         {"type": k, "from": a, "to": b, "installs": len(ids), "examples": examples[(k, a, b)], "approved": False}
         for (k, a, b), ids in installs.items() if len(ids) >= min_installs
@@ -61,6 +64,7 @@ def propose(signals: list[Signal], min_installs: int = MIN_INSTALLS) -> dict:
     # Questions many phones could not answer even after recovery: for a person to look at, never shipped.
     open_misses = [{"question": q, "installs": len(ids)} for q, ids in misses.items() if len(ids) >= min_installs]
     open_misses.sort(key=lambda m: -m["installs"])
+    missed_steps = sorted(({"step": k, "installs": len(v)} for k, v in step_misses.items()), key=lambda m: -m["installs"])
     learned = [
         {"file": "recovery_strategies.json", "data": learn.recovery_order(signals), "approved": False},
         {"file": "confidence_thresholds.json", "data": learn.confidence_thresholds(signals), "approved": False},
@@ -68,7 +72,7 @@ def propose(signals: list[Signal], min_installs: int = MIN_INSTALLS) -> dict:
     ]
     return {"created": date.today().isoformat(), "min_installs": min_installs,
             "candidates": candidates, "learned": [l for l in learned if l["data"]],
-            "drift": learn.drift_report(signals), "unanswered": open_misses[:100]}
+            "drift": learn.drift_report(signals), "unanswered": open_misses[:100], "missed_steps": missed_steps}
 
 
 def _read(path: Path) -> dict:

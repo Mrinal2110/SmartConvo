@@ -427,6 +427,60 @@ def feed(before: str | None = Query(default=None, max_length=40), limit: int = Q
     return {"items": [publication_out(pid, d) for pid, d in page], "next_before": nxt}
 
 
+KEYWORDS_EVERY = timedelta(hours=6)
+_keywords_checked: list[datetime] = []
+
+
+def _ensure_keywords(db) -> None:
+    """Posts that have no search keywords yet (published before keyword search, or written straight into the
+    database) get them, at most every few hours, in the background with the service's own access."""
+    now = _now()
+    if _keywords_checked and now - _keywords_checked[-1] < KEYWORDS_EVERY:
+        return
+    _keywords_checked.append(now)
+    marker = db.collection("config").document("keywords_index")
+    last = (marker.get().to_dict() or {}).get("last_run")
+    if last is not None and now - last < KEYWORDS_EVERY:
+        return
+    marker.set({"last_run": now}, merge=True)
+
+    def run():
+        try:
+            from . import reindex
+            log.info("keywords reindex: %s", reindex.run())
+        except Exception as e:
+            log.warning("keywords reindex failed: %s", e)
+    import threading
+    threading.Thread(target=run, daemon=True).start()
+
+
+@router.get("/posts")
+def posts_by_keyword(keywords: str = Query(min_length=1, max_length=900), c: Caller = Depends(caller)) -> dict:
+    """Keyword search over every published post, not only popular or verified ones: newest first, each with the
+    keywords it matched. The keywords come from the person's own picks on the phone and are not stored."""
+    wanted = rules.keyword_list(keywords)
+    if not wanted:
+        return {"items": []}
+    db = backend.get().db
+    fs = _fs()
+    _ensure_keywords(db)
+    q = (db.collection("publications").where(filter=fs.FieldFilter("status", "==", "ready"))
+         .where(filter=fs.FieldFilter("keywords", "array_contains_any", wanted))
+         .order_by("published_at", direction=fs.Query.DESCENDING).limit(60))
+    items = []
+    active: dict[str, bool] = {}
+    for s in q.stream():
+        d = s.to_dict()
+        cid = d["community_id"]
+        if cid not in active:
+            active[cid] = (db.collection("communities").document(cid).get().to_dict() or {}).get("status") == "active"
+        if not active[cid]:
+            continue  # hidden or removed community
+        have = set(d.get("keywords") or [])
+        items.append(publication_out(s.id, d) | {"matched": [k for k in wanted if k in have]})
+    return {"items": items}
+
+
 @router.get("/communities/{cid}/publications")
 def community_publications(cid: str, before: str | None = Query(default=None, max_length=40),
                            c: Caller = Depends(caller)) -> dict:
@@ -613,6 +667,7 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
         blocks = rules.extract_blocks(p["text"].encode(), "text/plain")
     be.write_blob(f"communities/{p['community_id']}/publications/{pid}/blocks.json",
                   json.dumps(blocks).encode(), "application/json")
+    keywords = rules.post_keywords(p.get("title", ""), p.get("description", ""), blocks)
     cref = db.collection("communities").document(p["community_id"])
     outbox = db.collection("outbox").document(f"pub_{pid}")
 
@@ -622,7 +677,8 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
         if cur["status"] != "draft":
             return cur
         now = _now()
-        txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified"))})
+        txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified")),
+                          "keywords": keywords})
         txn.update(cref, {"publications": fs.Increment(1), "last_published_at": now})
         if cur.get("notify", True):
             txn.set(outbox, {"kind": "topic", "topic": f"c_{p['community_id']}", "status": "pending", "attempts": 0,
@@ -1013,12 +1069,17 @@ class AnswerReportIn(BaseModel):
 
 
 _REPORT_KEYS = {"question": 300, "answer": 300, "outcome": 20, "confidence": 10, "expected": 10, "reason": 60, "app_version": 20}
+# The answer quotes the reporter's own document. India's DPDP Rules 2025, rule 8(3): keep processing records at least
+# one year, then erase (Firestore TTL). Deleting the account removes them sooner.
+REPORT_DAYS = 365
 
 
 @router.post("/answer-reports", status_code=202)
 def answer_reports(body: AnswerReportIn, c: Caller = Depends(full_account)) -> dict:
-    """Answers people marked wrong from the long-press menu: the question, the answer, the kind of value asked
-    for and the four check results. Never document text. Read by moderators on the Answer review page."""
+    """Answers people marked wrong from the long-press menu: the question, dore's answer (which quotes a few
+    words of their document, and the app says so before sending), the kind of value asked for and the four check
+    results. Never the rest of the document. Read by moderators on the Answer review page; deleted after
+    REPORT_DAYS, or with the account."""
     db = backend.get().db
     for r in body.reports:
         row = {k: str(r.get(k, ""))[:n] for k, n in _REPORT_KEYS.items()}
@@ -1026,7 +1087,8 @@ def answer_reports(body: AnswerReportIn, c: Caller = Depends(full_account)) -> d
                    "note": str(x.get("note", ""))[:120]} for x in (r.get("checks") or [])[:6] if isinstance(x, dict)]
         failed = next((x["name"] for x in checks if x["passed"] is False), "none")
         db.collection("answer_reports").add({**row, "checks": checks, "failed_check": failed, "status": "open",
-                                             "reporter_uid": c.uid, "created_at": _now()})
+                                             "reporter_uid": c.uid, "created_at": _now(),
+                                             "expire_at": _now() + timedelta(days=REPORT_DAYS)})
     return {"ok": True}
 
 

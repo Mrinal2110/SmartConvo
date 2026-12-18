@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 class PersonEmailTest {
     private fun engine() = AnswerEngine(ConversationSuite.libraryOf(listOf(
         "Leave-Policy.txt" to File("../testdata/Leave-Policy.txt").readBytes(),
-        "Arvind-Resume.pdf" to File("../testdata/Mrinal-Resume.pdf").readBytes(),
+        "Arvind-Resume.pdf" to File("../testdata/Arvind-Resume.pdf").readBytes(),
     )))
 
     @Test fun `a named person's email comes from their own document only`() {

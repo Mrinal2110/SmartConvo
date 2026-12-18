@@ -6,7 +6,7 @@
     "switch": "Share usage stats",
     "rule": "Nothing is sent, logged or stored until the person turns the switch on. Turning it off stops sending, drops anything queued, resets the Firebase Analytics data on the phone and makes a new install id."
   },
-  "privacy": "Fixed event names only, plus, for the events that list props, a few fixed choices (file type, a page-count range, whether pages were scanned, why an import failed). No document text, questions, answers, file names, message text, community names or ids are ever attached. No advertising ids.",
+  "privacy": "Fixed event names only, plus, for the events that list props, a few fixed choices (file type, a page-count range, whether pages were scanned, why an import failed; for answers, which engine step answered, whether recovery was needed, how sure, whether a check failed). No document text, questions, answers, file names, message text, community names or ids are ever attached. No advertising ids.",
   "platforms": ["android", "ios", "windows"],
   "destinations": {
     "server": {
@@ -28,7 +28,7 @@
     }
   },
   "database": {
-    "usage/{auto}": "one document per event: uid, install, platform, app_version, name, at, day (YYYYMMDD), expire_at (deleted by Firestore TTL after SC_USAGE_DAYS, 90 by default)",
+    "usage/{auto}": "one document per event: uid, install, platform, app_version, name, at, day (YYYYMMDD), expire_at (deleted by Firestore TTL after SC_USAGE_DAYS, 365 by default: India DPDP Rules 2025, rule 8(3))",
     "usage_daily/{YYYYMMDD}_{platform}": "counters per event name for the day, plus calls; for dashboards without reading every event",
     "users/{uid}.usage.{platform}": "app_version, first_seen, last_seen; written only for people who opted in",
     "on device": "Android keeps the switch and install id in SharedPreferences dore_beta (analytics, usage_install). Document data stays in the on-device library and is never part of analytics."
@@ -39,12 +39,12 @@
     {"name": "import_success", "when": "A file or pasted text is added to My Space.", "props": {"format": ["pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "rtf", "doc", "xls", "ppt", "txt", "csv", "pasted", "other"], "pages": ["none", "1", "2-5", "6-20", "21-100", "101+"], "scan": ["none", "some", "all"]}},
     {"name": "reading_open", "when": "A document opens in the reader or the original viewer."},
     {"name": "source_open", "when": "The evidence sheet for an answer opens."},
-    {"name": "question_answered", "when": "An answer was found in the documents."},
-    {"name": "question_calculated", "when": "An answer was calculated from the documents."},
-    {"name": "question_clarification", "when": "DoRe asked the person to clarify."},
-    {"name": "question_missing", "when": "The answer is not in the documents."},
-    {"name": "question_unsupported", "when": "The question type isn't supported."},
-    {"name": "question_conflicting", "when": "The documents disagree."},
+    {"name": "question_answered", "when": "An answer was found in the documents.", "props": {"step": ["age", "calculator", "claim", "doc", "exact", "expiry", "explain", "field_or_prose", "folder", "folder_hops", "follow_up", "holder", "label_intent", "library", "per_period", "percent", "plan", "range", "spec", "statement_field", "structure", "summary", "table", "table_engine", "tax_bill", "tenure", "timeline", "which_entity", "two_part", "small_talk", "none", "other"], "recovered": ["yes", "no"], "confidence": ["sure", "unsure", "none"], "check": ["passed", "failed", "none"]}},
+    {"name": "question_calculated", "when": "An answer was calculated from the documents.", "props": {"step": ["age", "calculator", "claim", "doc", "exact", "expiry", "explain", "field_or_prose", "folder", "folder_hops", "follow_up", "holder", "label_intent", "library", "per_period", "percent", "plan", "range", "spec", "statement_field", "structure", "summary", "table", "table_engine", "tax_bill", "tenure", "timeline", "which_entity", "two_part", "small_talk", "none", "other"], "recovered": ["yes", "no"], "confidence": ["sure", "unsure", "none"], "check": ["passed", "failed", "none"]}},
+    {"name": "question_clarification", "when": "DoRe asked the person to clarify.", "props": {"step": ["age", "calculator", "claim", "doc", "exact", "expiry", "explain", "field_or_prose", "folder", "folder_hops", "follow_up", "holder", "label_intent", "library", "per_period", "percent", "plan", "range", "spec", "statement_field", "structure", "summary", "table", "table_engine", "tax_bill", "tenure", "timeline", "which_entity", "two_part", "small_talk", "none", "other"], "recovered": ["yes", "no"], "confidence": ["sure", "unsure", "none"], "check": ["passed", "failed", "none"]}},
+    {"name": "question_missing", "when": "The answer is not in the documents.", "props": {"step": ["age", "calculator", "claim", "doc", "exact", "expiry", "explain", "field_or_prose", "folder", "folder_hops", "follow_up", "holder", "label_intent", "library", "per_period", "percent", "plan", "range", "spec", "statement_field", "structure", "summary", "table", "table_engine", "tax_bill", "tenure", "timeline", "which_entity", "two_part", "small_talk", "none", "other"], "recovered": ["yes", "no"], "confidence": ["sure", "unsure", "none"], "check": ["passed", "failed", "none"]}},
+    {"name": "question_unsupported", "when": "The question type isn't supported.", "props": {"step": ["age", "calculator", "claim", "doc", "exact", "expiry", "explain", "field_or_prose", "folder", "folder_hops", "follow_up", "holder", "label_intent", "library", "per_period", "percent", "plan", "range", "spec", "statement_field", "structure", "summary", "table", "table_engine", "tax_bill", "tenure", "timeline", "which_entity", "two_part", "small_talk", "none", "other"], "recovered": ["yes", "no"], "confidence": ["sure", "unsure", "none"], "check": ["passed", "failed", "none"]}},
+    {"name": "question_conflicting", "when": "The documents disagree.", "props": {"step": ["age", "calculator", "claim", "doc", "exact", "expiry", "explain", "field_or_prose", "folder", "folder_hops", "follow_up", "holder", "label_intent", "library", "per_period", "percent", "plan", "range", "spec", "statement_field", "structure", "summary", "table", "table_engine", "tax_bill", "tenure", "timeline", "which_entity", "two_part", "small_talk", "none", "other"], "recovered": ["yes", "no"], "confidence": ["sure", "unsure", "none"], "check": ["passed", "failed", "none"]}},
     {"name": "community_open", "when": "A community page opens."},
     {"name": "community_follow", "when": "The person follows a community."},
     {"name": "community_create", "when": "The person creates a community."},
