@@ -1,0 +1,23 @@
+name: Home compile check
+
+# Compile only (no tests, nothing published or offered to testers).
+on:
+  push:
+    branches: [claude/project-thread-qnft9f]
+    paths: [.github/workflows/home-compile.yml, app/**]
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Community app code compiles
+        run: ./gradlew :app:compileDebugKotlin --console=plain -Pdore.communities=true
+      - name: Community test code compiles (not run)
+        run: ./gradlew :app:compileDebugUnitTestKotlin --console=plain -Pdore.communities=true
