@@ -89,9 +89,11 @@ internal fun Deck3D(
     onPull: (() -> Unit)?, modifier: Modifier = Modifier, item: @Composable (Int) -> Unit,
 ) {
     val d = LocalDensity.current
-    // Prototype Calm feel: each dp of finger travel adds 0.006 cards/frame of speed; Console "speed" scales it,
-    // "fling" scales the top speed. Friction 0.9 per frame, then the deck settles on the nearest card.
-    val touch = 0.006f * look.speedPct / 100f / d.density
+    // While the finger is down the front card follows it 1:1 (one card = the fly-away distance; Console "speed"
+    // scales it). On release the card keeps the finger's speed ("fling" scales it, at most 0.22 cards a frame),
+    // friction 0.9 a frame takes it away, then the deck settles on the nearest card. (Bru, phone test 18 Dec:
+    // the old touch model moved cards ~1.6x faster than the finger and bunched them up.)
+    val pxPerCard = with(d) { look.awayDp.dp.toPx() } * 100f / look.speedPct.coerceAtLeast(10)
     val maxV = 0.22f * look.flingPct / 100f
     val heights = remember { mutableStateMapOf<Any, Int>() }
     val pullMax = with(d) { 90.dp.toPx() }
@@ -102,7 +104,9 @@ internal fun Deck3D(
             state.pull = (state.pull + dy * 0.5f).coerceIn(0f, pullMax)
         } else {
             state.focused = null
-            state.velocity = (state.velocity - dy * touch).coerceIn(-maxV, maxV)
+            state.velocity = 0f
+            if (dy != 0f) state.dir = if (dy < 0f) 1f else -1f
+            state.index.value = (state.index.value - dy / pxPerCard).coerceIn(0f, last)
         }
     }
     BoxWithConstraints(
@@ -110,8 +114,10 @@ internal fun Deck3D(
         modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { state.focused = null } }.draggable(
             drag, Orientation.Vertical,
             onDragStarted = { state.touching = true; state.focused = null },
-            onDragStopped = { _ ->
+            onDragStopped = { v ->
                 state.touching = false
+                // px/s from the finger -> cards per frame at 60 fps
+                state.velocity = (-v / pxPerCard / 60f * look.flingPct / 100f).coerceIn(-maxV, maxV)
                 if (state.pull > 0f) {
                     if (state.pull >= pullGo) onPull?.invoke()
                     androidx.compose.animation.core.animate(state.pull, 0f) { x, _ -> state.pull = x }
@@ -186,7 +192,7 @@ internal fun Deck3D(
                 val f = if (prev == 0L) 1f else ((now - prev) / 16_666_667f).coerceIn(0f, 3f) // frames at 60 fps
                 prev = now
                 // Momentum, friction, then settle on the nearest card (prototype animate()). Nothing stops half-way.
-                var v = state.velocity.coerceIn(-maxV, maxV) * 0.9f.pow(f)
+                var v = if (state.touching) 0f else state.velocity.coerceIn(-maxV, maxV) * 0.9f.pow(f)
                 if (kotlin.math.abs(v) < 0.001f) v = 0f
                 var idx = state.index.value + v * f
                 if (!state.touching && kotlin.math.abs(v) < 0.03f) {
@@ -198,7 +204,7 @@ internal fun Deck3D(
                 if (idx < 0f) { idx = 0f; v = 0f }
                 if (idx > last) { idx = last; v = 0f }
                 state.velocity = v
-                if (v < -0.004f) state.dir = -1f else if (v > 0.004f) state.dir = 1f
+                if (!state.touching) { if (v < -0.004f) state.dir = -1f else if (v > 0.004f) state.dir = 1f }
                 if (idx != state.index.value) state.index.value = idx
                 val i0 = idx
                 val (a, b) = window
@@ -209,7 +215,10 @@ internal fun Deck3D(
                     val next = when {
                         cur == null || follow >= 1f -> target
                         else -> {
-                            val k = if (target <= 0f) 0.5f else follow / (1f + 0.55f * target)
+                            // Cards behind trail a little, the same at 60 and 120 Hz; a gentler fall-off than the
+                            // prototype's so they don't bunch up and then slide off together.
+                            val k1 = if (target <= 0f) 0.5f else follow / (1f + 0.2f * target)
+                            val k = 1f - (1f - k1).pow(f)
                             val n = cur + (target - cur) * k
                             if (kotlin.math.abs(n - target) < 0.0005f) target else n
                         }
