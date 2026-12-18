@@ -112,6 +112,9 @@ object CommunitiesEntry {
         val signed = Dore.signedIn.value
         val uid = if (signed) Dore.uid else null
         var restoring by remember(uid) { mutableStateOf(uid != null && !Dore.setupDone.value) }
+        // The welcome guide is for a new account or a first sign-in on this phone: someone who opened the app
+        // already signed in and set up (an existing tester after an update) doesn't see it.
+        val fresh = remember { !signed || !Dore.setupDone.value }
         androidx.compose.runtime.LaunchedEffect(uid) {
             vm.useAccount(uid)
             if (uid != null && !Dore.setupDone.value) {
@@ -129,6 +132,7 @@ object CommunitiesEntry {
             !signed -> SignInScreen()
             restoring -> app.smartconvo.ui.LaunchHold()
             !Dore.setupDone.value -> SetupScreen(vm)
+            (fresh || vm.welcomeReplay) && !vm.welcomed -> app.smartconvo.ui.WelcomeGuide(vm)
             else -> content()
         }
     }

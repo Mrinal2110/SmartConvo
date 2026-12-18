@@ -58,11 +58,13 @@ import kotlinx.coroutines.launch
  * Profile and settings in one place: the account at the top, then how dore looks, talks and keeps files,
  * then usage, testing and the account actions. Every choice is saved as soon as it is made.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmClear by remember { mutableStateOf(false) }
+    var pickingKeywords by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
@@ -114,7 +116,6 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     SetRow("Reading voice", vm.voiceName?.let { voiceLabel(it) } ?: "Best offline voice") { choosingVoice = true }
                     SetRow("Say it like this", if (vm.pronunciations.isEmpty()) "None" else "${vm.pronunciations.size}") { editingSay = true }
                     SwitchRow("Read answers aloud", null, vm.readAloud) { vm.updateReadAloud(it) }
-                    SwitchRow("Show sources under answers", null, vm.showSources) { vm.updateShowSources(it) }
                 }
 
                 Section("Appearance") {
@@ -124,6 +125,12 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
 
                 Text("CHAT", fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Pill, letterSpacing = 1.5.sp, modifier = Modifier.padding(top = 22.dp, bottom = 8.dp))
                 ChatViewSetting(vm)
+
+                if (CommunitiesEntry.ENABLED) Section("Home") {
+                    // Keywords live on the phone; Home also has them behind its # button.
+                    SetRow("Keywords", if (vm.keywords.isEmpty()) "None yet" else "${vm.keywords.size} of ${Keywords.MAX}") { pickingKeywords = true }
+                    SetRow("Welcome guide", "Show again") { vm.replayWelcome() }
+                }
 
                 CommunitiesEntry.StaffConsoleRow()
 
@@ -238,6 +245,11 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
         },
         dismissButton = { TextButton(enabled = !deleting, onClick = { confirmDelete = false }) { Text("Keep account", color = TextHi) } },
     )
+    if (pickingKeywords) androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = { pickingKeywords = false },
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
+    ) { KeywordPicker(vm.keywords, Modifier.padding(horizontal = 20.dp)) { vm.updateKeywords(it) } }
 }
 
 private fun readable(bytes: Long): String = when {

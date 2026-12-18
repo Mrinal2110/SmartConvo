@@ -140,7 +140,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateKeywords(list: List<String>) { keywords = list.take(Keywords.MAX); prefs.edit().putString("keywords", keywords.joinToString("\n")).apply() }
     /** The welcome guide has been seen on this phone (new accounts and first sign-in here see it once). */
     var welcomed by mutableStateOf(prefs.getBoolean("welcomed", false)); private set
-    fun finishWelcome() { welcomed = true; prefs.edit().putBoolean("welcomed", true).apply() }
+    fun finishWelcome() { welcomed = true; welcomeReplay = false; prefs.edit().putBoolean("welcomed", true).apply() }
+    /** Settings > Welcome guide: shows it again now (not saved, so it isn't forced on the next start). */
+    var welcomeReplay by mutableStateOf(false); private set
+    fun replayWelcome() { welcomeReplay = true; welcomed = false }
     var speechRate by mutableStateOf(prefs.getFloat("speech_rate", 1.0f)); private set
     fun updateSpeechRate(r: Float) { speechRate = r; prefs.edit().putFloat("speech_rate", r).apply() }
     /** dore's voice language (speaking and listening), e.g. "en-IN", "hi-IN", "te-IN". The app's own text follows the phone. */
