@@ -17,6 +17,10 @@ import java.util.UUID
 data class DeckLook(
     val shrinkPct: Int = 8, val fadePct: Int = 85, val lagPct: Int = 35, val snap: Boolean = false, val snapMs: Int = 0,
     val pageSize: Int = 20, val cornerDp: Int = 22,
+    val gapDp: Int = 14, val pages: Int = 5, val descLines: Int = 6,
+    val hideHead: Boolean = true, val pullRefresh: Boolean = true, val doubleTapSource: Boolean = true,
+    val showSources: Boolean = true, val showTypes: Boolean = true, val showReason: Boolean = true, val markKeywords: Boolean = true,
+    val showBookmark: Boolean = true, val showLoved: Boolean = true, val showAsk: Boolean = true, val showEnd: Boolean = true,
 )
 
 data class Community(
@@ -221,6 +225,11 @@ object Api {
         return DeckLook(
             d.optInt("shrink_pct", x.shrinkPct), d.optInt("fade_pct", x.fadePct), d.optInt("lag_pct", x.lagPct),
             d.optBoolean("snap", x.snap), d.optInt("snap_ms", x.snapMs), d.optInt("page_size", x.pageSize), d.optInt("corner_dp", x.cornerDp),
+            d.optInt("gap_dp", x.gapDp), d.optInt("pages", x.pages).coerceIn(1, 10), d.optInt("desc_lines", x.descLines),
+            d.optBoolean("hide_head", x.hideHead), d.optBoolean("pull_refresh", x.pullRefresh), d.optBoolean("double_tap_source", x.doubleTapSource),
+            d.optBoolean("show_sources", x.showSources), d.optBoolean("show_types", x.showTypes), d.optBoolean("show_reason", x.showReason),
+            d.optBoolean("mark_keywords", x.markKeywords), d.optBoolean("show_bookmark", x.showBookmark), d.optBoolean("show_loved", x.showLoved),
+            d.optBoolean("show_ask", x.showAsk), d.optBoolean("show_end", x.showEnd),
         )
     }
 

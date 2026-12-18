@@ -190,3 +190,7 @@ def test_deck_settings_defaults_and_bounds():
     import pytest
     with pytest.raises(ValueError):
         config.validate("deck", {"page_size": 500})
+    d = config.validate("deck", {"show_ask": False, "pages": 3, "hide_head": "no"})
+    assert d["show_ask"] is False and d["pages"] == 3 and d["hide_head"] is True and d["gap_dp"] == 14
+    with pytest.raises(ValueError):
+        config.validate("deck", {"pages": 0})

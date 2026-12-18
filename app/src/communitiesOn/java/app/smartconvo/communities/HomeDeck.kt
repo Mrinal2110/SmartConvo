@@ -132,14 +132,14 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
     // The deck's feel comes from DoRe Console (admins only); the built-in look until it arrives.
     val look by androidx.compose.runtime.produceState(DeckLook()) { if (Dore.configured) value = runCatching { Api.look() }.getOrDefault(DeckLook()) }
 
-    LaunchedEffect(refresh, keywords, look.pageSize) {
+    LaunchedEffect(refresh, keywords, look.pageSize, look.pages) {
         if (!Dore.configured) return@LaunchedEffect
         error = null
         scope.work({ busy = it }, { error = it }) {
             // A few pages at once, so Home is full when it opens.
             val pages = mutableListOf<Publication>()
             var cursor: String? = null
-            for (n in 0 until 5) {
+            for (n in 0 until look.pages) {
                 val (items, next) = Api.feed(cursor, look.pageSize)
                 pages += items
                 cursor = next ?: break
@@ -171,7 +171,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
     val hideOnScroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -6f) headShown = false else if (available.y > 6f) headShown = true
+                if (!look.hideHead) headShown = true else if (available.y < -6f) headShown = false else if (available.y > 6f) headShown = true
                 return Offset.Zero
             }
         }
@@ -195,8 +195,14 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
         scope.work({}, { e -> error = e; loved = if (on) loved - p.id else loved + p.id }) { Api.react(p.id, "post", "loved", on, "Post") }
     }
 
+    val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     Box(Modifier.fillMaxSize()) {
-        androidx.compose.material3.pulltorefresh.PullToRefreshBox(busy && loaded, { refresh++ }, Modifier.fillMaxSize()) {
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            busy && loaded, { if (look.pullRefresh) refresh++ }, Modifier.fillMaxSize(), state = pullState,
+            // Pull to refresh can be switched off in the Console (App look): then the pull does nothing and shows nothing.
+            indicator = { if (look.pullRefresh) androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                state = pullState, isRefreshing = busy && loaded, modifier = Modifier.align(Alignment.TopCenter).padding(top = headDp)) },
+        ) {
             LazyColumn(
                 Modifier.fillMaxSize().nestedScroll(hideOnScroll),
                 state = list,
@@ -208,7 +214,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                         androidx.compose.animation.core.tween(look.snapMs),
                     ),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headDp + 8.dp, bottom = 120.dp + LocalDockSpace.current),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(look.gapDp.dp),
             ) {
                 when {
                     !Dore.configured -> item { EndCard("Community isn't connected", "This build has no Community server, so Home has nothing to show.") }
@@ -216,7 +222,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 }
                 itemsIndexed(shown, key = { _, it -> it.p.id }) { i, h ->
                     DeckCard(
-                        h, saved = h.p.id in saved, loved = h.p.id in loved, keywords = keywords, corner = look.cornerDp,
+                        h, saved = h.p.id in saved, loved = h.p.id in loved, keywords = keywords, look = look,
                         onOpen = { host.open("publication", h.p.id) },
                         onSource = { host.open("community", h.p.communityId) },
                         onSave = { toggleSave(h.p) }, onLove = { toggleLove(h.p) },
@@ -235,7 +241,7 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                     )
                     if (i == shown.lastIndex) Spacer(Modifier.height(4.dp))
                 }
-                if (shown.isNotEmpty()) item { EndCard("You're all caught up", "Pick more keywords or follow more people to see more documents.") }
+                if (shown.isNotEmpty() && look.showEnd) item { EndCard("You're all caught up", "Pick more keywords or follow more people to see more documents.") }
                 error?.let { e -> item { Status(e, true) } }
             }
         }
@@ -268,12 +274,12 @@ internal fun HomeDeck(host: CommunitiesHost, openChat: () -> Unit) {
                 val sources = posts.groupBy { it.p.communityId }.map { (id, l) -> Triple(id, l.first().p.communityName, l.size) }
                     .sortedByDescending { it.first in chosen }
                 val filters = chosen.size + if (type != "All") 1 else 0
-                if (sources.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (look.showSources && sources.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (filters > 0) item { HomeChip("✕ $filters", false, dashed = true) { chosen = emptySet(); type = "All" } }
                     items(sources, key = { it.first }) { (id, name, n) -> HomeChip("$name  $n", id in chosen) { chosen = if (id in chosen) chosen - id else chosen + id } }
                 }
                 val types = listOf("All") + posts.map { typeOf(it.p) }.distinct().sorted()
-                if (posts.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(top = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (look.showTypes && posts.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(top = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     items(types, key = { "t$it" }) { t -> HomeChip(t, t == type) { type = t } }
                     item { Text("%02d".format(shown.size), color = Muted, fontSize = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.padding(start = 6.dp)) }
                 }
@@ -300,15 +306,16 @@ private fun HomeChip(label: String, on: Boolean, dashed: Boolean = false, onClic
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DeckCard(
-    h: HomePost, saved: Boolean, loved: Boolean, keywords: List<String>, corner: Int = 22,
+    h: HomePost, saved: Boolean, loved: Boolean, keywords: List<String>, look: DeckLook = DeckLook(),
     onOpen: () -> Unit, onSource: () -> Unit, onSave: () -> Unit, onLove: () -> Unit, onAsk: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val p = h.p
     val pinned = p.pinnedUntil != null
+    val corner = look.cornerDp
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(corner.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(corner.dp))
-            .combinedClickable(onClick = onOpen, onDoubleClick = onSource, onClickLabel = "Open the post").padding(18.dp),
+            .combinedClickable(onClick = onOpen, onDoubleClick = if (look.doubleTapSource) onSource else null, onClickLabel = "Open the post").padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (pinned) { Icon(painterResource(R.drawable.nk_pin), null, Modifier.size(14.dp), tint = GoldText); Spacer(Modifier.width(4.dp)) }
@@ -318,9 +325,9 @@ private fun DeckCard(
             Text(ago(p.publishedAt), fontSize = 12.sp, color = Muted)
         }
         Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 26.sp, color = TextHi, modifier = Modifier.padding(top = 8.dp))
-        Text("@${p.communityHandle} · ${h.reason}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
-        if (p.description.isNotBlank()) Text(
-            marked(p.description, keywords), fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, maxLines = 6, overflow = TextOverflow.Ellipsis,
+        if (look.showReason) Text("@${p.communityHandle} · ${h.reason}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+        if (p.description.isNotBlank() && look.descLines > 0) Text(
+            marked(p.description, if (look.markKeywords) keywords else emptyList()), fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, maxLines = look.descLines, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 10.dp),
         )
         if (p.kind != "text") Row(
@@ -333,13 +340,13 @@ private fun DeckCard(
             Text(fileName(p), fontSize = 14.sp, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(deckSize(p.size), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 8.dp))
         }
-        Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            CardAction(if (saved) "★ Saved" else "☆ Bookmark", saved, onSave)
-            Spacer(Modifier.width(8.dp))
+        if (look.showBookmark || look.showLoved || look.showAsk) Row(
+            Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (look.showBookmark) CardAction(if (saved) "★ Saved" else "☆ Bookmark", saved, onSave)
             val loves = (p.reactions["loved"] ?: 0)
-            CardAction((if (loved) "♥ " else "♡ ") + "Loved" + if (loves > 0) " $loves" else "", loved, onLove)
-            Spacer(Modifier.width(8.dp))
-            CardAction("Ask", false, onAsk)
+            if (look.showLoved) CardAction((if (loved) "♥ " else "♡ ") + "Loved" + if (loves > 0) " $loves" else "", loved, onLove)
+            if (look.showAsk) CardAction("Ask", false, onAsk)
         }
     }
 }
