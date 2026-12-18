@@ -42,6 +42,28 @@ class RealDocumentsTest {
     }
 
     /**
+     * The launch-bar check on private documents: put accuracy.tsv (see AccuracyCheck for the columns) in the folder
+     * with the documents and run
+     *   ./gradlew :engine:test --tests '*RealDocumentsTest*' -Psmartconvo.realdocs=/path/to/folder -Psmartconvo.showTestOutput
+     * Writes accuracy-report.md next to them. Scans need the phone's OCR: check those with Settings > Accuracy check.
+     */
+    @Test fun `accuracy check`() {
+        val dir = System.getProperty("smartconvo.realdocs.dir")?.takeIf { it.isNotBlank() }?.let(::File)
+        assumeTrue(dir != null && File(dir, "accuracy.tsv").exists(), "no accuracy.tsv in a private document folder")
+        val readable = setOf("pdf", "docx", "docm", "xlsx", "xlsm", "pptx", "doc", "xls", "ppt", "rtf", "txt", "csv", "tsv", "odt", "ods", "odp", "epub")
+        val files = dir!!.listFiles { f -> f.extension.lowercase() in readable && f.name != "accuracy.tsv" && !f.name.endsWith(".blocks.txt") && !f.name.endsWith(".tables.txt") }!!.sortedBy { it.name }
+        val failed = ArrayList<String>()
+        val ok = files.map { it.name to it.readBytes() }.filter { (name, bytes) ->
+            runCatching { ConversationSuite.libraryOf(listOf(name to bytes)) }.onFailure { failed += "$name could not be imported: ${it.message}" }.isSuccess
+        }
+        val library = ConversationSuite.libraryOf(ok)
+        val (questions, skipped) = app.smartconvo.engine.eval.AccuracyCheck.parse(File(dir, "accuracy.tsv").readText())
+        val report = app.smartconvo.engine.eval.AccuracyCheck.run(library, questions, failed + skipped, { LocalDate.now() })
+        File(dir, "accuracy-report.md").writeText(report.markdown())
+        println("ACCURACY " + report.summary())
+    }
+
+    /**
      * One report per folder: each page's text and pictures, what the layout reader found on it, and every
      * question with its answer and PASS/FAIL. Written to check-report.md next to the documents.
      */
