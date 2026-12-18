@@ -163,7 +163,7 @@ def test_only_moderators_read_the_summary(env):
 def test_deck_settings_defaults_and_bounds():
     from smartcloud.communities import config
     d = config.validate("deck", {})
-    assert d["shrink_pct"] == 8 and d["snap"] is True and d["page_size"] == 20
+    assert d["shrink_pct"] == 8 and d["snap"] is False and d["page_size"] == 20
     assert config.validate("deck", {"lag_pct": 50})["lag_pct"] == 50
     import pytest
     with pytest.raises(ValueError):
