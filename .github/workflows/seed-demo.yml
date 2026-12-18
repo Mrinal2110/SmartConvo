@@ -50,7 +50,7 @@ jobs:
           case "$MODE" in status|apply|remove) ;; *) echo "::error::mode must be status, apply or remove"; exit 1;; esac
           gcloud run jobs deploy dore-seed-demo --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
             --service-account "${{ vars.GCP_RUN_SA }}" --max-retries 0 --task-timeout 900 --memory 1Gi \
-            --command python --args "-m,tools.seed_demo,$MODE" \
+            --command python --args="-m,tools.seed_demo,$MODE" \
             --set-env-vars "^##^SC_FIREBASE_PROJECT=$PROJECT##SC_FIRESTORE_DB=${{ vars.DORE_FIRESTORE_DB || '(default)' }}##SC_COMMUNITY_BUCKET=${{ vars.DORE_BUCKET }}##SC_SIGNER_EMAIL=${{ vars.GCP_RUN_SA }}"
           gcloud run jobs execute dore-seed-demo --project "$PROJECT" --region "$REGION" --wait
       - name: What the job printed (counts only)
