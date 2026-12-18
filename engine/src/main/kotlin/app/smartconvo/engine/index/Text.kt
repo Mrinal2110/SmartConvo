@@ -4,7 +4,8 @@ import java.text.Normalizer
 
 /** Normalization used only for *locating* candidates. Displayed values always come from the original span. */
 object Text {
-    private val SPLIT = Regex("[^\\p{L}\\p{N}]+")
+    // Vowel signs and viramas (\p{M}) stay inside a word: Indian scripts are written with them ("किराया").
+    private val SPLIT = Regex("[^\\p{L}\\p{M}\\p{N}]+")
 
     val STOPWORDS = setOf(
         "a", "an", "the", "is", "are", "was", "were", "be", "been", "of", "for", "to", "in", "on", "at", "by",
@@ -16,11 +17,19 @@ object Text {
         "mean", "meant", "asked", "ask", "said", "told", "no", "not", "yes", "ok", "okay", "hey", "hi", "assistant", "number", "value", "listed",
     )
 
-    private val MARKS = Regex("\\p{Mn}+")
+    // Accents are dropped only after Latin, Greek and Cyrillic letters ("Café" = "cafe"). In Indian scripts the marks
+    // are vowels, so dropping them would make "कुल" (total) and "कल" (tomorrow) the same word.
+    private val MARKS = Regex("(?<=[\\x{0000}-\\x{052F}\\x{1E00}-\\x{1FFF}])\\p{Mn}+")
+
+    /** Digits of any script (०१२, ౧౨౩, ١٢٣) read as 0-9, so "₹१२,०००" and "₹12,000" match. */
+    private fun asciiDigits(s: String): String {
+        if (s.none { it.isDigit() && it !in '0'..'9' }) return s
+        return buildString(s.length) { for (c in s) append(if (c.isDigit() && c !in '0'..'9') ('0' + Character.digit(c, 10)) else c) }
+    }
 
     /** Lowercase, compatibility forms folded and accents dropped, so "Café" and "cafe" are the same word. */
     fun normalize(s: String): String =
-        Normalizer.normalize(MARKS.replace(Normalizer.normalize(s, Normalizer.Form.NFKD), ""), Normalizer.Form.NFC).lowercase()
+        Normalizer.normalize(MARKS.replace(Normalizer.normalize(asciiDigits(s), Normalizer.Form.NFKD), ""), Normalizer.Form.NFC).lowercase()
             .replace('’', '\'').replace('–', '-').replace('—', '-')
 
     fun tokens(s: String): List<String> =

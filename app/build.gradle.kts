@@ -190,6 +190,8 @@ dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     // OCR for scanned pages: ML Kit text recognition, bundled Latin model (works offline, no Play services).
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Hindi (Devanagari) scans: the model is delivered by Google Play services, not built into the APK (~260 KB of code).
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition-devanagari:16.0.2")
 
 
     if (communities) {

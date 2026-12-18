@@ -521,7 +521,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Every stack the document is in (a document can be in several). */
     fun stacksOf(docId: String): List<Folder> = folders.filter { docId in it.docIds }
 
-    fun suggestFolderName(): String = folderBook?.suggestName() ?: "New stack"
+    fun suggestFolderName(): String = folderBook?.suggestName() ?: "New tag"
 
     private fun editFolders(change: (Folders) -> Unit) {
         val book = folderBook ?: return
@@ -681,7 +681,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             if (scanLater) readScansLater(r.revision.docId, name, bytes)
                             ImportStatus(
                                 name, if (replaceDocId != null) "Replaced (revision ${r.revision.revision})" else "Imported", true,
-                                r.revision.notes.warnings.joinToString(" ").ifBlank { null },
+                                (r.revision.notes.warnings + listOfNotNull(
+                                    if (plain == null && pageOcr.hindiNotReady) "Some pages may be in Hindi, and Hindi reading is still downloading through Google Play services. Import the file again in a few minutes." else null,
+                                )).joinToString(" ").ifBlank { null },
                             )
                         }
                         is CommitResult.Rejected -> ImportStatus(name, "Not imported", false, r.reason)

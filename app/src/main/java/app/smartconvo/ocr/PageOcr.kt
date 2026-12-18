@@ -13,6 +13,7 @@ import app.smartconvo.engine.extract.ScanCleanup
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -23,12 +24,16 @@ import java.util.concurrent.TimeUnit
  * leaves the phone). The recognised words, with their boxes, go to the engine as glyphs, so a scan is read
  * by the same layout reader as a typed PDF. Before reading, a light clean-up (no model) evens out shadows,
  * boosts faint print, straightens a tilted page and crops to the text. Only pages without a usable text
- * layer are read, so mixed PDFs stay fast. Handwriting and non-Latin scripts are not read; such pages are
- * reported honestly instead of returning nothing.
+ * layer are read, so mixed PDFs stay fast. A page the Latin reader can't read well is read again for Hindi
+ * (Devanagari, whose model Google Play services downloads at install). Handwriting and other scripts are not
+ * read; such pages are reported honestly instead of returning nothing.
  */
 class PageOcr(private val context: Context, private val cleanup: Boolean = true) {
     /** Longest side of the page image; enough for 9 pt print, small enough for budget phones. */
     private val maxSide = 2200
+
+    /** True after a [fill] that met a page needing the Hindi reader while Play services hadn't downloaded it yet. */
+    @Volatile var hindiNotReady = false; private set
 
     fun fill(bytes: ByteArray, text: PdfText, maxPages: Int = 30, onPage: (done: Int, total: Int) -> Unit = { _, _ -> }): PdfText {
         val glyphs = text.glyphs ?: return text
@@ -38,6 +43,10 @@ class PageOcr(private val context: Context, private val cleanup: Boolean = true)
         // PdfRenderer needs a file: a private temporary copy in the app's cache, deleted right after.
         val tmp = File.createTempFile("ocr", ".pdf", context.cacheDir)
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        // Made only when a page needs it; it reads Hindi and English, so it can take over a whole page.
+        var hindi: com.google.mlkit.vision.text.TextRecognizer? = null
+        var hindiFailed = false
+        hindiNotReady = false
         try {
             tmp.writeBytes(bytes)
             val out = HashMap<Int, List<OcrWord>>()
@@ -65,8 +74,8 @@ class PageOcr(private val context: Context, private val cleanup: Boolean = true)
                                 }
                                 // Boxes come in image pixels; the engine works in page points.
                                 val k = glyphs[i].width / bmp.width
-                                fun read(image: Bitmap): List<OcrWord> {
-                                    val result = Tasks.await(recognizer.process(InputImage.fromBitmap(image, 0)), 60, TimeUnit.SECONDS)
+                                fun read(image: Bitmap, r: com.google.mlkit.vision.text.TextRecognizer = recognizer): List<OcrWord> {
+                                    val result = Tasks.await(r.process(InputImage.fromBitmap(image, 0)), 60, TimeUnit.SECONDS)
                                     return result.textBlocks.flatMap { b -> b.lines }.flatMap { l -> l.elements }.mapNotNull { e ->
                                         val r = e.boundingBox ?: return@mapNotNull null
                                         OcrWord(e.text, (r.left + dx) * k, (r.top + dy) * k, (r.right + dx) * k, (r.bottom + dy) * k, e.confidence)
@@ -80,6 +89,17 @@ class PageOcr(private val context: Context, private val cleanup: Boolean = true)
                                         val again = read(bw)
                                         if (again.size >= words.size * 0.8 && meanConfidence(again) > meanConfidence(words) + 0.05) words = again
                                     } finally { bw.recycle() }
+                                }
+                                // Still unsure or nearly empty: try the Hindi reader and keep whichever read better.
+                                if (!hindiFailed && (unsure(words) || OcrPages.looksUnread(words, gray.inkShare()))) {
+                                    try {
+                                        val h = hindi ?: TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build()).also { hindi = it }
+                                        val dev = read(input, h)
+                                        if (dev.size >= words.size * 0.6 && meanConfidence(dev) > meanConfidence(words)) words = dev
+                                    } catch (e: Exception) {
+                                        // Usually: Play services hasn't finished downloading the Hindi model yet.
+                                        hindiFailed = true; hindiNotReady = true
+                                    }
                                 }
                                 if (OcrPages.looksUnread(words, gray.inkShare())) unread += i
                                 else if (words.isNotEmpty()) out[i] = words
@@ -97,6 +117,7 @@ class PageOcr(private val context: Context, private val cleanup: Boolean = true)
             return text
         } finally {
             recognizer.close()
+            hindi?.close()
             tmp.delete()
         }
     }

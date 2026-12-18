@@ -66,10 +66,10 @@ class Folders(
     /** Every stack the document is in, oldest first. */
     fun stacksOf(docId: String): List<Folder> = synchronized(lock) { folders.values.filter { docId in it.docIds } }
 
-    /** "New stack", or "New stack 2" when that name is taken. The user can rename it. */
+    /** "New tag", or "New tag 2" when that name is taken. The user can rename it. */
     fun suggestName(): String = synchronized(lock) {
         val taken = folders.values.map { it.name.trim().lowercase() }.toSet()
-        generateSequence(1) { it + 1 }.map { if (it == 1) "New stack" else "New stack $it" }.first { it.lowercase() !in taken }
+        generateSequence(1) { it + 1 }.map { if (it == 1) "New tag" else "New tag $it" }.first { it.lowercase() !in taken }
     }
 
     /** Makes a stack holding [docIds]; they stay in any other stack too. */

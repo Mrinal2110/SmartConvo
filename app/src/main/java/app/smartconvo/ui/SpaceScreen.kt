@@ -564,7 +564,7 @@ private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () ->
         SheetAction(kit(app.smartconvo.R.drawable.nk_file), "View", onClick = onRead)
         SheetAction(kit(app.smartconvo.R.drawable.nk_chat), "Chat", onClick = onAsk)
         SheetAction(kit(app.smartconvo.R.drawable.nk_tag), vm.nicknames[d.docId]?.let { "Short name: /$it" } ?: "Give it a short name", onClick = onNickname)
-        SheetAction(kit(app.smartconvo.R.drawable.nk_folder), "Add to a stack", onClick = onStack)
+        SheetAction(kit(app.smartconvo.R.drawable.nk_tag), "Tag", onClick = onStack)
         SheetAction(kit(app.smartconvo.R.drawable.nk_check), "Select several", onClick = onSelect)
         SheetAction(kit(app.smartconvo.R.drawable.nk_trash), "Delete", Danger, onRemove)
     }
