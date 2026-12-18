@@ -26,8 +26,18 @@ EVENTS = (
     "question_unsupported", "question_conflicting", "community_open", "community_follow",
     "community_create", "publication_open", "publication_publish", "note_sent", "note_replied",
     "listen_start", "listen_finish", "read_along_start", "bookmark_add", "find_in_file", "sleep_timer_set",
-    "voice_chosen", "pronunciations_saved", "spotlight_answer", "source_changed",
+    "voice_chosen", "pronunciations_saved", "spotlight_answer", "source_changed", "import_failed",
 )
+# The only extra details an event may carry: fixed keys with fixed values (same as design/analytics.json "props").
+# My Space file facts (Bru, 18 Dec): what kinds of files people bring and how they read, never names or text.
+_FORMATS = ("pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "rtf", "doc", "xls", "ppt", "txt", "csv",
+            "pasted", "other")
+PROPS = {
+    "import_success": {"format": _FORMATS, "pages": ("none", "1", "2-5", "6-20", "21-100", "101+"),
+                       "scan": ("none", "some", "all")},
+    "import_failed": {"format": _FORMATS,
+                      "reason": ("unsupported", "too_large", "protected", "corrupt", "unread_scan", "limit", "other")},
+}
 PLATFORMS = ("android", "ios", "windows")
 RETENTION_DAYS = int(os.environ.get("SC_USAGE_DAYS", "90"))
 CALLS_PER_DAY = 300          # per account; clients batch, so a normal day is a few dozen
@@ -45,6 +55,20 @@ GA4_URL = "https://www.google-analytics.com/mp/collect"
 class UsageEventIn(BaseModel):
     name: str = Field(max_length=40)
     at: float = 0.0
+    props: dict[str, str] | None = Field(default=None, max_length=4)
+
+
+def bad_props(name: str, props: dict[str, str] | None) -> str | None:
+    """Why an event's props are refused, or None when every key and value is one the contract lists."""
+    if not props:
+        return None
+    allowed = PROPS.get(name, {})
+    for k, v in props.items():
+        if k not in allowed:
+            return f"{name} has no prop {k}"
+        if v not in allowed[k]:
+            return f"{name}.{k} can't be {v}"
+    return None
 
 
 class UsageIn(BaseModel):
@@ -86,11 +110,15 @@ def usage(body: UsageIn, c: Caller = Depends(caller)) -> dict:
     unknown = sorted({e.name for e in body.events if e.name not in EVENTS})
     if unknown:
         raise HTTPException(422, f"unknown event: {', '.join(unknown)}")
+    wrong = next((w for w in (bad_props(e.name, e.props) for e in body.events) if w), None)
+    if wrong:
+        raise HTTPException(422, f"unknown prop: {wrong}")
     if config.get("switches")["usage_paused"]:  # paused from DoRe Console: accept and drop, apps stay quiet
         return {"accepted": 0, "paused": True}
     db, fs = backend.get().db, _fs()
     now = time.time()
     events = [(e.name, _stamp(e.at, now)) for e in body.events]
+    props = [dict(e.props or {}) for e in body.events]
 
     counter = _counter_ref(db, c.uid, "usage")
     snap = counter.get()
@@ -100,16 +128,18 @@ def usage(body: UsageIn, c: Caller = Depends(caller)) -> dict:
 
     expire = _now() + timedelta(days=RETENTION_DAYS)
     batch = db.batch()
-    for name, at in events:
+    for (name, at), extra in zip(events, props):
         when = datetime.fromtimestamp(at, timezone.utc)
         batch.set(db.collection("usage").document(), {
             "uid": c.uid, "install": body.install, "platform": body.platform, "app_version": body.app_version,
-            "name": name, "at": when, "day": f"{when:%Y%m%d}", "expire_at": expire})
+            "name": name, "at": when, "day": f"{when:%Y%m%d}", "expire_at": expire, **({"props": extra} if extra else {})})
     per_day: dict[str, dict[str, int]] = {}
-    for name, at in events:
+    for (name, at), extra in zip(events, props):
         day = f"{datetime.fromtimestamp(at, timezone.utc):%Y%m%d}"
         per_day.setdefault(day, {})
-        per_day[day][name] = per_day[day].get(name, 0) + 1
+        # "import_success" plus one counter per detail, e.g. "import_success__format__pdf", for the Console's breakdown.
+        for key in [name] + [f"{name}__{k}__{v.replace('-', '_').replace('+', 'plus')}" for k, v in sorted(extra.items())]:
+            per_day[day][key] = per_day[day].get(key, 0) + 1
     for day, counts in per_day.items():
         batch.set(db.collection("usage_daily").document(f"{day}_{body.platform}"),
                   {"day": day, "platform": body.platform, **{k: fs.Increment(v) for k, v in counts.items()}},
