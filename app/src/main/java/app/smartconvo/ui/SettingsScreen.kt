@@ -143,7 +143,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     SetRow("Clear chat history", chevron = false) { confirmClear = true }
                     if (CommunitiesEntry.ENABLED) {
                         var shared by remember { mutableStateOf(CommunitiesEntry.usageShared) }
-                        SwitchRow("Share anonymous usage stats", null, shared) { shared = it; CommunitiesEntry.shareUsage(it) }
+                        SwitchRow("Share anonymous usage stats", "Which features you use, your file types, and how dore found answers. Never your files, questions or answers. Kept one year.", shared) { shared = it; CommunitiesEntry.shareUsage(it) }
                     }
                 }
 
