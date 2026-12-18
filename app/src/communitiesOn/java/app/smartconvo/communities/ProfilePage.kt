@@ -123,12 +123,21 @@ internal fun ProfilePage(host: CommunitiesHost) {
                 Text(name.ifEmpty { "You" }, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 30.sp, letterSpacing = (-0.6).sp, color = TextHi)
                 me?.username?.let { Text("@$it", color = Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 if (!me?.bio.isNullOrEmpty()) Text(me!!.bio, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                // People (0.9.6): tap a count to see followers, following and friends.
                 if (me != null) Row(Modifier.padding(top = 6.dp)) {
-                    Text("${me.followers}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi)
-                    Text(if (me.followers == 1) " follower" else " followers", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Muted)
+                    Row(Modifier.pressable(label = "Your followers") { host.open("people", "1") }) {
+                        Text("${me.peopleFollowers}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi)
+                        Text(if (me.peopleFollowers == 1) " follower" else " followers", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Muted)
+                    }
                     Spacer(Modifier.width(18.dp))
-                    Text("${me.following}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi)
-                    Text(" following", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Muted)
+                    Row(Modifier.pressable(label = "People you follow") { host.open("people", "2") }) {
+                        Text("${me.peopleFollowing}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi)
+                        Text(" following", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Muted)
+                    }
+                    Spacer(Modifier.width(18.dp))
+                    Row(Modifier.pressable(label = "Friends") { host.open("people", "0") }) {
+                        Text("Friends ›", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = app.smartconvo.ui.GoldText)
+                    }
                 }
                 ConfirmEmailBanner()
                 Row(Modifier.fillMaxWidth().padding(top = 21.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
