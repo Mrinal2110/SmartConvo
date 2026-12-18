@@ -6,10 +6,11 @@ import app.smartconvo.engine.index.LibraryIndex
 import java.util.UUID
 
 object Quota {
-    /** No cap on how many files (Bru, 18 Dec): files stay on the phone. Only the text allowance below applies. */
+    /**
+     * No cap on how many files and no text allowance (Bru, 18 Dec): files stay on the phone. A file too big for
+     * the phone's memory is refused when reading it runs out of memory, with that reason.
+     */
     const val MAX_DOCUMENTS = Int.MAX_VALUE
-    /** 10 MB counted as 10,000,000 UTF-8 bytes of extracted text (proposed convention). */
-    const val MAX_TEXT_BYTES = 10_000_000L
 }
 
 sealed class CommitResult {
@@ -67,13 +68,6 @@ class Library(
         val countAfter = docs.size + (if (previous == null) 1 else 0)
         if (countAfter > Quota.MAX_DOCUMENTS)
             return CommitResult.Rejected("The library already has ${Quota.MAX_DOCUMENTS} active documents. Remove one before importing another.")
-        val bytesAfter = docs.values.sumOf { it.textBytes } - (previous?.textBytes ?: 0) + doc.textBytes
-        if (bytesAfter > Quota.MAX_TEXT_BYTES) {
-            val free = Quota.MAX_TEXT_BYTES - (docs.values.sumOf { it.textBytes } - (previous?.textBytes ?: 0))
-            return CommitResult.Rejected(
-                "This document has ${fmtBytes(doc.textBytes)} of text but only ${fmtBytes(free.coerceAtLeast(0))} of the 10 MB text allowance is free."
-            )
-        }
         val rev = DocumentRevision(
             docId = previous?.docId ?: UUID.randomUUID().toString(),
             revision = (previous?.revision ?: 0) + 1,

@@ -51,7 +51,7 @@ class LongTextTest {
 
     @Test fun `a refused file gives its reason in the accuracy check`() {
         val (qs, _) = AccuracyCheck.parse("Huge-Novel.pdf\tWho is the captain?\tcaptain")
-        val note = "Huge-Novel.pdf could not be imported: The file is larger than 50 MB and cannot be imported."
+        val note = "Huge-Novel.pdf could not be imported: The file is too large to process on this phone."
         val r = AccuracyCheck.run(ConversationSuite.libraryOf(emptyList()), qs, listOf(note)).results.single()
         assertEquals(note, r.problem)
     }
