@@ -95,6 +95,14 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
                         val v = m.groups[2]!!.range
                         val valueEnd = trimValueEnd(rest, v.first, v.last + 1)
                         sectionFields += Triple(m.groupValues[1].trim(), b, (offset + shift + v.first) until (offset + shift + valueEnd))
+                    } else LEADER.find(rest)?.let { lm ->
+                        // "Exam 1 ...............30% ➔ take-home exam": a dotted leader joins a label to its value;
+                        // an arrow starts a note about it.
+                        val v = lm.groups[2]!!.range
+                        val arrow = rest.substring(v.first, v.last + 1).indexOfFirst { it in "➔→⇒➜" }
+                        val end = if (arrow > 0) v.first + arrow else v.last + 1
+                        val valueEnd = trimValueEnd(rest, v.first, end)
+                        if (valueEnd > v.first) sectionFields += Triple(lm.groupValues[1].trim(), b, (offset + shift + v.first) until (offset + shift + valueEnd))
                     }
                     offset += line.length + 1
                 }
@@ -258,6 +266,8 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
         private val PLACE_LABEL = Regex("(?i)\\b(address|location|venue|site)\\b")
         private val LABEL_ONLY = Regex("^([\\p{L}][\\p{L}\\p{N} ./()&'’-]{2,48}?)\\s*[:：]$")
         private val WS = Regex("\\s+")
+        /** "Label ........ value" (a table of contents or grading list): dots or an ellipsis between label and value. */
+        private val LEADER = Regex("^\\s*([\\p{L}][\\p{L}\\p{N} ()&'’/-]{0,40}?)\\s*(?:\\.{3,}|…)[.…\\s]*([^\\s.…].*)$")
         private val ADDRESSISH = Regex("(?i)\\b(road|rd|street|lane|marg|nagar|colony|plot|layout|sector|block|flat|floor|tower|village|mandal|district|taluk|near|opp|cross|main|avenue|hills|city|hyderabad|bengaluru|bangalore|chennai|mumbai|delhi|pune|kolkata|telangana|karnataka|maharashtra)\\b|\\b\\d{6}\\b")
         /** E-sign and mail-merge placeholders left in a filled form: "$H - S$", "$e-Doc Signer - D$", "{{name}}". */
         val PLACEHOLDER = Regex("\\$[^$\\n]{1,40}\\$|\\{\\{[^}]{1,40}\\}\\}")

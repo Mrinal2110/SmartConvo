@@ -518,6 +518,19 @@ class AnswerEngine(
      * A "which one?" question is only worth asking with a few real names to pick from: two to five distinct
      * names with letters in them. A list of 173 row numbers is not a question a person can answer.
      */
+    /** Whether a field value is the kind of answer the question asks for; null when the question names no kind. */
+    private fun fitsAsk(q: String, value: String): Boolean? {
+        val l = q.lowercase()
+        return when {
+            AskKinds.ASK_AMOUNT.containsMatchIn(l) -> AskKinds.AMOUNTISH.containsMatchIn(value)
+            l.startsWith("when") || l.contains("what time") || l.contains("what date") -> AskKinds.DATEISH.containsMatchIn(value)
+            l.startsWith("where") -> AskKinds.PLACEISH.containsMatchIn(value)
+            // "What tool / software / library …": a named product ("Apache Spark"), a capitalised word past the first.
+            AskKinds.ASK_TOOL.containsMatchIn(l) -> value.trim().split(Regex("\\s+")).drop(1).any { w -> w.firstOrNull()?.isUpperCase() == true && w.any { it.isLowerCase() } }
+            else -> null
+        }
+    }
+
     private fun askable(options: List<Entity>): Boolean {
         val names = options.map { Text.normalize(it.name).trim() }.distinct()
         return names.size in 2..MAX_CHOICES && names.all { n -> n.count { it.isLetter() } >= 2 }
@@ -544,6 +557,22 @@ class AnswerEngine(
             // Two records with the same name ("Ravi" in two files) are two people until one is chosen.
             sameNameRecords(c, matches.map { it.first })?.let { return it }
             var distinct = matches.distinctBy { it.first.value }
+            // "Exam 1 ...... 30%" and "Exam 1: (a) emailed on Friday …" are two different things under one label:
+            // the kind of answer asked for (how much / when / where) picks the one that fits.
+            if (distinct.size > 1) {
+                val fit = distinct.filter { fitsAsk(c.q, it.first.value) == true }
+                if (fit.size == 1 && distinct.any { fitsAsk(c.q, it.first.value) == false }) distinct = fit
+            }
+            // The same label twice in one file ("Data Processing:" under "Our solution" and under "Using Tools"):
+            // the one whose words or section heading share more of the question's other words is meant.
+            if (distinct.size > 1 && distinct.map { it.first.citation.docId }.toSet().size == 1) {
+                val qWords = Text.contentTokens(c.q).toSet() - distinct.flatMap { it.first.labelTokens }.toSet()
+                if (qWords.isNotEmpty()) {
+                    fun overlap(f: Field) = Text.contentTokens(f.value + " " + (f.citation.locator.heading ?: "")).count { w -> qWords.any { q -> Text.stem(q) == Text.stem(w) } }
+                    val scored = distinct.map { it to overlap(it.first) }.sortedByDescending { it.second }
+                    if (scored[0].second > 0 && scored[0].second > scored[1].second) distinct = listOf(scored[0].first)
+                }
+            }
             // One source giving two values for the same thing ("Rent: 18000", "Rent: 21000") is shown, not picked.
             if (distinct.size > 1 && distinct.map { it.first.citation.docId to it.first.subjectKey }.distinct().size == 1) {
                 return Templates.conflicting(distinct.map { it.first }).also { state.lastField = null }
@@ -891,7 +920,8 @@ class AnswerEngine(
         if (years.isNotEmpty()) {
             val pool = matched.ifEmpty { entries }
             val y = years.first()
-            val covering = pool.filter { it.covers(y, now) }
+            // "From 2019 to 2023": the entry covering every year asked, when one does.
+            val covering = pool.filter { e -> years.all { e.covers(it, now) } }.ifEmpty { pool.filter { it.covers(y, now) } }
             if (covering.isEmpty()) return Templates.noEntryForYear(c.alias, y, entries, now)
             return Templates.timelineForYear(c.alias, y, covering)
         }
@@ -1270,6 +1300,14 @@ class AnswerEngine(
     private fun originalCase(q: String, aliasNorm: String): String {
         val m = Regex("\\b" + Regex.escape(aliasNorm) + "\\w*", RegexOption.IGNORE_CASE).find(q) ?: return aliasNorm
         return m.value.replaceFirstChar { it.uppercase() }
+    }
+
+    private object AskKinds {
+        val ASK_AMOUNT = Regex("\\b(how much|how many|worth|weight(?:age)?|percent(?:age)?|what share|cost|price|fee|amount)\\b")
+        val AMOUNTISH = Regex("\\d\\s*%|[₹$€£]\\s*\\d|\\b\\d[\\d,.]*\\s*(?:points?|marks?|rs\\.?|inr|usd|dollars?|rupees?)\\b", RegexOption.IGNORE_CASE)
+        val DATEISH = Regex("\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d|\\b\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}\\b|\\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)\\b", RegexOption.IGNORE_CASE)
+        val ASK_TOOL = Regex("\\b(?:what|which)\\s+(?:tools?|software|library|libraries|framework|language|platform|technology|app)\\b")
+        val PLACEISH = Regex("\\b(?:room|building|hall|floor|road|street|campus|centre|center|office|nagar|city|avenue|block)\\b", RegexOption.IGNORE_CASE)
     }
 
     companion object {
