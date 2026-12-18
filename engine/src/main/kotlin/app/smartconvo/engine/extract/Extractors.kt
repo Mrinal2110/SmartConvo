@@ -25,8 +25,6 @@ import java.util.zip.ZipInputStream
 class ImportException(val reason: String) : Exception(reason)
 
 object Limits {
-    /** Largest original file accepted for extraction. */
-    const val MAX_FILE_BYTES = 50L * 1024 * 1024
     /** Largest uncompressed XML part read from a DOCX (guards against archive bombs). */
     const val MAX_DOCX_XML_BYTES = 40L * 1024 * 1024
 }

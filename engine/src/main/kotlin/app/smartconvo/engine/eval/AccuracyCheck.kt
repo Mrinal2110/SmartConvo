@@ -144,7 +144,7 @@ object AccuracyCheck {
         val docs = library.documents
         val results = ArrayList<Result>()
         for ((i, q) in questions.withIndex()) {
-            results += score(engine, docs, q)
+            results += score(engine, docs, q, skipped)
             onProgress(i + 1, questions.size)
         }
         return Report(results, skipped)
@@ -159,9 +159,15 @@ object AccuracyCheck {
         return docs.filter { it.name.lowercase().startsWith(n) }
     }
 
-    private fun score(engine: AnswerEngine, all: List<DocumentRevision>, q: Question): Result {
+    private fun score(engine: AnswerEngine, all: List<DocumentRevision>, q: Question, notes: List<String> = emptyList()): Result {
         val docs = documentsFor(all, q.document)
-        if (docs.isEmpty()) return Result(q, Verdict.NOT_SURE, null, "", "", problem = "No document named “${q.document}” in dore")
+        if (docs.isEmpty()) {
+            // A file that dore refused (it could not be read, or the phone ran out of memory) is named in the notes with the
+            // reason: say that, not just "no document named".
+            val stem = q.document.trim().lowercase().let { n -> n.substringBeforeLast('.').ifEmpty { n } }
+            val refused = notes.firstOrNull { it.lowercase().startsWith(stem) }
+            return Result(q, Verdict.NOT_SURE, null, "", "", problem = refused ?: "No document named “${q.document}” in dore")
+        }
         engine.setScope(if (q.document.isBlank()) null else docs.map { it.docId }.toSet())
         engine.newConversation()
         val a = runCatching { engine.ask(q.question) }.getOrElse { e ->
