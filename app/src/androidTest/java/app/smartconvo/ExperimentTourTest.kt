@@ -196,6 +196,13 @@ class ExperimentTourTest {
             pages?.close()
             assertTrue("Spotlight inputs: $info", marks.any { it.page != null && it.box != null } && ink > 50)
             results.append("spotlight-info\tinfo\t").append(info).append('\n')
+            // Is the page actually on screen behind the chat?
+            Thread.sleep(1500)
+            val stage = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("spotlight-stage"), useUnmergedTree = true).fetchSemanticsNodes()
+            val soft = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("spotlight-soft"), useUnmergedTree = true).fetchSemanticsNodes()
+            val drawn = "stage=${stage.map { it.boundsInRoot }} soft=${soft.map { it.boundsInRoot }} spotlight=${vm.spotlight}"
+            results.append("spotlight-drawn\tinfo\t").append(drawn).append('\n')
+            assertTrue("The page should be drawn behind the chat: $drawn", stage.isNotEmpty() && soft.isNotEmpty())
         }
 
         step("pdf-chat-keyboard-open") {

@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -90,7 +91,7 @@ internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRe
     val alpha by animateFloatAsState(if (lit) 1f else 0.35f, if (reduce) tween(0) else tween(350), label = "spot")
     val yFraction by animateFloatAsState(if (keyboard) KEYBOARD_Y else RESTING_Y, if (reduce) tween(0) else tween(300, easing = FastOutSlowInEasing), label = "spotY")
 
-    BoxWithConstraints(modifier.fillMaxWidth().clearAndSetSemantics {}) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val wPx = with(density) { maxWidth.toPx() }
         val stagePx = stageHeightPx.toFloat()
@@ -108,8 +109,8 @@ internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRe
         val bg = Bg
         val pageMod = Modifier.fillMaxWidth().height(with(density) { pageHpx.toDp() }).graphicsLayer { translationY = y.value }
 
-        Box(Modifier.fillMaxWidth().height(stageH).clipToBounds().graphicsLayer { this.alpha = alpha }) {
-            soft?.let { Image(it.asImageBitmap(), null, pageMod, contentScale = ContentScale.FillBounds) }
+        Box(Modifier.testTag("spotlight-stage").fillMaxWidth().height(stageH).clipToBounds().graphicsLayer { this.alpha = alpha }) {
+            soft?.let { Image(it.asImageBitmap(), null, pageMod.testTag("spotlight-soft"), contentScale = ContentScale.FillBounds) }
             // The sharp band: the full-resolution page, faded out above and below the passage.
             if (lit && centre != null) sharp?.let { bmp ->
                 val half = with(density) { SPOT_HALF_BAND.toPx() }; val outer = with(density) { 75.dp.toPx() }
