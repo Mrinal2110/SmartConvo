@@ -47,7 +47,6 @@ object Importer {
 
     fun extract(fileName: String, bytes: ByteArray, pdf: PdfTextSource?): ExtractedDocument {
         if (bytes.isEmpty()) throw ImportException("The file is empty.")
-        if (bytes.size > Limits.MAX_FILE_BYTES) throw ImportException("The file is larger than 50 MB and cannot be imported.")
         return when (FormatDetector.detect(bytes, fileName)) {
             DocFormat.RTF -> RtfReader.extract(fileName, bytes)
             DocFormat.DOC, DocFormat.XLS, DocFormat.PPT -> LegacyOffice.extract(fileName, bytes)

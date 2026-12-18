@@ -9,7 +9,6 @@ import app.smartconvo.engine.library.CommitResult
 import app.smartconvo.engine.library.InMemoryStore
 import app.smartconvo.engine.library.Library
 import app.smartconvo.engine.library.LibraryStore
-import app.smartconvo.engine.library.Quota
 import app.smartconvo.engine.math.Spelling
 import app.smartconvo.engine.qa.AnswerEngine
 import java.io.ByteArrayOutputStream
@@ -242,18 +241,16 @@ class EngineTest {
 }
 
 class ImportAndQuotaTest {
-    @Test fun `no file count cap, only the text allowance`() {
+    @Test fun `no file count cap and no text allowance`() {
         val l = Library("m", InMemoryStore())
         repeat(60) { i -> assertIs<CommitResult.Committed>(l.add(TxtExtractor.extract("d$i.txt", "doc $i".toByteArray()))) }
 
+        // Bru, 18 Dec: no cap. More than the old 10 MB of text goes in.
         val big = Library("b", InMemoryStore())
         val line = "a".repeat(999) + "\n\n"
-        val nearlyFull = line.repeat(10_000) // 9,990,000 bytes of extracted text
-        assertIs<CommitResult.Committed>(big.add(TxtExtractor.extract("big.txt", nearlyFull.toByteArray())))
-        val remaining = Quota.MAX_TEXT_BYTES - big.textBytes
-        assertIs<CommitResult.Committed>(big.add(TxtExtractor.extract("fits.txt", "b".repeat(remaining.toInt()).toByteArray())))
-        assertEquals(Quota.MAX_TEXT_BYTES, big.textBytes)
-        assertIs<CommitResult.Rejected>(big.add(TxtExtractor.extract("over.txt", "c".toByteArray())))
+        assertIs<CommitResult.Committed>(big.add(TxtExtractor.extract("big.txt", line.repeat(10_000).toByteArray())))
+        assertIs<CommitResult.Committed>(big.add(TxtExtractor.extract("more.txt", line.repeat(2_000).toByteArray())))
+        assertTrue(big.textBytes > 10_000_000)
     }
 
     @Test fun `failed replacement keeps previous revision`() {
