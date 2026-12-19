@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -369,7 +370,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                     start = look.sideDp.coerceAtLeast(EDGE_GUTTER_DP).dp, end = look.sideDp.coerceAtLeast(EDGE_GUTTER_DP).dp,
                     top = with(density) { (statusPx + barPx).toDp() } + 12.dp, bottom = 96.dp + LocalDockSpace.current,
                 ),
-                verticalArrangement = Arrangement.spacedBy(look.gapDp.dp),
+                verticalArrangement = Arrangement.spacedBy(if (look.postBox == "lines") 0.dp else look.gapDp.dp),
             ) {
                 when {
                     !Dore.configured -> item(key = "nc") { EndText("Community isn't connected", "This build has no Community server, so Home has nothing to show.", ink) }
@@ -529,8 +530,8 @@ private fun FeedCard(
     Column(
         Modifier.fillMaxWidth().heightIn(min = look.cardMinDp.dp)
             // The lit post (it lights edge hashtags): a thin ink border, no glow, no colour (handoff 19 Dec).
-            .clip(shape).background(ink.bg)
-            .border(1.dp, when { lit && inFocus -> ink.text; inFocus -> ink.strong; else -> ink.subtle }, shape)
+            // Console post_box "lines": no box, a line under each post; the lit post's line is ink.
+            .then(postFrame(look, shape, ink.bg, when { lit && inFocus -> ink.text; inFocus -> ink.strong; else -> ink.subtle }, ink.subtle))
             // Double tap does nothing (Master, 19 Dec): no hidden gesture, so the Console double_tap_source switch is not read here.
             .combinedClickable(onClick = onOpen, onClickLabel = "Open the file")
             .padding(look.cardPadDp.dp),
@@ -614,11 +615,19 @@ private fun CardIcon(icon: Int, label: String, on: Boolean, count: Int?, ink: Fe
     }
 }
 
+/** Boxes: rounded box with a border. Lines: full width, no box, one hairline under the post (ink when lit). */
+private fun postFrame(look: HomeLook, shape: RoundedCornerShape, bg: Color, edge: Color, line: Color): Modifier =
+    if (look.postBox == "boxes") Modifier.clip(shape).background(bg).border(1.dp, edge, shape)
+    else Modifier.background(bg).drawBehind {
+        val w = if (edge != line) 1.5.dp.toPx() else 1.dp.toPx()
+        drawLine(edge, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), strokeWidth = w)
+    }
+
 /** A still grey card the size of a post (no shimmer: nothing animates while the phone waits on the network). */
 @Composable
 private fun PlaceholderCard(look: HomeLook, ink: FeedInk) {
     val shape = RoundedCornerShape(look.cornerDp.dp)
-    Column(Modifier.fillMaxWidth().height(look.cardMinDp.dp).clip(shape).background(ink.bg).border(1.dp, ink.subtle, shape).padding(look.cardPadDp.dp)) {
+    Column(Modifier.fillMaxWidth().height(look.cardMinDp.dp).then(postFrame(look, shape, ink.bg, ink.subtle, ink.subtle)).padding(look.cardPadDp.dp)) {
         Box(Modifier.width(120.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(ink.elevated))
         Box(Modifier.padding(top = 14.dp).fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(ink.elevated))
         Box(Modifier.padding(top = 14.dp).width(160.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(ink.elevated))

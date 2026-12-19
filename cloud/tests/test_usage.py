@@ -206,5 +206,7 @@ def test_home_settings_defaults_and_bounds():
     assert d["show_loved"] is True and not (d["show_file"] or d["show_bookmark"] or d["show_ask"] or d["show_card_keywords"])
     with pytest.raises(ValueError):
         config.validate("home", {"tile_dp": 200})
+    # 19 Dec (Master): full-width posts with lines by default; boxes on request.
+    assert d["post_box"] == "lines" and config.validate("home", {"post_box": "boxes"})["post_box"] == "boxes"
     with pytest.raises(ValueError):
         config.validate("deck", {})
