@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import require_app
 from . import audit, backend, config, rules
+from . import hashtags as tagrules
 
 log = logging.getLogger("dore.communities")
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
@@ -548,6 +549,8 @@ class PublicationIn(BaseModel):
     notify: bool = True
     pin_until: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     request_id: str | None = Field(default=None, max_length=64)
+    # The uploader's own hashtags (Bru, 19 Dec), shown first and counted with dore's own.
+    hashtags: list[str] = Field(default_factory=list, max_length=30)
 
 
 @router.post("/communities/{cid}/publications", status_code=201, dependencies=[Depends(publishing_open)])
@@ -598,7 +601,8 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
                 "reports": 0, "allow_saving": body.allow_saving, "category": body.category,
                 "description": " ".join(body.description.split()), "pages": body.pages,
                 "contents": [x.model_dump() for x in body.contents], "allow_discussions": body.allow_discussions,
-                "notify": body.notify, "pinned_until": pin_until, "discussions": 0, "saves": 0, "reactions": {}}
+                "notify": body.notify, "pinned_until": pin_until, "discussions": 0, "saves": 0, "reactions": {},
+                "own_hashtags": tagrules.own([h[:60] for h in body.hashtags])}
         if body.kind == "text":
             text = body.text.strip()
             data.update(text=text, size=len(text.encode()), sha256=hashlib.sha256(text.encode()).hexdigest())
@@ -686,7 +690,9 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     be.write_blob(f"communities/{p['community_id']}/publications/{pid}/blocks.json",
                   json.dumps(blocks).encode(), "application/json")
     from . import hashtags as tagrules, tagstore
-    tags = tagrules.pick(p.get("title", ""), p.get("description", ""), blocks, hidden=tagstore.hidden(db))
+    hidden = tagstore.hidden(db)
+    # The uploader's own hashtags first, then dore's picks from the file; all of them are counted.
+    tags = tagrules.merge(tagrules.own(p.get("own_hashtags") or [], hidden), tagrules.pick(p.get("title", ""), p.get("description", ""), blocks, hidden=hidden))
     # Hashtags join the search keywords, so a reader's picked hashtags find the upload through /posts.
     keywords = list(dict.fromkeys(rules.post_keywords(p.get("title", ""), p.get("description", ""), blocks) + tags))
     cref = db.collection("communities").document(p["community_id"])

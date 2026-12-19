@@ -77,6 +77,8 @@ data class PublishOptions(
     val contents: List<Pair<String, Int?>> = emptyList(), val allowSaving: Boolean = false,
     val allowDiscussions: Boolean = true, val notify: Boolean = true, val pinUntil: String? = null,
     val cover: Pair<ByteArray, String>? = null,
+    /** The uploader's own hashtags, as typed ("#StreetFood"); the cloud folds them and puts them before dore's. */
+    val hashtags: List<String> = emptyList(),
 )
 
 /** Where a publish is, for the moving bar (no percentage): sending the file, then the server reading it. */
@@ -354,6 +356,7 @@ object Api {
         .put("allow_saving", allowSaving).put("allow_discussions", allowDiscussions).put("notify", notify)
         .apply { pages?.let { put("pages", it) }; pinUntil?.let { put("pin_until", it) } }
         .put("contents", JSONArray(contents.take(200).map { (t, pg) -> JSONObject().put("title", t.take(120)).apply { pg?.let { put("page", it) } } }))
+        .put("hashtags", JSONArray(hashtags.take(30)))
 
     // ---------------------------------------------------------------- 0.9.1: profile, discover, passages, activity
 
