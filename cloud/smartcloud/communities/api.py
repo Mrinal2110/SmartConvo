@@ -736,12 +736,10 @@ def _readable(db, pid: str, c: Caller) -> tuple[dict, dict]:
 
 @router.get("/publications/{pid}/download")
 def download(pid: str, c: Caller = Depends(caller)) -> dict:
-    """A 10-minute signed link, only for followers (and the community's own admins)."""
+    """A 10-minute signed link, for any signed-in reader of a ready upload."""
     be = backend.get()
     db = be.db
-    d, p = _readable(db, pid, c)
-    if not (_is_admin(d, c.uid) or c.moderator or _follows(db, c.uid, p["community_id"])):
-        raise HTTPException(403, "follow this community to open its publications")
+    d, p = _readable(db, pid, c)  # any signed-in reader may open a ready upload (Bru, 19 Dec)
     if p["kind"] == "text":
         return {"kind": "text", "text": p["text"], "sha256": p["sha256"], "title": p["title"]}
     return {"kind": "file", "url": be.download_url(p["storage_path"]), "sha256": p["sha256"], "size": p["size"],

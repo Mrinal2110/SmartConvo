@@ -204,14 +204,21 @@ def _reader_of(db, pid: str, c: Caller) -> tuple[dict, dict]:
     return d, p
 
 
+def _open_to_all(db, pid: str, c: Caller) -> tuple[dict, dict]:
+    """Any signed-in reader may open, like and bookmark a ready upload (Bru, 19 Dec: Home shows uploads by hashtag,
+    mostly from communities the reader doesn't follow). Writing in discussions stays for followers."""
+    d, p = _readable(db, pid, c)
+    if p["status"] != "ready":
+        raise HTTPException(404, "publication not found")
+    return d, p
+
+
 @router.put("/publications/{pid}/save")
 def save(pid: str, c: Caller = Depends(caller)) -> dict:
-    """Counts a reader keeping a copy offline (the copy itself is on the phone). Only when the publisher allowed it."""
+    """A bookmark (Profile > Saved). Keeping a copy offline is the phone's choice, and only when the publisher allowed it."""
     db = backend.get().db
     fs = _fs()
-    _, p = _reader_of(db, pid, c)
-    if not p.get("allow_saving"):
-        raise HTTPException(403, "the publisher keeps this one online only")
+    _, p = _open_to_all(db, pid, c)
     sref = db.collection("saves").document(f"{c.uid}_{pid}")
     pref = db.collection("publications").document(pid)
 
@@ -318,7 +325,7 @@ def _discussion_out(did: str, d: dict, me: str) -> dict:
 def discussions(pid: str, passage: str | None = Query(default=None, max_length=40), c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     fs = _fs()
-    _reader_of(db, pid, c)
+    _open_to_all(db, pid, c)
     q = db.collection("discussions").where(filter=fs.FieldFilter("publication_id", "==", pid))
     if passage:
         q = q.where(filter=fs.FieldFilter("passage", "==", passage))
@@ -357,7 +364,7 @@ def react(pid: str, body: ReactionIn, c: Caller = Depends(caller)) -> dict:
     publication for the reader's dots and the publisher's Activity."""
     db = backend.get().db
     fs = _fs()
-    _reader_of(db, pid, c)
+    _open_to_all(db, pid, c)
     rref = db.collection("reactions").document(f"{pid}_{hashlib.sha256(body.passage.encode()).hexdigest()[:16]}_{c.uid}_{body.kind}")
     pref = db.collection("publications").document(pid)
     sref = _passage_ref(db, pid, body.passage)
@@ -385,7 +392,7 @@ def passages(pid: str, c: Caller = Depends(caller)) -> dict:
     """Per passage: discussions and reactions, plus which ones this reader gave (for the dots beside the text)."""
     db = backend.get().db
     fs = _fs()
-    _reader_of(db, pid, c)
+    _open_to_all(db, pid, c)
     out = {}
     for s in db.collection("passages").where(filter=fs.FieldFilter("publication_id", "==", pid)).limit(1000).stream():
         d = s.to_dict()
