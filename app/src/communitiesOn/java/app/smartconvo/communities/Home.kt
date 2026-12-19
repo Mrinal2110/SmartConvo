@@ -160,8 +160,23 @@ internal fun CommunityHome(host: CommunitiesHost) {
                 }
                 1 -> {
                     if (busy && feed.isEmpty() && following.isEmpty() && people.isEmpty()) item { Spinner() }
-                    if (following.isNotEmpty()) item { CommunityCardRow("Communities you follow", following, host, null) }
-                    if (people.isNotEmpty()) item { PeopleRow("People you follow", people, host, null) }
+                    // Plain rows, one after another (Bru: no big boxes). Communities have a square mark, people a round one.
+                    if (following.isNotEmpty()) {
+                        item { Overline("Communities you follow") }
+                        items(following, key = { "g" + it.id }) { c ->
+                            FollowedCommunityRow(c, onOpen = { host.open("community", c.id) }) {
+                                scope.work({}, { error = it }) { PushTokens.subscribe(Api.unfollow(c.id), false); following = following.filter { it.id != c.id } }
+                            }
+                        }
+                    }
+                    if (people.isNotEmpty()) {
+                        item { Overline("People you follow") }
+                        items(people, key = { "u" + it.username }) { x ->
+                            PersonRow(x, "Unfollow", primary = false, onOpen = { host.open("person", x.username) }) {
+                                scope.work({}, { error = it }) { Api.unfollowPerson(x.username); people = people.filter { it.username != x.username } }
+                            }
+                        }
+                    }
                     if (feed.isNotEmpty()) {
                         item { Overline("New uploads from who you follow") }
                         items(feed, key = { "f" + it.id }) { p -> PublicationRow(p, note = "${p.communityName} · ${ago(p.publishedAt)}") { host.open("publication", p.id) } }
@@ -191,6 +206,37 @@ internal fun CommunityHome(host: CommunitiesHost) {
     }
 }
 
+/**
+ * A community you follow, as a plain row: a square mark (people get a round one, so the two never look alike), the
+ * name with its verified tick, followers and uploads, and Unfollow.
+ */
+@Composable
+private fun FollowedCommunityRow(c: Community, onOpen: () -> Unit, onUnfollow: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).pressable(label = "Open ${c.name}", onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
+            PageMark(c.name, 42)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Verified(c.verified)
+                }
+                Text(count(c.followers, "follower") + " · " + count(c.publications, "upload"), fontSize = 13.sp, color = Muted, maxLines = 1)
+            }
+        }
+        SmallButton("Unfollow", primary = false, onClick = onUnfollow)
+    }
+}
+
+/** A community's mark: its first letter on a rounded square, so a community (a page) never looks like a person (round). */
+@Composable
+internal fun PageMark(name: String, size: Int) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape((size / 4).dp)
+    Box(Modifier.size(size.dp).clip(shape).background(app.smartconvo.ui.Tint).border(0.5.dp, app.smartconvo.ui.Line, shape), contentAlignment = Alignment.Center) {
+        Text(name.trim().take(1).uppercase().ifEmpty { "?" }, fontFamily = app.smartconvo.ui.BookSerif, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp, color = GoldText)
+    }
+}
+
 /** Discover's rows of communities, one per kind, in this order (the cloud sends up to 12 of each). */
 private val KIND_ROWS = listOf("school" to "Schools", "books" to "Books", "society" to "Societies", "coaching" to "Coaching", "other" to "More communities")
 
@@ -217,7 +263,7 @@ private fun CommunityCardRow(title: String, list: List<Community>, host: Communi
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(list, key = { it.id }) { c ->
                 RowCard(label = "Open ${c.name}", onClick = { host.open("community", c.id) }) {
-                    Monogram(c.name, 48)
+                    PageMark(c.name, 48)
                     Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
@@ -273,7 +319,7 @@ private fun YoursRow(owned: List<Community>, host: CommunitiesHost) {
             }
             items(owned, key = { it.id }) { c ->
                 RowCard(label = "Open ${c.name}", onClick = { host.open("community", c.id) }) {
-                    Monogram(c.name, 48)
+                    PageMark(c.name, 48)
                     Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
                     Text(count(c.followers, "follower") + " · " + count(c.publications, "upload"), fontSize = 12.sp, color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,

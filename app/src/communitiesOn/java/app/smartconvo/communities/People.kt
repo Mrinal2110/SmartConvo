@@ -213,7 +213,7 @@ private fun Initials(name: String, sizeDp: Int) {
 }
 
 @Composable
-private fun SmallButton(label: String, primary: Boolean, onClick: () -> Unit) {
+internal fun SmallButton(label: String, primary: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.height(32.dp).clip(CircleShape).background(if (primary) Pill else Color.Transparent)
             .border(1.dp, if (primary) Pill else Line, CircleShape).pressable(label = label, onClick = onClick).padding(horizontal = 12.dp),
