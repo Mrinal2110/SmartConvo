@@ -2,6 +2,7 @@ package app.smartconvo.communities
 
 import android.Manifest
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.vectorResource
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -98,6 +99,8 @@ internal fun CommunityHome(host: CommunitiesHost) {
     LaunchedEffect(Unit) { Links.prune(host.vm.documents.map { it.docId }.toSet()); loadHashtags() }
     LaunchedEffect(tab, refresh) {
         error = null
+        // The bell's unread count on its own, so the spinner no longer waits for the whole inbox.
+        launch { runCatching { Api.inbox().count { !it.read } }.getOrNull()?.let { unread = it } }
         scope.work({ busy = it }, { error = it }) {
             when (tab) {
                 0 -> discover = Api.discover("all").also { Seen.keepAll(it.popular + it.verifiedNew) }
@@ -115,7 +118,6 @@ internal fun CommunityHome(host: CommunitiesHost) {
                     drafts = Seen.keepAll(lists.flatMap { it?.second.orEmpty() })
                 }
             }
-            unread = runCatching { Api.inbox().count { !it.read } }.getOrDefault(unread)
         }
     }
     // Follow from a card: the same steps as the community page's Follow button.
@@ -463,9 +465,13 @@ internal fun CommunityPage(host: CommunitiesHost, id: String) {
     var reporting by remember { mutableStateOf(false) }
     var withdrawing by remember { mutableStateOf<Publication?>(null) }
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    // The community and its uploads are asked at once: one wait on a slow network, not two in a row.
     fun load() = scope.work({ busy = it }, { error = it }) {
-        c = Seen.keep(Api.community(id))
-        Api.publications(id).let { pubs = Seen.keepAll(it.first); drafts = Seen.keepAll(it.second) }
+        kotlinx.coroutines.coroutineScope {
+            val list = async { Api.publications(id) }
+            c = Seen.keep(Api.community(id))
+            list.await().let { pubs = Seen.keepAll(it.first); drafts = Seen.keepAll(it.second) }
+        }
     }
     LaunchedEffect(id) { load(); CommunitiesEntry.event(Event.COMMUNITY_OPEN) }
     val cur = c
