@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,13 +41,53 @@ private val SLIDES = listOf(
     Slide("Pick what you care about", "Choose up to ${Keywords.MAX} hashtags. Uploads that carry them come to your Home. Your hashtags stay on this phone.", app.smartconvo.R.drawable.nk_tag),
 )
 
+/** One welcome slide: round icon, title, body. */
+@Composable
+private fun SlidePage(s: Slide, iconDp: Int = 96, modifier: Modifier = Modifier) {
+    Column(modifier.padding(horizontal = 32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(iconDp.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
+            Icon(painterResource(s.icon), null, Modifier.size((iconDp * 0.42f).dp), tint = TextHi)
+        }
+        Spacer(Modifier.height(if (iconDp >= 96) 32.dp else 16.dp))
+        Text(s.title, style = if (iconDp >= 96) Type.title else Type.title.copy(fontSize = 20.sp, lineHeight = 26.sp), color = TextHi, textAlign = TextAlign.Center)
+        Text(s.body, fontSize = if (iconDp >= 96) 16.sp else 14.sp, lineHeight = if (iconDp >= 96) 23.sp else 20.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
 /**
- * The welcome guide, once, after a new account's profile or a first sign-in on this phone: four swipes on what dore
- * does, what stays on the phone and what leaves it, then the keyword picker. Skip goes straight to the picker.
+ * The welcome slides on the Sign in page, where the picture was (handoff 19 Dec): swipe them, tap a dot, or let them
+ * move on by themselves every [autoMs] ms.
  */
 @Composable
-internal fun WelcomeGuide(vm: AppViewModel) {
-    val pages = SLIDES.size + 1
+internal fun WelcomeSlides(modifier: Modifier = Modifier, autoMs: Long = 4_000L) {
+    val pager = rememberPagerState { SLIDES.size }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(pager.currentPage, pager.isScrollInProgress) {
+        if (pager.isScrollInProgress) return@LaunchedEffect
+        kotlinx.coroutines.delay(autoMs)
+        pager.animateScrollToPage((pager.currentPage + 1) % SLIDES.size)
+    }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i -> SlidePage(SLIDES[i], modifier = Modifier.fillMaxSize()) }
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.Center) {
+            repeat(SLIDES.size) { i ->
+                Box(Modifier.size(28.dp).pressable(label = "Slide ${i + 1}") { scope.launch { pager.animateScrollToPage(i) } }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(if (i == pager.currentPage) 18.dp else 7.dp, 7.dp).clip(CircleShape).background(if (i == pager.currentPage) Pill else Line))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The welcome guide, once, after a new account's profile or a first sign-in on this phone. Since the 19 Dec handoff
+ * the four slides live on the Sign in page, so a new account goes straight to the hashtag picker; [slides] = true
+ * (Settings > Welcome guide > Show again) still shows the four swipes first. Skip goes straight to the picker.
+ */
+@Composable
+internal fun WelcomeGuide(vm: AppViewModel, slides: Boolean = true) {
+    val shown = if (slides) SLIDES else emptyList()
+    val pages = shown.size + 1
     val pager = rememberPagerState { pages }
     val scope = rememberCoroutineScope()
     val last = pager.currentPage == pages - 1
@@ -56,25 +97,15 @@ internal fun WelcomeGuide(vm: AppViewModel) {
             if (!last) TextButton(onClick = { scope.launch { pager.animateScrollToPage(pages - 1) } }) { Text("Skip", color = Muted) }
         }
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i ->
-            if (i < SLIDES.size) {
-                val s = SLIDES[i]
-                Column(Modifier.fillMaxSize().padding(horizontal = 32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(96.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(s.icon), null, Modifier.size(40.dp), tint = TextHi)
-                    }
-                    Spacer(Modifier.height(32.dp))
-                    Text(s.title, style = Type.title, color = TextHi, textAlign = TextAlign.Center)
-                    Text(s.body, fontSize = 16.sp, lineHeight = 23.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
-                }
-            } else KeywordPicker(vm.keywords, Modifier.fillMaxSize().padding(horizontal = 20.dp)) { vm.updateKeywords(it) }
+            if (i < shown.size) SlidePage(shown[i], modifier = Modifier.fillMaxSize()) else KeywordPicker(vm.keywords, Modifier.fillMaxSize().padding(horizontal = 20.dp)) { vm.updateKeywords(it) }
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
+        if (pages > 1) Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
             repeat(pages) { i ->
                 Box(Modifier.padding(horizontal = 4.dp).size(if (i == pager.currentPage) 18.dp else 7.dp, 7.dp).clip(CircleShape).background(if (i == pager.currentPage) Pill else Line))
             }
         }
         PillButton(
-            when { last -> if (vm.keywords.isEmpty()) "Skip for now" else "Done"; pager.currentPage == SLIDES.size - 1 -> "Pick keywords"; else -> "Next" },
+            when { last -> if (vm.keywords.isEmpty()) "Skip for now" else "Done"; pager.currentPage == shown.size - 1 -> "Pick hashtags"; else -> "Next" },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).height(52.dp),
         ) {
             if (last) vm.finishWelcome() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }

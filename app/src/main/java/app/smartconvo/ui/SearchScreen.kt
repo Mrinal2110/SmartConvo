@@ -61,7 +61,8 @@ fun SearchScreen(vm: AppViewModel, host: CommunitiesHost, scope: String = "all",
     LaunchedEffect(q, space) {
         if (!space || q.length < 2) { chats = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(200)
-        chats = vm.searchChats(q)
+        // Only one file's chats and tag chats: Chat with dore (all files) is taken out in the handoff experiment.
+        chats = vm.searchChats(q).filter { it.scope is Scope.OneDocument || it.scope is Scope.InFolder }
     }
     val openChat: (Scope) -> Unit = { s ->
         when (s) {

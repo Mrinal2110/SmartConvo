@@ -44,6 +44,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -151,7 +152,8 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     val onRead: (String) -> Unit = { id -> if (vm.originals.has(id)) nav.push(Dest.FileView(id)) else nav.push(Dest.WhatDoreRead(id)) }
     var stackId by rememberSaveable { mutableStateOf<String?>(null) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    var oldestFirst by rememberSaveable { mutableStateOf(false) }
+    // Recent chats (default) or date added (Master, 19 Dec: like WhatsApp, only a chat or a new file moves a file up).
+    var byAdded by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var sheet by remember { mutableStateOf<DocSheet?>(null) }
     var confirmDelete by remember { mutableStateOf<DocumentRevision?>(null) }
@@ -163,9 +165,23 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
         when { selected.isNotEmpty() -> selected = emptySet(); else -> stackId = null }
     }
     fun toggle(id: String) { selected = if (id in selected) selected - id else selected + id }
+    // Each file's last chat, from the phone's own chat store (refreshed when files or questions change).
+    LaunchedEffect(vm.documents.size, vm.chat.size) { vm.loadHistory() }
+    val lastChat = remember(vm.history) {
+        vm.history.mapNotNull { h -> (scopeOfKey(h.scopeKey) as? Scope.OneDocument)?.let { it.docId to h } }.toMap()
+    }
+    fun activity(d: DocumentRevision) = maxOf(d.importedAtMillis, lastChat[d.docId]?.lastAtMillis ?: 0L)
     val docs = vm.documents
         .filter { stack == null || it.docId in stack.docIds }
-        .let { l -> if (oldestFirst) l.sortedBy { it.importedAtMillis } else l.sortedByDescending { it.importedAtMillis } }
+        .let { l -> if (byAdded) l.sortedByDescending { it.importedAtMillis } else l.sortedByDescending { activity(it) } }
+    // Tag chats (#Money) sit in the same recent list, by their last question (handoff 19 Dec). Not in "date added" or
+    // inside a tag, where only files are listed.
+    val tagChats = if (byAdded || stack != null) emptyList() else vm.history.mapNotNull { h ->
+        val f = (scopeOfKey(h.scopeKey) as? Scope.InFolder)?.let { s -> vm.folders.firstOrNull { it.id == s.folderId } } ?: return@mapNotNull null
+        f to h
+    }
+    val rows: List<Any> = if (tagChats.isEmpty()) docs else (docs.map { it to activity(it) } + tagChats.map { it to it.second.lastAtMillis })
+        .sortedByDescending { it.second }.map { it.first }
     val haptics = LocalHapticFeedback.current
 
     Box(Modifier.fillMaxSize()) {
@@ -191,13 +207,13 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 }
                 item {
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stack?.let { "#" + it.name } ?: "Timeline", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextHi, modifier = Modifier.weight(1f).semantics { heading() })
+                        Text(stack?.let { "#" + it.name } ?: if (byAdded) "Date added" else "Recent chats", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextHi, modifier = Modifier.weight(1f).semantics { heading() })
                         if (stack != null) TextButton(onClick = { onAsk(Scope.InFolder(stack.id)) }) { Text("Ask #" + stack.name, color = GoldText, fontWeight = FontWeight.SemiBold, maxLines = 1) }
                         Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable { oldestFirst = !oldestFirst }
-                                .semantics { contentDescription = if (oldestFirst) "Sorted oldest first. Show newest first" else "Sorted newest first. Show oldest first"; role = Role.Button },
+                            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable { byAdded = !byAdded }
+                                .semantics { contentDescription = if (byAdded) "Sorted by date added. Sort by recent chats" else "Sorted by recent chats. Sort by date added"; role = Role.Button },
                             contentAlignment = Alignment.Center,
-                        ) { Icon(painterResource(R.drawable.nk_sort), null, Modifier.size(21.dp), tint = if (oldestFirst) Pill else Muted) }
+                        ) { Icon(painterResource(R.drawable.nk_sort), null, Modifier.size(21.dp), tint = if (byAdded) Pill else Muted) }
                     }
                 }
                 if (docs.isEmpty()) item {
@@ -207,15 +223,23 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         PillButton("Add a file", kit(R.drawable.nk_plus), onClick = shell.onAdd)
                     }
                 }
-                itemsIndexed(docs, key = { _, d -> d.docId }) { i, d ->
-                    val prev = docs.getOrNull(i - 1)
-                    val showDate = prev == null || dayOf(prev.importedAtMillis) != dayOf(d.importedAtMillis)
+                itemsIndexed(rows, key = { _, r -> if (r is DocumentRevision) r.docId else "tag:" + (r as Pair<*, *>).let { (it.first as Folder).id } }) { i, r ->
+                    if (r !is DocumentRevision) {
+                        val p = r as Pair<*, *>
+                        val f = p.first as Folder
+                        val h = p.second as app.smartconvo.data.ChatSummary
+                        TagChatRow(vm, f, h, Modifier.riseIn(3 + i.coerceAtMost(8))) { onAsk(Scope.InFolder(f.id)) }
+                        return@itemsIndexed
+                    }
+                    val d = r
+                    val showDate = false
                     TimelineEntry(
-                        vm, d, first = i == 0, last = i == docs.lastIndex, showDate = showDate, expanded = opened == d.docId,
+                        vm, d, lastChat[d.docId], first = i == 0, last = i == rows.lastIndex, showDate = showDate, expanded = opened == d.docId,
                         selecting = selected.isNotEmpty(), selected = d.docId in selected,
                         onClick = { if (selected.isNotEmpty()) toggle(d.docId) else onOpen(d.docId) },
                         onToggle = { opened = if (opened == d.docId) null else d.docId },
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
+                        onTag = { sheet = DocSheet.MoveTo(setOf(d.docId)) }, onDelete = { confirmDelete = d },
                         onSource = { ordinal -> nav.push(SourceJump.block(vm, d.docId, ordinal)) },
                         modifier = Modifier.riseIn(3 + i.coerceAtMost(8)),
                     )
@@ -349,44 +373,56 @@ private fun metaLine(vm: AppViewModel, d: DocumentRevision): String {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TimelineEntry(
-    vm: AppViewModel, d: DocumentRevision, first: Boolean, last: Boolean, showDate: Boolean, expanded: Boolean,
+    vm: AppViewModel, d: DocumentRevision, lastChat: app.smartconvo.data.ChatSummary?, first: Boolean, last: Boolean, showDate: Boolean, expanded: Boolean,
     selecting: Boolean, selected: Boolean, onClick: () -> Unit, onToggle: () -> Unit, onLongClick: () -> Unit,
-    onSource: (Int?) -> Unit, modifier: Modifier = Modifier,
+    onTag: () -> Unit, onDelete: () -> Unit, onSource: (Int?) -> Unit, modifier: Modifier = Modifier,
 ) {
     val title = vm.titleOf(d.docId)
     val name = vm.nicknames[d.docId]?.let { "/$it" } ?: title
-    val today = dayOf(d.importedAtMillis) == dayOf(System.currentTimeMillis())
-    val date = if (today) "Today" else java.text.SimpleDateFormat("dd MMM", java.util.Locale.getDefault()).format(java.util.Date(d.importedAtMillis))
     val reduce = LocalReduceMotion.current
     Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-        // The date column and the line with its dot.
-        Box(Modifier.width(50.dp).fillMaxHeight()) {
-            if (showDate) Text(date, Modifier.padding(top = 18.dp), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (expanded) Pill else Muted, maxLines = 1)
-        }
-        Box(Modifier.width(17.dp).fillMaxHeight()) {
-            Box(
-                Modifier.align(Alignment.TopCenter).padding(top = if (first) 26.dp else 0.dp).width(1.dp)
-                    .then(if (last) Modifier.height(26.dp) else Modifier.fillMaxHeight()).background(Line),
-            )
-            Box(
-                Modifier.align(Alignment.TopCenter).padding(top = 23.dp).size(if (expanded) 11.dp else 5.dp).clip(CircleShape)
-                    .then(if (expanded) Modifier.background(Bg).border(1.dp, Pill, CircleShape).padding(3.dp).clip(CircleShape).background(Pill) else Modifier.background(Muted)),
-            )
-        }
-        Spacer(Modifier.width(5.dp))
+        // Recent chats (handoff 19 Dec): no date column or timeline line; when a file was added is in its details.
         Column(
             Modifier.weight(1f).padding(bottom = if (expanded) 9.dp else 0.dp).clip(RoundedCornerShape(18.dp))
                 .background(if (expanded) Card else if (selected) Tint else Color.Transparent)
                 .then(if (expanded) Modifier.border(1.dp, Pill.copy(alpha = 0.32f), RoundedCornerShape(18.dp)) else Modifier)
                 .animateContentSize(if (reduce) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntSize>(if (expanded) 220 else 175, easing = Motion.Ui)),
         ) {
+            // Row swipe A (Master, 19 Dec): swipe the row left to show Tag and Delete; let go past half way and it stays
+            // open, otherwise it slides back. Nothing happens until a button is tapped. Delete still asks first.
+            val swipeScope = androidx.compose.runtime.rememberCoroutineScope()
+            val revealPx = with(androidx.compose.ui.platform.LocalDensity.current) { 148.dp.toPx() }
+            val swipe = remember { androidx.compose.animation.core.Animatable(0f) }
+            LaunchedEffect(selecting, expanded) { if (selecting || expanded) swipe.animateTo(0f) }
+            fun close(then: () -> Unit) { swipeScope.launch { swipe.animateTo(0f) }; then() }
+            Box(Modifier.fillMaxWidth().height(62.dp)) {
+            if (swipe.value < 0f) Row(
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SwipeAction("Tag", filled = false) { close(onTag) }
+                SwipeAction("Delete", filled = true) { close(onDelete) }
+            }
             Row(
-                Modifier.fillMaxWidth().height(54.dp)
-                    .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Options", onClickLabel = "Chat")
+                Modifier.fillMaxWidth().height(62.dp)
+                    .offset { androidx.compose.ui.unit.IntOffset(swipe.value.roundToInt(), 0) }
+                    .background(if (expanded) Card else if (selected) Tint else Bg)
+                    .draggable(
+                        androidx.compose.foundation.gestures.rememberDraggableState { dx -> swipeScope.launch { swipe.snapTo((swipe.value + dx).coerceIn(-revealPx, 0f)) } },
+                        androidx.compose.foundation.gestures.Orientation.Horizontal, enabled = !selecting && !expanded,
+                        onDragStopped = { v -> swipe.animateTo(if (swipe.value < -revealPx / 2 || v < -1200f) -revealPx else 0f, tween(Motion.PANEL, easing = Motion.Ui)) },
+                    )
+                    .combinedClickable(onClick = { if (swipe.value < 0f) close {} else onClick() }, onLongClick = onLongClick, onLongClickLabel = "Options", onClickLabel = "Chat")
                     .padding(start = if (expanded) 13.dp else 10.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (expanded) Pill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (expanded) Pill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // The last question asked about this file and when, like a chat list; a file never asked shows when it came.
+                    val sub = lastChat?.let { "\u201C" + vm.parseMention(it.lastQuestion).third + "\u201D" } ?: "Added"
+                    val at = whenLabel(lastChat?.lastAtMillis ?: d.importedAtMillis)
+                    Text("$sub · $at", fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                }
                 Text(formatTag(d.format), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = Muted, modifier = Modifier.padding(horizontal = 8.dp))
                 if (selecting) Icon(
                     if (selected) kit(app.smartconvo.R.drawable.nk_check) else Icons.Default.RadioButtonUnchecked,
@@ -396,10 +432,49 @@ private fun TimelineEntry(
                     contentAlignment = Alignment.Center,
                 ) { Icon(painterResource(R.drawable.nk_down), if (expanded) "Close details" else "Show details", Modifier.size(18.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f }, tint = Muted) }
             }
+            }
             vm.backgroundReading[d.docId]?.first?.let { SlimBar(it, "Reading scanned pages", Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) }
             if (expanded) FileDetails(vm, d, title, onSource)
         }
     }
+}
+
+/** A tag's chat in the recent list: "#Money", its last question and when. Tap opens the tag chat. */
+@Composable
+private fun TagChatRow(vm: AppViewModel, f: Folder, h: app.smartconvo.data.ChatSummary, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(18.dp)).pressable(label = "Chat with #" + f.name, onClick = onClick)
+            .padding(start = 10.dp, end = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("#" + f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("\u201C" + vm.parseMention(h.lastQuestion).third + "\u201D · " + whenLabel(h.lastAtMillis), fontSize = 13.sp, color = Muted,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        Text("TAG", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = Muted, modifier = Modifier.padding(horizontal = 8.dp))
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.nk_next), null, Modifier.size(16.dp), tint = Muted) }
+    }
+}
+
+/** "14:05" today, "Yesterday", else "12 Dec": the time on a recent-chats row. */
+private fun whenLabel(millis: Long): String {
+    val day = dayOf(millis); val today = dayOf(System.currentTimeMillis())
+    return when {
+        day == today -> java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(millis))
+        day == dayOf(System.currentTimeMillis() - 86_400_000L) -> "Yesterday"
+        else -> java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(millis))
+    }
+}
+
+/** A button behind a swiped row: Tag (outline) or Delete (filled ink). */
+@Composable
+private fun SwipeAction(label: String, filled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.height(40.dp).widthIn(min = 64.dp).clip(CircleShape).background(if (filled) Pill else Card)
+            .border(1.dp, if (filled) Pill else Line, CircleShape).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (filled) OnPill else TextHi, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1) }
 }
 
 /** The opened Timeline row (Glacier "File details"). */
@@ -412,6 +487,7 @@ private fun FileDetails(vm: AppViewModel, d: DocumentRevision, title: String, on
         Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextHi, modifier = Modifier.padding(top = 12.dp))
         val category = vm.stacksOf(d.docId).firstOrNull()?.name
         if (category != null) FactLine("Category", category)
+        FactLine("Added", java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(d.importedAtMillis)))
         FactLine("Contents", listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, tables.takeIf { it > 0 }?.let { if (it == 1) "1 table" else "$it tables" }).joinToString(" · ").ifEmpty { formatTag(d.format) })
         if (facts.isNotEmpty()) {
             Text("Key details", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextHi, modifier = Modifier.padding(top = 12.dp))
@@ -483,9 +559,15 @@ private fun ImportList(vm: AppViewModel) {
     }
 }
 
-/** The light primary button used across the app. */
+/** How long a button shows its done tick ("Saved", "Sent") before the next page opens (handoff 19 Dec: every submit shows it worked). */
+internal const val DONE_MS = 700L
+
+/**
+ * The light primary button used across the app. Submit feedback (handoff 19 Dec): [busy] swaps the label for a spinner,
+ * then [done] ("Created", "Saved", "Sent") shows with a tick; the caller opens the next page after [DONE_MS].
+ */
 @Composable
-internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, enabled: Boolean = true, visual: Dp = 42.dp, onClick: () -> Unit) {
+internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, enabled: Boolean = true, visual: Dp = 42.dp, busy: Boolean = false, done: String? = null, onClick: () -> Unit) {
     // [visual] is the drawn height (38 dp in top bars). The touch area around it is at least 48 dp so thumbs don't miss;
     // the ripple and the press feel stay on the visible pill. A fixed height or width in [modifier] still wins.
     val source = remember { MutableInteractionSource() }
@@ -496,13 +578,25 @@ internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modif
         contentAlignment = Alignment.Center, propagateMinConstraints = true,
     ) {
         Row(
-            Modifier.height(visual).pressFeel(source).clip(CircleShape).background(if (enabled) Pill else Card2)
+            Modifier.height(visual).pressFeel(source).clip(CircleShape).background(if (enabled || busy || done != null) Pill else Card2)
                 .indication(source, androidx.compose.material3.ripple()).padding(horizontal = 22.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
-            if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = if (enabled) OnPill else Muted); Spacer(Modifier.width(8.dp)) }
-            // One line always: a long label shortens with an ellipsis instead of breaking the button in two.
-            Text(text, color = if (enabled) OnPill else Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Busy and done keep the filled look, so the button doesn't flash grey while it works.
+            val lit = enabled || busy || done != null
+            val ink = if (lit) OnPill else Muted
+            when {
+                done != null -> {
+                    Icon(kit(app.smartconvo.R.drawable.nk_check), null, Modifier.size(18.dp), tint = OnPill); Spacer(Modifier.width(8.dp))
+                    Text(done, color = OnPill, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                busy -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = OnPill, strokeWidth = 2.dp)
+                else -> {
+                    if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = ink); Spacer(Modifier.width(8.dp)) }
+                    // One line always: a long label shortens with an ellipsis instead of breaking the button in two.
+                    Text(text, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }

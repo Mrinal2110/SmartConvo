@@ -30,6 +30,8 @@ data class HomeLook(
     val doubleTapSource: Boolean = true,
     // 19 Dec (Bru): each lit post gets its own LED colour (admin only); the file panel's padding and icon size.
     val ledColours: Boolean = true, val panelPadDp: Int = 12, val tileDp: Int = 46,
+    // 19 Dec (Master): "lines" = full-width posts with a thin line between them, "boxes" = each post in a box.
+    val postBox: String = "lines",
 )
 
 data class Community(
@@ -311,6 +313,7 @@ object Api {
             showLoved = b("show_loved", x.showLoved), showAsk = b("show_ask", x.showAsk), showCounts = b("show_counts", x.showCounts),
             showCharCount = b("show_char_count", x.showCharCount), showEnd = b("show_end", x.showEnd), doubleTapSource = b("double_tap_source", x.doubleTapSource),
             ledColours = b("led_colours", x.ledColours), panelPadDp = i("panel_pad_dp", x.panelPadDp, 6, 28), tileDp = i("tile_dp", x.tileDp, 32, 80),
+            postBox = if (t("post_box", x.postBox) == "boxes") "boxes" else "lines",
         )
     }
 

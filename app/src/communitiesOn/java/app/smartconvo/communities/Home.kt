@@ -403,9 +403,9 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
         if (tags.isNotEmpty()) {
             Overline("Hashtags")
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tags.forEach { (t, n) ->
+                tags.forEach { (t, _) ->  // no use counts for users: those are Console-only (Bru, 19 Dec)
                     val on = t in host.vm.keywords
-                    app.smartconvo.ui.KitChip(app.smartconvo.ui.Keywords.tag(t) + "  $n", on) {
+                    app.smartconvo.ui.KitChip(app.smartconvo.ui.Keywords.tag(t), on) {
                         host.vm.updateKeywords(if (on) host.vm.keywords - t else (host.vm.keywords + t).distinct())
                     }
                 }
@@ -550,15 +550,17 @@ internal fun CreatePage(host: CommunitiesHost) {
     var about by remember { mutableStateOf("") }
     var kind by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
+    var created by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val kinds = listOf("school" to "School", "books" to "Books", "society" to "Society", "coaching" to "Coaching", "other" to "Other")
     val ok = name.trim().length >= 2 && Dore.verified.value
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         KitTop("New community", host.back) {
-            PillButton(if (busy) "Creating" else "Create", enabled = ok && !busy, visual = 38.dp) {
+            PillButton("Create", enabled = ok && !busy, visual = 38.dp, busy = busy, done = created) {
                 scope.work({ busy = it }, { error = it }) {
                     val c = Seen.keep(Api.create("", name.trim(), about.trim(), kinds[kind].first))
                     PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_CREATE)
+                    created = "Created"; kotlinx.coroutines.delay(app.smartconvo.ui.DONE_MS)
                     host.back(); host.open("community", c.id)
                 }
             }

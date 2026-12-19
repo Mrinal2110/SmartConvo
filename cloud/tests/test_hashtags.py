@@ -70,3 +70,7 @@ def test_own_hashtags_fold_and_merge():
     assert mine == ["street food", "neet", "class 12 physics"]
     assert h.own(["#Spam"], hidden={"spam"}) == []
     assert h.merge(["neet", "physics"], ["physics", "optics"]) == ["neet", "physics", "optics"]
+
+
+def test_own_folds_accents_like_search():
+    assert H.own(["#Café", "naïve bayes"]) == ["cafe", "naive bayes"]

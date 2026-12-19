@@ -232,6 +232,7 @@ private fun EditProfile(host: CommunitiesHost, me: Profile?, done: () -> Unit) {
     var username by remember { mutableStateOf(me?.username.orEmpty()) }
     var bio by remember { mutableStateOf(me?.bio.orEmpty()) }
     var check by remember { mutableStateOf<Pair<Boolean, String?>?>(null) }
+    var saved by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(username) {
@@ -250,11 +251,12 @@ private fun EditProfile(host: CommunitiesHost, me: Profile?, done: () -> Unit) {
         Overline("Bio")
         KitField(bio, { bio = it.take(160) }, "One line about you", minLines = 2)
         Status(error, true)
-        PillButton(if (busy) "Saving" else "Save", modifier = Modifier.fillMaxWidth().padding(top = 14.dp), enabled = !busy && name.isNotBlank() && username.length >= 3 && check?.first != false) {
+        PillButton("Save", modifier = Modifier.fillMaxWidth().padding(top = 14.dp), busy = busy, done = saved, enabled = !busy && name.isNotBlank() && username.length >= 3 && check?.first != false) {
             scope.work({ busy = it }, { error = it }) {
                 Api.setProfile(name.trim(), username)
                 Api.editBio(bio.trim())
                 host.vm.updateDisplayName(name.trim())
+                saved = "Saved"; kotlinx.coroutines.delay(app.smartconvo.ui.DONE_MS)
                 done()
             }
         }

@@ -63,7 +63,7 @@ fun KitIconButton(icon: Int, description: String, tint: Color = TextHi, size: In
 }
 
 /**
- * The kit's page top: a back chevron, the title in Nunito, then actions on the right. [edge] is the side padding of
+ * The kit's page top: a back chevron, the title in Inter, then actions on the right. [edge] is the side padding of
  * the page that holds it: the row reaches out to the screen so the back arrow sits at the same spot on every page.
  */
 @Composable
