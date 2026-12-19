@@ -216,7 +216,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     if (checking) AccuracyCheckScreen(vm) { checking = false }
     if (choosingVoice) VoicePicker(vm) { choosingVoice = false }
     if (editingSay) SayItLikeThis(vm) { editingSay = false }
-    if (editingName) TextPrompt("Your name", "Shown in your greeting and on what you publish", vm.displayName.ifEmpty { CommunitiesEntry.accountName.orEmpty() }, "Save", onDismiss = { editingName = false }) {
+    if (editingName) TextPrompt("Your name", "Shown in your greeting and on what you upload", vm.displayName.ifEmpty { CommunitiesEntry.accountName.orEmpty() }, "Save", onDismiss = { editingName = false }) {
         if (it.isBlank()) "Enter a name" else { vm.updateDisplayName(it); editingName = false; null }
     }
     if (confirmClear) AlertDialog(
@@ -313,43 +313,6 @@ private fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (
     }
 }
 
-/** Two or three equal choices in one row; none is filled until chosen. */
-@Composable
-internal fun Choices(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (key, label) ->
-            val on = key == selected
-            Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Tint else Card2)
-                    .then(if (on) Modifier.border(1.dp, GoldText.copy(alpha = 0.35f), RoundedCornerShape(14.dp)) else Modifier)
-                    .clickable { onPick(key) }.semantics { role = Role.RadioButton; contentDescription = label + if (on) ", selected" else "" }
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) GoldText else TextHi, maxLines = 2) }
-        }
-    }
-}
-
-@Composable
-private fun Toggle(title: String, subtitle: String?, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Pill, checkedThumbColor = OnPill, uncheckedTrackColor = Card2, uncheckedBorderColor = Line))
-    }
-}
-
-@Composable
-private fun InfoLine(title: String, value: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, fontSize = 14.sp, color = Muted)
-    }
-}
-
 @Composable
 private fun Action(title: String, subtitle: String?, color: Color, onClick: () -> Unit) {
     HorizontalDivider(color = Line.copy(alpha = 0.6f), thickness = 0.5.dp)
@@ -358,7 +321,6 @@ private fun Action(title: String, subtitle: String?, color: Color, onClick: () -
         if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
     }
 }
-
 
 /** "en-in-x-ene-local" → "Voice ENE (India)": installed voice names are system ids, so show something readable. */
 private fun voiceLabel(name: String): String {

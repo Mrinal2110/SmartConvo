@@ -505,14 +505,6 @@ private fun RoundAction(icon: ImageVector, description: String, background: Colo
     ) { Icon(icon, null, Modifier.size(22.dp), tint = tint) }
 }
 
-internal fun formatAccent(f: DocFormat): Color = when (f) {
-    DocFormat.PDF -> Pink
-    DocFormat.DOCX, DocFormat.DOC, DocFormat.RTF, DocFormat.ODT, DocFormat.EPUB -> Blue
-    DocFormat.XLSX, DocFormat.XLS, DocFormat.ODS -> Green
-    DocFormat.PPTX, DocFormat.PPT, DocFormat.ODP -> Yellow
-    DocFormat.TXT -> Card2
-}
-
 internal fun formatTag(f: DocFormat): String = when (f) {
     DocFormat.PDF -> "PDF"; DocFormat.DOCX -> "DOC"; DocFormat.TXT -> "TXT"; DocFormat.XLSX -> "XLS"; DocFormat.PPTX -> "PPT"
     DocFormat.ODT -> "ODT"; DocFormat.ODS -> "ODS"; DocFormat.ODP -> "ODP"; DocFormat.EPUB -> "EPUB"
@@ -534,11 +526,6 @@ private fun scopeIcon(s: Scope): ImageVector = when (s) {
     Scope.All, Scope.Loose -> kit(app.smartconvo.R.drawable.nk_book)
     is Scope.InFolder -> kit(app.smartconvo.R.drawable.nk_folder)
     is Scope.OneDocument -> kit(app.smartconvo.R.drawable.nk_file)
-}
-
-@Composable
-internal fun SheetHeader(text: String) {
-    Text(text.uppercase(), Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp), style = Type.overline, color = Muted)
 }
 
 internal fun countLabel(n: Int) = if (n == 1) "1 document" else "$n documents"
@@ -794,7 +781,6 @@ internal fun dayLabel(millis: Long): String {
     }
 }
 
-
 /** "Leave Policy · p. 2 · +1" or "Show calculation": a hint, not part of the answer. */
 /** Where in the file an answer came from, without the file's name: "Page 2 · paragraph 4 · lines 7–8". */
 internal fun whereOf(a: AnswerRecord): String {
@@ -804,7 +790,6 @@ internal fun whereOf(a: AnswerRecord): String {
 
 internal fun sourceHint(a: AnswerRecord): String =
     app.smartconvo.engine.qa.ChatMessages.answer(a) { displayTitle(it) }.sourceHint ?: "Show calculation"
-
 
 /**
  * Answer text that "prints" in: words appear one after another and fade up to full colour, inside

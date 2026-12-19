@@ -62,3 +62,11 @@ def test_handle_from_name():
     assert rules.HANDLE.match(rules.handle_from_name("Kendriya Vidyalaya No. 2, Hyderabad Begumpet", "ab12c"))
     assert rules.handle_from_name("!!", "ab12c") == "community_ab12c"
     assert rules.handle_from_name("Dore fans", "ab12c").startswith("c_")
+
+
+def test_own_hashtags_fold_and_merge():
+    from smartcloud.communities import hashtags as h
+    mine = h.own(["#StreetFood", "street-food", "  #NEET ", "a b c d", "#", "Class_12 Physics", "x" * 50], hidden={"spam"})
+    assert mine == ["street food", "neet", "class 12 physics"]
+    assert h.own(["#Spam"], hidden={"spam"}) == []
+    assert h.merge(["neet", "physics"], ["physics", "optics"]) == ["neet", "physics", "optics"]
