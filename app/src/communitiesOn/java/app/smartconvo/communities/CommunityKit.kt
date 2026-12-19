@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.smartconvo.R
@@ -61,6 +63,8 @@ import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.Tint
 import app.smartconvo.ui.pressable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /*
  * Community pieces from the kit (screens 07, 09, 11, 14): covers, rows, the verified mark and the moving
@@ -74,9 +78,32 @@ internal object Seen {
     fun keep(p: Publication) = p.also { publications[it.id] = it }
     fun keepAll(ps: List<Publication>) = ps.onEach { publications[it.id] = it }
     fun keep(c: Community) = c.also { communities[it.id] = it }
-    private val covers = mutableStateMapOf<String, ImageBitmap>()
-    suspend fun cover(id: String): ImageBitmap? = covers[id] ?: Api.cover(id)?.let { b ->
-        BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap()?.also { covers[id] = it }
+
+    /** A shown cover and whether it is the picture at its own full size (so a bigger tile can't get more out of it). */
+    private class Shown(val image: ImageBitmap, val full: Boolean)
+
+    /**
+     * Covers already shown, shrunk to the size they were drawn at. Capped at an eighth of the app's memory, so a long
+     * browse on a small phone drops the oldest instead of running out of memory.
+     */
+    private val covers = object : android.util.LruCache<String, Shown>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+        override fun sizeOf(key: String, value: Shown) = value.image.asAndroidBitmap().byteCount
+    }
+
+    /** The cover, just big enough to fill a [widthPx] x [heightPx] tile. Downloads and decodes off the main thread. */
+    suspend fun cover(id: String, widthPx: Int, heightPx: Int): ImageBitmap? {
+        covers.get(id)?.let { if (it.full || (it.image.width >= widthPx && it.image.height >= heightPx)) return it.image }
+        val bytes = Api.cover(id) ?: return null
+        return withContext(Dispatchers.Default) {
+            // Read the size first, then decode at the smallest halving that still fills the tile (it is cropped to fit).
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= widthPx && bounds.outHeight / (sample * 2) >= heightPx) sample *= 2
+            // RGB_565: covers are opaque JPEGs, so half the memory of the default with no visible loss.
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.let { Shown(it.asImageBitmap(), full = sample == 1) }
+        }?.also { covers.put(id, it) }?.image
     }
 }
 
@@ -91,8 +118,11 @@ internal fun categoryName(c: String) = CATEGORIES.firstOrNull { it.first == c }?
 @Composable
 internal fun Cover(p: Publication, modifier: Modifier = Modifier, showTitle: Boolean = true, corner: Int = 12) {
     var picture by remember(p.id) { mutableStateOf<ImageBitmap?>(null) }
-    if (p.hasCover) LaunchedEffect(p.id) { picture = runCatching { Seen.cover(p.id) }.getOrNull() }
     BoxWithConstraints(modifier.clip(RoundedCornerShape(corner.dp)).clearAndSetSemantics {}) {
+        // Only as many pixels as the tile shows (a 900 px cover in a 76 dp row was decoded whole before).
+        val tileW = constraints.maxWidth.takeIf { it in 1 until Constraints.Infinity } ?: 600
+        val tileH = constraints.maxHeight.takeIf { it in 1 until Constraints.Infinity } ?: 900
+        if (p.hasCover) LaunchedEffect(p.id, tileW, tileH) { picture = runCatching { Seen.cover(p.id, tileW, tileH) }.getOrNull() }
         val w = maxWidth.value
         val pic = picture
         val ink: Color
