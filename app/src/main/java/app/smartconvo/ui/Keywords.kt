@@ -62,7 +62,7 @@ private val KIND_NAMES = mapOf("school" to "Schools", "books" to "Books", "socie
 
 /**
  * The hashtag picker: a search box, the ones you picked, then groups of chips (Schools, Books, Societies, Coaching,
- * Other, most used first, with how many uploads carry each), a count and the limit. Used on Home (#), in Settings and
+ * Other, most used first; how many uploads carry each is shown only in DoRe Console), a count and the limit. Used on Home (#), in Settings and
  * at the end of the welcome guide.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -84,7 +84,7 @@ internal fun KeywordPicker(picked: List<String>, modifier: Modifier = Modifier, 
         @Composable
         fun Chips(list: List<Pair<String, Int?>>) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                list.forEach { (k, uses) ->
+                list.forEach { (k, _) ->
                     val on = k in picked
                     val full = !on && picked.size >= Keywords.MAX
                     Row(
@@ -96,7 +96,6 @@ internal fun KeywordPicker(picked: List<String>, modifier: Modifier = Modifier, 
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(Keywords.tag(k), color = if (on) OnPill else if (full) Muted else TextHi, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-                        if (uses != null && uses > 0) Text("  $uses", color = if (on) OnPill.copy(alpha = 0.7f) else Muted, fontSize = 12.sp)
                     }
                 }
             }

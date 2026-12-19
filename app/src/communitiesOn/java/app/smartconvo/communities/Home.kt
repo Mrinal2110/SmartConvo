@@ -403,9 +403,9 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
         if (tags.isNotEmpty()) {
             Overline("Hashtags")
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tags.forEach { (t, n) ->
+                tags.forEach { (t, _) ->  // no use counts for users: those are Console-only (Bru, 19 Dec)
                     val on = t in host.vm.keywords
-                    app.smartconvo.ui.KitChip(app.smartconvo.ui.Keywords.tag(t) + "  $n", on) {
+                    app.smartconvo.ui.KitChip(app.smartconvo.ui.Keywords.tag(t), on) {
                         host.vm.updateKeywords(if (on) host.vm.keywords - t else (host.vm.keywords + t).distinct())
                     }
                 }
