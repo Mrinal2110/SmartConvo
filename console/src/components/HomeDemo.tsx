@@ -38,6 +38,8 @@ const MONO = "ui-monospace, monospace";
 
 const W = 360, H = 760, STATUS = 24, BAR = 56;
 
+const LED = ["#F43F5E", "#10B981", "#3B82F6"];
+
 export function HomeDemo({ d, scale = 0.72 }: { d: Home; scale?: number }) {
   const [dark, setDark] = useState(true);
   const c = dark ? PAL.dark : PAL.light;
@@ -60,6 +62,33 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Home; scale?: number }) {
     ids.forEach((id) => shown.find((p) => p.id === id)?.keywords.forEach((k) => KEYWORDS.includes(k) && set.add(k)));
     return set;
   }, [onScreen, shown, d.lit_by]);
+
+  // LED colours (Bru 19 Dec, same as the phone): each lit post that carries the reader's hashtags gets its own colour,
+  // at most three; a post keeps its colour while it stays on screen.
+  const slots = useRef(new Map<string, number>());
+  const ledOf = useMemo(() => {
+    const out = new Map<string, string>();
+    if (!d.led_colours) { slots.current.clear(); return out; }
+    const carrying = onScreen.filter((id) => shown.find((p) => p.id === id)?.keywords.some((k) => KEYWORDS.includes(k)));
+    const ids = (d.lit_by === "top" ? carrying.slice(0, 1) : carrying).slice(0, LED.length);
+    for (const id of [...slots.current.keys()]) if (!ids.includes(id)) slots.current.delete(id);
+    ids.forEach((id) => {
+      if (slots.current.has(id)) return;
+      const used = new Set(slots.current.values());
+      const free = LED.findIndex((_, i) => !used.has(i));
+      if (free >= 0) slots.current.set(id, free);
+    });
+    ids.forEach((id) => { const sl = slots.current.get(id); if (sl !== undefined) out.set(id, LED[sl]); });
+    return out;
+  }, [onScreen, shown, d.led_colours, d.lit_by]);
+  const tagColours = useMemo(() => {
+    const m = new Map<string, string[]>();
+    onScreen.forEach((id) => {
+      const col = ledOf.get(id); if (!col) return;
+      shown.find((p) => p.id === id)?.keywords.forEach((k) => { if (KEYWORDS.includes(k)) m.set(k, [...(m.get(k) ?? []), col]); });
+    });
+    return m;
+  }, [ledOf, onScreen, shown]);
 
   // Which posts are at least 35% on screen (below the top bar), top first.
   const measure = () => {
@@ -113,10 +142,11 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Home; scale?: number }) {
             <div style={{ display: "flex", flexDirection: "column", gap: d.gap_dp }}>
               {shown.map((p) => {
                 const inFocus = d.focus_border && onScreen.includes(p.id);
+                const led = ledOf.get(p.id);
                 return (
                   <div key={p.id} data-post={p.id} onClick={() => setDetail(p)} onDoubleClick={(e) => { e.preventDefault(); }}
-                    style={{ background: c.card, border: `1px solid ${inFocus ? c.strong : c.line}`, borderRadius: d.corner_dp, padding: d.card_pad_dp, minHeight: d.card_min_dp,
-                      display: "flex", flexDirection: "column", justifyContent: "space-between", cursor: "pointer", transition: "border-color .22s" }}>
+                    style={{ background: c.card, border: led ? `2px solid ${led}` : `1px solid ${inFocus ? c.strong : c.line}`, boxShadow: led ? `0 0 14px -2px ${led}` : "none", borderRadius: d.corner_dp, padding: d.card_pad_dp, minHeight: d.card_min_dp,
+                      display: "flex", flexDirection: "column", justifyContent: "space-between", cursor: "pointer", transition: "border-color .3s, box-shadow .3s" }}>
                     <div>
                       {(d.show_source || d.show_date || d.show_verified || d.show_pinned) && (
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -132,9 +162,9 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Home; scale?: number }) {
                         </div>
                       )}
                       {d.show_reason && <div style={{ fontSize: 11, color: c.muted, marginTop: 6 }}>Following</div>}
-                      <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, background: c.card2, border: `1px solid ${c.line}` }}>
+                      <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 12, padding: d.panel_pad_dp, borderRadius: 14, background: c.card2, border: `1px solid ${c.line}` }}>
                         {d.show_type_tag && (
-                          <div style={{ width: 46, height: 52, borderRadius: 10, background: TYPE_COLOR[p.ext] ?? "#64748B", color: "#fff", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                          <div style={{ width: d.tile_dp, height: Math.round(d.tile_dp * 1.13), borderRadius: 10, background: TYPE_COLOR[p.ext] ?? "#64748B", color: "#fff", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                             <svg viewBox="0 0 24 24" width={15} height={15} fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M7 21h10a2 2 0 002-2V9.4a1 1 0 00-.3-.7l-5.4-5.4a1 1 0 00-.7-.3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
                             <span style={{ fontFamily: MONO, fontSize: 9, fontWeight: 700, marginTop: 3 }}>{p.ext}</span>
                           </div>
@@ -183,20 +213,22 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Home; scale?: number }) {
           {/* Edge keywords: the only thing that lights up */}
           {d.keyword_chips && KEYWORDS.slice(0, 14).map((k, i) => {
             const left = i % 2 === 0, n = Math.floor(i / 2), on = lit.has(k);
+            const cs = tagColours.get(k) ?? [], fill = cs[0] ?? c.text, onFill = cs.length ? "#fff" : c.bg;
             const pct = (left ? LEFT : RIGHT)[n % 7] / 100;
             const nudge = ((left ? n : n + 1) % 3) * 3 + 4;
             const top = headH + (H - headH - 100) * pct;
-            const dot = <span style={{ width: 5, height: 5, borderRadius: 99, background: on ? c.bg : c.muted, boxShadow: on ? (dark ? "0 0 8px #fff" : "0 0 8px #000") : "none", flexShrink: 0 }} />;
+            const dot = <span style={{ width: 5, height: 5, borderRadius: 99, background: on ? onFill : c.muted, boxShadow: on ? (dark ? "0 0 8px #fff" : "0 0 8px #000") : "none", flexShrink: 0 }} />;
+            const second = on && cs[1] ? <span style={{ width: 6, height: 6, borderRadius: 99, background: cs[1], border: "1px solid #fff", margin: "0 3px", flexShrink: 0 }} /> : null;
             const word = (!d.edge_dots || on) && <span style={{ padding: "0 4px" }}>{k.toUpperCase()}</span>;
             return (
               <div key={k} onClick={() => setFilter(filter === k ? null : k)} style={{
                 position: "absolute", top, [left ? "left" : "right"]: nudge, transform: `translateY(-50%) scale(${on ? d.chip_lit_scale / 100 : 1})`,
                 display: "flex", alignItems: "center", padding: d.edge_dots && !on ? "6px 4px" : "4px 8px", zIndex: 3, cursor: "pointer",
                 borderRadius: d.edge_dots && !on ? 99 : left ? "0 10px 10px 0" : "10px 0 0 10px",
-                background: on ? c.text : c.card, color: on ? c.bg : c.muted, border: `1px solid ${on ? c.text : c.line}`,
-                opacity: on ? 1 : d.chip_opacity / 100, boxShadow: on ? c.glow : "none", fontFamily: MONO, fontSize: d.chip_sp, fontWeight: 600, letterSpacing: ".04em",
+                background: on ? fill : c.card, color: on ? onFill : c.muted, border: `1px solid ${on ? fill : c.line}`,
+                opacity: on ? 1 : d.chip_opacity / 100, boxShadow: on ? (cs.length ? `0 0 12px ${fill}` : c.glow) : "none", fontFamily: MONO, fontSize: d.chip_sp, fontWeight: 600, letterSpacing: ".04em",
                 transition: `all .24s ${ease}`,
-              }}>{left ? <>{dot}{word}</> : <>{word}{dot}</>}</div>
+              }}>{left ? <>{dot}{word}{second}</> : <>{second}{word}{dot}</>}</div>
             );
           })}
 
@@ -209,7 +241,7 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Home; scale?: number }) {
             <div style={{ height: STATUS, display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 18px", fontSize: 11, fontFamily: MONO }}><span>9:41</span><span>▴ ◼</span></div>
             <div style={{ height: hidden ? 0 : BAR, overflow: "hidden", transition: `height .32s ${ease}, opacity .24s ease`, opacity: hidden ? 0.3 : 1, borderBottom: hidden ? "none" : `1px solid ${c.line}` }}>
               <div style={{ height: BAR, display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", padding: "0 12px" }}>
-                <span style={{ width: 44, height: 44, borderRadius: 99, background: c.card, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{icon("M4 12h16M12 4v16")}</span>
+                <span style={{ width: 44, height: 44, borderRadius: 99, background: c.card, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{icon("M5 9h15M4 15h15M10 3 8 21M16 3l-2 18")}</span>
                 <svg viewBox={LOGO_VIEWBOX} height={24} style={{ color: c.text }}>{LOGO_PATHS.map((dd, i) => <path key={i} d={dd} fill="currentColor" />)}</svg>
                 <span style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
                   <span style={{ width: 44, height: 44, borderRadius: 99, background: c.card, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{icon("M3 4h18v13H9l-6 4Z")}</span>
@@ -242,8 +274,8 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Home; scale?: number }) {
                 <div style={{ fontSize: 15, lineHeight: 1.4, marginTop: 4 }}>{detail.description}</div>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 16 }}>
-                {["Open file", d.show_bookmark ? (saved.has(detail.id) ? "Bookmarked" : "Bookmark") : null, d.show_ask ? "Ask this file" : null, detail.community_name].filter(Boolean).map((label, i) => (
-                  <span key={i} onClick={() => i === 1 && d.show_bookmark && setSaved(toggle(saved, detail.id))} style={{ height: 44, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
+                {["Open file", saved.has(detail.id) ? "Bookmarked" : "Bookmark", "Ask or comment", loved.has(detail.id) ? "Liked" : "Like", detail.community_name].map((label, i) => (
+                  <span key={i} onClick={() => { if (i === 1) setSaved(toggle(saved, detail.id)); if (i === 3) setLoved(toggle(loved, detail.id)); }} style={{ height: 44, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
                     fontFamily: SERIF, fontWeight: 700, fontSize: 14, background: i === 0 ? c.text : c.card2, color: i === 0 ? c.bg : c.text, border: `1px solid ${i === 0 ? c.text : c.line}`, overflow: "hidden", whiteSpace: "nowrap" }}>{label}</span>
                 ))}
               </div>

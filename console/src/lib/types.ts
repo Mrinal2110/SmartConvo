@@ -82,6 +82,8 @@ export type Home = {
   show_file_size: boolean; show_card_keywords: boolean; show_reason: boolean; mark_keywords: boolean; show_file: boolean;
   show_bookmark: boolean; show_loved: boolean; show_ask: boolean; show_counts: boolean; show_char_count: boolean; show_end: boolean;
   double_tap_source: boolean;
+  /** 19 Dec (Bru): LED colours per lit post (admin only); file panel padding; file-type icon width. */
+  led_colours: boolean; panel_pad_dp: number; tile_dp: number;
 };
 
 export type Settings = {

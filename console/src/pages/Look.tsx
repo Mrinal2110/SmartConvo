@@ -21,10 +21,10 @@ export function Look({ toast }: { toast: (m: string) => void }) {
 }
 
 type Num = "page_size" | "pages" | "preload" | "pull_dp" | "hide_after_dp" | "show_again_dp" | "chip_sp" | "chip_opacity" | "chip_lit_scale"
-  | "side_dp" | "gap_dp" | "card_pad_dp" | "corner_dp" | "title_sp" | "body_sp" | "desc_lines" | "card_min_dp";
+  | "side_dp" | "gap_dp" | "card_pad_dp" | "corner_dp" | "title_sp" | "body_sp" | "desc_lines" | "card_min_dp" | "panel_pad_dp" | "tile_dp";
 type Flag = "pull_refresh" | "hide_head" | "keyword_chips" | "edge_dots" | "focus_border" | "show_source" | "show_date" | "show_verified"
   | "show_pinned" | "show_type_tag" | "show_file_size" | "show_card_keywords" | "show_reason" | "mark_keywords" | "show_file"
-  | "show_bookmark" | "show_loved" | "show_ask" | "show_counts" | "show_char_count" | "show_end" | "double_tap_source";
+  | "show_bookmark" | "show_loved" | "show_ask" | "show_counts" | "show_char_count" | "show_end" | "double_tap_source" | "led_colours";
 
 const SIZES: Record<string, Partial<Home>> = {
   Compact: { card_min_dp: 0, card_pad_dp: 12, title_sp: 15, body_sp: 12, desc_lines: 1, gap_dp: 10 },
@@ -78,7 +78,14 @@ export function HomeLook({ s, toast }: { s: S; toast: (m: string) => void }) {
             {slider("card_pad_dp", "Padding", "Space inside a post.", " dp")}
             {slider("gap_dp", "Gap between posts", "Space from one post to the next.", " dp")}
             {slider("corner_dp", "Corners", "Corner roundness of each post (the app's cards use 22).", " dp")}
-            {slider("side_dp", "Side space", "Space left and right of the posts, where the edge keywords sit.", " dp")}
+            <label className="block">
+              <span className="text-sm font-medium flex justify-between">Post width<span className="tabular-nums muted">{48 - d.side_dp}</span></span>
+              <input type="range" className="range range-xs w-full mt-2 block" min={0} max={48} value={48 - d.side_dp} disabled={!s.editable} aria-label="Post width"
+                onChange={(e) => setD({ ...d, side_dp: 48 - Number(e.target.value) })} />
+              <span className="text-xs muted block mt-1">Wider posts leave less room at the sides for the edge hashtags (max = full width).</span>
+            </label>
+            {slider("panel_pad_dp", "File panel space", "Space inside the box with the file, its title and details.", " dp")}
+            {slider("tile_dp", "File icon size", "Width of the coloured file-type icon in that box.", " dp")}
           </div>
         </section>
         {group("What a post shows", <>
@@ -88,22 +95,24 @@ export function HomeLook({ s, toast }: { s: S; toast: (m: string) => void }) {
           {toggle("show_pinned", "Pinned label", "\"Pinned\" on posts the community pinned.")}
           {toggle("show_type_tag", "File type tile", "The coloured PDF / DOCX / XLSX tile in the file box.")}
           {toggle("show_file_size", "Size line", "\"notice · 1.2 MB · 4 pages\" under the title.")}
-          {toggle("show_card_keywords", "Keyword tags", "The post's keywords as plain chips (#exams). Tap one to filter.")}
+          {toggle("show_card_keywords", "Hashtags on the post", "Off by default: the hashtags are in the sheet that opens when you tap a post.")}
           {toggle("show_reason", "Why it's here", "\"Following\" or \"Mentions #water\".")}
           {toggle("mark_keywords", "Bold keywords in the text", "The reader's keywords in bold in the description.")}
           {toggle("show_char_count", "Characters used", "\"120/300\" next to the tags.")}
           {toggle("focus_border", "Stronger border on screen", "Posts on screen get a slightly stronger border.")}
         </>)}
         {group("Post buttons", <>
-          {toggle("show_file", "Open file", "The download arrow: opens the file.")}
-          {toggle("show_loved", "Loved", "The heart.")}
-          {toggle("show_ask", "Ask", "Ask dore about this document.")}
-          {toggle("show_bookmark", "Bookmark", "Save it for later.")}
-          {toggle("show_counts", "Counts on buttons", "How many loved and bookmarked it.")}
+          <p className="text-xs muted">Bru 19 Dec: a post shows only Like. Open file, Bookmark and Ask or comment are always in the sheet that opens on a tap.</p>
+          {toggle("show_loved", "Like", "The heart.")}
+          {toggle("show_counts", "Counts on buttons", "How many liked it (and bookmarked, when Bookmark is on).")}
+          {toggle("show_file", "Open file on the post too", "The download arrow.")}
+          {toggle("show_ask", "Ask on the post too", "Ask dore or comment.")}
+          {toggle("show_bookmark", "Bookmark on the post too", "Save it for later.")}
           {toggle("double_tap_source", "Double tap opens who posted", "One tap always opens the file sheet.")}
         </>)}
         {group("Keywords at the edges", <>
-          {toggle("keyword_chips", "Edge keywords", "The reader's keywords at the left and right edges. The only thing on Home that lights up.")}
+          {toggle("keyword_chips", "Edge hashtags", "The reader's hashtags at the left and right edges. The only thing on Home that lights up.")}
+          {toggle("led_colours", "LED colours", "On: each lit post gets its own colour (red, green, blue; at most 3). Its border and its edge hashtags light in that colour. Off: the plain system theme.")}
           <div>
             <span className="text-sm font-medium">Light up for</span>
             <div className="join mt-1 block">
