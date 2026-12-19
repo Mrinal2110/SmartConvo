@@ -320,12 +320,14 @@ def test_new_account_publication_limit(world, env):
 
 # ------------------------------------------------------------------ reading files
 
-def test_download_needs_follow(world):
+def test_download_open_to_signed_in_readers(world):
+    # Bru, 19 Dec: Home shows uploads by hashtag, mostly from communities the reader doesn't follow, so any
+    # signed-in reader may open a ready upload.
     pid = world["pid"]
     assert world["follower"].get(f"/publications/{pid}/download").status_code == 200
     assert world["admin"].get(f"/publications/{pid}/download").status_code == 200
-    assert world["stranger"].get(f"/publications/{pid}/download").status_code == 403
-    assert world["rival"].get(f"/publications/{pid}/download").status_code == 403
+    assert world["stranger"].get(f"/publications/{pid}/download").status_code == 200
+    assert world["rival"].get(f"/publications/{pid}/download").status_code == 200
     body = world["follower"].get(f"/publications/{pid}/download").json()
     assert body["sha256"] == world["sha"] and body["url"]
 
@@ -584,7 +586,8 @@ def test_discussions_reactions_saves_and_activity(world):
     assert ps["doubt"] == 1 and ps["loved"] == 1 and ps["discussions"] == 2 and sorted(ps["mine"]) == ["doubt", "loved"]
     assert f.put(f"/publications/{pid}/reactions", {"passage": "p1-b2", "kind": "loved", "on": False}).status_code == 200
     assert f.get(f"/publications/{pid}/passages").json()["passages"]["p1-b2"]["loved"] == 0
-    assert f.put(f"/publications/{pid}/save").status_code == 403  # the publisher didn't allow saving
+    assert f.put(f"/publications/{pid}/save").status_code == 200  # a bookmark; the offline copy is the phone's choice
+    assert any(x["id"] == pid for x in f.get("/me/saves").json()["items"])
     act = o.get("/me/activity").json()
     row = next(x for x in act["shelf"] if x["id"] == pid)
     assert row["discussions"] == 2 and row["busiest"]["label"] == "Page 1" and row["busiest"]["doubts"] == 1
