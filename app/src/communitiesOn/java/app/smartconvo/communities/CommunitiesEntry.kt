@@ -140,7 +140,7 @@ object CommunitiesEntry {
             !signed -> SignInScreen()
             restoring -> app.smartconvo.ui.LaunchHold()
             !Dore.setupDone.value -> SetupScreen(vm)
-            (fresh || vm.welcomeReplay) && !vm.welcomed -> app.smartconvo.ui.WelcomeGuide(vm)
+            (fresh || vm.welcomeReplay) && !vm.welcomed -> app.smartconvo.ui.WelcomeGuide(vm, slides = vm.welcomeReplay)
             else -> content()
         }
     }

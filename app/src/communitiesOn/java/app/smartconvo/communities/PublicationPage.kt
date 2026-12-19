@@ -300,7 +300,7 @@ private fun AskInMemory(p: Publication, doc: DocumentRevision, engine: AnswerEng
         Spacer(Modifier.height(12.dp))
         KitField(question, { question = it.take(500); answer = null }, "Your question", minLines = 2)
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton(if (busy) "Checking" else "Ask", enabled = !busy && question.isNotBlank(), visual = 38.dp) {
+            PillButton("Ask", enabled = !busy && question.isNotBlank(), visual = 38.dp, busy = busy) {
                 busy = true; error = null
                 scope.work({ busy = it }, { error = it }) {
                     answer = withContext(Dispatchers.Default) { engine.ask(question.trim()) }

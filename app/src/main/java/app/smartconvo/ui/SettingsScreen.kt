@@ -279,16 +279,22 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 @Composable
 private fun Chevron() = Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_next), null, Modifier.size(16.dp), tint = TextHi)
 
+/** Every settings row (plain or switch) shares one height and padding so the left edges and dividers line up (handoff 19 Dec). */
+private val ROW_MIN = 56.dp // the switch's 48 dp touch area + padding, so plain rows match switch rows
+private val ROW_PAD = 4.dp
+
 /** One settings row: the label, then its value and a chevron. A hairline separates rows. */
 @Composable
 private fun SetRow(title: String, value: String? = null, color: Color = TextHi, valueColor: Color = Muted, chevron: Boolean = true, onClick: () -> Unit) {
     Column {
         androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().heightIn(min = 47.dp).clickable(onClick = onClick).semantics { role = Role.Button },
+            Modifier.fillMaxWidth().heightIn(min = ROW_MIN).clickable(onClick = onClick).semantics { role = Role.Button }.padding(vertical = ROW_PAD),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Serif, color = color, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (value != null) Text(value, fontSize = 14.sp, color = valueColor, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 10.dp, end = 8.dp))
+            // A long value ("Spotlight on · where hidden") shortens with … instead of pushing the row out (handoff 19 Dec).
+            if (value != null) Text(value, fontSize = 14.sp, color = valueColor, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp, end = 8.dp))
             if (chevron) Chevron()
         }
         HorizontalDivider(color = Line.copy(alpha = 0.6f), thickness = 0.5.dp)
@@ -299,11 +305,11 @@ private fun SetRow(title: String, value: String? = null, color: Color = TextHi, 
 private fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (Boolean) -> Unit) {
     Column {
         androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().heightIn(min = 47.dp).clickable { onChange(!on) }.padding(vertical = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = ROW_MIN).clickable { onChange(!on) }.padding(vertical = ROW_PAD),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Serif)
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
             }
             Spacer(Modifier.width(12.dp))
