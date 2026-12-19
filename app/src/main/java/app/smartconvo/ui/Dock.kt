@@ -6,6 +6,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -110,5 +112,71 @@ private fun placeIcon(name: String): Int = when (name) {
 internal fun LaunchHold(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().background(LaunchBlack), contentAlignment = Alignment.Center) {
         LaunchMark(Modifier.width(220.dp))
+    }
+}
+
+/** One choice in the round + button's menu. */
+internal class AddAction(val icon: Int, val label: String, val run: () -> Unit)
+
+/**
+ * The round + at the bottom right, beside the dock (Bru, 19 Dec), on My Space and Community. Tap it and its
+ * choices rise above it one after another over a soft veil (My Space: add a file, paste text, camera, follow a
+ * folder; Community: upload a file, create a community); tap the veil, the ✕ or Back to close. Draw it last in a
+ * full-screen Box so the veil covers the page.
+ */
+@Composable
+internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<AddAction>) {
+    val reduce = LocalReduceMotion.current
+    androidx.activity.compose.BackHandler(open) { onOpen(false) }
+    Box(Modifier.fillMaxSize()) {
+        androidx.compose.animation.AnimatedVisibility(
+            open, Modifier.fillMaxSize(),
+            enter = androidx.compose.animation.fadeIn(tween(if (reduce) 0 else 160)),
+            exit = androidx.compose.animation.fadeOut(tween(if (reduce) 0 else 140)),
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(Bg.copy(alpha = 0.72f))
+                    .clickable(interactionSource = null, indication = null, onClickLabel = "Close") { onOpen(false) },
+            )
+        }
+        Column(
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 12.dp, bottom = 14.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            actions.forEachIndexed { i, a ->
+                // The one nearest the + comes first; each next one a little later.
+                val delay = if (reduce) 0 else (actions.lastIndex - i) * 35
+                androidx.compose.animation.AnimatedVisibility(
+                    open,
+                    enter = androidx.compose.animation.fadeIn(tween(if (reduce) 0 else 160, delay)) +
+                        androidx.compose.animation.slideInVertically(tween(if (reduce) 0 else 220, delay, Motion.Ui)) { it / 2 },
+                    exit = androidx.compose.animation.fadeOut(tween(if (reduce) 0 else 100)),
+                ) {
+                    Row(
+                        Modifier.padding(bottom = 10.dp).height(46.dp)
+                            .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f))
+                            .clip(CircleShape).background(Card).border(1.dp, Line.copy(alpha = 0.6f), CircleShape)
+                            .pressable(label = a.label) { onOpen(false); a.run() }
+                            .padding(start = 14.dp, end = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(a.icon), null, Modifier.size(20.dp), tint = TextHi)
+                        Spacer(Modifier.width(10.dp))
+                        Text(a.label, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, maxLines = 1)
+                    }
+                }
+            }
+            val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 45f else 0f, tween(if (reduce) 0 else 220, easing = Motion.Ui), label = "plus")
+            Box(
+                Modifier.size(50.dp)
+                    .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.2f))
+                    .clip(CircleShape).background(Pill)
+                    .pressable(label = if (open) "Close" else "Add") { onOpen(!open) }
+                    .semantics { role = Role.Button },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(app.smartconvo.R.drawable.nk_plus), null, Modifier.size(24.dp).graphicsLayer { rotationZ = turn }, tint = OnPill)
+            }
+        }
     }
 }

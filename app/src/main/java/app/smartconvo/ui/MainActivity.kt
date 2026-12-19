@@ -131,6 +131,8 @@ internal class Shell(
     val onProfile: () -> Unit = onSettings,
     /** The one Search page. */
     val onSearch: () -> Unit = {},
+    /** Search opened from one place ("space" or "community"): it searches only that place's things. */
+    val onSearchIn: (String) -> Unit = { onSearch() },
 )
 internal val LocalShell = staticCompositionLocalOf { Shell({}, {}) }
 

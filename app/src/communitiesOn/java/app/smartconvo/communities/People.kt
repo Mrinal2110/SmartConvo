@@ -113,7 +113,7 @@ internal fun PeoplePage(host: CommunitiesHost, startTab: Int) {
                 }
             }
             2 -> {
-                if (p.following.isEmpty()) item { Status("Follow people to see their communities' posts on Home.") }
+                if (p.following.isEmpty()) item { Status("Follow people to see their communities' new uploads under Community > Following and in your inbox.") }
                 items(p.following, key = { "g" + it.username }) { x ->
                     PersonRow(x, "Unfollow", primary = false, onOpen = { host.open("person", x.username) }) { act { Api.unfollowPerson(x.username) } }
                 }
@@ -182,14 +182,14 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
             items(v.communities, key = { "c" + it.id }) { c -> CommunityRow(c) { host.open("community", c.id) } }
         }
         if (v.posts.isNotEmpty()) {
-            item { app.smartconvo.ui.Overline("Posts", Modifier.padding(top = 12.dp)) }
+            item { app.smartconvo.ui.Overline("Uploads", Modifier.padding(top = 12.dp)) }
             items(v.posts, key = { "p" + it.id }) { pub -> PublicationRow(pub) { host.open("publication", pub.id) } }
         }
     }
 }
 
 @Composable
-private fun PersonRow(x: Person, action: String, primary: Boolean, onOpen: () -> Unit, onAction: () -> Unit) {
+internal fun PersonRow(x: Person, action: String, primary: Boolean, onOpen: () -> Unit, onAction: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).pressable(label = "Open ${x.name}'s page", onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
             Initials(x.name, 42)
@@ -213,7 +213,7 @@ private fun Initials(name: String, sizeDp: Int) {
 }
 
 @Composable
-private fun SmallButton(label: String, primary: Boolean, onClick: () -> Unit) {
+internal fun SmallButton(label: String, primary: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.height(32.dp).clip(CircleShape).background(if (primary) Pill else Color.Transparent)
             .border(1.dp, if (primary) Pill else Line, CircleShape).pressable(label = label, onClick = onClick).padding(horizontal = 12.dp),
