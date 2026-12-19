@@ -207,7 +207,7 @@ internal fun NotesPage(c: Community, back: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
         item { app.smartconvo.ui.KitTop("Questions", back) }
         item {
-            Text("Readers' questions that your publications didn't answer. Only you and your admins see them, without the reader's name. Your reply goes only to that reader.",
+            Text("Readers' questions that your uploads didn't answer. Only you and your admins see them, without the reader's name. Your reply goes only to that reader.",
                 fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 10.dp))
         }
         item { Segmented(listOf("Waiting", "Replied"), tab, { tab = it }, Modifier.padding(bottom = 10.dp)) }
@@ -217,7 +217,7 @@ internal fun NotesPage(c: Community, back: () -> Unit) {
             if (n.status == "pending") NoteCard(n) {
                 var reply by remember { mutableStateOf("") }
                 OutlinedTextField(reply, { reply = it.take(2000) }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text("Private reply") }, minLines = 2)
-                if (n.relevance == "asker_confirmed") Text("The reader said this is about the publication.", fontSize = 12.sp, color = Muted)
+                if (n.relevance == "asker_confirmed") Text("The reader said this is about the upload.", fontSize = 12.sp, color = Muted)
                 Row(Modifier.padding(top = 6.dp)) {
                     PillButton("Send reply", enabled = !busy && reply.isNotBlank()) {
                         scope.work({ busy = it }, { error = it }) { Api.reply(n.id, reply.trim()); CommunitiesEntry.event(Event.NOTE_REPLIED); load() }
@@ -248,9 +248,9 @@ internal fun AskPublisherDialog(link: Link, question: String, close: () -> Unit)
         } catch (e: ApiError) {
             val code = e.detail?.optString("code")
             when {
-                code == "answer_found" -> result = "It's in the publication: " + e.detail.optString("answer")
+                code == "answer_found" -> result = "It's in the upload: " + e.detail.optString("answer")
                 code == "confirm_relevance" -> needConfirm = true
-                e.code == 409 -> error = "This publication has changed. Open it again from Communities."
+                e.code == 409 -> error = "This upload has changed. Open it again from Community."
                 else -> error = e.message
             }
         } catch (e: Exception) {
@@ -266,7 +266,7 @@ internal fun AskPublisherDialog(link: Link, question: String, close: () -> Unit)
                 Spacer(Modifier.height(10.dp))
                 when {
                     result != null -> Text(result!!)
-                    needConfirm -> Text("Your question doesn't seem to match this publication. Send it anyway only if it's about it.")
+                    needConfirm -> Text("Your question doesn't seem to match this upload. Send it anyway only if it's about it.")
                     else -> Text("Only the publisher sees this question. Your name and contact details are not shared, and phone numbers or emails in it are removed.", fontSize = 13.sp, color = Muted)
                 }
                 Status(error, true)

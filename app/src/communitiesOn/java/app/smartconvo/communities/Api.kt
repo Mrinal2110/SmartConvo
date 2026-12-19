@@ -57,9 +57,17 @@ data class Publication(
     val discussions: Int = 0,
     val saves: Int = 0,
     val reactions: Map<String, Int> = emptyMap(),
-    /** The words the cloud found in the post: Home's keyword tags (newer clouds only). */
+    /** The words the cloud found in the post (search words; newer clouds only). */
     val keywords: List<String> = emptyList(),
+    /** The upload's hashtags, best first, folded ("central limit theorem"); shown as #CentralLimitTheorem. */
+    val hashtags: List<String> = emptyList(),
 )
+
+/** The # picker's list from the cloud: popular hashtags of one kind of community (school, books, ...). */
+data class HashtagGroup(val kind: String, val tags: List<Pair<String, Int>>)
+
+/** A page of uploads matching the reader's hashtags, each with the hashtags it matched. */
+data class PostsPage(val items: List<Pair<Publication, List<String>>>, val next: String?)
 
 /** What the publisher chose on the New publication page. */
 data class PublishOptions(
@@ -99,7 +107,11 @@ data class PassageStats(
     val discussions: Int, val understood: Int, val loved: Int, val doubt: Int, val mine: Set<String>, val label: String,
 )
 
-data class Discover(val popular: List<Publication>, val verifiedNew: List<Publication>, val communities: List<Community>)
+data class Discover(
+    val popular: List<Publication>, val verifiedNew: List<Publication>, val communities: List<Community>,
+    /** People to follow (newer clouds only). */
+    val people: List<Person> = emptyList(),
+)
 
 /** A publication of mine with its busiest passage, for Activity. */
 data class ShelfActivity(val publication: Publication, val busiestLabel: String?, val busiestDiscussions: Int, val busiestDoubts: Int)
@@ -194,6 +206,7 @@ object Api {
         o.optInt("discussions"), o.optInt("saves"),
         o.optJSONObject("reactions")?.let { r -> r.keys().asSequence().associateWith { r.optInt(it) } } ?: emptyMap(),
         o.optJSONArray("keywords")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } } ?: emptyList(),
+        o.optJSONArray("hashtags")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } } ?: emptyList(),
     )
 
     private fun discussion(o: JSONObject) = Discussion(
@@ -392,25 +405,43 @@ object Api {
      * newest first, with the keywords each one matched. The keywords are sent for this search only; the server
      * doesn't keep them.
      */
-    suspend fun posts(keywords: Collection<String>): List<Pair<Publication, List<String>>> {
-        if (keywords.isEmpty()) return emptyList()
-        val o = call("GET", "/posts?keywords=${enc(keywords.take(30).joinToString(","))}")
-        return o.optJSONArray("items").map { p ->
-            val m = p.optJSONArray("matched")
-            publication(p) to (0 until (m?.length() ?: 0)).map { m!!.getString(it) }
-        }
+    suspend fun posts(keywords: Collection<String>, before: String? = null, limit: Int? = null): PostsPage {
+        if (keywords.isEmpty()) return PostsPage(emptyList(), null)
+        val q = listOfNotNull("keywords=${enc(keywords.take(30).joinToString(","))}", before?.let { "before=${enc(it)}" }, limit?.let { "limit=${it.coerceIn(1, 60)}" })
+        val o = call("GET", "/posts?" + q.joinToString("&"))
+        if (before == null) lastPostsRaw = o.toString()
+        return postsFrom(o)
+    }
+
+    private fun postsFrom(o: JSONObject) = PostsPage(o.optJSONArray("items").map { p ->
+        val m = p.optJSONArray("matched")
+        publication(p) to (0 until (m?.length() ?: 0)).map { m!!.getString(it) }
+    }, o.str("next_before"))
+
+    /** The first page of hashtag matches as the cloud sent it, so Home shows it at once on the next app open. */
+    @Volatile var lastPostsRaw: String? = null
+
+    /** A page saved from [lastPostsRaw]; empty when it doesn't parse. */
+    fun postsOf(raw: String): PostsPage = runCatching { postsFrom(JSONObject(raw)) }.getOrDefault(PostsPage(emptyList(), null))
+
+    /** The # picker's popular hashtags, grouped by the kind of community that uses them most. */
+    suspend fun hashtags(): List<HashtagGroup> = call("GET", "/hashtags").optJSONArray("groups").map { g ->
+        HashtagGroup(g.optString("kind", "other"), g.optJSONArray("tags").map { it.getString("tag") to it.optInt("uses") })
     }
 
     suspend fun discover(kind: String = "all"): Discover {
         val o = call("GET", "/discover?kind=${enc(kind)}")
         return Discover(o.optJSONArray("popular").map(::publication), o.optJSONArray("verified_new").map(::publication),
-            o.optJSONArray("communities").map(::community))
+            o.optJSONArray("communities").map(::community), o.optJSONArray("people").map(::person))
     }
 
     /** The cover image bytes, or null when the publication has none. */
     suspend fun cover(id: String): ByteArray? = runCatching { get(call("GET", "/publications/$id/cover").getString("url")) }.getOrNull()
 
     suspend fun save(id: String, on: Boolean) { call(if (on) "PUT" else "DELETE", "/publications/$id/save") }
+
+    /** Profile > Saved: the uploads I saved, newest first. */
+    suspend fun saves(): List<Publication> = call("GET", "/me/saves").optJSONArray("items").map(::publication)
 
     suspend fun discussions(id: String, passage: String? = null): List<Discussion> =
         call("GET", "/publications/$id/discussions" + (passage?.let { "?passage=${enc(it)}" } ?: "")).optJSONArray("items").map(::discussion)

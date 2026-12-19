@@ -81,7 +81,9 @@ object CommunitiesEntry {
 
     /** Communities in the app's one Search page. */
     @Composable
-    fun SearchResults(host: CommunitiesHost, query: String) { if (Dore.configured && Dore.signedIn.value) CommunitySearchResults(host, query) }
+    fun SearchResults(host: CommunitiesHost, query: String, withPeople: Boolean = false) {
+        if (Dore.configured && Dore.signedIn.value) CommunitySearchResults(host, query, withPeople)
+    }
 
     /** Community pages opened full screen over the places, by route. */
     @Composable
@@ -102,6 +104,7 @@ object CommunitiesEntry {
             "person" -> PersonPage(host, arg)
             "search" -> androidx.compose.runtime.LaunchedEffect(route) { host.back(); host.openSearch() }
             "inbox" -> InboxPage(host)
+            "saved" -> SavedPage(host)
             else -> androidx.compose.runtime.LaunchedEffect(route) { host.back() }
         }
     }

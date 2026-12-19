@@ -155,6 +155,15 @@ const content = {
   ],
 };
 
+const tag = (tag: string, kind: string, uses: number, extra: { pinned?: boolean; hidden?: boolean } = {}) =>
+  ({ id: tag.replaceAll(" ", "-"), tag, kind, uses, kinds: { [kind]: uses }, pinned: !!extra.pinned, hidden: !!extra.hidden, last_used: "2026-12-18T09:00:00Z" });
+const hashtags = [
+  tag("scholarships", "other", 1503, { pinned: true }), tag("jee mains", "coaching", 1204), tag("neet", "coaching", 990),
+  tag("hyderabad", "other", 880), tag("admissions", "school", 842, { pinned: true }), tag("exam timetable", "school", 611),
+  tag("ncert", "books", 512), tag("monsoon advisory", "society", 305), tag("central limit theorem", "books", 96),
+  tag("oceanofpdf", "books", 44, { hidden: true }),
+];
+
 export async function demoFetch(method: string, path: string, _body?: unknown): Promise<Response> {
   await new Promise((r) => setTimeout(r, 120));
   const [p, query] = path.split("?");
@@ -186,5 +195,10 @@ export async function demoFetch(method: string, path: string, _body?: unknown): 
   if (p === "/demo") return json({ counts: demoCounts, plan: { communities: 59, publications: 311 } });
   if (p === "/official") return json({ items: [] });
   if (p === "/staff") return json(staff);
+  if (p === "/hashtags") {
+    const k = q.get("kind") || "all", show = q.get("show") || "all", f = (q.get("q") || "").toLowerCase();
+    const items = hashtags.filter((t) => (k === "all" || t.kind === k) && (show === "all" || (show === "pinned" ? t.pinned : t.hidden)) && t.tag.startsWith(f));
+    return json({ items, total: items.length, editable: true });
+  }
   return json({ detail: "not found" }, 404);
 }

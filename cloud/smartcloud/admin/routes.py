@@ -472,6 +472,67 @@ def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
     return {"ok": True, "changed": sorted(changed)}
 
 
+# ------------------------------------------------------------------ hashtags
+
+@router.get("/hashtags")
+def admin_hashtags(kind: str = Query(default="all", pattern="^(all|school|books|society|coaching|other)$"),
+                   q: str = Query(default="", max_length=60), show: str = Query(default="all", pattern="^(all|pinned|hidden)$"),
+                   s: Staff = Depends(any_staff)) -> dict:
+    """Every hashtag with its use count (most used first), the kind of community using it most, and its pin and
+    hide switches. [q] finds hashtags that start with the words typed."""
+    from ..communities import tagstore
+    db = backend.get().db
+    fs = _fs()
+    col = db.collection("hashtags")
+    if show != "all":
+        stream = col.where(filter=fs.FieldFilter(show, "==", True)).limit(1000).stream()
+    else:
+        stream = col.order_by("uses", direction=fs.Query.DESCENDING).limit(1000).stream()
+    want = " ".join(q.lower().replace("#", " ").split())
+    items = []
+    for snap in stream:
+        d = snap.to_dict() or {}
+        tag = d.get("tag", "")
+        k = tagstore.kind_of(d)
+        if (kind != "all" and k != kind) or (want and not tag.startswith(want) and not tag.replace(" ", "").startswith(want.replace(" ", ""))):
+            continue
+        items.append({"id": snap.id, "tag": tag, "uses": max(0, int(d.get("uses", 0))), "kind": k,
+                      "kinds": {x: int(v) for x, v in (d.get("kinds") or {}).items() if v},
+                      "pinned": bool(d.get("pinned")), "hidden": bool(d.get("hidden")),
+                      "last_used": _iso(d.get("last_used"))})
+    items.sort(key=lambda x: (-x["uses"], x["tag"]))
+    return {"items": items[:500], "total": len(items), "editable": s.admin}
+
+
+class HashtagIn(BaseModel):
+    pinned: bool | None = None
+    hidden: bool | None = None
+    reason: str = Field(default="", max_length=300)
+
+
+@router.put("/hashtags/{tag_id}")
+def admin_hashtag(tag_id: str, body: HashtagIn, s: Staff = Depends(admin_only)) -> dict:
+    """Pin (top of the phone's # list) or hide (never shown, never picked for new uploads) one hashtag."""
+    from ..communities import tagstore
+    db = backend.get().db
+    ref = db.collection("hashtags").document(tag_id[:120])
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(404, "no such hashtag")
+    d = snap.to_dict() or {}
+    update = {}
+    for name in ("pinned", "hidden"):
+        value = getattr(body, name)
+        if value is not None and bool(d.get(name)) != value:
+            update[name] = value
+            action = {("pinned", True): "pin", ("pinned", False): "unpin", ("hidden", True): "hide", ("hidden", False): "unhide"}[(name, value)]
+            audit.write(db, s.uid, s.role, f"hashtag.{action}", "hashtag", tag_id, body.reason)
+    if update:
+        ref.update(update)
+        tagstore.forget_hidden()
+    return {"ok": True, "pinned": update.get("pinned", bool(d.get("pinned"))), "hidden": update.get("hidden", bool(d.get("hidden")))}
+
+
 # ------------------------------------------------------------------ audit log
 
 @router.get("/audit")

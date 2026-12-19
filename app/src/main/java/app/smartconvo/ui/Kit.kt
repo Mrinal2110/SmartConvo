@@ -133,6 +133,10 @@ internal fun PlaceAction(icon: Int, description: String, fill: Color = Card, ink
 internal fun PlaceTopBar(
     edge: Dp, fill: Color = Card, ink: Color = TextHi,
     extra: @Composable RowScope.() -> Unit = {}, start: @Composable RowScope.() -> Unit = {},
+    /** Which place's things Search looks through: "space", "community" or "all". */
+    searchScope: String = "all",
+    /** A dot on the profile button (Community: unread inbox, since the inbox lives in the profile). */
+    profileDot: Boolean = false,
 ) {
     val shell = LocalShell.current
     Row(
@@ -142,9 +146,12 @@ internal fun PlaceTopBar(
         start()
         Spacer(Modifier.weight(1f))
         extra()
-        PlaceAction(app.smartconvo.R.drawable.nk_search, "Search", fill, ink) { shell.onSearch() }
+        PlaceAction(app.smartconvo.R.drawable.nk_search, "Search", fill, ink) { if (searchScope == "all") shell.onSearch() else shell.onSearchIn(searchScope) }
         Spacer(Modifier.width(8.dp))
-        PlaceAction(app.smartconvo.R.drawable.nk_person, "Profile and settings", fill, ink) { shell.onProfile() }
+        Box {
+            PlaceAction(app.smartconvo.R.drawable.nk_person, if (profileDot) "Profile and settings, new in your inbox" else "Profile and settings", fill, ink) { shell.onProfile() }
+            if (profileDot) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(9.dp).clip(CircleShape).background(GoldText))
+        }
     }
 }
 
@@ -174,12 +181,14 @@ fun KitChips(labels: List<String>, selected: Int, modifier: Modifier = Modifier,
 
 /** Text tabs with an amber underline under the chosen one (Following / Discover). */
 @Composable
-fun KitTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+fun KitTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, even: Boolean = false, onSelect: (Int) -> Unit) {
     Column(modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        // even: each tab takes an equal share of the width, label centred (Instagram style).
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (even) Arrangement.Start else Arrangement.spacedBy(24.dp)) {
             labels.forEachIndexed { i, l ->
                 val on = i == selected
-                Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).pressable { onSelect(i) }.semantics { role = Role.Tab; this.selected = on }) {
+                val size = if (even) Modifier.weight(1f) else Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)
+                Column(size.pressable { onSelect(i) }.semantics { role = Role.Tab; this.selected = on }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(l, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = if (on) GoldText else Muted, modifier = Modifier.padding(vertical = 8.dp))
                     Box(Modifier.height(2.dp).fillMaxWidth().background(if (on) GoldText else Color.Transparent))
                 }

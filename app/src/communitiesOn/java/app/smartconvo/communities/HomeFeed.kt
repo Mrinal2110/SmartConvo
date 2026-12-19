@@ -110,7 +110,11 @@ import kotlinx.coroutines.launch
  * Home (Bru 18 Dec): his monochrome file feed ("ARCHIVE" prototype, renamed for dore in
  * project files experiments/home-feed/dore-home-feed.html) replaced the 3D deck, which is deleted.
  *
- * A plain scroll that stops where the finger leaves it. The top bar (+ keywords, dore., chat, bell) hides after a
+ * Since 19 Dec (Bru) Home shows only uploads that carry one of the reader's hashtags (cloud /posts), not uploads
+ * from who they follow (those reach the Following tab and the inbox). With no hashtags picked yet it shows what is
+ * popular this week and asks the reader to pick some with #.
+ *
+ * A plain scroll that stops where the finger leaves it. The top bar (# hashtags, dore., chat, bell) hides after a
  * short scroll down and slides back on a small scroll up; there is no row under it (Bru removed it). The reader's
  * keywords sit at the screen edges like small lights and light up for the posts on screen (or only the top one:
  * Console "lit_by"); they are the only thing on Home that lights up (Bru: monochrome, the tags on posts stay plain).
@@ -118,7 +122,7 @@ import kotlinx.coroutines.launch
  * Every part is switched and sized in DoRe Console > App look (cloud config/home).
  */
 
-/** One post on Home and why it is there ("Following" or "Mentions #water"). [matched]: the reader's keywords it has. */
+/** One upload on Home and why it is there ("#Water" or "Popular this week"). [matched]: the reader's hashtags it has. */
 private data class HomePost(val p: Publication, val reason: String, val matched: List<String> = emptyList())
 
 /**
@@ -155,8 +159,11 @@ private fun homeSize(bytes: Long): String = if (bytes < 1_000_000) "${(bytes / 1
 /** "notes · 1.2 MB · 14 pages" */
 private fun metaLine(p: Publication): String = listOfNotNull(p.category.takeIf { it.isNotBlank() }, homeSize(p.size), p.pages?.let { "$it pages" }).joinToString(" · ")
 
-/** The post's keyword tags: the cloud's words, else the reader's keywords it mentions. */
-private fun tagsOf(h: HomePost): List<String> = (h.p.keywords.ifEmpty { h.matched }).distinct().take(4)
+/** The upload's hashtags: the reader's own first, then the cloud's picks (older uploads: its search words). */
+private fun tagsOf(h: HomePost): List<String> = (h.matched + h.p.hashtags.ifEmpty { h.p.keywords }).distinct().take(4)
+
+/** Why an upload is on Home: the first of the reader's hashtags it carries. */
+private fun reasonFor(matched: List<String>): String = matched.firstOrNull()?.let { Keywords.tag(it) } ?: "Popular this week"
 
 /** Home's colours: the app's own palette (Bru: one design for the whole app), light or dark with the phone. */
 private class FeedInk(val bg: Color, val text: Color, val muted: Color, val elevated: Color, val subtle: Color) {
@@ -185,9 +192,9 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     // Start from what Home showed last (this run, else saved on the phone), never from an empty screen.
     val start = remember {
         HomeCache.posts ?: prefs.getString("feed", null)?.let { raw ->
-            val (items, next) = Api.feedOf(raw)
-            HomeCache.more = next
-            Seen.keepAll(items).map { HomePost(it, "Following", matchedIn(it, keywords)) }
+            val page = Api.postsOf(raw)
+            HomeCache.more = page.next
+            page.items.map { (p, m) -> HomePost(Seen.keep(p), reasonFor(m), m) }
         }
     }
     var posts by remember { mutableStateOf(start.orEmpty()) }
@@ -208,8 +215,8 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     var look by remember { mutableStateOf(HomeCache.look ?: prefs.getString("look", null)?.let(Api::lookOf) ?: HomeLook()) }
     val ink = appInk()
 
-    // One load on open, on pull and when the keywords change. Everything is asked at once; the newest page shows the
-    // moment it arrives, then older pages and posts that mention your keywords join it (before: five calls in a row).
+    // One load on open, on pull and when the hashtags change. Everything is asked at once (look, uploads, inbox and
+    // the # list); the first page shows the moment it arrives, then the next pages (Console "pages") join it.
     LaunchedEffect(refresh, keywords) {
         if (!Dore.configured) return@LaunchedEffect
         if (refresh == 0 && keywords == HomeCache.keywords && HomeCache.posts != null) return@LaunchedEffect // fresh this run
@@ -217,46 +224,38 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
         scope.work({ busy = it }, { error = it }) {
             coroutineScope {
                 val lookJob = async { runCatching { Api.look() }.getOrNull() }
-                val first = async { Api.feed(null, look.pageSize) }
-                val searched = async { if (keywords.isEmpty()) emptyList() else runCatching { Api.posts(keywords) }.getOrNull() }
+                val first = async { if (keywords.isEmpty()) null else Api.posts(keywords, null, look.pageSize) }
+                val popular = async { if (keywords.isNotEmpty()) null else runCatching { Api.discover("all") }.getOrNull() }
                 val inbox = async { runCatching { Api.inbox().count { !it.read } }.getOrNull() }
                 launch { lookJob.await()?.let { l -> look = l; HomeCache.look = l; Api.lastLookRaw?.let { prefs.edit().putString("look", it).apply() } } }
                 launch { inbox.await()?.let { unread = it; HomeCache.unread = it } }
+                if (Keywords.cloud == null) launch { runCatching { Api.hashtags() }.getOrNull()?.let { g -> Keywords.cloud = g.map { it.kind to it.tags } } }
 
-                fun show(followed: List<Publication>, extra: List<HomePost>) {
-                    val ids = followed.map { it.id }.toSet()
-                    posts = (followed.map { HomePost(it, "Following", matchedIn(it, keywords)) } + extra.filter { it.p.id !in ids })
-                        .sortedByDescending { it.p.publishedAt.orEmpty() }
+                fun show(list: List<HomePost>) {
+                    posts = list.distinctBy { it.p.id }.sortedByDescending { it.p.publishedAt.orEmpty() }
                     loaded = true
                     HomeCache.posts = posts; HomeCache.more = more; HomeCache.keywords = keywords
                 }
 
-                val (items, next0) = first.await()
-                Api.lastFeedRaw?.let { prefs.edit().putString("feed", it).apply() }
-                val pages = Seen.keepAll(items).toMutableList()
-                more = next0
-                show(pages, emptyList())
-
-                // Posts from outside what you follow come in only when they mention one of your keywords (cloud search
-                // over every post); an older cloud without that search falls back to Discover's popular and verified posts.
-                val byKeyword = searched.await().let { found ->
-                    if (found != null) found.filter { (_, m) -> m.isNotEmpty() }.map { (p, m) -> HomePost(Seen.keep(p), "Mentions #${m.first()}", m) }
-                    else {
-                        val disc = runCatching { Api.discover("all") }.getOrNull()
-                        (disc?.popular.orEmpty() + disc?.verifiedNew.orEmpty()).distinctBy { it.id }
-                            .mapNotNull { p -> Keywords.firstMatch(p.title + " " + p.description, keywords)?.let { HomePost(Seen.keep(p), "Mentions #$it", matchedIn(p, keywords)) } }
-                    }
+                val page = first.await()
+                if (page == null) {
+                    // No hashtags yet: what is popular this week, until the reader picks some with #.
+                    val d = popular.await()
+                    more = null
+                    show((d?.popular.orEmpty() + d?.verifiedNew.orEmpty()).map { HomePost(Seen.keep(it), "Popular this week") })
+                    prefs.edit().remove("feed").apply()
+                    return@coroutineScope
                 }
-                show(pages, byKeyword)
-
-                // The rest of the first pages (Console "pages"), shown as each arrives.
-                var cursor = next0
+                Api.lastPostsRaw?.let { prefs.edit().putString("feed", it).apply() }
+                val got = page.items.map { (p, m) -> HomePost(Seen.keep(p), reasonFor(m), m) }.toMutableList()
+                more = page.next
+                show(got)
                 for (n in 1 until look.pages) {
-                    val c = cursor ?: break
-                    val (older, next) = Api.feed(c, look.pageSize)
-                    pages += Seen.keepAll(older).filter { o -> pages.none { it.id == o.id } }
-                    cursor = next; more = next
-                    show(pages, byKeyword)
+                    val c = more ?: break
+                    val older = Api.posts(keywords, c, look.pageSize)
+                    got += older.items.map { (p, m) -> HomePost(Seen.keep(p), reasonFor(m), m) }
+                    more = older.next
+                    show(got)
                 }
             }
         }
@@ -331,13 +330,12 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
         val cur = more
         if (nearEnd && cur != null && !busy && !loadingMore) {
             loadingMore = true
-            val got = runCatching { Api.feed(cur, look.pageSize) }.getOrNull()
+            val got = runCatching { Api.posts(keywords, cur, look.pageSize) }.getOrNull()
             loadingMore = false
             if (got != null) {
-                val (items, next) = got
-                more = next
+                more = got.next
                 val have = posts.map { it.p.id }.toSet()
-                posts = (posts + Seen.keepAll(items).filter { it.id !in have }.map { HomePost(it, "Following", matchedIn(it, keywords)) })
+                posts = (posts + got.items.filter { it.first.id !in have }.map { (p, m) -> HomePost(Seen.keep(p), reasonFor(m), m) })
                     .sortedByDescending { it.p.publishedAt.orEmpty() }
                 HomeCache.posts = posts; HomeCache.more = more
             }
@@ -373,6 +371,9 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                     !Dore.configured -> item(key = "nc") { EndText("Community isn't connected", "This build has no Community server, so Home has nothing to show.", ink) }
                     !loaded && busy -> item(key = "spin") { LoadingMore(ink, "Loading documents…") }
                 }
+                if (Dore.configured && keywords.isEmpty() && loaded) item(key = "pick") {
+                    EndText("Pick your hashtags", "Tap # at the top to choose what Home shows. Until then, here is what's popular this week.", ink, boxed = true) { picking = true }
+                }
                 items(shown, key = { "p:" + it.p.id }) { h ->
                     FeedCard(
                         h, look, ink, keywords = keywords, saved = h.p.id in saved, loved = h.p.id in loved,
@@ -387,7 +388,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                     EndText("No files match \"$filter\" yet.", "Tap ✕ above to show all documents.", ink, boxed = true) { filter = null }
                 }
                 if (more != null && shown.isNotEmpty()) item(key = "more") { LoadingMore(ink, "Loading more documents…") }
-                else if (shown.isNotEmpty() && look.showEnd) item(key = "end") { EndText("You're all caught up", "Pick more keywords or follow more people to see more documents.", ink) }
+                else if (shown.isNotEmpty() && look.showEnd) item(key = "end") { EndText("You're all caught up", "Tap # to pick more hashtags and see more uploads.", ink) }
                 error?.let { e -> item(key = "err") { Status(e, true) } }
             }
         }
@@ -406,7 +407,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("#$f", fontSize = 13.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.bg)
+                    Text(Keywords.tag(f), fontSize = 13.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.bg)
                     Text("  ✕", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ink.bg)
                 }
             }
@@ -416,8 +417,8 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().zIndex(4f).background(Bar).statusBarsPadding()) {
             Box(Modifier.fillMaxWidth().height(with(density) { (barPx * barShown).toDp() }).clipToBounds().graphicsLayer { alpha = 0.3f + 0.7f * barShown }) {
                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true).height(56.dp).padding(horizontal = 12.dp)) {
-                    // + opens the keywords (Bru: the + sits with dore., in place of #).
-                    Box(Modifier.align(Alignment.CenterStart)) { PlaceAction(R.drawable.nk_plus, "Keywords") { picking = true } }
+                    // # opens the hashtags (Bru, 19 Dec: was +).
+                    Box(Modifier.align(Alignment.CenterStart)) { PlaceAction(R.drawable.nk_hash, "Hashtags") { picking = true } }
                     BrandMark(24f, Modifier.align(Alignment.Center))
                     Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
                         PlaceAction(R.drawable.nk_chat, "Chat with dore") { openChat() }
@@ -519,7 +520,7 @@ private fun FeedCard(
             if (look.showSource || look.showDate || look.showVerified || look.showPinned) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (look.showSource) {
                     Monogram(p.communityName, 24) // the app's community mark, as on Community and post pages
-                    Text("@${p.communityHandle}", fontSize = 13.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(p.communityName, fontSize = 13.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
                 }
                 // The app's verified mark after the name, the same one Community shows.
@@ -565,7 +566,7 @@ private fun FeedCard(
                         Modifier.height(26.dp).clip(RoundedCornerShape(10.dp)).background(ink.elevated).border(1.dp, ink.subtle, RoundedCornerShape(10.dp))
                             .pressable(label = t) { onTag(t) }.padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text("#$t", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink.muted) }
+                    ) { Text(Keywords.tag(t), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink.muted) }
                 }
                 if (look.showCharCount) Text("${p.title.length + p.description.length}/300", fontSize = 11.sp, color = ink.muted)
             }
@@ -625,14 +626,14 @@ private fun DetailSheet(h: HomePost, look: HomeLook, saved: Boolean, onSave: () 
             Text(p.communityName + if (p.verified) " · Verified" else "", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 8.dp))
         }
         Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextHi, modifier = Modifier.padding(top = 12.dp))
-        Text("@${p.communityHandle} · ${homeSize(p.size)}${p.pages?.let { " · $it pages" } ?: ""} · ${ago(p.publishedAt)}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+        Text("${p.communityName} · ${homeSize(p.size)}${p.pages?.let { " · $it pages" } ?: ""} · ${ago(p.publishedAt)}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
         Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(14.dp)) {
             Text("Description", fontSize = 12.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = Muted)
             Text(p.description.ifBlank { "No description." }, fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, modifier = Modifier.padding(top = 4.dp))
         }
         val tags = tagsOf(h)
         if (tags.isNotEmpty()) FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            tags.forEach { t -> Text("#$t", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted,
+            tags.forEach { t -> Text(Keywords.tag(t), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted,
                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) }
         }
         Row(Modifier.padding(top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -664,7 +665,3 @@ private fun marked(text: String, keywords: List<String>, mark: Color): androidx.
         }
     }
 }
-
-/** The reader's keywords this post mentions in its title or description. */
-private fun matchedIn(p: Publication, keywords: List<String>): List<String> =
-    keywords.filter { k -> Keywords.firstMatch(p.title + " " + p.description, listOf(k)) != null }

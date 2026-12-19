@@ -31,7 +31,7 @@ class PushService : FirebaseMessagingService() {
         val type = message.data["type"] ?: return
         val (title, body) = when (type) {
             "note_reply" -> "dore" to "A publisher replied to your question"
-            "new_note" -> "dore" to "A reader asked about one of your publications"
+            "new_note" -> "dore" to "A reader asked about one of your uploads"
             "publication" -> (message.notification?.title ?: "dore") to (message.notification?.body ?: "New publication")
             else -> return
         }
