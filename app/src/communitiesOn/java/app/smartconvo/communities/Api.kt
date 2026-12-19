@@ -24,10 +24,12 @@ data class HomeLook(
     val sideDp: Int = 32, val gapDp: Int = 14, val cardPadDp: Int = 18, val cornerDp: Int = 22, val titleSp: Int = 17, val bodySp: Int = 13,
     val descLines: Int = 2, val cardMinDp: Int = 210, val focusBorder: Boolean = true,
     val showSource: Boolean = true, val showDate: Boolean = true, val showVerified: Boolean = true, val showPinned: Boolean = true,
-    val showTypeTag: Boolean = true, val showFileSize: Boolean = true, val showCardKeywords: Boolean = true, val showReason: Boolean = false,
-    val markKeywords: Boolean = false, val showFile: Boolean = true, val showBookmark: Boolean = true, val showLoved: Boolean = true,
-    val showAsk: Boolean = true, val showCounts: Boolean = false, val showCharCount: Boolean = false, val showEnd: Boolean = true,
+    val showTypeTag: Boolean = true, val showFileSize: Boolean = true, val showCardKeywords: Boolean = false, val showReason: Boolean = false,
+    val markKeywords: Boolean = false, val showFile: Boolean = false, val showBookmark: Boolean = false, val showLoved: Boolean = true,
+    val showAsk: Boolean = false, val showCounts: Boolean = true, val showCharCount: Boolean = false, val showEnd: Boolean = true,
     val doubleTapSource: Boolean = true,
+    // 19 Dec (Bru): each lit post gets its own LED colour (admin only); the file panel's padding and icon size.
+    val ledColours: Boolean = true, val panelPadDp: Int = 12, val tileDp: Int = 46,
 )
 
 data class Community(
@@ -249,12 +251,10 @@ object Api {
     suspend fun feed(before: String? = null, limit: Int? = null): Pair<List<Publication>, String?> {
         val q = listOfNotNull(before?.let { "before=${enc(it)}" }, limit?.let { "limit=$it" }).joinToString("&")
         val o = call("GET", "/feed" + (if (q.isEmpty()) "" else "?$q"))
-        if (before == null) lastFeedRaw = o.toString()
         return o.optJSONArray("items").map(::publication) to o.str("next_before")
     }
 
-    /** The newest feed page and Home look as the cloud sent them, so Home can show them at once on the next app open. */
-    @Volatile var lastFeedRaw: String? = null
+    /** The Home look as the cloud sent it, so Home can use it at once on the next app open. */
     @Volatile var lastLookRaw: String? = null
 
     /** A Home look saved from [lastLookRaw]. */
@@ -288,6 +288,7 @@ object Api {
             markKeywords = b("mark_keywords", x.markKeywords), showFile = b("show_file", x.showFile), showBookmark = b("show_bookmark", x.showBookmark),
             showLoved = b("show_loved", x.showLoved), showAsk = b("show_ask", x.showAsk), showCounts = b("show_counts", x.showCounts),
             showCharCount = b("show_char_count", x.showCharCount), showEnd = b("show_end", x.showEnd), doubleTapSource = b("double_tap_source", x.doubleTapSource),
+            ledColours = b("led_colours", x.ledColours), panelPadDp = i("panel_pad_dp", x.panelPadDp, 6, 28), tileDp = i("tile_dp", x.tileDp, 32, 80),
         )
     }
 

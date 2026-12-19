@@ -41,12 +41,16 @@ DEFAULTS = {
         "keyword_chips": True,   # the reader's keywords at the left and right edges ("LEDs"): the only things that light up
         "edge_dots": False,      # edge keywords as small dots; only lit ones show their word
         "lit_by": "visible",     # visible = every post mostly on screen lights its keywords; top = only the top post
+        "led_colours": True,     # each lit post gets its own LED colour (red, green, blue; max 3): its border and its edge
+                                 # hashtags light in that colour (Bru 19 Dec). Off = the plain system theme. Admin only.
         "chip_sp": 9,            # edge keyword text size
         "chip_opacity": 42,      # how visible an unlit edge keyword is (percent)
         "chip_lit_scale": 108,   # how much a lit edge keyword grows (percent)
         "side_dp": 32,           # space left and right of the cards (room for the edge keywords)
         "gap_dp": 14,            # space between cards
         "card_pad_dp": 18,       # padding inside a card
+        "panel_pad_dp": 12,      # padding inside the file panel (the box with the file, title and details)
+        "tile_dp": 46,           # width of the file-type icon in the panel
         "corner_dp": 22,         # card corners (the app's cards)
         "title_sp": 17,          # title text size (Nunito, like every title in the app)
         "body_sp": 13,           # description text size
@@ -59,14 +63,14 @@ DEFAULTS = {
         "show_pinned": True,     # card: PINNED badge
         "show_type_tag": True,   # card: the .PDF tile in the file box
         "show_file_size": True,  # card: "notes · 1.2 MB · 14 pages"
-        "show_card_keywords": True,  # card: the post's keyword tags (plain, never lit: Bru)
+        "show_card_keywords": False,  # card: the post's keyword tags (plain, never lit: Bru)
         "show_reason": False,    # card: "Following" / "Mentions #water"
         "mark_keywords": False,  # card: the reader's keywords in bold in the description
-        "show_file": True,       # card: download (open the file)
-        "show_bookmark": True,
+        "show_file": False,      # card: download (open the file)
+        "show_bookmark": False,
         "show_loved": True,
-        "show_ask": True,
-        "show_counts": False,    # numbers next to bookmark and loved
+        "show_ask": False,
+        "show_counts": True,     # numbers next to Like (and Bookmark when shown)
         "show_char_count": False,  # "120/300" characters used
         "show_end": True,        # "You're all caught up" after the last post
         "double_tap_source": True,  # double tap a card opens who posted it (one tap opens the file sheet)
@@ -91,6 +95,8 @@ BOUNDS = {
     "side_dp": (0, 48),
     "gap_dp": (0, 40),
     "card_pad_dp": (6, 32),
+    "panel_pad_dp": (6, 28),
+    "tile_dp": (32, 80),
     "corner_dp": (0, 40),
     "title_sp": (11, 30),
     "body_sp": (9, 20),

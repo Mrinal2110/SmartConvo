@@ -174,6 +174,9 @@ private class FeedInk(val bg: Color, val text: Color, val muted: Color, val elev
 private fun appInk(): FeedInk = FeedInk(Card, TextHi, Muted, Card2, Line)
 
 /** File-type colours, as everywhere in the app: PDF red, Word blue, sheets green, slides orange, photos purple. */
+/** The LED colours, in order: red, green, blue (Bru 19 Dec). */
+private val LED_COLOURS = listOf(Color(0xFFF43F5E), Color(0xFF10B981), Color(0xFF3B82F6))
+
 private fun typeColor(ext: String): Color = when (ext) {
     "PDF" -> Color(0xFFEF4444); "DOCX", "DOC", "RTF" -> Color(0xFF2563EB); "XLSX", "XLS" -> Color(0xFF16A34A)
     "PPTX", "PPT" -> Color(0xFFEA580C); "JPEG", "PNG", "IMAGE" -> Color(0xFF9333EA); else -> Color(0xFF64748B)
@@ -310,6 +313,32 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
         val picked = keywords.map { it.lowercase() }.toSet()
         ids.flatMap { id -> byId[id]?.let { h -> (tagsOf(h) + h.matched) }.orEmpty() }.map { it.lowercase() }.filter { it in picked }.toSet()
     }
+    // LED colours (Bru 19 Dec, Console led_colours): each lit post that carries your hashtags gets its own colour, at
+    // most three at a time. Only its border lights, and its hashtags at the edges light in the same colour, so you can
+    // tell which hashtag belongs to which post. A post keeps its colour while it stays on screen.
+    val ledSlots = remember { HashMap<String, Int>() }
+    val ledOf: Map<String, Color> = remember(onScreen, shown, keywords, look.ledColours, look.litBy) {
+        if (!look.ledColours) { ledSlots.clear(); return@remember emptyMap() }
+        val byId = shown.associateBy { it.p.id }
+        val picked = keywords.map { it.lowercase() }.toSet()
+        val carrying = onScreen.filter { id -> byId[id]?.let { h -> (tagsOf(h) + h.matched).any { it.lowercase() in picked } } == true }
+        val ids = (if (look.litBy == "top") carrying.take(1) else carrying).take(LED_COLOURS.size)
+        ledSlots.keys.retainAll(ids.toSet())
+        ids.forEach { id -> if (id !in ledSlots) (LED_COLOURS.indices.firstOrNull { it !in ledSlots.values })?.let { ledSlots[id] = it } }
+        ids.mapNotNull { id -> ledSlots[id]?.let { id to LED_COLOURS[it] } }.toMap()
+    }
+    // Each lit hashtag -> the colours of the lit posts that carry it, top post first.
+    val tagColours: Map<String, List<Color>> = remember(ledOf, onScreen) {
+        val byId = shown.associateBy { it.p.id }
+        val picked = keywords.map { it.lowercase() }.toSet()
+        buildMap<String, MutableList<Color>> {
+            onScreen.forEach { id ->
+                val c = ledOf[id] ?: return@forEach
+                byId[id]?.let { h -> (tagsOf(h) + h.matched).map { it.lowercase() }.distinct().filter { it in picked } }.orEmpty()
+                    .forEach { getOrPut(it) { mutableListOf() }.add(c) }
+            }
+        }
+    }
 
     fun toggleSave(p: Publication) {
         val on = p.id !in saved
@@ -377,7 +406,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 items(shown, key = { "p:" + it.p.id }) { h ->
                     FeedCard(
                         h, look, ink, keywords = keywords, saved = h.p.id in saved, loved = h.p.id in loved,
-                        inFocus = look.focusBorder && h.p.id in onScreen,
+                        inFocus = look.focusBorder && h.p.id in onScreen, led = ledOf[h.p.id],
                         onOpen = { detail = h }, onSource = { host.open("community", h.p.communityId) },
                         onTag = { t -> filter = if (filter == t) null else t },
                         onFile = { host.open("publication", h.p.id) }, onSave = { toggleSave(h.p) }, onLove = { toggleLove(h.p) },
@@ -395,7 +424,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
 
         // The reader's keywords at both edges, lit for the posts on screen (prototype "edge LEDs").
         if (look.keywordChips && keywords.isNotEmpty()) EdgeKeywords(
-            keywords, lit, look, ink, dots = look.edgeDots,
+            keywords, lit, tagColours, look, ink, dots = look.edgeDots,
             topPx = headBottomPx, bottomPx = dockPx, onTap = { k -> filter = if (filter == k) null else k },
         )
 
@@ -441,7 +470,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
             onDismissRequest = { detail = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
-            DetailSheet(h, look, saved = h.p.id in saved, onSave = { toggleSave(h.p) }, open = { r, id -> detail = null; host.open(r, id) })
+            DetailSheet(h, look, saved = h.p.id in saved, onSave = { toggleSave(h.p) }, loved = h.p.id in loved, onLove = { toggleLove(h.p) }, open = { r, id -> detail = null; host.open(r, id) })
         }
     }
 
@@ -457,7 +486,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
  * lit ones show their word.
  */
 @Composable
-private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLook, ink: FeedInk, dots: Boolean, topPx: Float, bottomPx: Float, onTap: (String) -> Unit) {
+private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, colours: Map<String, List<Color>>, look: HomeLook, ink: FeedInk, dots: Boolean, topPx: Float, bottomPx: Float, onTap: (String) -> Unit) {
     val density = LocalDensity.current
     val left = listOf(7, 23, 38, 56, 71, 86, 94)
     val right = listOf(13, 30, 47, 62, 79, 91, 96)
@@ -471,6 +500,9 @@ private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLoo
             val pct = (if (onLeft) left else right)[n % 7] / 100f
             val nudge = (if (onLeft) n % 3 else (n + 1) % 3) * 3
             val on = k.lowercase() in lit
+            val cs = colours[k.lowercase()].orEmpty()
+            val fill = cs.firstOrNull() ?: ink.text   // lit colour: the post's LED, else the theme's
+            val onFill = if (cs.isEmpty()) ink.bg else Color.White
             val scale by animateFloatAsState(if (on) look.chipLitScale / 100f else 1f, tween(240), label = "s$k")
             var hPx by remember { mutableIntStateOf(0) }
             val shape = if (onLeft) RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp) else if (dots) CircleShape else RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)
@@ -479,20 +511,22 @@ private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLoo
                     .offset { IntOffset(if (onLeft) nudge.dp.roundToPx() + 4.dp.roundToPx() else -(nudge.dp.roundToPx() + 4.dp.roundToPx()), (topPx + span * pct - hPx / 2f).toInt()) }
                     .onSizeChanged { hPx = it.height }
                     .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (on) 1f else look.chipOpacity / 100f }
-                    .then(if (on) Modifier.shadow(10.dp, shape, ambientColor = ink.text, spotColor = ink.text) else Modifier)
-                    .clip(if (dots) CircleShape else shape).background(if (on) ink.text else ink.bg)
-                    .border(1.dp, if (on) ink.text else ink.subtle, if (dots) CircleShape else shape)
+                    .then(if (on) Modifier.shadow(10.dp, shape, ambientColor = fill, spotColor = fill) else Modifier)
+                    .clip(if (dots) CircleShape else shape).background(if (on) fill else ink.bg)
+                    .border(1.dp, if (on) fill else ink.subtle, if (dots) CircleShape else shape)
                     .pressable(label = k) { onTap(k) }
                     .padding(horizontal = if (dots && !on) 4.dp else 8.dp, vertical = if (dots && !on) 6.dp else 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val dot = @Composable {
                     Box(Modifier.size(5.dp).graphicsLayer { if (on) { alpha = pulse; scaleX = 2.35f - pulse * 1.35f; scaleY = scaleX } }
-                        .clip(CircleShape).background(if (on) ink.bg else ink.muted))
+                        .clip(CircleShape).background(if (on) onFill else ink.muted))
+                    // The same hashtag in a second lit post: a small dot in that post's colour.
+                    if (on && cs.size > 1) Box(Modifier.padding(horizontal = 3.dp).size(6.dp).clip(CircleShape).background(cs[1]).border(1.dp, Color.White, CircleShape))
                 }
                 val word = @Composable {
                     if (!dots || on) Text(k.uppercase(), fontSize = look.chipSp.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold,
-                        color = if (on) ink.bg else ink.muted, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
+                        color = if (on) onFill else ink.muted, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
                 }
                 if (onLeft) { dot(); word() } else { word(); dot() }
             }
@@ -504,14 +538,17 @@ private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLoo
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FeedCard(
-    h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, saved: Boolean, loved: Boolean, inFocus: Boolean,
+    h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, saved: Boolean, loved: Boolean, inFocus: Boolean, led: Color?,
     onOpen: () -> Unit, onSource: () -> Unit, onTag: (String) -> Unit, onFile: () -> Unit, onSave: () -> Unit, onLove: () -> Unit, onAsk: () -> Unit,
 ) {
     val p = h.p
     val shape = RoundedCornerShape(look.cornerDp.dp)
     Column(
-        Modifier.fillMaxWidth().heightIn(min = look.cardMinDp.dp).clip(shape).background(ink.bg)
-            .border(1.dp, if (inFocus) ink.strong else ink.subtle, shape)
+        Modifier.fillMaxWidth().heightIn(min = look.cardMinDp.dp)
+            // LED on: only the border lights in the post's colour, with a soft glow; the post itself is never filled.
+            .then(if (led != null) Modifier.shadow(12.dp, shape, ambientColor = led, spotColor = led) else Modifier)
+            .clip(shape).background(ink.bg)
+            .border(if (led != null) 2.dp else 1.dp, led ?: if (inFocus) ink.strong else ink.subtle, shape)
             .combinedClickable(onClick = onOpen, onDoubleClick = if (look.doubleTapSource) onSource else null, onClickLabel = "Open the file")
             .padding(look.cardPadDp.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -533,13 +570,13 @@ private fun FeedCard(
             // The file box.
             Row(
                 Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ink.elevated)
-                    .border(1.dp, ink.subtle, RoundedCornerShape(14.dp)).padding(12.dp),
+                    .border(1.dp, ink.subtle, RoundedCornerShape(14.dp)).padding(look.panelPadDp.dp), // Console panel_pad_dp
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (look.showTypeTag) {
                     // The file-type tag in its colour, white letters (the one place Home uses colour).
                     Column(
-                        Modifier.size(width = 46.dp, height = 52.dp).clip(RoundedCornerShape(10.dp)).background(typeColor(extOf(p))),
+                        Modifier.size(width = look.tileDp.dp, height = (look.tileDp * 1.13f).dp).clip(RoundedCornerShape(10.dp)).background(typeColor(extOf(p))),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(painterResource(R.drawable.nk_file), null, Modifier.size(15.dp).alpha(0.9f), tint = Color.White)
@@ -572,7 +609,7 @@ private fun FeedCard(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (look.showFile) CardIcon(R.drawable.nk_down, "Open the file", false, null, ink, onFile)
-                if (look.showLoved) CardIcon(R.drawable.nk_heart, if (loved) "Loved" else "Love", loved, if (look.showCounts) p.reactions["loved"] ?: 0 else null, ink, onLove)
+                if (look.showLoved) CardIcon(R.drawable.nk_heart, if (loved) "Liked" else "Like", loved, if (look.showCounts) p.reactions["loved"] ?: 0 else null, ink, onLove)
                 if (look.showAsk) CardIcon(R.drawable.nk_chat, "Ask", false, null, ink, onAsk)
                 if (look.showBookmark) CardIcon(R.drawable.nk_save, if (saved) "Bookmarked" else "Bookmark", saved, if (look.showCounts) p.saves else null, ink, onSave)
             }
@@ -617,7 +654,7 @@ private fun EndText(title: String, body: String, ink: FeedInk, boxed: Boolean = 
 /** Tap a post (prototype docDetail): the file, its description and keywords, Open file and Bookmark, Ask and who posted. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailSheet(h: HomePost, look: HomeLook, saved: Boolean, onSave: () -> Unit, open: (String, String) -> Unit) {
+private fun DetailSheet(h: HomePost, look: HomeLook, saved: Boolean, onSave: () -> Unit, loved: Boolean, onLove: () -> Unit, open: (String, String) -> Unit) {
     val p = h.p
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -638,10 +675,14 @@ private fun DetailSheet(h: HomePost, look: HomeLook, saved: Boolean, onSave: () 
         }
         Row(Modifier.padding(top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PillButton("Open file", modifier = Modifier.weight(1f)) { open("publication", p.id) }
-            if (look.showBookmark) SheetButton(if (saved) "Bookmarked" else "Bookmark", primary = false, modifier = Modifier.weight(1f), onClick = onSave)
+            // The sheet always has Bookmark, Ask/Comment and Like: the card keeps only Like (Bru 19 Dec).
+            SheetButton(if (saved) "Bookmarked" else "Bookmark", primary = false, modifier = Modifier.weight(1f), onClick = onSave)
         }
         Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (look.showAsk) SheetButton("Ask this file", primary = false, modifier = Modifier.weight(1f)) { open("publication", p.id) }
+            SheetButton("Ask or comment", primary = false, modifier = Modifier.weight(1f)) { open("publication", p.id) }
+            SheetButton(if (loved) "Liked" else "Like", primary = false, modifier = Modifier.weight(1f), onClick = onLove)
+        }
+        Row(Modifier.padding(top = 10.dp).fillMaxWidth()) {
             SheetButton(p.communityName, primary = false, modifier = Modifier.weight(1f)) { open("community", p.communityId) }
         }
     }
