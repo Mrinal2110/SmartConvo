@@ -144,17 +144,37 @@ object Api {
     /** Tests only: answers calls instead of the server (screenshots of the Community pages). */
     @Volatile internal var fake: ((method: String, path: String, body: JSONObject?) -> JSONObject)? = null
 
-    private suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
-        fake?.let { f -> return@withContext f(method, path, body) }
+    /**
+     * One server call. On a weak signal it gives up sooner than before (it could spin for two minutes): shorter
+     * waits, one quiet retry for reads (a GET is safe to repeat; the retry also lands on a warmed-up Cloud Run), and
+     * a plain "you're offline" when the phone has no connection at all.
+     */
+    private suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject {
+        fake?.let { f -> return withContext(Dispatchers.IO) { f(method, path, body) } }
+        return try {
+            callOnce(method, path, body)
+        } catch (e: java.net.UnknownHostException) {
+            throw ApiError(0, OFFLINE)
+        } catch (e: java.io.IOException) {
+            if (method != "GET") throw e
+            try { callOnce(method, path, body) } catch (_: java.net.UnknownHostException) { throw ApiError(0, OFFLINE) }
+        }
+    }
+
+    private const val OFFLINE = "You're offline. Check your connection and pull down to refresh."
+
+    private suspend fun callOnce(method: String, path: String, body: JSONObject?): JSONObject = withContext(Dispatchers.IO) {
         // A stuck Google Play services call must not hang the screen (beta).
-        val token = withTimeoutOrNull(45_000L) { Dore.idToken() }
-            ?: throw ApiError(0, "Sign-in timed out. Check Google Play services and pull down to refresh.")
+        val token = withTimeoutOrNull(20_000L) { Dore.idToken() }
+            ?: throw ApiError(0, "Sign-in timed out. Check your connection and pull down to refresh.")
         val check = Dore.appCheckToken()
         val conn = https(base + path)
         try {
             conn.requestMethod = method
-            conn.connectTimeout = 15_000
-            conn.readTimeout = 75_000 // Cloud Run cold starts
+            conn.connectTimeout = 10_000
+            // Reads: a cold Cloud Run start fits in 25 s, and a GET that runs out is tried once more. Writes (publish,
+            // follow, post) keep the long wait, so a slow server never makes a done action look failed.
+            conn.readTimeout = if (method == "GET") 25_000 else 75_000
             conn.setRequestProperty("Authorization", "Bearer $token")
             if (check != null) conn.setRequestProperty("X-Firebase-AppCheck", check)
             conn.setRequestProperty("Accept", "application/json")
