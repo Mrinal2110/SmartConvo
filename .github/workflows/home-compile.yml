@@ -3,7 +3,7 @@ name: Home compile check
 # Compile only (no tests, nothing published or offered to testers).
 on:
   push:
-    branches: [claude/project-thread-qnft9f]
+    branches: [claude/project-thread-qnft9f, claude/project-thread-76nbcc]
     paths: [.github/workflows/home-compile.yml, app/**]
 
 jobs:

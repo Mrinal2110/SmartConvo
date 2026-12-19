@@ -129,7 +129,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
 
                 if (CommunitiesEntry.ENABLED) Section("Home") {
                     // Keywords live on the phone; Home also has them behind its # button.
-                    SetRow("Keywords", if (vm.keywords.isEmpty()) "None yet" else "${vm.keywords.size} of ${Keywords.MAX}") { pickingKeywords = true }
+                    SetRow("Hashtags", if (vm.keywords.isEmpty()) "None yet" else "${vm.keywords.size} of ${Keywords.MAX}") { pickingKeywords = true }
                     SetRow("Welcome guide", "Show again") { vm.replayWelcome() }
                 }
 
