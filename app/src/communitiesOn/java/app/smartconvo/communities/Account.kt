@@ -92,16 +92,9 @@ internal fun SignInScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         app.smartconvo.ui.BrandMark(64f, Modifier.padding(top = 40.dp))
-        Text(
-            "Ask your documents anything", color = app.smartconvo.ui.TextHi, textAlign = TextAlign.Center,
-            style = Type.display.copy(fontSize = 32.sp, lineHeight = 34.sp, letterSpacing = (-0.8).sp), modifier = Modifier.padding(top = 18.dp, start = 28.dp, end = 28.dp),
-        )
-        Text(
-            "Answers come from your own files, with the page they came from.", color = app.smartconvo.ui.Muted,
-            fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp, start = 36.dp, end = 36.dp),
-        )
+        // The headline and its line were dropped (Master, 19 Dec): the first slide already says "Ask your files anything".
         // The welcome guide's four slides, where the picture was (handoff 19 Dec); setup then goes straight to hashtags.
-        app.smartconvo.ui.WelcomeSlides(Modifier.padding(top = 22.dp).fillMaxWidth().height(270.dp))
+        app.smartconvo.ui.WelcomeSlides(Modifier.padding(top = 28.dp).fillMaxWidth().height(380.dp))
         Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
             val line = app.smartconvo.ui.Line
             Row(

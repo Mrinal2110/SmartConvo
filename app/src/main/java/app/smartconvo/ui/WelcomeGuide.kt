@@ -68,7 +68,7 @@ internal fun WelcomeSlides(modifier: Modifier = Modifier, autoMs: Long = 4_000L)
         pager.animateScrollToPage((pager.currentPage + 1) % SLIDES.size)
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i -> SlidePage(SLIDES[i], iconDp = 64, modifier = Modifier.fillMaxSize()) }
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i -> SlidePage(SLIDES[i], modifier = Modifier.fillMaxSize()) }
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.Center) {
             repeat(SLIDES.size) { i ->
                 Box(Modifier.size(28.dp).pressable(label = "Slide ${i + 1}") { scope.launch { pager.animateScrollToPage(i) } }, contentAlignment = Alignment.Center) {
