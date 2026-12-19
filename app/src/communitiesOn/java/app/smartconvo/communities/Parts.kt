@@ -216,11 +216,15 @@ internal fun NotesPage(c: Community, back: () -> Unit) {
         items(notes, key = { it.id }) { n ->
             if (n.status == "pending") NoteCard(n) {
                 var reply by remember { mutableStateOf("") }
+                var sent by remember { mutableStateOf<String?>(null) }
                 OutlinedTextField(reply, { reply = it.take(2000) }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text("Private reply") }, minLines = 2)
                 if (n.relevance == "asker_confirmed") Text("The reader said this is about the upload.", fontSize = 12.sp, color = Muted)
                 Row(Modifier.padding(top = 6.dp)) {
-                    PillButton("Send reply", enabled = !busy && reply.isNotBlank()) {
-                        scope.work({ busy = it }, { error = it }) { Api.reply(n.id, reply.trim()); CommunitiesEntry.event(Event.NOTE_REPLIED); load() }
+                    PillButton("Send reply", enabled = !busy && reply.isNotBlank(), busy = busy && sent == null && reply.isNotBlank(), done = sent) {
+                        scope.work({ busy = it }, { error = it }) {
+                            Api.reply(n.id, reply.trim()); CommunitiesEntry.event(Event.NOTE_REPLIED)
+                            sent = "Sent"; kotlinx.coroutines.delay(app.smartconvo.ui.DONE_MS); load()
+                        }
                     }
                 }
             } else NoteCard(n)

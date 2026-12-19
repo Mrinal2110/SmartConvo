@@ -173,14 +173,9 @@ private class FeedInk(val bg: Color, val text: Color, val muted: Color, val elev
 @Composable
 private fun appInk(): FeedInk = FeedInk(Card, TextHi, Muted, Card2, Line)
 
-/** File-type colours, as everywhere in the app: PDF red, Word blue, sheets green, slides orange, photos purple. */
-/** The LED colours, in order: red, green, blue (Bru 19 Dec). */
-private val LED_COLOURS = listOf(Color(0xFFF43F5E), Color(0xFF10B981), Color(0xFF3B82F6))
-
-private fun typeColor(ext: String): Color = when (ext) {
-    "PDF" -> Color(0xFFEF4444); "DOCX", "DOC", "RTF" -> Color(0xFF2563EB); "XLSX", "XLS" -> Color(0xFF16A34A)
-    "PPTX", "PPT" -> Color(0xFFEA580C); "JPEG", "PNG", "IMAGE" -> Color(0xFF9333EA); else -> Color(0xFF64748B)
-}
+/** File-type tag: one neutral grey for every type (handoff 19 Dec: no colours anywhere; the type is in the letters). */
+@Suppress("UNUSED_PARAMETER")
+private fun typeColor(ext: String): Color = Color(0xFF52525B)
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -313,32 +308,8 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
         val picked = keywords.map { it.lowercase() }.toSet()
         ids.flatMap { id -> byId[id]?.let { h -> (tagsOf(h) + h.matched) }.orEmpty() }.map { it.lowercase() }.filter { it in picked }.toSet()
     }
-    // LED colours (Bru 19 Dec, Console led_colours): each lit post that carries your hashtags gets its own colour, at
-    // most three at a time. Only its border lights, and its hashtags at the edges light in the same colour, so you can
-    // tell which hashtag belongs to which post. A post keeps its colour while it stays on screen.
-    val ledSlots = remember { HashMap<String, Int>() }
-    val ledOf: Map<String, Color> = remember(onScreen, shown, keywords, look.ledColours, look.litBy) {
-        if (!look.ledColours) { ledSlots.clear(); return@remember emptyMap() }
-        val byId = shown.associateBy { it.p.id }
-        val picked = keywords.map { it.lowercase() }.toSet()
-        val carrying = onScreen.filter { id -> byId[id]?.let { h -> (tagsOf(h) + h.matched).any { it.lowercase() in picked } } == true }
-        val ids = (if (look.litBy == "top") carrying.take(1) else carrying).take(LED_COLOURS.size)
-        ledSlots.keys.retainAll(ids.toSet())
-        ids.forEach { id -> if (id !in ledSlots) (LED_COLOURS.indices.firstOrNull { it !in ledSlots.values })?.let { ledSlots[id] = it } }
-        ids.mapNotNull { id -> ledSlots[id]?.let { id to LED_COLOURS[it] } }.toMap()
-    }
-    // Each lit hashtag -> the colours of the lit posts that carry it, top post first.
-    val tagColours: Map<String, List<Color>> = remember(ledOf, onScreen) {
-        val byId = shown.associateBy { it.p.id }
-        val picked = keywords.map { it.lowercase() }.toSet()
-        buildMap<String, MutableList<Color>> {
-            onScreen.forEach { id ->
-                val c = ledOf[id] ?: return@forEach
-                byId[id]?.let { h -> (tagsOf(h) + h.matched).map { it.lowercase() }.distinct().filter { it in picked } }.orEmpty()
-                    .forEach { getOrPut(it) { mutableListOf() }.add(c) }
-            }
-        }
-    }
+    // LED colours (Console led_colours) are not drawn in the handoff build: no colours anywhere (19 Dec). A lit post
+    // gets a thin ink border instead and its hashtags at the edges turn solid ink.
 
     fun toggleSave(p: Publication) {
         val on = p.id !in saved
@@ -406,7 +377,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 items(shown, key = { "p:" + it.p.id }) { h ->
                     FeedCard(
                         h, look, ink, keywords = keywords, saved = h.p.id in saved, loved = h.p.id in loved,
-                        inFocus = look.focusBorder && h.p.id in onScreen, led = ledOf[h.p.id],
+                        inFocus = look.focusBorder && h.p.id in onScreen, lit = h.p.id in (if (look.litBy == "top") onScreen.take(1) else onScreen),
                         onOpen = { detail = h }, onSource = { host.open("community", h.p.communityId) },
                         onTag = { t -> filter = if (filter == t) null else t },
                         onFile = { host.open("publication", h.p.id) }, onSave = { toggleSave(h.p) }, onLove = { toggleLove(h.p) },
@@ -424,7 +395,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
 
         // The reader's keywords at both edges, lit for the posts on screen (prototype "edge LEDs").
         if (look.keywordChips && keywords.isNotEmpty()) EdgeKeywords(
-            keywords, lit, tagColours, look, ink, dots = look.edgeDots,
+            keywords, lit, look, ink, dots = look.edgeDots,
             topPx = headBottomPx, bottomPx = dockPx, onTap = { k -> filter = if (filter == k) null else k },
         )
 
@@ -481,54 +452,44 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
 }
 
 /**
- * The reader's keywords at the left and right edges, at uneven heights on purpose (prototype renderEdgeKeywords):
- * up to 14, alternating sides. Lit ones turn solid, glow, grow a little and their dot pulses. In "dots" mode only
- * lit ones show their word.
+ * The reader's hashtags at the left and right edges (handoff 19 Dec): all of them (up to [Keywords.MAX], 21), spread
+ * over the whole height from under the top bar to above the dock, alternating sides at uneven heights so no two face
+ * each other. No dot. Lit ones turn solid ink (white in dark) with a small soft shadow and grow a little; no colour,
+ * no glow. In "dots" mode an unlit hashtag is a small empty pill and only lit ones show their word.
  */
 @Composable
-private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, colours: Map<String, List<Color>>, look: HomeLook, ink: FeedInk, dots: Boolean, topPx: Float, bottomPx: Float, onTap: (String) -> Unit) {
-    val density = LocalDensity.current
-    val left = listOf(7, 23, 38, 56, 71, 86, 94)
-    val right = listOf(13, 30, 47, 62, 79, 91, 96)
-    val pulse by rememberInfiniteTransition(label = "led").animateFloat(1f, 0.6f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "pulse")
+private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLook, ink: FeedInk, dots: Boolean, topPx: Float, bottomPx: Float, onTap: (String) -> Unit) {
+    val shownKeywords = keywords.take(Keywords.MAX)
+    val count = shownKeywords.size
+    // Small fixed offsets (in slots) so the spacing looks uneven but never lets a left and right hashtag line up.
+    val jitter = listOf(0.00f, 0.18f, -0.12f, 0.08f, -0.20f, 0.14f, -0.06f)
     BoxWithConstraints(Modifier.fillMaxSize().zIndex(2f)) {
         val h = constraints.maxHeight.toFloat()
         val span = (h - topPx - bottomPx).coerceAtLeast(1f)
-        keywords.take(14).forEachIndexed { i, k ->
+        shownKeywords.forEachIndexed { i, k ->
             val onLeft = i % 2 == 0
-            val n = i / 2
-            val pct = (if (onLeft) left else right)[n % 7] / 100f
-            val nudge = (if (onLeft) n % 3 else (n + 1) % 3) * 3
+            // One slot per hashtag down the screen; sides alternate, so left and right interleave.
+            val pct = ((i + 0.5f + jitter[i % jitter.size]) / count).coerceIn(0.02f, 0.98f)
+            val nudge = (i / 2 % 3) * 3
             val on = k.lowercase() in lit
-            val cs = colours[k.lowercase()].orEmpty()
-            val fill = cs.firstOrNull() ?: ink.text   // lit colour: the post's LED, else the theme's
-            val onFill = if (cs.isEmpty()) ink.bg else Color.White
+            val fill = ink.text
             val scale by animateFloatAsState(if (on) look.chipLitScale / 100f else 1f, tween(240), label = "s$k")
             var hPx by remember { mutableIntStateOf(0) }
-            val shape = if (onLeft) RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp) else if (dots) CircleShape else RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)
-            Row(
+            val shape = if (dots && !on) CircleShape else if (onLeft) RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp) else RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)
+            Box(
                 Modifier.align(if (onLeft) Alignment.TopStart else Alignment.TopEnd)
                     .offset { IntOffset(if (onLeft) nudge.dp.roundToPx() + 4.dp.roundToPx() else -(nudge.dp.roundToPx() + 4.dp.roundToPx()), (topPx + span * pct - hPx / 2f).toInt()) }
                     .onSizeChanged { hPx = it.height }
                     .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (on) 1f else look.chipOpacity / 100f }
-                    .then(if (on) Modifier.shadow(10.dp, shape, ambientColor = fill, spotColor = fill) else Modifier)
-                    .clip(if (dots) CircleShape else shape).background(if (on) fill else ink.bg)
-                    .border(1.dp, if (on) fill else ink.subtle, if (dots) CircleShape else shape)
+                    .then(if (on) Modifier.shadow(3.dp, shape) else Modifier)
+                    .clip(shape).background(if (on) fill else ink.bg)
+                    .border(1.dp, if (on) fill else ink.subtle, shape)
                     .pressable(label = k) { onTap(k) }
-                    .padding(horizontal = if (dots && !on) 4.dp else 8.dp, vertical = if (dots && !on) 6.dp else 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = if (dots && !on) 5.dp else 8.dp, vertical = if (dots && !on) 5.dp else 4.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                val dot = @Composable {
-                    Box(Modifier.size(5.dp).graphicsLayer { if (on) { alpha = pulse; scaleX = 2.35f - pulse * 1.35f; scaleY = scaleX } }
-                        .clip(CircleShape).background(if (on) onFill else ink.muted))
-                    // The same hashtag in a second lit post: a small dot in that post's colour.
-                    if (on && cs.size > 1) Box(Modifier.padding(horizontal = 3.dp).size(6.dp).clip(CircleShape).background(cs[1]).border(1.dp, Color.White, CircleShape))
-                }
-                val word = @Composable {
-                    if (!dots || on) Text(k.uppercase(), fontSize = look.chipSp.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold,
-                        color = if (on) onFill else ink.muted, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
-                }
-                if (onLeft) { dot(); word() } else { word(); dot() }
+                if (!dots || on) Text(k.uppercase(), fontSize = look.chipSp.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold,
+                    color = if (on) ink.bg else ink.muted, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
             }
         }
     }
@@ -538,17 +499,16 @@ private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, colours: Map<
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FeedCard(
-    h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, saved: Boolean, loved: Boolean, inFocus: Boolean, led: Color?,
+    h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, saved: Boolean, loved: Boolean, inFocus: Boolean, lit: Boolean,
     onOpen: () -> Unit, onSource: () -> Unit, onTag: (String) -> Unit, onFile: () -> Unit, onSave: () -> Unit, onLove: () -> Unit, onAsk: () -> Unit,
 ) {
     val p = h.p
     val shape = RoundedCornerShape(look.cornerDp.dp)
     Column(
         Modifier.fillMaxWidth().heightIn(min = look.cardMinDp.dp)
-            // LED on: only the border lights in the post's colour, with a soft glow; the post itself is never filled.
-            .then(if (led != null) Modifier.shadow(12.dp, shape, ambientColor = led, spotColor = led) else Modifier)
+            // The lit post (it lights edge hashtags): a thin ink border, no glow, no colour (handoff 19 Dec).
             .clip(shape).background(ink.bg)
-            .border(if (led != null) 2.dp else 1.dp, led ?: if (inFocus) ink.strong else ink.subtle, shape)
+            .border(1.dp, when { lit && inFocus -> ink.text; inFocus -> ink.strong; else -> ink.subtle }, shape)
             .combinedClickable(onClick = onOpen, onDoubleClick = if (look.doubleTapSource) onSource else null, onClickLabel = "Open the file")
             .padding(look.cardPadDp.dp),
         verticalArrangement = Arrangement.SpaceBetween,

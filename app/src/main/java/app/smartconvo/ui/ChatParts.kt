@@ -344,8 +344,8 @@ internal fun AnswerCheckSheet(vm: AppViewModel, turn: ChatTurn, onClose: () -> U
                             .background(if (on) Tint else Color.Transparent).border(1.dp, if (on) GoldText else Line, RoundedCornerShape(14.dp)).clickable { reason = r }.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(18.dp).clip(CircleShape).border(1.5.dp, if (on) Gold else Muted, CircleShape), contentAlignment = Alignment.Center) {
-                            if (on) Box(Modifier.size(9.dp).clip(CircleShape).background(Gold))
+                        Box(Modifier.size(18.dp).clip(CircleShape).border(1.5.dp, if (on) GoldText else Muted, CircleShape), contentAlignment = Alignment.Center) {
+                            if (on) Box(Modifier.size(9.dp).clip(CircleShape).background(GoldText))
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(r, fontSize = 15.sp)

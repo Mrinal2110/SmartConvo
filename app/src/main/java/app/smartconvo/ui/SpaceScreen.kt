@@ -483,9 +483,15 @@ private fun ImportList(vm: AppViewModel) {
     }
 }
 
-/** The light primary button used across the app. */
+/** How long a button shows its done tick ("Saved", "Sent") before the next page opens (handoff 19 Dec: every submit shows it worked). */
+internal const val DONE_MS = 700L
+
+/**
+ * The light primary button used across the app. Submit feedback (handoff 19 Dec): [busy] swaps the label for a spinner,
+ * then [done] ("Created", "Saved", "Sent") shows with a tick; the caller opens the next page after [DONE_MS].
+ */
 @Composable
-internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, enabled: Boolean = true, visual: Dp = 42.dp, onClick: () -> Unit) {
+internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, enabled: Boolean = true, visual: Dp = 42.dp, busy: Boolean = false, done: String? = null, onClick: () -> Unit) {
     // [visual] is the drawn height (38 dp in top bars). The touch area around it is at least 48 dp so thumbs don't miss;
     // the ripple and the press feel stay on the visible pill. A fixed height or width in [modifier] still wins.
     val source = remember { MutableInteractionSource() }
@@ -496,13 +502,25 @@ internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modif
         contentAlignment = Alignment.Center, propagateMinConstraints = true,
     ) {
         Row(
-            Modifier.height(visual).pressFeel(source).clip(CircleShape).background(if (enabled) Pill else Card2)
+            Modifier.height(visual).pressFeel(source).clip(CircleShape).background(if (enabled || busy || done != null) Pill else Card2)
                 .indication(source, androidx.compose.material3.ripple()).padding(horizontal = 22.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
-            if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = if (enabled) OnPill else Muted); Spacer(Modifier.width(8.dp)) }
-            // One line always: a long label shortens with an ellipsis instead of breaking the button in two.
-            Text(text, color = if (enabled) OnPill else Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Busy and done keep the filled look, so the button doesn't flash grey while it works.
+            val lit = enabled || busy || done != null
+            val ink = if (lit) OnPill else Muted
+            when {
+                done != null -> {
+                    Icon(kit(app.smartconvo.R.drawable.nk_check), null, Modifier.size(18.dp), tint = OnPill); Spacer(Modifier.width(8.dp))
+                    Text(done, color = OnPill, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                busy -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = OnPill, strokeWidth = 2.dp)
+                else -> {
+                    if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = ink); Spacer(Modifier.width(8.dp)) }
+                    // One line always: a long label shortens with an ellipsis instead of breaking the button in two.
+                    Text(text, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
