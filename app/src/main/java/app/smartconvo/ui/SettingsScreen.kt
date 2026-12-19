@@ -1,5 +1,7 @@
 package app.smartconvo.ui
 
+import androidx.compose.foundation.layout.widthIn
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -294,7 +296,7 @@ private fun SetRow(title: String, value: String? = null, color: Color = TextHi, 
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Serif, color = color, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             // A long value ("Spotlight on · where hidden") shortens with … instead of pushing the row out (handoff 19 Dec).
             if (value != null) Text(value, fontSize = 14.sp, color = valueColor, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp, end = 8.dp))
+                textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.widthIn(max = 170.dp).padding(start = 10.dp, end = 8.dp))
             if (chevron) Chevron()
         }
         HorizontalDivider(color = Line.copy(alpha = 0.6f), thickness = 0.5.dp)
