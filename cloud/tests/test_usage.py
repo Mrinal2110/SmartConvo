@@ -200,5 +200,11 @@ def test_home_settings_defaults_and_bounds():
     assert "tilt10" not in d and "style" not in d and "camera" not in d
     with pytest.raises(ValueError):
         config.validate("home", {"card_min_dp": 900})
+    # 19 Dec (Bru): LED colours (admin only), file panel sizes, Like-only cards by default.
+    d = config.validate("home", {})
+    assert d["led_colours"] is True and d["panel_pad_dp"] == 12 and d["tile_dp"] == 46
+    assert d["show_loved"] is True and not (d["show_file"] or d["show_bookmark"] or d["show_ask"] or d["show_card_keywords"])
+    with pytest.raises(ValueError):
+        config.validate("home", {"tile_dp": 200})
     with pytest.raises(ValueError):
         config.validate("deck", {})
