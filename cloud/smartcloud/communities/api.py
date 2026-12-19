@@ -177,8 +177,10 @@ def publication_out(pid: str, d: dict) -> dict:
             "pinned_until": _iso(d.get("pinned_until")), "notify": d.get("notify", True),
             "discussions": d.get("discussions", 0), "saves": d.get("saves", 0),
             "reactions": d.get("reactions") or {},
-            # The words the cloud found in the post (title, description, the document): Home's keyword tags.
-            "keywords": (d.get("keywords") or [])[:12]}
+            # The words the cloud found in the post (title, description, the document): search words.
+            "keywords": (d.get("keywords") or [])[:12],
+            # The upload's hashtags, best first (folded: "central limit theorem"; the phone writes #CentralLimitTheorem).
+            "hashtags": d.get("hashtags") or []}
 
 
 def _community(db, cid: str, include_hidden: bool = False) -> dict:
@@ -202,7 +204,7 @@ def _follows(db, uid: str, cid: str) -> bool:
 # ---------------------------------------------------------------- communities
 
 class CommunityIn(BaseModel):
-    handle: str = Field(max_length=31)
+    handle: str = Field(default="", max_length=31)  # empty: made from the name (communities show only a name)
     name: str = Field(min_length=2, max_length=80)
     description: str = Field(default="", max_length=500)
     kind: str = Field(default="other", pattern="^(school|books|society|coaching|other)$")
@@ -220,15 +222,16 @@ def _verified_names(db) -> list[str]:
 @router.post("/communities", status_code=201, dependencies=[Depends(publishing_open)])
 def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> dict:
     db = backend.get().db
-    handle = rules.clean_handle(body.handle)
-    problem = rules.handle_problem(handle, official=c.official)
+    named_only = not body.handle.strip()
+    handle = rules.handle_from_name(body.name, uuid.uuid4().hex[:5]) if named_only else rules.clean_handle(body.handle)
+    problem = rules.handle_problem(handle, official=c.official or named_only)
     if problem:
         raise HTTPException(422, problem)
     name = " ".join(body.name.split())
     if rules.abusive(name) or rules.abusive(body.description):
         raise HTTPException(422, "choose a different name")
     if not c.moderator:
-        copied = rules.imitates(handle, _verified_names(db)) or rules.imitates(name, _verified_names(db))
+        copied = (not named_only and rules.imitates(handle, _verified_names(db))) or rules.imitates(name, _verified_names(db))
         if copied:
             raise HTTPException(409, "too close to a verified community's name")
     profile = _profile(db, c.uid)
@@ -672,7 +675,10 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
         blocks = rules.extract_blocks(p["text"].encode(), "text/plain")
     be.write_blob(f"communities/{p['community_id']}/publications/{pid}/blocks.json",
                   json.dumps(blocks).encode(), "application/json")
-    keywords = rules.post_keywords(p.get("title", ""), p.get("description", ""), blocks)
+    from . import hashtags as tagrules, tagstore
+    tags = tagrules.pick(p.get("title", ""), p.get("description", ""), blocks, hidden=tagstore.hidden(db))
+    # Hashtags join the search keywords, so a reader's picked hashtags find the upload through /posts.
+    keywords = list(dict.fromkeys(rules.post_keywords(p.get("title", ""), p.get("description", ""), blocks) + tags))
     cref = db.collection("communities").document(p["community_id"])
     outbox = db.collection("outbox").document(f"pub_{pid}")
 
@@ -683,7 +689,8 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
             return cur
         now = _now()
         txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified")),
-                          "keywords": keywords})
+                          "keywords": keywords, "hashtags": tags})
+        tagstore.count(db, tags, d.get("kind", "other"), +1, batch=txn)
         txn.update(cref, {"publications": fs.Increment(1), "last_published_at": now})
         if cur.get("notify", True):
             txn.set(outbox, {"kind": "topic", "topic": f"c_{p['community_id']}", "status": "pending", "attempts": 0,
@@ -747,6 +754,8 @@ def withdraw(pid: str, c: Caller = Depends(full_account)) -> dict:
     db.collection("publications").document(pid).update({"status": "withdrawn", "withdrawn_at": _now()})
     if was_ready:
         db.collection("communities").document(p["community_id"]).update({"publications": _fs().Increment(-1)})
+        from . import tagstore
+        tagstore.count(db, p.get("hashtags") or [], d.get("kind", "other"), -1)
     if p.get("storage_path"):
         be.delete_blob(p["storage_path"])
     return {"ok": True}
@@ -1036,6 +1045,11 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
         if before == "hidden":
             after = live
         ref.update({"status": after, "reports": 0})
+    if body.target == "publication" and (before == "ready") != (after == "ready") and cur.get("hashtags"):
+        # Hashtag counts follow live uploads: down when one is taken down, up again when it's restored.
+        from . import tagstore
+        kind = (db.collection("communities").document(cur["community_id"]).get().to_dict() or {}).get("kind", "other")
+        tagstore.count(db, cur["hashtags"], kind, +1 if after == "ready" else -1)
     if body.strike and body.action == "remove":
         owner = cur.get("owner_uid") or cur.get("author_uid")
         if owner:
