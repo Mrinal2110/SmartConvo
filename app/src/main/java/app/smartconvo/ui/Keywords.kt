@@ -55,11 +55,6 @@ object Keywords {
     /** "street food" -> "#StreetFood". */
     fun tag(k: String): String = "#" + k.split(' ', '-', '_').filter { it.isNotEmpty() }.joinToString("") { it.replaceFirstChar(Char::uppercaseChar) }
 
-    /** The first picked hashtag that [text] mentions as whole words, if any. */
-    fun firstMatch(text: String, picked: List<String>): String? {
-        val t = text.lowercase()
-        return picked.firstOrNull { k -> Regex("\\b" + Regex.escape(k.lowercase()) + "\\b").containsMatchIn(t) }
-    }
 }
 
 /** The kinds of community, as the # list groups them. */

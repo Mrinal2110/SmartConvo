@@ -558,8 +558,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         is Scope.OneDocument -> nicknames[s.docId] ?: documents.firstOrNull { it.docId == s.docId }?.name?.let(::displayTitle) ?: "All documents"
     }
 
-    fun folderOf(docId: String): Folder? = folders.firstOrNull { docId in it.docIds }
-
     /** Every stack the document is in (a document can be in several). */
     fun stacksOf(docId: String): List<Folder> = folders.filter { docId in it.docIds }
 
@@ -1039,7 +1037,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return uri.lastPathSegment ?: "document"
     }
 }
-
 
 /** "Leave-Policy.txt" → "Leave Policy": a file name as a person would say it. */
 fun displayTitle(fileName: String): String =

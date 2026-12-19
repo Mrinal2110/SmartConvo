@@ -296,7 +296,7 @@ internal fun SetupScreen(vm: AppViewModel) {
                 }
             }
             Text(
-                "What does go to dore: your account and profile, what you post or ask in Community, answers you choose to " +
+                "What does go to dore: your account and profile, what you upload or ask in Community, answers you choose to " +
                     "report, and usage stats if you turn them on.",
                 fontSize = 13.sp, color = Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 12.dp),
             )

@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import kotlinx.coroutines.async
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -91,9 +92,13 @@ internal fun ProfilePage(host: CommunitiesHost) {
     LaunchedEffect(refresh) { unread = runCatching { Api.inbox().count { !it.read } }.getOrDefault(unread) }
     LaunchedEffect(refresh) {
         scope.work({}, { error = it }) {
-            val me = Api.myProfile(); profile = me
-            activity = runCatching { Api.activity() }.getOrNull()
-            draftList = me.communities.take(3).flatMap { c -> runCatching { Seen.keepAll(Api.publications(c.id).second) }.getOrDefault(emptyList()) }
+            kotlinx.coroutines.coroutineScope {
+                val act = async { runCatching { Api.activity() }.getOrNull() }
+                val me = Api.myProfile(); profile = me
+                val d = me.communities.take(3).map { c -> async { runCatching { Seen.keepAll(Api.publications(c.id).second) }.getOrDefault(emptyList()) } }
+                activity = act.await()
+                draftList = d.flatMap { it.await() }
+            }
         }
     }
     val me = profile

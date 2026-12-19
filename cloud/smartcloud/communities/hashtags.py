@@ -196,6 +196,26 @@ def _candidates(text: str) -> tuple[dict[str, int], dict[str, int]]:
     return {k: n for k, n in uni.items() if not _verb(k) and not _gerund(k)}, bi
 
 
+def own(raw: list[str], hidden: frozenset[str] | set[str] = frozenset(), limit: int = 30) -> list[str]:
+    """The uploader's own hashtags, folded like dore's ("#StreetFood", "street-food" and "street food" all become
+    "street food"): up to 3 words, letters and digits only, no repeats, none an admin hid."""
+    out: list[str] = []
+    for r in raw:
+        t = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(r).strip().lstrip("#"))
+        t = " ".join(re.sub(r"[^0-9a-z ]+", " ", t.replace("-", " ").replace("_", " ").lower()).split())
+        if not t or len(t) > 40 or len(t.split()) > 3 or t in hidden or t in out:
+            continue
+        out.append(t)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def merge(mine: list[str], picked: list[str]) -> list[str]:
+    """The uploader's hashtags first, then dore's that aren't already there."""
+    return mine + [t for t in picked if t not in mine]
+
+
 def pick(title: str, description: str, blocks: list[dict], pages: int | None = None,
          hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
     """The upload's hashtags, best first, folded ("central limit theorem"). [hidden]: hashtags an admin hid in

@@ -94,15 +94,12 @@ def discover(kind: str = Query(default="all", pattern="^(all|school|books|societ
               .where(filter=fs.FieldFilter("status", "==", "ready"))
               .where(filter=fs.FieldFilter("published_at", ">=", since))
               .order_by("published_at", direction=fs.Query.DESCENDING).limit(200).stream()]
-    kinds: dict[str, str] = {}
-
-    def community_kind(cid: str) -> str:
-        if cid not in kinds:
-            kinds[cid] = (db.collection("communities").document(cid).get().to_dict() or {}).get("kind", "other")
-        return kinds[cid]
-
     if kind != "all":
-        recent = [r for r in recent if community_kind(r[1]["community_id"]) == kind]
+        # One batched read for the kinds of all the communities involved (was one read per upload).
+        cids = sorted({r[1]["community_id"] for r in recent})
+        kinds = {snap.id: (snap.to_dict() or {}).get("kind", "other")
+                 for snap in (db.get_all([db.collection("communities").document(x) for x in cids]) if cids else [])}
+        recent = [r for r in recent if kinds.get(r[1]["community_id"], "other") == kind]
 
     def score(p: dict) -> int:
         return 3 * p.get("saves", 0) + 2 * p.get("discussions", 0) + sum((p.get("reactions") or {}).values())
@@ -125,24 +122,36 @@ def discover(kind: str = Query(default="all", pattern="^(all|school|books|societ
             communities.append((cid, d))
     if kind != "all":
         communities = communities[:12]
+    # Which of them I follow, in one batched read (was one read per community, up to 60).
+    refs = [db.collection("follows").document(f"{c.uid}_{cid}") for cid, _ in communities]
+    followed = {snap.id.split("_", 1)[1] for snap in (db.get_all(refs) if refs else []) if snap.exists}
     return {"popular": [publication_out(pid, p) for pid, p in popular],
             "verified_new": [publication_out(pid, p) for pid, p in verified],
-            "communities": [community_out(cid, d, _follows(db, c.uid, cid)) for cid, d in communities],
+            "communities": [community_out(cid, d, cid in followed) for cid, d in communities],
             "people": _people_to_follow(db, c.uid)}
 
 
 def _people_to_follow(db, me: str, limit: int = 12) -> list[dict]:
     """People with the most followers who have a username, apart from you and people you already follow."""
-    from .people import person_out
     fs = _fs()
+    cands = [(s.id, s.to_dict() or {}) for s in db.collection("users")
+             .order_by("followers_people", direction=fs.Query.DESCENDING).limit(60).stream()]
+    cands = [(uid, d) for uid, d in cands if uid != me and d.get("username") and not d.get("disabled")]
+    if not cands:
+        return []
+    # Both follow directions for every candidate in one batched read (was two reads per person).
+    col = db.collection("people_follows")
+    refs = [col.document(f"{me}_{uid}") for uid, _ in cands] + [col.document(f"{uid}_{me}") for uid, _ in cands]
+    edges = {snap.id for snap in db.get_all(refs) if snap.exists}
     out = []
-    for s in db.collection("users").order_by("followers_people", direction=fs.Query.DESCENDING).limit(60).stream():
-        d = s.to_dict() or {}
-        if s.id == me or not d.get("username") or d.get("disabled"):
+    for uid, d in cands:
+        if f"{me}_{uid}" in edges:
             continue
-        p = person_out(db, s.id, me, d)
-        if not p["you_follow"]:
-            out.append(p)
+        name = (d.get("name") or "").strip()
+        follows_you = f"{uid}_{me}" in edges
+        out.append({"username": d.get("username"), "name": name.split(" ")[0] if name else "Reader", "bio": d.get("bio", ""),
+                    "followers": int(d.get("followers_people", 0)), "following": int(d.get("following_people", 0)),
+                    "you_follow": False, "follows_you": follows_you, "friend": False, "me": False, "demo": bool(d.get("demo"))})
         if len(out) >= limit:
             break
     return out
@@ -195,14 +204,21 @@ def _reader_of(db, pid: str, c: Caller) -> tuple[dict, dict]:
     return d, p
 
 
+def _open_to_all(db, pid: str, c: Caller) -> tuple[dict, dict]:
+    """Any signed-in reader may open, like and bookmark a ready upload (Bru, 19 Dec: Home shows uploads by hashtag,
+    mostly from communities the reader doesn't follow). Writing in discussions stays for followers."""
+    d, p = _readable(db, pid, c)
+    if p["status"] != "ready":
+        raise HTTPException(404, "publication not found")
+    return d, p
+
+
 @router.put("/publications/{pid}/save")
 def save(pid: str, c: Caller = Depends(caller)) -> dict:
-    """Counts a reader keeping a copy offline (the copy itself is on the phone). Only when the publisher allowed it."""
+    """A bookmark (Profile > Saved). Keeping a copy offline is the phone's choice, and only when the publisher allowed it."""
     db = backend.get().db
     fs = _fs()
-    _, p = _reader_of(db, pid, c)
-    if not p.get("allow_saving"):
-        raise HTTPException(403, "the publisher keeps this one online only")
+    _, p = _open_to_all(db, pid, c)
     sref = db.collection("saves").document(f"{c.uid}_{pid}")
     pref = db.collection("publications").document(pid)
 
@@ -309,7 +325,7 @@ def _discussion_out(did: str, d: dict, me: str) -> dict:
 def discussions(pid: str, passage: str | None = Query(default=None, max_length=40), c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     fs = _fs()
-    _reader_of(db, pid, c)
+    _open_to_all(db, pid, c)
     q = db.collection("discussions").where(filter=fs.FieldFilter("publication_id", "==", pid))
     if passage:
         q = q.where(filter=fs.FieldFilter("passage", "==", passage))
@@ -348,7 +364,7 @@ def react(pid: str, body: ReactionIn, c: Caller = Depends(caller)) -> dict:
     publication for the reader's dots and the publisher's Activity."""
     db = backend.get().db
     fs = _fs()
-    _reader_of(db, pid, c)
+    _open_to_all(db, pid, c)
     rref = db.collection("reactions").document(f"{pid}_{hashlib.sha256(body.passage.encode()).hexdigest()[:16]}_{c.uid}_{body.kind}")
     pref = db.collection("publications").document(pid)
     sref = _passage_ref(db, pid, body.passage)
@@ -376,7 +392,7 @@ def passages(pid: str, c: Caller = Depends(caller)) -> dict:
     """Per passage: discussions and reactions, plus which ones this reader gave (for the dots beside the text)."""
     db = backend.get().db
     fs = _fs()
-    _reader_of(db, pid, c)
+    _open_to_all(db, pid, c)
     out = {}
     for s in db.collection("passages").where(filter=fs.FieldFilter("publication_id", "==", pid)).limit(1000).stream():
         d = s.to_dict()

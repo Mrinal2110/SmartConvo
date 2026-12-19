@@ -136,9 +136,6 @@ private sealed interface DocSheet {
     data object NewFolder : DocSheet
 }
 
-    /** All documents first (each shows the stacks it is in), then the stacks. */
-private val FILTERS = listOf("Documents", "Stacks")
-
 /**
  * My Space (Nocturne kit 03): a dated Timeline of every file, newest first. Search (top) finds files and chats;
  * the round + beside the dock adds files; #stack chips filter the Timeline (a file
@@ -444,7 +441,6 @@ private fun FactLine(label: String, value: String, last: Boolean = false) {
 }
 
 // ---------------------------------------------------------------------------------------------- pieces
-
 
 /** Document count against the limit, and the folder count. */
 /** Pill segmented control; the light indicator glides to the chosen segment on a spring. */

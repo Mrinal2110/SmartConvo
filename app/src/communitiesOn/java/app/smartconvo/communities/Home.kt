@@ -1,6 +1,7 @@
 package app.smartconvo.communities
 
 import android.Manifest
+import kotlinx.coroutines.async
 import androidx.compose.ui.res.vectorResource
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -94,20 +95,22 @@ internal fun CommunityHome(host: CommunitiesHost) {
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(Unit) { Links.prune(host.vm.documents.map { it.docId }.toSet()) }
+    LaunchedEffect(Unit) { Links.prune(host.vm.documents.map { it.docId }.toSet()); loadHashtags() }
     LaunchedEffect(tab, refresh) {
         error = null
         scope.work({ busy = it }, { error = it }) {
             when (tab) {
                 0 -> discover = Api.discover("all").also { Seen.keepAll(it.popular + it.verifiedNew) }
-                1 -> {
-                    following = Api.following().first
-                    people = runCatching { Api.myPeople().following }.getOrDefault(people)
-                    feed = Seen.keepAll(Api.feed().first)
+                // Each tab asks for everything at once, so it fills as fast as the slowest call, not their sum.
+                1 -> kotlinx.coroutines.coroutineScope {
+                    val f = async { Api.following().first }
+                    val ppl = async { runCatching { Api.myPeople().following }.getOrNull() }
+                    val news = async { Api.feed().first }
+                    following = f.await(); people = ppl.await() ?: people; feed = Seen.keepAll(news.await())
                 }
-                else -> {
+                else -> kotlinx.coroutines.coroutineScope {
                     owned = Api.following().second
-                    val lists = owned.map { c -> runCatching { Api.publications(c.id) }.getOrNull() }
+                    val lists = owned.map { c -> async { runCatching { Api.publications(c.id) }.getOrNull() } }.map { it.await() }
                     mine = Seen.keepAll(lists.flatMap { it?.first.orEmpty() }.sortedByDescending { it.publishedAt.orEmpty() })
                     drafts = Seen.keepAll(lists.flatMap { it?.second.orEmpty() })
                 }
@@ -375,6 +378,7 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
     var results by remember { mutableStateOf<List<Community>>(emptyList()) }
     var people by remember { mutableStateOf<List<Person>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { if (withPeople) loadHashtags() }
     LaunchedEffect(query) {
         error = null
         if (query.length < 2) { results = emptyList(); people = emptyList(); return@LaunchedEffect }

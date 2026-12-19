@@ -7,9 +7,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -62,6 +64,36 @@ class ScreensShotTest {
         val v = vm()
         shot("03-file-details-light", dark = false, then = { rule.onAllNodes(androidx.compose.ui.test.hasText("Statement Nov 23"))[0].performClick() }) { SpaceScreen(v) {} }
     }
+    // 19 Dec reorganisation: My Space without its title, details without Chat/Talk, the round + menu, search.
+    @Test fun r40Space() { val v = vm(); shot("r40-my-space", dark = false) { SpaceScreen(v) {} } }
+    @Test fun r41Details() {
+        val v = vm()
+        shot("r41-file-details", dark = false, then = { rule.onAllNodesWithContentDescription("Show details")[0].performClick() }) { SpaceScreen(v) {} }
+    }
+    @Test fun r42AddMenu() {
+        val v = vm()
+        shot("r42-add-menu-my-space", dark = false) {
+            androidx.compose.foundation.layout.Box {
+                SpaceScreen(v) {}
+                AddButton(true, {}, listOf(
+                    AddAction(app.smartconvo.R.drawable.nk_file, "Add a file") {}, AddAction(app.smartconvo.R.drawable.nk_paste, "Paste text") {},
+                    AddAction(app.smartconvo.R.drawable.nk_camera, "Camera") {}, AddAction(app.smartconvo.R.drawable.nk_folder, "Follow a folder") {}))
+            }
+        }
+    }
+    @Test fun r43AddMenuCommunity() {
+        val v = vm()
+        shot("r43-add-menu-community", dark = false) {
+            AddButton(true, {}, listOf(AddAction(app.smartconvo.R.drawable.nk_up, "Upload a file") {}, AddAction(app.smartconvo.R.drawable.nk_people, "Create a community") {}))
+        }
+    }
+    @Test fun r44SearchSpace() {
+        val v = vm()
+        shot("r44-search-my-space", dark = false, then = { rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction())[0].performTextInput("state") }) { SearchScreen(v, CommunitiesHost(v, {}, {}, {}), scope = "space", onBack = {}) }
+    }
+    @Test fun r45Settings() { val v = vm(); shot("r45-settings", dark = false) { SettingsScreen(v) {} } }
+    @Test fun r46Welcome() { val v = vm(); shot("r46-welcome", dark = false) { WelcomeGuide(v) } }
+
     @Test fun stackChat() {
         val v = vm()
         v.createFolder("Money", v.documents.map { it.docId }.toSet())

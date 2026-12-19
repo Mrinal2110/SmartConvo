@@ -95,6 +95,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
     var category by remember { mutableIntStateOf(if (arg.endsWith("|notice")) 2 else 0) }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var ownTags by remember { mutableStateOf("") }
     var mode by remember { mutableIntStateOf(if (arg.endsWith("|notice")) 1 else 0) }
     var text by remember { mutableStateOf("") }
     var file by remember { mutableStateOf<Picked?>(null) }
@@ -199,6 +200,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
                         category = CATEGORIES[category].first, description = description.trim(), pages = file?.pages,
                         contents = file?.contents.orEmpty(), allowSaving = allowSaving, allowDiscussions = discussions && !notice,
                         notify = notify, pinUntil = if (notice && pin) pinUntil.toString() else null, cover = cover,
+                        hashtags = splitHashtags(ownTags),
                     )
                     if (sending) return@PillButton
                     sending = true; error = null
@@ -221,7 +223,10 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Cover(published, Modifier.width(150.dp).height(214.dp))
                 Text("Uploaded to ${published.communityName.ifEmpty { current?.name.orEmpty() }}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp), textAlign = TextAlign.Center)
-                Text(if (notify) "Followers get it in their feed and a notification." else "Followers find it in their feed.", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                Text(if (notify) "Followers see it under Community > Following and get a notification. Home shows it to people whose hashtags match."
+                    else "Followers see it under Community > Following. Home shows it to people whose hashtags match.", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                // The hashtags dore picked from the file (more for bigger files).
+                if (published.hashtags.isNotEmpty()) Text(hashtagLine(published.hashtags), fontSize = 13.sp, color = GoldText, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
                 Row(Modifier.padding(top = 18.dp)) {
                     QuietButton("Done") { host.back() }
                     Spacer(Modifier.width(10.dp))
@@ -272,6 +277,14 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             KitField(title, { title = it.take(140) }, if (notice) "Holiday notice" else "The title readers see")
             Overline("Description")
             KitField(description, { description = it.take(600) }, "One or two lines about it", minLines = 2)
+            // The uploader's own hashtags (Bru, 19 Dec). dore adds its own from the file after the upload; yours come first,
+            // and both are counted, so the ones people use most rise in everyone's # list.
+            Overline("Your hashtags (optional)")
+            KitField(ownTags, { ownTags = it.take(600) }, "#Physics #Class12 #BoardExam")
+            Text(
+                "Separate them with spaces. dore also picks hashtags from the file itself (more for bigger files) and shows them once it's uploaded.",
+                fontSize = 13.sp, color = Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp),
+            )
             Overline("Content")
             Segmented(listOf("Upload a file", "Write or paste text"), mode, { mode = it }, Modifier)
             Spacer(Modifier.height(10.dp))
@@ -325,3 +338,7 @@ internal fun sizeLabel(bytes: Long): String = when {
     bytes >= 1_000 -> "${bytes / 1_000} KB"
     else -> "$bytes bytes"
 }
+
+/** "#Physics, #Class12 board_exam" -> ["Physics", "Class12", "board_exam"]: what the uploader typed, one per tag. */
+internal fun splitHashtags(raw: String): List<String> =
+    raw.split(Regex("[\\s,;]+")).map { it.trim().trimStart('#') }.filter { it.isNotEmpty() }.distinct().take(30)

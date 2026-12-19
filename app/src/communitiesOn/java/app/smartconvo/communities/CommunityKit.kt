@@ -81,7 +81,6 @@ internal object Seen {
 }
 
 internal val CATEGORIES = listOf("book" to "Book", "notes" to "Notes", "notice" to "Notice", "form" to "Form", "other" to "Other")
-internal val KINDS = listOf("all" to "All", "school" to "Schools", "books" to "Books", "society" to "Societies", "coaching" to "Coaching")
 internal fun categoryName(c: String) = CATEGORIES.firstOrNull { it.first == c }?.second ?: "Other"
 
 /**
@@ -240,3 +239,12 @@ internal fun Centered(content: @Composable () -> Unit) {
 @Composable
 internal fun Spinner() = Centered { androidx.compose.material3.CircularProgressIndicator(Modifier.size(26.dp), color = Pill, strokeWidth = 2.5.dp) }
 
+/** An upload's hashtags on one line: the first 20 as #CamelCase, then "+N more". */
+internal fun hashtagLine(tags: List<String>): String =
+    tags.take(20).joinToString("  ") { app.smartconvo.ui.Keywords.tag(it) } + if (tags.size > 20) "  +${tags.size - 20} more" else ""
+
+/** Fills the # list from the cloud once per run (Home, Community and its search all use it). */
+internal suspend fun loadHashtags() {
+    if (app.smartconvo.ui.Keywords.cloud != null) return
+    runCatching { Api.hashtags() }.getOrNull()?.let { g -> app.smartconvo.ui.Keywords.cloud = g.map { it.kind to it.tags } }
+}
