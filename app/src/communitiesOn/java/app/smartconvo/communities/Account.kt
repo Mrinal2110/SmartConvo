@@ -92,19 +92,9 @@ internal fun SignInScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         app.smartconvo.ui.BrandMark(64f, Modifier.padding(top = 40.dp))
-        Text(
-            "Ask your documents anything", color = app.smartconvo.ui.TextHi, textAlign = TextAlign.Center,
-            style = Type.display.copy(fontSize = 32.sp, lineHeight = 34.sp, letterSpacing = (-0.8).sp), modifier = Modifier.padding(top = 18.dp, start = 28.dp, end = 28.dp),
-        )
-        Text(
-            "Answers come from your own files, with the page they came from.", color = app.smartconvo.ui.Muted,
-            fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp, start = 36.dp, end = 36.dp),
-        )
-        val bg = app.smartconvo.ui.Bg
-        Box(Modifier.padding(top = 22.dp).fillMaxWidth().height(270.dp)) {
-            Image(painterResource(R.drawable.scene_night), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to bg, 0.16f to Color.Transparent, 0.84f to Color.Transparent, 1f to bg)))
-        }
+        // The headline and its line were dropped (Master, 19 Dec): the first slide already says "Ask your files anything".
+        // The welcome guide's four slides, where the picture was (handoff 19 Dec); setup then goes straight to hashtags.
+        app.smartconvo.ui.WelcomeSlides(Modifier.padding(top = 28.dp).fillMaxWidth().height(380.dp))
         Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
             val line = app.smartconvo.ui.Line
             Row(
@@ -120,7 +110,7 @@ internal fun SignInScreen() {
             ) {
                 Text("G", color = Color(0xFF4285F4), fontWeight = FontWeight.Bold, fontSize = 19.sp)
                 Spacer(Modifier.width(12.dp))
-                Text("Continue with Google", color = Color(0xFF102338), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("Continue with Google", color = Color(0xFF0A0A0A), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
             Spacer(Modifier.height(12.dp))
             Box(

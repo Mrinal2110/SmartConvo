@@ -57,24 +57,26 @@ class Palette(
 // phone. One accent = the ink itself (black button in light, white in dark). Colour is kept only where it carries
 // meaning: file-type tags and the Spotlight highlighter ([gold], the blue from Morning Glacier), so a lit passage
 // still reads as "the source" at a glance. Values mirror the HTML experiment (experiments/whole-app/app.src.html).
+// Handoff 19 Dec (no colours anywhere): accent tiles are greys, links and "gold" text are ink, danger is ink. Colour
+// stays only on the Spotlight highlighter ([gold]), the logo's ice tip and the Google "G" on Sign in.
 val LightPalette = Palette(
     bg = Color(0xFFFAFAFA), card = Color(0xFFFFFFFF), card2 = Color(0xFFF0F0F1), textHi = Color(0xFF0A0A0A),
     muted = Color(0xFF6B7280), bar = Color(0xFFFAFAFA), line = Color(0xFFE0E0E2), pill = Color(0xFF0A0A0A), onPill = Color(0xFFFFFFFF),
-    yellow = Color(0xFFB2DAFA), green = Color(0xFF90DFCE), blue = Color(0xFFC6BAFA), pink = Color(0xFFFFC1C9),
-    danger = Color(0xFFB3261E), gold = Color(0xFF005EA8), goldText = Color(0xFF005EA8), dark = false,
+    yellow = Color(0xFFE4E4E7), green = Color(0xFFD4D4D8), blue = Color(0xFFE5E5E5), pink = Color(0xFFF4F4F5),
+    danger = Color(0xFF0A0A0A), gold = Color(0xFF005EA8), goldText = Color(0xFF0A0A0A), dark = false,
 )
 
 val DarkPalette = Palette(
     bg = Color(0xFF000000), card = Color(0xFF121212), card2 = Color(0xFF1A1A1A), textHi = Color(0xFFF5F5F5),
     muted = Color(0xFFA1A1AA), bar = Color(0xFF000000), line = Color(0xFF262626), pill = Color(0xFFF5F5F5), onPill = Color(0xFF000000),
-    yellow = Color(0xFFB2DAFA), green = Color(0xFF90DFCE), blue = Color(0xFFC6BAFA), pink = Color(0xFFFFC1C9),
-    danger = Color(0xFFFFAAA0), gold = Color(0xFF78CAFF), goldText = Color(0xFF78CAFF), dark = true,
+    yellow = Color(0xFFE4E4E7), green = Color(0xFFD4D4D8), blue = Color(0xFFE5E5E5), pink = Color(0xFFF4F4F5),
+    danger = Color(0xFFF5F5F5), gold = Color(0xFF78CAFF), goldText = Color(0xFFF5F5F5), dark = true,
 )
 
 /** Selection background: the active chip, the current place. Neutral grey in the monochrome look. */
 val Tint get() = if (Colors.p.dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
 /** Confirmed information (the kit's "ok"). */
-val Ok get() = if (Colors.p.dark) Color(0xFF90DFCE) else Color(0xFF1E7A4F)
+val Ok get() = Colors.p.textHi
 /** The full stop of "dore.": the same ink as the letters in the monochrome look. */
 val BrandDot get() = Colors.p.textHi
 /** The letters of the logo: ink on light, white on dark. */
@@ -155,24 +157,19 @@ private fun scheme(p: Palette) = (if (p.dark) darkColorScheme() else lightColorS
     error = p.danger,
 )
 
-/** Three faces, all SIL OFL (Bru, 2026-12-15; licences in docs/third-party; files subset to Latin and ₹):
- *  Carlito, the free metric match for Calibri, for everything you read ([Sans]); Nunito for headings, titles
- *  and buttons ([Serif], kept under its old name); Pacifico for the "dore" name only ([WordmarkFont]).
- *  Carlito has two weights, so Medium reads as Regular and SemiBold as Bold. */
-val Sans = FontFamily(
-    Font(R.font.carlito_regular, FontWeight.Normal),
-    Font(R.font.carlito_regular, FontWeight.Medium),
-    Font(R.font.carlito_bold, FontWeight.SemiBold),
-    Font(R.font.carlito_bold, FontWeight.Bold),
-    Font(R.font.carlito_italic, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
+/** Inter everywhere (handoff 19 Dec), SIL OFL, docs/third-party/Inter-OFL.txt; Google Fonts v4.001 files subset to
+ *  Latin, punctuation, arrows and ₹. Pacifico stays for the "dore" name only ([WordmarkFont]). */
+private val Inter = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+    Font(R.font.inter_italic, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
 )
-/** Headings, titles and buttons: Nunito, rounded, in its 500 to 700 weights. */
-val Serif = FontFamily(
-    Font(R.font.nunito_medium, FontWeight.Normal),
-    Font(R.font.nunito_medium, FontWeight.Medium),
-    Font(R.font.nunito_semibold, FontWeight.SemiBold),
-    Font(R.font.nunito_bold, FontWeight.Bold),
-)
+/** Everything you read. */
+val Sans = Inter
+/** Headings, titles and buttons (kept under its old name so callers don't change): Inter too. */
+val Serif = Inter
 
 /**
  * The name only: lowercase "dore" in Pacifico (SIL OFL, docs/third-party/Pacifico-OFL.txt), subset to
@@ -238,7 +235,7 @@ fun Wordmark(sizeSp: Float, modifier: androidx.compose.ui.Modifier = androidx.co
 /** The few text sizes the app uses, by role. */
 object Type {
     // Scale (sp): 12 · 14 · 16 · 20 · 28 · 40 · 56. Body leading 1.5, display 1.1 to 1.2.
-    /** Screen titles and the greeting: Nunito Bold, large. */
+    /** Screen titles and the greeting: Inter Bold, large. */
     val display = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 42.sp, letterSpacing = (-0.5).sp)
     /** Sheet and page titles. */
     val title = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.2).sp)

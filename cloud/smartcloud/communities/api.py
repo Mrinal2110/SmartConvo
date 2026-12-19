@@ -1227,6 +1227,9 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
     for com in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(50).stream():
         d = com.to_dict()
         for p in db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", com.id)).limit(500).stream():
+            if p.to_dict().get("status") == "ready" and p.to_dict().get("hashtags"):
+                from . import tagstore  # counts follow live uploads, so a deleted account's uploads stop counting
+                tagstore.count(db, p.to_dict()["hashtags"], d.get("kind", "other"), -1)
             if p.to_dict().get("storage_path"):
                 be.delete_blob(p.to_dict()["storage_path"])
             be.delete_blob(f"communities/{com.id}/publications/{p.id}/blocks.json")

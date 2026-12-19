@@ -68,6 +68,8 @@ object CommunitiesEntry {
         Usage.init(app)
         WordPacks.init(app)
         analytics = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).getBoolean("analytics", false)
+        // The manifest turns Firebase Analytics off by default; switch it on again for people who opted in.
+        runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app).setAnalyticsCollectionEnabled(analytics) }
         if (analytics) event(Event.BETA_OPEN)
         PushTokens.register()
     }
@@ -140,7 +142,7 @@ object CommunitiesEntry {
             !signed -> SignInScreen()
             restoring -> app.smartconvo.ui.LaunchHold()
             !Dore.setupDone.value -> SetupScreen(vm)
-            (fresh || vm.welcomeReplay) && !vm.welcomed -> app.smartconvo.ui.WelcomeGuide(vm)
+            (fresh || vm.welcomeReplay) && !vm.welcomed -> app.smartconvo.ui.WelcomeGuide(vm, slides = vm.welcomeReplay)
             else -> content()
         }
     }

@@ -195,7 +195,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 20.dp)) {
             KitTop(if (notice) "New notice" else "Upload a file", host.back) {
-                if (done == null) PillButton("Upload", enabled = ready, visual = 38.dp) {
+                if (done == null) PillButton("Upload", enabled = ready, visual = 38.dp, busy = sending) {
                     val opts = PublishOptions(
                         category = CATEGORIES[category].first, description = description.trim(), pages = file?.pages,
                         contents = file?.contents.orEmpty(), allowSaving = allowSaving, allowDiscussions = discussions && !notice,

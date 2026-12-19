@@ -97,4 +97,6 @@ def popular(db, scan: int = POPULAR_SCAN, per_kind: int = PER_KIND) -> dict[str,
 def list_hashtags(c: Caller = Depends(caller), per_kind: int = Query(default=PER_KIND, ge=1, le=100)) -> dict:
     """The # picker: popular hashtags grouped by the kind of community that uses them."""
     groups = popular(backend.get().db, per_kind=per_kind)
-    return {"groups": [{"kind": k, "tags": groups[k]} for k in KINDS if groups[k]]}
+    # Use counts are for DoRe Console only (Bru, 19 Dec): phones get the order, never the numbers.
+    return {"groups": [{"kind": k, "tags": [{"tag": t["tag"], "pinned": t["pinned"]} for t in groups[k]]}
+                       for k in KINDS if groups[k]]}
