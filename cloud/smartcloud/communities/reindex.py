@@ -24,7 +24,7 @@ def run(limit: int = 5000) -> dict:
             continue
         raw = be.read_blob(f"communities/{p['community_id']}/publications/{s.id}/blocks.json", 50 * 1024 * 1024)
         blocks = json.loads(raw) if raw else []
-        tags = hashtags.pick(p.get("title", ""), p.get("description", ""), blocks, hidden=hidden)
+        tags = hashtags.merge(hashtags.own(p.get("own_hashtags") or [], hidden), hashtags.pick(p.get("title", ""), p.get("description", ""), blocks, hidden=hidden))
         words = rules.post_keywords(p.get("title", ""), p.get("description", ""), blocks)
         s.reference.update({"keywords": list(dict.fromkeys(words + tags)), "hashtags": tags})
         cid = p["community_id"]
