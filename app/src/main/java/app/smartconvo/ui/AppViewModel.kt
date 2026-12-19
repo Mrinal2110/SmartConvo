@@ -450,7 +450,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A saved home question "@bank what's my balance": the file it was asked in, its label, the question. */
-    private fun parseMention(stored: String): Triple<Scope?, String?, String> {
+    internal fun parseMention(stored: String): Triple<Scope?, String?, String> {
         val m = Regex("^([/@#])(\\S+(?: \\S+){0,5}?) (.+)$").find(stored) ?: return Triple(null, null, stored)
         val (sigil, label, rest) = m.destructured
         val target = if (sigil == "/" || sigil == "@") documents.firstOrNull { (nicknames[it.docId] ?: displayTitle(it.name)) == label }?.let { Scope.OneDocument(it.docId) }
