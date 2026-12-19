@@ -508,7 +508,8 @@ private fun FeedCard(
             // The lit post (it lights edge hashtags): a thin ink border, no glow, no colour (handoff 19 Dec).
             .clip(shape).background(ink.bg)
             .border(1.dp, when { lit && inFocus -> ink.text; inFocus -> ink.strong; else -> ink.subtle }, shape)
-            .combinedClickable(onClick = onOpen, onDoubleClick = if (look.doubleTapSource) onSource else null, onClickLabel = "Open the file")
+            // Double tap does nothing (Master, 19 Dec): no hidden gesture, so the Console double_tap_source switch is not read here.
+            .combinedClickable(onClick = onOpen, onClickLabel = "Open the file")
             .padding(look.cardPadDp.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
