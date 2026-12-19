@@ -229,7 +229,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 val inbox = async { runCatching { Api.inbox().count { !it.read } }.getOrNull() }
                 launch { lookJob.await()?.let { l -> look = l; HomeCache.look = l; Api.lastLookRaw?.let { prefs.edit().putString("look", it).apply() } } }
                 launch { inbox.await()?.let { unread = it; HomeCache.unread = it } }
-                if (Keywords.cloud == null) launch { runCatching { Api.hashtags() }.getOrNull()?.let { g -> Keywords.cloud = g.map { it.kind to it.tags } } }
+                if (Keywords.cloud == null) launch { loadHashtags() }
 
                 fun show(list: List<HomePost>) {
                     posts = list.distinctBy { it.p.id }.sortedByDescending { it.p.publishedAt.orEmpty() }

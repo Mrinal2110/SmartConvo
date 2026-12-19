@@ -221,7 +221,10 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Cover(published, Modifier.width(150.dp).height(214.dp))
                 Text("Uploaded to ${published.communityName.ifEmpty { current?.name.orEmpty() }}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp), textAlign = TextAlign.Center)
-                Text(if (notify) "Followers get it in their feed and a notification." else "Followers find it in their feed.", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                Text(if (notify) "Followers see it under Community > Following and get a notification. Home shows it to people whose hashtags match."
+                    else "Followers see it under Community > Following. Home shows it to people whose hashtags match.", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                // The hashtags dore picked from the file (more for bigger files).
+                if (published.hashtags.isNotEmpty()) Text(hashtagLine(published.hashtags), fontSize = 13.sp, color = GoldText, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
                 Row(Modifier.padding(top = 18.dp)) {
                     QuietButton("Done") { host.back() }
                     Spacer(Modifier.width(10.dp))
