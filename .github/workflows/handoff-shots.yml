@@ -1,0 +1,44 @@
+name: Handoff shots (throwaway)
+
+# Before/after JVM screenshots for the handoff review. Runs only on claude/handoff-shots-* branches.
+# Nothing is built for phones, published or offered to testers. The PNGs are committed back to the same branch.
+on:
+  push:
+    branches: ["claude/handoff-shots-*"]
+    paths: [.github/workflows/handoff-shots.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Screens
+        run: |
+          ./gradlew :app:testDebugUnitTest --console=plain --continue -Pdore.communities=true -Proborazzi.test.record=true --tests '*HandoffShotTest*' || true
+          mkdir -p handoff-shots
+          cp app/build/screens/*.png handoff-shots/ 2>/dev/null || true
+          for x in app/build/test-results/testDebugUnitTest/*.xml; do grep -o 'testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$x"; done || true
+          python3 - <<'PY'
+          import glob, re
+          for f in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              s = open(f).read()
+              for m in re.finditer(r'<testcase name="([^"]*)"[^>]*>\s*<failure[^>]*>(.*?)</failure>', s, re.S):
+                  print("FAIL", m.group(1)); print(m.group(2)[:1500])
+          PY
+          ls -la handoff-shots
+      - name: Commit the PNGs to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add handoff-shots
+          git commit -m "Handoff shots" || exit 0
+          git push
