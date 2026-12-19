@@ -615,10 +615,10 @@ private fun CardIcon(icon: Int, label: String, on: Boolean, count: Int?, ink: Fe
     }
 }
 
-/** Boxes: rounded box with a border. Lines: full width, no box, one hairline under the post (ink when lit). */
+/** Boxes: rounded box with a border. Lines: full width, no box and no fill, one hairline under the post (ink when lit). */
 private fun postFrame(look: HomeLook, shape: RoundedCornerShape, bg: Color, edge: Color, line: Color): Modifier =
     if (look.postBox == "boxes") Modifier.clip(shape).background(bg).border(1.dp, edge, shape)
-    else Modifier.background(bg).drawBehind {
+    else Modifier.drawBehind { // no fill: the page shows through (Master 19 Dec: pure lines)
         val w = if (edge != line) 1.5.dp.toPx() else 1.dp.toPx()
         drawLine(edge, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), strokeWidth = w)
     }
