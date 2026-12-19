@@ -113,7 +113,7 @@ internal fun PeoplePage(host: CommunitiesHost, startTab: Int) {
                 }
             }
             2 -> {
-                if (p.following.isEmpty()) item { Status("Follow people to see their communities' posts on Home.") }
+                if (p.following.isEmpty()) item { Status("Follow people to see their communities' new uploads under Community > Following and in your inbox.") }
                 items(p.following, key = { "g" + it.username }) { x ->
                     PersonRow(x, "Unfollow", primary = false, onOpen = { host.open("person", x.username) }) { act { Api.unfollowPerson(x.username) } }
                 }
@@ -182,7 +182,7 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
             items(v.communities, key = { "c" + it.id }) { c -> CommunityRow(c) { host.open("community", c.id) } }
         }
         if (v.posts.isNotEmpty()) {
-            item { app.smartconvo.ui.Overline("Posts", Modifier.padding(top = 12.dp)) }
+            item { app.smartconvo.ui.Overline("Uploads", Modifier.padding(top = 12.dp)) }
             items(v.posts, key = { "p" + it.id }) { pub -> PublicationRow(pub) { host.open("publication", pub.id) } }
         }
     }

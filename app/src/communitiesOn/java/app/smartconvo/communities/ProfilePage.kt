@@ -73,9 +73,8 @@ import app.smartconvo.ui.pressable
 import app.smartconvo.ui.bleed
 
 /**
- * Kit 07: the profile. The panorama with Edit profile, Publish, Activity and Settings over it; the name in an
- * italic book serif, @username, bio and counts; then the Shelf (what you published), discussions on it, and
- * your communities. The avatar anywhere in the app opens this page.
+ * Kit 07: the profile. Name, @username, bio and counts; Edit profile; then one list of Inbox, Activity, Saved and
+ * Settings (Instagram style); then Uploads (what you uploaded), discussions on them, and your communities. The avatar anywhere in the app opens this page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,6 +87,8 @@ internal fun ProfilePage(host: CommunitiesHost) {
     var error by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
+    var unread by remember { mutableIntStateOf(0) }
+    LaunchedEffect(refresh) { unread = runCatching { Api.inbox().count { !it.read } }.getOrDefault(unread) }
     LaunchedEffect(refresh) {
         scope.work({}, { error = it }) {
             val me = Api.myProfile(); profile = me
@@ -101,8 +102,8 @@ internal fun ProfilePage(host: CommunitiesHost) {
     val talks = shelf.sumOf { it.publication.discussions }
     val lineColor = app.smartconvo.ui.Line
     var tab by remember { mutableIntStateOf(0) }
-    // Morning Glacier 07: a plain page. Back, "Profile", activity and settings; who you are; Edit profile and
-    // Publish; then Shelf | Discussions.
+    // Morning Glacier 07: a plain page. Back and "Profile"; who you are; Edit profile; Inbox, Activity, Saved and
+    // Settings; then Uploads | Discussions.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 40.dp + app.smartconvo.ui.LocalDockSpace.current)) {
         item {
             Row(
@@ -114,8 +115,6 @@ internal fun ProfilePage(host: CommunitiesHost) {
                 Spacer(Modifier.width(4.dp))
                 Text("Profile", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, color = TextHi)
                 Spacer(Modifier.weight(1f))
-                KitIconButton(R.drawable.nk_bell, "Activity") { host.open("activity", "") }
-                KitIconButton(R.drawable.nk_gear, "Settings") { host.openSettings() }
             }
         }
         item {
@@ -140,7 +139,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
                     }
                 }
                 ConfirmEmailBanner()
-                Row(Modifier.fillMaxWidth().padding(top = 21.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 21.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(12.dp)).background(Card).border(1.dp, app.smartconvo.ui.Line, RoundedCornerShape(14.dp))
                             .pressable(label = "Edit profile") { editing = true },
@@ -150,26 +149,24 @@ internal fun ProfilePage(host: CommunitiesHost) {
                         Spacer(Modifier.width(8.dp))
                         Text("Edit profile", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = TextHi)
                     }
-                    Row(
-                        Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(12.dp)).background(app.smartconvo.ui.Pill)
-                            .pressable(label = "Publish") { host.open("publish", "") },
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(painterResource(R.drawable.nk_plus), null, Modifier.size(15.dp), tint = app.smartconvo.ui.OnPill)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Publish", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = app.smartconvo.ui.OnPill)
-                    }
                 }
-                // Shelf | Discussions, with their counts; the chosen one underlined in the accent.
+                // Instagram style: the extras live in one list here (Inbox moved from Community's top bar).
+                Column(Modifier.padding(bottom = 18.dp)) {
+                    MenuRow(R.drawable.nk_inbox, "Inbox", if (unread > 0) "$unread new" else null) { host.open("inbox", "") }
+                    MenuRow(R.drawable.nk_bell, "Activity") { host.open("activity", "") }
+                    MenuRow(R.drawable.nk_save, "Saved", "your bookmarks", strong = false) { host.open("saved", "") }
+                    MenuRow(R.drawable.nk_gear, "Settings") { host.openSettings() }
+                }
+                // Uploads | Discussions, with their counts; the chosen one underlined in the accent.
                 Row(Modifier.fillMaxWidth().drawBehind { drawLine(lineColor, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }) {
-                    listOf("Shelf" to shelf.size, "Discussions" to talks).forEachIndexed { i, (label, n) ->
+                    listOf("Uploads" to shelf.size, "Discussions" to talks).forEachIndexed { i, (label, n) ->
                         val on = tab == i
                         Column(Modifier.padding(end = 24.dp).pressable { tab = i }) {
                             Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(label, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (on) GoldText else Muted)
                                 Text("  $n", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (on) GoldText else Muted)
                             }
-                            Box(Modifier.width(if (label == "Shelf") 54.dp else 102.dp).height(2.dp).background(if (on) GoldText else Color.Transparent))
+                            Box(Modifier.width(if (i == 0) 66.dp else 102.dp).height(2.dp).background(if (on) GoldText else Color.Transparent))
                         }
                     }
                 }
@@ -190,7 +187,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
                 }
                 if (me == null && error == null) Spinner()
                 Status(error, true)
-                if (me != null && shelf.isEmpty()) Status("Publications you put out in your communities line up here.")
+                if (me != null && shelf.isEmpty()) Status("Files you upload to your communities line up here.")
             }
         }
         val rows = if (tab == 0) shelf else shelf.filter { it.publication.discussions > 0 }
@@ -213,7 +210,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
             Column(Modifier.padding(top = 18.dp)) {
                 Overline("Your communities")
                 me?.communities?.forEach { c -> CommunityRow(c) { host.open("community", c.id) } }
-                QuietButton("Start a community", Modifier.padding(top = 8.dp), icon = R.drawable.nk_plus) { host.open("create", "") }
+                if (me != null && me.communities.isEmpty()) Status("Start one from Community: the round + at the bottom right.")
             }
         }
     }
@@ -273,7 +270,7 @@ internal fun ActivityPage(host: CommunitiesHost) {
         val act = a
         if (act == null) item { if (error == null) Spinner() else Status(error, true) }
         else if (tab == 0) {
-            if (act.shelf.isEmpty() && act.replies.isEmpty()) item { Status("When readers discuss or react to what you published, it shows here.") }
+            if (act.shelf.isEmpty() && act.replies.isEmpty()) item { Status("When readers discuss or react to what you uploaded, it shows here.") }
             items(act.shelf, key = { "s" + it.publication.id }) { s ->
                 val p = s.publication
                 ActivityCard(p, "Your ${categoryName(p.category).lowercase()}", buildList {
@@ -295,7 +292,7 @@ internal fun ActivityPage(host: CommunitiesHost) {
                 }
             }
         } else {
-            if (act.fromCommunities.isEmpty()) item { Status("New publications from the communities you follow show here.") }
+            if (act.fromCommunities.isEmpty()) item { Status("New uploads from the communities you follow show here.") }
             items(act.fromCommunities, key = { "c" + it.id }) { p ->
                 ActivityCard(p, "${p.communityName} · ${ago(p.publishedAt)}", listOf(R.drawable.nk_bell to "New publication from a community you follow"), "Read it") { host.open("publication", p.id) }
             }
@@ -324,3 +321,36 @@ private fun ActivityCard(p: Publication, sub: String, lines: List<Pair<Int, Stri
     }
 }
 
+/** One line of the profile's list: icon, label, and a note or count on the right. */
+@Composable
+private fun MenuRow(icon: Int, label: String, note: String? = null, strong: Boolean = true, onClick: () -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth().pressable(label = label, onClick = onClick).padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = TextHi)
+            Spacer(Modifier.width(14.dp))
+            Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextHi, modifier = Modifier.weight(1f))
+            if (note != null) Text(note, fontSize = 13.sp, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal, color = if (strong) GoldText else Muted)
+            Icon(painterResource(R.drawable.nk_next), null, Modifier.padding(start = 6.dp).size(16.dp), tint = Muted)
+        }
+        Hairline()
+    }
+}
+
+/** Profile > Saved: the uploads you bookmarked, newest first. */
+@Composable
+internal fun SavedPage(host: CommunitiesHost) {
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf<List<Publication>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { scope.work({}, { error = it }) { items = Seen.keepAll(Api.saves()) } }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        KitTop("Saved", host.back)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + app.smartconvo.ui.LocalDockSpace.current)) {
+            val list = items
+            if (list == null && error == null) item { Spinner() }
+            if (list != null && list.isEmpty()) item { Status("Uploads you bookmark on Home or in a community show up here.") }
+            items(list.orEmpty(), key = { it.id }) { p -> PublicationRow(p, note = "${p.communityName} · ${ago(p.publishedAt)}") { host.open("publication", p.id) } }
+            item { Status(error, true) }
+        }
+    }
+}

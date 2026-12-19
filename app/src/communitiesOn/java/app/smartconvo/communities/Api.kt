@@ -107,7 +107,11 @@ data class PassageStats(
     val discussions: Int, val understood: Int, val loved: Int, val doubt: Int, val mine: Set<String>, val label: String,
 )
 
-data class Discover(val popular: List<Publication>, val verifiedNew: List<Publication>, val communities: List<Community>)
+data class Discover(
+    val popular: List<Publication>, val verifiedNew: List<Publication>, val communities: List<Community>,
+    /** People to follow (newer clouds only). */
+    val people: List<Person> = emptyList(),
+)
 
 /** A publication of mine with its busiest passage, for Activity. */
 data class ShelfActivity(val publication: Publication, val busiestLabel: String?, val busiestDiscussions: Int, val busiestDoubts: Int)
@@ -428,13 +432,16 @@ object Api {
     suspend fun discover(kind: String = "all"): Discover {
         val o = call("GET", "/discover?kind=${enc(kind)}")
         return Discover(o.optJSONArray("popular").map(::publication), o.optJSONArray("verified_new").map(::publication),
-            o.optJSONArray("communities").map(::community))
+            o.optJSONArray("communities").map(::community), o.optJSONArray("people").map(::person))
     }
 
     /** The cover image bytes, or null when the publication has none. */
     suspend fun cover(id: String): ByteArray? = runCatching { get(call("GET", "/publications/$id/cover").getString("url")) }.getOrNull()
 
     suspend fun save(id: String, on: Boolean) { call(if (on) "PUT" else "DELETE", "/publications/$id/save") }
+
+    /** Profile > Saved: the uploads I saved, newest first. */
+    suspend fun saves(): List<Publication> = call("GET", "/me/saves").optJSONArray("items").map(::publication)
 
     suspend fun discussions(id: String, passage: String? = null): List<Discussion> =
         call("GET", "/publications/$id/discussions" + (passage?.let { "?passage=${enc(it)}" } ?: "")).optJSONArray("items").map(::discussion)

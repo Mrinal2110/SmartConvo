@@ -104,6 +104,7 @@ object CommunitiesEntry {
             "person" -> PersonPage(host, arg)
             "search" -> androidx.compose.runtime.LaunchedEffect(route) { host.back(); host.openSearch() }
             "inbox" -> InboxPage(host)
+            "saved" -> SavedPage(host)
             else -> androidx.compose.runtime.LaunchedEffect(route) { host.back() }
         }
     }
