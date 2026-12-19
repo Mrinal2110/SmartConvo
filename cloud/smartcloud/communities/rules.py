@@ -42,6 +42,15 @@ def handle_problem(handle: str, official: bool = False) -> str | None:
     return None
 
 
+def handle_from_name(name: str, suffix: str) -> str:
+    """A hidden handle for a community made by name only (Bru, 19 Dec: communities show just a name). The name's
+    letters and digits joined by _, cut to fit, then "_" and [suffix], so two "Green Valley School"s both work."""
+    base = "_".join(re.findall(r"[a-z0-9]+", _fold(name)))[: 30 - len(suffix) - 1].strip("_") or "community"
+    if base in RESERVED or base.startswith(("dore", "docre", "smartconvo", "admin", "official", "support")):
+        base = "c_" + base[:20]
+    return f"{base}_{suffix}"
+
+
 def _skeleton(text: str) -> str:
     """What a name looks like, ignoring case, accents, spaces, _ and look-alike digits (0/o, 1/l, 5/s)."""
     t = unicodedata.normalize("NFKD", text.lower())

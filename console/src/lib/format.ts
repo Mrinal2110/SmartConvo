@@ -53,6 +53,7 @@ const ACTION_LABELS: Record<string, string> = {
   "staff.revoke": "Revoked role", "settings.update": "Changed settings", "demo.load": "Loaded demo data", "demo.remove": "Removed demo data", "job.rollup": "Analytics rollup",
   "job.purge": "Purged removed files", "official.community_create": "Created official community",
   "official.publication_create": "Started official post", "official.publish": "Published official post",
+  "hashtag.pin": "Pinned hashtag", "hashtag.unpin": "Unpinned hashtag", "hashtag.hide": "Hid hashtag", "hashtag.unhide": "Showed hashtag",
 };
 export const actionLabel = (a: string) => ACTION_LABELS[a] ?? a;
 export const ACTIONS = Object.keys(ACTION_LABELS);
