@@ -784,7 +784,7 @@ private fun dayOf(millis: Long): Long {
     return c.get(java.util.Calendar.YEAR) * 1000L + c.get(java.util.Calendar.DAY_OF_YEAR)
 }
 
-private fun dayLabel(millis: Long): String {
+internal fun dayLabel(millis: Long): String {
     val today = dayOf(System.currentTimeMillis())
     val yesterday = dayOf(System.currentTimeMillis() - 86_400_000L)
     return when (dayOf(millis)) {

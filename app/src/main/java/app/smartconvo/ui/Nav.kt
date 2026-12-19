@@ -59,8 +59,8 @@ sealed interface Dest {
     data object Settings : Dest
     /** The dore chat (all your files), opened from Home's chat button when Home is the deck. */
     data object DoreChat : Dest
-    /** The one Search page. */
-    data object Search : Dest
+    /** Search; [scope] is the place it was opened from: "space", "community" or "all". */
+    data class Search(val scope: String = "all") : Dest
     data class Talk(val docId: String? = null) : Dest
     /** A Community page, by route and argument (the module is behind a build flag, so it names its own pages). */
     data class Extra(val route: String, val arg: String) : Dest
@@ -174,14 +174,14 @@ fun MainScreen(vm: AppViewModel) {
     val host = CommunitiesHost(
         vm, openChat = { push(Dest.DocChat(it)) }, openDocument = { push(Dest.FileView(it)) }, back = { pop() },
         open = { r, a -> push(Dest.Extra(r, a)) }, openSettings = { push(Dest.Settings) },
-        openSearch = { push(Dest.Search) },
+        openSearch = { push(Dest.Search("community")) },
     )
     CompositionLocalProvider(
         LocalNav provides nav,
         LocalShell provides Shell(
             { adding = true }, { push(Dest.Settings) }, onLibrary = { go(TAB_SPACE) }, onChat = { if (HOME_DECK) push(Dest.DoreChat) else go(TAB_DORE) }, onCommunities = { go(TAB_COMMUNITY) },
             onProfile = { if (app.smartconvo.communities.CommunitiesEntry.ENABLED) push(Dest.Extra("profile", "")) else push(Dest.Settings) },
-            onSearch = { push(Dest.Search) },
+            onSearch = { push(Dest.Search()) }, onSearchIn = { push(Dest.Search(it)) },
         ),
     ) {
         NavDisplay(
@@ -219,6 +219,22 @@ fun MainScreen(vm: AppViewModel) {
                             ) {
                                 Dock(places, pager, onSelect = { i -> if (i == TAB_DORE && pager.currentPage == TAB_DORE) composerFocus.intValue++ else go(i) })
                             }
+                            // The round + beside the dock on My Space and Community (Bru, 19 Dec): what can be added there.
+                            var plusOpen by remember { mutableStateOf(false) }
+                            val place = pager.targetPage
+                            LaunchedEffect(place) { plusOpen = false }
+                            if (!typing && !vm.busy && vm.loadError == null && place != TAB_DORE) AddButton(
+                                plusOpen, { plusOpen = it },
+                                if (place == TAB_COMMUNITY) listOf(
+                                    AddAction(app.smartconvo.R.drawable.nk_up, "Upload a file") { host.open("publish", "") },
+                                    AddAction(app.smartconvo.R.drawable.nk_people, "Create a community") { host.open("create", "") },
+                                ) else listOf(
+                                    AddAction(app.smartconvo.R.drawable.nk_file, "Add a file") { picker.launch(PICK_MIMES) },
+                                    AddAction(app.smartconvo.R.drawable.nk_paste, "Paste text") { pasting = true },
+                                    AddAction(app.smartconvo.R.drawable.nk_camera, "Camera") { scanPages { shootPage() } },
+                                    AddAction(app.smartconvo.R.drawable.nk_folder, "Follow a folder") { folderPicker.launch(null) },
+                                ),
+                            )
                         }
                     }
                 }
@@ -244,7 +260,7 @@ fun MainScreen(vm: AppViewModel) {
                 }
                 entry<Dest.Settings> { SettingsScreen(vm, onBack = { pop() }) }
                 entry<Dest.DoreChat> { FullScreen { AskScreen(vm, docId = null, onOpenSource = { source = it }, active = top == Dest.DoreChat, onBack = { pop() }) } }
-                entry<Dest.Search> { SearchScreen(vm, host, onBack = { pop() }) }
+                entry<Dest.Search> { d -> SearchScreen(vm, host, d.scope, onBack = { pop() }) }
                 entry<Dest.Talk> { d -> if (d.docId != null) FilePlace(vm, d.docId, null, startTalk = true, onOpenSource = { source = it }, active = top == d) else TalkScreen(vm, null, onEnd = { pop() }) }
                 // Community pages (publication, profile, publish, …) open full screen over the places.
                 entry<Dest.Extra> { d -> FullScreen { Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Route(host, d.route, d.arg) } } }
@@ -343,7 +359,7 @@ internal fun encodeDest(d: Dest): String {
     when (d) {
         Dest.Tabs -> o.put("k", "tabs")
         Dest.Settings -> o.put("k", "settings")
-        Dest.Search -> o.put("k", "search")
+        is Dest.Search -> o.put("k", "search").put("scope", d.scope)
         Dest.DoreChat -> o.put("k", "dore")
         is Dest.DocChat -> o.put("k", "doc").put("doc", d.docId)
         is Dest.StackChat -> o.put("k", "stack").put("stack", d.stackId).put("talk", d.talk)
@@ -362,7 +378,7 @@ internal fun decodeDest(s: String): Dest? {
     return when (o.getString("k")) {
         "tabs" -> Dest.Tabs
         "settings" -> Dest.Settings
-        "search" -> Dest.Search
+        "search" -> Dest.Search(o.optString("scope").ifEmpty { "all" })
         "dore" -> Dest.DoreChat
         "doc" -> Dest.DocChat(o.getString("doc"))
         "stack" -> Dest.StackChat(o.getString("stack"), o.optBoolean("talk"))

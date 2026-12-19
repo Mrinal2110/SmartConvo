@@ -140,8 +140,8 @@ private sealed interface DocSheet {
 private val FILTERS = listOf("Documents", "Stacks")
 
 /**
- * My Space (Nocturne kit 03): a dated Timeline of every file, newest first. The newest is a feature card with
- * separate Chat and Talk actions. Search by title, nickname or stack; #stack chips filter the Timeline (a file
+ * My Space (Nocturne kit 03): a dated Timeline of every file, newest first. Search (top) finds files and chats;
+ * the round + beside the dock adds files; #stack chips filter the Timeline (a file
  * can be in several stacks) and show "Ask #stack" to chat across that stack. Tap a file to open its chat;
  * long-press for its options, or to select several and group them.
  */
@@ -174,11 +174,9 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 21.dp, end = 21.dp, bottom = 40.dp + LocalDockSpace.current)) {
             item {
-                // Glacier 03: "My Space" and the profile button.
-                // The shared place bar: Search and Profile at the same spot as on dore and Community.
-                PlaceTopBar(edge = 21.dp, start = {
-                    Text("My Space", style = Type.display.copy(fontSize = 32.sp, lineHeight = 38.sp), maxLines = 1, modifier = Modifier.padding(start = 9.dp).semantics { heading() })
-                })
+                // The shared place bar: Search (files and chats only) and Profile at the same spot as on Community. No
+                // "My Space" title: the dock already names the place (Bru, 19 Dec).
+                PlaceTopBar(edge = 21.dp, searchScope = "space")
             }
             item { WorkCard(vm) }
             if (vm.imports.any { it.ok == false }) item { ImportList(vm) }
@@ -203,16 +201,6 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                                 .semantics { contentDescription = if (oldestFirst) "Sorted oldest first. Show newest first" else "Sorted newest first. Show oldest first"; role = Role.Button },
                             contentAlignment = Alignment.Center,
                         ) { Icon(painterResource(R.drawable.nk_sort), null, Modifier.size(21.dp), tint = if (oldestFirst) Pill else Muted) }
-                        Spacer(Modifier.width(4.dp))
-                        Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).pressable(label = "Add a file", onClick = shell.onAdd)
-                                .semantics { contentDescription = "Add a file"; role = Role.Button },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(Modifier.size(39.dp).clip(RoundedCornerShape(14.dp)).background(Pill), contentAlignment = Alignment.Center) {
-                                Icon(painterResource(R.drawable.nk_plus), null, tint = OnPill, modifier = Modifier.size(24.dp))
-                            }
-                        }
                     }
                 }
                 if (docs.isEmpty()) item {
@@ -231,7 +219,6 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         onClick = { if (selected.isNotEmpty()) toggle(d.docId) else onOpen(d.docId) },
                         onToggle = { opened = if (opened == d.docId) null else d.docId },
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
-                        onTalk = { nav.push(Dest.Talk(d.docId)) }, onChat = { onOpen(d.docId) },
                         onSource = { ordinal -> nav.push(SourceJump.block(vm, d.docId, ordinal)) },
                         modifier = Modifier.riseIn(3 + i.coerceAtMost(8)),
                     )
@@ -359,14 +346,14 @@ private fun metaLine(vm: AppViewModel, d: DocumentRevision): String {
 /**
  * One file on the Glacier Timeline: the day on the left (Today in accent), a dot on the line, the file's @nickname
  * (or its title), its type and a chevron. Tap the file to go straight to its chat (Bru, 18 Dec). Tap the chevron to
- * open its details in place (title, stack and contents, what dore found, Talk and Chat) and again to close them.
+ * open its details in place (title, tag and contents, what dore found, View source) and again to close them.
  * Long-press for its options.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TimelineEntry(
     vm: AppViewModel, d: DocumentRevision, first: Boolean, last: Boolean, showDate: Boolean, expanded: Boolean,
-    selecting: Boolean, selected: Boolean, onClick: () -> Unit, onToggle: () -> Unit, onLongClick: () -> Unit, onTalk: () -> Unit, onChat: () -> Unit,
+    selecting: Boolean, selected: Boolean, onClick: () -> Unit, onToggle: () -> Unit, onLongClick: () -> Unit,
     onSource: (Int?) -> Unit, modifier: Modifier = Modifier,
 ) {
     val title = vm.titleOf(d.docId)
@@ -413,14 +400,14 @@ private fun TimelineEntry(
                 ) { Icon(painterResource(R.drawable.nk_down), if (expanded) "Close details" else "Show details", Modifier.size(18.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f }, tint = Muted) }
             }
             vm.backgroundReading[d.docId]?.first?.let { SlimBar(it, "Reading scanned pages", Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) }
-            if (expanded) FileDetails(vm, d, title, onTalk, onChat, onSource)
+            if (expanded) FileDetails(vm, d, title, onSource)
         }
     }
 }
 
 /** The opened Timeline row (Glacier "File details"). */
 @Composable
-private fun FileDetails(vm: AppViewModel, d: DocumentRevision, title: String, onTalk: () -> Unit, onChat: () -> Unit, onSource: (Int?) -> Unit) {
+private fun FileDetails(vm: AppViewModel, d: DocumentRevision, title: String, onSource: (Int?) -> Unit) {
     val facts = remember(d.docId, d.revision, vm.factsVersion) { runCatching { vm.keyFacts(d) }.getOrDefault(emptyList()).take(3) }
     val tables = remember(d.docId, d.revision) { d.blocks.asSequence().mapNotNull { b -> b.locator.table?.let { t -> (b.locator.page ?: 0) to t } }.distinct().count() }
     Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp)) {
@@ -443,10 +430,8 @@ private fun FileDetails(vm: AppViewModel, d: DocumentRevision, title: String, on
             Spacer(Modifier.width(6.dp))
             Icon(painterResource(R.drawable.nk_next), null, Modifier.size(14.dp), tint = Pill)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (TALK_ENABLED) FeatureButton("Talk", R.drawable.nk_wave, primary = false, Modifier.weight(1f), onTalk)
-            FeatureButton("Chat", R.drawable.nk_chat, primary = true, Modifier.weight(1f), onChat)
-        }
+        // No Chat or Talk buttons here (Bru, 19 Dec): tapping the file opens its chat, and Talk lives inside it.
+        Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -455,18 +440,6 @@ private fun FactLine(label: String, value: String, last: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 14.sp, color = Muted, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (last && value.any { it.isDigit() }) Ok else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).widthIn(max = 200.dp))
-    }
-}
-
-@Composable
-private fun FeatureButton(label: String, icon: Int, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.height(40.dp).clip(CircleShape).background(if (primary) Pill else Tint).clickable(onClick = onClick).semantics { role = Role.Button },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (primary) OnPill else TextHi)
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = if (primary) OnPill else TextHi, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
     }
 }
 

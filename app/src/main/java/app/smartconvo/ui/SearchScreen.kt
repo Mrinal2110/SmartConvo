@@ -35,49 +35,78 @@ import androidx.compose.ui.unit.sp
 import app.smartconvo.R
 
 /**
- * The one Search in the app. Files and stacks in My Space (by name, @nickname or #stack) and, when Community is
- * built in, communities by name or @handle, on one page. Opened from the search button beside the profile on
- * every place.
+ * Search, opened from the search button on each place. Each place searches its own things (Bru, 19 Dec):
+ * - My Space ([scope] "space"): your files (by name, /nickname or tag) and your chats (every question asked). Nothing
+ *   from Community.
+ * - Community ("community"): communities, people and hashtags.
+ * - dore's own chat ("all"): files, tags and, when Community is built in, communities.
  */
 @Composable
-fun SearchScreen(vm: AppViewModel, host: CommunitiesHost, onBack: () -> Unit) {
+fun SearchScreen(vm: AppViewModel, host: CommunitiesHost, scope: String = "all", onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val nav = LocalNav.current
+    val shell = LocalShell.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BackHandler(onBack = onBack)
+    val community = scope == "community" && app.smartconvo.communities.CommunitiesEntry.ENABLED
+    val space = scope == "space" || (scope == "community" && !community)
     val q = query.trim().lowercase().removePrefix("#").removePrefix("@").removePrefix("/")
-    val docs = if (q.isEmpty()) emptyList() else vm.documents.filter { d ->
+    val docs = if (q.isEmpty() || community) emptyList() else vm.documents.filter { d ->
         vm.titleOf(d.docId).lowercase().contains(q) || vm.nicknames[d.docId]?.lowercase()?.contains(q) == true ||
             vm.stacksOf(d.docId).any { it.name.lowercase().contains(q) }
     }.sortedByDescending { it.importedAtMillis }
-    val stacks = if (q.isEmpty()) emptyList() else vm.folders.filter { it.name.lowercase().contains(q) }
+    val stacks = if (q.isEmpty() || space || community) emptyList() else vm.folders.filter { it.name.lowercase().contains(q) }
+    var chats by remember { mutableStateOf<List<AppViewModel.ChatHit>>(emptyList()) }
+    LaunchedEffect(q, space) {
+        if (!space || q.length < 2) { chats = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(200)
+        chats = vm.searchChats(q)
+    }
+    val openChat: (Scope) -> Unit = { s ->
+        when (s) {
+            is Scope.OneDocument -> nav.push(Dest.DocChat(s.docId))
+            is Scope.InFolder -> nav.push(Dest.StackChat(s.folderId))
+            else -> { vm.pendingTarget = s; shell.onChat() }
+        }
+    }
     FullScreen {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
-            KitTop("Search", onBack)
+            KitTop(if (community) "Search Community" else if (space) "Search My Space" else "Search", onBack)
             KitField(
                 query, { query = it.take(60) },
-                if (app.smartconvo.communities.CommunitiesEntry.ENABLED) "Files, stacks or communities" else "Files or stacks",
+                when {
+                    community -> "Communities, people or hashtags"
+                    space -> "Files or chats"
+                    app.smartconvo.communities.CommunitiesEntry.ENABLED -> "Files, tags or communities"
+                    else -> "Files or tags"
+                },
                 Modifier.focusRequester(focus),
             )
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)) {
                 if (stacks.isNotEmpty()) {
-                    item { Overline("Stacks") }
+                    item { Overline("Tags") }
                     items(stacks, key = { "s" + it.id }) { f ->
                         ResultRow(R.drawable.nk_stack, "#" + f.name, countLabel(f.docIds.size)) { nav.push(Dest.StackChat(f.id)) }
                     }
                 }
                 if (docs.isNotEmpty()) {
-                    item { Overline("My Space") }
+                    item { Overline(if (space) "Files" else "My Space") }
                     items(docs, key = { "d" + it.docId }) { d ->
                         val sub = listOfNotNull(vm.nicknames[d.docId]?.let { "/$it" }, formatTag(d.format), vm.stacksOf(d.docId).firstOrNull()?.let { "#" + it.name })
                         ResultRow(R.drawable.nk_file, vm.titleOf(d.docId), sub.joinToString(" · ")) { nav.push(Dest.DocChat(d.docId)) }
                     }
                 }
-                if (q.isNotEmpty() && docs.isEmpty() && stacks.isEmpty()) item {
-                    Text("No files or stacks match \"${query.trim()}\".", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 16.dp))
+                if (chats.isNotEmpty()) {
+                    item { Overline("Chats") }
+                    items(chats, key = { "c" + it.scope.hashCode() + it.atMillis }) { c ->
+                        ResultRow(R.drawable.nk_chat, "\u201C" + c.question + "\u201D", vm.scopeLabel(c.scope) + " · " + dayLabel(c.atMillis)) { openChat(c.scope) }
+                    }
                 }
-                item { app.smartconvo.communities.CommunitiesEntry.SearchResults(host, query.trim()) }
+                if (!community && q.length >= 2 && docs.isEmpty() && stacks.isEmpty() && chats.isEmpty()) item {
+                    Text(if (space) "No files or chats match \"${query.trim()}\"." else "No files or tags match \"${query.trim()}\".", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 16.dp))
+                }
+                if (!space) item { app.smartconvo.communities.CommunitiesEntry.SearchResults(host, query.trim(), withPeople = community) }
             }
         }
     }
