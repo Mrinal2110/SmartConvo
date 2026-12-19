@@ -288,6 +288,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Per-account settings: the first library keeps the old keys, so nothing is lost on upgrade. */
     private fun key(k: String) = if (libraryId == "personal") k else "${k}_$libraryId"
 
+    /** Set when the files on this phone couldn't be opened; Home shows it with a Retry button instead of loading forever. */
+    var loadError by mutableStateOf<String?>(null); private set
+
+    // Must come after every state that open() touches (loadError above): Kotlin sets properties in file order, and a
+    // property declared below this block is still null while it runs, which crashed the app at start (0.9.8 smoke test).
     init {
         mode?.let { open(it) }
     }
@@ -326,9 +331,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) { useAccount(null) }
         }
     }
-
-    /** Set when the files on this phone couldn't be opened; Home shows it with a Retry button instead of loading forever. */
-    var loadError by mutableStateOf<String?>(null); private set
 
     /** Tries opening this phone's files again after [loadError]. */
     fun retryOpen() { if (!busy) open(Mode.PERSONAL) }
