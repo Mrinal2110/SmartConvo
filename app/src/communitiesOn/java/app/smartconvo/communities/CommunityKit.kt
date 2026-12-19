@@ -177,7 +177,7 @@ internal fun CommunityRow(c: Community, note: String? = null, onClick: () -> Uni
                 Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Verified(c.verified)
             }
-            Text(note ?: "@${c.handle} · ${count(c.followers, "follower")}", fontSize = 14.sp, color = Muted, maxLines = 1)
+            Text(note ?: count(c.followers, "follower"), fontSize = 14.sp, color = Muted, maxLines = 1)
         }
     }
 }

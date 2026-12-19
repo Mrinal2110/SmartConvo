@@ -181,12 +181,14 @@ fun KitChips(labels: List<String>, selected: Int, modifier: Modifier = Modifier,
 
 /** Text tabs with an amber underline under the chosen one (Following / Discover). */
 @Composable
-fun KitTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+fun KitTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, even: Boolean = false, onSelect: (Int) -> Unit) {
     Column(modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        // even: each tab takes an equal share of the width, label centred (Instagram style).
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (even) Arrangement.Start else Arrangement.spacedBy(24.dp)) {
             labels.forEachIndexed { i, l ->
                 val on = i == selected
-                Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).pressable { onSelect(i) }.semantics { role = Role.Tab; this.selected = on }) {
+                val size = if (even) Modifier.weight(1f) else Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)
+                Column(size.pressable { onSelect(i) }.semantics { role = Role.Tab; this.selected = on }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(l, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = if (on) GoldText else Muted, modifier = Modifier.padding(vertical = 8.dp))
                     Box(Modifier.height(2.dp).fillMaxWidth().background(if (on) GoldText else Color.Transparent))
                 }

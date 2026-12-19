@@ -520,7 +520,7 @@ private fun FeedCard(
             if (look.showSource || look.showDate || look.showVerified || look.showPinned) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (look.showSource) {
                     Monogram(p.communityName, 24) // the app's community mark, as on Community and post pages
-                    Text("@${p.communityHandle}", fontSize = 13.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(p.communityName, fontSize = 13.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
                 }
                 // The app's verified mark after the name, the same one Community shows.
@@ -626,7 +626,7 @@ private fun DetailSheet(h: HomePost, look: HomeLook, saved: Boolean, onSave: () 
             Text(p.communityName + if (p.verified) " · Verified" else "", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 8.dp))
         }
         Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextHi, modifier = Modifier.padding(top = 12.dp))
-        Text("@${p.communityHandle} · ${homeSize(p.size)}${p.pages?.let { " · $it pages" } ?: ""} · ${ago(p.publishedAt)}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+        Text("${p.communityName} · ${homeSize(p.size)}${p.pages?.let { " · $it pages" } ?: ""} · ${ago(p.publishedAt)}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
         Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(14.dp)) {
             Text("Description", fontSize = 12.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = Muted)
             Text(p.description.ifBlank { "No description." }, fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, modifier = Modifier.padding(top = 4.dp))

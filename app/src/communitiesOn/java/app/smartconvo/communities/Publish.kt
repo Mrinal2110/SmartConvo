@@ -193,8 +193,8 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 20.dp)) {
-            KitTop(if (notice) "New notice" else "New publication", host.back) {
-                if (done == null) PillButton("Publish", enabled = ready, visual = 38.dp) {
+            KitTop(if (notice) "New notice" else "Upload a file", host.back) {
+                if (done == null) PillButton("Upload", enabled = ready, visual = 38.dp) {
                     val opts = PublishOptions(
                         category = CATEGORIES[category].first, description = description.trim(), pages = file?.pages,
                         contents = file?.contents.orEmpty(), allowSaving = allowSaving, allowDiscussions = discussions && !notice,
@@ -220,7 +220,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
         if (published != null) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Cover(published, Modifier.width(150.dp).height(214.dp))
-                Text("Published to ${published.communityName.ifEmpty { current?.name.orEmpty() }}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp), textAlign = TextAlign.Center)
+                Text("Uploaded to ${published.communityName.ifEmpty { current?.name.orEmpty() }}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp), textAlign = TextAlign.Center)
                 Text(if (notify) "Followers get it in their feed and a notification." else "Followers find it in their feed.", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
                 Row(Modifier.padding(top = 18.dp)) {
                     QuietButton("Done") { host.back() }
@@ -234,11 +234,11 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             ConfirmEmailBanner()
             if (fromDraft != null) Text(
                 "Finishing \u201c${fromDraft.title}\u201d, which didn't finish uploading. Its details are filled in. " +
-                    if (fromDraft.kind == "text") "Paste the text again, then publish." else "Choose the file again, then publish.",
+                    if (fromDraft.kind == "text") "Paste the text again, then upload." else "Choose the file again, then upload.",
                 fontSize = 14.sp, color = Muted, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
             )
             if (communities.size > 1) {
-                Overline("Post to")
+                Overline("Upload to")
                 KitChips(communities.map { it.name }, communities.indexOfFirst { it.id == cid }.coerceAtLeast(0)) { cid = communities[it].id }
             }
             if (!notice) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -296,7 +296,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             Spacer(Modifier.height(12.dp))
             if (notice) {
                 Text(
-                    "Posting as ${current?.name ?: "your community"}. No rights checkbox for notices.",
+                    "Sending as ${current?.name ?: "your community"}. No rights checkbox for notices.",
                     fontSize = 14.sp, color = Muted, modifier = Modifier.padding(bottom = 6.dp),
                 )
             } else Row(Modifier.fillMaxWidth().pressable { rights = !rights }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

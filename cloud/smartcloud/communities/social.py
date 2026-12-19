@@ -112,12 +112,40 @@ def discover(kind: str = Query(default="all", pattern="^(all|school|books|societ
     q = db.collection("communities").where(filter=fs.FieldFilter("status", "==", "active"))
     if kind != "all":
         q = q.where(filter=fs.FieldFilter("kind", "==", kind))
-    communities = sorted(((s.id, s.to_dict()) for s in q.limit(100).stream()),
-                         key=lambda x: (not x[1].get("official"), not x[1].get("verified"), -x[1].get("followers", 0),
-                                        x[1].get("handle", "")))[:12]
+    ranked = sorted(((s.id, s.to_dict()) for s in q.limit(200 if kind == "all" else 100).stream()),
+                    key=lambda x: (not x[1].get("official"), not x[1].get("verified"), -x[1].get("followers", 0),
+                                   x[1].get("handle", "")))
+    # "all": up to 12 of each kind, so Community's Discover can show one row per kind (Bru, 19 Dec).
+    per_kind: dict[str, int] = {}
+    communities = []
+    for cid, d in ranked:
+        k = d.get("kind", "other")
+        if per_kind.get(k, 0) < 12:
+            per_kind[k] = per_kind.get(k, 0) + 1
+            communities.append((cid, d))
+    if kind != "all":
+        communities = communities[:12]
     return {"popular": [publication_out(pid, p) for pid, p in popular],
             "verified_new": [publication_out(pid, p) for pid, p in verified],
-            "communities": [community_out(cid, d, _follows(db, c.uid, cid)) for cid, d in communities]}
+            "communities": [community_out(cid, d, _follows(db, c.uid, cid)) for cid, d in communities],
+            "people": _people_to_follow(db, c.uid)}
+
+
+def _people_to_follow(db, me: str, limit: int = 12) -> list[dict]:
+    """People with the most followers who have a username, apart from you and people you already follow."""
+    from .people import person_out
+    fs = _fs()
+    out = []
+    for s in db.collection("users").order_by("followers_people", direction=fs.Query.DESCENDING).limit(60).stream():
+        d = s.to_dict() or {}
+        if s.id == me or not d.get("username") or d.get("disabled"):
+            continue
+        p = person_out(db, s.id, me, d)
+        if not p["you_follow"]:
+            out.append(p)
+        if len(out) >= limit:
+            break
+    return out
 
 
 # ---------------------------------------------------------------- cover
@@ -203,6 +231,20 @@ def unsave(pid: str, c: Caller = Depends(caller)) -> dict:
         return {"saved": False}
 
     return run(db.transaction())
+
+
+@router.get("/me/saves")
+def my_saves(c: Caller = Depends(caller)) -> dict:
+    """Profile > Saved: the uploads I saved, newest save first (still ready ones only)."""
+    db = backend.get().db
+    fs = _fs()
+    rows = [s.to_dict() for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(300).stream()]
+    rows.sort(key=lambda r: _iso(r.get("created_at")) or "", reverse=True)
+    refs = [db.collection("publications").document(r["publication_id"]) for r in rows[:100]]
+    got = {s.id: s.to_dict() for s in (db.get_all(refs) if refs else []) if s.exists}
+    items = [publication_out(r["publication_id"], got[r["publication_id"]]) for r in rows[:100]
+             if r["publication_id"] in got and got[r["publication_id"]].get("status") == "ready"]
+    return {"items": items}
 
 
 # ---------------------------------------------------------------- passages: discussions and reactions

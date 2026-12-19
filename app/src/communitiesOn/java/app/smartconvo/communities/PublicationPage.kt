@@ -130,7 +130,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
     val listener = remember { Listener(context) }
     DisposableEffect(Unit) { onDispose { listener.shutdown() } }
     LaunchedEffect(id) {
-        runCatching { Seen.keep(Api.publication(id)) }.onSuccess { p = it }.onFailure { if (p == null) error = (it as? ApiError)?.message ?: "Couldn't open this publication." }
+        runCatching { Seen.keep(Api.publication(id)) }.onSuccess { p = it }.onFailure { if (p == null) error = (it as? ApiError)?.message ?: "Couldn't open this upload." }
         p?.let { pub -> runCatching { community = Seen.keep(Api.community(pub.communityId)) } }
         CommunitiesEntry.event(Event.PUBLICATION_OPEN)
     }
@@ -159,7 +159,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
             Api.save(pub.id, true)
             val bytes = Api.download(pub)
             val done: (String?) -> Unit = { docId ->
-                if (docId == null) error = "This publication couldn't be saved on this phone."
+                if (docId == null) error = "This upload couldn't be saved on this phone."
                 else { Links.save(Link(pub.id, docId, pub.sha256, pub.title, pub.communityName)); p = pub.copy(saves = pub.saves + 1) }
             }
             if (pub.kind == "text") host.vm.importText(pub.title, bytes.decodeToString(), done) else host.vm.importBytes(fileName(pub), bytes, done)
@@ -181,7 +181,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
                     DropdownMenu(menu, { menu = false }, containerColor = Card) {
                         DropdownMenuItem({ Text("Open ${pub.communityName}") }, { menu = false; host.open("community", pub.communityId) })
                         DropdownMenuItem({ Text("Ask ${pub.communityName} privately") }, { menu = false; privately = "" })
-                        if (community?.isAdmin == true) DropdownMenuItem({ Text("Remove publication", color = Danger) }, {
+                        if (community?.isAdmin == true) DropdownMenuItem({ Text("Remove upload", color = Danger) }, {
                             menu = false
                             scope.work({ busy = it }, { error = it }) { Api.withdraw(pub.id); host.back() }
                         })
@@ -418,7 +418,7 @@ private fun PassageSheet(p: Publication, b: app.smartconvo.engine.Block, initial
             }
         }
         if (!p.allowDiscussions) {
-            Status("${p.communityName} turned discussions off for this publication.")
+            Status("${p.communityName} turned discussions off for this upload.")
             return@Column
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp).padding(top = 12.dp)) {
