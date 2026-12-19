@@ -174,6 +174,14 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     val docs = vm.documents
         .filter { stack == null || it.docId in stack.docIds }
         .let { l -> if (byAdded) l.sortedByDescending { it.importedAtMillis } else l.sortedByDescending { activity(it) } }
+    // Tag chats (#Money) sit in the same recent list, by their last question (handoff 19 Dec). Not in "date added" or
+    // inside a tag, where only files are listed.
+    val tagChats = if (byAdded || stack != null) emptyList() else vm.history.mapNotNull { h ->
+        val f = (scopeOfKey(h.scopeKey) as? Scope.InFolder)?.let { s -> vm.folders.firstOrNull { it.id == s.folderId } } ?: return@mapNotNull null
+        f to h
+    }
+    val rows: List<Any> = if (tagChats.isEmpty()) docs else (docs.map { it to activity(it) } + tagChats.map { it to it.second.lastAtMillis })
+        .sortedByDescending { it.second }.map { it.first }
     val haptics = LocalHapticFeedback.current
 
     Box(Modifier.fillMaxSize()) {
@@ -215,11 +223,16 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         PillButton("Add a file", kit(R.drawable.nk_plus), onClick = shell.onAdd)
                     }
                 }
-                itemsIndexed(docs, key = { _, d -> d.docId }) { i, d ->
-                    val prev = docs.getOrNull(i - 1)
-                    val showDate = prev == null || dayOf(prev.importedAtMillis) != dayOf(d.importedAtMillis)
+                itemsIndexed(rows, key = { _, r -> if (r is DocumentRevision) r.docId else "tag:" + (r as Pair<*, *>).let { (it.first as Folder).id } }) { i, r ->
+                    if (r !is DocumentRevision) {
+                        @Suppress("UNCHECKED_CAST") val (f, h) = r as Pair<Folder, app.smartconvo.data.ChatSummary>
+                        TagChatRow(vm, f, h, Modifier.riseIn(3 + i.coerceAtMost(8))) { onAsk(Scope.InFolder(f.id)) }
+                        return@itemsIndexed
+                    }
+                    val d = r
+                    val showDate = false
                     TimelineEntry(
-                        vm, d, lastChat[d.docId], first = i == 0, last = i == docs.lastIndex, showDate = showDate, expanded = opened == d.docId,
+                        vm, d, lastChat[d.docId], first = i == 0, last = i == rows.lastIndex, showDate = showDate, expanded = opened == d.docId,
                         selecting = selected.isNotEmpty(), selected = d.docId in selected,
                         onClick = { if (selected.isNotEmpty()) toggle(d.docId) else onOpen(d.docId) },
                         onToggle = { opened = if (opened == d.docId) null else d.docId },
@@ -421,6 +434,24 @@ private fun TimelineEntry(
             vm.backgroundReading[d.docId]?.first?.let { SlimBar(it, "Reading scanned pages", Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) }
             if (expanded) FileDetails(vm, d, title, onSource)
         }
+    }
+}
+
+/** A tag's chat in the recent list: "#Money", its last question and when. Tap opens the tag chat. */
+@Composable
+private fun TagChatRow(vm: AppViewModel, f: Folder, h: app.smartconvo.data.ChatSummary, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(18.dp)).pressable(label = "Chat with #" + f.name, onClick = onClick)
+            .padding(start = 10.dp, end = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("#" + f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("\u201C" + vm.parseMention(h.lastQuestion).third + "\u201D · " + whenLabel(h.lastAtMillis), fontSize = 13.sp, color = Muted,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        Text("TAG", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = Muted, modifier = Modifier.padding(horizontal = 8.dp))
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.nk_next), null, Modifier.size(16.dp), tint = Muted) }
     }
 }
 

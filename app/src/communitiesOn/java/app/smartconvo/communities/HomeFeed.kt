@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -364,7 +365,8 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 Modifier.fillMaxSize().nestedScroll(headWatch),
                 state = list,
                 contentPadding = PaddingValues(
-                    start = look.sideDp.dp, end = look.sideDp.dp,
+                    // The edge hashtags live in this gutter, so it is never narrower than they are (they don't cover posts).
+                    start = look.sideDp.coerceAtLeast(EDGE_GUTTER_DP).dp, end = look.sideDp.coerceAtLeast(EDGE_GUTTER_DP).dp,
                     top = with(density) { (statusPx + barPx).toDp() } + 12.dp, bottom = 96.dp + LocalDockSpace.current,
                 ),
                 verticalArrangement = Arrangement.spacedBy(look.gapDp.dp),
@@ -456,15 +458,27 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     ) { KeywordPicker(vm.keywords, Modifier.padding(horizontal = 20.dp)) { vm.updateKeywords(it) } }
 }
 
+/** Width of the side gutter the edge hashtags sit in; Home's posts never start inside it. */
+private const val EDGE_GUTTER_DP = 30
+
+/** Lays a child on its side (text reading up on the left edge, down on the right) and swaps its width and height. */
+private fun Modifier.sideways(left: Boolean): Modifier = layout { m, c ->
+    val p = m.measure(androidx.compose.ui.unit.Constraints(maxWidth = c.maxHeight, maxHeight = c.maxWidth))
+    layout(p.height, p.width) {
+        p.placeWithLayer(-(p.width - p.height) / 2, (p.width - p.height) / 2) { rotationZ = if (left) -90f else 90f }
+    }
+}
+
 /**
  * The reader's hashtags at the left and right edges (handoff 19 Dec): all of them (up to [Keywords.MAX], 21), spread
  * over the whole height from under the top bar to above the dock, alternating sides at uneven heights so no two face
- * each other. No dot. Lit ones turn solid ink (white in dark) with a small soft shadow and grow a little; no colour,
- * no glow. In "dots" mode an unlit hashtag is a small empty pill and only lit ones show their word. Nothing animates
- * forever (PR 52: an endless pulse kept cheap phones drawing 60 frames a second); only the lit scale eases once.
+ * each other. No dot, no colour, no glow. They stay in the side gutter so they never cover a post (Master, 19 Dec):
+ * an unlit hashtag is a short faint tab; a lit one turns solid ink (white in dark) and shows its word sideways along
+ * the edge. In "dots" mode it is the same. Nothing animates forever (PR 52: an endless pulse kept cheap phones
+ * drawing 60 frames a second); only the lit scale eases once.
  */
 @Composable
-private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLook, ink: FeedInk, dots: Boolean, topPx: Float, bottomPx: Float, onTap: (String) -> Unit) {
+private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLook, ink: FeedInk, @Suppress("UNUSED_PARAMETER") dots: Boolean, topPx: Float, bottomPx: Float, onTap: (String) -> Unit) {
     val shownKeywords = keywords.take(Keywords.MAX)
     val count = shownKeywords.size
     // Small fixed offsets (in slots) so the spacing looks uneven but never lets a left and right hashtag line up.
@@ -476,26 +490,28 @@ private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLoo
             val onLeft = i % 2 == 0
             // One slot per hashtag down the screen; sides alternate, so left and right interleave.
             val pct = ((i + 0.5f + jitter[i % jitter.size]) / count).coerceIn(0.02f, 0.98f)
-            val nudge = (i / 2 % 3) * 3
             val on = k.lowercase() in lit
-            val fill = ink.text
             val scale by animateFloatAsState(if (on) look.chipLitScale / 100f else 1f, tween(240), label = "s$k")
             var hPx by remember { mutableIntStateOf(0) }
-            val shape = if (dots && !on) CircleShape else if (onLeft) RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp) else RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)
+            val shape = if (onLeft) RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp) else RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)
             Box(
                 Modifier.align(if (onLeft) Alignment.TopStart else Alignment.TopEnd)
-                    .offset { IntOffset(if (onLeft) nudge.dp.roundToPx() + 4.dp.roundToPx() else -(nudge.dp.roundToPx() + 4.dp.roundToPx()), (topPx + span * pct - hPx / 2f).toInt()) }
+                    .offset { IntOffset(0, (topPx + span * pct - hPx / 2f).toInt()) }
                     .onSizeChanged { hPx = it.height }
-                    .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (on) 1f else look.chipOpacity / 100f }
-                    .then(if (on) Modifier.shadow(3.dp, shape) else Modifier)
-                    .clip(shape).background(if (on) fill else ink.bg)
-                    .border(1.dp, if (on) fill else ink.subtle, shape)
-                    .pressable(label = k) { onTap(k) }
-                    .padding(horizontal = if (dots && !on) 5.dp else 8.dp, vertical = if (dots && !on) 5.dp else 4.dp),
-                contentAlignment = Alignment.Center,
+                    // A thumb-sized touch area in the gutter, around the small visible tab.
+                    .width(EDGE_GUTTER_DP.dp).pressable(label = k) { onTap(k) },
+                contentAlignment = if (onLeft) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
-                if (!dots || on) Text(k.uppercase(), fontSize = look.chipSp.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold,
-                    color = if (on) ink.bg else ink.muted, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
+                if (on) Box(
+                    Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+                        .shadow(3.dp, shape).clip(shape).background(ink.text)
+                        .sideways(onLeft).padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(k.uppercase(), fontSize = look.chipSp.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold, color = ink.bg, maxLines = 1)
+                } else Box(
+                    Modifier.padding(vertical = 10.dp).size(width = 5.dp, height = 22.dp)
+                        .graphicsLayer { alpha = look.chipOpacity / 100f }.clip(shape).background(ink.muted),
+                )
             }
         }
     }
