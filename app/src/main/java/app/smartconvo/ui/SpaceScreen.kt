@@ -225,7 +225,9 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 }
                 itemsIndexed(rows, key = { _, r -> if (r is DocumentRevision) r.docId else "tag:" + (r as Pair<*, *>).let { (it.first as Folder).id } }) { i, r ->
                     if (r !is DocumentRevision) {
-                        @Suppress("UNCHECKED_CAST") val (f, h) = r as Pair<Folder, app.smartconvo.data.ChatSummary>
+                        val p = r as Pair<*, *>
+                        val f = p.first as Folder
+                        val h = p.second as app.smartconvo.data.ChatSummary
                         TagChatRow(vm, f, h, Modifier.riseIn(3 + i.coerceAtMost(8))) { onAsk(Scope.InFolder(f.id)) }
                         return@itemsIndexed
                     }
