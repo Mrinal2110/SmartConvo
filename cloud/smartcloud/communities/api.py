@@ -463,21 +463,31 @@ def _ensure_keywords(db) -> None:
 
 
 @router.get("/posts")
-def posts_by_keyword(keywords: str = Query(min_length=1, max_length=900), c: Caller = Depends(caller)) -> dict:
-    """Keyword search over every published post, not only popular or verified ones: newest first, each with the
-    keywords it matched. The keywords come from the person's own picks on the phone and are not stored."""
+def posts_by_keyword(keywords: str = Query(min_length=1, max_length=900),
+                     before: str | None = Query(default=None, max_length=40),
+                     limit: int = Query(default=60, ge=1, le=60), c: Caller = Depends(caller)) -> dict:
+    """Keyword (hashtag) search over every published post, not only popular or verified ones: newest first, each
+    with the keywords it matched, a page at a time ([before]: the previous page's next_before). The keywords come
+    from the person's own picks on the phone and are not stored."""
     wanted = rules.keyword_list(keywords)
     if not wanted:
-        return {"items": []}
+        return {"items": [], "next_before": None}
     db = backend.get().db
     fs = _fs()
     _ensure_keywords(db)
     q = (db.collection("publications").where(filter=fs.FieldFilter("status", "==", "ready"))
-         .where(filter=fs.FieldFilter("keywords", "array_contains_any", wanted))
-         .order_by("published_at", direction=fs.Query.DESCENDING).limit(60))
+         .where(filter=fs.FieldFilter("keywords", "array_contains_any", wanted)))
+    if before:
+        try:
+            q = q.where(filter=fs.FieldFilter("published_at", "<", datetime.fromisoformat(before.replace("Z", "+00:00"))))
+        except ValueError:
+            raise HTTPException(422, "bad before")
+    raw = list(q.order_by("published_at", direction=fs.Query.DESCENDING).limit(limit + 1).stream())
+    nxt = _iso(raw[limit - 1].to_dict()["published_at"]) if len(raw) > limit else None
+    raw = raw[:limit]
     items = []
     active: dict[str, bool] = {}
-    for s in q.stream():
+    for s in raw:
         d = s.to_dict()
         cid = d["community_id"]
         if cid not in active:
@@ -486,7 +496,7 @@ def posts_by_keyword(keywords: str = Query(min_length=1, max_length=900), c: Cal
             continue  # hidden or removed community
         have = set(d.get("keywords") or [])
         items.append(publication_out(s.id, d) | {"matched": [k for k in wanted if k in have]})
-    return {"items": items}
+    return {"items": items, "next_before": nxt}
 
 
 @router.get("/communities/{cid}/publications")
