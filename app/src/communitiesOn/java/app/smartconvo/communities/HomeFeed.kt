@@ -420,9 +420,8 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                     // # opens the hashtags (Bru, 19 Dec: was +).
                     Box(Modifier.align(Alignment.CenterStart)) { PlaceAction(R.drawable.nk_hash, "Hashtags") { picking = true } }
                     BrandMark(24f, Modifier.align(Alignment.Center))
+                    // Chat with dore (all files at once) is taken out in the handoff experiment (Master, 19 Dec): top bar is # · dore. · bell.
                     Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-                        PlaceAction(R.drawable.nk_chat, "Chat with dore") { openChat() }
-                        Spacer(Modifier.width(8.dp))
                         Box {
                             PlaceAction(R.drawable.nk_bell, "Inbox") { host.open("inbox", "") }
                             if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(GoldText))
