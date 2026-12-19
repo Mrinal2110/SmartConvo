@@ -202,7 +202,8 @@ def own(raw: list[str], hidden: frozenset[str] | set[str] = frozenset(), limit: 
     out: list[str] = []
     for r in raw:
         t = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(r).strip().lstrip("#"))
-        t = " ".join(re.sub(r"[^0-9a-z ]+", " ", t.replace("-", " ").replace("_", " ").lower()).split())
+        # Accents off like search keywords ("#Café" -> "cafe", not "caf"), so readers' searches find it.
+        t = " ".join(re.sub(r"[^0-9a-z ]+", " ", _fold(t.replace("-", " ").replace("_", " "))).split())
         if not t or len(t) > 40 or len(t.split()) > 3 or t in hidden or t in out:
             continue
         out.append(t)
