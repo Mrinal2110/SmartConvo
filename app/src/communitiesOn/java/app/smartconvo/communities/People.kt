@@ -189,7 +189,7 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
 }
 
 @Composable
-private fun PersonRow(x: Person, action: String, primary: Boolean, onOpen: () -> Unit, onAction: () -> Unit) {
+internal fun PersonRow(x: Person, action: String, primary: Boolean, onOpen: () -> Unit, onAction: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).pressable(label = "Open ${x.name}'s page", onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
             Initials(x.name, 42)

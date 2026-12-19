@@ -232,23 +232,47 @@ internal fun ConfirmEmailBanner() {
     }
 }
 
-/** Communities by name or @handle, as one part of the app's one Search page (ui/SearchScreen). */
+/**
+ * Community search, as one part of the app's Search page (ui/SearchScreen): communities by name, and from
+ * Community's own search also people and hashtags (the # list's popular ones that match).
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun CommunitySearchResults(host: CommunitiesHost, query: String) {
+internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPeople: Boolean = false) {
     var results by remember { mutableStateOf<List<Community>>(emptyList()) }
+    var people by remember { mutableStateOf<List<Person>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(query) {
         error = null
-        if (query.length < 2) { results = emptyList(); return@LaunchedEffect }
+        if (query.length < 2) { results = emptyList(); people = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(300)
-        try { results = Api.search(query) }
+        try {
+            results = Api.search(query)
+            people = if (withPeople) runCatching { Api.searchPeople(query.removePrefix("@")) }.getOrDefault(emptyList()) else emptyList()
+        }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { results = emptyList(); error = "Community search failed. Check your connection." }
     }
+    val want = query.trim().lowercase().removePrefix("#").replace(" ", "")
+    val tags = if (!withPeople || want.length < 2) emptyList() else app.smartconvo.ui.Keywords.cloud.orEmpty()
+        .flatMap { it.second }.filter { (t, _) -> t.replace(" ", "").contains(want) }.distinctBy { it.first }.take(12)
     Column {
         if (results.isNotEmpty()) Overline("Communities")
         results.forEach { c -> CommunityRow(c) { Seen.keep(c); host.open("community", c.id) } }
-        if (query.length >= 2 && results.isEmpty()) Status(error ?: "No communities match.", error != null)
+        if (people.isNotEmpty()) Overline("People")
+        people.forEach { x -> PersonRow(x, if (x.youFollow) "Following" else "Follow", primary = !x.youFollow, onOpen = { host.open("person", x.username) }) { host.open("person", x.username) } }
+        if (tags.isNotEmpty()) {
+            Overline("Hashtags")
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tags.forEach { (t, n) ->
+                    val on = t in host.vm.keywords
+                    app.smartconvo.ui.KitChip(app.smartconvo.ui.Keywords.tag(t) + "  $n", on) {
+                        host.vm.updateKeywords(if (on) host.vm.keywords - t else (host.vm.keywords + t).distinct())
+                    }
+                }
+            }
+        }
+        if (query.length >= 2 && results.isEmpty() && people.isEmpty() && tags.isEmpty()) Status(error ?: if (withPeople) "No communities, people or hashtags match." else "No communities match.", error != null)
     }
 }
 

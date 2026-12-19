@@ -133,6 +133,10 @@ internal fun PlaceAction(icon: Int, description: String, fill: Color = Card, ink
 internal fun PlaceTopBar(
     edge: Dp, fill: Color = Card, ink: Color = TextHi,
     extra: @Composable RowScope.() -> Unit = {}, start: @Composable RowScope.() -> Unit = {},
+    /** Which place's things Search looks through: "space", "community" or "all". */
+    searchScope: String = "all",
+    /** A dot on the profile button (Community: unread inbox, since the inbox lives in the profile). */
+    profileDot: Boolean = false,
 ) {
     val shell = LocalShell.current
     Row(
@@ -142,9 +146,12 @@ internal fun PlaceTopBar(
         start()
         Spacer(Modifier.weight(1f))
         extra()
-        PlaceAction(app.smartconvo.R.drawable.nk_search, "Search", fill, ink) { shell.onSearch() }
+        PlaceAction(app.smartconvo.R.drawable.nk_search, "Search", fill, ink) { if (searchScope == "all") shell.onSearch() else shell.onSearchIn(searchScope) }
         Spacer(Modifier.width(8.dp))
-        PlaceAction(app.smartconvo.R.drawable.nk_person, "Profile and settings", fill, ink) { shell.onProfile() }
+        Box {
+            PlaceAction(app.smartconvo.R.drawable.nk_person, if (profileDot) "Profile and settings, new in your inbox" else "Profile and settings", fill, ink) { shell.onProfile() }
+            if (profileDot) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(9.dp).clip(CircleShape).background(GoldText))
+        }
     }
 }
 

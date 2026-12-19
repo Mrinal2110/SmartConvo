@@ -470,6 +470,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Bumped whenever the visible chat is replaced or cleared, so a slow load never brings back old turns. */
     private var chatGen = 0
 
+    /** A question found by My Space search: the chat it is in and the question as asked. */
+    data class ChatHit(val scope: Scope, val question: String, val atMillis: Long)
+
+    /**
+     * My Space search over this profile's saved chats: every question asked (not only the last), newest first, with
+     * the chat it belongs to. Read from the phone's own chat store; nothing leaves the phone.
+     */
+    suspend fun searchChats(query: String, limit: Int = 30): List<ChatHit> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        val lib = libraryId
+        val places = history
+        return withContext(Dispatchers.IO) {
+            places.flatMap { h ->
+                val s = scopeOfKey(h.scopeKey) ?: return@flatMap emptyList()
+                val inPlace = scopeLabel(s).lowercase().contains(q)
+                runCatching { store.loadChat(lib, h.scopeKey) }.getOrDefault(emptyList())
+                    .filter { inPlace || it.question.lowercase().contains(q) }
+                    .map { ChatHit(s, parseMention(it.question).third, it.askedAtMillis) }
+            }.sortedByDescending { it.atMillis }.take(limit)
+        }
+    }
+
     private fun loadChat() {
         val lib = libraryId
         val key = scopeKey(scope)
