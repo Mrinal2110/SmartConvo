@@ -228,7 +228,6 @@ object Api {
 
     suspend fun search(q: String) = call("GET", "/search?q=${enc(q)}").optJSONArray("results").map(::community)
     suspend fun community(id: String) = community(call("GET", "/communities/$id"))
-    suspend fun byHandle(handle: String) = community(call("GET", "/handles/${enc(handle.removePrefix("@"))}"))
 
     suspend fun create(handle: String, name: String, description: String, kind: String = "other"): Community {
         val body = JSONObject().put("handle", handle).put("name", name).put("description", description).put("kind", kind)
@@ -257,11 +256,6 @@ object Api {
     /** The newest feed page and Home look as the cloud sent them, so Home can show them at once on the next app open. */
     @Volatile var lastFeedRaw: String? = null
     @Volatile var lastLookRaw: String? = null
-
-    /** A feed page saved from [lastFeedRaw]; empty when it doesn't parse. */
-    fun feedOf(raw: String): Pair<List<Publication>, String?> = runCatching {
-        val o = JSONObject(raw); o.optJSONArray("items").map(::publication) to o.str("next_before")
-    }.getOrDefault(emptyList<Publication>() to null)
 
     /** A Home look saved from [lastLookRaw]. */
     fun lookOf(raw: String): HomeLook = runCatching { lookFrom(JSONObject(raw).optJSONObject("home")) }.getOrDefault(HomeLook())

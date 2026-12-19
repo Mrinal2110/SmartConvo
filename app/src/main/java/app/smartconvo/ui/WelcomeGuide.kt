@@ -35,8 +35,8 @@ private class Slide(val title: String, val body: String, val icon: Int)
 
 private val SLIDES = listOf(
     Slide("Ask your files anything", "PDFs, Word, sheets, slides or a photo of a page. dore answers with the exact passage, and lights it up on the page behind the chat.", app.smartconvo.R.drawable.nk_chat),
-    Slide("Your files stay on this phone", "My Space is yours alone. dore reads your files on the phone, with no internet needed. Nothing is uploaded unless you post it.", app.smartconvo.R.drawable.nk_stack),
-    Slide("Post to share, follow to learn", "Only what you post goes to the cloud, for your followers to read and ask. Follow a community to see its new posts on Home.", app.smartconvo.R.drawable.nk_people),
+    Slide("Your files stay on this phone", "My Space is yours alone. dore reads your files on the phone, with no internet needed. Nothing leaves the phone unless you upload it to Community.", app.smartconvo.R.drawable.nk_stack),
+    Slide("Upload to share, follow to learn", "Only what you upload goes to the cloud, for your followers to read and ask. Follow a community or a person to see their new uploads under Community > Following.", app.smartconvo.R.drawable.nk_people),
     Slide("Pick what you care about", "Choose up to ${Keywords.MAX} hashtags. Uploads that carry them come to your Home. Your hashtags stay on this phone.", app.smartconvo.R.drawable.nk_tag),
 )
 

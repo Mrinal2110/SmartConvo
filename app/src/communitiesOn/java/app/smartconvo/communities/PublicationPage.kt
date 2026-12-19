@@ -219,6 +219,8 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
             NowReading(listener)
         }
         if (pub.description.isNotEmpty()) item { Text(pub.description, fontSize = 17.sp, lineHeight = 25.sp, modifier = Modifier.padding(top = 18.dp)) }
+        // The hashtags dore picked from this file: what brings it to readers' Home.
+        if (pub.hashtags.isNotEmpty()) item { Text(hashtagLine(pub.hashtags), fontSize = 14.sp, lineHeight = 21.sp, color = GoldText, modifier = Modifier.padding(top = 12.dp)) }
         if (pub.contents.isNotEmpty()) {
             item { Overline("Contents", Modifier.padding(top = 8.dp)) }
             itemsIndexed(pub.contents) { i, (t, page) ->
