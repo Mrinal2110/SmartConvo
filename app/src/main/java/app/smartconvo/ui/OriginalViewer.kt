@@ -109,8 +109,12 @@ fun OriginalViewer(
             value = withContext(Dispatchers.IO) { runCatching { load(originals, doc) }.getOrElse { Loaded.Failed } }
         }
         val loaded = if (noApp) Loaded.NoApp else opened
+        // Close the page reader this effect was started with. Reading `opened` inside onDispose closed the NEW reader:
+        // when the PDF arrives the key changes from Loading, the Loading effect is disposed, and `opened` already holds
+        // the PDF, so every page then drew as a blank white box (the page count still showed). Same fix as SpotlightBackdrop.
         DisposableEffect(opened) {
-            onDispose { (opened as? Loaded.Pdf)?.let { it.pages.close(); originals.clearViewCopies() } }
+            val held = opened as? Loaded.Pdf
+            onDispose { held?.let { it.pages.close(); originals.clearViewCopies() } }
         }
         LaunchedEffect(opened) {
             val ext = opened as? Loaded.External ?: return@LaunchedEffect
