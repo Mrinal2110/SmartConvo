@@ -1,10 +1,6 @@
 package app.smartconvo.communities
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -355,12 +351,18 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
 
     // The next page, just before the end (prototype sentinel, 120 px early).
     val nearEnd by remember(shown) { derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - 1 - look.preload } }
-    LaunchedEffect(nearEnd, more) {
+    // A failed page shows "tap to try again" instead of spinning for good; busy is a key so a page wanted during the
+    // first load still comes once it ends.
+    var failedAt by remember { mutableStateOf<String?>(null) } // the page that failed: not asked again until tapped
+    LaunchedEffect(nearEnd, more, busy, failedAt) {
         val cur = more
-        if (nearEnd && cur != null && !busy && !loadingMore) {
+        if (nearEnd && cur != null && cur != failedAt && !busy && !loadingMore) {
             loadingMore = true
-            val got = runCatching { Api.posts(keywords, cur, look.pageSize) }.getOrNull()
+            val got = try { Api.posts(keywords, cur, look.pageSize) }
+                catch (e: kotlinx.coroutines.CancellationException) { loadingMore = false; throw e }
+                catch (_: Exception) { null }
             loadingMore = false
+            if (got == null) failedAt = cur
             if (got != null) {
                 more = got.next
                 val have = posts.map { it.p.id }.toSet()
@@ -398,7 +400,8 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
             ) {
                 when {
                     !Dore.configured -> item(key = "nc") { EndText("Community isn't connected", "This build has no Community server, so Home has nothing to show.", ink) }
-                    !loaded && busy -> item(key = "spin") { LoadingMore(ink, "Loading documents…") }
+                    // Grey cards in the feed's shape while the first page comes, not a spinner on a blank screen.
+                    !loaded && busy -> items(3, key = { "ph$it" }) { PlaceholderCard(look, ink) }
                 }
                 if (Dore.configured && keywords.isEmpty() && loaded) item(key = "pick") {
                     EndText("Pick your hashtags", "Tap # at the top to choose what Home shows. Until then, here is what's popular this week.", ink, boxed = true) { picking = true }
@@ -416,7 +419,10 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 if (loaded && shown.isEmpty() && filter != null) item(key = "none") {
                     EndText("No files match \"$filter\" yet.", "Tap ✕ above to show all documents.", ink, boxed = true) { filter = null }
                 }
-                if (more != null && shown.isNotEmpty()) item(key = "more") { LoadingMore(ink, "Loading more documents…") }
+                if (more != null && shown.isNotEmpty()) item(key = "more") {
+                    if (more == failedAt) EndText("Couldn't load more", "Tap to try again.", ink, boxed = true) { failedAt = null }
+                    else LoadingMore(ink, "Loading more documents…")
+                }
                 else if (shown.isNotEmpty() && look.showEnd) item(key = "end") { EndText("You're all caught up", "Tap # to pick more hashtags and see more uploads.", ink) }
                 error?.let { e -> item(key = "err") { Status(e, true) } }
             }
@@ -482,7 +488,8 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
 
 /**
  * The reader's keywords at the left and right edges, at uneven heights on purpose (prototype renderEdgeKeywords):
- * up to 14, alternating sides. Lit ones turn solid, glow, grow a little and their dot pulses. In "dots" mode only
+ * up to 14, alternating sides. Lit ones turn solid, glow, grow a little and their dot grows (it no longer pulses:
+ * an endless animation kept a cheap phone drawing 60 frames a second while Home sat still). In "dots" mode only
  * lit ones show their word.
  */
 @Composable
@@ -490,7 +497,6 @@ private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, colours: Map<
     val density = LocalDensity.current
     val left = listOf(7, 23, 38, 56, 71, 86, 94)
     val right = listOf(13, 30, 47, 62, 79, 91, 96)
-    val pulse by rememberInfiniteTransition(label = "led").animateFloat(1f, 0.6f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "pulse")
     BoxWithConstraints(Modifier.fillMaxSize().zIndex(2f)) {
         val h = constraints.maxHeight.toFloat()
         val span = (h - topPx - bottomPx).coerceAtLeast(1f)
@@ -519,7 +525,7 @@ private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, colours: Map<
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val dot = @Composable {
-                    Box(Modifier.size(5.dp).graphicsLayer { if (on) { alpha = pulse; scaleX = 2.35f - pulse * 1.35f; scaleY = scaleX } }
+                    Box(Modifier.size(5.dp).graphicsLayer { if (on) { scaleX = 1.3f; scaleY = 1.3f } }
                         .clip(CircleShape).background(if (on) onFill else ink.muted))
                     // The same hashtag in a second lit post: a small dot in that post's colour.
                     if (on && cs.size > 1) Box(Modifier.padding(horizontal = 3.dp).size(6.dp).clip(CircleShape).background(cs[1]).border(1.dp, Color.White, CircleShape))
@@ -628,6 +634,17 @@ private fun CardIcon(icon: Int, label: String, on: Boolean, count: Int?, ink: Fe
             if (on) Box(Modifier.align(Alignment.BottomEnd).size(6.dp).clip(CircleShape).background(ink.text))
         }
         if (count != null) Text("$count", fontSize = 10.sp, color = ink.muted, modifier = Modifier.padding(start = 3.dp))
+    }
+}
+
+/** A still grey card the size of a post (no shimmer: nothing animates while the phone waits on the network). */
+@Composable
+private fun PlaceholderCard(look: HomeLook, ink: FeedInk) {
+    val shape = RoundedCornerShape(look.cornerDp.dp)
+    Column(Modifier.fillMaxWidth().height(look.cardMinDp.dp).clip(shape).background(ink.bg).border(1.dp, ink.subtle, shape).padding(look.cardPadDp.dp)) {
+        Box(Modifier.width(120.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(ink.elevated))
+        Box(Modifier.padding(top = 14.dp).fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(ink.elevated))
+        Box(Modifier.padding(top = 14.dp).width(160.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(ink.elevated))
     }
 }
 
