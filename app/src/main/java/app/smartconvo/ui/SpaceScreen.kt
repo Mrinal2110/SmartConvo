@@ -44,6 +44,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -216,6 +217,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         onClick = { if (selected.isNotEmpty()) toggle(d.docId) else onOpen(d.docId) },
                         onToggle = { opened = if (opened == d.docId) null else d.docId },
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
+                        onTag = { sheet = DocSheet.MoveTo(setOf(d.docId)) }, onDelete = { confirmDelete = d },
                         onSource = { ordinal -> nav.push(SourceJump.block(vm, d.docId, ordinal)) },
                         modifier = Modifier.riseIn(3 + i.coerceAtMost(8)),
                     )
@@ -351,7 +353,7 @@ private fun metaLine(vm: AppViewModel, d: DocumentRevision): String {
 private fun TimelineEntry(
     vm: AppViewModel, d: DocumentRevision, first: Boolean, last: Boolean, showDate: Boolean, expanded: Boolean,
     selecting: Boolean, selected: Boolean, onClick: () -> Unit, onToggle: () -> Unit, onLongClick: () -> Unit,
-    onSource: (Int?) -> Unit, modifier: Modifier = Modifier,
+    onTag: () -> Unit, onDelete: () -> Unit, onSource: (Int?) -> Unit, modifier: Modifier = Modifier,
 ) {
     val title = vm.titleOf(d.docId)
     val name = vm.nicknames[d.docId]?.let { "/$it" } ?: title
@@ -380,9 +382,31 @@ private fun TimelineEntry(
                 .then(if (expanded) Modifier.border(1.dp, Pill.copy(alpha = 0.32f), RoundedCornerShape(18.dp)) else Modifier)
                 .animateContentSize(if (reduce) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntSize>(if (expanded) 220 else 175, easing = Motion.Ui)),
         ) {
+            // Row swipe A (Master, 19 Dec): swipe the row left to show Tag and Delete; let go past half way and it stays
+            // open, otherwise it slides back. Nothing happens until a button is tapped. Delete still asks first.
+            val swipeScope = androidx.compose.runtime.rememberCoroutineScope()
+            val revealPx = with(androidx.compose.ui.platform.LocalDensity.current) { 148.dp.toPx() }
+            val swipe = remember { androidx.compose.animation.core.Animatable(0f) }
+            LaunchedEffect(selecting, expanded) { if (selecting || expanded) swipe.animateTo(0f) }
+            fun close(then: () -> Unit) { swipeScope.launch { swipe.animateTo(0f) }; then() }
+            Box(Modifier.fillMaxWidth().height(54.dp)) {
+            if (swipe.value < 0f) Row(
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SwipeAction("Tag", filled = false) { close(onTag) }
+                SwipeAction("Delete", filled = true) { close(onDelete) }
+            }
             Row(
                 Modifier.fillMaxWidth().height(54.dp)
-                    .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Options", onClickLabel = "Chat")
+                    .offset { androidx.compose.ui.unit.IntOffset(swipe.value.roundToInt(), 0) }
+                    .background(if (expanded) Card else if (selected) Tint else Bg)
+                    .draggable(
+                        androidx.compose.foundation.gestures.rememberDraggableState { dx -> swipeScope.launch { swipe.snapTo((swipe.value + dx).coerceIn(-revealPx, 0f)) } },
+                        androidx.compose.foundation.gestures.Orientation.Horizontal, enabled = !selecting && !expanded,
+                        onDragStopped = { v -> swipe.animateTo(if (swipe.value < -revealPx / 2 || v < -1200f) -revealPx else 0f, tween(Motion.PANEL, easing = Motion.Ui)) },
+                    )
+                    .combinedClickable(onClick = { if (swipe.value < 0f) close {} else onClick() }, onLongClick = onLongClick, onLongClickLabel = "Options", onClickLabel = "Chat")
                     .padding(start = if (expanded) 13.dp else 10.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -396,10 +420,21 @@ private fun TimelineEntry(
                     contentAlignment = Alignment.Center,
                 ) { Icon(painterResource(R.drawable.nk_down), if (expanded) "Close details" else "Show details", Modifier.size(18.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f }, tint = Muted) }
             }
+            }
             vm.backgroundReading[d.docId]?.first?.let { SlimBar(it, "Reading scanned pages", Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) }
             if (expanded) FileDetails(vm, d, title, onSource)
         }
     }
+}
+
+/** A button behind a swiped row: Tag (outline) or Delete (filled ink). */
+@Composable
+private fun SwipeAction(label: String, filled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.height(40.dp).widthIn(min = 64.dp).clip(CircleShape).background(if (filled) Pill else Card)
+            .border(1.dp, if (filled) Pill else Line, CircleShape).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (filled) OnPill else TextHi, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1) }
 }
 
 /** The opened Timeline row (Glacier "File details"). */
