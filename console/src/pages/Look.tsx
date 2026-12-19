@@ -75,6 +75,14 @@ export function HomeLook({ s, toast }: { s: S; toast: (m: string) => void }) {
             {slider("title_sp", "Title size", "The post's title (the app's heading font).", " sp")}
             {slider("body_sp", "Description size", "The description under the title.", " sp")}
             {slider("desc_lines", "Description lines", "Lines before it cuts off. 0 hides it.")}
+            <div>
+              <span className="text-sm font-medium">Post container</span>
+              <div className="join mt-1 block">
+                {(["lines", "boxes"] as const).map((v) => <button key={v} className={`btn btn-sm join-item ${d.post_box === v ? "btn-primary" : ""}`} disabled={!s.editable}
+                  onClick={() => setD({ ...d, post_box: v })}>{v === "lines" ? "Full width, lines" : "Boxes"}</button>)}
+              </div>
+              <p className="text-xs muted mt-1">Full width = no box, a thin line between posts (gap and corners don't apply). Needs app 0.9.91 or later.</p>
+            </div>
             {slider("card_pad_dp", "Padding", "Space inside a post.", " dp")}
             {slider("gap_dp", "Gap between posts", "Space from one post to the next.", " dp")}
             {slider("corner_dp", "Corners", "Corner roundness of each post (the app's cards use 22).", " dp")}

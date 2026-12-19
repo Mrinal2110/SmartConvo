@@ -51,6 +51,7 @@ DEFAULTS = {
         "card_pad_dp": 18,       # padding inside a card
         "panel_pad_dp": 12,      # padding inside the file panel (the box with the file, title and details)
         "tile_dp": 46,           # width of the file-type icon in the panel
+        "post_box": "lines",     # lines = full-width posts with a thin line between them; boxes = each post in a box (Master 19 Dec)
         "corner_dp": 22,         # card corners (the app's cards)
         "title_sp": 17,          # title text size (Nunito, like every title in the app)
         "body_sp": 13,           # description text size
@@ -105,7 +106,7 @@ BOUNDS = {
 }
 
 # Settings that are one word from a fixed list.
-CHOICES = {"lit_by": ("visible", "top")}
+CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes")}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 _lock = threading.Lock()
