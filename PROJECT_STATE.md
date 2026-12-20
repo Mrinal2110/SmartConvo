@@ -129,7 +129,8 @@ New committed sets: tables-population 13/14, tables-survey 10/10. Calc-dev c007 
 
 | Commit | What it did |
 |---|---|
-| (this) | Held-out tables set (CC BY): blind 13/16, now 16/16; unknown single names say not found; "listed" counts rows; field acronyms aren't initials. PDF wrapped-cell tables tried and reverted (needs ruling lines) |
+| (this) | Hard blind test `testdata/hard-blind` committed at its blind score, 29/37 (27/37 counting two lucky passes); no engine change |
+| `74c2bd5` | Held-out tables set (CC BY): blind 13/16, now 16/16; unknown single names say not found; "listed" counts rows; field acronyms aren't initials. PDF wrapped-cell tables tried and reverted (needs ruling lines) |
 | `e236566` | Tables round, part 3: new committed sets tables-population (13/14) and tables-survey (10/10), MIT; checker numbers stand alone; first-letter rule for typos; units ignored and rarer word wins in column choice; blank cell says blank; label column fallback; iphone → ios |
 | `7191dc9` | Tables round, part 2: unknown named row → not found; best-matching name wins; other words pick among same-named rows; university/school column words; PIN from address; oldest/newest. UGC 4→7/7, CBSE 3→7/7 (private) |
 | `f34e529` | Tables round, part 1: year-not-in-table says not found; cells quoted exactly; big tables never spec sheets; 3+ distinct header names = one table; filters in highest/lowest; count distinct; column words. Private blind probe 19 → 27 / 36 |
@@ -222,7 +223,7 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 
 ## 9. Next step
 
-Tables held-out passed the kill line (blind 81%). PDF tables with wrapped cells need ruling lines from the PDF reader (JVM + Android): parked as a separate project. Next: the owner's "hard test" across all areas.
+Tables held-out passed the kill line (blind 81%). PDF tables with wrapped cells need ruling lines from the PDF reader (JVM + Android): parked as a separate project. Hard blind test done (29/37 blind, 27/37 honest). Recommended next: an everyday-paraphrase vocabulary round for prose (see LEARNING-LOG round 7), medical specialty words, length of stay.
 Owner chose the **real-world tables round** (2026-12-20). Original order: (1) confident wrong answers that should be "not found" (year out of range, PDF tables), (2) keep quoted numbers as printed (0.063 shown as 0.06), (3) read every column of markdown pipe tables, (4) column words (headquartered → HQ, how old → years in operation, stipend → internship, 2000-2014 → _00_14), (5) filters in highest/lowest and counting distinct values, (6) PDF tables with wrapped cells. Then a held-out tables set. Kill criterion: held-out under 75% after fixes → stop tuning tables.
 Still to do later: a Gradle test that runs every committed 5-column set.
 
