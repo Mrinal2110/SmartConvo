@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Card, ErrorBox, Loading, PageHeader } from "../components/ui";
 import { get } from "../lib/api";
-import type { Home, Settings as S } from "../lib/types";
+import type { Home, InkButton, Settings as S } from "../lib/types";
 import { useSave } from "./Settings";
 import { HomeDemo } from "../components/HomeDemo";
 
@@ -16,6 +16,7 @@ export function Look({ toast }: { toast: (m: string) => void }) {
       {q.isLoading && <Loading />}
       {q.error && <ErrorBox error={q.error} />}
       {q.data && <HomeLook s={q.data} toast={toast} />}
+      {q.data && <div className="mt-6"><InkCard s={q.data} toast={toast} /></div>}
     </>
   );
 }
@@ -193,5 +194,101 @@ function LiveDemo({ d, live, dirty }: { d: Home; live: Home; dirty: boolean }) {
       <HomeDemo d={showLive ? live : d} />
       {dirty && !showLive && <p className="text-[11px] text-warning text-center mt-1">Not saved yet: phones still show "On phones now".</p>}
     </div>
+  );
+}
+
+type InkNum = "open_ms" | "close_ms" | "lobes" | "amp_dp" | "rough_dp" | "swirl_x10" | "points" | "size_dp" | "margin_dp" | "reveal_at" | "fade_ms";
+const EASINGS: [string, string][] = [["0.16,1,0.3,1", "Expo out"], ["0.05,0.7,0.1,1", "Emphasized (Android standard)"], ["0.2,0,0,1", "Standard"], ["0.33,0,0.67,1", "Even"]];
+
+/**
+ * The AI ink button (Master, 20 Dec): bottom left on the dock row. Hidden for everyone except admins and the usernames
+ * typed here (type one, press Enter). The cloud sends its settings only to those people. Tapping it opens a placeholder.
+ */
+function InkCard({ s, toast }: { s: S; toast: (m: string) => void }) {
+  const save = useSave(toast);
+  const [d, setD] = useState<InkButton>(s.ink_button);
+  const [name, setName] = useState("");
+  useEffect(() => setD(s.ink_button), [s.ink_button]);
+  const dirty = JSON.stringify(d) !== JSON.stringify(s.ink_button);
+  const add = () => {
+    const u = name.trim().replace(/^@/, "").toLowerCase();
+    if (!/^[a-z0-9_.]{2,30}$/.test(u)) { toast("Usernames are 2 to 30 letters, numbers, dots or underscores."); return; }
+    if (!d.allow_usernames.includes(u)) setD({ ...d, allow_usernames: [...d.allow_usernames, u] });
+    setName("");
+  };
+  const slider = (key: InkNum, label: string, unit = "", fmt: (v: number) => string = String) => (
+    <label className="block" key={key}>
+      <span className="text-sm font-medium flex justify-between">{label}<span className="tabular-nums muted">{fmt(d[key])}{unit}</span></span>
+      <input type="range" className="range range-xs w-full mt-2 block" min={s.bounds[key]?.[0] ?? 0} max={s.bounds[key]?.[1] ?? 100}
+        value={d[key]} disabled={!s.editable} aria-label={label} onChange={(e) => setD({ ...d, [key]: Number(e.target.value) })} />
+    </label>
+  );
+  return (
+    <Card title="AI button">
+      <section className="mb-6">
+        <h3 className="text-xs uppercase tracking-wider muted mb-3">Who sees it</h3>
+        <label className="flex items-start gap-3 mb-4">
+          <input type="checkbox" className="toggle toggle-sm mt-0.5" checked={d.enabled} disabled={!s.editable} aria-label="Button on"
+            onChange={(e) => setD({ ...d, enabled: e.target.checked })} />
+          <span className="text-sm"><span className="font-medium">Button on</span>
+            <span className="text-xs muted block">Off hides it for everyone, admins too. On: admins always see it, plus the people below.</span></span>
+        </label>
+        <label className="block text-sm font-medium" htmlFor="ink-user">Give access to a username</label>
+        <input id="ink-user" className="input input-bordered input-sm w-full max-w-sm mt-2" placeholder="Type a username and press Enter"
+          value={name} disabled={!s.editable} autoComplete="off" spellCheck={false}
+          onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+        <div className="flex flex-wrap gap-2 mt-3">
+          {d.allow_usernames.length === 0 && <span className="text-xs muted">Nobody yet: only admins see the button.</span>}
+          {d.allow_usernames.map((u) => (
+            <span key={u} className="badge badge-lg gap-2">@{u}
+              {s.editable && <button className="btn btn-ghost btn-xs px-1" aria-label={`Remove @${u}`}
+                onClick={() => setD({ ...d, allow_usernames: d.allow_usernames.filter((x) => x !== u) })}>×</button>}
+            </span>
+          ))}
+        </div>
+      </section>
+      <section className="mb-6">
+        <h3 className="text-xs uppercase tracking-wider muted mb-3">Look and motion</h3>
+        <div className="grid md:grid-cols-2 gap-5">
+          <label className="block"><span className="text-sm font-medium">Style</span>
+            <select className="select select-bordered select-sm w-full mt-2" value={d.style} disabled={!s.editable}
+              onChange={(e) => setD({ ...d, style: e.target.value as InkButton["style"] })}>
+              <option value="ink">Ink</option><option value="drops">Ink + drops</option><option value="circle">Clean circle</option>
+            </select></label>
+          <label className="block"><span className="text-sm font-medium">Easing</span>
+            <select className="select select-bordered select-sm w-full mt-2" value={d.easing} disabled={!s.editable}
+              onChange={(e) => setD({ ...d, easing: e.target.value })}>
+              {EASINGS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+            </select></label>
+          <label className="flex items-start gap-3">
+            <input type="checkbox" className="toggle toggle-sm mt-0.5" checked={d.lite_on_low_end} disabled={!s.editable} aria-label="Low-end phones use Clean circle"
+              onChange={(e) => setD({ ...d, lite_on_low_end: e.target.checked })} />
+            <span className="text-sm font-medium">Low-end phones use Clean circle</span>
+          </label>
+          <label className="block"><span className="text-sm font-medium">Label (up to 4 letters)</span>
+            <input className="input input-bordered input-sm w-full mt-2" maxLength={4} value={d.label} disabled={!s.editable}
+              onChange={(e) => setD({ ...d, label: e.target.value.slice(0, 4) })} /></label>
+          {slider("open_ms", "Open", " ms")}
+          {slider("close_ms", "Close", " ms")}
+          {slider("lobes", "Waves")}
+          {slider("amp_dp", "Wave height", " dp")}
+          {slider("rough_dp", "Roughness", " dp")}
+          {slider("swirl_x10", "Swirl", "", (v) => (v / 10).toFixed(1))}
+          {slider("points", "Edge points")}
+          {slider("size_dp", "Button size", " dp")}
+          {slider("margin_dp", "Side gap", " dp")}
+          {slider("reveal_at", "Content appears at", "%")}
+          {slider("fade_ms", "Content fade", " ms")}
+        </div>
+      </section>
+      <p className="text-xs muted">Bottom left on the dock row, the mirror of the +. Hidden while typing and on pages opened on top. Ink is always the opposite of the phone's theme. Tapping it opens a placeholder for now.</p>
+      {save.error && <div className="mt-3"><ErrorBox error={save.error} /></div>}
+      {s.editable && (
+        <div className="flex justify-end gap-2 mt-4">
+          <button className="btn btn-ghost btn-sm" disabled={!dirty} onClick={() => setD(s.ink_button)}>Undo changes</button>
+          <button className="btn btn-primary btn-sm" disabled={!dirty || save.isPending} onClick={() => save.mutate({ ink_button: d })}>Save</button>
+        </div>
+      )}
+    </Card>
   );
 }
