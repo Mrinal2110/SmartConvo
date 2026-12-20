@@ -116,13 +116,20 @@ class AnswerEngine(
         // each is answered on its own and shown as its own point, never merged into one passage.
         splitQuestions(question.trim())?.let { (parts, strict) ->
             val saved = state.snapshot()
-            val answers = parts.map { it to ask(it) }
+            // A part already answered by an earlier part's evidence ("the CO2 level and the normal range") is not repeated.
+            val seen = mutableSetOf<Pair<String, Int>>()
+            val answers = parts.map { it to ask(it) }.filter { (_, a) ->
+                val keys = a.citations.map { it.docId to it.blockOrdinal }
+                val repeat = keys.isNotEmpty() && seen.containsAll(keys)
+                seen += keys
+                !repeat
+            }
             val ok = { r: AnswerRecord -> r.outcome == Outcome.ANSWERED || r.outcome == Outcome.CALCULATED }
             val found = answers.count { ok(it.second) }
             // One line that already answers every part ("The normal fee is 1,500 and the Tatkaal fee is 3,500") is shown once.
             val distinct = answers.filter { ok(it.second) }.map { it.second }.distinctBy { it.display.trim() }
-            if (found == parts.size && distinct.size == 1) { lastRoute = "multi-part"; return distinct[0] }
-            if (found == parts.size || (!strict && found >= 1)) {
+            if (found == answers.size && distinct.size == 1) { lastRoute = "multi-part"; return distinct[0] }
+            if (found == answers.size || (!strict && found >= 1)) {
                 lastRoute = "multi-part"
                 val text = answers.joinToString("\n") { (p, a) -> "• " + if (ok(a)) point(p, a.display) else "${p.trimEnd('?')}: not found in your documents." }
                 val first = answers.first { ok(it.second) }.second
