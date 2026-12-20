@@ -84,6 +84,9 @@ export type Home = {
   double_tap_source: boolean;
   /** 19 Dec (Bru): LED colours per lit post (admin only); file panel padding; file-type icon width. */
   led_colours: boolean; panel_pad_dp: number; tile_dp: number; post_box: "lines" | "boxes";
+  /** 20 Dec (round 1): the bulb (Useful) and Repost replace the heart; their animations. */
+  show_useful: boolean; show_repost: boolean; fx_on: boolean; fx_particles: number; fx_speed: number;
+  fx_tint: "ink" | "colour"; fx_hex: string;
 };
 
 export type Settings = {
@@ -91,7 +94,7 @@ export type Settings = {
     auto_hide_reports: number; new_account_days: number; strict_after_strikes: number;
     limits_new: Record<string, number>; limits_old: Record<string, number>;
   };
-  switches: { usage_paused: boolean; publishing_paused: boolean };
+  switches: { usage_paused: boolean; publishing_paused: boolean; premium_gate: boolean };
   home: Home;
   bounds: Record<string, [number, number]>;
   editable: boolean;

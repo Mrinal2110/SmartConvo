@@ -157,19 +157,26 @@ private fun scheme(p: Palette) = (if (p.dark) darkColorScheme() else lightColorS
     error = p.danger,
 )
 
-/** Inter everywhere (handoff 19 Dec), SIL OFL, docs/third-party/Inter-OFL.txt; Google Fonts v4.001 files subset to
- *  Latin, punctuation, arrows and ₹. Pacifico stays for the "dore" name only ([WordmarkFont]). */
-private val Inter = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold),
-    Font(R.font.inter_italic, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
+/** Geist everywhere (round 1, Master 20 Dec; was Inter), SIL OFL, docs/third-party/Geist-OFL.txt; Vercel's Geist 1.900
+ *  files (npm geist 1.10.0) subset to the characters the Inter files had (Latin, punctuation, arrows and ₹).
+ *  Pacifico stays for the "dore" name only ([WordmarkFont]). */
+private val Geist = FontFamily(
+    Font(R.font.geist_regular, FontWeight.Normal),
+    Font(R.font.geist_medium, FontWeight.Medium),
+    Font(R.font.geist_semibold, FontWeight.SemiBold),
+    Font(R.font.geist_bold, FontWeight.Bold),
+    Font(R.font.geist_italic, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
 )
 /** Everything you read. */
-val Sans = Inter
-/** Headings, titles and buttons (kept under its old name so callers don't change): Inter too. */
-val Serif = Inter
+val Sans = Geist
+/** Headings, titles and buttons (kept under its old name so callers don't change): Geist too. */
+val Serif = Geist
+
+/**
+ * The Compact size (round 1, Master 20 Dec: "fonts look too big"): every sp size in the app is drawn at 92%, about
+ * 1 sp smaller at body sizes and 2 sp at titles, on top of the phone's own font size setting.
+ */
+const val COMPACT_TEXT = 0.92f
 
 /**
  * The name only: lowercase "dore" in Pacifico (SIL OFL, docs/third-party/Pacifico-OFL.txt), subset to
@@ -276,7 +283,11 @@ fun SmartConvoTheme(dark: Boolean = false, content: @Composable () -> Unit) {
     }
     val palette = if (dark) DarkPalette else LightPalette
     if (Colors.p !== palette) Colors.p = palette
-    CompositionLocalProvider(LocalReduceMotion provides reduce) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalReduceMotion provides reduce,
+        LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * COMPACT_TEXT),
+    ) {
         MaterialTheme(colorScheme = scheme(palette), shapes = shapes, typography = typography, content = content)
     }
 }
