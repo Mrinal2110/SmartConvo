@@ -184,8 +184,20 @@ object RowLookup {
                 if (vals.count { v -> words(v).any { same(it, kind) } } < 3) continue
                 // Some row holds every distinctive word of the name: it is there, just written differently.
                 if (vals.any { v -> pw.all { w -> words(v).any { same(it, w) } } }) return null
-                if (t.columns.any { col -> words(col).any { cw -> pw.any { same(it, cw) } } }) continue
                 val text = "No row in ${t.title ?: t.doc.name} is named $name."
+                return AnswerRecord(Outcome.MISSING, text, text, citations = emptyList())
+            }
+        }
+        // "Median income in Ontario": one capitalised place or name (not an acronym, not the first word) that no cell or column holds,
+        // in a table keyed by such names (states, cities, schools): there is no such row.
+        val single = Regex("(?<=\\s)([A-Z][a-z]{3,})\\b").findAll(q).map { it.value }.filter { w ->
+            val wl = w.lowercase()
+            wl !in STOP && t.columns.none { col -> words(col).any { same(it, wl) } } && t.rows.none { r -> r.cells.any { c -> c != null && words(c.text).any { same(it, wl) } } }
+        }.toList()
+        if (single.isNotEmpty()) {
+            val keyed = keyCols.plus(t.columns.indices.filter { c -> !numericCol(t, c) }).distinct().any { c -> t.rows.mapNotNull { it.text(c) }.let { v -> v.size >= 20 && v.toSet().size >= v.size * 8 / 10 && v.count { x -> x.firstOrNull()?.isUpperCase() == true } * 10 >= v.size * 9 } }
+            if (keyed) {
+                val text = "No row in ${t.title ?: t.doc.name} has ${single.joinToString(" or ")}."
                 return AnswerRecord(Outcome.MISSING, text, text, citations = emptyList())
             }
         }
@@ -291,7 +303,7 @@ object RowLookup {
             return AnswerRecord(Outcome.CALCULATED, text, text, citations = yes.take(3).mapNotNull { it.cells.getOrNull(c) }.map { cite(it.doc, it.block) }, calculation = listOf("${yes.size} of ${t.rows.size} rows counted"))
         }
         val rows = if (filters.isEmpty()) t.rows else t.rows.filter { r -> filters.all { (c, v) -> r.text(c)?.trim().equals(v, true) } }
-        if (filters.isEmpty() && !Regex("(?i)\\b(are there|in total|total|altogether|in (the|this) (file|sheet|table|data))\\b").containsMatchIn(q) && content.size > 1) return null
+        if (filters.isEmpty() && !Regex("(?i)\\b(are there|in total|total|altogether|listed|included|in (the|this) (file|sheet|table|data|list))\\b").containsMatchIn(q) && content.size > 1) return null
         val what = if (filters.isEmpty()) "rows" else "rows where " + filters.joinToString(" and ") { (c, v) -> "${words(t.columns[c]).joinToString(" ")} is $v" }
         val text = "${rows.size} $what in ${t.title ?: t.doc.name}."
         val cites = (if (filters.isEmpty()) t.rows.take(1) + t.rows.takeLast(1) else rows.take(3)).mapNotNull { r -> (filters.firstOrNull()?.let { r.cells.getOrNull(it.first) } ?: r.cells.firstOrNull { it != null }) }
@@ -314,6 +326,8 @@ object RowLookup {
         val qw = words(q)
         return Regex("\\b[A-Z]{2,6}\\b").findAll(q).any { m ->
             val x = m.value.lowercase()
+            // "school ID", "PIN", "VC" are field words, not a name's initials ("International Delhi …").
+            if (x in setOf("id", "no", "pin", "dob", "pan", "gst", "ifsc", "vc", "hq", "uhid", "mrn", "ip", "op")) return@any false
             x.length < vw.size && vw.take(x.length).joinToString("") { it.take(1) } == x &&
                 // "NIT Surathkal" for "National Institute Of Technology Karnataka Surathkal": the place, the last word, is enough.
                 (vw.drop(x.length).all { w -> qw.any { same(it, w) } } || vw.last().length >= 4 && qw.any { same(it, vw.last()) })

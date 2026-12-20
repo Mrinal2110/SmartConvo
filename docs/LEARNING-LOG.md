@@ -200,6 +200,16 @@ Owner's new data sets, used as private tests (only FiveThirtyEight is CC BY; the
 
 Known miss: "How many states have Chandigarh as their capital?" (3) — the value sits in two columns with 32–35 distinct values; widening the count filter broke two other answers, so it was left.
 
+**Held-out tables set (the kill-criterion test).** `testdata/tables-heldout`: FiveThirtyEight hate-crimes (CC BY) and a 300-row sample of staffroom's India board schools (CC BY), 16 questions written after parts 1–3 and run once. **Blind 13 / 16 (81%)**, above the 75% line, so the tables work continues. One test was wrong (it expected 40 Uttar Pradesh schools; the sample has 45, five written "Uttar Pradesh" in lower case) and was corrected, not the engine. Now 16 / 16.
+
+| What went wrong | Rule now |
+|---|---|
+| "Median income in Ontario", "pincode of Riverdale Hogwarts School" answered the first row | A capitalised name no cell holds, in a table keyed by names, gives "No row has Ontario." (MISSING); the "kind" word ("School") may also be a column word ("school_id") |
+| "How many states are listed?" | "listed", "included", "in the list" mean count all rows |
+| "School ID of Cross Belly International School" also gave "International Delhi Public School" | Field acronyms (ID, PIN, VC, HQ, UHID…) are never read as a name's initials |
+
+**PDF tables with wrapped cells (NMC seat matrix, 0 / 6) — tried and reverted.** Rows printed with vertically centred, wrapped cells were grouped around each figure line; no committed answer changed, but the seat matrix still scored 0 / 6, because neighbouring columns (State and College name) also run together. Reading these needs the PDF's cell borders (ruling lines), which the glyph reader doesn't collect today (JVM and Android both). Parked as its own piece of work.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

@@ -1,0 +1,18 @@
+# Held-out tables set, written 2026-12-20 AFTER the tables round fixes and run once with no tuning (the kill-criterion test: under 75% means stop tuning tables).
+# US-Hate-Crimes.csv: FiveThirtyEight hate-crimes data (CC BY 4.0). India-Board-Schools.csv: 300-row sample of staffroom's schools.csv (CC BY 4.0). See NOTICE.md.
+h01	cell	US-Hate-Crimes.csv	What is the median household income in Texas?	53875||53,875
+h02	cell	US-Hate-Crimes.csv	Gini index for Ohio?	0.452
+h03	max	US-Hate-Crimes.csv	Which state has the highest median household income?	Maryland
+h04	min	US-Hate-Crimes.csv	Which state has the lowest gini index?	Utah
+h05	cell	US-Hate-Crimes.csv	What share of Maine's population is non-white?	0.09
+h06	blank	US-Hate-Crimes.csv	What is the SPLC hate crime rate for Hawaii?	-
+h07	miss	US-Hate-Crimes.csv	What is the median household income in Ontario?	-
+h08	count	US-Hate-Crimes.csv	How many states are listed?	51
+s01	cell	India-Board-Schools.csv	Which district is Manav Mangal School in?	Panchkula
+s02	cell	India-Board-Schools.csv	What is the pincode of Kailash Maansarovar School?	636014
+s03	cell	India-Board-Schools.csv	Which board is Mount Litera Zee School affiliated with?	CBSE
+s04	cell	India-Board-Schools.csv	In which state is Shah Satnam Ji Boys School?	Haryana
+s05	count	India-Board-Schools.csv	How many ICSE schools are there?	24
+s06	count	India-Board-Schools.csv	How many schools are in Uttar Pradesh?	45
+s07	miss	India-Board-Schools.csv	What is the pincode of Riverdale Hogwarts School?	-
+s08	cell	India-Board-Schools.csv	What is the school ID of Cross Belly International School?	sr104485
