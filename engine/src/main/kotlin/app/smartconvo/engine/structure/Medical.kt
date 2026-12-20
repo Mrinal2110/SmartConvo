@@ -58,11 +58,14 @@ object Medical {
     )
 
     /** Short forms and insurance words that only medical papers print ("c/o", "K/c/o", "Tab.", "co-payment", "room rent"). */
-    private val TERM_CUES = Regex("(?i)(?<![A-Za-z/])(c/o|k/c/o|o/e|h/o|imp:|rx:?|adv:|tab\\.|cap\\.|syp\\.|inj\\.|opd|mbbs|md\\b|doa|dod|bp|pr \\d|afebrile|micturition|claim id|policy no|co-?payment|room rent|query letter|nabl|lab no|referred by|sample collected|biological reference|observed value|hospitali[sz]ation|insurer|consultant visits|particulars|usg|ultrasound|sonograph\\w*|radiolog\\w*|imaging|impression|opinion|echotexture|lesion|date of study|vaccin\\w*|booster|immuni[sz]ation|batch no|next due|chief complaint|history of present illness|hpi|review of systems|ros|past medical history|pmh|past surgical history|psh|nkda|social history|family history|disposition)(?![A-Za-z])")
+    private val TERM_CUES = Regex("(?i)(?<![A-Za-z/])(c/o|k/c/o|o/e|h/o|imp:|rx:?|adv:|tab\\.|cap\\.|syp\\.|inj\\.|opd|mbbs|md\\b|doa|dod|bp|pr \\d|afebrile|micturition|claim id|policy no|co-?payment|room rent|query letter|nabl|lab no|referred by|sample collected|biological reference|observed value|hospitali[sz]ation|insurer|consultant visits|particulars|usg|ultrasound|sonograph\\w*|radiolog\\w*|imaging|impression|opinion|echotexture|lesion|date of study|vaccin\\w*|booster|immuni[sz]ation|batch no|next due|nkda)(?![A-Za-z])|(?<![A-Za-z])(?:chief complaint|history of present illness|hpi|review of systems|ros|past medical history|pmh|past surgical history|psh|social history|family history|disposition)\\s*(?::|-\\s|\\n)")
 
     /** A medical document has several of these cue words, not just one ("medical insurance" in an offer letter). */
     fun isMedical(doc: DocumentRevision): Boolean = synchronized(isCache) {
         isCache.getOrPut(doc) {
+            // An act or constitution ("14. Equality before law.—", "Section 4") uses words like admission, ward or consultation
+            // in its articles; numbered legal parts mean a law, not a medical paper.
+            if (doc.blocks.count { b -> Outline.BARE_ACT.containsMatchIn(b.text) || Regex("(?i)^\\s*(section|article|clause)\\s+\\d").containsMatchIn(b.text) } >= 5) return@getOrPut false
             val text = doc.blocks.take(200).joinToString(" ") { it.text }
             val cues = CUES.findAll(text).map { it.value.lowercase() }.toSet().size + TERM_CUES.findAll(text).map { it.value.lowercase() }.toSet().size
             // Known lab test names printed with a value count too, so a bare lab printout is recognised by its terms.

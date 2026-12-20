@@ -39,13 +39,29 @@ class Outline(val doc: DocumentRevision, val parts: List<Part>, val numberWord: 
     fun clause(p: Part, path: List<String>): List<Block>? {
         var blocks = bodyBlocks(p)
         for (key in path) {
-            val start = blocks.indexOfFirst { b -> b.text.trimStart().startsWith("($key)", ignoreCase = true) }
+            val start = blocks.indexOfFirst { b -> b.text.trimStart().startsWith("($key)", ignoreCase = true) || (BARE_ACT.find(b.text)?.let { m -> b.text.substring(m.range.last + 1).startsWith("($key)") } == true) }
             if (start < 0) return null
             val kind = kindOf(key)
             val end = (start + 1 until blocks.size).firstOrNull { i -> ListMarkers.of(blocks[i].text)?.let { m -> sameKind(m.token, kind) } == true } ?: blocks.size
             blocks = blocks.subList(start, end)
         }
         return blocks
+    }
+
+    /**
+     * The same as [clause], line by line: a printed act often joins "(1) All citizens shall have the right— / (a) to freedom of
+     * speech" into one block, so the clause is found among the lines of the blocks. Returns each line with its block.
+     */
+    fun clauseLines(p: Part, path: List<String>): List<Pair<Block, String>>? {
+        var lines = bodyBlocks(p).flatMap { b -> b.text.split(Regex("\n| / ")).map { b to it.replace(BARE_ACT, "").trim() } }.filter { it.second.isNotEmpty() }
+        for (key in path) {
+            val start = lines.indexOfFirst { (_, l) -> l.startsWith("($key)", ignoreCase = true) }
+            if (start < 0) return null
+            val kind = kindOf(key)
+            val end = (start + 1 until lines.size).firstOrNull { i -> ListMarkers.of(lines[i].second)?.let { m -> sameKind(m.token, kind) } == true } ?: lines.size
+            lines = lines.subList(start, end)
+        }
+        return lines
     }
 
     private fun kindOf(key: String) = when {
@@ -68,6 +84,8 @@ class Outline(val doc: DocumentRevision, val parts: List<Part>, val numberWord: 
         /** "Section: 4", "SECTION 2A Definitions", "Article VII – Pets", glued after other text as well. */
         private val NUMBERED_KIND = Regex("(?i)(?:^|\\s|\\d)($KINDS)\\s*[:.\\-]?\\s*(\\d{1,3}[A-Z]?|[IVXLC]{1,6})\\b\\.?\\s*[:.\\-–]?\\s*(.*)$")
         /** "12. PETS", "4.2 Late fees" on a heading line. */
+        /** "14. Equality before law.—The State …", "21A. Right to education.— …", "2. Definitions.-In this Act …". */
+        val BARE_ACT = Regex("^\\s*(\\d{1,3}[A-Z]{0,2})\\.\\s+(\\p{Lu}[^—–]{2,160}?)\\.?\\s*(?:[—–]|\\.-)\\s*")
         private val NUMBERED_TITLE = Regex("^\\s*(\\d{1,2}(?:\\.\\d{1,2}){0,2})[.)]?\\s+(\\p{Lu}[^.:;]{2,70})[.:]?\\s*$")
 
         fun of(doc: DocumentRevision): Outline = cache.getOrPut(doc.key) { build(doc) }
@@ -77,9 +95,19 @@ class Outline(val doc: DocumentRevision, val parts: List<Part>, val numberWord: 
             data class Start(val i: Int, val number: String?, val title: String, val level: Int, val titleEnd: Int)
             val starts = mutableListOf<Start>()
             val kindWords = HashMap<String, Int>()
+            // Bare-act style, the way Indian acts and the Constitution are printed: "14. Equality before law.—The State shall …",
+            // number, title and the text on one line, joined by a dash. Counted only when the document has at least three.
+            val bare = blocks.indices.filter { k -> blocks[k].kind != BlockKind.CELL && BARE_ACT.containsMatchIn(blocks[k].text) }
+            val bareOk = bare.size >= 3
             var i = 0
             while (i < blocks.size) {
                 val b = blocks[i]
+                if (bareOk && i in bare) {
+                    val bm = BARE_ACT.find(b.text)!!
+                    // The title block holds the part's first words too, so the body starts at the title block itself.
+                    starts += Start(i, bm.groupValues[1].uppercase(), bm.groupValues[2].trim(), 1, i - 1)
+                    i++; continue
+                }
                 if (b.kind == BlockKind.FURNITURE || b.kind == BlockKind.CELL) { i++; continue }
                 val text = b.text.trim()
                 val m = NUMBERED_KIND.find(text)?.takeIf { m -> m.range.first <= 2 || text.length < 90 && m.groupValues[3].length < 70 }
@@ -105,13 +133,16 @@ class Outline(val doc: DocumentRevision, val parts: List<Part>, val numberWord: 
             // When a document numbers its parts, plain headings in between are titles of those parts, not new parts.
             val numbered = starts.count { it.number != null }
             val kept = if (numbered >= 3) starts.filter { it.number != null } else starts
+            val bareParts = HashSet<Int>()
             val parts = kept.mapIndexed { k, s ->
                 val next = kept.getOrNull(k + 1)?.i ?: blocks.size
                 val body = (s.titleEnd + 1) until next
+                if (s.titleEnd < s.i) bareParts += s.i
                 val pages = blocks.subList(s.i, next).mapNotNull { it.locator.page }.let { if (it.isEmpty()) null else it.min()..it.max() }
                 Part(s.number, s.title, s.level, s.i, body, pages)
             }
-            val word = kindWords.maxByOrNull { it.value }?.key?.let { w -> if (w == "sec") "Section" else w.replaceFirstChar { it.uppercase() } } ?: "Section"
+            // A bare act names no kind word on its numbered lines: "Article" when the text speaks of articles more than sections.
+            val word = kindWords.maxByOrNull { it.value }?.key?.let { w -> if (w == "sec") "Section" else w.replaceFirstChar { it.uppercase() } } ?: if (bareOk) blocks.joinToString(" ") { it.text }.lowercase().let { t -> if (Regex("\\barticles?\\b").findAll(t).count() > Regex("\\bsections?\\b").findAll(t).count()) "Article" else "Section" } else "Section"
             return Outline(doc, parts, word)
         }
 
