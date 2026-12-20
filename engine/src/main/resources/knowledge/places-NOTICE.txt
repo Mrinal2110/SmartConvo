@@ -1,0 +1,4 @@
+places.json is built (scripts/make-places.py) from "List of Indian Cities with Geodata" (indian-cities-geodata),
+licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+That list is based on sandeepbaid/indian-cities-states-list, with data from censusindia.gov.in, bsnl.co.in,
+Google Maps and Wikipedia. Changed: only city, district and state names are kept; a few well-known other names were added by hand.
