@@ -1,0 +1,25 @@
+#!/bin/bash
+# Runs every test set, saves per-question PASS/FAIL, and prints which questions flipped since the last run (the "flip check").
+# Usage: scripts/harness/run-all.sh [private set dir ...]
+#   Committed sets (testdata/*/questions.tsv with 5 columns) always run. Private sets (data that can't be committed,
+#   see PROJECT_STATE.md) are passed as extra directories in the same 5-column format.
+# Needs (no Gradle; Maven Central often refuses this machine):
+#   WORK dir (default /tmp/work) with kotlinc/ (Kotlin compiler from github.com/JetBrains/kotlin/releases)
+#   and pdfbox-app.jar (pdfbox-app-2.0.27.jar from archive.apache.org/dist/pdfbox/2.0.27/).
+set -e
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"; WORK="${WORK:-/tmp/work}"; cd "$WORK"
+S="$REPO/engine/src"
+./kotlinc/bin/kotlinc -nowarn -jvm-target 17 -cp pdfbox-app.jar $(find $S/main/kotlin -name '*.kt') \
+  $S/test/kotlin/app/smartconvo/engine/suite/{ConversationSuite,JvmPdfGlyphs,AnswerChecks}.kt \
+  "$REPO"/scripts/harness/{Dev,Probe,Reg}.kt -d engine-test.jar 2>&1 | grep -i "error" && exit 1 || true
+CP="engine-test.jar:pdfbox-app.jar:kotlinc/lib/kotlin-stdlib.jar:$S/main/resources"; J="java -Dstdout.encoding=UTF-8 -cp $CP"
+mkdir -p runs/new
+for d in "$REPO"/testdata/*/ "$@"; do
+  [ -f "$d/questions.tsv" ] || continue
+  # Only 5-column sets (id, category, file, question, expected) run here; the repo's own suite runs in Reg below.
+  head -50 "$d/questions.tsv" | grep -v '^#' | awk -F'\t' 'NF==5{f=1} END{exit !f}' || continue
+  n=$(basename "$d"); timeout 500 $J DevKt "$d" 2>/dev/null | grep -E "^(PASS|FAIL)" | sed 's/ | want.*//' > "runs/new/$n.txt"
+done
+$J RegKt "$REPO/testdata" runs/new/reg.full >/dev/null 2>&1; cut -d'|' -f1-3 runs/new/reg.full | sed 's/|true$/ PASS/;s/|false$/ FAIL/' > runs/new/reg.txt
+for f in runs/new/*.txt; do n=$(basename $f); echo "$n $(grep -c PASS $f)/$(wc -l < $f)"; [ -f runs/last/$n ] && diff <(sort runs/last/$n) <(sort $f) | grep '^[<>]' | sed 's/^</  WAS:/;s/^>/  NOW:/' || true; done
+rm -rf runs/last; mv runs/new runs/last
