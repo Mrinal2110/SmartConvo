@@ -40,7 +40,8 @@ object AnswerChecks {
             EMAIL_Q.containsMatchIn(s) -> Expect.EMAIL
             PHONE_Q.containsMatchIn(s) -> Expect.PHONE
             NAME_Q.containsMatchIn(s) -> Expect.NAME
-            DATE_Q.containsMatchIn(s) -> Expect.DATE
+            // "When should he go to emergency?", "When should I take it?": the answer is a condition or a time of day, not a date.
+            DATE_Q.containsMatchIn(s) && !Regex("^when (should|do|to|must|can)\\b.*\\b(go|come|return|call|rush|take|use|stop|eat|contact|see|visit|report)\\b").containsMatchIn(s) -> Expect.DATE
             AMOUNT_Q.containsMatchIn(s) -> Expect.AMOUNT
             else -> null
         }
@@ -164,7 +165,7 @@ object AnswerChecks {
     private const val OCR_SURE = 0.8f
 
     private val EMAIL_Q = Regex("\\be-?mail\\b|\\bmail id\\b")
-    private val PHONE_Q = Regex("\\b(?:phone|mobile|cell|telephone)(?: ?(?:no|number|num))?\\b|\\bcontact number\\b")
+    private val PHONE_Q = Regex("\\b(?:phone|mobile|(?<!blood |white |red |packed |sickle )cell(?!s| count| volume)|telephone)(?: ?(?:no|number|num))?\\b|\\bcontact number\\b")
     private val NAME_Q = Regex("^(?:what(?:'s| is) )?(?:the |my |his |her )?(?:account ?holder(?:'s)?|holder(?:'s)?|customer|candidate|applicant|student|employee|tenant|nominee)?\\s*name\\??$|\\bwhose (?:statement|account|document|file|bill)\\b|\\b(?:account )?holder name\\b")
     private val DATE_Q = Regex("^(?:and |so |ok,? )?(?:when|what date|which date|by when)\\b|\\b(?:due date|date of)\\b")
     private val AMOUNT_Q = Regex("\\bhow much\\b|\\b(?:what(?:'s| is| was| were) the )?(?:total|balance|amount|price|cost|fee|fees|charge|charges|salary|rent|deposit|withdrawals?)\\b(?! (?:type|number|no|id|name|date)\\b)")

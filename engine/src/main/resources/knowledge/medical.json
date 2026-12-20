@@ -1,0 +1,637 @@
+{
+ "version": 1,
+ "note": "Medical vocabulary for the Medical reader. Terms, not layouts: a test, label or section is found by its words wherever it is printed. Patterns are case-insensitive regular expressions.",
+ "tests": [
+  {
+   "name": "Haemoglobin",
+   "aliases": [
+    "haemoglobin",
+    "hemoglobin",
+    "hb",
+    "hgb",
+    "hb%"
+   ],
+   "ask": "h(a)?emoglobi?n\\w*|\\bhb\\b|\\bhgb\\b|blood (level|count)$"
+  },
+  {
+   "name": "HbA1c",
+   "aliases": [
+    "hba1c",
+    "glycated haemoglobin",
+    "glycated hemoglobin",
+    "glycosylated haemoglobin",
+    "glycosylated hemoglobin",
+    "a1c"
+   ],
+   "ask": "hba1c|\\ba1c\\b|glycated|glycosylated|3 months? sugar|average sugar"
+  },
+  {
+   "name": "Fasting blood sugar",
+   "aliases": [
+    "fasting blood sugar",
+    "fasting blood glucose",
+    "glucose, fasting",
+    "glucose fasting",
+    "fasting glucose",
+    "fbs",
+    "fbg",
+    "fasting plasma glucose",
+    "fpg",
+    "blood sugar fasting",
+    "blood sugar (fasting)"
+   ],
+   "ask": "fasting|\\bfbs\\b|\\bfbg\\b|(blood )?sugar|glucose"
+  },
+  {
+   "name": "Post-meal blood sugar",
+   "aliases": [
+    "post prandial blood sugar",
+    "postprandial blood sugar",
+    "ppbs",
+    "post prandial glucose",
+    "glucose, post prandial",
+    "glucose pp",
+    "2 hr pp"
+   ],
+   "ask": "post ?prandial|\\bppbs\\b|after (food|meal|eating).*(sugar|glucose)"
+  },
+  {
+   "name": "Random blood sugar",
+   "aliases": [
+    "random blood sugar",
+    "rbs",
+    "random glucose",
+    "glucose, random",
+    "grbs"
+   ],
+   "ask": "random (blood )?(sugar|glucose)|\\brbs\\b|\\bgrbs\\b"
+  },
+  {
+   "name": "Total WBC count",
+   "aliases": [
+    "total wbc count",
+    "wbc count",
+    "total leucocyte count",
+    "total leukocyte count",
+    "total count",
+    "tlc",
+    "wbc",
+    "white blood cells",
+    "white cell count",
+    "leucocytes",
+    "leukocytes"
+   ],
+   "ask": "\\bwbc\\b|white (blood )?cells?|\\btlc\\b|leu[ck]ocytes?|total count|infection count"
+  },
+  {
+   "name": "Platelet count",
+   "aliases": [
+    "platelet count",
+    "platelets",
+    "plt",
+    "platelet"
+   ],
+   "ask": "platelets?|\\bplt\\b"
+  },
+  {
+   "name": "RBC count",
+   "aliases": [
+    "rbc count",
+    "red blood cells",
+    "rbc",
+    "red cell count",
+    "erythrocytes"
+   ],
+   "ask": "\\brbc\\b|red (blood )?cells?|erythrocytes?"
+  },
+  {
+   "name": "PCV",
+   "aliases": [
+    "pcv",
+    "haematocrit",
+    "hematocrit",
+    "hct",
+    "packed cell volume"
+   ],
+   "ask": "\\bpcv\\b|h(a)?ematocrit|\\bhct\\b|packed cell"
+  },
+  {
+   "name": "ESR",
+   "aliases": [
+    "esr",
+    "erythrocyte sedimentation rate"
+   ],
+   "ask": "\\besr\\b|sedimentation"
+  },
+  {
+   "name": "MCV",
+   "aliases": [
+    "mcv"
+   ],
+   "ask": "\\bmcv\\b"
+  },
+  {
+   "name": "MCH",
+   "aliases": [
+    "mch"
+   ],
+   "ask": "\\bmch\\b"
+  },
+  {
+   "name": "MCHC",
+   "aliases": [
+    "mchc"
+   ],
+   "ask": "\\bmchc\\b"
+  },
+  {
+   "name": "Neutrophils",
+   "aliases": [
+    "neutrophils",
+    "polymorphs",
+    "neutrophil"
+   ],
+   "ask": "neutrophils?|polymorphs"
+  },
+  {
+   "name": "Lymphocytes",
+   "aliases": [
+    "lymphocytes",
+    "lymphocyte"
+   ],
+   "ask": "lymphocytes?"
+  },
+  {
+   "name": "Eosinophils",
+   "aliases": [
+    "eosinophils",
+    "eosinophil"
+   ],
+   "ask": "eosinophils?"
+  },
+  {
+   "name": "Creatinine",
+   "aliases": [
+    "serum creatinine",
+    "creatinine",
+    "s. creatinine",
+    "s.creatinine",
+    "creat"
+   ],
+   "ask": "creatinine|kidney|renal function|\\bkft\\b|\\brft\\b"
+  },
+  {
+   "name": "Urea",
+   "aliases": [
+    "blood urea",
+    "urea",
+    "bun",
+    "blood urea nitrogen"
+   ],
+   "ask": "\\burea\\b|\\bbun\\b"
+  },
+  {
+   "name": "Uric acid",
+   "aliases": [
+    "uric acid",
+    "serum uric acid"
+   ],
+   "ask": "uric acid"
+  },
+  {
+   "name": "Sodium",
+   "aliases": [
+    "sodium",
+    "serum sodium",
+    "na+",
+    "na"
+   ],
+   "ask": "sodium|\\bna\\b"
+  },
+  {
+   "name": "Potassium",
+   "aliases": [
+    "potassium",
+    "serum potassium",
+    "k+"
+   ],
+   "ask": "potassium|\\bk\\+?\\b"
+  },
+  {
+   "name": "Chloride",
+   "aliases": [
+    "chloride",
+    "serum chloride",
+    "cl-"
+   ],
+   "ask": "chloride|\\bcl\\b"
+  },
+  {
+   "name": "TSH",
+   "aliases": [
+    "tsh",
+    "thyroid stimulating hormone",
+    "s. tsh"
+   ],
+   "ask": "\\btsh\\b|thyroid"
+  },
+  {
+   "name": "T3",
+   "aliases": [
+    "total t3",
+    "t3",
+    "triiodothyronine"
+   ],
+   "ask": "\\bt3\\b|triiodothyronine"
+  },
+  {
+   "name": "T4",
+   "aliases": [
+    "total t4",
+    "t4",
+    "thyroxine"
+   ],
+   "ask": "\\bt4\\b|thyroxine"
+  },
+  {
+   "name": "Total cholesterol",
+   "aliases": [
+    "total cholesterol",
+    "cholesterol, total",
+    "serum cholesterol",
+    "cholesterol"
+   ],
+   "ask": "cholesterol"
+  },
+  {
+   "name": "Triglycerides",
+   "aliases": [
+    "triglycerides",
+    "tg"
+   ],
+   "ask": "triglycerides?|\\btg\\b"
+  },
+  {
+   "name": "HDL cholesterol",
+   "aliases": [
+    "hdl cholesterol",
+    "hdl",
+    "hdl-c"
+   ],
+   "ask": "\\bhdl\\b|good cholesterol"
+  },
+  {
+   "name": "LDL cholesterol",
+   "aliases": [
+    "ldl cholesterol",
+    "ldl",
+    "ldl-c"
+   ],
+   "ask": "\\bldl\\b|bad cholesterol"
+  },
+  {
+   "name": "SGOT (AST)",
+   "aliases": [
+    "sgot",
+    "ast",
+    "aspartate aminotransferase"
+   ],
+   "ask": "\\bsgot\\b|\\bast\\b|liver"
+  },
+  {
+   "name": "SGPT (ALT)",
+   "aliases": [
+    "sgpt",
+    "alt",
+    "alanine aminotransferase"
+   ],
+   "ask": "\\bsgpt\\b|\\balt\\b|liver"
+  },
+  {
+   "name": "Total bilirubin",
+   "aliases": [
+    "total bilirubin",
+    "bilirubin total",
+    "bilirubin, total",
+    "s. bilirubin",
+    "bilirubin"
+   ],
+   "ask": "bilirubin|jaundice"
+  },
+  {
+   "name": "Vitamin D",
+   "aliases": [
+    "vitamin d",
+    "25-oh vitamin d",
+    "25 hydroxy vitamin d",
+    "vit d"
+   ],
+   "ask": "vit(amin)? ?d\\b"
+  },
+  {
+   "name": "Vitamin B12",
+   "aliases": [
+    "vitamin b12",
+    "vit b12",
+    "b12",
+    "cobalamin"
+   ],
+   "ask": "b12|cobalamin"
+  },
+  {
+   "name": "CRP",
+   "aliases": [
+    "crp",
+    "c-reactive protein",
+    "c reactive protein"
+   ],
+   "ask": "\\bcrp\\b|c.?reactive"
+  },
+  {
+   "name": "Carbon dioxide",
+   "aliases": [
+    "carbon dioxide",
+    "co2",
+    "tco2",
+    "bicarbonate"
+   ],
+   "ask": "\\bco2\\b|carbon ?dioxide|bicarbonate"
+  }
+ ],
+ "frequencies": [
+  {
+   "code": "OD",
+   "pattern": "\\b(od|o\\.d\\.?|once daily|oncedaily|once a day|qd)\\b",
+   "means": "once a day"
+  },
+  {
+   "code": "BD",
+   "pattern": "\\b(bd|b\\.d\\.?|bid|b\\.i\\.d\\.?|twice daily|twice a day|1-0-1)\\b|\\b12 ?hourly\\b",
+   "means": "twice a day"
+  },
+  {
+   "code": "TDS",
+   "pattern": "\\b(tds|t\\.d\\.s\\.?|tid|t\\.i\\.d\\.?|thrice daily|three times a day|1-1-1)\\b|\\b8 ?hourly\\b",
+   "means": "three times a day"
+  },
+  {
+   "code": "QID",
+   "pattern": "\\b(qid|qds|q\\.i\\.d\\.?|four times a day|1-1-1-1)\\b|\\b6 ?hourly\\b",
+   "means": "four times a day"
+  },
+  {
+   "code": "HS",
+   "pattern": "\\b(hs|h\\.s\\.?|at bed ?time|at night|0-0-1)\\b",
+   "means": "at bedtime"
+  },
+  {
+   "code": "SOS",
+   "pattern": "\\b(sos|prn|p\\.r\\.n\\.?|as needed|when needed|if needed|as required)\\b",
+   "means": "only when needed"
+  },
+  {
+   "code": "STAT",
+   "pattern": "\\bstat\\b",
+   "means": "immediately, once"
+  },
+  {
+   "code": "AC",
+   "pattern": "\\b(ac|a\\.c\\.|before food|before meals?|before breakfast|empty stomach|khali pet)\\b",
+   "means": "before food"
+  },
+  {
+   "code": "PC",
+   "pattern": "\\b(pc|p\\.c\\.|after food|after meals?|after (lunch|dinner|breakfast))\\b",
+   "means": "after food"
+  }
+ ],
+ "forms": "\\b(tab|tablet|cap|capsule|syp|syrup|susp|inj|injection|oint|ointment|cream|gel|drops?|inhaler|neb|sachet|lotion|spray)s?\\b\\.?|\\b[tc]\\.(?=\\s*[A-Z])",
+ "abbreviations": [
+  [
+   "c/o",
+   "complaints of"
+  ],
+  [
+   "k/c/o",
+   "known case of"
+  ],
+  [
+   "o/e",
+   "on examination"
+  ],
+  [
+   "imp",
+   "impression"
+  ],
+  [
+   "dx",
+   "diagnosis"
+  ],
+  [
+   "rx",
+   "prescription"
+  ],
+  [
+   "adv",
+   "advice"
+  ],
+  [
+   "doa",
+   "date of admission"
+  ],
+  [
+   "dod",
+   "date of discharge"
+  ],
+  [
+   "pr",
+   "pulse rate"
+  ],
+  [
+   "ra",
+   "room air"
+  ],
+  [
+   "t2dm",
+   "type 2 diabetes"
+  ],
+  [
+   "dm",
+   "diabetes"
+  ],
+  [
+   "htn",
+   "hypertension"
+  ],
+  [
+   "cad",
+   "coronary artery disease"
+  ],
+  [
+   "uti",
+   "urinary tract infection"
+  ],
+  [
+   "c/s",
+   "culture and sensitivity"
+  ],
+  [
+   "nad",
+   "no abnormality detected"
+  ],
+  [
+   "s/p",
+   "status post"
+  ],
+  [
+   "h/o",
+   "history of"
+  ],
+  [
+   "f/u",
+   "follow up"
+  ],
+  [
+   "nil",
+   "none"
+  ],
+  [
+   "opd",
+   "outpatient department"
+  ],
+  [
+   "ipd",
+   "inpatient department"
+  ]
+ ],
+ "sections": [
+  {
+   "key": "Diagnosis",
+   "headings": [
+    "final diagnosis",
+    "diagnosis",
+    "provisional diagnosis",
+    "impression",
+    "imp",
+    "dx",
+    "assessment",
+    "diagnosis at discharge"
+   ],
+   "ask": "diagnos\\w*|what (is|was) wrong|condition (is|was) (it|he|she)|disease|illness (is|was)|impression"
+  },
+  {
+   "key": "Complaints",
+   "headings": [
+    "chief complaints",
+    "chief complaint(s)",
+    "presenting complaints",
+    "complaints",
+    "c/o",
+    "came with c/o"
+   ],
+   "ask": "complain\\w*|symptoms? (were|was|is)|came with|why (did )?(he|she|they) come"
+  },
+  {
+   "key": "Other conditions",
+   "headings": [
+    "k/c/o",
+    "known case of",
+    "comorbidities",
+    "co-morbidities",
+    "past history",
+    "past medical history",
+    "h/o"
+   ],
+   "ask": "other (illness|disease|condition|problem)s?|known case|comorbid|past history|already (has|have)|chronic"
+  },
+  {
+   "key": "Examination",
+   "headings": [
+    "o/e",
+    "on examination",
+    "general examination",
+    "physical examination",
+    "examination"
+   ],
+   "ask": "examination|on exam|o/e"
+  },
+  {
+   "key": "Hospital course",
+   "headings": [
+    "course in hospital",
+    "hospital course",
+    "course in the hospital",
+    "treatment summary",
+    "treatment given",
+    "discussion"
+   ],
+   "ask": "what happened|hospital course|course in|treated with|treatment (given|received)|during (the )?stay"
+  },
+  {
+   "key": "Procedure",
+   "headings": [
+    "procedure performed",
+    "procedures performed",
+    "procedure done",
+    "surgery performed",
+    "operation performed",
+    "surgery / procedures done",
+    "operative procedure"
+   ],
+   "ask": "surgery|operation|procedure"
+  },
+  {
+   "key": "Condition at discharge",
+   "headings": [
+    "condition at discharge",
+    "condition on discharge",
+    "discharge condition",
+    "condition at the time of discharge"
+   ],
+   "ask": "condition"
+  },
+  {
+   "key": "Advice",
+   "headings": [
+    "advice on discharge",
+    "discharge advice",
+    "advice",
+    "adv",
+    "instructions",
+    "special instructions"
+   ],
+   "ask": "advice|advised|instructions?"
+  },
+  {
+   "key": "Tests advised",
+   "headings": [
+    "investigations advised",
+    "tests advised",
+    "tests / procedures advised",
+    "adv"
+   ],
+   "ask": "tests? (were |was )?(advised|ordered|recommended|asked|suggested)|which tests|investigations? advised"
+  }
+ ],
+ "labs": "\\b(lab|labs|laboratory|laboratories|diagnostics?|pathology|path lab|clinic|imaging|scans?)\\b",
+ "warnings": "(return|come back|report|rush|go to (the )?(hospital|emergency)|contact (us|the doctor))[^.\\n]{0,15}\\b(immediately|at once|urgently|if)\\b[^.\\n]*|\\bin case (of|you have)\\b[^.\\n]*",
+ "hinglish": [
+  "mera",
+  "meri",
+  "mere",
+  "kitna",
+  "kitni",
+  "kitne",
+  "hai",
+  "hain",
+  "kya",
+  "ka",
+  "ki",
+  "ke",
+  "batao",
+  "bataiye",
+  "kab",
+  "kaun",
+  "kaunsa"
+ ]
+}
