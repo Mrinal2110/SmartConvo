@@ -4,10 +4,10 @@
 }
 @import "./theme.generated.css";
 
-@import "@fontsource/inter/400.css";
-@import "@fontsource/inter/500.css";
-@import "@fontsource/inter/600.css";
-@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/geist/400.css";
+@import "@fontsource/geist/500.css";
+@import "@fontsource/geist/600.css";
+@import "@fontsource/geist/700.css";
 @import "@fontsource/carlito/400.css";
 
 @theme {
@@ -18,6 +18,7 @@
 
 html {
   font-family: var(--dore-font-sans);
+  font-size: 14px;
   font-feature-settings: "tnum" 1;
   -webkit-font-smoothing: antialiased;
 }
@@ -26,19 +27,20 @@ html {
 .hairline { border-color: var(--dore-hairline); }
 .divide-hairline > * { border-color: var(--dore-hairline); }
 
+/* Page titles like the app's "My Space" / "Community": Geist bold, top left. */
 .title-serif {
-  font-family: var(--dore-font-serif);
-  font-size: 28px;
-  line-height: 32px;
-  letter-spacing: -0.01em;
-  font-weight: 400;
+  font-family: var(--dore-font-sans);
+  font-size: 26px;
+  line-height: 30px;
+  letter-spacing: -0.025em;
+  font-weight: 700;
 }
+/* Card and section titles: sentence case, semibold, ink. */
 .eyebrow {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--dore-ink-muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--color-base-content);
 }
 .muted { color: var(--dore-ink-muted); }
 .gold-text { color: var(--dore-gold-text); }
@@ -55,3 +57,9 @@ html {
 }
 
 @keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* App-style pills: buttons are rounded pills, primary = ink on paper like the app's pill buttons. */
+.btn { font-weight: 600; box-shadow: none; }
+details.more > summary { list-style: none; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more[open] > summary .chev { transform: rotate(180deg); }

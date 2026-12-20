@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Badge, Card, ErrorBox, Loading, PageHeader, ReasonDialog } from "../components/ui";
+import { Badge, Card, ErrorBox, Loading, More, PageHeader, ReasonDialog } from "../components/ui";
 import { del, get, post, put } from "../lib/api";
 import { when } from "../lib/format";
 import type { Settings as S, StaffRow } from "../lib/types";
@@ -16,11 +16,15 @@ export function Settings({ toast, me }: { toast: (m: string) => void; me: string
       {q.isLoading && <Loading />}
       {q.error && <ErrorBox error={q.error} />}
       {q.data && (
-        <div className="grid gap-5">
+        <div className="grid gap-3">
           <Switches s={q.data} toast={toast} />
-          <Thresholds s={q.data} toast={toast} />
           {q.data.editable && <Staff toast={toast} me={me} />}
-          <Info s={q.data} />
+          <More title="Moderation thresholds" sub="Auto-hide, new-account limits, strikes">
+            <Thresholds s={q.data} toast={toast} />
+          </More>
+          <More title="Data and services" sub="Retention, Google Analytics, App Check">
+            <Info s={q.data} />
+          </More>
         </div>
       )}
     </>

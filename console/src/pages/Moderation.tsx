@@ -2,7 +2,8 @@ import { IconFlag, IconRosetteDiscountCheck } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Preview } from "../components/Preview";
-import { Badge, Card, Drawer, Empty, ErrorBox, Loading, PageHeader, ReasonDialog, statusTone } from "../components/ui";
+import { Ranked } from "../components/Ranked";
+import { Badge, Card, Drawer, Empty, ErrorBox, Loading, PageHeader, ReasonDialog, Stat, statusTone } from "../components/ui";
 import { get, post } from "../lib/api";
 import { when } from "../lib/format";
 import type { ReportItem } from "../lib/types";
@@ -41,6 +42,7 @@ export function Moderation({ toast }: { toast: (m: string) => void }) {
       {q.isLoading && <Loading />}
       {q.error && <ErrorBox error={q.error} />}
       {q.data && !items.length && <Card><Empty>No open reports. Nice.</Empty></Card>}
+      {!!items.length && <QueueSummary items={items} />}
       {!!items.length && (
         <Card className="p-0 overflow-hidden">
           <ul className="divide-y divide-hairline">
@@ -124,5 +126,28 @@ function ReportDrawer({ item, onClose, toast }: { item: ReportItem; onClose: () 
         busy={m.isPending} onCancel={() => setAsk(null)}
         onConfirm={({ note }) => m.mutate({ target: item.target, id: item.id, action: "dismiss", reason_code: "not_upheld", note })} />
     </Drawer>
+  );
+}
+
+/** What waits in the queue: items, reports, auto-hidden, and the reasons given. */
+function QueueSummary({ items }: { items: ReportItem[] }) {
+  const reasons: Record<string, number> = {};
+  for (const r of items) for (const [k, n] of Object.entries(r.reasons)) reasons[k] = (reasons[k] ?? 0) + n;
+  const total = items.reduce((t, r) => t + r.count, 0);
+  return (
+    <div className="grid lg:grid-cols-[1fr_1fr] gap-3 mb-3">
+      <Card>
+        <div className="grid grid-cols-3 gap-3">
+          <Stat lead label="Items waiting" value={String(items.length)} />
+          <Stat lead label="Reports" value={String(total)} />
+          <Stat lead label="Auto-hidden" value={String(items.filter((r) => r.auto_hidden).length)} hint="Hidden until you decide" />
+        </div>
+      </Card>
+      <Card title="Reasons given">
+        <Ranked valueLabel="Reports" rows={Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({
+          key: k, label: REASON_LABEL[k] ?? k, value: n, display: String(n),
+        }))} />
+      </Card>
+    </div>
   );
 }

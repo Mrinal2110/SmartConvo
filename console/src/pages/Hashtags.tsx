@@ -1,9 +1,10 @@
 import { IconPin, IconPinnedOff, IconEye, IconEyeOff } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Ranked } from "../components/Ranked";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, Segmented } from "../components/ui";
 import { get, put, qs } from "../lib/api";
-import { when } from "../lib/format";
+import { num, when } from "../lib/format";
 
 type Kind = "all" | "school" | "books" | "society" | "coaching" | "other";
 type Show = "all" | "pinned" | "hidden";
@@ -50,6 +51,19 @@ export function Hashtags({ toast }: { toast: (s: string) => void }) {
       {m.error && <ErrorBox error={m.error} />}
       {list.data && !items.length && <Card><Empty>No hashtags yet. They appear as soon as something is uploaded.</Empty></Card>}
       {!!items.length && (
+        <div className="grid lg:grid-cols-[2fr_1fr] gap-3 mb-3">
+          <Card title="Most used">
+            <Ranked valueLabel="Uploads" rows={items.filter((t) => !t.hidden).slice(0, 8).map((t) => ({
+              key: t.id, label: hashtag(t.tag), value: t.uses, display: num(t.uses), note: KIND_LABEL[t.kind],
+            }))} />
+          </Card>
+          <Card title="Uploads by kind of community">
+            <Ranked valueLabel="Uploads" rows={byKind(items).map(([k, n]) => ({ key: k, label: KIND_LABEL[k as Kind] ?? k, value: n, display: num(n) }))} />
+            <p className="text-xs muted mt-2">Hashtag uses added up over the {items.length} shown. Admin only, never shown in the app.</p>
+          </Card>
+        </div>
+      )}
+      {!!items.length && (
         <Card className="p-0 overflow-x-auto">
           <table className="table">
             <thead><tr><th>Hashtag</th><th>Kind</th><th className="text-right">Uploads</th><th>Last used</th><th></th></tr></thead>
@@ -81,4 +95,11 @@ export function Hashtags({ toast }: { toast: (s: string) => void }) {
       )}
     </>
   );
+}
+
+/** Uses per kind of community, most first, summed over the hashtags listed. */
+function byKind(items: Tag[]): [string, number][] {
+  const out: Record<string, number> = {};
+  for (const t of items) for (const [k, n] of Object.entries(t.kinds)) out[k] = (out[k] ?? 0) + n;
+  return Object.entries(out).sort((a, b) => b[1] - a[1]);
 }
