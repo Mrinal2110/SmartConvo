@@ -238,6 +238,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
         if (look.signedUp) PlanGate.signedUp = true
         PlanGate.signUp = { n, m, c -> Api.premiumSignUp(n, m, c) }
     }
+    LaunchedEffect(look.ink) { app.smartconvo.ui.InkGate.settings = look.ink }
     // Gate on and not signed up with dore (Master, 20 Dec): the feed shows and scrolls, hashtags still filter it,
     // but opening a post, a file or a community, and Useful, Repost and Save, ask for the dore sign-up instead.
     fun gated(go: () -> Unit) { if (PlanGate.locked) PlanGate.ask = true else go() }
@@ -584,7 +585,8 @@ private fun FeedCard(
         Modifier.fillMaxWidth().heightIn(min = look.cardMinDp.dp)
             // The lit post (it lights edge hashtags): a thin ink border, no glow, no colour (handoff 19 Dec).
             // Console post_box "lines": no box, a line under each post; the lit post's line is ink.
-            .then(postFrame(look, shape, ink.bg, when { lit && inFocus -> ink.text; inFocus -> ink.strong; else -> ink.subtle }, ink.subtle))
+            // Lines mode (Master, 20 Dec): every line between posts is the same light grey; the dark lit line is gone.
+            .then(postFrame(look, shape, ink.bg, if (look.postBox == "lines") ink.subtle else when { lit && inFocus -> ink.text; inFocus -> ink.strong; else -> ink.subtle }, ink.subtle))
             // Double tap does nothing (Master, 19 Dec): no hidden gesture, so the Console double_tap_source switch is not read here.
             .combinedClickable(onClick = onOpen, onClickLabel = "Open the post")
             .padding(look.cardPadDp.dp),
@@ -598,42 +600,37 @@ private fun FeedCard(
                     // The app's verified mark after the name, the same one Community shows.
                     if (look.showVerified) Verified(p.verified)
                 }
-                val under = listOfNotNull(if (look.showDate) ago(p.publishedAt) else null) + tagsOf(h).take(2).map { Keywords.tag(it) }
+                // No hashtags on the post (Master, 20 Dec): they show only in the post sheet.
+                // When it was posted, then the community's username (Master, 20 Dec).
+                val under = listOfNotNull(if (look.showDate) ago(p.publishedAt) else null, p.communityHandle.takeIf { it.isNotBlank() }?.let { "@$it" })
                 if (under.isNotEmpty()) Text(under.joinToString(" · "), fontSize = 11.sp, letterSpacing = 0.2.sp, color = ink.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (look.showPinned && p.pinnedUntil != null) Text("Pinned", fontSize = 12.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text, modifier = Modifier.padding(start = 8.dp))
         }
         if (look.showReason) Text(h.reason, fontSize = 11.sp, color = ink.muted, modifier = Modifier.padding(top = 6.dp))
         Text(p.title, fontFamily = Serif, fontSize = look.titleSp.sp, lineHeight = (look.titleSp * 1.25f).sp, fontWeight = FontWeight.Bold, color = ink.text,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         if (look.descLines > 0 && p.description.isNotBlank()) Text(
             marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.text), fontSize = look.bodySp.sp, lineHeight = (look.bodySp * 1.35f).sp,
             color = ink.muted, maxLines = look.descLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
         )
-        // The files: no grey box (round 1); dotted 1.5 dp lines between them, the solid line stays between posts.
-        Column(Modifier.padding(top = 10.dp)) {
-            filesOf(p).forEachIndexed { i, f ->
-                if (i > 0) DottedLine(ink.subtle)
+        // The files: no grey box (round 1). A dotted line between the post's text and its first file and between files
+        // (Master, 20 Dec: it didn't show before), in a grey dark enough to see; the solid light line stays between posts.
+        Column(Modifier.padding(top = 8.dp)) {
+            filesOf(p).forEach { f ->
+                DottedLine(ink.strong)
                 FileRow(p.kind, f, look, ink)
             }
         }
-        if (look.showCardKeywords || look.showCharCount) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (look.showCardKeywords) tagsOf(h).forEach { t ->
-                // Plain, never lit: only the edge keywords light up (Bru).
-                Box(
-                    Modifier.height(26.dp).clip(RoundedCornerShape(10.dp)).background(ink.elevated).border(1.dp, ink.subtle, RoundedCornerShape(10.dp))
-                        .pressable(label = t) { onTag(t) }.padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(Keywords.tag(t), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink.muted) }
-            }
-            if (look.showCharCount) Text("${p.title.length + p.description.length}/300", fontSize = 11.sp, color = ink.muted)
-        }
-        Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // No hashtag chips on the post (Master, 20 Dec); the post sheet shows them.
+        if (look.showCharCount) Text("${p.title.length + p.description.length}/300", fontSize = 11.sp, color = ink.muted, modifier = Modifier.padding(top = 8.dp))
+        // Only Useful, Repost and Bookmark (Master, 20 Dec): the heart (it did the same as Useful), the comment icon and
+        // the down arrow are gone, whatever Console's old show_loved / show_ask / show_file say. Useful and Repost sit
+        // together at the left, Bookmark at the right.
+        Row(Modifier.padding(top = 4.dp).fillMaxWidth().offset(x = (-7).dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (look.showUseful) FxAction(Fx.USEFUL, marks.useful, if (look.showCounts) marks.usefulCount else null, look, ink, p.id, onUseful)
             if (look.showRepost) FxAction(Fx.REPOST, marks.reposted, if (look.showCounts) marks.repostCount else null, look, ink, p.id, onRepost)
-            if (look.showAsk) CardIcon(R.drawable.nk_chat, "Ask", false, null, ink, onAsk)
-            if (look.showFile) CardIcon(R.drawable.nk_down, "Open the file", false, null, ink, onFile)
-            if (look.showLoved) CardIcon(R.drawable.nk_heart, "Like", false, if (look.showCounts) p.reactions["loved"] ?: 0 else null, ink, onUseful)
             Spacer(Modifier.weight(1f))
             if (look.showBookmark) FxAction(Fx.SAVE, marks.saved, null, look, ink, p.id, onSave)
         }
@@ -886,7 +883,7 @@ private fun DetailSheet(
             }
         }
         files.forEachIndexed { i, f ->
-            if (i > 0) DottedLine(ink.subtle)
+            if (i > 0) DottedLine(ink.strong)
             val on = f.index in picked
             Box(Modifier.pressable(enabled = !running, label = if (on) "Don't download ${f.name}" else "Download ${f.name}") {
                 picked = if (on) picked - f.index else picked + f.index; done = false

@@ -163,7 +163,7 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Plane(paper, Modifier.size(14.dp))
+                Plane(paper, Modifier.size(width = 20.dp, height = 15.dp), edge = ink)
                 Spacer(Modifier.width(8.dp))
                 Text(if (f.files > 1) "${f.file} of ${f.files}" else f.step, color = paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -195,7 +195,8 @@ private fun Flightpath(progress: Float, words: List<String>, paper: androidx.com
         }
         Plane(
             paper,
-            Modifier.align(Alignment.CenterStart).size(22.dp).layoutFraction(at, dy = (bob?.value ?: 0f) * 3f),
+            // Position first, then size: sized first, the plane was measured 0 wide and never showed (build 115).
+            Modifier.align(Alignment.CenterStart).layoutFraction(at, dy = (bob?.value ?: 0f) * 3f).size(width = 36.dp, height = 27.dp),
         )
     }
 }
@@ -211,13 +212,24 @@ private fun Modifier.layoutFraction(fraction: Float, dy: Float = 0f): Modifier =
     },
 )
 
+/** The approved paper plane (upload-spines/paper-plane-upload-test.html): three folded panels on a 64 x 48 grid. */
 @Composable
-private fun Plane(color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+private fun Plane(color: androidx.compose.ui.graphics.Color, modifier: Modifier, edge: androidx.compose.ui.graphics.Color = TextHi) {
     Canvas(modifier) {
-        val w = size.width; val h = size.height
-        val body = Path().apply { moveTo(0f, h * 0.45f); lineTo(w, 0f); lineTo(w * 0.62f, h); lineTo(w * 0.42f, h * 0.62f); close() }
-        drawPath(body, color)
-        drawLine(color.copy(alpha = 0.5f), Offset(w * 0.42f, h * 0.62f), Offset(w, 0f), strokeWidth = 1.2f)
+        val sx = size.width / 64f; val sy = size.height / 48f
+        fun panel(vararg pts: Float) = Path().apply {
+            moveTo(pts[0] * sx, pts[1] * sy)
+            var k = 2
+            while (k < pts.size) { lineTo(pts[k] * sx, pts[k + 1] * sy); k += 2 }
+            close()
+        }
+        val line = Stroke(width = 2.2f * sx, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        val fold = color.copy(alpha = 0.78f)
+        listOf(
+            panel(62f, 6f, 4f, 21f, 24f, 29f) to color,
+            panel(62f, 6f, 24f, 29f, 29f, 43f, 37f, 33f) to fold,
+            panel(62f, 6f, 37f, 33f, 52f, 39f) to color,
+        ).forEach { (p, fill) -> drawPath(p, fill); drawPath(p, edge, style = line) }
     }
 }
 

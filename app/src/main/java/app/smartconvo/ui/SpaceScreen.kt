@@ -108,6 +108,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -225,6 +230,8 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     }
                 }
                 itemsIndexed(rows, key = { _, r -> if (r is DocumentRevision) r.docId else "tag:" + (r as Pair<*, *>).let { (it.first as Folder).id } }) { i, r ->
+                    // A light hairline between rows, the same grey as the lines between Home posts (Master, 20 Dec).
+                    if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(Line))
                     if (r !is DocumentRevision) {
                         val p = r as Pair<*, *>
                         val f = p.first as Folder
@@ -387,16 +394,17 @@ private fun TimelineEntry(
                 .then(if (expanded) Modifier.border(1.dp, Pill.copy(alpha = 0.32f), RoundedCornerShape(18.dp)) else Modifier)
                 .animateContentSize(if (reduce) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntSize>(if (expanded) 220 else 175, easing = Motion.Ui)),
         ) {
-            // Row swipe A (Master, 19 Dec): swipe the row left to show Tag and Delete; let go past half way and it stays
-            // open, otherwise it slides back. Nothing happens until a button is tapped. Delete still asks first.
+            // Row swipe (Master, 20 Dec): swipe the row RIGHT to show Tag and Delete, so it never clashes with the left
+            // swipe that changes screens. Let go past half way and it stays open, otherwise it slides back. Nothing
+            // happens until a button is tapped. Delete still asks first.
             val swipeScope = androidx.compose.runtime.rememberCoroutineScope()
             val revealPx = with(androidx.compose.ui.platform.LocalDensity.current) { 148.dp.toPx() }
             val swipe = remember { androidx.compose.animation.core.Animatable(0f) }
             LaunchedEffect(selecting, expanded) { if (selecting || expanded) swipe.animateTo(0f) }
             fun close(then: () -> Unit) { swipeScope.launch { swipe.animateTo(0f) }; then() }
             Box(Modifier.fillMaxWidth().height(ROW_DP.dp)) {
-            if (swipe.value < 0f) Row(
-                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 4.dp),
+            if (swipe.value > 0f) Row(
+                Modifier.align(Alignment.CenterStart).fillMaxHeight().padding(start = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SwipeAction("Tag", filled = false) { close(onTag) }
@@ -406,12 +414,30 @@ private fun TimelineEntry(
                 Modifier.fillMaxWidth().height(ROW_DP.dp)
                     .offset { androidx.compose.ui.unit.IntOffset(swipe.value.roundToInt(), 0) }
                     .background(if (expanded) Card else if (selected) Tint else Bg)
-                    .draggable(
-                        androidx.compose.foundation.gestures.rememberDraggableState { dx -> swipeScope.launch { swipe.snapTo((swipe.value + dx).coerceIn(-revealPx, 0f)) } },
-                        androidx.compose.foundation.gestures.Orientation.Horizontal, enabled = !selecting && !expanded,
-                        onDragStopped = { v -> swipe.animateTo(if (swipe.value < -revealPx / 2 || v < -1200f) -revealPx else 0f, tween(Motion.PANEL, easing = Motion.Ui)) },
-                    )
-                    .combinedClickable(onClick = { if (swipe.value < 0f) close {} else onClick() }, onLongClick = onLongClick, onLongClickLabel = "Options", onClickLabel = "Chat")
+                    // Only a rightward swipe (or closing an open row) is taken here; a leftward swipe is left for the
+                    // pages, so swiping left on a row still changes the screen.
+                    .pointerInput(selecting, expanded) {
+                        if (selecting || expanded) return@pointerInput
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                                if (over > 0f || swipe.value > 0f) {
+                                    change.consume()
+                                    swipeScope.launch { swipe.snapTo((swipe.value + over).coerceIn(0f, revealPx)) }
+                                }
+                            } ?: return@awaitEachGesture
+                            val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                            horizontalDrag(drag.id) { ch ->
+                                tracker.addPosition(ch.uptimeMillis, ch.position)
+                                val dx = ch.positionChange().x
+                                ch.consume()
+                                swipeScope.launch { swipe.snapTo((swipe.value + dx).coerceIn(0f, revealPx)) }
+                            }
+                            val v = tracker.calculateVelocity().x
+                            swipeScope.launch { swipe.animateTo(if (swipe.value > revealPx / 2 || v > 1200f) revealPx else 0f, tween(Motion.PANEL, easing = Motion.Ui)) }
+                        }
+                    }
+                    .combinedClickable(onClick = { if (swipe.value > 0f) close {} else onClick() }, onLongClick = onLongClick, onLongClickLabel = "Options", onClickLabel = "Chat")
                     .padding(start = if (expanded) 13.dp else 10.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

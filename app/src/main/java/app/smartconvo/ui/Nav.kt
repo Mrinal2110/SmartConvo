@@ -248,6 +248,9 @@ fun MainScreen(vm: AppViewModel) {
                             UploadDrawer(spaceFlight(vm, goneBatch, { goneBatch = it }, { picker.launch(PICK_MIMES) }, { scanPages { shootPage() } }), Modifier.align(Alignment.TopCenter)) {
                                 goneBatch = batchKey(vm)
                             }
+                            // The AI ink button (Master, 20 Dec): bottom left on the dock row, only for admins and the
+                            // usernames picked in Console. Hidden while typing, like the dock and the +; not on pages opened on top.
+                            InkGate.settings?.let { ink -> InkButton(ink, show = !typing && !vm.busy && vm.loadError == null) }
                             // The round + beside the dock on My Space and Community (Bru, 19 Dec): what can be added there.
                             var plusOpen by remember { mutableStateOf(false) }
                             val place = pager.targetPage
@@ -402,7 +405,7 @@ private fun PremiumSheet(onClose: () -> Unit) {
 
 /** Names one My Space import batch, so a drawer that was closed stays closed until the next batch. */
 private fun batchKey(vm: AppViewModel): String {
-    val batch = vm.imports.drop(vm.batchStart)
+    val batch = vm.imports.drop(vm.batchStart).filterNot { it.auto }
     return "${vm.batchStart}:${batch.firstOrNull()?.name}:${batch.size}"
 }
 
@@ -411,7 +414,8 @@ private fun batchKey(vm: AppViewModel): String {
  * "N of M" for several files, and the person's own hashtags drifting past (never words from the file).
  */
 private fun spaceFlight(vm: AppViewModel, gone: String, close: (String) -> Unit, chooseFile: () -> Unit, camera: () -> Unit): Flight? {
-    val batch = vm.imports.drop(vm.batchStart)
+    // Followed-folder rescans run quietly (Master, 20 Dec: the drawer showed with no upload of theirs).
+    val batch = vm.imports.drop(vm.batchStart).filterNot { it.auto }
     if (batch.isEmpty()) return null
     val key = batchKey(vm)
     if (key == gone) return null
