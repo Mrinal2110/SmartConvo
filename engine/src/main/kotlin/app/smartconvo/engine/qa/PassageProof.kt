@@ -28,6 +28,8 @@ internal object PassageProof {
             val b = doc.blocks[i]
             if (b.kind == BlockKind.CELL || b.kind == BlockKind.HEADING ||
                 b.locator.page != block.locator.page || b.locator.heading != block.locator.heading) break
+            // The next numbered part of an act ("6. Eviction.—…") is another section, not a condition on this one.
+            if (i > block.ordinal && app.smartconvo.engine.structure.Outline.BARE_ACT.containsMatchIn(b.text)) break
             val from = if (i == block.ordinal) source.end else 0
             val rest = b.text.substring(from)
             for (range in Text.sentences(rest)) {

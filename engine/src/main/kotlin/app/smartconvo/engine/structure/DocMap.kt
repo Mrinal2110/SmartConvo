@@ -48,7 +48,7 @@ object DocMap {
         Parties.isBill(doc) -> Type.INVOICE
         Medical.isMedical(doc) -> Type.MEDICAL
         Letters.signer(doc) != null && Letters.recipient(doc) != null -> Type.LETTER
-        doc.blocks.count { Regex("(?i)^\\s*(section|article|clause|chapter)\\s+\\d").containsMatchIn(it.text) } >= 3 -> Type.LAW
+        doc.blocks.count { Regex("(?i)^\\s*(section|article|clause|chapter)\\s+\\d").containsMatchIn(it.text) || Outline.BARE_ACT.containsMatchIn(it.text) } >= 3 -> Type.LAW
         else -> Type.GENERIC
     }
 
