@@ -203,7 +203,19 @@ def test_home_settings_defaults_and_bounds():
     # 19 Dec (Bru): LED colours (admin only), file panel sizes, Like-only cards by default.
     d = config.validate("home", {})
     assert d["led_colours"] is True and d["panel_pad_dp"] == 12 and d["tile_dp"] == 46
-    assert d["show_loved"] is True and not (d["show_file"] or d["show_bookmark"] or d["show_ask"] or d["show_card_keywords"])
+    assert not (d["show_file"] or d["show_ask"] or d["show_card_keywords"])
+    # 20 Dec (round 1): the bulb and Repost replace the heart, bookmark icon on; their animation keys are checked.
+    assert d["show_useful"] and d["show_repost"] and d["show_bookmark"] and not d["show_loved"]
+    assert d["fx_on"] and d["fx_particles"] == 14 and d["fx_speed"] == 100 and d["fx_tint"] == "ink"
+    assert config.validate("home", {"fx_tint": "colour", "fx_hex": "#00ff88"})["fx_hex"] == "#00FF88"
+    assert config.validate("home", {"fx_tint": "rainbow", "fx_hex": "red"})["fx_tint"] == "ink"
+    with pytest.raises(ValueError):
+        config.validate("home", {"fx_speed": 20})
+    with pytest.raises(ValueError):
+        config.validate("home", {"fx_particles": 99})
+    # Free/Premium gate: off unless an admin turns it on (Master, 20 Dec).
+    assert config.validate("switches", {})["premium_gate"] is False
+    assert config.validate("switches", {"premium_gate": True})["premium_gate"] is True
     with pytest.raises(ValueError):
         config.validate("home", {"tile_dp": 200})
     # 19 Dec (Master): full-width posts with lines by default; boxes on request.

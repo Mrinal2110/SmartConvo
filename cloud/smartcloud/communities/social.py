@@ -19,6 +19,9 @@ from .api import (Caller, _community, _follows, _fs, _iso, _is_admin, _now, _rea
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
 REACTIONS = ("understood", "loved", "doubt")
+# Post-level marks on Home and the post sheet (round 1, 20 Dec): the bulb (Useful) and Repost replace the heart.
+# One of each per person per upload; the upload keeps a counter for each (field name on the right).
+MARKS = {"useful": "useful", "repost": "reposts"}
 DISCUSSION_MAX = 600
 QUOTE_MAX = 300
 COVER_MAX = 1_500_000
@@ -102,7 +105,8 @@ def discover(kind: str = Query(default="all", pattern="^(all|school|books|societ
         recent = [r for r in recent if kinds.get(r[1]["community_id"], "other") == kind]
 
     def score(p: dict) -> int:
-        return 3 * p.get("saves", 0) + 2 * p.get("discussions", 0) + sum((p.get("reactions") or {}).values())
+        return (3 * p.get("saves", 0) + 2 * p.get("discussions", 0) + 2 * p.get("useful", 0) + 2 * p.get("reposts", 0)
+                + sum((p.get("reactions") or {}).values()))
 
     popular = sorted(recent, key=lambda r: (score(r[1]), r[1]["published_at"]), reverse=True)[:12]
     verified = [r for r in recent if r[1].get("verified")][:12]
@@ -261,6 +265,73 @@ def my_saves(c: Caller = Depends(caller)) -> dict:
     items = [publication_out(r["publication_id"], got[r["publication_id"]]) for r in rows[:100]
              if r["publication_id"] in got and got[r["publication_id"]].get("status") == "ready"]
     return {"items": items}
+
+
+# ---------------------------------------------------------------- marks: Useful (bulb) and Repost
+
+def _set_mark(pid: str, kind: str, on: bool, c: Caller) -> dict:
+    """Adds or takes back one mark; the upload's counter changes in the same transaction, never below zero."""
+    db = backend.get().db
+    fs = _fs()
+    _, p = _open_to_all(db, pid, c)
+    mref = db.collection("marks").document(f"{c.uid}_{pid}_{kind}")
+    pref = db.collection("publications").document(pid)
+    field = MARKS[kind]
+
+    @fs.transactional
+    def run(txn):
+        had = mref.get(transaction=txn).exists
+        cur = (pref.get(transaction=txn).to_dict() or {}).get(field, 0)
+        if on and not had:
+            txn.set(mref, {"uid": c.uid, "publication_id": pid, "community_id": p["community_id"], "kind": kind,
+                           "created_at": _now()})
+            txn.update(pref, {field: fs.Increment(1), "last_activity_at": _now()})
+            cur += 1
+        elif not on and had:
+            txn.delete(mref)
+            if cur > 0:
+                txn.update(pref, {field: fs.Increment(-1)})
+                cur -= 1
+        return {"kind": kind, "on": on, "count": max(0, cur)}
+
+    return run(db.transaction())
+
+
+@router.put("/publications/{pid}/useful")
+def useful(pid: str, c: Caller = Depends(caller)) -> dict:
+    """The bulb: this upload was useful to me."""
+    return _set_mark(pid, "useful", True, c)
+
+
+@router.delete("/publications/{pid}/useful")
+def not_useful(pid: str, c: Caller = Depends(caller)) -> dict:
+    return _set_mark(pid, "useful", False, c)
+
+
+@router.put("/publications/{pid}/repost")
+def repost(pid: str, c: Caller = Depends(caller)) -> dict:
+    """Repost: counted on the upload and listed under GET /me/marks. [ASSUMPTION] Nothing is pushed to anyone yet."""
+    return _set_mark(pid, "repost", True, c)
+
+
+@router.delete("/publications/{pid}/repost")
+def unrepost(pid: str, c: Caller = Depends(caller)) -> dict:
+    return _set_mark(pid, "repost", False, c)
+
+
+@router.get("/me/marks")
+def my_marks(c: Caller = Depends(caller)) -> dict:
+    """Which uploads I marked Useful, reposted or bookmarked, so a new phone shows the right icons lit."""
+    db = backend.get().db
+    fs = _fs()
+    out: dict[str, list[str]] = {"useful": [], "repost": [], "saved": []}
+    for s in db.collection("marks").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(1000).stream():
+        m = s.to_dict()
+        if m.get("kind") in MARKS:
+            out[m["kind"]].append(m["publication_id"])
+    out["saved"] = [s.to_dict()["publication_id"] for s in
+                    db.collection("saves").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(1000).stream()]
+    return out
 
 
 # ---------------------------------------------------------------- passages: discussions and reactions
@@ -446,7 +517,7 @@ def activity(c: Caller = Depends(caller)) -> dict:
 # ---------------------------------------------------------------- erase (delete account)
 
 def erase(db, uid: str) -> None:
-    """Called by DELETE /me: this person's saves, reactions and discussions (removed, counters kept honest)."""
+    """Called by DELETE /me: this person's saves, marks, reactions and discussions (removed, counters kept honest)."""
     fs = _fs()
     def bump(ref, patch):  # the publication may already be gone (owner deleting their own communities)
         try:
@@ -461,6 +532,11 @@ def erase(db, uid: str) -> None:
         r = s.to_dict()
         bump(db.collection("publications").document(r["publication_id"]), {f"reactions.{r['kind']}": fs.Increment(-1)})
         _passage_ref(db, r["publication_id"], r["passage"]).set({r["kind"]: fs.Increment(-1)}, merge=True)
+        s.reference.delete()
+    for s in db.collection("marks").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
+        m = s.to_dict()
+        if m.get("kind") in MARKS:
+            bump(db.collection("publications").document(m["publication_id"]), {MARKS[m["kind"]]: fs.Increment(-1)})
         s.reference.delete()
     for s in db.collection("discussions").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
         d = s.to_dict()
