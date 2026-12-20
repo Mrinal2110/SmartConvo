@@ -1,0 +1,158 @@
+# Engine learning log
+
+What the engine learned from real documents, the rule each lesson became, and what is still needed.
+Real documents never go into the repository. Each round is tested on the owner's private copies, outside git.
+Scores count questions written **before** the round's fixes ("blind") and after them.
+
+## Round 1 — medical: consultation note, pre-auth letter, hospital bill, claim form (Dec 2026)
+
+Blind: 16 / 44. After the fixes: 44 / 44. Then 20 new questions it had never seen: 18 / 20 (20 / 20 after two more fixes).
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| Vitals print the label and value in separate cells ("• BP" then ": 110/76 mmHg"), so BP was "not found" and pulse asked "which one?" | A label cell followed by a value cell is one pair (`Medical.read`) |
+| Two labels on one line ("Procedure Date:06-Jul-2026-Procedure Name:…") gave one wrong value | A second label starts a new pair once the first colon has passed (`splitLabels`) |
+| "BP", "SpO2", "UHID", "co-pay", "TPA" didn't match the printed labels | Everyday words map to hospital labels (`Medical.CONCEPTS`) |
+| "What is the weight, height and BMI?" and "X? Y?" were answered as one blob | Several questions in one message are split, and each answer is its own point (`AnswerEngine.splitQuestions`) |
+| An answer that was itself a list got a bullet inside a bullet | A list answer goes under its question, indented (`AnswerEngine.point`) |
+| "Room Rent" also matched "Room Rent (General)" | The label that is exactly the asked words wins |
+| "How much is not covered?" had no answer | Bill total − authorised amount, both cited (`Medical.uncovered`) |
+| "Doctor's registration number" answered the doctor's name | A specific label beats a general rule |
+
+## Round 2 — lab reports (two formats), discharge summary, insurer query letters, cashless form, e-card (Dec 2026)
+
+Blind: 9 / 39. After the fixes: 39 / 39. Round 1 still 44 / 44 and 20 / 20. Repo test sets: 152 / 179, the same as before the change.
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| Lab reports weren't detected as medical, and "haemoglobin" answered "PCV" | Lab cue words; lab rows read as test, result, unit, range (`Medical.labRows`) |
+| Same test, two labs, two different normal ranges | Each result names where it comes from (collection day, lab, sample number). Same sample on two papers → "same sample, printed with a different range". Same day, different named labs → "each lab sets its own range". Different days → shown as "On <date>: …" so results can be compared over time. Only named labs are called different; a signature alone is not a lab name |
+| "Is anything out of range?" | Lists only rows outside the range the paper prints, with a "not medical advice" line. "<1-2" counts as 0–2 |
+| Discharge medicines were a word soup | Drug table read as name, frequency, timing, duration (`Medical.drugs`) |
+| Insurer query letters: "what is pending?" went to "You have 2 documents" | Numbered requests per letter, with its date and claim number (`Medical.letters`) |
+| Papers disagree (admission date, date of birth, TPA) and one was picked silently | Papers are ranked: discharge summary, lab, bill, pre-auth, query letter, consultation, then patient-filled forms. The first answer names its source, and the others are listed with theirs. The alternatives are also in `AnswerRecord.options`, ready for tap-to-choose |
+| Form placeholders ("DD-MM-YY") were read as values | Placeholders are ignored |
+| OCR slips in labels ("lnsured", "lllness") and "G." prefixes | Normalised before matching |
+| "The CO2 level and the normal range" repeated the same result twice | A part whose evidence was already shown by an earlier part is dropped |
+| "Review after 5 days" was blocked for having no date | A span ("after 5 days") answers "when". Medical answers skip the prose recovery step |
+| The same file imported twice counted twice | Identical documents count once when answering |
+
+## Round 3 — terms, not layouts (Dec 2026)
+
+Goal: read medical papers by their words, so a new hospital's layout needs no new code. The words live in `engine/src/main/resources/knowledge/medical.json`: 36 lab tests with the names labs print (Hb, Hgb, Haemoglobin; FBS, Glucose Fasting, Fasting Plasma Glucose…), dosing codes (OD, BD, TDS, SOS, HS, AC/PC, 1-0-1 grids), section words (Imp, c/o, K/c/o, O/E, Adv, Rx, Final diagnosis, Course in hospital…), short forms, lab names and warning phrases. The scanners in `structure/MedicalTerms.kt` find those words anywhere (table cell, dotted line, pipe table, sentence) and read what follows.
+
+Tests are all made up, in different layouts, and the questions were written before each first run:
+- `testdata/medical-dev/` (7 papers, 60 questions: synonyms, typos, Hinglish, flags, trends, dosing, bill, insurer). **Blind 21 / 60, now 60 / 60.**
+- `testdata/medical-heldout/` (a second hospital, lab, TPA, all new wording; written after the 60 passed, no rule tuned on it first). **Blind 15 / 30, now 30 / 30.** The first blind score is the honest measure: half of new wording still failed.
+- `testdata/medical-reference/` (a lab report plus a patient-education page the user adds). **8 / 8.**
+- Private real papers (not committed): 44 / 44, 20 / 20, 39 / 39 still hold. Repo test sets: 152 / 179, identical answers to before.
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| "Hb ...... 10.2 gm% (12.0 - 15.0) L" in a text file was not read | Any known test name, then its value, unit, range and H/L/* flag, whatever separates them (dots, pipes, spaces, new lines) |
+| "Glucose" printed, "sugar" asked; "kidney", "thyroid", "bad cholesterol" asked | Each test has its everyday question words in the vocabulary |
+| The answer renamed the test | The printed name is shown, with the common name beside it: "Glucose (Fasting blood sugar)" |
+| "Which values are high?" listed low ones too | High and low are kept apart |
+| "Is my sugar dangerous?" | The value, the flag and "not medical advice"; never a judgement |
+| "Did my Hb improve?" | Both results, oldest first, each with its date and lab; no verdict |
+| OPD notes in shorthand (c/o, O/E, Imp, K/c/o, Adv) found nothing | Section words are read inline as well as as headings; a column title in a table is not a section |
+| BP / pulse / temperature written in a sentence ("PR 92/min", "P- 68 bpm") | Vitals by name, then a value of the right shape |
+| "T. Metoprolol 25 mg 1-0-1", "Cap. … BD x 5 days" | Medicines by dosage form, wherever printed; dose grids and codes decoded ("twice a day, in the morning and at night (1-0-1)"), durations including "for 1 year" and "lifelong" |
+| DOA / DOD / "Treating Consultant" not matched | Short forms expanded before matching labels; doctor labels widened |
+| Pharmacy amount answered the quantity column | In a row of numbers the amount is the last money cell |
+| "Total claimed amount      Rs. 3,42,600" (no colon) | Label, wide gap, amount is a pair |
+| "Patient payable", "balance … to be borne by the insured" | The paper's own figure wins over a computed one |
+| "Co-payment of 10%" | Read like co-pay |
+| Lettered requests "(a) (b) (c)" in a query letter | Read like numbered ones |
+| "When should he go to emergency?" was rejected for having no date | "When should I go/take…" expects a condition or time, not a date |
+| "Come back immediately" answered the review date | Urgent words look for warning sentences first; "In case of low sugar, give glucose" is first aid and skipped |
+| "white blood cell count" was treated as a phone question ("cell") | "cell" next to blood words is not a phone |
+| A lab printout with no other medical words was not seen as medical | Known test names with values count towards detection |
+
+**Report next to a reference page.** If the user adds a textbook page, guideline or leaflet, a lab answer also quotes the reference's own sentence about that test: "Your reference "Heart-Health-Guide" says: an LDL below 100 mg/dL is considered optimal". Both are cited; the engine adds no advice of its own.
+
+## Round 4 — learning from data sets the owner sent (Dec 2026)
+
+How each round is now run: every test set is re-run after every rule change, and any question that flips from right to wrong is fixed before anything is pushed. Blind scores (questions written before the first run) are reported separately from scores after fixes. Raw data sets are not committed; only made-up look-alikes are.
+
+**What each data set was worth**
+| Data set | What it is | Useful for dore? |
+|---|---|---|
+| Banking (5,000-row CSV, synthetic) | One row per customer: account, loan, card, feedback | Yes, as a table test. It showed dore could not answer "credit limit for customer 2" from a big table |
+| Insurance claims (1,000-row CSV, US auto) | One row per claim: policy, premium, deductible, incident | Yes, same lesson; also column-name words (deductible, premium, umbrella, fraud) |
+| medical-data-toolkit (Apache-2.0 code, uses an LLM) | Medical document types and field rules for FHIR | Yes, as knowledge: document-type anchor phrases, radiology terms and Indian scan shorthand (USG, KUB, PNS, TIFFA, NCCT/CECT), "collected ≠ registered ≠ reported" dates, 0-1-0 dosing, vaccines as single entries. No code or model copied |
+| Indian names (36k names, no licence stated) | First names with prefixes | Partly. Not committed (no licence). It taught the name prefixes (Smt, Kum, Km, Shri, Mohd) and exposed a real bug: "C/O Shri Suresh Patil" on an address line was read as "complaints of" |
+| List-of-Indian-Names (small, no licence stated) | Prefixes, first, middle and last names | Only the prefixes, which are plain facts: Syed, Sayyed, Sri, Shree, Sree, Shaikh, Mohammad. Added to `name_prefixes`, so "c/o Syed Imran Ali" is read as care-of. The name lists are not committed |
+| India Cost Index 2026, PaisaTools (CC BY 4.0, committed with credit in `testdata/cost-index/`) | 40 Indian life costs as published ranges ("₹6–10 lakh", "₹1.5–1.8 crore"), with basis and government route | Yes. Blind 4 / 14, now 14 / 14. New rules: a row found by its name in words ("knee replacement", "a family of four in Bangalore"), "how much / cost / price" points to the price or range column, the answer says what the figure is per (a month, per cycle), and highest/lowest of a table of ranges uses the top/bottom of each range. One test was written wrong (it expected the USA master's to be the costliest; the data says the retirement corpus is) and was corrected, not the engine. Its medical rows (angioplasty, knee replacement, cataract, delivery, IVF) are the kind of reference a user could tag next to a hospital bill |
+| US surnames (Census list) | 151,671 US surnames | Not used: dore reads names from labels on Indian papers |
+| awesome-public-datasets | A list of links (plus Titanic) | Only as a catalogue. Parked: MeDAL (medical abbreviations), data.gov.in |
+| GitHub India community repo ("india-main", CC0) | Event pages, program links, startup notes | Not used: no data a document reader learns from |
+| MTS-Dialog (Ben Abacha et al., EACL 2023, CC BY 4.0) | 1,700 doctor–patient conversations with note sections: chief complaint, present illness, past medical / surgical history, family / social history, allergies, review of systems, assessment, disposition | Yes. Section texts put into made-up clinic notes with five heading styles (full caps, short forms such as CC / HPI / PSH / FH / SH / ROS / A/P / Dispo, title case with a dash, heading on its own line, lower-case "scanned" style), committed with credit in `testdata/medical-clinic-notes` and `-heldout`. Blind 32 / 50 (two misses were the test's own fault), now 50 / 50; held-out notes from other conversations with other wording: blind 43 / 48, now 48 / 48 |
+| Medical Jargon Simplification (no licence file; its data is ~1,000 Wikipedia medical articles plus a T5 model) | Plain-language rewriting by a trained model | Not used: rewriting text is generative, which dore does not do. The articles could serve later as reference pages for "your report says X, your reference says Y" (Wikipedia is CC BY-SA) |
+| Constitution of India (civictech-India JSON/CSV/SQLite; no licence file in the repo, so not committed) | 465 articles with titles, clauses and sub-clauses | Yes. Printed bare-act style ("14. Equality before law.—The State shall …"). Blind 7 / 14, now 14 / 14; held-out wording on other articles 5 / 8, now 7 / 8 (miss: "which article deals with the proclamation of emergency" picks Article 250, whose long title mentions it). Locked in with a made-up act in `testdata/law-bare-act` (9 / 9) |
+| Indian cities geodata (Apache-2.0) | 524 Indian cities over 1,00,000 people with district, state, STD code, position | Yes. City, district and state names are now `knowledge/places.json` (with notice). Blind 1 / 8 on made-up papers with Indian letterheads, now 8 / 8; held-out papers 6 / 6 first run. Committed as `testdata/places` and `-heldout`. A few other names (Bangalore, Bombay, Gurugram, Navi Mumbai …) were added by hand |
+| IndianLegal-QA (Apache-2.0, 120,640 question–answer pairs on Indian law) | Real-style questions about the Constitution, IPC, CrPC, customs | Yes, as questions: 30 that name an article, asked of the Constitution (private test, the Constitution file isn't committed). Blind 16 / 30, now 19 / 30. dore finds the right article for all 30; the rest of the misses are answers deep in long articles or answers the QA set paraphrases |
+| CV-JD-Matching (2,484 anonymised résumé PDFs from a Kaggle set; no licence stated, private test only) | Real résumé PDFs made in Word, with "Company Name / City, State" placeholders | Yes. 12 blind questions on 4 PDFs: 1 / 12, now 7 / 12. The big find was in PDF reading, not résumés: some fonts draw letter boxes a little wide, so real spaces were thrown away ("TravelAgent", "Programminglanguage"). Misses left: jobs listed under the "Company Name" placeholder instead of the role, and a degree on the line after its year |
+| India Tech Job Market 2026 (22,654 job listings from Kaggle; licence not stated, private test on 500 random rows) | Job title, company, rating, city, experience range, salary range in LPA | Yes. Blind 4 / 8, now 8 / 8; held-out wording 4 / 6, now 6 / 6. One new rule flipped a cost-index answer ("Which item costs the most?" named the row by its ID); the flip check caught it and it was fixed before commit |
+| Jobs (India Job Market Visualizer, MIT) | 367 occupations from the National Classification of Occupations, PLFS wages, census tables | Parked. Could become job-title words for résumés later; nothing a document question needs now |
+| open-india-law (code PolyForm Shield; data notes) | Inventory and audit files of an Indian law corpus, not the acts themselves | Not used. Its licence note says Indian statutes may be reproduced under section 52(1)(q) of the Copyright Act [their reading, not checked], which would let a Constitution test file be committed later if the owner wants |
+| open-us-law (US law; free for non-commercial use) | US statute and regulation citations | Not used: US citations, and the non-commercial terms don't fit an app |
+| indian-law-training-dataset-2026 (MIT) | Notebooks pointing to Supreme Court judgments and act collections, for training AI models | Parked: notebooks and links, not documents to test on |
+| awesome-legal-data | A list of links | Catalogue only |
+| Indian Medicine Dataset (MIT, 253,973 medicines) | Brand name, maker, price, pack, composition (and, in a second file, descriptions and side effects) | Yes. 235,846 brands still on sale with what they contain are now `knowledge/medicines.tsv.gz` (1.7 MB, with notice). Blind 3 / 12 on made-up prescriptions with real brand names, now 12 / 12; held-out 1 / 6, now 5 / 6 (miss: Shelcal isn't in the list). Descriptions and side effects were left out on purpose: they read like advice, and dore only quotes the user's own papers and references |
+| India education data (AISHE out-turn, AICTE intake panels, NIRF / IIT-NIT-IIIT scorecards, board results; public government figures, no licence file in the repo) | Long tables keyed by several columns (state × level × gender, programme × level × year) and institutes named by short forms | Yes, as tests only; raw files not committed. Blind 5 / 12, then 12 / 12; fresh held-out set on three other tables 4 / 6, then 6 / 6. Locked in with made-up look-alikes in `testdata/tables-multikey` (12 / 12) |
+
+**Scores**
+- Big tables, `RowLookup`: blind 1 / 16, then 15 / 16. Second blind set with new wording: 20 / 24, then 24 / 24. Committed made-up policy table (`testdata/tables-lookalike`): blind 10 / 12, then 11 / 12.
+- Medical document types (`testdata/medical-types`: scan report, vaccination card, lab with registered/collected/reported dates, care-of address): blind 5 / 15, then 18 / 19 with the four name / care-of questions added.
+- Unchanged: medical-dev 60 / 60, medical-heldout 30 / 30, medical-reference 8 / 8, private real papers 44 / 20 / 39, repo sets 152 / 179 with identical answers.
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| A 40-column CSV was cut into two "side by side" tables | A header row of all-different names is one wide table (`Tables.build`) |
+| "Credit limit for customer 2", "premium on HP7012" found nothing | Row by its key (the column's own word written before the value, or an ID-like value), then the column whose name best covers the question (`table/RowLookup.kt`) |
+| "policy_annual_premium", "deductable" (misspelt) | Column names read as words; one- or two-letter misspellings match |
+| "Which car…", "how old…", "where does … live" | Everyday words for column words in `knowledge/tables.json` (car → auto/make, old → age, live → city/address); a word the question uses beats a synonym |
+| "How many loans were rejected / claims were fraud / policies in total" | Counts: all rows, rows holding a named value, or a yes/no column named in the question |
+| "Highest credit limit" | Largest/smallest of the named column, with its row; "Minimum payment due" is a column name, not "smallest" |
+| "customer 99999" answered from somewhere else | "No row has customer id 99999" |
+| "Was a police report available for policy …?" was treated as a claim to verify | A yes/no question about one row is a lookup |
+| Scan reports weren't recognised; "What did the scan show?" found nothing | Radiology words and scan short forms; Impression / Opinion / Conclusion and Findings / Observations sections; scan name and study date; radiologist by role words |
+| Vaccination cards | Vaccine names and everyday names (flu = Influenza); "which vaccines", "when was X given" |
+| Collection date taken from "Registered On" | The collection / drawn date wins; registered, reported and printed dates never count |
+| "What is the liver enzyme ALT?" answered AST | A test whose printed name is in the question beats a shared topic word |
+| "Is my liver ok?" gave one value | All results of that body system (liver, kidney, sugar, thyroid, cholesterol, blood count) plus what a scan says about the organ; no verdict |
+| "PhD out-turn in Kerala for females", "Management PG in 2022-23" picked one column or counted rows | Several-key rows: every value the question names (region, level, gender, year) narrows the rows; one row left → the number column asked for. "Ph.D." = "PhD", "Under Graduate" = "undergraduate", plurals match |
+| "Engineering and Technology UG" was split into two questions | Words joined by "and" that stand together in an open document are one name |
+| "IIT Bombay", "NIT Surathkal" found nothing | A capitalised short form spells the first words' initials; the rest, or just the place at the end, is written out |
+| A multi-word name ("Indian Institute Of Technology Madras") was rejected by the person-name check | Only one-word name cells must match whole |
+| "Highest median salary" named the row by its type, not its name | A name column labels the row |
+| "Girls enrolled" answered enrolled; a column blank in early years wasn't a number column | A tie between two columns shows both; number columns are judged by their filled cells |
+| US-style clinic notes: "What is the family history?", "Any allergies?", "Does the patient smoke or drink?", "Why did the patient come in?" found nothing or a neighbouring section | New sections by terms in `knowledge/medical.json`: Present illness, Past surgery, Family history, Social history, Allergies, Review of systems, Disposition; short forms CC, HPI, PMH, PSH, FH, SH, ROS, A/P, Dispo, NKDA; "chief complaint" (singular) and "C.C." as headings; everyday questions ("what brought the patient in", "reason for the visit", "previous operations", "sent home") |
+| A clinic note without Indian cue words was not recognised as medical | Note headings (chief complaint, HPI, review of systems, PMH, PSH, NKDA, social / family history, disposition) count as medical cues |
+| "What does Article 21 say?" on a bare act found nothing: number, title and text sit on one line joined by a dash | Bare-act parts: "14. Equality before law.—…", "21A. …", "2. Definitions.-…", counted when a document has three or more; the kind word is Article or Section by which the text uses more |
+| "Article 19(1)(a)", "clause (2) of Article 32", "sub-clause (b) of clause (2) of article 25", "art. 16" | Clauses are found line by line, including "(1)" right after the title's dash; "clause (x) of article N" is read as "article N(x)"; "art." is article |
+| "What is the title of Article 32?" answered the document's title | A question naming a numbered part goes to that part first |
+| "Which article gives the right to move the Supreme Court / lets High Courts issue writs?" | The asked words written as one phrase in a part's text count strongly; more verbs (lets, allows, protects, guarantees, abolishes …) |
+| The Constitution was read as a medical paper (admission, ward, consultation…) and clinic-note words matched ordinary text | Five or more numbered legal parts mean a law, not a medical paper; note headings count as medical cues only when written as headings (followed by a colon or dash) |
+| A section's answer pulled in the next section ("… premises. “6. Eviction.—(1) …”") | A condition is never taken from the next numbered part of an act |
+| "Which city / state is the clinic in?", "PIN code of the lab", "Where is the hospital located?" found nothing or the hospital's name | The issuer's address: among the first lines, the line with a PIN code or a known city plus the street line above it. State as printed, or else from the city list, saying so ("the paper doesn't print the state; Kurnool is in Andhra Pradesh by the list of Indian cities"). A town not in the list is the words just before the PIN. A question about the patient's own address is left to the other readers |
+| "What does Article 15(2) provide protection for in the private sector?" got the article's first lines | Inside an act's part, the line whose words best cover the rest of the question is shown, and a long line is cut around those words ("…a substantial question of law as to the interpretation…"), not at its start. "sub-clause (a) of clause (2) in article 31A" is read like "of" |
+| Words glued together in some Word-made PDFs ("TravelAgent") | A space is dropped as hidden only when its middle sits on top of a letter, not when it merely touches the letters beside it (`layout/Glyphs.kt`) |
+| "Which university / what degree" found nothing on US résumés; "the candidate's current job" looked for a job called "Candidate" | Degrees "M.S :", "B.S :", "Associate of Arts / Science"; candidate, applicant, person, CV are the résumé's own person |
+| "Maximum salary at …", "max pay", "how much experience", "which city is the … job in", "which company has the lowest rating" | Column words maximum → max, minimum → min, pay → salary / CTC / LPA, experience → yrs; "how much experience / time" is not money; in "the highest maximum salary" the second word names the column; the word after which/what names the column asked for, and names the row in a highest/lowest answer (never an ID column) |
+| "Pan 40  1-0-0 before breakfast", "- Telma 40 1-0-0": medicines printed without "Tab." were not read; "Tab Dolo 650 1-0-1" took the dose grid into the name | A line in the prescription that starts with a known brand is a medicine; the name stops before the dose grid; a numbered line with a dose and an unknown name is still a medicine. "Adv:" / "Advice" starts the medicine list too |
+| "What is Dolo 650?", "Which medicine has metformin?", "Is there any paracetamol?" | What a brand contains, from the medicine list, always saying it comes from the list and not from the paper; an ingredient in the question finds the brand that has it; "how many medicines" counts them. Names are matched without spaces, hyphens or units ("Glycomet GP 1" = "Glycomet-GP 1", "Allegra 120" = "Allegra 120mg") |
+| A brand-only prescription wasn't recognised as medical | Brand lines with a dose count as medical cues |
+| "C/O Shri … , H.No 12, … Road" read as complaints; "c/o cough" at a line start was missed | "c/o" before a name prefix or on an address line is care-of; at a line start with no colon it is still complaints |
+
+Known misses: "Who is the radiologist?" on a report whose signature is a heading line; "Which car make has the most claims?" (grouped counts).
+
+## Still needed
+
+1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
+2. **Duplicate import.** The library accepts the same file twice. It should say "already in your library" at import (in `Library.add`).
+3. **Wire the medical sets into CI.** `testdata/medical-dev`, `medical-heldout` and `medical-reference` exist with questions; a Gradle test that runs them is still to add (Maven was rate-limited here, so they were run with a direct kotlinc build).
+4. **Other Indian layouts.** The second blind set scored 15 / 30 before fixes, so expect about half of brand-new wording to miss the first time. Each new hospital or lab should get a blind round, and the fix should go into `medical.json` words first, code second.
+6. **Type packs.** Medical is the first "pack": detection words, vocabulary, readers, answer rules. Other types (insurance policy wording, bank, legal) can follow the same shape once medical holds up on phone OCR.
+5. **Tap-to-choose (parked, needs UI).** `options` is already filled when papers disagree. The app shows options only for clarifications, as text.

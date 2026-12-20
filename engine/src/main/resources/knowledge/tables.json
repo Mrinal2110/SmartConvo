@@ -1,0 +1,223 @@
+{
+ "_about": "Everyday words people use for the words data tables use in their column names (CSV, sheets). Question word -> column words it can stand for. Learned from public sample data sets (banking, insurance claims), Dec 2026. Money words (cost, price, spend) and Indian cost-index columns added from the PaisaTools India Cost Index 2026 (CC BY 4.0).",
+ "column_words": {
+  "car": [
+   "auto",
+   "make",
+   "vehicle"
+  ],
+  "vehicle": [
+   "auto",
+   "car"
+  ],
+  "old": [
+   "age"
+  ],
+  "age": [
+   "dob",
+   "birth"
+  ],
+  "live": [
+   "city",
+   "address",
+   "state"
+  ],
+  "lives": [
+   "city",
+   "address",
+   "state"
+  ],
+  "where": [
+   "city",
+   "address",
+   "location",
+   "state",
+   "branch"
+  ],
+  "phone": [
+   "contact",
+   "mobile"
+  ],
+  "mobile": [
+   "contact",
+   "phone"
+  ],
+  "email": [
+   "mail"
+  ],
+  "mail": [
+   "email"
+  ],
+  "joined": [
+   "opening",
+   "bind",
+   "start"
+  ],
+  "opened": [
+   "opening"
+  ],
+  "rate": [
+   "interest"
+  ],
+  "interest": [
+   "rate"
+  ],
+  "premium": [
+   "premium"
+  ],
+  "deductible": [
+   "deductable",
+   "excess"
+  ],
+  "excess": [
+   "deductable",
+   "deductible"
+  ],
+  "cover": [
+   "limit",
+   "csl",
+   "sum"
+  ],
+  "coverage": [
+   "limit",
+   "csl",
+   "sum"
+  ],
+  "fraud": [
+   "fraud",
+   "anomaly"
+  ],
+  "suspicious": [
+   "anomaly",
+   "fraud"
+  ],
+  "severity": [
+   "severity",
+   "damage"
+  ],
+  "damage": [
+   "severity",
+   "damage"
+  ],
+  "job": [
+   "occupation"
+  ],
+  "work": [
+   "occupation"
+  ],
+  "profession": [
+   "occupation"
+  ],
+  "sex": [
+   "gender"
+  ],
+  "gender": [
+   "sex"
+  ],
+  "points": [
+   "rewards"
+  ],
+  "due": [
+   "due",
+   "payment"
+  ],
+  "status": [
+   "status",
+   "resolution"
+  ],
+  "spent": [
+   "amount",
+   "transaction"
+  ],
+  "transaction": [
+   "transactionid",
+   "transaction"
+  ],
+  "cost": [
+   "range",
+   "price",
+   "amount",
+   "fee",
+   "fees",
+   "charges",
+   "charge",
+   "total",
+   "cost",
+   "rate"
+  ],
+  "costs": [
+   "range",
+   "price",
+   "amount",
+   "fee",
+   "charges",
+   "total",
+   "cost"
+  ],
+  "price": [
+   "range",
+   "price",
+   "amount",
+   "cost",
+   "rate",
+   "mrp"
+  ],
+  "expensive": [
+   "range",
+   "price",
+   "amount",
+   "cost"
+  ],
+  "spend": [
+   "range",
+   "amount",
+   "cost",
+   "expense",
+   "spent"
+  ],
+  "government": [
+   "government",
+   "public",
+   "route",
+   "scheme"
+  ],
+  "option": [
+   "route",
+   "option",
+   "alternative"
+  ],
+  "maximum": [
+   "highest",
+   "max",
+   "upper"
+  ],
+  "minimum": [
+   "lower",
+   "lowest",
+   "min"
+  ],
+  "experience": [
+   "exp",
+   "years",
+   "yrs"
+  ],
+  "salary": [
+   "compensation",
+   "ctc",
+   "lpa",
+   "package"
+  ],
+  "city": [
+   "location",
+   "place",
+   "town"
+  ],
+  "pay": [
+   "compensation",
+   "ctc",
+   "salary",
+   "wage",
+   "wages"
+  ]
+ }
+}

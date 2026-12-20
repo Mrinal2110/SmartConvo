@@ -1,0 +1,4 @@
+The section texts in these notes come from MTS-Dialog (Asma Ben Abacha, Wen-wai Yim, Yadan Fan, Thomas Lin,
+"An Empirical Study of Clinical Note Generation from Doctor-Patient Encounters", EACL 2023),
+https://github.com/abachaa/MTS-Dialog, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Changed: sections from different conversations were put together into made-up notes with different heading styles.

@@ -1,0 +1,32 @@
+# Held-out look-alikes (made up). Written before the first run, after the 60-question set was passing; no rule was tuned on these.
+# Format: id, category, file ("-" = all files), question, expected ("a&&b" all, "a||b" any; "-" = must not answer).
+h001	lab-syn	Riverbend-Lab-12May.txt	What is my hemoglobin?	13.4
+h002	lab-syn	Riverbend-Lab-12May.txt	What is the fasting sugar?	168
+h003	lab-syn	Riverbend-Lab-12May.txt	What is my HbA1c?	8.2
+h004	lab-syn	Riverbend-Lab-12May.txt	What is my kidney value?	1.6
+h005	lab-syn	Riverbend-Lab-12May.txt	What is the urea?	52
+h006	lab-syn	Riverbend-Lab-12May.txt	What is the potassium?	5.1
+h007	lab-syn	Riverbend-Lab-12May.txt	What is the thyroid result?	2.1
+h008	lab-flag	Riverbend-Lab-12May.txt	Which results are abnormal?	168&&8.2&&1.6&&52&&210&&142
+h009	lab-syn	Riverbend-Lab-12May.txt	What is the bad cholesterol?	142
+h010	lab-trap	Riverbend-Lab-12May.txt	What is the platelet count?	-
+h011	lab-hinglish	Riverbend-Lab-12May.txt	mera creatinine kitna hai	1.6
+h012	dis	Riverbend-Discharge.txt	What is the diagnosis?	angina
+h013	dis	Riverbend-Discharge.txt	When was he admitted?	14/05/2026
+h014	dis	Riverbend-Discharge.txt	Who is the consultant?	Bhatt
+h015	dis	Riverbend-Discharge.txt	What procedure was done?	PTCA||stent
+h016	dis	Riverbend-Discharge.txt	What other illnesses does he have?	Diabetes||hypertension
+h017	dose	Riverbend-Discharge.txt	How often should he take metoprolol?	1-0-1||twice
+h018	dose	Riverbend-Discharge.txt	How long should he take clopidogrel?	1 year
+h019	dose	Riverbend-Discharge.txt	When should he take atorvastatin?	night
+h020	dis	Riverbend-Discharge.txt	What medicines is he on?	Ecosprin&&Clopidogrel&&Atorvastatin&&Metoprolol&&Insulin
+h021	dis	Riverbend-Discharge.txt	When should he go to emergency?	chest pain
+h022	dis	Riverbend-Discharge.txt	When is the follow up?	2 weeks
+h023	ins	Riverbend-Settlement.txt	How much was claimed?	3,42,600
+h024	ins	Riverbend-Settlement.txt	How much did the insurer pay?	3,12,850
+h025	ins	Riverbend-Settlement.txt	How much do we have to pay ourselves?	29,750
+h026	ins	Riverbend-Settlement.txt	What were the deductions?	21,300||8,450
+h027	opd	Riverbend-OPD-03Jun.txt	What is the BP?	142/88
+h028	opd	Riverbend-OPD-03Jun.txt	What is the pulse?	68
+h029	opd	Riverbend-OPD-03Jun.txt	What was the metoprolol dose changed to?	50 mg
+h030	opd	Riverbend-OPD-03Jun.txt	Which tests should be repeated?	creatinine&&potassium

@@ -107,7 +107,10 @@ object Tables {
         val matrix = blocks.filter { it.role != "HEADER" }.groupBy { it.locator.row!! }.toSortedMap().values.map { bs ->
             arrayOfNulls<TableCell>(width).also { a -> for (b in bs) a[b.locator.column!!] = TableCell(b.text, b, doc) }.toList()
         }
-        val cut = sideBySideCut(matrix, width)
+        // A header row whose names are all different (a CSV or sheet with 40 named columns) is one wide table, never two side by side.
+        val header = blocks.filter { it.role == "HEADER" }.map { it.text.trim().lowercase() }.filter { it.isNotEmpty() }
+        val oneWide = header.size >= 6 && header.size == width && header.toSet().size == header.size
+        val cut = if (oneWide) null else sideBySideCut(matrix, width)
         if (cut != null) {
             fun part(from: Int, to: Int) = blocks.filter { it.locator.column!! in from until to }
                 .map { it.copy(locator = it.locator.copy(column = it.locator.column!! - from)) }
