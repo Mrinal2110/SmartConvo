@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 
 from ..communities import backend
+from ..communities.api import blob_paths
 
 
 def _fs():
@@ -116,8 +117,8 @@ def erase(uid: str) -> dict:
     for c in owned:
         for p in db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", c.id)).stream():
             d = p.to_dict() or {}
-            if d.get("storage_path"):
-                be.delete_blob(d["storage_path"])
+            for path in blob_paths(d):
+                be.delete_blob(path)
             p.reference.delete()
             pubs += 1
         for col in ("follows", "notes"):

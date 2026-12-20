@@ -164,6 +164,23 @@ def community_out(cid: str, d: dict, following: bool | None = None) -> dict:
     return out
 
 
+MAX_FILES = 5  # files in one post (Master, 20 Dec): the main file plus up to 4 more
+
+
+def blob_paths(p: dict) -> list[str]:
+    """Every stored file of an upload: the main file, then the extra files of a multi-file post."""
+    return [x for x in [p.get("storage_path")] + [f.get("storage_path") for f in (p.get("files") or [])] if x]
+
+
+def files_out(d: dict) -> list[dict]:
+    """The post's files in order. File 0 is the main file (its name is the title); 1-4 are the extra files."""
+    if d.get("kind") != "file":
+        return []
+    first = {"index": 0, "name": d.get("title", ""), "mime": d.get("mime"), "size": d.get("size"), "pages": d.get("pages")}
+    return [first] + [{"index": i + 1, "name": f.get("name", ""), "mime": f.get("mime"), "size": f.get("size"),
+                       "pages": f.get("pages")} for i, f in enumerate(d.get("files") or [])]
+
+
 def publication_out(pid: str, d: dict) -> dict:
     return {"id": pid, "community_id": d["community_id"], "community_handle": d.get("community_handle"),
             "community_name": d.get("community_name"), "verified": bool(d.get("verified")),
@@ -178,6 +195,9 @@ def publication_out(pid: str, d: dict) -> dict:
             "pinned_until": _iso(d.get("pinned_until")), "notify": d.get("notify", True),
             "discussions": d.get("discussions", 0), "saves": d.get("saves", 0),
             "reactions": d.get("reactions") or {},
+            # The bulb (Useful) and Repost counts (round 1, 20 Dec).
+            "useful": max(0, d.get("useful", 0)), "reposts": max(0, d.get("reposts", 0)),
+            "files": files_out(d),
             # The words the cloud found in the post (title, description, the document): search words.
             "keywords": (d.get("keywords") or [])[:12],
             # The upload's hashtags, best first (folded: "central limit theorem"; the phone writes #CentralLimitTheorem).
@@ -531,6 +551,15 @@ class ContentsIn(BaseModel):
     page: int | None = Field(default=None, ge=1, le=5000)
 
 
+class FileIn(BaseModel):
+    """One extra file of a multi-file post (the first file is described by the post's own fields)."""
+    name: str = Field(min_length=1, max_length=140)
+    mime: str = Field(max_length=100)
+    size: int = Field(ge=1)
+    sha256: str = Field(pattern="^[0-9a-f]{64}$")
+    pages: int | None = Field(default=None, ge=1, le=5000)
+
+
 class PublicationIn(BaseModel):
     title: str = Field(min_length=2, max_length=140)
     kind: str = Field(pattern="^(file|text)$")
@@ -551,6 +580,8 @@ class PublicationIn(BaseModel):
     request_id: str | None = Field(default=None, max_length=64)
     # The uploader's own hashtags (Bru, 19 Dec), shown first and counted with dore's own.
     hashtags: list[str] = Field(default_factory=list, max_length=30)
+    # Up to 4 more files in the same post (Master, 20 Dec: at most 5 files per post).
+    files: list[FileIn] = Field(default_factory=list, max_length=MAX_FILES - 1)
 
 
 @router.post("/communities/{cid}/publications", status_code=201, dependencies=[Depends(publishing_open)])
@@ -563,8 +594,15 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
             raise HTTPException(422, "send mime (PDF, TXT, DOCX, JPEG or PNG), size and sha256")
         if body.size > rules.MAX_FILE:
             raise HTTPException(413, "files up to 25 MB")
+        for f in body.files:
+            if f.mime not in rules.MIME:
+                raise HTTPException(422, f"{f.name}: send a PDF, TXT, DOCX, JPEG or PNG")
+            if f.size > rules.MAX_FILE:
+                raise HTTPException(413, f"{f.name}: files up to 25 MB")
     elif not (body.text and body.text.strip()):
         raise HTTPException(422, "a text update needs text")
+    elif body.files:
+        raise HTTPException(422, "a text update can't carry files")
     if rules.abusive(body.title) or rules.abusive(body.description):
         raise HTTPException(422, "choose a different title")
     pin_until = None
@@ -602,7 +640,10 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
                 "description": " ".join(body.description.split()), "pages": body.pages,
                 "contents": [x.model_dump() for x in body.contents], "allow_discussions": body.allow_discussions,
                 "notify": body.notify, "pinned_until": pin_until, "discussions": 0, "saves": 0, "reactions": {},
-                "own_hashtags": tagrules.own([h[:60] for h in body.hashtags])}
+                "own_hashtags": tagrules.own([h[:60] for h in body.hashtags]),
+                "files": [{"name": " ".join(f.name.split()), "mime": f.mime, "size": f.size, "sha256": f.sha256,
+                           "pages": f.pages, "storage_path": f"communities/{cid}/publications/{pid}/files/{i + 1}"}
+                          for i, f in enumerate(body.files)] if body.kind == "file" else []}
         if body.kind == "text":
             text = body.text.strip()
             data.update(text=text, size=len(text.encode()), sha256=hashlib.sha256(text.encode()).hexdigest())
@@ -614,8 +655,16 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         try:
             url, headers = be.upload_url(path, body.mime, body.size)
             out["upload"] = {"url": url, "method": "PUT", "headers": headers, "expires_in": backend.SIGNED_URL_MINUTES * 60}
+            # Multi-file post: one link per extra file, in order (file 1 is the second file).
+            out["uploads"] = []
+            for i, f in enumerate(body.files):
+                fpath = f"communities/{cid}/publications/{out['publication']['id']}/files/{i + 1}"
+                furl, fheaders = be.upload_url(fpath, f.mime, f.size)
+                out["uploads"].append({"file": i + 1, "url": furl, "method": "PUT", "headers": fheaders,
+                                       "expires_in": backend.SIGNED_URL_MINUTES * 60})
         except Exception as e:  # noqa: BLE001 - e.g. IAM signBlob refused; the app then uploads through PUT /content
             log.warning("signed upload url failed pid=%s: %s", pid, type(e).__name__)
+            out.pop("uploads", None)
     return out
 
 
@@ -633,9 +682,11 @@ def upload_error(pid: str, body: UploadErrorIn, c: Caller = Depends(full_account
 
 
 @router.put("/publications/{pid}/content")
-async def upload_content(pid: str, request: Request, c: Caller = Depends(full_account)) -> dict:
+async def upload_content(pid: str, request: Request, file: int = Query(default=0, ge=0, le=MAX_FILES - 1),
+                         c: Caller = Depends(full_account)) -> dict:
     """Fallback when the signed upload link is refused: the file comes through the API and is written to the
-    same storage path. Only the draft's own admins, only the declared size (Cloud Run takes up to 32 MB)."""
+    same storage path. Only the draft's own admins, only the declared size (Cloud Run takes up to 32 MB).
+    ?file=N sends the Nth extra file of a multi-file post (0, the default, is the main file)."""
     be = backend.get()
     db = be.db
     snap = db.collection("publications").document(pid).get()
@@ -646,10 +697,16 @@ async def upload_content(pid: str, request: Request, c: Caller = Depends(full_ac
         raise HTTPException(404, "publication not found")
     if p["status"] != "draft" or p["kind"] != "file":
         raise HTTPException(409, "this publication isn't waiting for a file")
+    target = p
+    if file:
+        extra = p.get("files") or []
+        if file > len(extra):
+            raise HTTPException(404, "this post has no such file")
+        target = extra[file - 1]
     data = await request.body()
-    if len(data) != p["size"] or hashlib.sha256(data).hexdigest() != p["sha256"]:
+    if len(data) != target["size"] or hashlib.sha256(data).hexdigest() != target["sha256"]:
         raise HTTPException(422, "the file doesn't match what was declared")
-    be.write_blob(p["storage_path"], data, p["mime"])
+    be.write_blob(target["storage_path"], data, target["mime"])
     return {"ok": True}
 
 
@@ -672,6 +729,7 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
         return {"publication": publication_out(pid, p)}
     if p["status"] != "draft":
         raise HTTPException(409, "this publication can't be published")
+    extra_blocks: list = []
     if p["kind"] == "file":
         data = be.read_blob(p["storage_path"], rules.MAX_FILE)
         if data is None:
@@ -685,6 +743,22 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
             blocks = rules.extract_blocks(data, p["mime"])
         except Exception:
             blocks = []  # unreadable text (scan): notes still work, the check is just less sure
+        # Extra files of a multi-file post: each is checked the same way; their words feed hashtags and search
+        # (the reader's blocks.json stays the main file's, so passage ids don't change).
+        for i, f in enumerate(p.get("files") or []):
+            fdata = be.read_blob(f["storage_path"], rules.MAX_FILE)
+            if fdata is None:
+                raise HTTPException(409, f"upload file {i + 2} first")
+            if (len(fdata) != f["size"] or hashlib.sha256(fdata).hexdigest() != f["sha256"]
+                    or not rules.sniff(fdata, f["mime"])):
+                for path in blob_paths(p):
+                    be.delete_blob(path)
+                pref.update({"status": "failed"})
+                raise HTTPException(422, f"file {i + 2} doesn't match what was declared")
+            try:
+                extra_blocks += rules.extract_blocks(fdata, f["mime"])
+            except Exception:  # noqa: BLE001 - a scan: no words from it
+                pass
     else:
         blocks = rules.extract_blocks(p["text"].encode(), "text/plain")
     be.write_blob(f"communities/{p['community_id']}/publications/{pid}/blocks.json",
@@ -692,9 +766,10 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     from . import hashtags as tagrules, tagstore
     hidden = tagstore.hidden(db)
     # The uploader's own hashtags first, then dore's picks from the file; all of them are counted.
-    tags = tagrules.merge(tagrules.own(p.get("own_hashtags") or [], hidden), tagrules.pick(p.get("title", ""), p.get("description", ""), blocks, hidden=hidden))
+    words = blocks + extra_blocks
+    tags = tagrules.merge(tagrules.own(p.get("own_hashtags") or [], hidden), tagrules.pick(p.get("title", ""), p.get("description", ""), words, hidden=hidden))
     # Hashtags join the search keywords, so a reader's picked hashtags find the upload through /posts.
-    keywords = list(dict.fromkeys(rules.post_keywords(p.get("title", ""), p.get("description", ""), blocks) + tags))
+    keywords = list(dict.fromkeys(rules.post_keywords(p.get("title", ""), p.get("description", ""), words) + tags))
     cref = db.collection("communities").document(p["community_id"])
     outbox = db.collection("outbox").document(f"pub_{pid}")
 
@@ -741,13 +816,22 @@ def _readable(db, pid: str, c: Caller) -> tuple[dict, dict]:
 
 
 @router.get("/publications/{pid}/download")
-def download(pid: str, c: Caller = Depends(caller)) -> dict:
-    """A 10-minute signed link, for any signed-in reader of a ready upload."""
+def download(pid: str, file: int = Query(default=0, ge=0, le=MAX_FILES - 1), c: Caller = Depends(caller)) -> dict:
+    """A 10-minute signed link, for any signed-in reader of a ready upload. ?file=N is the Nth extra file of a
+    multi-file post (the post sheet's Download (n) asks for each picked file)."""
     be = backend.get()
     db = be.db
     d, p = _readable(db, pid, c)  # any signed-in reader may open a ready upload (Bru, 19 Dec)
     if p["kind"] == "text":
         return {"kind": "text", "text": p["text"], "sha256": p["sha256"], "title": p["title"]}
+    if file:
+        extra = p.get("files") or []
+        if file > len(extra):
+            raise HTTPException(404, "this post has no such file")
+        f = extra[file - 1]
+        return {"kind": "file", "file": file, "url": be.download_url(f["storage_path"]), "sha256": f["sha256"],
+                "size": f["size"], "mime": f["mime"], "title": f.get("name", ""),
+                "expires_in": backend.SIGNED_URL_MINUTES * 60}
     return {"kind": "file", "url": be.download_url(p["storage_path"]), "sha256": p["sha256"], "size": p["size"],
             "mime": p["mime"], "title": p["title"], "expires_in": backend.SIGNED_URL_MINUTES * 60}
 
@@ -770,8 +854,8 @@ def withdraw(pid: str, c: Caller = Depends(full_account)) -> dict:
         db.collection("communities").document(p["community_id"]).update({"publications": _fs().Increment(-1)})
         from . import tagstore
         tagstore.count(db, p.get("hashtags") or [], d.get("kind", "other"), -1)
-    if p.get("storage_path"):
-        be.delete_blob(p["storage_path"])
+    for path in blob_paths(p):
+        be.delete_blob(path)
     return {"ok": True}
 
 
@@ -1230,8 +1314,8 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
             if p.to_dict().get("status") == "ready" and p.to_dict().get("hashtags"):
                 from . import tagstore  # counts follow live uploads, so a deleted account's uploads stop counting
                 tagstore.count(db, p.to_dict()["hashtags"], d.get("kind", "other"), -1)
-            if p.to_dict().get("storage_path"):
-                be.delete_blob(p.to_dict()["storage_path"])
+            for path in blob_paths(p.to_dict()):
+                be.delete_blob(path)
             be.delete_blob(f"communities/{com.id}/publications/{p.id}/blocks.json")
             p.reference.delete()
         if d.get("handle"):
@@ -1343,8 +1427,9 @@ def parse_latest(raw: bytes | None) -> dict | None:
 
 @router.get("/app/look")
 def app_look(c: Caller = Depends(caller)) -> dict:
-    """Home's look, set by admins in DoRe Console (config/home). Same for every user."""
-    return {"home": config.get("home")}
+    """Home's look, set by admins in DoRe Console (config/home), and the Free/Premium gate (config/switches).
+    Same for every user."""
+    return {"home": config.get("home"), "plan": {"premium_gate": config.get("switches")["premium_gate"]}}
 
 
 @router.get("/app/latest")
