@@ -131,7 +131,7 @@ object AnswerChecks {
             !(Regex("^[\\d\\s,.+/-]{6,}$").matches(head) || Regex("^(?:the\\s+)?[A-Za-z ]{0,30}(?:number|no\\.?|id)\\s+is\\s+[\\dX]{6,}", RegexOption.IGNORE_CASE).containsMatchIn(head))
         }
         Expect.AMOUNT -> value.any(Char::isDigit) || NO_COST.containsMatchIn(value)
-        Expect.DATE -> value.any(Char::isDigit) || DATE_WORDS.containsMatchIn(value)
+        Expect.DATE -> value.any(Char::isDigit) || DATE_WORDS.containsMatchIn(value) || AFTER_SPAN.containsMatchIn(value)
     }
 
     /** Statement totals ("TOTAL WITHDRAWAL: Rs. 75,432.72") recalculated from the statement's own rows. */
@@ -175,5 +175,7 @@ object AnswerChecks {
     private val PHONE = Regex("(?<!\\d)(?:\\+?\\d{1,3}[\\s-]?)?\\(?\\d{2,5}\\)?[\\s-]?\\d{3,5}[\\s-]?\\d{3,5}(?!\\d)")
     private val NOT_PHONE_LABEL = Regex("(?i)\\b(account|a/c|acct|ifsc|customer id|cust id|card|ckyc|cif|crn|policy|folio|loan|gstin|pan)\\b[^\\n]{0,20}$")
     private val NO_COST = Regex("(?i)\\b(free|nil|no charge|no fee|zero|none|waived|not charged)\\b")
+    // "Review after 5 days": a span from now answers "when" as well as a date does.
+    private val AFTER_SPAN = Regex("(?i)\\b(after|in|within)\\s+\\d+\\s*(days?|weeks?|months?|hours?)\\b")
     private val DATE_WORDS = Regex("(?i)\\b(today|tomorrow|yesterday|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekly|monthly|daily|every)\\w*")
 }
