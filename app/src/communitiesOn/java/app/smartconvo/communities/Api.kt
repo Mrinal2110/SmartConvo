@@ -39,6 +39,8 @@ data class HomeLook(
     val premiumGate: Boolean = false,
     // Whether this person finished the dore sign-up (PUT /me/premium); with the gate on, that opens taps and Community.
     val signedUp: Boolean = false,
+    // The AI ink button's settings; null = hidden (the cloud sends them only to admins and listed usernames).
+    val ink: app.smartconvo.ui.InkSettings? = null,
 )
 
 /** One file of a post (a post carries 1 to 5). [index] 0 is the main file; its name is the post's title. */
@@ -310,13 +312,29 @@ object Api {
     @Volatile var lastLookRaw: String? = null
 
     /** A Home look saved from [lastLookRaw]. */
-    fun lookOf(raw: String): HomeLook = runCatching { JSONObject(raw).let { lookFrom(it.optJSONObject("home"), it.optJSONObject("plan")) } }.getOrDefault(HomeLook())
+    fun lookOf(raw: String): HomeLook = runCatching { JSONObject(raw).let { lookFrom(it.optJSONObject("home"), it.optJSONObject("plan")).copy(ink = inkOf(it.optJSONObject("ink"))) } }.getOrDefault(HomeLook())
+
+    private fun inkOf(o: JSONObject?): app.smartconvo.ui.InkSettings? {
+        if (o == null) return null
+        val d = app.smartconvo.ui.InkSettings()
+        fun i(k: String, def: Int, lo: Int, hi: Int) = if (o.has(k)) o.optInt(k, def).coerceIn(lo, hi) else def
+        val easing = o.optString("easing").split(',').mapNotNull { it.trim().toFloatOrNull() }.takeIf { it.size == 4 } ?: d.easing
+        return app.smartconvo.ui.InkSettings(
+            style = o.optString("style", d.style).takeIf { it in listOf("ink", "drops", "circle") } ?: d.style,
+            liteOnLowEnd = o.optBoolean("lite_on_low_end", d.liteOnLowEnd), openMs = i("open_ms", d.openMs, 200, 1200),
+            closeMs = i("close_ms", d.closeMs, 150, 1000), easing = easing, lobes = i("lobes", d.lobes, 2, 12),
+            ampDp = i("amp_dp", d.ampDp, 0, 40), roughDp = i("rough_dp", d.roughDp, 0, 14), swirl = i("swirl_x10", 6, 0, 25) / 10f,
+            points = i("points", d.points, 16, 64), sizeDp = i("size_dp", d.sizeDp, 40, 60), marginDp = i("margin_dp", d.marginDp, 8, 24),
+            label = o.optString("label", d.label).take(4).ifBlank { d.label }, revealAt = i("reveal_at", d.revealAt, 40, 100),
+            fadeMs = i("fade_ms", d.fadeMs, 0, 400),
+        )
+    }
 
     /** Home's look, set by admins in DoRe Console (same for everyone). Defaults when the cloud has none. */
     suspend fun look(): HomeLook {
         val o = call("GET", "/app/look")
         lastLookRaw = o.toString()
-        return lookFrom(o.optJSONObject("home"), o.optJSONObject("plan"))
+        return lookFrom(o.optJSONObject("home"), o.optJSONObject("plan")).copy(ink = inkOf(o.optJSONObject("ink")))
     }
 
     private fun lookFrom(d: JSONObject?, plan: JSONObject? = null): HomeLook {

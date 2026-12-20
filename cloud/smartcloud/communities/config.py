@@ -27,6 +27,28 @@ DEFAULTS = {
         # Community with a lock and shows the Premium sheet. No billing yet, so the cloud does not refuse anyone.
         "premium_gate": False,
     },
+    # The AI ink button (Master 20 Dec, design "Ink button studio"): bottom left on the dock row, the mirror of the +.
+    # Tapping it floods the screen in ink and opens a placeholder screen. Hidden for everyone except DoRe admins and
+    # the usernames listed here; the cloud sends these settings only to people allowed to see the button.
+    "ink_button": {
+        "enabled": True,
+        "allow_usernames": [],       # who sees it besides admins, typed in Console (username, no @)
+        "style": "ink",              # ink, drops (ink with a few drops) or circle (clean circle)
+        "lite_on_low_end": True,     # low-RAM phones always get the clean circle
+        "open_ms": 520,
+        "close_ms": 340,
+        "easing": "0.16,1,0.3,1",    # cubic bezier, the same four numbers as Android PathInterpolator
+        "lobes": 6,                  # waves around the ink's edge
+        "amp_dp": 16,                # wave height
+        "rough_dp": 5,               # edge roughness
+        "swirl_x10": 6,              # swirl, in tenths (6 = 0.6)
+        "points": 32,                # edge points (curves join them)
+        "size_dp": 50,
+        "margin_dp": 12,
+        "label": "AI",               # up to 4 letters
+        "reveal_at": 70,             # percent of the flood before the opened screen's content appears
+        "fade_ms": 180,
+    },
     # Home (Bru 18 Dec: his "ARCHIVE" monochrome file feed replaces the 3D deck, which is deleted). A plain scroll:
     # the top bar hides after a short scroll down and comes back on a small scroll up; no row under it; the reader's
     # keywords sit at the screen edges and light up for the posts on screen. All admin-only (users get one fixed
@@ -116,10 +138,37 @@ BOUNDS = {
     "card_min_dp": (0, 600),
     "fx_particles": (0, 30),
     "fx_speed": (50, 200),
+    "open_ms": (200, 1200),
+    "close_ms": (150, 1000),
+    "lobes": (2, 12),
+    "amp_dp": (0, 40),
+    "rough_dp": (0, 14),
+    "swirl_x10": (0, 25),
+    "points": (16, 64),
+    "size_dp": (40, 60),
+    "margin_dp": (8, 24),
+    "reveal_at": (40, 100),
+    "fade_ms": (0, 400),
 }
 
 # Settings that are one word from a fixed list.
-CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes"), "fx_tint": ("ink", "colour")}
+CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes"), "fx_tint": ("ink", "colour"),
+           "style": ("ink", "drops", "circle"),
+           "easing": ("0.16,1,0.3,1", "0.05,0.7,0.1,1", "0.2,0,0,1", "0.33,0,0.67,1")}
+# Free text settings and their longest length.
+FREE_TEXT = {"label": 4}
+_USERNAME = re.compile(r"^[a-z0-9_.]{2,30}$")
+MAX_ALLOWED = 200
+
+
+def usernames(value) -> list[str]:
+    """Usernames as Console sends them: lower case, no @, no repeats, only real-looking ones, at most MAX_ALLOWED."""
+    out: list[str] = []
+    for u in value if isinstance(value, list) else []:
+        u = str(u).strip().lstrip("@").lower()
+        if _USERNAME.match(u) and u not in out:
+            out.append(u)
+    return out[:MAX_ALLOWED]
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 _lock = threading.Lock()
@@ -136,6 +185,10 @@ def _merge(default: dict, stored: dict) -> dict:
             out[k] = s if isinstance(s, bool) else v
         elif isinstance(v, int):
             out[k] = s if isinstance(s, int) and not isinstance(s, bool) else v
+        elif isinstance(v, list):
+            out[k] = usernames(s) if s is not None else list(v)
+        elif isinstance(v, str) and k in FREE_TEXT:
+            out[k] = s.strip()[:FREE_TEXT[k]] if isinstance(s, str) and s.strip() else v
         elif isinstance(v, str):
             ok = isinstance(s, str) and (bool(_HEX.match(s)) if k.endswith("_hex") else s in CHOICES.get(k, (v,)))
             out[k] = s.upper() if ok and k.endswith("_hex") else (s if ok else v)
@@ -186,8 +239,8 @@ def validate(name: str, value: dict) -> dict:
             for kind, n in merged[group].items():
                 if not lo <= n <= hi:
                     raise ValueError(f"{group}.{kind} must be between {lo} and {hi}")
-    if name == "home":
-        for key, v in DEFAULTS["home"].items():
+    if name in ("home", "ink_button"):
+        for key, v in DEFAULTS[name].items():
             if isinstance(v, int) and not isinstance(v, bool):
                 lo, hi = BOUNDS[key]
                 if not lo <= merged[key] <= hi:

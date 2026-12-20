@@ -89,6 +89,13 @@ export type Home = {
   fx_tint: "ink" | "colour"; fx_hex: string;
 };
 
+/** 20 Dec (Master): the AI ink button, shown only to admins and the usernames listed here. */
+export type InkButton = {
+  enabled: boolean; allow_usernames: string[]; style: "ink" | "drops" | "circle"; lite_on_low_end: boolean;
+  open_ms: number; close_ms: number; easing: string; lobes: number; amp_dp: number; rough_dp: number; swirl_x10: number;
+  points: number; size_dp: number; margin_dp: number; label: string; reveal_at: number; fade_ms: number;
+};
+
 export type Settings = {
   moderation: {
     auto_hide_reports: number; new_account_days: number; strict_after_strikes: number;
@@ -96,6 +103,7 @@ export type Settings = {
   };
   switches: { usage_paused: boolean; publishing_paused: boolean; premium_gate: boolean };
   home: Home;
+  ink_button: InkButton;
   bounds: Record<string, [number, number]>;
   editable: boolean;
   info: {

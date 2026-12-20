@@ -222,3 +222,12 @@ def test_home_settings_defaults_and_bounds():
     assert d["post_box"] == "lines" and config.validate("home", {"post_box": "boxes"})["post_box"] == "boxes"
     with pytest.raises(ValueError):
         config.validate("deck", {})
+
+
+def test_ink_button_settings_are_checked():
+    from smartcloud.communities import config
+    v = config.validate("ink_button", {"allow_usernames": ["@Master", "master", "x", "ok.name_1"], "label": "  dore AI ", "style": "neon"})
+    assert v["allow_usernames"] == ["master", "ok.name_1"] and v["label"] == "dore" and v["style"] == "ink"
+    import pytest
+    with pytest.raises(ValueError):
+        config.validate("ink_button", {"open_ms": 50})
