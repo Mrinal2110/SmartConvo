@@ -748,3 +748,20 @@ def test_ink_button_only_for_admins_and_listed_usernames(world):
     db.collection("staff").document(f.uid).delete()
     db.collection("config").document("ink_button").delete()
     config.invalidate()
+    # An admin who signed in to Console with Google but to the app with another account on the same verified email.
+    from firebase_admin import auth
+    be = world["be"]
+    r = world["rival"]
+    email = auth.get_user(r.uid, app=be.app).email
+    assert r.get("/app/look").json()["ink"] is None
+    db.collection("staff").document("console-google-uid").set({"email": email, "role": "admin", "active": True})
+    assert r.get("/app/look").json()["ink"] is None  # email not verified yet: not trusted
+    auth.update_user(r.uid, email_verified=True, app=be.app)
+    tok = httpx.post(_auth_url("accounts:signInWithPassword"), json={"email": email, "password": "secret123", "returnSecureToken": True}).json()
+    old, r.token = r.token, tok["idToken"]
+    assert r.get("/app/look").json()["ink"] is not None
+    db.collection("staff").document("console-google-uid").set({"active": False}, merge=True)
+    assert r.get("/app/look").json()["ink"] is None
+    db.collection("staff").document("console-google-uid").delete()
+    r.token = old
+    config.invalidate()

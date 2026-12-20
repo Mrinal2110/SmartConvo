@@ -48,8 +48,11 @@ def _fs():
 # ---------------------------------------------------------------- caller
 
 class Caller:
-    def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False):
+    def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False,
+                 email: str = "", role: str = ""):
         self.uid, self.anonymous, self.moderator, self.unverified = uid, anonymous, moderator, unverified
+        # Verified email and staff role claim, only used to recognise DoRe admins for admin-only app features.
+        self.email, self.role = email, role
         # Set only by the DoRe Console API (admin/official.py) for dore's own content: no daily limits.
         self.official = official
 
@@ -70,7 +73,9 @@ def caller(authorization: str | None = Header(default=None)) -> Caller:
     if provider not in allowed:
         raise HTTPException(403, "sign in with Google or your email")
     unverified = provider == "password" and not claims.get("email_verified", False)
-    return Caller(claims["uid"], provider == "anonymous", bool(claims.get("moderator")), unverified)
+    email = str(claims.get("email") or "").lower() if claims.get("email_verified") else ""
+    return Caller(claims["uid"], provider == "anonymous", bool(claims.get("moderator")), unverified,
+                  email=email, role=str(claims.get("role") or ""))
 
 
 def full_account(c: Caller = Depends(caller)) -> Caller:
@@ -1441,11 +1446,22 @@ def _ink_for(db, c: Caller, me: dict) -> dict | None:
     ink = config.get("ink_button")
     if not ink["enabled"] or c.anonymous:
         return None
-    allowed = (me.get("username") or "").lower() in ink["allow_usernames"]
-    if not allowed:
-        staff = db.collection("staff").document(c.uid).get().to_dict() or {}
-        allowed = bool(staff.get("active")) and staff.get("role") == "admin"
+    allowed = (me.get("username") or "").lower() in ink["allow_usernames"] or _dore_admin(db, c)
     return {k: v for k, v in ink.items() if k != "allow_usernames"} if allowed else None
+
+
+def _dore_admin(db, c: Caller) -> bool:
+    """A DoRe Console admin, however they signed in to the app: the same account (staff/{uid}), or another account
+    with the same verified email as an active admin (e.g. Google in Console, email and password in the app)."""
+    staff = db.collection("staff").document(c.uid).get().to_dict() or {}
+    if staff.get("active") and staff.get("role") == "admin":
+        return True
+    if not c.email:
+        return False
+    from firebase_admin import firestore as fs
+    hits = (db.collection("staff").where(filter=fs.FieldFilter("email", "==", c.email))
+            .where(filter=fs.FieldFilter("active", "==", True)).limit(3).stream())
+    return any((d.to_dict() or {}).get("role") == "admin" for d in hits)
 
 
 class PremiumSignUpIn(BaseModel):
