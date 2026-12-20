@@ -148,6 +148,19 @@ How each round is now run: every test set is re-run after every rule change, and
 
 Known misses: "Who is the radiologist?" on a report whose signature is a heading line; "Which car make has the most claims?" (grouped counts).
 
+## Round 5 — one honest checker (Dec 2026)
+
+The two runners scored the same answers by different rules. `Dev` didn't know the older sets' ` & `; `reg` didn't know `||` and passed any "-" answer that contained the word "not". 21 of reg's 50 fails were the checker's, not dore's, and one Dev "pass" (blood group) was dore asking back with patient names.
+
+| What went wrong | Rule now |
+|---|---|
+| ` & ` meant "all" in lists-dev and clarify-dev, but "any" in xlsx-dev and dates-dev | Rewritten as `&&` or `||` by what each test meant; ` & ` is no longer special |
+| Date tests written for 14 Dec 2026 failed every other day | `# today: 2026-12-14` line in the set; both runners read it |
+| A trap question passed when dore asked back or said the papers disagree | `-` passes only for "couldn't find" (MISSING / UNSUPPORTED) |
+| "56000" didn't match "56,000" | Thousands commas ignored on both sides |
+
+Result: reg 425 → 453 / 475 with no engine change; medical-dev 60 → 59 / 60 (honest). Dev and reg now agree question for question.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

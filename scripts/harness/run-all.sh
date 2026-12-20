@@ -11,7 +11,7 @@ REPO="$(cd "$(dirname "$0")/../.." && pwd)"; WORK="${WORK:-/tmp/work}"; cd "$WOR
 S="$REPO/engine/src"
 ./kotlinc/bin/kotlinc -nowarn -jvm-target 17 -cp pdfbox-app.jar $(find $S/main/kotlin -name '*.kt') \
   $S/test/kotlin/app/smartconvo/engine/suite/{ConversationSuite,JvmPdfGlyphs,AnswerChecks}.kt \
-  "$REPO"/scripts/harness/{Dev,Probe,Reg}.kt -d engine-test.jar 2>&1 | grep -i "error" && exit 1 || true
+  "$REPO"/scripts/harness/{Checks,Dev,Probe,Reg}.kt -d engine-test.jar 2>&1 | grep -i "error" && exit 1 || true
 CP="engine-test.jar:pdfbox-app.jar:kotlinc/lib/kotlin-stdlib.jar:$S/main/resources"; J="java -Dstdout.encoding=UTF-8 -cp $CP"
 mkdir -p runs/new
 for d in "$REPO"/testdata/*/ "$@"; do
