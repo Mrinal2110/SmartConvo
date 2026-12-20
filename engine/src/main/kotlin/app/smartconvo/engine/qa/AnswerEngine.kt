@@ -1493,6 +1493,8 @@ class AnswerEngine(
             "latest", "recent", "most", "date", "year", "month", "long", "since", "period", "duration", "previou", "previously", "before",
             "history", "all", "list", "every", "past", "earlier", "former", "time", "first", "last", "start", "started", "end", "ended",
             "join", "joined", "leave", "left", "still", "ever", "kind", "type", "sort", "do", "doe", "done", "go", "went", "place",
+            // The résumé's own person, named by role: "the candidate's current job title" asks about the holder, not a job called "Candidate".
+            "candidate", "applicant", "person", "employee", "resume", "cv",
         )
         private val THEY_Q = Regex("(?i)(?:so )?(?:what|which) (?:are|were) (?:they|those|these|them)\\s*\\??|(?:list|name) (?:them|those|these)(?: all)?\\s*\\??")
         private val LIST_ASK = Regex("(?i)^\\s*(?:what|which)\\b.*\\b[a-z]{3,}(?:ies|s)\\b")

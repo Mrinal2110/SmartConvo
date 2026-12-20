@@ -133,7 +133,9 @@ object Words {
         val ink = row.filter { !it.text.isBlank() }
         if (ink.size == row.size) return row
         return row.filter { g ->
-            !g.text.isBlank() || ink.none { c -> minOf(c.x + c.w, g.x + g.w) - maxOf(c.x, g.x) > 0.3f * minOf(c.w, g.w).coerceAtLeast(0.5f) }
+            // Judged by the space's middle: fonts whose boxes run a little wide ("Travel Agent" in some Word PDFs) make a real
+            // space touch the letters on both sides, but only a hidden one sits on top of a character.
+            !g.text.isBlank() || ink.none { c -> (g.x + g.w / 2).let { mid -> mid > c.x && mid < c.x + c.w } && minOf(c.x + c.w, g.x + g.w) - maxOf(c.x, g.x) > 0.3f * minOf(c.w, g.w).coerceAtLeast(0.5f) }
         }
     }
 
