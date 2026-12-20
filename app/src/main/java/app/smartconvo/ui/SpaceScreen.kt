@@ -187,20 +187,21 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 21.dp, end = 21.dp, bottom = 40.dp + LocalDockSpace.current)) {
             item {
-                // The shared place bar: Search (files and chats only) and Profile at the same spot as on Community. No
-                // "My Space" title: the dock already names the place (Bru, 19 Dec).
-                PlaceTopBar(edge = 21.dp, searchScope = "space")
+                // The shared place bar: Search (files and chats only) and Profile at the same spot as on Community.
+                // Round 1 (20 Dec): the dock has icons only, so the place's name is the title at the top left.
+                PlaceTopBar(edge = 21.dp, searchScope = "space", start = { PlaceTitle("My Space") })
             }
             item { WorkCard(vm) }
             if (vm.imports.any { it.ok == false }) item { ImportList(vm) }
             if (vm.documents.isEmpty()) item { EmptyLibrary { shell.onAdd() } } else {
                 item {
-                    // Tags are "invisible folders" (Bru, 18 Dec): tap one to show only its files here, tap again for all.
-                    // Long-press for ask, rename and delete. Then "+ New tag". A file can carry several tags.
+                    // Tags (round 1, 20 Dec): no "All" chip. Tap a tag to open its chat; long-press for Open the chat,
+                    // Files in this tag, Rename and Untag. Then "+ New tag". A file can carry several tags.
                     LazyRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (vm.folders.isNotEmpty()) item { StackChip("All", stack == null) { stackId = null } }
                         items(vm.folders, key = { it.id }) { f ->
-                            StackChip("#" + f.name, f.id == stackId, onLongClick = { sheet = DocSheet.FolderMenu(f.id, inside = true) }) { stackId = if (f.id == stackId) null else f.id }
+                            StackChip("#" + f.name, f.id == stackId, onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress); sheet = DocSheet.FolderMenu(f.id, inside = f.id == stackId)
+                            }) { onAsk(Scope.InFolder(f.id)) }
                         }
                         item { StackChip("New tag", false, icon = R.drawable.nk_plus, accent = true) { sheet = DocSheet.NewFolder } }
                     }
@@ -208,7 +209,8 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stack?.let { "#" + it.name } ?: if (byAdded) "Date added" else "Recent chats", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextHi, modifier = Modifier.weight(1f).semantics { heading() })
-                        if (stack != null) TextButton(onClick = { onAsk(Scope.InFolder(stack.id)) }) { Text("Ask #" + stack.name, color = GoldText, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                        // "Files in this tag" shows only that tag's files; Show all goes back (Back does too).
+                        if (stack != null) TextButton(onClick = { stackId = null }) { Text("Show all", color = GoldText, fontWeight = FontWeight.SemiBold, maxLines = 1) }
                         Box(
                             Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable { byAdded = !byAdded }
                                 .semantics { contentDescription = if (byAdded) "Sorted by date added. Sort by recent chats" else "Sorted by recent chats. Sort by date added"; role = Role.Button },
@@ -252,11 +254,9 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
             enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
         ) {
             SelectionBar(
-                count = selected.size, inFolder = stack != null,
+                count = selected.size,
                 onClear = { selected = emptySet() },
-                onGroup = { sheet = DocSheet.NameFolder(selected, ask = true) },
                 onMove = { sheet = DocSheet.MoveTo(selected) },
-                onTakeOut = { stack?.let { vm.removeFromFolder(it.id, selected) }; selected = emptySet() },
                 onDelete = { confirmMany = selected },
             )
         }
@@ -303,7 +303,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         onView = { sheet = null; selected = emptySet(); stackId = folder.id },
                         onChat = { sheet = null; onAsk(Scope.InFolder(folder.id)) },
                         onRename = { sheet = DocSheet.NameFolder(emptySet(), folder.id) },
-                        onDelete = { sheet = null; confirmFolderDelete = folder },
+                        onUntag = { sheet = null; confirmFolderDelete = folder },
                     )
                 }
             }
@@ -328,9 +328,9 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     confirmFolderDelete?.let { f ->
         AlertDialog(
             onDismissRequest = { confirmFolderDelete = null }, containerColor = Card,
-            title = { Text("Delete tag #${f.name}?") },
-            text = { Text("Its chat is deleted. Its files stay in My Space.", color = Muted) },
-            confirmButton = { TextButton(onClick = { vm.deleteFolder(f.id); confirmFolderDelete = null; stackId = null }) { Text("Delete tag", color = Danger) } },
+            title = { Text("Untag #${f.name}?") },
+            text = { Text("The tag and its chat go. Its files stay in My Space.", color = Muted) },
+            confirmButton = { TextButton(onClick = { vm.deleteFolder(f.id); confirmFolderDelete = null; stackId = null }) { Text("Untag", color = Danger) } },
             dismissButton = { TextButton(onClick = { confirmFolderDelete = null }) { Text("Keep", color = TextHi) } },
         )
     }
@@ -395,7 +395,7 @@ private fun TimelineEntry(
             val swipe = remember { androidx.compose.animation.core.Animatable(0f) }
             LaunchedEffect(selecting, expanded) { if (selecting || expanded) swipe.animateTo(0f) }
             fun close(then: () -> Unit) { swipeScope.launch { swipe.animateTo(0f) }; then() }
-            Box(Modifier.fillMaxWidth().height(62.dp)) {
+            Box(Modifier.fillMaxWidth().height(ROW_DP.dp)) {
             if (swipe.value < 0f) Row(
                 Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -404,7 +404,7 @@ private fun TimelineEntry(
                 SwipeAction("Delete", filled = true) { close(onDelete) }
             }
             Row(
-                Modifier.fillMaxWidth().height(62.dp)
+                Modifier.fillMaxWidth().height(ROW_DP.dp)
                     .offset { androidx.compose.ui.unit.IntOffset(swipe.value.roundToInt(), 0) }
                     .background(if (expanded) Card else if (selected) Tint else Bg)
                     .draggable(
@@ -439,11 +439,20 @@ private fun TimelineEntry(
     }
 }
 
+/** My Space row height (round 1 Compact size: 58 dp, was 62). */
+private const val ROW_DP = 58
+
+/** A place's name at the top left (round 1: the dock shows icons only). */
+@Composable
+internal fun PlaceTitle(name: String) {
+    Text(name, style = Type.title, color = TextHi, maxLines = 1, modifier = Modifier.semantics { heading() })
+}
+
 /** A tag's chat in the recent list: "#Money", its last question and when. Tap opens the tag chat. */
 @Composable
 private fun TagChatRow(vm: AppViewModel, f: Folder, h: app.smartconvo.data.ChatSummary, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(18.dp)).pressable(label = "Chat with #" + f.name, onClick = onClick)
+        modifier.fillMaxWidth().height(ROW_DP.dp).clip(RoundedCornerShape(18.dp)).pressable(label = "Chat with #" + f.name, onClick = onClick)
             .padding(start = 10.dp, end = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -602,7 +611,7 @@ internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modif
 }
 
 @Composable
-private fun SelectionBar(count: Int, inFolder: Boolean, onClear: () -> Unit, onGroup: () -> Unit, onMove: () -> Unit, onTakeOut: () -> Unit, onDelete: () -> Unit) {
+private fun SelectionBar(count: Int, onClear: () -> Unit, onMove: () -> Unit, onDelete: () -> Unit) {
     Row(
         Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = NAV_SPACE - 4.dp + LocalDockSpace.current).fillMaxWidth()
             .shadow(16.dp, CircleShape).clip(CircleShape).background(Card2).padding(6.dp),
@@ -615,12 +624,8 @@ private fun SelectionBar(count: Int, inFolder: Boolean, onClear: () -> Unit, onG
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onDelete).semantics { contentDescription = "Delete the selected files" }, contentAlignment = Alignment.Center) {
             Icon(kit(app.smartconvo.R.drawable.nk_trash), null, tint = Danger)
         }
-        if (inFolder) PillButton("Untag", onClick = onTakeOut, visual = 44.dp)
-        else {
-            TextButton(onClick = onMove) { Text("Tag", color = TextHi) }
-            // "Ask together": a new tag made of the picked files, then its chat (the engine asks across a tag).
-            PillButton("Ask together", kit(app.smartconvo.R.drawable.nk_chat), visual = 44.dp, onClick = onGroup)
-        }
+        // Round 1 (20 Dec): only Tag and Delete ("Ask together" is gone; a tag's chat opens from the tag).
+        PillButton("Tag", kit(app.smartconvo.R.drawable.nk_tag), visual = 44.dp, onClick = onMove)
     }
 }
 
@@ -684,14 +689,14 @@ private fun NicknameSheet(fileTitle: String, initial: String, onSave: (String) -
 }
 
 @Composable
-private fun FolderMenu(f: Folder, inside: Boolean, onView: () -> Unit, onChat: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
-    // A stack is one family: view its documents, chat across all of them as one, or delete it.
+private fun FolderMenu(f: Folder, inside: Boolean, onView: () -> Unit, onChat: () -> Unit, onRename: () -> Unit, onUntag: () -> Unit) {
+    // Long-press a tag (round 1): open its chat, show its files, rename it, or untag (tag and chat go, files stay).
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
-        SheetTitle(f.name, countLabel(f.docIds.size))
-        if (!inside) SheetAction(kit(app.smartconvo.R.drawable.nk_folder), "View", onClick = onView)
-        SheetAction(kit(app.smartconvo.R.drawable.nk_chat), "Ask #" + f.name, onClick = onChat)
-        if (inside) SheetAction(kit(app.smartconvo.R.drawable.nk_rename), "Rename", onClick = onRename)
-        SheetAction(kit(app.smartconvo.R.drawable.nk_trash), "Delete", Danger, onDelete)
+        SheetTitle("#" + f.name, countLabel(f.docIds.size))
+        SheetAction(kit(app.smartconvo.R.drawable.nk_chat), "Open the chat", onClick = onChat)
+        if (!inside) SheetAction(kit(app.smartconvo.R.drawable.nk_folder), "Files in this tag", onClick = onView)
+        SheetAction(kit(app.smartconvo.R.drawable.nk_rename), "Rename", onClick = onRename)
+        SheetAction(kit(app.smartconvo.R.drawable.nk_tag), "Untag", Danger, onUntag)
     }
 }
 

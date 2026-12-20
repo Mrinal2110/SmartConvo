@@ -74,13 +74,13 @@ internal fun FilePlace(
             if (docId != null) DocHeader(vm, docId) else StackHeader(vm, stack)
         }
         if (stack != null) {
-            // The reference strip: ask across all files, or pick one to focus the next question on it.
+            // The reference strip: the tag's files (round 1: no "All files" chip). With none picked, questions go to
+            // every file in the tag; tap a file to focus the next question on it, tap it again to go back to all.
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RefChip(null, "All files", focus == null) { focus = null }
-                stack.docIds.forEach { id -> if (vm.document(id) != null) RefChip(R.drawable.nk_file, vm.titleOf(id), focus == id) { focus = id } }
+                stack.docIds.forEach { id -> if (vm.document(id) != null) RefChip(R.drawable.nk_file, vm.titleOf(id), focus == id) { focus = if (focus == id) null else id } }
             }
         }
         // Talk is hidden for now (TALK_ENABLED): the place is its chat alone, with no tabs.
