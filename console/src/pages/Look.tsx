@@ -15,9 +15,16 @@ export function Look({ toast }: { toast: (m: string) => void }) {
       <PageHeader title="App look" sub="How Home looks in the apps. Every user gets the same. Phones pick up a change the next time the app opens." />
       {q.isLoading && <Loading />}
       {q.error && <ErrorBox error={q.error} />}
-      {q.data && <HomeLook s={q.data} toast={toast} />}
-      {q.data && <div className="mt-6"><InkCard s={q.data} toast={toast} /></div>}
-      {q.data && <div className="mt-6"><MotionCard s={q.data} toast={toast} /></div>}
+      {q.data && (
+        <div className="flex flex-wrap gap-2 mb-4 text-xs" aria-label="Jump to">
+          {[["look-home", "Home feed"], ["look-ai", "AI button"], ["look-motion", "Motion"]].map(([id, label]) => (
+            <button key={id} className="btn btn-sm" onClick={() => document.getElementById(id!)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{label}</button>
+          ))}
+        </div>
+      )}
+      {q.data && <div id="look-home" className="scroll-mt-20"><HomeLook s={q.data} toast={toast} /></div>}
+      {q.data && <div id="look-ai" className="mt-6 scroll-mt-20"><InkCard s={q.data} toast={toast} /></div>}
+      {q.data && <div id="look-motion" className="mt-6 scroll-mt-20"><MotionCard s={q.data} toast={toast} /></div>}
     </>
   );
 }
@@ -171,7 +178,7 @@ export function HomeLook({ s, toast }: { s: S; toast: (m: string) => void }) {
         </>)}
         <p className="text-xs muted">Every user gets these. Phones pick up changes the next time the app opens (build 108 and later).</p>
       </div>
-      <div className="lg:sticky lg:top-4 self-start"><LiveDemo d={d} live={s.home} dirty={dirty} /></div>
+      <div className="lg:sticky lg:top-20 self-start"><LiveDemo d={d} live={s.home} dirty={dirty} /></div>
       </div>
       {save.error && <div className="mt-3"><ErrorBox error={save.error} /></div>}
       {s.editable && (
