@@ -31,8 +31,8 @@ const NAV: { route: Route; label: string; icon: ComponentType<{ size?: number; s
   { route: "library", label: "Library", icon: IconBooks, roles: ["admin", "moderator"] },
   { route: "hashtags", label: "Hashtags", icon: IconHash, roles: ["admin", "moderator"] },
   { route: "users", label: "Users", icon: IconUsers, roles: ["admin"] },
+  { route: "look", label: "App look", icon: IconLayoutCards, roles: ["admin"] },
   { route: "settings", label: "Settings", icon: IconSettings, roles: ["admin"] },
-  { route: "look", label: "App look", icon: IconLayoutCards, roles: ["admin"], rare: true },
   { route: "official", label: "Official content", icon: IconRosetteDiscountCheck, roles: ["admin", "moderator"], rare: true },
   { route: "demo", label: "Demo data", icon: IconDatabase, roles: ["admin", "moderator"], rare: true },
   { route: "audit", label: "Audit log", icon: IconHistory, roles: ["admin", "moderator"], rare: true },
@@ -123,7 +123,9 @@ function Shell({ me }: { me: Me }) {
       <header className="sticky top-0 z-30 bg-base-200 border-b hairline">
         <div className="max-w-[1280px] mx-auto px-4 lg:px-6 py-2.5 flex flex-wrap items-center gap-3">
           <a href="#/overview" className="shrink-0"><Wordmark size={26} label="console" /></a>
-          <nav aria-label="Pages" className="order-3 md:order-none w-full md:w-auto md:mx-auto flex items-center gap-0.5 p-1 rounded-full bg-base-100 border hairline overflow-x-auto">
+          {/* The More menu sits outside the scrolling strip: a scroll box would clip its drop-down. */}
+          <nav aria-label="Pages" className="order-3 md:order-none w-full md:w-auto md:mx-auto flex items-center gap-0.5 p-1 rounded-full bg-base-100 border hairline">
+            <div className="flex items-center gap-0.5 overflow-x-auto min-w-0 flex-1">
             {daily.map((n) => {
               const active = n.route === current;
               const Icon = n.icon;
@@ -139,6 +141,7 @@ function Shell({ me }: { me: Me }) {
                 </a>
               );
             })}
+            </div>
             {rare.length > 0 && (
               <div className="dropdown dropdown-end">
                 <div tabIndex={0} role="button" title="More pages"
