@@ -1,0 +1,608 @@
+package app.smartconvo.engine.structure
+
+import app.smartconvo.engine.AnswerRecord
+import app.smartconvo.engine.Block
+import app.smartconvo.engine.BlockKind
+import app.smartconvo.engine.Citation
+import app.smartconvo.engine.DocumentRevision
+import app.smartconvo.engine.Outcome
+import app.smartconvo.engine.index.Text
+import app.smartconvo.engine.structure.StructureQuestions.Companion.cite
+import app.smartconvo.engine.table.Money
+import java.math.BigDecimal
+
+/**
+ * Medical documents (Indian hospital paperwork): outpatient summaries and prescriptions, discharge
+ * summaries, lab reports, hospital bills, TPA / insurer pre-authorisation letters and claim forms.
+ *
+ * The rules for this document type:
+ *  1. One question, one value: "What is the BP?" answers "110/76 mmHg" and never the whole vitals row.
+ *  2. Every value is quoted from a labelled line ("BP : 110/76 mmHg"), a label cell and the value cell
+ *     beside it, or a named section ("CHIEF COMPLAINTS"), and cites that exact span.
+ *  3. Everyday words map to the labels hospitals print (BP, SpO2, UHID, TPA, co-pay, pre-auth ...).
+ *  4. Several documents of one case are read together: the bill against the authorised amount, the
+ *     doctor and hospital from whichever paper names them. Sums are computed, never copied.
+ *  5. Never interpret results or give advice: only what the paper says.
+ */
+object Medical {
+    data class Pair(val label: String, val value: String, val doc: DocumentRevision, val block: Block, val start: Int, val end: Int,
+                    val weak: Boolean = false, val more: List<Block> = emptyList()) {
+        val key = norm(label)
+        fun citation(): Citation = cite(doc, block, start.coerceIn(0, block.text.length), end.coerceIn(start + 1, block.text.length))
+        fun citations(): List<Citation> = listOf(citation()) + more.map { cite(doc, it) }
+    }
+    /** One lab result row: test, result, unit, reference range; [flagged] when the paper marks it or it is outside the range. */
+    data class LabRow(val test: String, val value: String, val unit: String?, val range: String?, val group: String?, val flagged: Boolean, val doc: DocumentRevision, val blocks: List<Block>)
+    data class Drug(val name: String, val details: List<String>, val doc: DocumentRevision, val blocks: List<Block>)
+    /** What kind of medical paper this is; it decides whose word counts first when papers disagree. */
+    enum class Kind(val word: String) { DISCHARGE("discharge summary"), LAB("lab report"), BILL("hospital bill"), PREAUTH("authorisation letter"),
+        QUERY("insurer query letter"), CONSULT("consultation note"), CLAIM_FORM("cashless request form"), ECARD("insurance card"), KYC("KYC form"), OTHER("paper") }
+    data class Section(val name: String, val text: String, val doc: DocumentRevision, val block: Block, val start: Int, val end: Int, val more: List<Block> = emptyList())
+    data class Read(val doc: DocumentRevision, val pairs: List<Pair>, val sections: List<Section>, val doctors: List<Pair>, val hospitals: List<Pair>, val items: List<Pair> = emptyList(),
+                    val kind: Kind = Kind.OTHER, val labs: List<LabRow> = emptyList(), val drugs: List<Drug> = emptyList())
+
+    // ------------------------------------------------------------------ detection
+
+    private val CUES = Regex(
+        "(?i)\\b(uhid|patient|hospital|diagnosis|prescription|outpatient|inpatient|ip (no|number)|op number|discharge summary|" +
+            "chief complaints?|vitals|mmhg|spo2|tpa|pre-?auth\\w*|cashless|insured|co-?pay|admission|consultation|ward|" +
+            "pharmacy|investigations?|reference range|specimen|pathology|radiology|surgeon|anaesthe\\w+|anesthe\\w+|haemoglobin|hemoglobin|" +
+            "haematology|hematology|biochemistry|bio\\. ref|reference intervals?|test name|pathologist|mediclaim|claim no|ccn)\\b",
+    )
+
+    /** A medical document has several of these cue words, not just one ("medical insurance" in an offer letter). */
+    fun isMedical(doc: DocumentRevision): Boolean = synchronized(isCache) {
+        isCache.getOrPut(doc) {
+            val text = doc.blocks.take(200).joinToString(" ") { it.text }
+            CUES.findAll(text).map { it.value.lowercase() }.toSet().size >= 4
+        }
+    }
+    private val isCache = java.util.WeakHashMap<DocumentRevision, Boolean>()
+
+    // ------------------------------------------------------------------ reading
+
+    private val cache = java.util.WeakHashMap<DocumentRevision, Read>()
+    fun of(doc: DocumentRevision): Read = synchronized(cache) { cache.getOrPut(doc) { read(doc) } }
+
+    private val LABEL_VALUE = Regex("^\\s*[•*·-]?\\s*([A-Za-z][A-Za-z0-9 ()/&'.#%,-]{1,45}?)\\s*:-?\\s*(\\S.*?)\\s*$")
+    private val SAC = Regex("\\(\\s*\\d{4,8}\\s*\\)") // service codes in bill rows: "Room Rent(999311 )"
+    private val VALUEISH = Regex("^[:\\s]*([₹`]?\\s*-?[\\d][\\d,./%:-]*\\s*[A-Za-z%/]{0,8}(\\s*[A-Za-z/]{1,6})?)\\s*$")
+    private val HEADINGS = listOf(
+        "CHIEF COMPLAINTS", "HISTORY OF PRESENT ILLNESS", "PAST HISTORY", "PHYSICAL EXAMINATION", "TESTS / PROCEDURES ADVISED",
+        "INVESTIGATIONS ADVISED", "REFERRED TO", "PLAN", "VITALS", "ADMISSION PLAN", "FINAL DIAGNOSIS", "PROVISIONAL DIAGNOSIS", "DIAGNOSIS",
+        "MEDICATIONS", "MEDICINES", "PRESCRIPTION", "ADVICE", "ADVICE ON DISCHARGE", "FOLLOW UP", "COURSE IN HOSPITAL", "PROCEDURE DONE",
+        "DOCUMENTS TO BE PROVIDED BY THE HOSPITAL IN SUPPORT OF THE CLAIM", "TERMS AND CONDITIONS OF AUTHORIZATION",
+    )
+    private val HEADING_RE = Regex("(?<![A-Za-z])(" + HEADINGS.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } + ")(?![A-Za-z])")
+
+    private fun read(doc: DocumentRevision): Read {
+        val pairs = mutableListOf<Pair>()
+        val items = mutableListOf<Pair>()
+        val blocks = doc.blocks.filter { it.kind != BlockKind.FURNITURE || LABEL_VALUE.containsMatchIn(it.text) }
+        for ((i, b) in blocks.withIndex()) {
+            // "Label : value" on each line of a block (layout joins lines with " / " or new lines).
+            var offset = 0
+            for (line in b.text.split(Regex("\n| / ")).flatMap { splitLabels(it) }) {
+                val at = b.text.indexOf(line, offset).coerceAtLeast(0); offset = at + line.length
+                LABEL_VALUE.find(line)?.let { m ->
+                    val label = m.groupValues[1].trim(); val value = m.groupValues[2].trim()
+                    if (value.isNotEmpty() && Text.contentTokens(label).isNotEmpty() && label.count { it == '(' } == label.count { it == ')' } && !label.any { it.isDigit() && label.length < 3 })
+                        pairs += Pair(label, value, doc, b, at + m.groups[2]!!.range.first, at + m.groups[2]!!.range.last + 1)
+                }
+            }
+            // A label cell, then its value cell: "• BP" | ": 110/76 mmHg", "Deposit (…)" | "10,000.00".
+            if (b.kind == BlockKind.CELL && i + 1 < blocks.size && blocks[i + 1].kind == BlockKind.CELL) {
+                val next = blocks[i + 1]
+                // "Patient Name" | ": S Kumar", "Insured Card ID number:" | "ABC123": any short text after a colon is the value.
+                val nt = next.text.trim()
+                val textValue = when {
+                    nt.startsWith(":") && VALUEISH.find(nt) == null -> nt.removePrefix(":").trim()
+                    b.text.trim().endsWith(":") && !nt.endsWith(":") -> nt
+                    else -> null
+                }?.takeIf { it.length in 1..80 && !PLACEHOLDER.matches(it) }
+                if (textValue != null && b.text.count { it.isLetter() } >= 2) {
+                    val st = next.text.indexOf(textValue).coerceAtLeast(0)
+                    pairs += Pair(b.text.trim().trimEnd(':').replace(" / ", " "), textValue, doc, next, st, st + textValue.length)
+                } else if (VALUEISH.find(nt) == null && !nt.contains(':') && nt.length in 1..60 && b.text.length <= 40 && b.text.none { it.isDigit() } &&
+                    b.text.count { it.isLetter() } >= 3 && !b.text.contains(':')) {
+                    // A label cell with no colon and a text cell beside it ("Condition on discharge" | "Stable"): kept as weak.
+                    pairs += Pair(b.text.trim().replace(" / ", " "), nt, doc, next, next.text.indexOf(nt).coerceAtLeast(0), next.text.indexOf(nt).coerceAtLeast(0) + nt.length, weak = true)
+                }
+                val label = SAC.replace(b.text.substringBefore(" / ").trim().trimStart('•', '*', '·', '-', ' '), "").substringBefore(" (").trim()
+                val vm = VALUEISH.find(next.text.trim())
+                if (vm != null && label.count { it.isLetter() } >= 2 && VALUEISH.find(b.text.trim()) == null && !b.text.trim().endsWith(":")) {
+                    val v = vm.groupValues[1].trim()
+                    val s = next.text.indexOf(v).coerceAtLeast(0)
+                    val p = Pair(label, v, doc, next, s, s + v.length)
+                    pairs += p
+                    // An item row of a bill: serial number, service (with its SAC code), amount; first page only.
+                    if (i > 0 && Regex("^\\d{1,3}$").matches(blocks[i - 1].text.trim()) && SAC.containsMatchIn(b.text) && Money.isMoney(v) && b.locator.page == 1) items += p
+                }
+            }
+        }
+        // "Surgery / Procedure Name / CYSTOSCOPY + BIOPSY", "Date / 14-Jul-2026": table header words, then the value.
+        for (b in blocks) if (b.kind == BlockKind.PARAGRAPH && !b.text.contains(':')) {
+            val segs = b.text.split(Regex(" / |\n")).map { it.trim() }.filter { it.isNotEmpty() }
+            if (segs.size > 5) continue
+            if (segs.size >= 2 && segs.last().isNotBlank() && segs.dropLast(1).all { it.length <= 30 && it.none(Char::isDigit) }) {
+                val v = segs.last(); val st = b.text.lastIndexOf(v)
+                pairs += Pair(segs.dropLast(1).joinToString(" "), v, doc, b, st, st + v.length, weak = true)
+            }
+        }
+        // Notes, findings and histories run on over the next lines: those lines belong to the value.
+        for ((k, p) in pairs.withIndex()) if (Regex("(?i)(notes?|findings?|history|discussion|remarks?)$").containsMatchIn(p.label.trim())) {
+            val at = blocks.indexOf(p.block)
+            val more = blocks.drop(at + 1).takeWhile { it.kind == BlockKind.PARAGRAPH }.filter { !Regex("^Date\\b").containsMatchIn(it.text) }.take(4)
+            if (more.isNotEmpty()) pairs[k] = p.copy(value = (listOf(p.value) + more.map { it.text }).joinToString(" "), more = more)
+        }
+        // Sections: a heading block or a heading inside a run-on paragraph, up to the next heading.
+        val sections = mutableListOf<Section>()
+        for ((i, b) in blocks.withIndex()) {
+            val hits = HEADING_RE.findAll(b.text).toList()
+            if (hits.size == 1 && hits[0].value.length >= b.text.trim().length - 2) {
+                // A heading on its own line: its body is the blocks under it, up to the next heading or capitals line.
+                val body = blocks.drop(i + 1).takeWhile { n -> n.kind != BlockKind.HEADING && HEADING_RE.find(n.text)?.let { h -> h.range.first == 0 && h.value.length >= n.text.trim().length - 2 } != true }.take(12)
+                    .let { bs -> if (bs.isEmpty()) bs else listOf(bs[0]) + bs.drop(1).takeWhile { HEADING_RE.find(it.text) == null } }
+                if (body.isEmpty()) continue
+                val firstEnd = HEADING_RE.find(body[0].text)?.range?.first ?: body[0].text.length
+                val text = (listOf(body[0].text.substring(0, firstEnd)) + body.drop(1).map { it.text }).joinToString(" ").trim().trimEnd(':', '/', ' ')
+                if (text.isNotEmpty()) sections += Section(hits[0].value, text, doc, body[0], 0, body[0].text.substring(0, firstEnd).trimEnd().length.coerceAtLeast(1), body.drop(1))
+                continue
+            }
+            for ((k, h) in hits.withIndex()) {
+                val from = h.range.last + 1
+                val to = hits.getOrNull(k + 1)?.range?.first ?: b.text.length
+                val raw = b.text.substring(from, to)
+                val text = raw.trim().trimStart(':', '-', '/', ' ').trimEnd(':', '/', ' ', '•').trim()
+                if (text.isNotEmpty()) {
+                    val s = b.text.indexOf(text, from)
+                    sections += Section(h.value, text, doc, b, s, s + text.length)
+                } else if (k == hits.lastIndex) {
+                    // "… TESTS / PROCEDURES ADVISED:" at a block's end: its body is the next block.
+                    val n = blocks.getOrNull(i + 1)?.takeIf { it.kind != BlockKind.HEADING } ?: continue
+                    val stop = HEADING_RE.find(n.text)?.range?.first ?: n.text.length
+                    val t = n.text.substring(0, stop).trim().trimEnd(':', '/', ' ')
+                    if (t.isNotEmpty()) sections += Section(h.value, t.trimStart('•', ' '), doc, n, 0, n.text.substring(0, stop).trimEnd().length.coerceAtLeast(1))
+                }
+            }
+        }
+        // The doctor: a "Doctor Name" label, or a heading line that starts with "Dr.".
+        val doctors = pairs.filter { Regex("(?i)^(doctor( name)?|consultant|treating doctor|attending doctor|surgeon)$").matches(it.label) }.toMutableList()
+        for (b in blocks) Regex("^Dr\\.?\\s+[A-Z][A-Za-z.]+(\\s+[A-Z][A-Za-z.]+){0,3}").find(b.text.trim())?.takeIf { b.kind == BlockKind.HEADING || b.text.length < 80 }?.let { m ->
+            val s = b.text.indexOf(m.value); doctors += Pair("Doctor", m.value.trim(), doc, b, s, s + m.value.trim().length)
+        }
+        val hospitals = mutableListOf<Pair>()
+        for (b in blocks) Regex("(?i)\\b[A-Z][A-Za-z]+\\s+HOSPITALS?\\b(\\s*[-,]?\\s*[A-Z][A-Za-z]+(\\s+[A-Z][A-Za-z]+)?)?").find(b.text)?.let { m ->
+            hospitals += Pair("Hospital", m.value.trim(), doc, b, m.range.first, m.range.last + 1)
+        }
+        // A name heading on its own ("Dr. A B") is the best source; "Dr. A B Outpatient Summary" is cut at the title words.
+        val docs2 = doctors.map { d -> d.copy(value = d.value.replace(Regex("\\s+(Outpatient|Inpatient|Summary|Prescription|Discharge|Consultation|UROLOGY|MBBS|MD|MS)\\b.*$"), "")) }
+            .sortedBy { it.block.text.length }
+        return Read(doc, pairs, sections, docs2, hospitals, items, kindOf(doc), labRows(doc), drugs(doc))
+    }
+
+    /**
+     * "Procedure Date:01-Jan-2026-Procedure Name:XYZ …", "Claim Number: 1234567 … Date: 01/01/2026": a second
+     * label starts a new pair, but only once the first label's colon has been passed.
+     */
+    private fun splitLabels(line: String): List<String> {
+        val first = line.indexOf(':').takeIf { it > 0 } ?: return listOf(line)
+        if (first + 2 >= line.length) return listOf(line)
+        val next = Regex("[\\s-]+([A-Z][A-Za-z]+(?: [A-Za-z]+){0,3})\\s?:(?!\\d)").find(line, first + 2) ?: return listOf(line)
+        return listOf(line.substring(0, next.range.first)) + splitLabels(line.substring(next.groups[1]!!.range.first))
+    }
+
+    private val PLACEHOLDER = Regex("(?i)^[\\s(]*(dd|mm|yy|yyyy|hh)([-/: ]+(dd|mm|yy|yyyy|hh))+[\\s)]*$|^[-–:./\\s]*$")
+
+    fun kindOf(doc: DocumentRevision): Kind {
+        val top = doc.blocks.take(40).joinToString(" ") { it.text }.lowercase()
+        return when {
+            "discharge summary" in top -> Kind.DISCHARGE
+            Regex("test name|bio\\. ref|reference interval").containsMatchIn(top) -> Kind.LAB
+            Regex("deficiency|additional info").containsMatchIn(doc.blocks.joinToString(" ") { it.text }.lowercase()) -> Kind.QUERY
+            Regex("authori[sz]ation letter|cashless authori").containsMatchIn(top) -> Kind.PREAUTH
+            Regex("bill of supply|interim bill|final bill|bill no").containsMatchIn(top) -> Kind.BILL
+            Regex("outpatient|prescription|op number").containsMatchIn(top) -> Kind.CONSULT
+            Regex("request for cashless|cashless hospitali").containsMatchIn(top) -> Kind.CLAIM_FORM
+            Regex("know your customer|kyc").containsMatchIn(top) -> Kind.KYC
+            Regex("e-?card|insurance tpa|mediclaim policy").containsMatchIn(top) -> Kind.ECARD
+            else -> Kind.OTHER
+        }
+    }
+
+    private val RESULT = Regex("^([<>]?\\s*\\d[\\d,]*(?:\\.\\d+)?)\\s*(\\*|H|L|High|Low)?$")
+    private val RANGE = Regex("^[<>]?\\s*'?\\d[\\d,.]*\\s*-\\s*[<>]?\\d[\\d,.]*$|^[<>]\\s*\\d[\\d,.]*$")
+    private val UNIT = Regex("^(%|[A-Za-z][A-Za-z/.µ]*(/[A-Za-z.]+)?|fl|fL|Fl)$")
+    private val LAB_CODE = Regex("(?i)-(H5|S-core|ROC|core)\\b|,\\s*(serum|plasma|whole blood( edta)?)\\b.*$")
+
+    /** Lab tables: a test name cell, its result, then unit and reference range in either order. */
+    private fun labRows(doc: DocumentRevision): List<LabRow> {
+        val bs = doc.blocks.filter { it.kind != BlockKind.FURNITURE }
+        val out = mutableListOf<LabRow>()
+        var group: String? = null
+        var i = 0
+        while (i < bs.size) {
+            val b = bs[i]; val t = b.text.trim()
+            if (b.kind != BlockKind.CELL && t == t.uppercase() && t.count { it.isLetter() } > 6) group = t
+            val v = bs.getOrNull(i + 1)?.takeIf { it.kind == BlockKind.CELL }?.text?.trim()?.let { RESULT.find(it) }
+            if (b.kind == BlockKind.CELL && v != null && t.count { it.isLetter() } >= 2 && !t.contains(':') && RESULT.find(t) == null && !RANGE.matches(t)) {
+                var unit: String? = null; var range: String? = null
+                val used = mutableListOf(b, bs[i + 1])
+                for (n in bs.drop(i + 2).take(3)) {
+                    if (n.kind != BlockKind.CELL) break
+                    val x = n.text.trim()
+                    when {
+                        range == null && RANGE.matches(x) -> { range = x.replace("'", ""); used += n }
+                        unit == null && UNIT.matches(x) && x.length <= 14 -> { unit = x; used += n }
+                        else -> break
+                    }
+                }
+                if (unit != null || range != null) {
+                    val name = LAB_CODE.replace(t.substringBefore(" / ").substringBefore("\n"), "").trim().trimEnd(',', '-').trim()
+                    val num = v.groupValues[1].replace(",", "").replace(" ", "").trimStart('<', '>').toDoubleOrNull()
+                    val bounds = range?.let { Regex("([\\d.]+)\\s*-\\s*[<>]?([\\d.]+)").find(it.replace(",", "")) }?.let { (if (range.trimStart().startsWith("<")) 0.0 else it.groupValues[1].toDoubleOrNull()) to it.groupValues[2].toDoubleOrNull() }
+                    val out1 = num != null && bounds?.first != null && bounds.second != null && (num < bounds.first!! || num > bounds.second!!)
+                    out += LabRow(name, v.groupValues[1], unit, range, group, v.groupValues[2].isNotEmpty() || out1, doc, used)
+                    i += used.size; continue
+                }
+            }
+            i++
+        }
+        return out
+    }
+
+    private val DRUG = Regex("^([A-Z][A-Z0-9.+\\- ]{2,}?(?:\\s(?:TAB|CAP|CV|SYP|SYRUP|INJ|PLUS|D \\d+MG|M \\d+MG)\\b[A-Z0-9 /]*|\\s\\d+\\s?(?:MG|ML)\\b[A-Z0-9 /]*))")
+    private val DOSE_INFO = Regex("(?i)hourly|daily|once|twice|thrice|bed ?time|after|before|\\d+\\s*day|oral|tablet|capsule|\\d+\\s*ml")
+
+    /** Discharge or prescription medicines: the drug, then how often, when and for how long. */
+    private fun drugs(doc: DocumentRevision): List<Drug> {
+        val bs = doc.blocks.filter { it.kind != BlockKind.FURNITURE }
+        val start = bs.indexOfFirst { Regex("(?i)^(discharge medication|medications?|medicines|prescription|rx)\\b").containsMatchIn(it.text.trim()) }
+        if (start < 0) return emptyList()
+        val region = bs.drop(start + 1).takeWhile { !(it.kind == BlockKind.HEADING && Regex("(?i)examination|instructions|advice|follow").containsMatchIn(it.text)) }.take(80)
+        val out = mutableListOf<Drug>()
+        for ((k, b) in region.withIndex()) {
+            if (b.kind != BlockKind.CELL) continue
+            val m = DRUG.find(b.text.trim()) ?: continue
+            val name = m.value.trim()
+            if (Regex("^\\d").containsMatchIn(name)) continue
+            val details = region.drop(k + 1).take(5).takeWhile { DRUG.find(it.text.trim()) == null }.filter { DOSE_INFO.containsMatchIn(it.text) }
+            val extra = b.text.trim().removePrefix(name).trim().takeIf { DOSE_INFO.containsMatchIn(it) }
+            out += Drug(name, listOfNotNull(extra) + details.map { it.text.trim() }, doc, listOf(b) + details)
+        }
+        return out
+    }
+
+    // ------------------------------------------------------------------ concepts
+
+    /** What people ask → the labels and sections Indian hospital papers print for it, best first. */
+    private data class Concept(val name: String, val asked: Regex, val labels: List<Regex>, val sections: List<String> = emptyList())
+
+    private fun r(s: String) = Regex("(?i)$s")
+    private val CONCEPTS = listOf(
+        Concept("Blood pressure", r("\\b(bp|blood pressure)\\b"), listOf(r("^(bp|blood pressure)$"))),
+        Concept("Pulse", r("\\b(pulse|heart rate)\\b"), listOf(r("^(pulse( rate)?|heart rate|hr)$"))),
+        Concept("Temperature", r("\\b(temp|temperature|fever)\\b"), listOf(r("^temp(erature)?$"))),
+        Concept("Respiratory rate", r("\\b(resp(iratory)? rate|breathing rate|rr)\\b"), listOf(r("^(resp(iratory)? rate|rr)$"))),
+        Concept("SpO2", r("\\b(spo2|oxygen|saturation|o2)\\b"), listOf(r("^spo2$"))),
+        Concept("Height", r("\\bheight|how tall\\b"), listOf(r("^height$"))),
+        Concept("Weight", r("\\bweight|how heavy|weigh\\b"), listOf(r("^weight$"))),
+        Concept("BMI", r("\\bbmi|body mass\\b"), listOf(r("^bmi$"))),
+        Concept("BSA", r("\\bbsa|body surface\\b"), listOf(r("^bsa$"))),
+        Concept("Pain score", r("\\bpain\\b"), listOf(r("^pain score"))),
+        Concept("Allergy", r("\\ballerg"), listOf(r("^allerg"))),
+        Concept("Date of birth", r("\\b(date of birth|dob|born|birth ?date|birthday)\\b"), listOf(r("(^|\\b)(date of birth|dob)\\*?$"))),
+        Concept("Sample collected", r("\\b(collected|sample (taken|collected)|collection)\\b"), listOf(r("^collected( on)?$"))),
+        Concept("Specimen", r("\\bspecimen|sample type"), listOf(r("^specimen$"))),
+        Concept("Condition on discharge", r("\\bcondition\\b"), listOf(r("^condition on discharge$"))),
+        Concept("Findings", r("\\bfindings?|what (was|were) (found|seen)"), listOf(r("^findings$"), r("procedure notes$"))),
+        Concept("Insured card ID", r("\\b(insured|insurance|health|e-?)\\s?card\\b|\\bcard (id|number)|member id|phs id"), listOf(r("insured card id"), r("^id$"), r("phs id"))),
+        Concept("Anaesthetist", r("\\ban(a)?esthe(tist|siologist)s?\\b"), listOf(r("^an(a)?esthesiologists?$"))),
+        Concept("UHID", r("\\buhid|hospital id|mrn|medical record"), listOf(r("^uhid$|^mrn$"))),
+        Concept("IP number", r("\\b(ip|inpatient) (no|number)"), listOf(r("^ip (no|number)$"))),
+        Concept("Visit ID", r("\\b(op|visit) (no|number|id)"), listOf(r("visit id|op number"))),
+        Concept("Provisional diagnosis", r("\\bprovisional diagnosis"), listOf(r("^provisional diagnosis$"))),
+        Concept("Diagnosis", r("\\b(diagnos\\w*|condition|disease|illness|suffering|what (is|was) wrong|problem|complaints?)\\b"),
+            listOf(r("^(final )?diagnosis$")), listOf("FINAL DIAGNOSIS", "DIAGNOSIS", "CHIEF COMPLAINTS", "PROVISIONAL DIAGNOSIS")),
+        Concept("History", r("\\bhistory\\b"), emptyList(), listOf("HISTORY OF PRESENT ILLNESS", "PAST HISTORY")),
+        Concept("Examination", r("\\bexamination|on exam"), emptyList(), listOf("PHYSICAL EXAMINATION")),
+        Concept("Tests advised", r("\\b(tests?|investigations?) (advised|ordered|recommended|needed)|which tests"), emptyList(), listOf("TESTS / PROCEDURES ADVISED", "INVESTIGATIONS ADVISED")),
+        Concept("Referred to", r("\\brefer"), emptyList(), listOf("REFERRED TO")),
+        Concept("Treatment so far", r("\\b(treatment|therapy|medicine)s?\\b.*\\b(given|received|had|taken|after)\\b|\\bafter (the )?(surgery|operation|procedure)|\\bpost.?(op|procedure)"),
+            emptyList(), listOf("CHIEF COMPLAINTS", "HISTORY OF PRESENT ILLNESS", "COURSE IN HOSPITAL")),
+        Concept("Procedure date", r("\\b(when|date|day)\\b.*\\b(procedure|surgery|operation|cystoscopy|turbt)\\b|\\b(procedure|surgery|operation)\\b.*\\b(when|date)\\b"),
+            listOf(r("^(planned )?procedure date$"), r("date of (surgery|procedure|operation)"))),
+        Concept("Procedure", r("\\b(procedure|surgery|operation|treatment plan|line of treatment)\\b"),
+            listOf(r("^(surgery )?procedure name$"), r("name of surgery"), r("^planned procedure$"), r("^proposed line of treatment$")), listOf("PLAN", "PROCEDURE DONE")),
+        Concept("Admission date", r("\\b(when|date|day)\\b.*\\b(admit\\w*|admission)\\b|\\b(admit\\w*|admission) (date|on)\\b"), listOf(r("^(admission date|date of admission)$"), r("^expected date of admission$"))),
+        Concept("Discharge date", r("\\b(when|date|day)\\b.*\\bdischarg\\w*|\\bdischarge date"), listOf(r("^(date of discharge|discharge date)$"), r("^expected date of discharge$"))),
+        Concept("Medicines", r("\\b(medicines?|medications?|tablets?|drugs?|prescribed)\\b"), emptyList(), listOf("MEDICATIONS", "MEDICINES", "PRESCRIPTION")),
+        Concept("Advice", r("\\b(advice|advised|instructions?|follow.?up)\\b"), emptyList(), listOf("ADVICE", "ADVICE ON DISCHARGE", "FOLLOW UP")),
+        // Insurance and TPA papers.
+        Concept("Claim number", r("\\bclaim (no|number|id)s?|\\bccn\\b"), listOf(r("^claim (no|number)$"), r("^ccn$"))),
+        Concept("Policy number", r("\\bpolicy (no|number)"), listOf(r("^policy (no|number)$"))),
+        Concept("Policy period", r("\\bpolicy (period|valid|validity|start|end)"), listOf(r("^policy period$"))),
+        Concept("Authorised amount", r("\\b(authori[sz]\\w*|approved|sanctioned|pre-?auth\\w*)\\b.*\\b(amount|how much|sum)\\b|\\bhow much\\b.*\\b(authori[sz]\\w*|approved|sanctioned)\\b"),
+            listOf(r("^total authori[sz]ed amount$"), r("^authori[sz]ed amount$"))),
+        Concept("Room category", r("\\broom (category|type|eligib\\w*)|which room|what room"), listOf(r("^room category$"))),
+        Concept("Insurance company", r("\\binsur(er|ance company)\\b|which insurance"), listOf(r("^name of insurance company$"), r("^insurer$"))),
+        Concept("TPA", r("\\btpa\\b"), listOf(r("^name of tpa$"), r("name of tpa insurance company$"), r("^tpa"))),
+        Concept("Relation", r("\\brelation"), listOf(r("^relation with proposer$"))),
+        Concept("Proposer", r("\\bproposer\\b|policy ?holder"), listOf(r("^proposer name$"))),
+        Concept("Documents required", r("\\bdocuments?\\b.*\\b(provide|submit|required|needed|need|must|support)"), emptyList(), listOf("DOCUMENTS TO BE PROVIDED BY THE HOSPITAL IN SUPPORT OF THE CLAIM")),
+        Concept("Length of stay", r("\\b(length of stay|how (many|long).*(days|stay))\\b"), listOf(r("length of stay"))),
+        // Hospital bills.
+        Concept("Bill number", r("\\bbill (no|number)|invoice (no|number)"), listOf(r("^bill no$"))),
+        Concept("Deposit", r("\\b(deposit|advance)\\b"), listOf(r("^deposit"))),
+        Concept("Outstanding", r("\\b(outstanding|balance|due|still (owe|to pay)|to pay|remaining)\\b"), listOf(r("^outstanding amount$"), r("^to pay$"), r("^net payable$"))),
+        Concept("Amount paid", r("\\b(amount )?paid\\b|how much.*paid"), listOf(r("^amount paid$"))),
+        Concept("Total bill", r("\\b(total|bill amount|final bill|hospital bill|how much.*bill|bill.*how much|total cost)\\b"),
+            listOf(r("^total payable amount$"), r("^total bill amount$"), r("^net payable$"))),
+    )
+
+    // ------------------------------------------------------------------ answering
+
+    fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
+        val med = docs.filter { isMedical(it) }
+        if (med.isEmpty()) return null
+        val s = q.lowercase().replace('’', '\'')
+        // The same file imported twice counts once; papers are read in order of authority (discharge summary first).
+        val reads = med.map { of(it) }.distinctBy { r -> r.doc.blocks.joinToString("\n") { it.text }.hashCode() }.sortedBy { it.kind.ordinal }
+        val plural = Regex("\\b(numbers|all the|all|both|ids|dates|each)\\b").containsMatchIn(s)
+        labs(s, reads)?.let { return it }
+        medicines(s, reads)?.let { return it }
+        letters(s, reads)?.let { return it }
+        sentenceRule(s, reads)?.let { return it }
+        // Rule 4: across a case's papers.
+        uncovered(s, reads)?.let { return it }
+        compareBill(s, reads)?.let { return it }
+        // Co-pay is often a sentence ("20% copay applicable"), while the summary line holds the amount deducted.
+        if (Regex("\\bco-?\\s?pay").containsMatchIn(s)) for (r in reads) for (b in r.doc.blocks) {
+            val m = Regex("(?i)(\\d+(\\.\\d+)?\\s*%)\\s*co-?\\s?pay|co-?\\s?pay\\s*(of\\s*)?(\\d+(\\.\\d+)?\\s*%)").find(b.text) ?: continue
+            return one("The co-pay is ${(m.groups[1] ?: m.groups[4])!!.value.replace(" ", "")}.", cite(r.doc, b, m.range.first, m.range.last + 1))
+        }
+        // Rule 3: a known concept, by its printed labels, then its sections.
+        for (c in CONCEPTS) {
+            if (!c.asked.containsMatchIn(s)) continue
+            val wantsName = s.trimStart().startsWith("who")
+            run {
+                // Every printed label of the concept, best label first: "Claim Number" and the query letters' "CCN" are one thing.
+                val all = c.labels.flatMap { lr -> reads.flatMap { it.pairs }.filter { lr.containsMatchIn(it.key) } }.distinct().filter { true && (!wantsName || it.value.count(Char::isLetter) >= 3) && it.value.any { ch -> ch.isLetterOrDigit() } && !PLACEHOLDER.matches(it.value) }
+                if (all.isEmpty()) return@run
+                val first = all.first()
+                val others = all.filter { valueKey(it.value) != valueKey(first.value) }.distinctBy { valueKey(it.value) }
+                if (plural && others.isNotEmpty()) {
+                    val pts = (listOf(first) + others).take(5)
+                    val text = "${c.name}:\n" + pts.joinToString("\n") { "• ${clean(it.value)} (${of(it.doc).kind.word})" }
+                    return AnswerRecord(Outcome.ANSWERED, text, text.replace("\n• ", ". ").replace("\n", " "), citations = pts.map { it.citation() })
+                }
+                // Papers that disagree are named, never silently overruled: the user picks.
+                val note = if (others.isEmpty()) "" else " (from the ${of(first.doc).kind.word}). Other papers say: " +
+                    others.take(3).joinToString("; ") { "${clean(it.value)} (${of(it.doc).kind.word})" } + "."
+                return AnswerRecord(Outcome.ANSWERED, "${c.name}: ${clean(first.value)}$note", "${c.name}: ${clean(first.value)}$note",
+                    citations = first.citations() + others.take(3).map { it.citation() }, options = if (others.isEmpty()) emptyList() else (listOf(first) + others.take(3)).map { clean(it.value) })
+            }
+            for (sec in c.sections) reads.flatMap { it.sections }.firstOrNull { it.name == sec }?.let { x -> return section(c.name, x) }
+            if (wantsName) return null
+        }
+        if (Regex("\\bpatholog").containsMatchIn(s)) for (r in reads) {
+            val bs = r.doc.blocks
+            val at = bs.indexOfFirst { Regex("(?i)consultant pathologist|pathologist").containsMatchIn(it.text) }.takeIf { it >= 0 } ?: continue
+            bs.subList(maxOf(0, at - 4), minOf(bs.size, at + 3)).firstNotNullOfOrNull { b -> Regex("Dr\\.?\\s+[A-Z][a-z]+(\\s+[A-Z][a-z]+){0,2}").find(b.text)?.let { b to it } }
+                ?.let { (b, m) -> return one("The pathologist is ${m.value}.", cite(r.doc, b, m.range.first, m.range.last + 1)) }
+        }
+        val beyondDoctor = Text.contentTokens(s).filter { it !in setOf("doctor", "doctors", "consultant", "treating", "surgeon", "physician", "name", "who", "patient", "patients") }
+        if (Regex("\\b(doctor|consultant|treating|surgeon|physician)\\b").containsMatchIn(s) && !Regex("\\brefer").containsMatchIn(s) && beyondDoctor.isEmpty())
+            reads.flatMap { it.doctors }.firstOrNull()?.let { return one("The doctor is ${it.value}.", it.citation()) }
+        if (Regex("\\b(hospital|admitted (at|in|to)|treated (at|in))\\b").containsMatchIn(s) && Regex("\\b(which|what|where|name)\\b").containsMatchIn(s))
+            reads.flatMap { it.hospitals }.maxByOrNull { it.value.length }?.let { return one("${titleCase(it.value)}.", it.citation()) }
+        // Rule: a count or a "most expensive" question is about the bill's item rows, not one label.
+        items(s, reads)?.let { return it }
+        if (Regex("\\bhow many\\b").containsMatchIn(s)) return null
+        // A printed label that holds all the asked words ("Room Rent", "OT Charges", "Rohini Id").
+        val words = Text.contentTokens(s).map(Text::stem).filter { it !in ASK_WORDS }.toSet()
+        if (words.isEmpty()) return null
+        val hits = reads.flatMap { it.pairs }.filter { !it.weak }.filter { p ->
+            val lw = Text.contentTokens(p.label).map(Text::stem).toSet()
+            lw.isNotEmpty() && words.all { it in lw } && lw.size <= words.size + 2
+        }.distinctBy { it.key + "|" + it.value }
+        // The label that is exactly the asked words wins over longer look-alikes ("Room Rent" over "Room Rent(General )").
+        val exact = hits.filter { p -> Text.contentTokens(clean(p.label)).map(Text::stem).toSet() == words }
+        return when {
+            exact.size == 1 -> exact[0].let { one("${clean(it.label)}: ${clean(it.value)}", it.citation()) }
+            hits.isEmpty() -> null
+            hits.size == 1 -> hits[0].let { one("${clean(it.label)}: ${clean(it.value)}", it.citation()) }
+            hits.size <= 6 -> {
+                // Rule 1 still holds: each matching line is its own point, never one run-on line.
+                val text = hits.joinToString("\n") { "• ${clean(it.label)}: ${clean(it.value)}" }
+                AnswerRecord(Outcome.ANSWERED, text, hits.joinToString(". ") { "${clean(it.label)}, ${clean(it.value)}" }, citations = hits.map { it.citation() })
+            }
+            else -> null
+        }
+    }
+
+    private val ASK_WORDS = setOf("much", "cost", "amount", "charg", "price", "valu", "number", "patient", "hospit", "bill", "total", "pai").map(Text::stem).toSet()
+
+    /** "How much is not covered?": the hospital's bill minus the insurer's authorised amount, both cited. */
+    private fun uncovered(s: String, reads: List<Read>): AnswerRecord? {
+        if (!Regex("\\b(not covered|out of (my |our )?pocket|pay (myself|ourselves|from pocket)|difference|shortfall|gap|have to pay|uncovered|beyond insurance)\\b").containsMatchIn(s)) return null
+        val (bill, auth) = billAndAuth(reads) ?: return null
+        val diff = bill.second - auth.second
+        val text = "About ${Money.format(diff.abs(), "INR")} is not covered: the bill is ${bill.first.value} and the insurer authorised ${auth.first.value}" +
+            (if (diff.signum() < 0) " (the authorisation is more than the bill)." else ".") +
+            " The final amount can change after the insurer validates the final bill."
+        return AnswerRecord(Outcome.CALCULATED, text, text, citations = listOf(bill.first.citation(), auth.first.citation()),
+            calculation = listOf("${bill.first.value} − ${auth.first.value} = ${Money.format(diff, "INR")}"))
+    }
+
+    private fun compareBill(s: String, reads: List<Read>): AnswerRecord? {
+        if (!(Regex("\\bbill\\b").containsMatchIn(s) && Regex("\\b(authori[sz]\\w*|approved|sanctioned|insurance|cover)").containsMatchIn(s) &&
+                Regex("\\b(more|less|higher|lower|exceed|enough|compare|than|cover)\\b").containsMatchIn(s))) return null
+        val (bill, auth) = billAndAuth(reads) ?: return null
+        val diff = bill.second - auth.second
+        val verdict = when (diff.signum()) { 1 -> "Yes, the bill is more"; -1 -> "No, the bill is less"; else -> "They are the same" }
+        val text = "$verdict: the bill is ${bill.first.value} and the authorised amount is ${auth.first.value}, a difference of ${Money.format(diff.abs(), "INR")}."
+        return AnswerRecord(Outcome.CALCULATED, text, text, citations = listOf(bill.first.citation(), auth.first.citation()),
+            calculation = listOf("${bill.first.value} − ${auth.first.value} = ${Money.format(diff, "INR")}"))
+    }
+
+    private fun billAndAuth(reads: List<Read>): kotlin.Pair<kotlin.Pair<Pair, BigDecimal>, kotlin.Pair<Pair, BigDecimal>>? {
+        fun money(p: Pair) = Regex("[\\d,]+(\\.\\d+)?").find(p.value)?.value?.replace(",", "")?.toBigDecimalOrNull()
+        val all = reads.flatMap { it.pairs }
+        val bill = listOf(r("^total payable amount$"), r("^net payable$"), r("^total bill amount$")).firstNotNullOfOrNull { re ->
+            all.firstOrNull { re.containsMatchIn(it.key) && money(it) != null }
+        } ?: return null
+        val auth = listOf(r("^total authori[sz]ed amount$"), r("^authori[sz]ed amount$")).firstNotNullOfOrNull { re ->
+            all.firstOrNull { re.containsMatchIn(it.key) && money(it) != null && it.doc.docId != bill.doc.docId }
+                ?: all.firstOrNull { re.containsMatchIn(it.key) && money(it) != null }
+        } ?: return null
+        return (bill to money(bill)!!) to (auth to money(auth)!!)
+    }
+
+    /** A section; a numbered list inside it ("1. … 2. …") is shown as points. */
+    private fun section(name: String, x: Section): AnswerRecord {
+        val parts = x.text.split(Regex("(?:^|\\s)(?=\\d{1,2}\\.\\s+[A-Z])")).map { it.trim() }.filter { it.isNotEmpty() }
+        // The last item of a numbered list ends at its own full stop; what follows is the next part of the page.
+        val items = parts.map { it.replace(Regex("^\\d{1,2}\\.\\s+"), "") }.mapIndexed { i, p -> if (i == parts.lastIndex) p.substringBefore(". ", p).trimEnd('.') + "." else p }
+        val text = if (parts.size >= 2) "$name:\n" + items.joinToString("\n") { "• " + it.replace(Regex("^\\d{1,2}\\.\\s+"), "") } else "$name: ${clean(x.text)}"
+        return AnswerRecord(Outcome.ANSWERED, text, text.replace("\n• ", ". ").replace("\n", " "), citations = listOf(cite(x.doc, x.block, x.start, x.end)) + x.more.map { cite(x.doc, it) })
+    }
+
+    /** Bill item rows: a serial number cell, the service, its amount. */
+    private fun items(s: String, reads: List<Read>): AnswerRecord? {
+        val count = Regex("\\bhow many\\b.*\\b(items?|services?|charges|lines?|heads?)\\b").containsMatchIn(s)
+        val most = Regex("\\b(most|highest|biggest|largest|maximum|costliest)\\b|\\bmost expensive\\b").containsMatchIn(s)
+        val least = Regex("\\b(least|lowest|smallest|minimum|cheapest)\\b").containsMatchIn(s)
+        if (!count && !most && !least) return null
+        val rows = reads.flatMap { it.items }
+        if (rows.isEmpty()) return null
+        fun v(p: Pair) = p.value.replace(",", "").toBigDecimalOrNull() ?: BigDecimal.ZERO
+        return when {
+            count -> AnswerRecord(Outcome.CALCULATED, "The bill lists ${rows.size} items.", "The bill lists ${rows.size} items.", citations = rows.map { it.citation() }.take(3), calculation = listOf("${rows.size} item rows counted"))
+            most -> rows.maxBy { v(it) }.let { one("${clean(it.label)} is the largest item, at ${it.value}.", it.citation()) }
+            else -> rows.minBy { v(it) }.let { one("${clean(it.label)} is the smallest item, at ${it.value}.", it.citation()) }
+        }
+    }
+
+    private fun valueKey(v: String): String {
+        val t = clean(v).lowercase()
+        // 14-Jul-2026, 14/07/2026 and 14-JUL-2026 are one date.
+        Regex("(\\d{1,2})[-/ .]([a-z]{3}|\\d{1,2})[a-z]*[-/ .](\\d{2,4})").find(t)?.let { m ->
+            val mon = MONTHS.indexOf(m.groupValues[2].take(3)).let { if (it >= 0) it + 1 else m.groupValues[2].toIntOrNull() ?: 0 }
+            return "${m.groupValues[1].toInt()}-$mon-${m.groupValues[3].takeLast(2)}"
+        }
+        return t.replace(Regex("[^a-z0-9]"), "")
+    }
+    private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+    // Everyday names → the names labs print.
+    private val TESTS = listOf(
+        "haemoglobin" to r("\\b(h(a)?emoglobin|hb|hgb)\\b"), "platelet count" to r("\\bplatelets?\\b|\\bplt\\b"),
+        "total leucocyte count" to r("\\b(wbc|white (blood )?cells?|tlc|total (leu[ck]ocyte|wbc)|leu[ck]ocytes?)\\b"),
+        "rbc count" to r("\\b(rbc|red (blood )?cells?)\\b"), "pcv" to r("\\b(pcv|h(a)?ematocrit|hct)\\b"), "sodium" to r("\\b(sodium|na)\\b"),
+        "potassium" to r("\\b(potassium|k)\\b"), "chloride" to r("\\b(chloride|cl)\\b"), "carbon dioxide" to r("\\b(co2|carbon ?dioxide|bicarbonate|tco2)\\b"),
+        "neutrophils" to r("\\bneutrophils?\\b"), "lymphocytes" to r("\\blymphocytes?\\b"), "eosinophils" to r("\\beosinophils?\\b"),
+        "monocytes" to r("\\bmonocytes?\\b"), "basophils" to r("\\bbasophils?\\b"), "mcv" to r("\\bmcv\\b"), "mchc" to r("\\bmchc\\b"), "mch" to r("\\bmch\\b"),
+        "r.d.w" to r("\\brdw|r\\.d\\.w\\b"), "mpv" to r("\\bmpv\\b"), "nlr" to r("\\b(nlr|neutrophil lymphocyte ratio)\\b"),
+    )
+    private fun normTest(t: String) = t.lowercase().replace("haem", "hem").replace("leuco", "leuko").replace(Regex("[^a-z. ]"), " ").replace(Regex("\\s+"), " ").trim()
+
+    /** Rule 1 for lab reports: one test, its result, unit and the printed normal range. Never a judgement beyond the paper's own flag. */
+    private fun labs(s: String, reads: List<Read>): AnswerRecord? {
+        val rows = reads.flatMap { it.labs }
+        if (rows.isEmpty()) return null
+        fun line(r: LabRow) = "${titleCase(r.test)}: ${r.value}${r.unit?.let { " $it" } ?: ""}" + (r.range?.let { " (normal range $it${r.unit?.let { u -> " $u" } ?: ""})" } ?: "") + if (r.flagged) ", marked outside the range" else ""
+        fun cites(r: LabRow) = r.blocks.map { cite(r.doc, it) }
+        if (Regex("\\b(out of range|abnormal|outside|not normal|high|low|flagged|anything wrong)\\b").containsMatchIn(s) && TESTS.none { it.second.containsMatchIn(s) }) {
+            val bad = rows.filter { it.flagged }.distinctBy { normTest(it.test) + it.value }
+            if (bad.isEmpty()) return one("No result is marked outside its normal range on the lab papers.", cite(rows[0].doc, rows[0].blocks[0]))
+            val text = "Outside the printed normal range:\n" + bad.joinToString("\n") { "• " + line(it) } + "\nThis is what the report shows, not medical advice. Ask the doctor what it means."
+            return AnswerRecord(Outcome.ANSWERED, text, text.replace("\n• ", ". ").replace("\n", " "), citations = bad.flatMap { cites(it) })
+        }
+        val want = TESTS.firstOrNull { it.second.containsMatchIn(s) }?.first
+            ?: rows.map { it.test }.distinct().firstOrNull { t -> normTest(t).split(' ').filter { it.length > 2 }.let { ws -> ws.isNotEmpty() && ws.all { w -> w in normTest(s) } } }?.let { normTest(it) }
+            ?: return null
+        val absolute = Regex("\\babsolute\\b").containsMatchIn(s)
+        val hits = rows.filter { r -> normTest(r.test).startsWith(normTest(want)) || normTest(r.test).contains(normTest(want)) }
+            .sortedBy { r -> if ((r.group?.contains("ABSOLUTE") == true) == absolute) 0 else 1 }
+        if (hits.isEmpty()) return null
+        val first = hits.first()
+        val rangeQ = Regex("\\b(normal|reference|range|limit)\\b").containsMatchIn(s)
+        val text = if (rangeQ && first.range != null) "The normal range for ${titleCase(first.test).lowercase()} is ${first.range}${first.unit?.let { " $it" } ?: ""} (your result: ${first.value})." else line(first)
+        // The same test on another lab's paper with a different printed range: say so.
+        val other = hits.drop(1).firstOrNull { it.doc.docId != first.doc.docId && it.range != null && it.range.replace(" ", "") != first.range?.replace(" ", "") }
+        val note = other?.let { " Another report gives ${it.value} with a range of ${it.range}." } ?: ""
+        return AnswerRecord(Outcome.ANSWERED, text + note, text + note, citations = cites(first) + (other?.let { cites(it) } ?: emptyList()))
+    }
+
+    private fun medicines(s: String, reads: List<Read>): AnswerRecord? {
+        val drugs = reads.flatMap { it.drugs }
+        if (drugs.isEmpty()) return null
+        val named = drugs.firstOrNull { d -> d.name.split(Regex("[\\s-]+")).first().lowercase().let { it.length >= 4 && Regex("\\b$it").containsMatchIn(s) } }
+        if (named != null) {
+            val dur = named.details.firstNotNullOfOrNull { Regex("(?i)\\d+\\s*day\\(?s?\\)?").find(it)?.value }
+            val text = if (Regex("\\bhow long|days|duration|till when|until\\b").containsMatchIn(s) && dur != null) "${named.name}: for $dur." else "${named.name}: ${named.details.joinToString(", ")}."
+            return AnswerRecord(Outcome.ANSWERED, text, text, citations = named.blocks.map { cite(named.doc, it) })
+        }
+        if (!Regex("\\b(medicines?|medications?|tablets?|drugs?|prescri\\w+|pills?)\\b").containsMatchIn(s)) return null
+        val text = "Medicines on the ${of(drugs[0].doc).kind.word}:\n" + drugs.joinToString("\n") { "• ${it.name}" + if (it.details.isEmpty()) "" else ": " + it.details.joinToString(", ") }
+        return AnswerRecord(Outcome.ANSWERED, text, text.replace("\n• ", ". ").replace("\n", " "), citations = drugs.flatMap { d -> d.blocks.map { cite(d.doc, it) } })
+    }
+
+    /** Insurer query letters: the numbered list of what is still needed, per letter with its date. */
+    private fun letters(s: String, reads: List<Read>): AnswerRecord? {
+        val queries = reads.filter { it.kind == Kind.QUERY }
+        if (queries.isEmpty()) return null
+        if (Regex("\\b(deadline|by when|within|how (soon|long).*(submit|send|reply)|time limit)\\b").containsMatchIn(s)) {
+            for (r in queries) for (b in r.doc.blocks) Regex("(?i)within \\d+\\s*(hours|days)[^.]*").find(b.text)?.let { m -> return one("Submit ${m.value.lowercase().trim()}.", cite(r.doc, b, m.range.first, m.range.last + 1)) }
+        }
+        if (!Regex("\\b(pending|asked|ask(ing)? for|request\\w*|deficien\\w*|need(ed|s)?|want|quer(y|ies)|missing|submit|documents?)\\b").containsMatchIn(s)) return null
+        val dayMonth = Regex("\\b(\\d{1,2})(?:st|nd|rd|th)?[ /-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\\d{1,2})").find(s)
+        val parts = mutableListOf<String>(); val cites = mutableListOf<Citation>()
+        for (r in queries) {
+            val date = r.pairs.firstOrNull { it.key == "date" }?.value
+            if (dayMonth != null && date != null && valueKey("${dayMonth.groupValues[1]}-${dayMonth.groupValues[2]}-2026").substringBeforeLast('-') != valueKey(date).substringBeforeLast('-')) continue
+            val bs = r.doc.blocks
+            val at = bs.indexOfFirst { Regex("(?i)additional info|remarks\\s*:").containsMatchIn(it.text) }.takeIf { it >= 0 } ?: continue
+            val items = bs.drop(at).flatMap { b -> Regex("(?m)(?:^|\\s)\\d{1,2}\\s?\\.\\s+([^\\n]+?)(?=\\s\\d{1,2}\\s?\\.\\s|$)").findAll(b.text).map { it.groupValues[1].trim() to b } }
+                .takeWhile { !Regex("(?i)thanking|signatory").containsMatchIn(it.first) }.take(10)
+            if (items.isEmpty()) continue
+            val claim = r.pairs.firstOrNull { Regex("^(ccn|claim (no|number))$").matches(it.key) }?.value?.substringBefore(' ')
+            parts += "Letter of ${date ?: "unknown date"}" + (claim?.let { " (claim $it)" } ?: "") + ":\n" + items.joinToString("\n") { "• " + it.first.trimEnd('.') }
+            cites += items.map { cite(r.doc, it.second) }.distinct()
+        }
+        if (parts.isEmpty()) return null
+        val text = "The insurer asked for:\n" + parts.joinToString("\n")
+        return AnswerRecord(Outcome.ANSWERED, text, text.replace("\n• ", ". ").replace("\n", " "), citations = cites)
+    }
+
+    /** Follow-up, diet and warning signs are written as sentences or dash lists, not labels. */
+    private fun sentenceRule(s: String, reads: List<Read>): AnswerRecord? {
+        val docsInOrder = reads.map { it.doc }
+        fun find(re: Regex): AnswerRecord? {
+            for (d in docsInOrder) for (b in d.blocks) re.find(b.text)?.let { m -> return one(m.value.trim().replaceFirstChar { it.uppercase() } + if (m.value.trim().endsWith(".")) "" else ".", cite(d, b, m.range.first, m.range.last + 1)) }
+            return null
+        }
+        return when {
+            Regex("\\b(follow.?up|review|come back|next visit|revisit)\\b").containsMatchIn(s) -> find(Regex("(?i)\\b(review|follow.?up|revisit)\\b[^.\\n]{0,15}\\b(after|in|on)\\b[^.\\n]{1,25}"))
+            Regex("\\b(diet|food|eat)\\b").containsMatchIn(s) -> find(Regex("(?i)as per dietician\\S* advi[cs]e|\\bdiet\\s*:\\s*[^\\n]+|\\b[a-z]+ diet\\b[^.\\n]*"))
+            Regex("\\b(emergency|warning|danger|symptoms|when (to|should).*(come|go|return|call))\\b").containsMatchIn(s) -> {
+                for (d in docsInOrder) {
+                    val bs = d.blocks
+                    val at = bs.indexOfFirst { Regex("(?i)in case you have|warning signs|come back if|report immediately").containsMatchIn(it.text) }.takeIf { it >= 0 } ?: continue
+                    val dash = bs.drop(at + 1).takeWhile { it.text.trim().startsWith("-") }.take(12)
+                    if (dash.isEmpty()) continue
+                    val text = "Go to emergency or call the doctor if there is:\n" + dash.joinToString("\n") { "• " + it.text.trim().removePrefix("-").trim().lowercase().replaceFirstChar { c -> c.uppercase() } }
+                    return AnswerRecord(Outcome.ANSWERED, text, text.replace("\n• ", ". ").replace("\n", " "), citations = listOf(cite(d, bs[at])) + dash.map { cite(d, it) })
+                }
+                null
+            }
+            else -> null
+        }
+    }
+
+    private fun one(text: String, c: Citation) = AnswerRecord(Outcome.ANSWERED, text, text, citations = listOf(c))
+    private fun clean(s: String) = SAC.replace(s, "").replace(Regex("\\((?:[^()]{20,})\\)"), "").replace(Regex("\\s+(Date|Time)\\s*:.*$"), "").replace(Regex("\\s+EXT\\.?\\s*:?\\s*$"), "").replace(Regex("\\s+"), " ").trim().trimEnd(',', ';', '/').trim()
+    private fun norm(s: String) = SAC.replace(s, "").replace(Regex("\\bl(?=n[a-z]|ll)"), "i").replace(Regex("^\\s*[A-Za-z]\\s*[.:)]\\s*(?=[A-Za-z]{2})"), "").replace(" / ", " ").lowercase().replace(Regex("[•*·]"), "").replace(Regex("\\s+"), " ").trim().trimEnd(':', '.', ' ')
+    private fun titleCase(s: String) = if (s == s.uppercase()) s.lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } } else s
+}

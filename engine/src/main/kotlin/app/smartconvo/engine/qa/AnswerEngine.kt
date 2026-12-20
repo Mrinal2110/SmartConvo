@@ -81,7 +81,7 @@ class AnswerEngine(
         if (idx.docs.size < 2) return idx
         val s = q.lowercase()
         // Questions that join documents (was the bill paid? compare them) need all of them.
-        if (Regex("\\b(paid|payment|pay(?:ed)? for|match|linked|related|compare|both|across|other|all (?:the )?documents|versions?)\\b").containsMatchIn(s)) return idx
+        if (Regex("\\b(paid|payment|pay(?:ed)? for|match|linked|related|compare|both|across|other|all (?:the )?documents|versions?|authori[sz]\\w*|insur\\w*|covered|claim|tpa)\\b").containsMatchIn(s)) return idx
         val want = TYPE_WORDS.entries.firstOrNull { (re, _) -> re.containsMatchIn(s) }?.value ?: return idx
         val ids = idx.docs.filter { app.smartconvo.engine.structure.DocMap.type(it) == want }.map { it.docId }.toSet()
         if (ids.isEmpty() || ids.size == idx.docs.size) return idx
@@ -112,6 +112,26 @@ class AnswerEngine(
     private var rawQuestion: String = ""
 
     @Synchronized fun ask(question: String): AnswerRecord {
+        // Several questions in one message ("What is the BP? What is the pulse?", "What is the weight, height and BMI?"):
+        // each is answered on its own and shown as its own point, never merged into one passage.
+        splitQuestions(question.trim())?.let { (parts, strict) ->
+            val saved = state.snapshot()
+            val answers = parts.map { it to ask(it) }
+            val ok = { r: AnswerRecord -> r.outcome == Outcome.ANSWERED || r.outcome == Outcome.CALCULATED }
+            val found = answers.count { ok(it.second) }
+            // One line that already answers every part ("The normal fee is 1,500 and the Tatkaal fee is 3,500") is shown once.
+            val distinct = answers.filter { ok(it.second) }.map { it.second }.distinctBy { it.display.trim() }
+            if (found == parts.size && distinct.size == 1) { lastRoute = "multi-part"; return distinct[0] }
+            if (found == parts.size || (!strict && found >= 1)) {
+                lastRoute = "multi-part"
+                val text = answers.joinToString("\n") { (p, a) -> "• " + if (ok(a)) point(p, a.display) else "${p.trimEnd('?')}: not found in your documents." }
+                val first = answers.first { ok(it.second) }.second
+                return first.copy(display = text, speech = answers.joinToString(" ") { (p, a) -> if (ok(a)) a.speech else "${p.trimEnd('?')}: not found." },
+                    citations = answers.flatMap { it.second.citations }.distinct(), calculation = answers.flatMap { it.second.calculation },
+                    rawValue = null, field = null, outcome = if (answers.any { it.second.outcome == Outcome.CALCULATED }) Outcome.CALCULATED else Outcome.ANSWERED)
+            }
+            state.restore(saved)
+        }
         // "How do I claim and how long do repairs take?": two questions in one. Each is answered on its own and
         // both are shown; a part that isn't in the documents is named, never filled from the other part.
         TWO_PART.find(question.trim())?.takeIf { m -> !POINTS_BACK.containsMatchIn(m.groupValues[3]) }?.let { m ->
@@ -123,7 +143,7 @@ class AnswerEngine(
             // One line already answers both ("The normal fee is 1,500 and the Tatkaal fee is 3,500"): show it once.
             if (ok(a) && ok(b) && a.display == b.display) return a
             if (ok(a) && ok(b)) {
-                val parts = listOf(a, b).map { it.display }
+                val parts = listOf(first to a, second to b).map { (p, r) -> "• " + point(p, r.display) }
                 lastRoute = "two-part"
                 val text = parts.joinToString("\n")
                 return (if (ok(a)) a else b).copy(display = text, speech = text, citations = (a.citations + b.citations).distinct(),
@@ -198,6 +218,28 @@ class AnswerEngine(
         if (answer.outcome != Outcome.ANSWERED && answer.outcome != Outcome.CALCULATED) state.lastField = null
         state.remember(q, answer)
         return answer
+    }
+
+    /** One answer as one point; an answer that is itself a list goes under its question, indented. */
+    private fun point(question: String, display: String): String {
+        val d = display.trim()
+        return if (d.startsWith("• ") || '\n' in d) question.trim().trimEnd('?') + ":\n" + d.lines().filter { it.isNotBlank() }.joinToString("\n") { "   ◦ " + it.trim().removePrefix("• ") } else d
+    }
+
+    /**
+     * Splits a message holding several questions. Returns the parts and whether every part must be found
+     * (a list such as "the weight, height and BMI" is split only when each item is found on its own).
+     */
+    private fun splitQuestions(q: String): Pair<List<String>, Boolean>? {
+        val byMark = q.split(Regex("\\?\\s+(?=\\S)")).map { it.trim().trimEnd('?') + "?" }.filter { Text.contentTokens(it).isNotEmpty() }
+        if (byMark.size in 2..6) return byMark to false
+        val m = LIST_Q.find(q) ?: return null
+        val items = m.groupValues[3].trim().trimEnd('?').split(Regex("\\s*,\\s*(?:and\\s+)?|\\s+and\\s+")).map { it.trim().removePrefix("the ").trim() }.filter { it.isNotEmpty() }
+        if (items.size !in 2..5 || items.any { it.split(' ').size > 4 } || Regex("(?i)\\b(what|how|when|who|which|where)\\b").containsMatchIn(m.groupValues[3])) return null
+        // "the CO2 level and the normal range": a part with no subject of its own takes the first part's.
+        val subject = items.first().replace(Regex("(?i)\\s+(level|value|count|result)$"), "")
+        return items.mapIndexed { i, it -> if (i > 0 && Regex("(?i)^(normal|reference) (range|value)s?$|^units?$|^range$").matches(it)) "$it for $subject" else it }
+            .map { "${m.groupValues[1]} ${m.groupValues[2]} the $it?" } to true
     }
 
     /**
@@ -282,6 +324,7 @@ class AnswerEngine(
         }
         if (UNSUPPORTED.containsMatchIn(q)) return Templates.unsupported()
         // Questions about the library itself ("how many documents?") come from the app's list, not from document text.
+        if (forced == null && Regex("(?i)\\bdocuments?\\b.*\\b(provide|submit|required|needed|must|support|pending|asked|missing)").containsMatchIn(q)) app.smartconvo.engine.structure.Medical.answer(q, idx.docs)?.let { return routed("medical", it) }
         if (forced == null) LibraryQuestions.answer(q, idx.docs)?.let { return routed("library", it) }
         // Questions across a folder's documents: compare, which came first, "the person who approved the order".
         // "What are they?" right after a list question ("what are the amenities?") asks it again.
@@ -312,6 +355,8 @@ class AnswerEngine(
             }
         }
 
+        // Medical papers (outpatient summary, pre-auth letter, hospital bill): one value per question, by the labels hospitals print.
+        if (forced == null) (app.smartconvo.engine.structure.Medical.answer(q, idx.docs) ?: rawQuestion.takeIf { it != q }?.let { app.smartconvo.engine.structure.Medical.answer(it, idx.docs) })?.let { return routed("medical", it) }
         // Whose document it is: the holder's name, address, phone and email from the profile read at import.
         // Both read the words as typed too: everyday rewording ("interest rate" → "how much is the interest?") can hide the concept.
         if (forced == null) (app.smartconvo.engine.structure.Holder.answer(q, idx.docs) ?: rawQuestion.takeIf { it != q }?.let { app.smartconvo.engine.structure.Holder.answer(it, idx.docs) })?.let { return routed("holder", it) }
@@ -1365,7 +1410,7 @@ class AnswerEngine(
 
     companion object {
         private const val SOURCE_CHANGED = "This source changed. Please select it again."
-        private val CHECKED_ROUTES = setOf("expiry", "percent", "per-period", "age", "tenure", "range")
+        private val CHECKED_ROUTES = setOf("expiry", "percent", "per-period", "age", "tenure", "range", "medical")
         private val REUSE_AMOUNT = Regex("\\b(that|this|it)\\b", RegexOption.IGNORE_CASE)
         private val REUSE_WORDS = setOf("that", "this", "it", "amount", "figure", "number", "value")
         private val ID_LABEL = Regex("(?i)\\b(id|serial|code|sku|account|number)\\b")
@@ -1390,6 +1435,7 @@ class AnswerEngine(
         private val END_Q = Regex("(?i)\\b(end|ends|expire|expires|finish|over|valid till|valid until)\\b")
         private val FOR_PERIOD = Regex("(?i)\\bfor (\\d{1,3}) (months?|years?|weeks?|days?)\\b")
         private val LOOK_ALIKE_IGNORE = setOf("what", "which", "who", "when", "where", "how", "much", "many", "does", "did", "the", "is", "are", "my", "me", "do")
+        private val LIST_Q = Regex("^(?i)(what|how much|when|who)\\s+(is|are|was|were)\\s+(?:the\\s+|his\\s+|her\\s+|my\\s+)?(.+?(?:,|\\band\\b).+?)\\??$")
         private val TWO_PART = Regex("^((?:how|what|when|where|who|which)\\b.+?)\\s+and\\s+(how|what|when|where|who|which)\\b(.+)$", RegexOption.IGNORE_CASE)
         private val WHEN_ASKED = Regex("\\b(when|what time|what date|how soon|which (day|month|year))\\b", RegexOption.IGNORE_CASE)
         private val FIGURE = Regex("(?:₹|\\$|€|£|Rs\\.?|INR)\\s?\\d|\\d")
