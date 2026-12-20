@@ -280,8 +280,8 @@ object TableEngine {
     }
 
     private fun show(r: TableRow, c: Col): String {
-        val raw = r.text(c.k) ?: return "(blank)"
-        return if (c.numeric && !c.year) number(raw)?.let(::fmt) ?: raw else raw
+        // Quoted exactly as printed: reformatting rounded 0.063 to 0.06, which changes the user's figure.
+        return r.text(c.k)?.trim() ?: "(blank)"
     }
 
     private fun describe(filters: List<Filter>, cmp: Cmp?): String {

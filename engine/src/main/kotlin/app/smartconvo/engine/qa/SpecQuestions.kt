@@ -119,6 +119,8 @@ object SpecQuestions {
 
     private fun specTables(docs: List<DocumentRevision>): List<Spec> = docs.flatMap { Tables.of(it) }.mapNotNull { t ->
         if (t.columns.size < 3) return@mapNotNull null
+        // A data table with one row per company, vehicle or person (hundreds of rows) is not a model-comparison sheet.
+        if (t.rows.size > 30) return@mapNotNull null
         val fromHeader = t.hasHeader && t.columns.drop(1).all { modelLike(it) }
         val first = t.rows.firstOrNull() ?: return@mapNotNull null
         val fromRow = !fromHeader && (1 until t.columns.size).all { k -> first.text(k)?.let(::modelLike) == true }
@@ -128,6 +130,10 @@ object SpecQuestions {
         val rows = (if (fromHeader) t.rows else t.rows.drop(1)) + t.totals
         if (rows.size < 3) null else Spec(t, models, cells, rows)
     }
+
+    /** The first column names the row's thing (Name, Vehicle, Flat, Employee…), so the header holds field names, not models. */
+    private val ENTITY = Regex("(?i)^\\s*(name|vehicle|vehicle no\\.?|registration|reg\\.? no\\.?|flat|unit|employee|staff|customer|client|patient|student|member|tenant|company|person|id|s\\.? ?no\\.?|sr\\.? ?no\\.?|item|account)\\b")
+    private fun entityRows(s: Spec): Boolean = s.table.hasHeader && ENTITY.containsMatchIn(s.table.columns.firstOrNull() ?: "")
 
     private fun modelLike(s: String): Boolean {
         val t = s.trim()
@@ -176,6 +182,9 @@ object SpecQuestions {
                     val text = when {
                         yesNo == "no" -> "No, the $model doesn't have ${label.replaceFirstChar { it.lowercase() }}."
                         yesNo == "yes" -> "Yes, the $model has ${label.replaceFirstChar { it.lowercase() }}."
+                        // Rows are things (vehicles, flats, people) and columns their fields: say "AP28 EF 9012: Kilometres 25400",
+                        // not "the AP28 EF 9012 of the Kilometres".
+                        entityRows(s) -> "$label: $model $v."
                         else -> "The ${label.replaceFirstChar { it.lowercase() }} of the $model is $v."
                     }
                     return rec(text, listOf(cite(cell.doc, cell.block)))

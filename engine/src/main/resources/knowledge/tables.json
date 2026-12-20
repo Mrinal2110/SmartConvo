@@ -1,5 +1,5 @@
 {
- "_about": "Everyday words people use for the words data tables use in their column names (CSV, sheets). Question word -> column words it can stand for. Learned from public sample data sets (banking, insurance claims), Dec 2026. Money words (cost, price, spend) and Indian cost-index columns added from the PaisaTools India Cost Index 2026 (CC BY 4.0).",
+ "_about": "Everyday words people use for the words data tables use in their column names (CSV, sheets). Question word -> column words it can stand for. Learned from public sample data sets (banking, insurance claims), Dec 2026. Money words (cost, price, spend) and Indian cost-index columns added from the PaisaTools India Cost Index 2026 (CC BY 4.0). Company, crop and fresher-salary words (district, headquartered, stipend, hiring) added from the owner's 2026-12-20 table datasets (private tests).",
  "column_words": {
   "car": [
    "auto",
@@ -11,7 +11,8 @@
    "car"
   ],
   "old": [
-   "age"
+   "age",
+   "years"
   ],
   "age": [
    "dob",
@@ -218,6 +219,45 @@
    "salary",
    "wage",
    "wages"
+  ],
+  "district": [
+   "dist"
+  ],
+  "districts": [
+   "dist"
+  ],
+  "headquartered": [
+   "hq",
+   "headquarters"
+  ],
+  "headquarters": [
+   "hq"
+  ],
+  "based": [
+   "hq",
+   "headquarters",
+   "city"
+  ],
+  "stipend": [
+   "internship"
+  ],
+  "intern": [
+   "internship"
+  ],
+  "hire": [
+   "process"
+  ],
+  "hiring": [
+   "process"
+  ],
+  "recruit": [
+   "process"
+  ],
+  "recruitment": [
+   "process"
+  ],
+  "selection": [
+   "process"
   ]
  }
 }

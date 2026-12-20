@@ -17,6 +17,9 @@ object RowLookup {
         "much", "many", "was", "were", "are", "does", "do", "did", "has", "have", "my", "his", "her", "their", "there", "this", "that", "number", "no", "id", "tell", "me", "show", "give", "value")
 
     /** "policy_annual_premium", "PolicyAnnualPremium", "Policy Annual Premium" → [policy, annual, premium]. */
+    /** Question words, plus "00" and "14" for a year range "2000-2014", the way data sets shorten years in column names (fatalities_00_14). */
+    private fun qwords(q: String): List<String> = words(q) + Regex("\\b(?:19|20)(\\d{2})\\s*(?:-|–|to)\\s*(?:19|20)(\\d{2})\\b").findAll(q).flatMap { listOf(it.groupValues[1], it.groupValues[2]) }
+
     fun words(s: String): List<String> = s.replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_\\-./]"), " ").lowercase()
         .split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
 
@@ -55,7 +58,7 @@ object RowLookup {
     fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
         val tables = docs.flatMap { Tables.of(it) }.filter { it.hasHeader && it.rows.size >= 20 && it.columns.size >= 3 }
         if (tables.isEmpty()) return null
-        val qWords = words(q)
+        val qWords = qwords(q)
         val content = qWords.filter { it !in STOP }
         for (t in tables) {
             narrowed(q, qWords, t)?.let { return it }
@@ -132,7 +135,7 @@ object RowLookup {
 
     /** "What is the highest credit limit?": the largest (or smallest) number in the column the question names, and whose row it is. */
     private fun extreme(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
-        val hi = Regex("(?i)\\b(highest|largest|biggest|maximum|max|most expensive|costliest|top)\\b|\\bcosts? the most\\b").containsMatchIn(q)
+        val hi = Regex("(?i)\\b(highest|largest|biggest|maximum|max|most expensive|costliest|top|most)\\b|\\bcosts? the most\\b").containsMatchIn(q)
         val lo = Regex("(?i)\\b(lowest|smallest|minimum|min|least|cheapest)\\b").containsMatchIn(q)
         if (hi == lo || Regex("(?i)\\b(which|who)\\b.*\\b(most|least)\\b.*\\b(claims|rows|times|often)\\b").containsMatchIn(q)) return null
         val ext = setOf("highest", "largest", "biggest", "maximum", "max", "lowest", "smallest", "minimum", "min", "least", "top")
@@ -150,15 +153,21 @@ object RowLookup {
         // "minimum payment due" is a column's own name, not a request for the smallest value.
         if (qualifiers.isEmpty() && words(t.columns[col]).any { Regex("(?i)^(highest|largest|maximum|max|lowest|smallest|minimum|min|least|top)$").matches(it) }) return null
         if (t.columns.indices.any { c -> t.rows.any { r -> r.text(c)?.lowercase()?.let { v -> v.length >= 1 && namedBefore(q.lowercase(), words(t.columns[c]), v) } == true } }) return null
-        val nums = t.rows.mapNotNull { r -> r.text(col)?.replace(",", "")?.toBigDecimalOrNull()?.let { r to it } }
-        if (nums.size < t.rows.size / 2) return null
+        // "Highest wheat production in 2015", "… in Punjab": the values the question names narrow the rows first.
+        val pinned = pins(q, qWords, t).filter { it.first != col }
+        val pool = if (pinned.isEmpty()) t.rows else t.rows.filter { r -> pinned.all { (c, v) -> r.text(c)?.trim() == v } }.ifEmpty { t.rows }
+        val nums = pool.mapNotNull { r -> r.text(col)?.replace(",", "")?.toBigDecimalOrNull()?.let { r to it } }
+        if (nums.size < pool.size / 2 || nums.isEmpty()) return null
         val (row, v) = if (hi) nums.maxBy { it.second } else nums.minBy { it.second }
         val cell = row.cells[col]!!
         // "Which company has the lowest rating?" names the row by its company; otherwise by the table's label or name column.
-        val askedCol = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)").find(q)?.groupValues?.get(1)?.lowercase()?.let { w -> t.columns.indices.filter { c -> c != col && row.text(c) != null && words(t.columns[c]).any { same(it, w) } && words(t.columns[c]).none { it in setOf("id", "no", "num", "code") } && row.text(c)!!.any(Char::isLetter) }.maxByOrNull { c -> if (words(t.columns[c]).any { it in setOf("label", "name", "title", "description") }) 1 else 0 } }
-        val labelCol = askedCol ?: t.columns.indices.firstOrNull { c -> words(t.columns[c]).any { it in setOf("label", "item", "title", "description", "particulars", "name") } && words(t.columns[c]).none { it == "id" } && row.text(c) != null }
+        val askedCol = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)").find(q)?.groupValues?.get(1)?.lowercase()?.let { w -> t.columns.indices.filter { c -> c != col && row.text(c) != null && words(t.columns[c]).any { cw -> expand(w).any { same(it, cw) } } && words(t.columns[c]).none { it in setOf("id", "no", "num", "code") } && row.text(c)!!.any(Char::isLetter) }.maxByOrNull { c -> if (words(t.columns[c]).any { it in setOf("label", "name", "title", "description") }) 1 else 0 } }
+        // Of several name columns (State Name, Dist Name), the one that tells the rows apart names the row, never a pinned one.
+        val labelCol = askedCol ?: t.columns.indices.filter { c -> c !in pinned.map { it.first } && words(t.columns[c]).any { it in setOf("label", "item", "title", "description", "particulars", "name") } && words(t.columns[c]).none { it == "id" } && row.text(c) != null }
+            .maxByOrNull { c -> pool.mapNotNull { it.text(c) }.toSet().size }
         if (labelCol != null) {
-            val text = "${if (hi) "Highest" else "Lowest"} ${words(t.columns[col]).joinToString(" ")}: ${cell.text} (${row.text(labelCol)}), out of ${nums.size} rows."
+            val among = if (pinned.isEmpty()) "" else " for " + pinned.joinToString(", ") { it.second }
+            val text = "${if (hi) "Highest" else "Lowest"} ${words(t.columns[col]).joinToString(" ")}$among: ${cell.text} (${row.text(labelCol)}), out of ${nums.size} rows."
             return AnswerRecord(Outcome.CALCULATED, text, text, citations = listOf(cite(cell.doc, cell.block), cite(row.cells[labelCol]!!.doc, row.cells[labelCol]!!.block)), calculation = listOf("${if (hi) "max" else "min"} of ${nums.size} values in ${t.columns[col]}"))
         }
         val key = row.label.takeIf { it.isNotEmpty() && it != cell.text }?.let { " (row: ${t.columns.getOrNull(row.cells.indexOfFirst { c -> c?.text?.lineSequence()?.first() == it })?.let { c -> words(c).joinToString(" ") + " " } ?: ""}$it)" } ?: ""
@@ -171,6 +180,20 @@ object RowLookup {
         if (!Regex("(?i)^\\s*how many\\b|\\b(number|count) of\\b").containsMatchIn(q)) return null
         val content = qWords.filter { it !in STOP && it != "total" }
         val cols = t.columns.indices
+        // "How many districts of Punjab are listed?": count the different districts, not the rows (one per district per year).
+        Regex("(?i)^\\s*how many\\s+(?:different\\s+|unique\\s+)?([a-z]+)").find(q)?.groupValues?.get(1)?.lowercase()?.let { noun ->
+            val pinned = pins(q, qWords, t)
+            // "How many employees does Flipkart have?" names one row: that is a lookup, not a count.
+            val ql = q.lowercase()
+            if (cols.any { c -> c !in pinned.map { it.first } && KEYISH.containsMatchIn(words(t.columns[c]).joinToString(" ")) && t.rows.any { r -> r.text(c)?.trim()?.lowercase()?.let { v -> v.length >= 3 && v.any(Char::isLetter) && Regex("(?<![a-z0-9])" + Regex.escape(v) + "(?![a-z0-9])").containsMatchIn(ql) } == true } }) return@let
+            val nc = cols.firstOrNull { c -> c !in pinned.map { it.first } && !numericCol(t, c) && words(t.columns[c]).any { cw -> expand(noun).any { same(it, cw) } } } ?: return@let
+            val pool = t.rows.filter { r -> pinned.all { (c, v) -> r.text(c)?.trim() == v } }
+            val distinct = pool.mapNotNull { it.text(nc)?.trim()?.takeIf { v -> v.isNotEmpty() } }.toSet()
+            if (distinct.size < 5 || distinct.size >= pool.size) return@let
+            val where = if (pinned.isEmpty()) "" else " for " + pinned.joinToString(", ") { it.second }
+            val text = "${distinct.size} different ${words(t.columns[nc]).joinToString(" ")} values$where in ${t.title ?: t.doc.name} (${pool.size} rows)."
+            return AnswerRecord(Outcome.CALCULATED, text, text, citations = pool.take(3).mapNotNull { it.cells.getOrNull(nc) }.map { cite(it.doc, it.block) }, calculation = listOf("${distinct.size} distinct values of ${t.columns[nc]} in ${pool.size} rows"))
+        }
         // A value the question names: a short text cell equal to one of its words ("Rejected", "Auto", "Female").
         val filters = cols.mapNotNull { c ->
             val values = t.rows.mapNotNull { it.text(c)?.trim() }.filter { v -> v.length in 2..30 && v.any(Char::isLetter) }.toSet()
@@ -224,12 +247,17 @@ object RowLookup {
      * Long tables keyed by several columns at once (state × level × gender, programme × level × year): every value the question
      * names narrows the rows; when exactly one row is left, answer the number column the question asks for.
      */
-    private fun narrowed(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
+    /** A column left blank in older years (girls, boys) is still a number column: judge it by the cells that are filled. */
+    private fun numericCol(t: DocTable, c: Int) = t.rows.mapNotNull { r -> r.text(c)?.trim()?.takeIf { it.isNotEmpty() } }.let { f -> f.isNotEmpty() && f.count { it.replace(",", "").toBigDecimalOrNull() != null } >= f.size * 9 / 10 }
+    private val YEARISH = Regex("\\d{4}(-\\d{2,4})?")
+    private fun yearCol(t: DocTable, c: Int) = t.rows.mapNotNull { r -> r.text(c)?.trim()?.takeIf { it.isNotEmpty() } }.let { f -> f.size >= t.rows.size / 2 && f.all { YEARISH.matches(it) } }
+
+    /** Every value the question names in a key column (a state, a district, a year, a level): column → the value. */
+    private fun pins(q: String, qWords: List<String>, t: DocTable): List<Pair<Int, String>> {
         val content = qWords.filter { it !in STOP }
         val qs = squash(q); val qSquashed = q.lowercase().split(Regex("\\s+")).map(::squash).toSet()
-        // A column left blank in older years (girls, boys) is still a number column: judge it by the cells that are filled.
-        fun numeric(c: Int) = t.rows.mapNotNull { r -> r.text(c)?.trim()?.takeIf { it.isNotEmpty() } }.let { f -> f.isNotEmpty() && f.count { it.replace(",", "").toBigDecimalOrNull() != null } >= f.size * 9 / 10 }
-        val filters = t.columns.indices.filter { !numeric(it) || t.rows.mapNotNull { r -> r.text(it) }.all { v -> Regex("\\d{4}(-\\d{2,4})?").matches(v.trim()) } }.mapNotNull { c ->
+        fun numeric(c: Int) = numericCol(t, c)
+        return t.columns.indices.filter { !numeric(it) || t.rows.mapNotNull { r -> r.text(it) }.all { v -> Regex("\\d{4}(-\\d{2,4})?").matches(v.trim()) } }.mapNotNull { c ->
             val values = t.rows.mapNotNull { it.text(c)?.trim() }.filter { it.length in 2..40 }.toSet()
             if (values.size !in 2..120) return@mapNotNull null
             val hit = values.filter { v ->
@@ -238,6 +266,24 @@ object RowLookup {
                 vw.isNotEmpty() && (vw.all { w -> content.any { same(it, w) } } || (squash(v).length >= 3 && squash(v) in qSquashed) || (vw.size >= 2 && squash(v).length >= 6 && squash(v) in qs))
             }.maxByOrNull { squash(it).length } ?: return@mapNotNull null
             c to hit
+        }
+    }
+
+    private fun narrowed(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
+        val content = qWords.filter { it !in STOP }
+        fun numeric(c: Int) = numericCol(t, c)
+        val filters = pins(q, qWords, t)
+        // "Rice in Ludhiana in 2030" when the table stops at 2017: say there is no such row, never answer from another year.
+        if (filters.isNotEmpty()) {
+            val asked = Regex("(?<![\\d-])(19|20)\\d{2}(?![\\d-])").findAll(q).map { it.value }.toList()
+            val yc = t.columns.indices.firstOrNull { yearCol(t, it) }
+            if (yc != null && asked.isNotEmpty() && filters.none { it.first == yc }) {
+                val years = t.rows.mapNotNull { it.text(yc)?.trim()?.take(4)?.toIntOrNull() }
+                if (years.isNotEmpty() && asked.none { y -> y.toInt() in years }) {
+                    val text = "No row in ${t.title ?: t.doc.name} has ${words(t.columns[yc]).joinToString(" ")} ${asked.joinToString(" or ")} for ${filters.joinToString(", ") { it.second }}. The table covers ${years.min()} to ${years.max()}."
+                    return AnswerRecord(Outcome.MISSING, text, text, citations = emptyList())
+                }
+            }
         }
         if (filters.size < 2) return null
         val rows = t.rows.filter { r -> filters.all { (c, v) -> r.text(c)?.trim() == v } }
