@@ -30,7 +30,7 @@ export function Official({ role, toast }: { role: Role; toast: (t: string) => vo
       {q.isLoading && <Loading />}
       {q.error && <ErrorBox error={q.error} />}
       {q.data && q.data.items.length === 0 && <Empty>No official communities yet.</Empty>}
-      <div className="grid gap-5 mt-5">
+      <div className="grid gap-3 mt-4">
         {q.data?.items.map((it) => <CommunityCard key={it.community.id} it={it} admin={admin} toast={toast} />)}
       </div>
     </>
