@@ -3,7 +3,7 @@
 Hand-over file. A new Claude session (any account) should be able to continue from this file alone.
 **Update it with every commit** on this branch.
 
-Last updated: 2026-12-20, after commit `16cb285` (see "Last commits").
+Last updated: 2026-12-20, after the unified-checker commit (see "Last commits").
 
 ## 1. Goal
 
@@ -77,51 +77,38 @@ It prints each set's score and the flips since the last run. The first run has n
 **Set format.** `questions.tsv` has 5 tab-separated columns: id, category, file, question, expected.
 
 - `a||b` means any of these must appear.
-- `a&&b` means all of these must appear.
-- `-` means dore must not answer.
+- `a&&b` means all of these must appear. (The old single ` & ` is gone: it meant "all" in some sets and "any" in others.)
+- `-` means dore must say it can't find it (MISSING / UNSUPPORTED). A clarification or "your papers disagree" is a FAIL.
 - `!x` means dore answers but never says x.
+- Commas in numbers are ignored when matching. A set can fix its date with a line `# today: YYYY-MM-DD` (default 2026-12-20).
+- One rule for both runners: `scripts/harness/Checks.kt`, used by `Dev.kt` and `Reg.kt`. They now agree question for question.
 
 **Real papers.** For the owner's private real papers (never committed), run:
 `java -cp engine-test.jar:pdfbox-app.jar:kotlinc/lib/kotlin-stdlib.jar:<repo>/engine/src/main/resources ProbeKt <dir> questions.tsv`
 
-## 5. Current scores (2026-12-20, after `16cb285`)
+## 5. Current scores (2026-12-20, unified checker)
 
-**Committed sets:**
+The checker was unified on 2026-12-20. Before that, `Dev` and `reg` used different rules and disagreed on 21 questions; the old figures (reg 425/475) are not comparable.
 
-| Set | Score |
-|---|---|
-| medical-dev | 60/60 |
-| medical-heldout | 30/30 |
-| medical-reference | 8/8 |
-| medical-types | 20/21 |
-| medical-clinic-notes | 50/50 |
-| medical-clinic-notes-heldout | 48/48 |
-| medical-medicines | 12/12 |
-| medical-medicines-heldout | 5/6 |
-| tables-lookalike | 11/12 |
-| tables-multikey | 12/12 |
-| cost-index | 14/14 |
-| law-bare-act | 9/9 |
-| places | 8/8 |
-| places-heldout | 6/6 |
+| Set | Score | | Set | Score |
+|---|---|---|---|---|
+| medical-dev | 59/60 (blood-group trap now fails honestly) | | calc-dev | 5/8 |
+| medical-heldout | 30/30 | | clarify-dev | 5/6 |
+| medical-reference | 8/8 | | dates-dev | 7/7 |
+| medical-types | 20/21 | | endings-dev | 7/11 |
+| medical-clinic-notes | 50/50 | | lists-dev | 6/8 |
+| medical-clinic-notes-heldout | 48/48 | | neighbour-dev | 13/14 |
+| medical-medicines | 12/12 | | typo-dev | 12/12 |
+| medical-medicines-heldout | 5/6 | | wording-dev | 14/20 |
+| tables-lookalike | 11/12 | | xlsx-dev | 29/30 |
+| tables-multikey | 12/12 | | | |
+| cost-index | 14/14 | | | |
+| law-bare-act | 9/9 | | | |
+| places / places-heldout | 8/8, 6/6 | | | |
 
-**Older repo dev sets, not worked on in this effort (baseline only):**
+**Repo regression (`reg`):** 453/475. Its 22 fails are exactly the dev-set fails above.
 
-| Set | Score |
-|---|---|
-| calc-dev | 5/8 |
-| clarify-dev | 3/6 |
-| dates-dev | 4/7 |
-| endings-dev | 7/11 |
-| lists-dev | 0/8 |
-| neighbour-dev | 13/14 |
-| typo-dev | 12/12 |
-| wording-dev | 14/20 |
-| xlsx-dev | 23/30 |
-
-**Repo regression (`reg`, every set through the repo's own checker):** 425/475.
-
-The older figure of 152/179 covered only the sets that existed before this effort. That subset has been unchanged throughout.
+**Honest measure:** the 100% sets were tuned on. First blind runs are the real measure of new wording (medical-heldout 15/30, medicines-heldout 1/6). A blind probe on the owner's new datasets on 2026-12-20 scored 19/36 (see section 7).
 
 **Private sets** (not in git; the owner must re-send the data, see section 7):
 
@@ -138,6 +125,7 @@ The older figure of 152/179 covered only the sets that existed before this effor
 
 | Commit | What it did |
 |---|---|
+| (this) | One checker for both runners (`Checks.kt`); old ` & ` expectations rewritten as `&&` / `||`; dates-dev fixed to its written date (14 Dec 2026); `-` now means "not found", not "asked back" |
 | `16cb285` | Medicines: Indian brand names → what they contain (Indian Medicine Dataset, MIT, 235,846 brands). Brand-led prescription lines are read; "What is Dolo 650?", "Which medicine has metformin?", "How many medicines?" |
 | `65261f3` | Tables: job-listing words (max/min, pay → salary, experience); the which-word picks the column; "highest maximum salary" |
 | `0ee944e` | PDF: spaces kept when letter boxes run wide (fixes "TravelAgent"); US résumé degrees (M.S, B.S, Associate of Arts) |
@@ -187,6 +175,7 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 
 ## 8. Known misses
 
+0. "What is the patient's blood group?" (medical-dev m060): dore asks back with patient names instead of saying not found.
 1. "Who is the radiologist?" when the signature is a heading line (medical-types t005).
 2. Grouped counts: "Which car make has the most claims?" (ins i008).
 3. "Which article deals with the proclamation of emergency?" picks Article 250, whose long title mentions it (coih h02).
@@ -197,7 +186,8 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 
 ## 9. Next step
 
-Add a Gradle test that runs every committed 5-column set, so the flip check runs without this manual setup. After that, take the known misses one at a time.
+Owner chose the **real-world tables round** (2026-12-20). Order: (1) confident wrong answers that should be "not found" (year out of range, PDF tables), (2) keep quoted numbers as printed (0.063 shown as 0.06), (3) read every column of markdown pipe tables, (4) column words (headquartered → HQ, how old → years in operation, stipend → internship, 2000-2014 → _00_14), (5) filters in highest/lowest and counting distinct values, (6) PDF tables with wrapped cells. Then a held-out tables set. Kill criterion: held-out under 75% after fixes → stop tuning tables.
+Still to do later: a Gradle test that runs every committed 5-column set.
 
 **Open question for the owner:** commit the Constitution as a test file, or keep it private?
 
