@@ -48,6 +48,19 @@ DEFAULTS = {
         "label": "AI",               # up to 4 letters
         "reveal_at": 70,             # percent of the flood before the opened screen's content appears
         "fade_ms": 180,
+        "scramble_on": True,         # "Coming soon" on the opened screen decodes from random letters (Master 20 Dec)
+        "scramble_ms": 70,           # one letter settles every this many ms
+    },
+    # Motion outside Home (Master 20 Dec): dore's chat answers, the paper-plane upload drawer and My Space rows.
+    # Sent to every app with the Home look; phones with animations turned off skip the motion either way.
+    "motion": {
+        "type_on": True,             # dore's chat answers type in letter by letter (off = they appear at once)
+        "type_lps": 45,              # letters a second
+        "type_max_ms": 1800,         # long answers speed up so typing never takes longer than this
+        "plane_ms": 900,             # the paper plane's glide from one step to the next
+        "plane_close_ms": 900,       # after a successful upload, the drawer closes this long after the plane lands
+        "hide_btn_ms": 2000,         # the drawer's Hide button appears this long after an upload starts
+        "space_lines": True,         # thin grey lines between My Space rows
     },
     # Home (Bru 18 Dec: his "ARCHIVE" monochrome file feed replaces the 3D deck, which is deleted). A plain scroll:
     # the top bar hides after a short scroll down and comes back on a small scroll up; no row under it; the reader's
@@ -105,6 +118,7 @@ DEFAULTS = {
         "fx_speed": 100,         # animation speed, percent (200 = twice as fast)
         "fx_tint": "ink",        # ink = the app's text colour (monochrome); colour = fx_hex
         "fx_hex": "#F5B83D",     # ember and ring colour when fx_tint is "colour"
+        "file_dots": True,       # dotted line between a post and its files (and between files)
         "show_char_count": False,  # "120/300" characters used
         "show_end": True,        # "You're all caught up" after the last post
         "double_tap_source": True,  # double tap a card opens who posted it (one tap opens the file sheet)
@@ -149,6 +163,12 @@ BOUNDS = {
     "margin_dp": (8, 24),
     "reveal_at": (40, 100),
     "fade_ms": (0, 400),
+    "scramble_ms": (30, 200),
+    "type_lps": (10, 120),
+    "type_max_ms": (500, 5000),
+    "plane_ms": (300, 3000),
+    "plane_close_ms": (0, 3000),
+    "hide_btn_ms": (500, 10000),
 }
 
 # Settings that are one word from a fixed list.
@@ -239,7 +259,7 @@ def validate(name: str, value: dict) -> dict:
             for kind, n in merged[group].items():
                 if not lo <= n <= hi:
                     raise ValueError(f"{group}.{kind} must be between {lo} and {hi}")
-    if name in ("home", "ink_button"):
+    if name in ("home", "ink_button", "motion"):
         for key, v in DEFAULTS[name].items():
             if isinstance(v, int) and not isinstance(v, bool):
                 lo, hi = BOUNDS[key]

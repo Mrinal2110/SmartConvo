@@ -92,11 +92,11 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
     var canHide by remember { mutableStateOf(false) }
     val running = flight != null && flight.failure == null && !flight.finished
     // Hide shows only when the upload is still running after 2 s, so short uploads never show it.
-    LaunchedEffect(flight?.title, running) { canHide = false; if (running) { delay(2_000); canHide = true } }
+    LaunchedEffect(flight?.title, running) { canHide = false; if (running) { delay(MotionGate.settings.hideBtnMs.toLong()); canHide = true } }
     // A failure, or anything dore needs from the person, is asked in the open drawer.
     LaunchedEffect(flight?.failure) { if (flight?.failure != null) tucked = false }
     // Finished (Master, 20 Dec): the plane reaches the far side and the drawer closes. No tick, no pause.
-    LaunchedEffect(flight?.finished) { if (flight?.finished == true) { if (!reduce) delay(900); tucked = false; onGone() } }
+    LaunchedEffect(flight?.finished) { if (flight?.finished == true) { if (!reduce) delay(MotionGate.settings.planeCloseMs.toLong()); tucked = false; onGone() } }
     LaunchedEffect(flight == null) { if (flight == null) tucked = false }
 
     val ink = TextHi
@@ -175,7 +175,7 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
 /** The plane crossing left to right, easing toward the real progress, with the words drifting past in three depths. */
 @Composable
 private fun Flightpath(progress: Float, words: List<String>, paper: androidx.compose.ui.graphics.Color, reduce: Boolean) {
-    val at by animateFloatAsState(progress.coerceIn(0f, 1f), if (reduce) snap<Float>() else tween<Float>(900, easing = Smooth), label = "plane")
+    val at by animateFloatAsState(progress.coerceIn(0f, 1f), if (reduce) snap<Float>() else tween<Float>(MotionGate.settings.planeMs, easing = Smooth), label = "plane")
     val drift = if (reduce) null else rememberInfiniteTransition(label = "drift")
     val t = drift?.animateFloat(0f, 1f, infiniteRepeatable(tween(9_000, easing = LinearEasing), RepeatMode.Restart), label = "t")
     val bob = drift?.animateFloat(-1f, 1f, infiniteRepeatable(tween(1_400), RepeatMode.Reverse), label = "bob")
