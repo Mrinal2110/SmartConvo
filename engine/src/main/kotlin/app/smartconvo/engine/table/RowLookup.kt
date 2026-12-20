@@ -58,6 +58,7 @@ object RowLookup {
         val qWords = words(q)
         val content = qWords.filter { it !in STOP }
         for (t in tables) {
+            narrowed(q, qWords, t)?.let { return it }
             count(q, qWords, t)?.let { return it }
             // 1. The row: a key cell whose value is written in the question, in a column whose name the question also uses or that looks like a key.
             val ql = q.lowercase()
@@ -69,12 +70,12 @@ object RowLookup {
                 val used = keyCols.filter { c -> r.text(c)?.lowercase()?.let { v -> v.isNotEmpty() && v in tokens && (v.any(Char::isLetter) || namedBefore(ql, words(t.columns[c]), v) || v.length >= 5) } == true }
                     .ifEmpty {
                         // An item named in words ("a family of four, Bangalore", "knee replacement"): every content word of the row's name is in the question.
-                        keyCols.filter { c -> r.text(c)?.let { v -> words(v).filter { it.length >= 3 && it !in STOP && !it.all(Char::isDigit) }.let { vw -> vw.size >= 2 && vw.all { w -> qWords.any { same(it, w) } } } } == true }
+                        keyCols.filter { c -> r.text(c)?.let { v -> words(v).filter { it.length >= 3 && it !in STOP && !it.all(Char::isDigit) }.let { vw -> vw.size >= 2 && vw.all { w -> qWords.any { same(it, w) } } } || shortName(v, q) } == true }
                     }
                 if (used.isEmpty()) continue
                 // A person's name split over columns ("Mark" | "Taylor") must match in full.
                 val nameCols = keyCols.filter { c -> "name" in words(t.columns[c]) }
-                if (used.any { it in nameCols } && nameCols.any { c -> r.text(c)?.lowercase()?.let { it !in tokens } == true }) continue
+                if (used.any { it in nameCols } && nameCols.any { c -> r.text(c)?.lowercase()?.let { !it.contains(' ') && it !in tokens } == true }) continue
                 hits += r to used
             }
             if (hits.isEmpty()) {
@@ -147,7 +148,7 @@ object RowLookup {
         if (nums.size < t.rows.size / 2) return null
         val (row, v) = if (hi) nums.maxBy { it.second } else nums.minBy { it.second }
         val cell = row.cells[col]!!
-        val labelCol = t.columns.indices.firstOrNull { c -> words(t.columns[c]).any { it in setOf("label", "item", "title", "description", "particulars") } && words(t.columns[c]).none { it == "id" } && row.text(c) != null }
+        val labelCol = t.columns.indices.firstOrNull { c -> words(t.columns[c]).any { it in setOf("label", "item", "title", "description", "particulars", "name") } && words(t.columns[c]).none { it == "id" } && row.text(c) != null }
         if (labelCol != null) {
             val text = "${if (hi) "Highest" else "Lowest"} ${words(t.columns[col]).joinToString(" ")}: ${cell.text} (${row.text(labelCol)}), out of ${nums.size} rows."
             return AnswerRecord(Outcome.CALCULATED, text, text, citations = listOf(cite(cell.doc, cell.block), cite(row.cells[labelCol]!!.doc, row.cells[labelCol]!!.block)), calculation = listOf("${if (hi) "max" else "min"} of ${nums.size} values in ${t.columns[col]}"))
@@ -185,5 +186,69 @@ object RowLookup {
         val cites = (if (filters.isEmpty()) t.rows.take(1) + t.rows.takeLast(1) else rows.take(3)).mapNotNull { r -> (filters.firstOrNull()?.let { r.cells.getOrNull(it.first) } ?: r.cells.firstOrNull { it != null }) }
             .map { cite(it.doc, it.block) }
         return AnswerRecord(Outcome.CALCULATED, text, text, citations = cites, calculation = listOf("${rows.size} of ${t.rows.size} data rows counted"))
+    }
+
+    /** Only the several-key exact-row reading, for use ahead of readers that would otherwise take the question. */
+    fun exactRow(q: String, docs: List<DocumentRevision>): AnswerRecord? {
+        val qWords = words(q)
+        return docs.flatMap { Tables.of(it) }.filter { it.hasHeader && it.rows.size >= 20 && it.columns.size >= 3 }.firstNotNullOfOrNull { narrowed(q, qWords, it) }
+    }
+
+    private val SMALL = setOf("of", "and", "for", "the", "in", "at", "&")
+
+    /** "IIT Bombay" for "Indian Institute Of Technology Bombay": a capitalised short form in the question spells the first words' initials, and the rest are written out. */
+    private fun shortName(v: String, q: String): Boolean {
+        val vw = v.lowercase().split(Regex("[^a-z0-9&]+")).filter { it.isNotEmpty() && it !in SMALL }
+        if (vw.size < 3) return false
+        val qw = words(q)
+        return Regex("\\b[A-Z]{2,6}\\b").findAll(q).any { m ->
+            val x = m.value.lowercase()
+            x.length < vw.size && vw.take(x.length).joinToString("") { it.take(1) } == x &&
+                // "NIT Surathkal" for "National Institute Of Technology Karnataka Surathkal": the place, the last word, is enough.
+                (vw.drop(x.length).all { w -> qw.any { same(it, w) } } || vw.last().length >= 4 && qw.any { same(it, vw.last()) })
+        }
+    }
+
+    /** Letters only, so "Ph.D." = "PhD" and "Under Graduate" = "undergraduate". */
+    private fun squash(s: String) = s.lowercase().filter(Char::isLetterOrDigit)
+
+    /**
+     * Long tables keyed by several columns at once (state × level × gender, programme × level × year): every value the question
+     * names narrows the rows; when exactly one row is left, answer the number column the question asks for.
+     */
+    private fun narrowed(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
+        val content = qWords.filter { it !in STOP }
+        val qs = squash(q); val qSquashed = q.lowercase().split(Regex("\\s+")).map(::squash).toSet()
+        // A column left blank in older years (girls, boys) is still a number column: judge it by the cells that are filled.
+        fun numeric(c: Int) = t.rows.mapNotNull { r -> r.text(c)?.trim()?.takeIf { it.isNotEmpty() } }.let { f -> f.isNotEmpty() && f.count { it.replace(",", "").toBigDecimalOrNull() != null } >= f.size * 9 / 10 }
+        val filters = t.columns.indices.filter { !numeric(it) || t.rows.mapNotNull { r -> r.text(it) }.all { v -> Regex("\\d{4}(-\\d{2,4})?").matches(v.trim()) } }.mapNotNull { c ->
+            val values = t.rows.mapNotNull { it.text(c)?.trim() }.filter { it.length in 2..40 }.toSet()
+            if (values.size !in 2..120) return@mapNotNull null
+            val hit = values.filter { v ->
+                if (Regex("\\d{4}(-\\d{2,4})?").matches(v)) return@filter Regex("(?<![\\d-])" + Regex.escape(v) + "(?![\\d-])").containsMatchIn(q)
+                val vw = words(v).filter { it !in STOP && it !in SMALL }
+                vw.isNotEmpty() && (vw.all { w -> content.any { same(it, w) } } || (squash(v).length >= 3 && squash(v) in qSquashed) || (vw.size >= 2 && squash(v).length >= 6 && squash(v) in qs))
+            }.maxByOrNull { squash(it).length } ?: return@mapNotNull null
+            c to hit
+        }
+        if (filters.size < 2) return null
+        val rows = t.rows.filter { r -> filters.all { (c, v) -> r.text(c)?.trim() == v } }
+        if (rows.size != 1) return null
+        val row = rows.single()
+        val used = filters.map { it.first }.toSet()
+        val keyWords = used.flatMap { words(t.columns[it]) }.toSet() + filters.flatMap { words(it.second) }
+        val want = content.filter { w -> keyWords.none { same(it, w) } }
+        val nums = t.columns.indices.filter { it !in used && numeric(it) }
+        val scored = nums.map { c -> c to score(t.columns[c], want) }.filter { it.second >= 5 }
+        val best = scored.maxOfOrNull { it.second }
+        // "girls enrolled" names two columns equally (enrolled, girls): show both rather than guess.
+        val cols = (if (best != null) scored.filter { it.second == best }.map { it.first }.take(3) else listOfNotNull(nums.singleOrNull()))
+            .filter { row.cells.getOrNull(it) != null }
+        if (cols.isEmpty()) return null
+        val where = filters.joinToString(", ") { it.second }
+        fun label(c: Int) = words(t.columns[c]).joinToString(" ").replaceFirstChar { it.uppercase() }
+        val text = if (cols.size == 1) "${label(cols[0])} for $where: ${row.cells[cols[0]]!!.text}."
+            else "For $where:\n" + cols.joinToString("\n") { "• ${label(it)}: ${row.cells[it]!!.text}" }
+        return AnswerRecord(Outcome.ANSWERED, text, text.replace(":\n• ", ": ").replace("\n• ", "; "), citations = cols.map { cite(row.cells[it]!!.doc, row.cells[it]!!.block) })
     }
 }

@@ -241,6 +241,10 @@ class AnswerEngine(
         val byMark = q.split(Regex("\\?\\s+(?=\\S)")).map { it.trim().trimEnd('?') + "?" }.filter { Text.contentTokens(it).isNotEmpty() }
         if (byMark.size in 2..6) return byMark to false
         val m = LIST_Q.find(q) ?: return null
+        // "Engineering and Technology", "Bed and breakfast": when the words on both sides of "and" stand together in an open
+        // document, they are one name, not two questions.
+        val joined = Regex("(?i)(\\p{L}+)\\s+and\\s+(\\p{L}+)").findAll(m.groupValues[3]).map { it.value.lowercase().replace(Regex("\\s+"), " ") }.toList()
+        if (joined.isNotEmpty() && scopeIndex().docs.any { d -> d.blocks.any { b -> val t = b.text.lowercase().replace(Regex("\\s+"), " "); joined.any { it in t } } }) return null
         val items = m.groupValues[3].trim().trimEnd('?').split(Regex("\\s*,\\s*(?:and\\s+)?|\\s+and\\s+")).map { it.trim().removePrefix("the ").trim() }.filter { it.isNotEmpty() }
         if (items.size !in 2..5 || items.any { it.split(' ').size > 4 } || Regex("(?i)\\b(what|how|when|who|which|where)\\b").containsMatchIn(m.groupValues[3])) return null
         // "the CO2 level and the normal range": a part with no subject of its own takes the first part's.
@@ -341,6 +345,8 @@ class AnswerEngine(
         // A folder (or several documents) as one family: links, mentions, invoice-to-payment, overview.
         if (forced == null) FolderQuestions.answer(q, idx.docs)?.let { return routed("folder", it) }
         // Product specs: feature ticks, model comparison tables, meanings of short forms.
+        // A big table keyed by several columns ("Engineering and Technology, UG, 2022-23"): one exact row beats a spec-sheet reading.
+        if (forced == null) app.smartconvo.engine.table.RowLookup.exactRow(rawQuestion.ifEmpty { q }, idx.docs)?.let { return routed("row-lookup", it) }
         if (forced == null) SpecQuestions.answer(q, idx.docs)?.let { return routed("spec", it) }
 
         // "I asked when?" restates the previous question with a new question word; "there are no dates?" challenges it.
