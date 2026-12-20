@@ -249,6 +249,8 @@ Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(
 
 **Learning tree (2026-12-20).** The owner pointed out that DoRe reads any document and medical is one branch. `docs/ENGINE-TREE.md` now maps nine areas with scores and needs; per-area totals print after every run. Weakest areas: letters & policies (held-out 8/20) and general reading (FairytaleQA 15/40); both need the same routing fix.
 
+**Question types (2026-12-20).** 240 questions hand-labelled by type. Our sets were mostly lookups and places; compare (1), most/least (3) and why (1) were nearly absent, so 40 blind questions were added (`testdata/question-types`, 24/40). Rule learned: the engine has no question plan, so the first reader to answer wins and the form is accidental. Also: a synonym group's name leaked into an answer ("nothing about visitor" for guests).
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

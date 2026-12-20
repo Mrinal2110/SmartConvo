@@ -23,6 +23,7 @@ DoRe engine (one reader for any document)
 │   ├── Places ............. addresses, city, district, state, PIN                  14/14
 │   ├── Stories & reading .. general prose comprehension (FairytaleQA)              15/40   ← weakest
 │   └── Résumés ............ CVs (private set only)                                  7/12 private
+├── Question understanding . question type, target, conditions, answer shape    see docs/QUESTION-PLAN.md
 ├── Cross-area exam ........ hard-blind, 37 new questions across all areas          33/37   (blind 29/37)
 └── Not testable here ...... scanned pages / phone OCR                              untested
 ```
@@ -81,6 +82,17 @@ DoRe engine (one reader for any document)
 
 ### 9. Scanned pages / phone OCR
 - Untested here (no text layer). **Needs:** a phone run with Settings → Accuracy check.
+
+### 10. Question understanding (all areas)
+- **Can do today:** nothing explicit; about 40 readers are tried in order and the first answer wins.
+- **Sets:** question-types 24/40 blind (compare, most/least, list, yes/no, why/how, durations, calculations); 240 hand-labelled questions for type scoring (`scripts/harness/types.py`).
+- **Misses:** never answers "Yes"/"No"; compare 2/7; how long 5/8; calculate 8/12; 19 wrong "not found".
+- **Needs:** **code**: the question plan in `docs/QUESTION-PLAN.md`. Owner can add 10–20 real questions per type.
+
+## Parked
+- Phone photos and camera input (images inside PDFs and documents stay in scope for later).
+- Real-user wording tests, after the engine part is confirmed.
+- Reading the question while it is typed (UI).
 
 ## How to grow an area
 1. Write blind questions on new documents before running anything (5-column `questions.tsv`), and add the set to `domains.tsv`.
