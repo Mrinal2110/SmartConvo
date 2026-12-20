@@ -32,7 +32,10 @@ object Medical {
         fun citations(): List<Citation> = listOf(citation()) + more.map { cite(doc, it) }
     }
     /** One lab result row: test, result, unit, reference range; [flagged] when the paper marks it or it is outside the range. */
-    data class LabRow(val test: String, val value: String, val unit: String?, val range: String?, val group: String?, val flagged: Boolean, val doc: DocumentRevision, val blocks: List<Block>)
+    data class LabRow(val test: String, val value: String, val unit: String?, val range: String?, val group: String?, val flagged: Boolean, val doc: DocumentRevision, val blocks: List<Block>,
+                      val info: LabInfo = LabInfo(null, null, null))
+    /** Where a result comes from: the day the sample was collected, the sample number and the lab that printed it. */
+    data class LabInfo(val collected: String?, val sample: String?, val lab: String?)
     data class Drug(val name: String, val details: List<String>, val doc: DocumentRevision, val blocks: List<Block>)
     /** What kind of medical paper this is; it decides whose word counts first when papers disagree. */
     enum class Kind(val word: String) { DISCHARGE("discharge summary"), LAB("lab report"), BILL("hospital bill"), PREAUTH("authorisation letter"),
@@ -242,13 +245,26 @@ object Medical {
                     val num = v.groupValues[1].replace(",", "").replace(" ", "").trimStart('<', '>').toDoubleOrNull()
                     val bounds = range?.let { Regex("([\\d.]+)\\s*-\\s*[<>]?([\\d.]+)").find(it.replace(",", "")) }?.let { (if (range.trimStart().startsWith("<")) 0.0 else it.groupValues[1].toDoubleOrNull()) to it.groupValues[2].toDoubleOrNull() }
                     val out1 = num != null && bounds?.first != null && bounds.second != null && (num < bounds.first!! || num > bounds.second!!)
-                    out += LabRow(name, v.groupValues[1], unit, range, group, v.groupValues[2].isNotEmpty() || out1, doc, used)
+                    out += LabRow(name, v.groupValues[1], unit, range, group, v.groupValues[2].isNotEmpty() || out1, doc, used, labInfo(doc, b.locator.page))
                     i += used.size; continue
                 }
             }
             i++
         }
         return out
+    }
+
+    private fun labInfo(doc: DocumentRevision, page: Int?): LabInfo {
+        val bs = doc.blocks.filter { it.locator.page == page }
+        val text = bs.joinToString("\n") { it.text }
+        val at = bs.indexOfFirst { Regex("(?i)^collected").containsMatchIn(it.text.trim()) }
+        val date = Regex("\\b\\d{1,2}[-/ ][A-Za-z]{3}[-/ ]\\d{4}\\b|\\b\\d{1,2}/\\d{1,2}/\\d{4}\\b")
+        val collected = (if (at >= 0) bs.drop(at).take(3).firstNotNullOfOrNull { date.find(it.text)?.value } else null) ?: date.find(text)?.value
+        val sample = Regex("(?i)\\bSIN\\b[^0-9]{0,20}(\\d{6,})").find(text)?.groupValues?.get(1)
+        val client = bs.indexOfFirst { Regex("(?i)^client name|^lab(oratory)? name|^centre|^center").containsMatchIn(it.text.trim()) }.takeIf { it >= 0 }
+            ?.let { i -> bs.getOrNull(i + 1)?.text?.trim()?.removePrefix(":")?.trim() }?.takeIf { it.isNotEmpty() }
+        val signer = Regex("Dr\\.?\\s+[A-Z][a-z]+(\\s+[A-Z][a-z]+){0,2}(?=[^\\n]{0,60}patholog)", RegexOption.IGNORE_CASE).find(text.replace("\n", " "))?.value
+        return LabInfo(collected, sample, client ?: signer?.let { "signed by $it" })
     }
 
     private val DRUG = Regex("^([A-Z][A-Z0-9.+\\- ]{2,}?(?:\\s(?:TAB|CAP|CV|SYP|SYRUP|INJ|PLUS|D \\d+MG|M \\d+MG)\\b[A-Z0-9 /]*|\\s\\d+\\s?(?:MG|ML)\\b[A-Z0-9 /]*))")
@@ -529,10 +545,36 @@ object Medical {
         val first = hits.first()
         val rangeQ = Regex("\\b(normal|reference|range|limit)\\b").containsMatchIn(s)
         val text = if (rangeQ && first.range != null) "The normal range for ${titleCase(first.test).lowercase()} is ${first.range}${first.unit?.let { " $it" } ?: ""} (your result: ${first.value})." else line(first)
-        // The same test on another lab's paper with a different printed range: say so.
-        val other = hits.drop(1).firstOrNull { it.doc.docId != first.doc.docId && it.range != null && it.range.replace(" ", "") != first.range?.replace(" ", "") }
-        val note = other?.let { " Another report gives ${it.value} with a range of ${it.range}." } ?: ""
-        return AnswerRecord(Outcome.ANSWERED, text + note, text + note, citations = cites(first) + (other?.let { cites(it) } ?: emptyList()))
+        // The same test on another paper: say where each comes from (day, sample, lab), so the reader can compare like with like.
+        val others = hits.drop(1).filter { it.doc.docId != first.doc.docId }.distinctBy { it.doc.docId }
+            .filter { o -> o.value != first.value || o.range?.replace(" ", "") != first.range?.replace(" ", "") || o.info.collected != first.info.collected }
+        val src = describe(first.info)
+        val notes = others.take(3).map { o -> compare(first, o) }
+        val body = text + (if (src.isNotEmpty()) " [$src]" else "")
+        val full = if (notes.isEmpty()) body else body + "\n" + notes.joinToString("\n") { "• $it" }
+        return AnswerRecord(Outcome.ANSWERED, full, full.replace("\n• ", ". ").replace("\n", " "), citations = cites(first) + others.take(3).flatMap { cites(it) })
+    }
+
+    private fun describe(i: LabInfo) = listOfNotNull(i.collected?.let { "collected $it" }, i.lab, i.sample?.let { "sample $it" }).joinToString(", ")
+
+    private fun sameDay(a: String?, b: String?) = a != null && b != null && valueKey(a) == valueKey(b)
+
+    /** One other report of the same test, compared honestly: same sample, same day, or a different day. */
+    private fun compare(first: LabRow, o: LabRow): String {
+        val v = "${o.value}${o.unit?.let { " $it" } ?: ""}" + (o.range?.let { ", range $it" } ?: "")
+        val where = describe(o.info).ifEmpty { "lab not named on the paper" }
+        // Only two named labs can be called different; a signature alone doesn't name the lab.
+        fun named(l: String?) = l?.takeIf { !it.startsWith("signed by") }
+        val labDiffers = named(first.info.lab) != null && named(o.info.lab) != null && named(first.info.lab) != named(o.info.lab)
+        return when {
+            first.info.sample != null && first.info.sample == o.info.sample ->
+                "Same sample (${o.info.sample}) printed on another report: $v [${o.info.lab ?: "lab not named"}]." +
+                    if (o.range?.replace(" ", "") != first.range?.replace(" ", "")) " The two papers print different normal ranges for the same result." else ""
+            sameDay(first.info.collected, o.info.collected) ->
+                "Another report from the same day: $v [$where]." + if (labDiffers) " It is from a different lab, and each lab sets its own normal range." else ""
+            o.info.collected != null && first.info.collected != null -> "On ${o.info.collected}: $v [$where]." + if (labDiffers) " Different lab, so ranges may differ." else ""
+            else -> "Another report: $v [$where]."
+        }
     }
 
     private fun medicines(s: String, reads: List<Read>): AnswerRecord? {
