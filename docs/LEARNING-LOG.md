@@ -86,6 +86,8 @@ How each round is now run: every test set is re-run after every rule change, and
 | India Cost Index 2026, PaisaTools (CC BY 4.0, committed with credit in `testdata/cost-index/`) | 40 Indian life costs as published ranges ("₹6–10 lakh", "₹1.5–1.8 crore"), with basis and government route | Yes. Blind 4 / 14, now 14 / 14. New rules: a row found by its name in words ("knee replacement", "a family of four in Bangalore"), "how much / cost / price" points to the price or range column, the answer says what the figure is per (a month, per cycle), and highest/lowest of a table of ranges uses the top/bottom of each range. One test was written wrong (it expected the USA master's to be the costliest; the data says the retirement corpus is) and was corrected, not the engine. Its medical rows (angioplasty, knee replacement, cataract, delivery, IVF) are the kind of reference a user could tag next to a hospital bill |
 | US surnames (Census list) | 151,671 US surnames | Not used: dore reads names from labels on Indian papers |
 | awesome-public-datasets | A list of links (plus Titanic) | Only as a catalogue. Parked: MeDAL (medical abbreviations), data.gov.in |
+| GitHub India community repo ("india-main", CC0) | Event pages, program links, startup notes | Not used: no data a document reader learns from |
+| India education data (AISHE out-turn, AICTE intake panels, NIRF / IIT-NIT-IIIT scorecards, board results; public government figures, no licence file in the repo) | Long tables keyed by several columns (state × level × gender, programme × level × year) and institutes named by short forms | Yes, as tests only; raw files not committed. Blind 5 / 12, then 12 / 12; fresh held-out set on three other tables 4 / 6, then 6 / 6. Locked in with made-up look-alikes in `testdata/tables-multikey` (12 / 12) |
 
 **Scores**
 - Big tables, `RowLookup`: blind 1 / 16, then 15 / 16. Second blind set with new wording: 20 / 24, then 24 / 24. Committed made-up policy table (`testdata/tables-lookalike`): blind 10 / 12, then 11 / 12.
@@ -107,6 +109,12 @@ How each round is now run: every test set is re-run after every rule change, and
 | Collection date taken from "Registered On" | The collection / drawn date wins; registered, reported and printed dates never count |
 | "What is the liver enzyme ALT?" answered AST | A test whose printed name is in the question beats a shared topic word |
 | "Is my liver ok?" gave one value | All results of that body system (liver, kidney, sugar, thyroid, cholesterol, blood count) plus what a scan says about the organ; no verdict |
+| "PhD out-turn in Kerala for females", "Management PG in 2022-23" picked one column or counted rows | Several-key rows: every value the question names (region, level, gender, year) narrows the rows; one row left → the number column asked for. "Ph.D." = "PhD", "Under Graduate" = "undergraduate", plurals match |
+| "Engineering and Technology UG" was split into two questions | Words joined by "and" that stand together in an open document are one name |
+| "IIT Bombay", "NIT Surathkal" found nothing | A capitalised short form spells the first words' initials; the rest, or just the place at the end, is written out |
+| A multi-word name ("Indian Institute Of Technology Madras") was rejected by the person-name check | Only one-word name cells must match whole |
+| "Highest median salary" named the row by its type, not its name | A name column labels the row |
+| "Girls enrolled" answered enrolled; a column blank in early years wasn't a number column | A tie between two columns shows both; number columns are judged by their filled cells |
 | "C/O Shri … , H.No 12, … Road" read as complaints; "c/o cough" at a line start was missed | "c/o" before a name prefix or on an address line is care-of; at a line start with no colon it is still complaints |
 
 Known misses: "Who is the radiologist?" on a report whose signature is a heading line; "Which car make has the most claims?" (grouped counts).
