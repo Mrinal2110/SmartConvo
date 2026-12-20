@@ -791,15 +791,14 @@ internal fun sourceHint(a: AnswerRecord): String =
     app.smartconvo.engine.qa.ChatMessages.answer(a) { displayTitle(it) }.sourceHint ?: "Show calculation"
 
 /**
- * Answer text that "prints" in: words appear one after another and fade up to full colour, inside
- * the answer's final layout, so lines never reflow and the list never jumps when it finishes.
- * About one second; plain text when motion is off. Screen readers get the whole answer at once.
+ * Answer text that types in like a typewriter: letters appear one after another, inside the answer's
+ * final layout, so lines never reflow and the list never jumps when it finishes.
+ * At most 1.8 s; plain text when motion is off. Screen readers get the whole answer at once.
  */
 @Composable
 internal fun RevealText(text: String, animate: Boolean) {
     val reduce = LocalReduceMotion.current
-    val words = remember(text) { Regex("\\S+").findAll(text).map { it.range }.toList() }
-    val end = words.size + 4f
+    val end = text.length.toFloat()
     // Decided once per answer: whether this answer plays the reveal. The caller's flag may flip to false a moment
     // after the answer arrives; that must never stop the reveal half-way (it used to leave the words invisible).
     val play = remember(text) { animate && !reduce }
@@ -808,10 +807,9 @@ internal fun RevealText(text: String, animate: Boolean) {
     LaunchedEffect(text) {
         try {
             if (play) {
-                // Never longer than 0.7 s whatever the answer's length (a long answer used to take several seconds, on
-                // the action people repeat most), easing out so the words land softly.
-                val step = (1000L / words.size.coerceAtLeast(1)).coerceIn(16L, 55L)
-                progress.animateTo(end, tween(((words.size + 4) * step).coerceAtMost(700L).toInt(), easing = Motion.Enter))
+                // Typewriter at about 45 letters a second, at a steady pace; long answers speed up so it never takes
+                // longer than 1.8 s (this is the action people repeat most).
+                progress.animateTo(end, tween((text.length * 22).coerceIn(250, 1800), easing = LinearEasing))
             }
         } finally {
             finished = true // cancelled or done: from here on the whole answer is drawn normally
@@ -821,11 +819,9 @@ internal fun RevealText(text: String, animate: Boolean) {
     if (done) { Text(text, fontSize = 17.sp, lineHeight = 26.sp, modifier = Modifier.testTag("answer-shown")); return }
     val shown = buildAnnotatedString {
         append(text)
-        // Words not yet "printed" are transparent; the last few fade in. Spaces and layout stay as final.
-        words.forEachIndexed { i, r ->
-            val t = ((progress.value - i) / 4f).coerceIn(0f, 1f)
-            if (t < 1f) addStyle(SpanStyle(color = TextHi.copy(alpha = t)), r.first, r.last + 1)
-        }
+        // Letters not yet typed are transparent, so spaces and line breaks stay exactly as final.
+        val typed = progress.value.toInt().coerceIn(0, text.length)
+        if (typed < text.length) addStyle(SpanStyle(color = Color.Transparent), typed, text.length)
     }
     Text(shown, fontSize = 17.sp, lineHeight = 26.sp, color = TextHi, modifier = Modifier.testTag("answer-revealing").clearAndSetSemantics { this.text = AnnotatedString(text) })
 }
