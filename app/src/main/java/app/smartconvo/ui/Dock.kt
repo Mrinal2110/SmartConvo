@@ -57,8 +57,19 @@ import kotlinx.coroutines.launch
 /** Home's hashtag filter (round 1): shown as "#Tag ×" in the dock's centre pill. Home sets it; the pill or Home clears it. */
 internal object DockFilter { var tag by mutableStateOf<String?>(null) }
 
-/** Free/Premium (Console > Settings "Premium gate", round 1): when on, Community is locked behind the Premium sheet. */
-internal object PlanGate { var locked by mutableStateOf(false) }
+/**
+ * Free/Premium (Console > Settings "Premium gate", round 1). Gate off: free for all. Gate on and not signed up with
+ * dore: Home's feed shows, but taps on posts and the Community place ask for the dore sign-up (Premium sheet).
+ * Home (communities source set) fills [gate], [signedUp] and [signUp]; builds without communities never turn it on.
+ */
+internal object PlanGate {
+    var gate by mutableStateOf(false)
+    var signedUp by mutableStateOf(false)
+    val locked: Boolean get() = gate && !signedUp
+    /** Set to show the sign-up sheet from anywhere (Nav shows it). */
+    var ask by mutableStateOf(false)
+    var signUp: (suspend (name: String, mobile: String, city: String) -> Unit)? = null
+}
 
 /**
  * The dock (round 1, Master 20 Dec): icons only, compact. The current place sits in a filled drop that stretches

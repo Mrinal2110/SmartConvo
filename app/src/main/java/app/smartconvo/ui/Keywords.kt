@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.sp
  */
 object Keywords {
     const val MAX = 21
+    /** Sign-up needs at least this many (round 1, Master 20 Dec), so Home has something to show from day one. */
+    const val MIN = 7
     val GROUPS: List<Pair<String, List<String>>> = listOf(
         "Topics" to listOf("tech", "science", "farming", "education", "health", "policy", "finance", "jobs", "exams", "admissions", "scholarships", "research", "climate", "water", "roads", "housing", "transport", "energy", "tax", "budget", "law", "safety", "sports", "arts", "music", "history", "books", "library", "maths", "physics", "coding", "ai", "startups", "business", "environment", "tourism", "culture", "festivals", "events", "notices"),
         "Farming & food" to listOf("seeds", "irrigation", "weather", "markets", "millets", "rice", "dairy", "fisheries", "organic", "recipes", "mangoes", "spices", "street food", "nutrition", "baking"),
