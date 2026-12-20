@@ -187,6 +187,19 @@ Owner's new data sets, used as private tests (only FiveThirtyEight is CC BY; the
 | "PIN code of Banaras Hindu University" when the table has only an address | The PIN at the end of the row's address cell, quoted with the address |
 | "Which is the oldest school?" | Oldest / earliest = lowest founding year (found, established, inception, year); newest / latest = highest; with an age column, oldest = highest age. The row is named by the "name" column first |
 
+**Part 3 — committed population and survey tables.** Two MIT data sets are now committed test sets with notices: `testdata/tables-population` (state population, Census 2011 figures, 14 questions) and `testdata/tables-survey` (300-row sample of a social-media survey, 10 questions). Blind 11 / 14 and 8 / 10 (the checker first scored the survey 9 / 10 because "52" was found inside "152"); now 13 / 14 and 10 / 10. Committed answers unchanged.
+
+| What went wrong | Rule now |
+|---|---|
+| The checker found "52" inside "152" | A whole number must stand alone; a decimal may begin a longer one (32.9 in 32.94) (`Checks.kt`) |
+| "Northern zone" counted the Southern rows | A misspelling keeps its first letter: Northern ≠ Southern, Eastern ≠ Western |
+| "Population density of Delhi" gave the population | Units and numbers in a column name ("Density (1/km*km)") don't count against it; on a tie, the column with the rarer question word wins (four columns say "population", one says "density") |
+| "Capital of Jammu and Kashmir" answered "(blank)" | "The table leaves Capital blank for Jammu and Kashmir." (MISSING) |
+| "Most populous state" named the row by its rank | With no Name column, the first text column whose values tell the rows apart names the row |
+| "Female iPhone users" ignored the phone; "iOs" was split as "i Os" | iphone → ios in `tables.json`; camel-case is split only after two lower-case letters |
+
+Known miss: "How many states have Chandigarh as their capital?" (3) — the value sits in two columns with 32–35 distinct values; widening the count filter broke two other answers, so it was left.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
