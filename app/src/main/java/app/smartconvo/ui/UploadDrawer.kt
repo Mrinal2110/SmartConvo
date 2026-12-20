@@ -62,7 +62,7 @@ import kotlinx.coroutines.delay
  * [step] is plain step text, never a percentage ("Copying in", "Reading the pages", "Uploading"). [words] drift past
  * the plane: on Community the chosen category's keywords, on My Space the person's own hashtags; never words read
  * from the file (Master, 20 Dec). [failure] turns the drawer into the plain failure state: one line and up to two
- * buttons, and a tucked drawer reopens by itself. [finished] shows the tick and [tags], then the drawer closes.
+ * buttons, and a tucked drawer reopens by itself. [finished]: the plane reaches the far side and the drawer closes.
  */
 internal data class Flight(
     val title: String,
@@ -93,8 +93,8 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
     LaunchedEffect(flight?.title, running) { canHide = false; if (running) { delay(2_000); canHide = true } }
     // A failure, or anything dore needs from the person, is asked in the open drawer.
     LaunchedEffect(flight?.failure) { if (flight?.failure != null) tucked = false }
-    // Finished: the tick and the picked hashtags show for a moment, then the drawer goes up.
-    LaunchedEffect(flight?.finished) { if (flight?.finished == true) { delay(if (flight.tags.isEmpty()) 1_100 else 2_000); tucked = false; onGone() } }
+    // Finished (Master, 20 Dec): the plane reaches the far side and the drawer closes. No tick, no pause.
+    LaunchedEffect(flight?.finished) { if (flight?.finished == true) { if (!reduce) delay(900); tucked = false; onGone() } }
     LaunchedEffect(flight == null) { if (flight == null) tucked = false }
 
     val ink = TextHi
@@ -133,20 +133,15 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
                         "Hide", color = paper, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).pressable(label = "Hide the upload") { tucked = true }.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
-                    if (f.finished) Tick(paper)
                 }
-                if (f.failure == null && !f.finished) {
-                    Flightpath(f.progress, f.words, paper, reduce)
+                if (f.failure == null) {
+                    Flightpath(if (f.finished) 1f else f.progress, f.words, paper, reduce)
                     val shown by animateFloatAsState(f.progress.coerceIn(0.04f, 1f), if (reduce) snap<Float>() else tween<Float>(500), label = "flight")
                     LinearProgressIndicator(
                         progress = { shown }, modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).semantics { contentDescription = f.step },
                         color = paper, trackColor = paper.copy(alpha = 0.18f), drawStopIndicator = {},
                     )
                 }
-                if (f.finished && f.tags.isNotEmpty()) Text(
-                    f.tags.take(6).joinToString("  ") { Keywords.tag(it) }, color = paper.copy(alpha = 0.85f), fontSize = 13.sp,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
-                )
                 if (f.failure != null) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
                     f.secondary?.let { (label, go) -> DrawerButton(label, paper, ink, primary = false, onClick = go) }
                     Spacer(Modifier.width(8.dp))
@@ -193,7 +188,7 @@ private fun Flightpath(progress: Float, words: List<String>, paper: androidx.com
         }
         Plane(
             paper,
-            Modifier.align(Alignment.CenterStart).size(22.dp).layoutFraction(at * 0.9f, dy = (bob?.value ?: 0f) * 3f),
+            Modifier.align(Alignment.CenterStart).size(22.dp).layoutFraction(at, dy = (bob?.value ?: 0f) * 3f),
         )
     }
 }
@@ -216,14 +211,6 @@ private fun Plane(color: androidx.compose.ui.graphics.Color, modifier: Modifier)
         val body = Path().apply { moveTo(0f, h * 0.45f); lineTo(w, 0f); lineTo(w * 0.62f, h); lineTo(w * 0.42f, h * 0.62f); close() }
         drawPath(body, color)
         drawLine(color.copy(alpha = 0.5f), Offset(w * 0.42f, h * 0.62f), Offset(w, 0f), strokeWidth = 1.2f)
-    }
-}
-
-@Composable
-private fun Tick(color: androidx.compose.ui.graphics.Color) {
-    Canvas(Modifier.size(22.dp)) {
-        val p = Path().apply { moveTo(size.width * 0.18f, size.height * 0.54f); lineTo(size.width * 0.42f, size.height * 0.76f); lineTo(size.width * 0.84f, size.height * 0.26f) }
-        drawPath(p, color, style = Stroke(width = 2.4.dp.toPx()))
     }
 }
 
