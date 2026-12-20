@@ -95,20 +95,20 @@ The checker was unified on 2026-12-20. Before that, `Dev` and `reg` used differe
 | medical-dev | 59/60 (blood-group trap now fails honestly) | | calc-dev | 5/8 |
 | medical-heldout | 30/30 | | clarify-dev | 5/6 |
 | medical-reference | 8/8 | | dates-dev | 7/7 |
-| medical-types | 20/21 | | endings-dev | 7/11 |
+| medical-types | 20/21 | | endings-dev | 8/11 |
 | medical-clinic-notes | 50/50 | | lists-dev | 6/8 |
 | medical-clinic-notes-heldout | 48/48 | | neighbour-dev | 13/14 |
 | medical-medicines | 12/12 | | typo-dev | 12/12 |
-| medical-medicines-heldout | 5/6 | | wording-dev | 14/20 |
+| medical-medicines-heldout | 5/6 | | wording-dev | 16/20 |
 | tables-lookalike | 11/12 | | xlsx-dev | 29/30 |
 | tables-multikey | 12/12 | | | |
 | cost-index | 14/14 | | | |
 | law-bare-act | 9/9 | | | |
 | places / places-heldout | 8/8, 6/6 | | | |
 
-**Repo regression (`reg`):** 492/515 (tables-heldout added, 16/16). After part 3 it was 476/499. Earlier today, 453/475 on the old sets.
+**Repo regression (`reg`):** 551/612 after the wording round (2026-12-20): 528/552 on the earlier sets, plus two new sets committed at their blind scores, wording-heldout 8/20 and stories-fairytaleqa 15/40. Before that: 492/515 (tables-heldout added, 16/16). After part 3 it was 476/499. Earlier today, 453/475 on the old sets.
 
-New committed sets: tables-population 13/14, tables-survey 10/10. Calc-dev c007 and tables-multikey are unchanged passes.
+Hard blind 33/37 (blind 29/37). New committed sets: tables-population 13/14, tables-survey 10/10. Calc-dev c007 and tables-multikey are unchanged passes.
 
 **Private probes (owner's data, outside git):** agri 7/7, companies 8/8, FiveThirtyEight 8/8, UGC 7/7, CBSE 7/7, fresher markdown 4/7, MBBS PDF 0/6.
 
@@ -129,7 +129,8 @@ New committed sets: tables-population 13/14, tables-survey 10/10. Calc-dev c007 
 
 | Commit | What it did |
 |---|---|
-| (this) | Hard blind test `testdata/hard-blind` committed at its blind score, 29/37 (27/37 counting two lucky passes); no engine change |
+| (this) | Everyday-wording round: paraphrase groups (wife→spouse, trial→probation, repaid→reimbursed, guest→visitor, go up→revised, tell→notice, specialty words); prose reader accepts 50% word coverage (was 60%). hard-blind 29→33/37, wording-dev 14→16/20, endings-dev 7→8/11, no flips. Fresh held-out wording set blind 7→8/20: **kill criterion hit** (gain under 3), vocabulary is not the main fix. New set stories-fairytaleqa (Apache-2.0) 15/40 blind. Live comparison in LEARNING-LOG round 8 |
+| `9234f90` | Hard blind test `testdata/hard-blind` committed at its blind score, 29/37 (27/37 counting two lucky passes); no engine change |
 | `74c2bd5` | Held-out tables set (CC BY): blind 13/16, now 16/16; unknown single names say not found; "listed" counts rows; field acronyms aren't initials. PDF wrapped-cell tables tried and reverted (needs ruling lines) |
 | `e236566` | Tables round, part 3: new committed sets tables-population (13/14) and tables-survey (10/10), MIT; checker numbers stand alone; first-letter rule for typos; units ignored and rarer word wins in column choice; blank cell says blank; label column fallback; iphone → ios |
 | `7191dc9` | Tables round, part 2: unknown named row → not found; best-matching name wins; other words pick among same-named rows; university/school column words; PIN from address; oldest/newest. UGC 4→7/7, CBSE 3→7/7 (private) |
@@ -209,8 +210,12 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 | open-india-law | inventory files only |
 | indian-law-training-dataset | notebooks and links |
 
+**Batch of 2026-12-20, late:** FairytaleQA (Apache-2.0) committed as `testdata/stories-fairytaleqa` with NOTICE.md. Killed for the engine: Svarah (speech), tell_me_a_story (story writing), Awesome-Scientific (link list), akshare (finance API code), Webz.io free-news-datasets (1.1 GB, own terms, no Q&A). Parked as source lists: AmericanStories, HDLTex, toddrjones datasets (CC0), awesome-economic-data (CC BY), industry-datasets. local-news-dataset (no licence): private only.
+
 ## 8. Known misses
 
+00. Field-missing template: "How long is leave for new mothers?" says "I couldn't find anything about leave" in a leave policy; the canonical-field route declares a field missing even when the word is all over the document (wording-heldout h01, h03, h14, h19).
+0b. Confident wrong prose picks on paraphrase: joining fee → late fee, paid days off → maternity leave, new fathers → casual leave (wording-heldout h02, h12, h15, h16).
 0a. "How many states have Chandigarh as their capital?" (tables-population p08).
 0. "What is the patient's blood group?" (medical-dev m060): dore asks back with patient names instead of saying not found.
 1. "Who is the radiologist?" when the signature is a heading line (medical-types t005).
@@ -222,6 +227,8 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 7. The older repo dev sets in section 5 (lists-dev 0/8, etc.) were never part of this effort.
 
 ## 9. Next step
+
+Wording round done, kill criterion hit on the held-out (7→8/20). Recommended next: fix the field-missing route (known miss 00) so "nothing about X" is never said when X is in the document, and let the prose reader prefer the sentence that answers the question type (amount, person, duration) over the one with most shared words. Test first on wording-heldout (blind 8/20) and stories-fairytaleqa (15/40). Live pre-release dore-0.9.91-7b20bd3 is far behind main; see LEARNING-LOG round 8.
 
 Tables held-out passed the kill line (blind 81%). PDF tables with wrapped cells need ruling lines from the PDF reader (JVM + Android): parked as a separate project. Hard blind test done (29/37 blind, 27/37 honest). Recommended next: an everyday-paraphrase vocabulary round for prose (see LEARNING-LOG round 7), medical specialty words, length of stay.
 Owner chose the **real-world tables round** (2026-12-20). Original order: (1) confident wrong answers that should be "not found" (year out of range, PDF tables), (2) keep quoted numbers as printed (0.063 shown as 0.06), (3) read every column of markdown pipe tables, (4) column words (headquartered → HQ, how old → years in operation, stipend → internship, 2000-2014 → _00_14), (5) filters in highest/lowest and counting distinct values, (6) PDF tables with wrapped cells. Then a held-out tables set. Kill criterion: held-out under 75% after fixes → stop tuning tables.
