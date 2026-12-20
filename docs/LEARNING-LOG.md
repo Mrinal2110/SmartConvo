@@ -71,6 +71,43 @@ Tests are all made up, in different layouts, and the questions were written befo
 
 **Report next to a reference page.** If the user adds a textbook page, guideline or leaflet, a lab answer also quotes the reference's own sentence about that test: "Your reference "Heart-Health-Guide" says: an LDL below 100 mg/dL is considered optimal". Both are cited; the engine adds no advice of its own.
 
+## Round 4 — learning from data sets the owner sent (Dec 2026)
+
+How each round is now run: every test set is re-run after every rule change, and any question that flips from right to wrong is fixed before anything is pushed. Blind scores (questions written before the first run) are reported separately from scores after fixes. Raw data sets are not committed; only made-up look-alikes are.
+
+**What each data set was worth**
+| Data set | What it is | Useful for dore? |
+|---|---|---|
+| Banking (5,000-row CSV, synthetic) | One row per customer: account, loan, card, feedback | Yes, as a table test. It showed dore could not answer "credit limit for customer 2" from a big table |
+| Insurance claims (1,000-row CSV, US auto) | One row per claim: policy, premium, deductible, incident | Yes, same lesson; also column-name words (deductible, premium, umbrella, fraud) |
+| medical-data-toolkit (Apache-2.0 code, uses an LLM) | Medical document types and field rules for FHIR | Yes, as knowledge: document-type anchor phrases, radiology terms and Indian scan shorthand (USG, KUB, PNS, TIFFA, NCCT/CECT), "collected ≠ registered ≠ reported" dates, 0-1-0 dosing, vaccines as single entries. No code or model copied |
+| Indian names (36k names, no licence stated) | First names with prefixes | Partly. Not committed (no licence). It taught the name prefixes (Smt, Kum, Km, Shri, Mohd) and exposed a real bug: "C/O Shri Suresh Patil" on an address line was read as "complaints of" |
+| awesome-public-datasets | A list of links (plus Titanic) | Only as a catalogue. Parked: MeDAL (medical abbreviations), data.gov.in |
+
+**Scores**
+- Big tables, `RowLookup`: blind 1 / 16, then 15 / 16. Second blind set with new wording: 20 / 24, then 24 / 24. Committed made-up policy table (`testdata/tables-lookalike`): blind 10 / 12, then 11 / 12.
+- Medical document types (`testdata/medical-types`: scan report, vaccination card, lab with registered/collected/reported dates, care-of address): blind 5 / 15, then 18 / 19 with the four name / care-of questions added.
+- Unchanged: medical-dev 60 / 60, medical-heldout 30 / 30, medical-reference 8 / 8, private real papers 44 / 20 / 39, repo sets 152 / 179 with identical answers.
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| A 40-column CSV was cut into two "side by side" tables | A header row of all-different names is one wide table (`Tables.build`) |
+| "Credit limit for customer 2", "premium on HP7012" found nothing | Row by its key (the column's own word written before the value, or an ID-like value), then the column whose name best covers the question (`table/RowLookup.kt`) |
+| "policy_annual_premium", "deductable" (misspelt) | Column names read as words; one- or two-letter misspellings match |
+| "Which car…", "how old…", "where does … live" | Everyday words for column words in `knowledge/tables.json` (car → auto/make, old → age, live → city/address); a word the question uses beats a synonym |
+| "How many loans were rejected / claims were fraud / policies in total" | Counts: all rows, rows holding a named value, or a yes/no column named in the question |
+| "Highest credit limit" | Largest/smallest of the named column, with its row; "Minimum payment due" is a column name, not "smallest" |
+| "customer 99999" answered from somewhere else | "No row has customer id 99999" |
+| "Was a police report available for policy …?" was treated as a claim to verify | A yes/no question about one row is a lookup |
+| Scan reports weren't recognised; "What did the scan show?" found nothing | Radiology words and scan short forms; Impression / Opinion / Conclusion and Findings / Observations sections; scan name and study date; radiologist by role words |
+| Vaccination cards | Vaccine names and everyday names (flu = Influenza); "which vaccines", "when was X given" |
+| Collection date taken from "Registered On" | The collection / drawn date wins; registered, reported and printed dates never count |
+| "What is the liver enzyme ALT?" answered AST | A test whose printed name is in the question beats a shared topic word |
+| "Is my liver ok?" gave one value | All results of that body system (liver, kidney, sugar, thyroid, cholesterol, blood count) plus what a scan says about the organ; no verdict |
+| "C/O Shri … , H.No 12, … Road" read as complaints; "c/o cough" at a line start was missed | "c/o" before a name prefix or on an address line is care-of; at a line start with no colon it is still complaints |
+
+Known misses: "Who is the radiologist?" on a report whose signature is a heading line; "Which car make has the most claims?" (grouped counts).
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

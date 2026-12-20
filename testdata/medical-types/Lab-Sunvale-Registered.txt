@@ -1,0 +1,10 @@
+SUNVALE PATHOLOGY
+Patient: Mrs. Kavya Menon   Age/Sex: 38/F
+Registered On: 12/08/2026 09:02
+Sample Drawn On: 13/08/2026 07:45
+Reported On: 13/08/2026 18:10
+
+LIVER FUNCTION TEST
+SGPT (ALT)             62   U/L     (7 - 35)     H
+SGOT (AST)             48   U/L     (8 - 33)     H
+Total Bilirubin        0.8  mg/dL   (0.3 - 1.2)
