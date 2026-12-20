@@ -131,7 +131,8 @@ Hard blind 33/37 (blind 29/37). New committed sets: tables-population 13/14, tab
 
 | Commit | What it did |
 |---|---|
-| (this) | Learning tree `docs/ENGINE-TREE.md`; per-area scores in run-all (`domains.tsv`); moved to branch `claude/engine-learning`. No engine change |
+| (this) | Question-plan design `docs/QUESTION-PLAN.md` (not built); `testdata/question-types` 24/40 blind; 240 type-labelled questions and `scripts/harness/types.py`. Yes/no never answered Yes/No; compare 2/7. Parked: photos/camera, real users, type-ahead |
+| `f28cd4b` | Learning tree `docs/ENGINE-TREE.md`; per-area scores in run-all (`domains.tsv`); moved to branch `claude/engine-learning`. No engine change |
 | `a4df9f0` | Everyday-wording round: paraphrase groups (wife→spouse, trial→probation, repaid→reimbursed, guest→visitor, go up→revised, tell→notice, specialty words); prose reader accepts 50% word coverage (was 60%). hard-blind 29→33/37, wording-dev 14→16/20, endings-dev 7→8/11, no flips. Fresh held-out wording set blind 7→8/20: **kill criterion hit** (gain under 3), vocabulary is not the main fix. New set stories-fairytaleqa (Apache-2.0) 15/40 blind. Live comparison in LEARNING-LOG round 8 |
 | `9234f90` | Hard blind test `testdata/hard-blind` committed at its blind score, 29/37 (27/37 counting two lucky passes); no engine change |
 | `74c2bd5` | Held-out tables set (CC BY): blind 13/16, now 16/16; unknown single names say not found; "listed" counts rows; field acronyms aren't initials. PDF wrapped-cell tables tried and reverted (needs ruling lines) |
@@ -230,6 +231,8 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 7. The older repo dev sets in section 5 (lists-dev 0/8, etc.) were never part of this effort.
 
 ## 9. Next step
+
+Owner asked to fix question understanding (2026-12-20). Design in `docs/QUESTION-PLAN.md`; step 1 (plan only, no answer change, 95% type accuracy on 240 labels) waits for the owner's look at the design.
 
 Wording round done, kill criterion hit on the held-out (7→8/20). Recommended next: fix the field-missing route (known miss 00) so "nothing about X" is never said when X is in the document, and let the prose reader prefer the sentence that answers the question type (amount, person, duration) over the one with most shared words. Test first on wording-heldout (blind 8/20) and stories-fairytaleqa (15/40). Live pre-release dore-0.9.91-7b20bd3 is far behind main; see LEARNING-LOG round 8.
 
