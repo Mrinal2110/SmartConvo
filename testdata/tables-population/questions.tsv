@@ -1,0 +1,15 @@
+# India state population table (Census 2011 figures), from IndiaPopulationAnalysis by Mrityunjay Pathak (MIT, see NOTICE.md). Questions written before the first run.
+p01	cell	India-Population-2011.csv	What is the population of Kerala?	33,406,061
+p02	cell	India-Population-2011.csv	What is the capital of Odisha?	Bhubaneshwar
+p03	cell	India-Population-2011.csv	What is the sex ratio in Haryana?	879
+p04	cell	India-Population-2011.csv	What is the literacy rate of Bihar?	61.80||61.8
+p05	max	India-Population-2011.csv	Which state has the highest literacy rate?	Kerala
+p06	min	India-Population-2011.csv	Which state has the lowest sex ratio?	Daman
+p07	cell	India-Population-2011.csv	What is the urban population of Tamil Nadu?	34,949,729
+p08	count	India-Population-2011.csv	How many states have Chandigarh as their capital?	3
+p09	cell	India-Population-2011.csv	What is the population density of Delhi?	11,297
+p10	cell	India-Population-2011.csv	What was the decadal growth of Nagaland?	0.5
+p11	blank	India-Population-2011.csv	What is the capital of Jammu and Kashmir?	-
+p12	max	India-Population-2011.csv	Which is the most populous state?	Uttar Pradesh
+p13	cell	India-Population-2011.csv	How many females live in Goa?	719,405
+p14	cell	India-Population-2011.csv	What is the area of Lakshadweep?	32

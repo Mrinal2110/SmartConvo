@@ -106,7 +106,11 @@ The checker was unified on 2026-12-20. Before that, `Dev` and `reg` used differe
 | law-bare-act | 9/9 | | | |
 | places / places-heldout | 8/8, 6/6 | | | |
 
-**Repo regression (`reg`):** 453/475. Its 22 fails are exactly the dev-set fails above.
+**Repo regression (`reg`):** 476/499 after the tables round (24 new committed questions). Earlier today, 453/475 on the old sets.
+
+New committed sets: tables-population 13/14, tables-survey 10/10. Calc-dev c007 and tables-multikey are unchanged passes.
+
+**Private probes (owner's data, outside git):** agri 7/7, companies 8/8, FiveThirtyEight 8/8, UGC 7/7, CBSE 7/7, fresher markdown 4/7, MBBS PDF 0/6.
 
 **Honest measure:** the 100% sets were tuned on. First blind runs are the real measure of new wording (medical-heldout 15/30, medicines-heldout 1/6). A blind probe on the owner's new datasets on 2026-12-20 scored 19/36 blind, 27/36 after part 1 of the tables round (private; rebuild from section 7).
 
@@ -125,7 +129,8 @@ The checker was unified on 2026-12-20. Before that, `Dev` and `reg` used differe
 
 | Commit | What it did |
 |---|---|
-| (this) | Tables round, part 2: unknown named row → not found; best-matching name wins; other words pick among same-named rows; university/school column words; PIN from address; oldest/newest. UGC 4→7/7, CBSE 3→7/7 (private) |
+| (this) | Tables round, part 3: new committed sets tables-population (13/14) and tables-survey (10/10), MIT; checker numbers stand alone; first-letter rule for typos; units ignored and rarer word wins in column choice; blank cell says blank; label column fallback; iphone → ios |
+| `7191dc9` | Tables round, part 2: unknown named row → not found; best-matching name wins; other words pick among same-named rows; university/school column words; PIN from address; oldest/newest. UGC 4→7/7, CBSE 3→7/7 (private) |
 | `f34e529` | Tables round, part 1: year-not-in-table says not found; cells quoted exactly; big tables never spec sheets; 3+ distinct header names = one table; filters in highest/lowest; count distinct; column words. Private blind probe 19 → 27 / 36 |
 | `da5e512` | One checker for both runners (`Checks.kt`); old ` & ` expectations rewritten as `&&` / `||`; dates-dev fixed to its written date (14 Dec 2026); `-` now means "not found", not "asked back" |
 | `16cb285` | Medicines: Indian brand names → what they contain (Indian Medicine Dataset, MIT, 235,846 brands). Brand-led prescription lines are read; "What is Dolo 650?", "Which medicine has metformin?", "How many medicines?" |
@@ -173,6 +178,13 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 | States & districts, states & cities | none | owner asked whether to commit; private until then |
 | moreThanFAANGM | MIT | parked (company names only) |
 | natural-questions | CC BY-SA 3.0 | parked: questions without documents |
+| IndiaPopulationAnalysis | MIT | committed: `testdata/tables-population` |
+| Social_Media_Usage_In_India | MIT | committed sample: `testdata/tables-survey` |
+| DOSA (cultural artifacts by state) | MIT | parked: knowledge, not documents |
+| MMT (Hinglish tweets) | not stated | parked; maybe Hinglish question words later |
+| india-migration-gender (UN DESA) | none in repo | parked |
+| Indian male/female names gists | none | parked (prefixes already learned) |
+| Adult income notebook | — | not used: a US notebook, no data |
 | india-board-schools-open-data (schools.csv) | CC BY 4.0 (credit staffroom) | committable; 36,980 schools with district + PIN, candidate source for districts in places.json |
 | deedy/cbse_schools_data | CC BY-SA 4.0 | private table test (CBSE schools, 60+ columns) |
 | UGC Universities CSV | none | private table test (VC, registrar, address) |
@@ -197,6 +209,7 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 
 ## 8. Known misses
 
+0a. "How many states have Chandigarh as their capital?" (tables-population p08).
 0. "What is the patient's blood group?" (medical-dev m060): dore asks back with patient names instead of saying not found.
 1. "Who is the radiologist?" when the signature is a heading line (medical-types t005).
 2. Grouped counts: "Which car make has the most claims?" (ins i008).
@@ -208,7 +221,8 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 
 ## 9. Next step
 
-Owner chose the **real-world tables round** (2026-12-20). Order: (1) confident wrong answers that should be "not found" (year out of range, PDF tables), (2) keep quoted numbers as printed (0.063 shown as 0.06), (3) read every column of markdown pipe tables, (4) column words (headquartered → HQ, how old → years in operation, stipend → internship, 2000-2014 → _00_14), (5) filters in highest/lowest and counting distinct values, (6) PDF tables with wrapped cells. Then a held-out tables set. Kill criterion: held-out under 75% after fixes → stop tuning tables.
+**Paused by the owner on 2026-12-20 after part 3.** Remaining in the tables round: PDF tables with wrapped cells (MBBS 0/6), markdown notes column (fresher list 4/7), then a held-out tables set.
+Owner chose the **real-world tables round** (2026-12-20). Original order: (1) confident wrong answers that should be "not found" (year out of range, PDF tables), (2) keep quoted numbers as printed (0.063 shown as 0.06), (3) read every column of markdown pipe tables, (4) column words (headquartered → HQ, how old → years in operation, stipend → internship, 2000-2014 → _00_14), (5) filters in highest/lowest and counting distinct values, (6) PDF tables with wrapped cells. Then a held-out tables set. Kill criterion: held-out under 75% after fixes → stop tuning tables.
 Still to do later: a Gradle test that runs every committed 5-column set.
 
 **Open question for the owner:** commit the Constitution as a test file, or keep it private?

@@ -20,7 +20,7 @@ object RowLookup {
     /** Question words, plus "00" and "14" for a year range "2000-2014", the way data sets shorten years in column names (fatalities_00_14). */
     private fun qwords(q: String): List<String> = words(q) + Regex("\\b(?:19|20)(\\d{2})\\s*(?:-|–|to)\\s*(?:19|20)(\\d{2})\\b").findAll(q).flatMap { listOf(it.groupValues[1], it.groupValues[2]) }
 
-    fun words(s: String): List<String> = s.replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_\\-./]"), " ").lowercase()
+    fun words(s: String): List<String> = s.replace(Regex("([a-z]{2,})([A-Z])"), "$1 $2").replace(Regex("[_\\-./]"), " ").lowercase()
         .split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
 
     /** Everyday words for the words data sets use in column names. Read from knowledge/tables.json. */
@@ -39,15 +39,19 @@ object RowLookup {
         val direct = cw.count { c -> want.any { same(it, c) } }
         val matched = cw.count { c -> want.any { w -> expand(w).any { same(it, c) } } }
         if (matched == 0) return 0
-        return direct * 10 + (matched - direct) * 8 - (cw.size - matched)
+        // Units and numbers in a column name ("Density (1/km*km)", "Area (1000 ha)") are not words the question must use.
+        val unmatched = cw.count { c -> want.none { w -> expand(w).any { same(it, c) } } && !(c.all(Char::isDigit) || c in UNITS) }
+        return direct * 10 + (matched - direct) * 8 - unmatched
     }
 
+    private val UNITS = setOf("km", "ha", "kg", "tons", "tonnes", "rs", "inr", "usd", "lpa", "cr", "lakh", "mins", "minutes", "hrs", "hours", "pct", "percent", "in", "per", "of", "sq", "m", "cm", "mm")
     private fun stem(w: String) = w.removeSuffix("s").removeSuffix("e")
     /** Data sets misspell their columns ("deductable"): two words match when they differ by a letter or two. */
     private fun same(a: String, b: String): Boolean {
         val x = stem(a); val y = stem(b)
         if (x == y) return true
-        if (x.length < 6 || y.length < 6 || kotlin.math.abs(x.length - y.length) > 2) return false
+        // "Northern" is not a misspelt "Southern", nor "Eastern" "Western": a typo keeps the first letter.
+        if (x.length < 6 || y.length < 6 || kotlin.math.abs(x.length - y.length) > 2 || x[0] != y[0]) return false
         val d = Array(x.length + 1) { IntArray(y.length + 1) }
         for (i in 0..x.length) d[i][0] = i
         for (j in 0..y.length) d[0][j] = j
@@ -127,7 +131,10 @@ object RowLookup {
             val who = Regex("(?i)^\\s*who(se|m)?\\b").containsMatchIn(q)
             // "Which city is …": the word after which/what names the column asked for, and wins a tie ("city" over "job title").
             val asked = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)").find(q)?.groupValues?.get(1)?.lowercase()?.takeIf { it !in STOP }
-            val scored = t.columns.indices.filter { it !in keyUsed }.map { c -> c to score(t.columns[c], want) + (if (who && "name" in words(t.columns[c])) 5 else 0) + (if (asked != null && words(t.columns[c]).any { same(it, asked) }) 5 else 0) }.filter { it.second >= 5 }.sortedByDescending { it.second }
+            // On a tie, the column holding the rarer question word wins: "population density" → Density, since four columns say "population".
+            fun rarity(c: Int) = words(t.columns[c]).filter { cw -> want.any { w -> expand(w).any { same(it, cw) } } }.minOfOrNull { cw -> t.columns.count { o -> words(o).any { same(it, cw) } } } ?: 99
+            val scored = t.columns.indices.filter { it !in keyUsed }.map { c -> c to score(t.columns[c], want) + (if (who && "name" in words(t.columns[c])) 5 else 0) + (if (asked != null && words(t.columns[c]).any { same(it, asked) }) 5 else 0) }.filter { it.second >= 5 }
+                .sortedWith(compareByDescending<Pair<Int, Int>> { it.second }.thenBy { rarity(it.first) })
             // "PIN code of Banaras Hindu University" when the PIN sits at the end of the address cell: quote it from there.
             if (scored.isEmpty() && want.any { it in setOf("pin", "pincode", "postal", "zip") } && hits.size == 1) {
                 val (r, _) = hits.single()
@@ -233,6 +240,8 @@ object RowLookup {
         // Of several name columns (State Name, Dist Name), the one that tells the rows apart names the row, never a pinned one.
         val labelCol = askedCol ?: t.columns.indices.filter { c -> c !in pinned.map { it.first } && words(t.columns[c]).any { it in setOf("label", "item", "title", "description", "particulars", "name") } && words(t.columns[c]).none { it == "id" } && row.text(c) != null }
             .maxWithOrNull(compareBy<Int>({ c -> if (words(t.columns[c]).firstOrNull() == "name") 1 else 0 }, { c -> pool.mapNotNull { it.text(c) }.toSet().size }))
+            // A table with no Name column (State | Capital | Population): the first text column whose values tell the rows apart.
+            ?: t.columns.indices.firstOrNull { c -> c != col && !numericCol(t, c) && row.text(c) != null && t.rows.mapNotNull { it.text(c) }.let { v -> v.size >= t.rows.size / 2 && v.toSet().size * 10 >= v.size * 9 } }
         if (labelCol != null) {
             val among = if (pinned.isEmpty()) "" else " for " + pinned.joinToString(", ") { it.second }
             val text = "${if (hi) "Highest" else "Lowest"} ${words(t.columns[col]).joinToString(" ")}$among: ${cell.text} (${row.text(labelCol)}), out of ${nums.size} rows."
@@ -266,8 +275,11 @@ object RowLookup {
         val filters = cols.mapNotNull { c ->
             val values = t.rows.mapNotNull { it.text(c)?.trim() }.filter { v -> v.length in 2..30 && v.any(Char::isLetter) }.toSet()
             if (values.size !in 2..30) return@mapNotNull null
-            val v = values.firstOrNull { v -> words(v).let { vw -> vw.isNotEmpty() && vw.all { w -> content.any { same(it, w) } } } } ?: return@mapNotNull null
+            val v = values.firstOrNull { v -> words(v).let { vw -> vw.isNotEmpty() && vw.all { w -> content.any { q -> expand(q).any { same(it, w) } } } } } ?: return@mapNotNull null
             c to v
+        }.let { fs ->
+            // "How many states have Chandigarh as their capital?": Chandigarh is in State and in Capital; keep the column the question names.
+            fs.groupBy { it.second.lowercase() }.values.flatMap { same -> if (same.size < 2) same else same.filter { (c, _) -> words(t.columns[c]).any { cw -> content.any { same(it, cw) } } }.ifEmpty { same } }
         }
         // "How many claims were fraud?": a yes/no column whose name the question uses ("fraud_reported" = Y).
         val flags = cols.filter { c -> t.rows.mapNotNull { it.text(c)?.trim()?.lowercase() }.toSet().let { v -> v.isNotEmpty() && v.all { it in setOf("y", "n", "yes", "no", "true", "false", "?") } } &&

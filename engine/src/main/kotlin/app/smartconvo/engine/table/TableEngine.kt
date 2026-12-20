@@ -203,6 +203,11 @@ object TableEngine {
                 val bestOverlap = all.maxOf(overlap)
                 val targets = all.filter { overlap(it) == bestOverlap }
                 val r = rows.singleOrNull() ?: return rec(rows.joinToString("; ") { r -> name(r) + ": " + targets.joinToString(", ") { c -> "${c.name} ${show(r, c)}" } } + ".", rows.flatMap { r -> targets.map { cite(r, it.k) } })
+                // The row is there but the asked cell is empty ("Capital" for Jammu and Kashmir): say the table leaves it blank, never "(blank)".
+                if (targets.all { r.text(it.k).isNullOrBlank() }) {
+                    val text = "The table leaves ${targets.joinToString(" and ") { it.name }} blank for ${name(r)}."
+                    return AnswerRecord(Outcome.MISSING, text, text, citations = listOfNotNull(cite(r, label.k)))
+                }
                 rec("${name(r)}: " + targets.joinToString(", ") { c -> "${c.name} ${show(r, c)}" } + ".", targets.map { cite(r, it.k) } + cite(r, label.k))
             }
             Op.COUNT -> rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${rows.joinToString(", ") { name(it) }}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } })
