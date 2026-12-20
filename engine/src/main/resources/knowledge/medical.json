@@ -953,7 +953,17 @@
   "dr",
   "prof",
   "capt",
-  "col"
+  "col",
+  "syed",
+  "sayyed",
+  "shree",
+  "sree",
+  "shaikh",
+  "sheikh",
+  "mohammad",
+  "mohammed",
+  "muhammad",
+  "khwaja"
  ],
  "address_words": "\\b(address|addr|h\\.? ?no|house|flat|plot|road|rd|street|st|nagar|colony|village|vill|post|dist|district|taluk|tehsil|pin|pincode|near|opp|s/o|d/o|w/o)\\b"
 }

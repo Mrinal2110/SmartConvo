@@ -20,3 +20,5 @@ t016	name	OPD-CareOf.txt	What is the patient's name?	Riya Patil
 t017	careof	OPD-CareOf.txt	What are the complaints?	cough
 t018	careof	OPD-CareOf.txt	What are the complaints?	!Suresh
 t019	name	-	Whose reports are these?	Kavya Menon||Riya Patil
+t020	careof	OPD-CareOf2.txt	What are the complaints?	ear pain
+t021	careof	OPD-CareOf2.txt	What are the complaints?	!Syed
