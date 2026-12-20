@@ -12,7 +12,7 @@ import app.smartconvo.engine.structure.StructureQuestions.Companion.cite
  * Also counts rows: all of them, or those holding a value the question names ("how many loans were rejected").
  */
 object RowLookup {
-    private val KEYISH = Regex("(?i)\\b(id|no|num|number|code|ref|reference|name|account|policy|claim|customer|member|card|loan|invoice|order|employee|patient)\\b")
+    private val KEYISH = Regex("(?i)\\b(id|no|num|number|code|ref|reference|name|account|policy|claim|customer|member|card|loan|invoice|order|employee|patient|label|item|title|description|particulars|service|product|test|milestone)\\b")
     private val STOP = setOf("what", "whats", "is", "the", "a", "an", "of", "for", "to", "in", "on", "and", "with", "by", "which", "who", "how",
         "much", "many", "was", "were", "are", "does", "do", "did", "has", "have", "my", "his", "her", "their", "there", "this", "that", "number", "no", "id", "tell", "me", "show", "give", "value")
 
@@ -67,6 +67,10 @@ object RowLookup {
             val hits = mutableListOf<Pair<TableRow, List<Int>>>()
             for (r in t.rows) {
                 val used = keyCols.filter { c -> r.text(c)?.lowercase()?.let { v -> v.isNotEmpty() && v in tokens && (v.any(Char::isLetter) || namedBefore(ql, words(t.columns[c]), v) || v.length >= 5) } == true }
+                    .ifEmpty {
+                        // An item named in words ("a family of four, Bangalore", "knee replacement"): every content word of the row's name is in the question.
+                        keyCols.filter { c -> r.text(c)?.let { v -> words(v).filter { it.length >= 3 && it !in STOP && !it.all(Char::isDigit) }.let { vw -> vw.size >= 2 && vw.all { w -> qWords.any { same(it, w) } } } } == true }
+                    }
                 if (used.isEmpty()) continue
                 // A person's name split over columns ("Mark" | "Taylor") must match in full.
                 val nameCols = keyCols.filter { c -> "name" in words(t.columns[c]) }
@@ -92,7 +96,8 @@ object RowLookup {
             val keyUsed = hits.flatMap { it.second }.toSet()
             // 2. The column: the most question words in its name, not counting the key's own words.
             val keyWords = keyUsed.flatMap { words(t.columns[it]) }.toSet() + hits.flatMap { (r, u) -> u.mapNotNull { r.text(it)?.lowercase() } }
-            val want = content.filter { w -> w !in keyWords && keyWords.none { same(it, w) } }
+            val money = Regex("(?i)\\bhow much\\b|\\b(cost|costs|price|expensive|spend|fees?|charges?)\\b").containsMatchIn(q)
+            val want = (content.filter { w -> w !in keyWords && keyWords.none { same(it, w) } } + if (money) listOf("cost") else emptyList()).distinct()
             if (want.isEmpty()) continue
             // "Who …?" asks for a person: a column holding names wins a tie.
             val who = Regex("(?i)^\\s*who(se|m)?\\b").containsMatchIn(q)
@@ -101,8 +106,12 @@ object RowLookup {
             val name = words(t.columns[col]).joinToString(" ").replaceFirstChar { it.uppercase() }
             val parts = hits.mapNotNull { (r, u) ->
                 val cell = r.cells.getOrNull(col) ?: return@mapNotNull null
-                val key = u.joinToString(", ") { "${words(t.columns[it]).joinToString(" ")} ${r.text(it)}" }
-                Triple(key, cell.text, cell)
+                // Name the row by its readable name when the table has one ("Kota coaching (JEE / NEET)", not "item id kota").
+                val labelCol = t.columns.indices.firstOrNull { c -> words(t.columns[c]).any { it in setOf("label", "item", "title", "description", "particulars") } && words(t.columns[c]).none { it == "id" } && r.text(c) != null }
+                val key = if (labelCol != null) r.text(labelCol)!! else u.joinToString(", ") { "${words(t.columns[it]).joinToString(" ")} ${r.text(it)}" }
+                // What the figure is per ("a month", "per cycle"), when the table says.
+                val basis = t.columns.indices.firstOrNull { c -> c != col && words(t.columns[c]).any { it in setOf("basis", "per", "frequency", "period") } }?.let { r.text(it) }
+                Triple(key, cell.text + (basis?.let { " ($it)" } ?: ""), cell)
             }
             if (parts.isEmpty()) continue
             val text = if (parts.size == 1) "$name for ${parts[0].first}: ${parts[0].second}."
@@ -119,12 +128,18 @@ object RowLookup {
 
     /** "What is the highest credit limit?": the largest (or smallest) number in the column the question names, and whose row it is. */
     private fun extreme(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
-        val hi = Regex("(?i)\\b(highest|largest|biggest|maximum|max|most expensive|top)\\b").containsMatchIn(q)
+        val hi = Regex("(?i)\\b(highest|largest|biggest|maximum|max|most expensive|costliest|top)\\b|\\bcosts? the most\\b").containsMatchIn(q)
         val lo = Regex("(?i)\\b(lowest|smallest|minimum|min|least|cheapest)\\b").containsMatchIn(q)
         if (hi == lo || Regex("(?i)\\b(which|who)\\b.*\\b(most|least)\\b.*\\b(claims|rows|times|often)\\b").containsMatchIn(q)) return null
         val content = qWords.filter { it !in STOP && it !in setOf("highest", "largest", "biggest", "maximum", "max", "lowest", "smallest", "minimum", "min", "least", "top") }
         if (content.isEmpty()) return null
-        val col = t.columns.indices.map { c -> c to score(t.columns[c], content) }.filter { it.second >= 5 }.maxByOrNull { it.second }?.first ?: return null
+        fun numeric(c: Int) = t.rows.count { r -> r.text(c)?.replace(",", "")?.toBigDecimalOrNull() != null } >= t.rows.size / 2
+        val money = Regex("(?i)\\b(cost|costs|price|expensive|costliest|cheapest|spend)\\b").containsMatchIn(q)
+        val col = t.columns.indices.map { c -> c to score(t.columns[c], content) }.filter { it.second >= 5 && numeric(it.first) }.maxByOrNull { it.second }?.first
+            // A table of ranges ("low_inr", "high_inr"): the most costly is the highest top of a range, the cheapest the lowest bottom.
+            ?: (if (money) t.columns.indices.filter { numeric(it) }.firstOrNull { c -> words(t.columns[c]).any { it == (if (hi) "high" else "low") || it == (if (hi) "max" else "min") } }
+                ?: t.columns.indices.filter { numeric(it) }.firstOrNull { c -> words(t.columns[c]).any { it in setOf("price", "amount", "cost", "inr", "rs", "total", "fee") } } else null)
+            ?: return null
         // "minimum payment due" is a column's own name, not a request for the smallest value.
         if (words(t.columns[col]).any { Regex("(?i)^(highest|largest|maximum|max|lowest|smallest|minimum|min|least|top)$").matches(it) }) return null
         if (t.columns.indices.any { c -> t.rows.any { r -> r.text(c)?.lowercase()?.let { v -> v.length >= 1 && namedBefore(q.lowercase(), words(t.columns[c]), v) } == true } }) return null
@@ -132,6 +147,11 @@ object RowLookup {
         if (nums.size < t.rows.size / 2) return null
         val (row, v) = if (hi) nums.maxBy { it.second } else nums.minBy { it.second }
         val cell = row.cells[col]!!
+        val labelCol = t.columns.indices.firstOrNull { c -> words(t.columns[c]).any { it in setOf("label", "item", "title", "description", "particulars") } && words(t.columns[c]).none { it == "id" } && row.text(c) != null }
+        if (labelCol != null) {
+            val text = "${if (hi) "Highest" else "Lowest"} ${words(t.columns[col]).joinToString(" ")}: ${cell.text} (${row.text(labelCol)}), out of ${nums.size} rows."
+            return AnswerRecord(Outcome.CALCULATED, text, text, citations = listOf(cite(cell.doc, cell.block), cite(row.cells[labelCol]!!.doc, row.cells[labelCol]!!.block)), calculation = listOf("${if (hi) "max" else "min"} of ${nums.size} values in ${t.columns[col]}"))
+        }
         val key = row.label.takeIf { it.isNotEmpty() && it != cell.text }?.let { " (row: ${t.columns.getOrNull(row.cells.indexOfFirst { c -> c?.text?.lineSequence()?.first() == it })?.let { c -> words(c).joinToString(" ") + " " } ?: ""}$it)" } ?: ""
         val text = "${if (hi) "Highest" else "Lowest"} ${words(t.columns[col]).joinToString(" ")}: ${cell.text}$key, out of ${nums.size} rows."
         return AnswerRecord(Outcome.CALCULATED, text, text, citations = listOf(cite(cell.doc, cell.block)), calculation = listOf("${if (hi) "max" else "min"} of ${nums.size} values in ${t.columns[col]}"))
