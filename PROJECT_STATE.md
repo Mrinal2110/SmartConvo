@@ -1,0 +1,209 @@
+# PROJECT_STATE — dore core engine learning
+
+Hand-over file. A new Claude session (any account) should be able to continue from this file alone.
+**Update it with every commit** on this branch.
+
+Last updated: 2026-12-20, after commit `16cb285` (see "Last commits").
+
+## 1. Goal
+
+dore (repo `SmartConvo`, app v0.9.4 beta) answers questions about the user's own documents on the phone.
+The current work teaches the **core engine** (`engine/`, pure Kotlin) to read more kinds of papers:
+
+- Indian medical papers (lab reports, prescriptions, discharge summaries, bills, insurance letters, scans, vaccine cards, clinic notes)
+- big tables, laws and acts, addresses, résumés
+
+The engine should learn **terms, not layouts**, so the same rules work on typed papers and OCR.
+
+Owner's vision: the user tags their report next to a reference (a textbook or leaflet), and dore quotes both:
+"your report says X; your reference says Y". dore never gives advice or suggestions.
+
+## 2. Standing rules (owner's, non-negotiable)
+
+1. **No generative AI** and no paid AI APIs. Every answer is extractive (quoted) or computed, always cited, and documents stay on the phone.
+2. **Engine only.** No UI changes. **No APK and no release until the owner says so.** No pull request unless asked.
+3. **Everything goes to GitHub on branch `claude/medical-document-rules`**, with `docs/LEARNING-LOG.md` updated in the same commit (dataset table, plus a rule for every failure).
+4. **Every dataset the owner sends is learning material.** Extract vocabulary, rules and tests; store them per domain in `engine/src/main/resources/knowledge/*` plus a reader.
+5. **Licences:**
+   - Commit data only if its licence allows it (CC BY, Apache-2.0, MIT, CC0), with a credit or notice file.
+   - Data with no licence, or with personal data, stays a **private test outside git**. Commit only made-up look-alikes.
+   - **Real user documents are never committed.**
+6. **Test method:**
+   1. Write blind questions BEFORE the first run, and report the blind score.
+   2. Fix general rules, vocabulary first and code second.
+   3. Run a held-out set with other wording.
+   4. Run the **flip check**: re-run every set and compare each question's PASS/FAIL with the last run (`scripts/harness/run-all.sh` prints `WAS:` / `NOW:` lines). A new rule must not break an old answer.
+7. **Owner's working contract:**
+   - The assistant acts as a skeptical co-founder.
+   - Replies use this format: Current objective / Verdict (PURSUE, PARK, KILL, TEST FIRST) / Why / Strongest objection / Riskiest assumption / Cheapest test / Trimmed next step / Questions (at most 3) / Diversion check.
+   - Plain English. Label anything unverified [ASSUMPTION] or [UNVERIFIED].
+   - The owner wants a **detailed report after each batch**.
+8. Commit identity: `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit ...`
+
+## 3. Where things are
+
+| What | Where |
+|---|---|
+| Question routing | `engine/.../qa/AnswerEngine.kt` `answer()`. Order: library, folder, calculator, exact table row, spec, holder, **places**, medical pre-hook, statement fields, tax bills, row lookup, tables, structure, field-or-prose |
+| Medical reader | `structure/Medical.kt`, `structure/MedicalTerms.kt`, vocabulary `knowledge/medical.json` |
+| Medicine brands | `structure/MedicineNames.kt` + `knowledge/medicines.tsv.gz` (MIT, see notice) |
+| Addresses (city, state, PIN) | `structure/Places.kt` + `knowledge/places.json` (Apache-2.0, see notice) |
+| Big tables (CSV / xlsx rows) | `table/RowLookup.kt` + `knowledge/tables.json` (column words) |
+| Laws and acts (bare-act style) | `structure/Outline.kt` (`BARE_ACT`), `structure/StructureQuestions.kt` (`sectionRef`, `whichSection`, `focus`, `window`) |
+| PDF words and spaces | `layout/Glyphs.kt` |
+| Learning log | `docs/LEARNING-LOG.md` |
+| Data builders | `scripts/make-*.py` (each takes the source file as an argument) |
+| Test runners | `scripts/harness/` (`Dev.kt`, `Probe.kt`, `Reg.kt`, `run-all.sh`) |
+
+## 4. How to build and test
+
+Gradle and Maven Central often refuse this machine (HTTP 429), so build with the plain compiler:
+
+```bash
+mkdir -p /tmp/work && cd /tmp/work
+# Kotlin compiler: unzip kotlin-compiler-<version>.zip from github.com/JetBrains/kotlin/releases → /tmp/work/kotlinc
+# PDFBox: archive.apache.org/dist/pdfbox/2.0.27/pdfbox-app-2.0.27.jar → /tmp/work/pdfbox-app.jar
+WORK=/tmp/work <repo>/scripts/harness/run-all.sh [private set dirs ...]
+```
+
+`run-all.sh` compiles the engine and the runners, then runs:
+
+- every committed 5-column set in `testdata/*/`
+- any private set directories you pass
+- the repo regression (`reg`)
+
+It prints each set's score and the flips since the last run. The first run has nothing to compare with, so it shows every `reg` line as `NOW:`.
+
+**Set format.** `questions.tsv` has 5 tab-separated columns: id, category, file, question, expected.
+
+- `a||b` means any of these must appear.
+- `a&&b` means all of these must appear.
+- `-` means dore must not answer.
+- `!x` means dore answers but never says x.
+
+**Real papers.** For the owner's private real papers (never committed), run:
+`java -cp engine-test.jar:pdfbox-app.jar:kotlinc/lib/kotlin-stdlib.jar:<repo>/engine/src/main/resources ProbeKt <dir> questions.tsv`
+
+## 5. Current scores (2026-12-20, after `16cb285`)
+
+**Committed sets:**
+
+| Set | Score |
+|---|---|
+| medical-dev | 60/60 |
+| medical-heldout | 30/30 |
+| medical-reference | 8/8 |
+| medical-types | 20/21 |
+| medical-clinic-notes | 50/50 |
+| medical-clinic-notes-heldout | 48/48 |
+| medical-medicines | 12/12 |
+| medical-medicines-heldout | 5/6 |
+| tables-lookalike | 11/12 |
+| tables-multikey | 12/12 |
+| cost-index | 14/14 |
+| law-bare-act | 9/9 |
+| places | 8/8 |
+| places-heldout | 6/6 |
+
+**Older repo dev sets, not worked on in this effort (baseline only):**
+
+| Set | Score |
+|---|---|
+| calc-dev | 5/8 |
+| clarify-dev | 3/6 |
+| dates-dev | 4/7 |
+| endings-dev | 7/11 |
+| lists-dev | 0/8 |
+| neighbour-dev | 13/14 |
+| typo-dev | 12/12 |
+| wording-dev | 14/20 |
+| xlsx-dev | 23/30 |
+
+**Repo regression (`reg`, every set through the repo's own checker):** 425/475.
+
+The older figure of 152/179 covered only the sets that existed before this effort. That subset has been unchanged throughout.
+
+**Private sets** (not in git; the owner must re-send the data, see section 7):
+
+| Set | Score |
+|---|---|
+| Owner's real papers, sets 1 / 1-held-out / 2 | 44/44, 20/20, 39/39 |
+| bank, bank2, ins, ins2 (owner's banking and insurance CSVs) | 8/8, 12/12, 7/8, 12/12 |
+| edu, eduh (India education data) | 12/12, 6/6 |
+| coi, coih, coiqa (Constitution; IndianLegal-QA questions) | 14/14, 7/8, 19/30 |
+| cv (résumé PDFs) | 7/12 |
+| jobs, jobsh (India tech jobs) | 8/8, 6/6 |
+
+## 6. Last commits (newest first)
+
+| Commit | What it did |
+|---|---|
+| `16cb285` | Medicines: Indian brand names → what they contain (Indian Medicine Dataset, MIT, 235,846 brands). Brand-led prescription lines are read; "What is Dolo 650?", "Which medicine has metformin?", "How many medicines?" |
+| `65261f3` | Tables: job-listing words (max/min, pay → salary, experience); the which-word picks the column; "highest maximum salary" |
+| `0ee944e` | PDF: spaces kept when letter boxes run wide (fixes "TravelAgent"); US résumé degrees (M.S, B.S, Associate of Arts) |
+| `e353728` | Law: answer the line of an article the question is about; cut long lines around the asked words |
+| `39d1e97` | Places: issuer address, city, state and PIN; state from the city list when not printed |
+| `fede6fe` | Law: bare-act parts ("14. Equality before law.—"); clauses line by line; laws are not medical papers |
+| `2168dcc` | Medical: clinic-note sections (MTS-Dialog, CC BY): family and social history, allergies, past surgery, ROS, disposition |
+| `b5c968a` | Tables: several-key rows (state × level × gender), short names (IIT Bombay), names containing "and" |
+| `41ef8f7` and earlier | Row lookup, cost index, name prefixes, terms-not-layouts medical reader |
+
+## 7. Datasets
+
+**Used and committed** (licence allows):
+
+| Dataset | Licence | Used as |
+|---|---|---|
+| India Cost Index | CC BY | test set |
+| MTS-Dialog | CC BY | clinic-note sets |
+| Indian cities geodata | Apache-2.0 | `places.json` |
+| Indian Medicine Dataset | MIT | `medicines.tsv.gz` |
+| IndianLegal-QA | Apache-2.0 | questions, used privately with the Constitution |
+
+The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
+
+**Used as private tests only.** The owner must re-send these for a new session to re-run them:
+
+- the owner's real medical papers (personal data; never commit)
+- banking and insurance CSVs
+- India education data (no licence file)
+- Constitution of India JSON (no licence file). open-india-law's notes say s.52(1)(q) of the Copyright Act allows reproducing statutes [UNVERIFIED]. The owner has been asked whether to commit it.
+- CV-JD-Matching résumé PDFs (Kaggle, licence not stated)
+- India Tech Job Market 2026 (Kaggle, licence not stated)
+
+**Parked or not used:**
+
+| Dataset | Why |
+|---|---|
+| Indian names lists | no licence; only name prefixes were learned |
+| US surnames | not relevant |
+| awesome-public-datasets, awesome-legal-data | links only |
+| Medical Jargon Simplification | generative rewriting |
+| india-main (GitHub India) | no data |
+| Jobs / India job visualizer (MIT) | occupations; maybe later for résumé titles |
+| open-us-law | US, non-commercial |
+| open-india-law | inventory files only |
+| indian-law-training-dataset | notebooks and links |
+
+## 8. Known misses
+
+1. "Who is the radiologist?" when the signature is a heading line (medical-types t005).
+2. Grouped counts: "Which car make has the most claims?" (ins i008).
+3. "Which article deals with the proclamation of emergency?" picks Article 250, whose long title mentions it (coih h02).
+4. Résumés with "Company Name" placeholders list the employer instead of the role. A degree on the line after its year is missed (cv).
+5. Brands not in the medicine list (e.g. Shelcal) give the dose but not the contents.
+6. tables-lookalike tl02: "Who is insured under policy HP7012?"
+7. The older repo dev sets in section 5 (lists-dev 0/8, etc.) were never part of this effort.
+
+## 9. Next step
+
+Add a Gradle test that runs every committed 5-column set, so the flip check runs without this manual setup. After that, take the known misses one at a time.
+
+**Open question for the owner:** commit the Constitution as a test file, or keep it private?
+
+## 10. Update checklist (every commit)
+
+1. Update the score table and the "Last commits" table.
+2. Add any new dataset to section 7, with its licence and whether it must be re-sent.
+3. Update the known misses.
+4. Update the `LEARNING-LOG.md` row and rules in the same commit.

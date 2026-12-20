@@ -1,0 +1,262 @@
+package app.smartconvo.engine.table
+
+import app.smartconvo.engine.AnswerRecord
+import app.smartconvo.engine.DocumentRevision
+import app.smartconvo.engine.Outcome
+import app.smartconvo.engine.structure.StructureQuestions.Companion.cite
+
+/**
+ * Big data tables (a CSV or sheet with one row per customer, policy or claim): find the row the question names
+ * by its key ("customer 2", "policy 521585", "Mark Taylor"), then the column the question asks for ("credit limit",
+ * "annual premium"). Column names are read as words, so "policy_annual_premium" and "Policy Annual Premium" are one.
+ * Also counts rows: all of them, or those holding a value the question names ("how many loans were rejected").
+ */
+object RowLookup {
+    private val KEYISH = Regex("(?i)\\b(id|no|num|number|code|ref|reference|name|account|policy|claim|customer|member|card|loan|invoice|order|employee|patient|label|item|title|description|particulars|service|product|test|milestone)\\b")
+    private val STOP = setOf("what", "whats", "is", "the", "a", "an", "of", "for", "to", "in", "on", "and", "with", "by", "which", "who", "how",
+        "much", "many", "was", "were", "are", "does", "do", "did", "has", "have", "my", "his", "her", "their", "there", "this", "that", "number", "no", "id", "tell", "me", "show", "give", "value")
+
+    /** "policy_annual_premium", "PolicyAnnualPremium", "Policy Annual Premium" → [policy, annual, premium]. */
+    fun words(s: String): List<String> = s.replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_\\-./]"), " ").lowercase()
+        .split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+
+    /** Everyday words for the words data sets use in column names. Read from knowledge/tables.json. */
+    private val SYN: Map<String, List<String>> by lazy {
+        @Suppress("UNCHECKED_CAST")
+        val raw = RowLookup::class.java.classLoader!!.getResourceAsStream("knowledge/tables.json")?.bufferedReader(Charsets.UTF_8)?.use { app.smartconvo.engine.knowledge.Json.parse(it.readText()) as Map<String, Any?> }
+        @Suppress("UNCHECKED_CAST")
+        (raw?.get("column_words") as? Map<String, List<String>>).orEmpty()
+    }
+    private fun expand(w: String): List<String> = listOf(w) + SYN[w].orEmpty()
+
+    /** How well a column's name covers the question's words: each column word matched counts, unmatched ones cost a little. */
+    private fun score(colName: String, want: List<String>): Int {
+        val cw = words(colName)
+        // A word the question itself uses beats one reached through an everyday synonym ("city" over "live" → address).
+        val direct = cw.count { c -> want.any { same(it, c) } }
+        val matched = cw.count { c -> want.any { w -> expand(w).any { same(it, c) } } }
+        if (matched == 0) return 0
+        return direct * 10 + (matched - direct) * 8 - (cw.size - matched)
+    }
+
+    private fun stem(w: String) = w.removeSuffix("s").removeSuffix("e")
+    /** Data sets misspell their columns ("deductable"): two words match when they differ by a letter or two. */
+    private fun same(a: String, b: String): Boolean {
+        val x = stem(a); val y = stem(b)
+        if (x == y) return true
+        if (x.length < 6 || y.length < 6 || kotlin.math.abs(x.length - y.length) > 2) return false
+        val d = Array(x.length + 1) { IntArray(y.length + 1) }
+        for (i in 0..x.length) d[i][0] = i
+        for (j in 0..y.length) d[0][j] = j
+        for (i in 1..x.length) for (j in 1..y.length) d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + if (x[i - 1] == y[j - 1]) 0 else 1)
+        return d[x.length][y.length] <= 2
+    }
+
+    fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
+        val tables = docs.flatMap { Tables.of(it) }.filter { it.hasHeader && it.rows.size >= 20 && it.columns.size >= 3 }
+        if (tables.isEmpty()) return null
+        val qWords = words(q)
+        val content = qWords.filter { it !in STOP }
+        for (t in tables) {
+            narrowed(q, qWords, t)?.let { return it }
+            count(q, qWords, t)?.let { return it }
+            // 1. The row: a key cell whose value is written in the question, in a column whose name the question also uses or that looks like a key.
+            val ql = q.lowercase()
+            extreme(q, qWords, t)?.let { return it }
+            val tokens = Regex("[A-Za-z0-9][A-Za-z0-9/-]*").findAll(q).map { it.value.lowercase() }.toSet()
+            val keyCols = t.columns.indices.filter { c -> KEYISH.containsMatchIn(words(t.columns[c]).joinToString(" ")) }
+            val hits = mutableListOf<Pair<TableRow, List<Int>>>()
+            for (r in t.rows) {
+                val used = keyCols.filter { c -> r.text(c)?.lowercase()?.let { v -> v.isNotEmpty() && v in tokens && (v.any(Char::isLetter) || namedBefore(ql, words(t.columns[c]), v) || v.length >= 5) } == true }
+                    .ifEmpty {
+                        // An item named in words ("a family of four, Bangalore", "knee replacement"): every content word of the row's name is in the question.
+                        keyCols.filter { c -> r.text(c)?.let { v -> words(v).filter { it.length >= 3 && it !in STOP && !it.all(Char::isDigit) }.let { vw -> vw.size >= 2 && vw.all { w -> qWords.any { same(it, w) } } } || shortName(v, q) } == true }
+                    }
+                if (used.isEmpty()) continue
+                // A person's name split over columns ("Mark" | "Taylor") must match in full.
+                val nameCols = keyCols.filter { c -> "name" in words(t.columns[c]) }
+                if (used.any { it in nameCols } && nameCols.any { c -> r.text(c)?.lowercase()?.let { !it.contains(' ') && it !in tokens } == true }) continue
+                hits += r to used
+            }
+            if (hits.isEmpty()) {
+                // "customer 99999" when no row has it: say so plainly instead of answering from somewhere else.
+                for (c in keyCols) {
+                    val ws = words(t.columns[c]).filter { it !in setOf("id", "no", "num", "number", "code") }
+                    for (w in ws) {
+                        val m = Regex("\\b" + Regex.escape(stem(w)) + "\\w*\\s+(?:(?:id|no|num|number|code|#)\\.?\\s*)?:?\\s*#?([a-z]{0,4}\\d[\\w-]*)").find(ql) ?: continue
+                        val v = m.groupValues[1]
+                        if (t.rows.none { it.text(c)?.lowercase() == v } && t.rows.count { it.text(c) != null } >= t.rows.size / 2) {
+                            val text = "No row in ${t.title ?: t.doc.name} has ${words(t.columns[c]).joinToString(" ")} $v."
+                            return AnswerRecord(Outcome.MISSING, text, text, citations = emptyList())
+                        }
+                    }
+                }
+                continue
+            }
+            if (hits.size > 3) continue
+            val keyUsed = hits.flatMap { it.second }.toSet()
+            // 2. The column: the most question words in its name, not counting the key's own words.
+            val keyWords = keyUsed.flatMap { words(t.columns[it]) }.toSet() + hits.flatMap { (r, u) -> u.mapNotNull { r.text(it)?.lowercase() } }
+            // "How much experience" asks for years, not money.
+            val money = Regex("(?i)\\bhow much\\b(?!\\s+(experience|time|weight|space|data|storage|work|leave|notice))|\\b(cost|costs|price|expensive|spend|fees?|charges?)\\b").containsMatchIn(q)
+            val want = (content.filter { w -> w !in keyWords && keyWords.none { same(it, w) } } + if (money) listOf("cost") else emptyList()).distinct()
+            if (want.isEmpty()) continue
+            // "Who …?" asks for a person: a column holding names wins a tie.
+            val who = Regex("(?i)^\\s*who(se|m)?\\b").containsMatchIn(q)
+            // "Which city is …": the word after which/what names the column asked for, and wins a tie ("city" over "job title").
+            val asked = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)").find(q)?.groupValues?.get(1)?.lowercase()?.takeIf { it !in STOP }
+            val scored = t.columns.indices.filter { it !in keyUsed }.map { c -> c to score(t.columns[c], want) + (if (who && "name" in words(t.columns[c])) 5 else 0) + (if (asked != null && words(t.columns[c]).any { same(it, asked) }) 5 else 0) }.filter { it.second >= 5 }.sortedByDescending { it.second }
+            val col = scored.firstOrNull()?.first ?: continue
+            val name = words(t.columns[col]).joinToString(" ").replaceFirstChar { it.uppercase() }
+            val parts = hits.mapNotNull { (r, u) ->
+                val cell = r.cells.getOrNull(col) ?: return@mapNotNull null
+                // Name the row by its readable name when the table has one ("Kota coaching (JEE / NEET)", not "item id kota").
+                val labelCol = t.columns.indices.firstOrNull { c -> words(t.columns[c]).any { it in setOf("label", "item", "title", "description", "particulars") } && words(t.columns[c]).none { it == "id" } && r.text(c) != null }
+                val key = if (labelCol != null) r.text(labelCol)!! else u.joinToString(", ") { "${words(t.columns[it]).joinToString(" ")} ${r.text(it)}" }
+                // What the figure is per ("a month", "per cycle"), when the table says.
+                val basis = t.columns.indices.firstOrNull { c -> c != col && words(t.columns[c]).any { it in setOf("basis", "per", "frequency", "period") } }?.let { r.text(it) }
+                Triple(key, cell.text + (basis?.let { " ($it)" } ?: ""), cell)
+            }
+            if (parts.isEmpty()) continue
+            val text = if (parts.size == 1) "$name for ${parts[0].first}: ${parts[0].second}."
+            else "$name:\n" + parts.joinToString("\n") { "• ${it.first}: ${it.second}" }
+            return AnswerRecord(Outcome.ANSWERED, text, text.replace("\n• ", ". ").replace("\n", " "), citations = parts.map { cite(it.third.doc, it.third.block) })
+        }
+        return null
+    }
+
+    /** "customer 2", "customer ID 2", "policy number 521585": the column's own word written just before the value. */
+    private fun namedBefore(ql: String, colWords: List<String>, v: String): Boolean = colWords.filter { it !in setOf("id", "no", "num", "number", "code") }.any { w ->
+        Regex("\\b" + Regex.escape(stem(w)) + "\\w*\\s+(?:(?:id|no|num|number|code|#)\\.?\\s*)?:?\\s*" + Regex.escape(v) + "(?![\\w.])").containsMatchIn(ql)
+    }
+
+    /** "What is the highest credit limit?": the largest (or smallest) number in the column the question names, and whose row it is. */
+    private fun extreme(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
+        val hi = Regex("(?i)\\b(highest|largest|biggest|maximum|max|most expensive|costliest|top)\\b|\\bcosts? the most\\b").containsMatchIn(q)
+        val lo = Regex("(?i)\\b(lowest|smallest|minimum|min|least|cheapest)\\b").containsMatchIn(q)
+        if (hi == lo || Regex("(?i)\\b(which|who)\\b.*\\b(most|least)\\b.*\\b(claims|rows|times|often)\\b").containsMatchIn(q)) return null
+        val ext = setOf("highest", "largest", "biggest", "maximum", "max", "lowest", "smallest", "minimum", "min", "least", "top")
+        // "the highest maximum salary": the first word asks for the extreme, a second one names the column (salary_max).
+        val qualifiers = qWords.filter { it in ext }.drop(1).map { when (it) { "maximum" -> "max"; "minimum" -> "min"; else -> it } }
+        val content = qWords.filter { it !in STOP && it !in ext } + qualifiers
+        if (content.isEmpty()) return null
+        fun numeric(c: Int) = t.rows.count { r -> r.text(c)?.replace(",", "")?.toBigDecimalOrNull() != null } >= t.rows.size / 2
+        val money = Regex("(?i)\\b(cost|costs|price|expensive|costliest|cheapest|spend)\\b").containsMatchIn(q)
+        val col = t.columns.indices.map { c -> c to score(t.columns[c], content) }.filter { it.second >= 5 && numeric(it.first) }.maxByOrNull { it.second }?.first
+            // A table of ranges ("low_inr", "high_inr"): the most costly is the highest top of a range, the cheapest the lowest bottom.
+            ?: (if (money) t.columns.indices.filter { numeric(it) }.firstOrNull { c -> words(t.columns[c]).any { it == (if (hi) "high" else "low") || it == (if (hi) "max" else "min") } }
+                ?: t.columns.indices.filter { numeric(it) }.firstOrNull { c -> words(t.columns[c]).any { it in setOf("price", "amount", "cost", "inr", "rs", "total", "fee") } } else null)
+            ?: return null
+        // "minimum payment due" is a column's own name, not a request for the smallest value.
+        if (qualifiers.isEmpty() && words(t.columns[col]).any { Regex("(?i)^(highest|largest|maximum|max|lowest|smallest|minimum|min|least|top)$").matches(it) }) return null
+        if (t.columns.indices.any { c -> t.rows.any { r -> r.text(c)?.lowercase()?.let { v -> v.length >= 1 && namedBefore(q.lowercase(), words(t.columns[c]), v) } == true } }) return null
+        val nums = t.rows.mapNotNull { r -> r.text(col)?.replace(",", "")?.toBigDecimalOrNull()?.let { r to it } }
+        if (nums.size < t.rows.size / 2) return null
+        val (row, v) = if (hi) nums.maxBy { it.second } else nums.minBy { it.second }
+        val cell = row.cells[col]!!
+        // "Which company has the lowest rating?" names the row by its company; otherwise by the table's label or name column.
+        val askedCol = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)").find(q)?.groupValues?.get(1)?.lowercase()?.let { w -> t.columns.indices.filter { c -> c != col && row.text(c) != null && words(t.columns[c]).any { same(it, w) } && words(t.columns[c]).none { it in setOf("id", "no", "num", "code") } && row.text(c)!!.any(Char::isLetter) }.maxByOrNull { c -> if (words(t.columns[c]).any { it in setOf("label", "name", "title", "description") }) 1 else 0 } }
+        val labelCol = askedCol ?: t.columns.indices.firstOrNull { c -> words(t.columns[c]).any { it in setOf("label", "item", "title", "description", "particulars", "name") } && words(t.columns[c]).none { it == "id" } && row.text(c) != null }
+        if (labelCol != null) {
+            val text = "${if (hi) "Highest" else "Lowest"} ${words(t.columns[col]).joinToString(" ")}: ${cell.text} (${row.text(labelCol)}), out of ${nums.size} rows."
+            return AnswerRecord(Outcome.CALCULATED, text, text, citations = listOf(cite(cell.doc, cell.block), cite(row.cells[labelCol]!!.doc, row.cells[labelCol]!!.block)), calculation = listOf("${if (hi) "max" else "min"} of ${nums.size} values in ${t.columns[col]}"))
+        }
+        val key = row.label.takeIf { it.isNotEmpty() && it != cell.text }?.let { " (row: ${t.columns.getOrNull(row.cells.indexOfFirst { c -> c?.text?.lineSequence()?.first() == it })?.let { c -> words(c).joinToString(" ") + " " } ?: ""}$it)" } ?: ""
+        val text = "${if (hi) "Highest" else "Lowest"} ${words(t.columns[col]).joinToString(" ")}: ${cell.text}$key, out of ${nums.size} rows."
+        return AnswerRecord(Outcome.CALCULATED, text, text, citations = listOf(cite(cell.doc, cell.block)), calculation = listOf("${if (hi) "max" else "min"} of ${nums.size} values in ${t.columns[col]}"))
+    }
+
+    /** "How many customers are there?" counts rows; "How many loans were rejected?" counts rows holding "Rejected". */
+    private fun count(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
+        if (!Regex("(?i)^\\s*how many\\b|\\b(number|count) of\\b").containsMatchIn(q)) return null
+        val content = qWords.filter { it !in STOP && it != "total" }
+        val cols = t.columns.indices
+        // A value the question names: a short text cell equal to one of its words ("Rejected", "Auto", "Female").
+        val filters = cols.mapNotNull { c ->
+            val values = t.rows.mapNotNull { it.text(c)?.trim() }.filter { v -> v.length in 2..30 && v.any(Char::isLetter) }.toSet()
+            if (values.size !in 2..30) return@mapNotNull null
+            val v = values.firstOrNull { v -> words(v).let { vw -> vw.isNotEmpty() && vw.all { w -> content.any { same(it, w) } } } } ?: return@mapNotNull null
+            c to v
+        }
+        // "How many claims were fraud?": a yes/no column whose name the question uses ("fraud_reported" = Y).
+        val flags = cols.filter { c -> t.rows.mapNotNull { it.text(c)?.trim()?.lowercase() }.toSet().let { v -> v.isNotEmpty() && v.all { it in setOf("y", "n", "yes", "no", "true", "false", "?") } } &&
+            words(t.columns[c]).any { w -> content.any { same(it, w) } } }
+        if (flags.isNotEmpty() && filters.isEmpty()) {
+            val c = flags.first()
+            val yes = t.rows.filter { it.text(c)?.trim()?.lowercase() in setOf("y", "yes", "true") }
+            val text = "${yes.size} rows where ${words(t.columns[c]).joinToString(" ")} is yes, out of ${t.rows.size} in ${t.title ?: t.doc.name}."
+            return AnswerRecord(Outcome.CALCULATED, text, text, citations = yes.take(3).mapNotNull { it.cells.getOrNull(c) }.map { cite(it.doc, it.block) }, calculation = listOf("${yes.size} of ${t.rows.size} rows counted"))
+        }
+        val rows = if (filters.isEmpty()) t.rows else t.rows.filter { r -> filters.all { (c, v) -> r.text(c)?.trim().equals(v, true) } }
+        if (filters.isEmpty() && !Regex("(?i)\\b(are there|in total|total|altogether|in (the|this) (file|sheet|table|data))\\b").containsMatchIn(q) && content.size > 1) return null
+        val what = if (filters.isEmpty()) "rows" else "rows where " + filters.joinToString(" and ") { (c, v) -> "${words(t.columns[c]).joinToString(" ")} is $v" }
+        val text = "${rows.size} $what in ${t.title ?: t.doc.name}."
+        val cites = (if (filters.isEmpty()) t.rows.take(1) + t.rows.takeLast(1) else rows.take(3)).mapNotNull { r -> (filters.firstOrNull()?.let { r.cells.getOrNull(it.first) } ?: r.cells.firstOrNull { it != null }) }
+            .map { cite(it.doc, it.block) }
+        return AnswerRecord(Outcome.CALCULATED, text, text, citations = cites, calculation = listOf("${rows.size} of ${t.rows.size} data rows counted"))
+    }
+
+    /** Only the several-key exact-row reading, for use ahead of readers that would otherwise take the question. */
+    fun exactRow(q: String, docs: List<DocumentRevision>): AnswerRecord? {
+        val qWords = words(q)
+        return docs.flatMap { Tables.of(it) }.filter { it.hasHeader && it.rows.size >= 20 && it.columns.size >= 3 }.firstNotNullOfOrNull { narrowed(q, qWords, it) }
+    }
+
+    private val SMALL = setOf("of", "and", "for", "the", "in", "at", "&")
+
+    /** "IIT Bombay" for "Indian Institute Of Technology Bombay": a capitalised short form in the question spells the first words' initials, and the rest are written out. */
+    private fun shortName(v: String, q: String): Boolean {
+        val vw = v.lowercase().split(Regex("[^a-z0-9&]+")).filter { it.isNotEmpty() && it !in SMALL }
+        if (vw.size < 3) return false
+        val qw = words(q)
+        return Regex("\\b[A-Z]{2,6}\\b").findAll(q).any { m ->
+            val x = m.value.lowercase()
+            x.length < vw.size && vw.take(x.length).joinToString("") { it.take(1) } == x &&
+                // "NIT Surathkal" for "National Institute Of Technology Karnataka Surathkal": the place, the last word, is enough.
+                (vw.drop(x.length).all { w -> qw.any { same(it, w) } } || vw.last().length >= 4 && qw.any { same(it, vw.last()) })
+        }
+    }
+
+    /** Letters only, so "Ph.D." = "PhD" and "Under Graduate" = "undergraduate". */
+    private fun squash(s: String) = s.lowercase().filter(Char::isLetterOrDigit)
+
+    /**
+     * Long tables keyed by several columns at once (state × level × gender, programme × level × year): every value the question
+     * names narrows the rows; when exactly one row is left, answer the number column the question asks for.
+     */
+    private fun narrowed(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
+        val content = qWords.filter { it !in STOP }
+        val qs = squash(q); val qSquashed = q.lowercase().split(Regex("\\s+")).map(::squash).toSet()
+        // A column left blank in older years (girls, boys) is still a number column: judge it by the cells that are filled.
+        fun numeric(c: Int) = t.rows.mapNotNull { r -> r.text(c)?.trim()?.takeIf { it.isNotEmpty() } }.let { f -> f.isNotEmpty() && f.count { it.replace(",", "").toBigDecimalOrNull() != null } >= f.size * 9 / 10 }
+        val filters = t.columns.indices.filter { !numeric(it) || t.rows.mapNotNull { r -> r.text(it) }.all { v -> Regex("\\d{4}(-\\d{2,4})?").matches(v.trim()) } }.mapNotNull { c ->
+            val values = t.rows.mapNotNull { it.text(c)?.trim() }.filter { it.length in 2..40 }.toSet()
+            if (values.size !in 2..120) return@mapNotNull null
+            val hit = values.filter { v ->
+                if (Regex("\\d{4}(-\\d{2,4})?").matches(v)) return@filter Regex("(?<![\\d-])" + Regex.escape(v) + "(?![\\d-])").containsMatchIn(q)
+                val vw = words(v).filter { it !in STOP && it !in SMALL }
+                vw.isNotEmpty() && (vw.all { w -> content.any { same(it, w) } } || (squash(v).length >= 3 && squash(v) in qSquashed) || (vw.size >= 2 && squash(v).length >= 6 && squash(v) in qs))
+            }.maxByOrNull { squash(it).length } ?: return@mapNotNull null
+            c to hit
+        }
+        if (filters.size < 2) return null
+        val rows = t.rows.filter { r -> filters.all { (c, v) -> r.text(c)?.trim() == v } }
+        if (rows.size != 1) return null
+        val row = rows.single()
+        val used = filters.map { it.first }.toSet()
+        val keyWords = used.flatMap { words(t.columns[it]) }.toSet() + filters.flatMap { words(it.second) }
+        val want = content.filter { w -> keyWords.none { same(it, w) } }
+        val nums = t.columns.indices.filter { it !in used && numeric(it) }
+        val scored = nums.map { c -> c to score(t.columns[c], want) }.filter { it.second >= 5 }
+        val best = scored.maxOfOrNull { it.second }
+        // "girls enrolled" names two columns equally (enrolled, girls): show both rather than guess.
+        val cols = (if (best != null) scored.filter { it.second == best }.map { it.first }.take(3) else listOfNotNull(nums.singleOrNull()))
+            .filter { row.cells.getOrNull(it) != null }
+        if (cols.isEmpty()) return null
+        val where = filters.joinToString(", ") { it.second }
+        fun label(c: Int) = words(t.columns[c]).joinToString(" ").replaceFirstChar { it.uppercase() }
+        val text = if (cols.size == 1) "${label(cols[0])} for $where: ${row.cells[cols[0]]!!.text}."
+            else "For $where:\n" + cols.joinToString("\n") { "• ${label(it)}: ${row.cells[it]!!.text}" }
+        return AnswerRecord(Outcome.ANSWERED, text, text.replace(":\n• ", ": ").replace("\n• ", "; "), citations = cols.map { cite(row.cells[it]!!.doc, row.cells[it]!!.block) })
+    }
+}

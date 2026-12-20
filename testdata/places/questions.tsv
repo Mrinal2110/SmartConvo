@@ -1,0 +1,10 @@
+# Made-up papers with Indian addresses. Written before the first run.
+# Format: id, category, file, question, expected ("a&&b" all, "a||b" any; "-" = must not answer). Names, numbers and clinics are made up.
+g01	city	OPD-Kurnool.txt	Which city is the clinic in?	Kurnool
+g02	state	OPD-Kurnool.txt	Which state is the clinic in?	Andhra Pradesh
+g03	pin	OPD-Kurnool.txt	What is the pin code of the clinic?	518002
+g04	city	Bill-Hyderabad.txt	Where is the hospital located?	Banjara Hills||Hyderabad
+g05	state	Bill-Hyderabad.txt	Which state is the hospital in?	Telangana
+g06	city	Lab-Navi-Mumbai.txt	Which city is the lab in?	Navi Mumbai
+g07	state	Lab-Navi-Mumbai.txt	In which state is the lab?	Maharashtra
+g08	address	Lab-Navi-Mumbai.txt	What is the lab's address?	Sector 17

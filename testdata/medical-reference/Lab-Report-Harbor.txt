@@ -1,0 +1,10 @@
+HARBOR CITY DIAGNOSTICS
+Patient: Ms. Leela Rao    Age/Sex: 45/F    Collected: 22/06/2026
+LIPID PROFILE
+Total Cholesterol      228 mg/dL     (< 200)      H
+LDL Cholesterol        151 mg/dL     (< 100)      H
+HDL Cholesterol        38 mg/dL      (> 50)       L
+Triglycerides          176 mg/dL     (< 150)      H
+SUGAR
+Fasting Blood Sugar    104 mg/dL     (70 - 100)   H
+HbA1c                  5.9 %         (4.0 - 5.6)  H

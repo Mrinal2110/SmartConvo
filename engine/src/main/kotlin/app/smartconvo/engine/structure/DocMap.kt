@@ -21,7 +21,7 @@ import java.time.YearMonth
  */
 object DocMap {
     enum class Element { TITLE, TEXT, LIST_ITEM, TABLE_CELL, KEY_VALUE, ADDRESS, CONTACT, FURNITURE }
-    enum class Type(val word: String) { RESUME("résumé"), INVOICE("bill"), STATEMENT("statement"), LETTER("letter"), LAW("legal document"), GENERIC("document") }
+    enum class Type(val word: String) { RESUME("résumé"), INVOICE("bill"), STATEMENT("statement"), LETTER("letter"), LAW("legal document"), MEDICAL("medical document"), GENERIC("document") }
 
     data class Fact(val label: String, val value: String, val citation: Citation?, val verified: Boolean, val corrected: Boolean = false)
     data class Digest(val doc: DocumentRevision, val type: Type, val summary: String?, val facts: List<Fact>, val warnings: List<String>) {
@@ -46,8 +46,9 @@ object DocMap {
         Resume.of(doc).isResume() -> Type.RESUME
         Transactions.of(doc).isNotEmpty() -> Type.STATEMENT
         Parties.isBill(doc) -> Type.INVOICE
+        Medical.isMedical(doc) -> Type.MEDICAL
         Letters.signer(doc) != null && Letters.recipient(doc) != null -> Type.LETTER
-        doc.blocks.count { Regex("(?i)^\\s*(section|article|clause|chapter)\\s+\\d").containsMatchIn(it.text) } >= 3 -> Type.LAW
+        doc.blocks.count { Regex("(?i)^\\s*(section|article|clause|chapter)\\s+\\d").containsMatchIn(it.text) || Outline.BARE_ACT.containsMatchIn(it.text) } >= 3 -> Type.LAW
         else -> Type.GENERIC
     }
 
