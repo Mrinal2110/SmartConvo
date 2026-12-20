@@ -402,7 +402,7 @@ private fun PremiumSheet(onClose: () -> Unit) {
 
 /** Names one My Space import batch, so a drawer that was closed stays closed until the next batch. */
 private fun batchKey(vm: AppViewModel): String {
-    val batch = vm.imports.drop(vm.batchStart)
+    val batch = vm.imports.drop(vm.batchStart).filterNot { it.auto }
     return "${vm.batchStart}:${batch.firstOrNull()?.name}:${batch.size}"
 }
 
@@ -411,7 +411,8 @@ private fun batchKey(vm: AppViewModel): String {
  * "N of M" for several files, and the person's own hashtags drifting past (never words from the file).
  */
 private fun spaceFlight(vm: AppViewModel, gone: String, close: (String) -> Unit, chooseFile: () -> Unit, camera: () -> Unit): Flight? {
-    val batch = vm.imports.drop(vm.batchStart)
+    // Followed-folder rescans run quietly (Master, 20 Dec: the drawer showed with no upload of theirs).
+    val batch = vm.imports.drop(vm.batchStart).filterNot { it.auto }
     if (batch.isEmpty()) return null
     val key = batchKey(vm)
     if (key == gone) return null
