@@ -726,3 +726,21 @@ def test_premium_sign_up_is_kept_and_reported_with_the_look(world):
     stored = world["be"].db.collection("users").document(s.uid).get().to_dict()["premium"]
     assert stored["name"] == "Asha Rao" and stored["mobile"] == "+919876543210" and stored["city"] == "Pune"
     assert world["guest"].put("/me/premium", {"name": "Guest", "mobile": "9876543210", "city": "Pune"}).status_code in (401, 403)
+
+
+def test_ink_button_only_for_admins_and_listed_usernames(world):
+    from smartcloud.communities import config
+    s, f, db = world["stranger"], world["follower"], world["be"].db
+    config.invalidate()
+    assert s.get("/app/look").json()["ink"] is None
+    db.collection("users").document(s.uid).set({"username": "asha_r"}, merge=True)
+    db.collection("config").document("ink_button").set(config.validate("ink_button", {"allow_usernames": ["@Asha_R", "bad name!"]}))
+    config.invalidate()
+    ink = s.get("/app/look").json()["ink"]
+    assert ink["label"] == "AI" and ink["size_dp"] == 50 and "allow_usernames" not in ink
+    assert f.get("/app/look").json()["ink"] is None
+    db.collection("staff").document(f.uid).set({"active": True, "role": "admin"})
+    assert f.get("/app/look").json()["ink"] is not None
+    db.collection("staff").document(f.uid).delete()
+    db.collection("config").document("ink_button").delete()
+    config.invalidate()

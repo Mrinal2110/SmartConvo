@@ -437,6 +437,7 @@ def revoke(uid: str, s: Staff = Depends(admin_fresh)) -> dict:
 def get_settings(s: Staff = Depends(any_staff)) -> dict:
     config.invalidate()
     return {"moderation": config.get("moderation"), "switches": config.get("switches"), "home": config.get("home"),
+            "ink_button": config.get("ink_button"),
             "bounds": config.BOUNDS, "editable": s.admin,
             "info": {"usage_retention_days": RETENTION_DAYS, "audit_retention_days": audit.RETENTION_DAYS,
                      "removed_hold_days": 30, "ga4_forwarding": bool(GA4_ID and GA4_SECRET),
@@ -449,6 +450,7 @@ class SettingsIn(BaseModel):
     moderation: dict | None = None
     switches: dict | None = None
     home: dict | None = None
+    ink_button: dict | None = None
     reason: str = Field(default="", max_length=300)
 
 
@@ -456,7 +458,7 @@ class SettingsIn(BaseModel):
 def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
     changed = {}
-    for name in ("moderation", "switches", "home"):
+    for name in ("moderation", "switches", "home", "ink_button"):
         value = getattr(body, name)
         if value is None:
             continue

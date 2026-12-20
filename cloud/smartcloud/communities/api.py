@@ -1430,8 +1430,22 @@ def app_look(c: Caller = Depends(caller)) -> dict:
     """Home's look, set by admins in DoRe Console (config/home), and the Free/Premium gate (config/switches),
     with whether this person finished the dore sign-up (which opens Community while the gate is on)."""
     db = backend.get().db
-    signed_up = bool(((db.collection("users").document(c.uid).get().to_dict() or {}).get("premium") or {}).get("signed_up_at"))
-    return {"home": config.get("home"), "plan": {"premium_gate": config.get("switches")["premium_gate"], "signed_up": signed_up}}
+    me = db.collection("users").document(c.uid).get().to_dict() or {}
+    signed_up = bool((me.get("premium") or {}).get("signed_up_at"))
+    return {"home": config.get("home"), "plan": {"premium_gate": config.get("switches")["premium_gate"], "signed_up": signed_up},
+            "ink": _ink_for(db, c, me)}
+
+
+def _ink_for(db, c: Caller, me: dict) -> dict | None:
+    """The AI ink button's settings, only for DoRe admins and the usernames Console lists; None hides the button."""
+    ink = config.get("ink_button")
+    if not ink["enabled"] or c.anonymous:
+        return None
+    allowed = (me.get("username") or "").lower() in ink["allow_usernames"]
+    if not allowed:
+        staff = db.collection("staff").document(c.uid).get().to_dict() or {}
+        allowed = bool(staff.get("active")) and staff.get("role") == "admin"
+    return {k: v for k, v in ink.items() if k != "allow_usernames"} if allowed else None
 
 
 class PremiumSignUpIn(BaseModel):
