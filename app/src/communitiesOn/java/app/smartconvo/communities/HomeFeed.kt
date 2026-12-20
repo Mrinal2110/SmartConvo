@@ -239,6 +239,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
         PlanGate.signUp = { n, m, c -> Api.premiumSignUp(n, m, c) }
     }
     LaunchedEffect(look.ink) { app.smartconvo.ui.InkGate.settings = look.ink }
+    LaunchedEffect(look.motion) { app.smartconvo.ui.MotionGate.settings = look.motion }
     // Gate on and not signed up with dore (Master, 20 Dec): the feed shows and scrolls, hashtags still filter it,
     // but opening a post, a file or a community, and Useful, Repost and Save, ask for the dore sign-up instead.
     fun gated(go: () -> Unit) { if (PlanGate.locked) PlanGate.ask = true else go() }
@@ -618,7 +619,7 @@ private fun FeedCard(
         // (Master, 20 Dec: it didn't show before), in a grey dark enough to see; the solid light line stays between posts.
         Column(Modifier.padding(top = 8.dp)) {
             filesOf(p).forEach { f ->
-                DottedLine(ink.strong)
+                if (look.fileDots) DottedLine(ink.strong)
                 FileRow(p.kind, f, look, ink)
             }
         }
@@ -883,7 +884,7 @@ private fun DetailSheet(
             }
         }
         files.forEachIndexed { i, f ->
-            if (i > 0) DottedLine(ink.strong)
+            if (i > 0 && look.fileDots) DottedLine(ink.strong)
             val on = f.index in picked
             Box(Modifier.pressable(enabled = !running, label = if (on) "Don't download ${f.name}" else "Download ${f.name}") {
                 picked = if (on) picked - f.index else picked + f.index; done = false

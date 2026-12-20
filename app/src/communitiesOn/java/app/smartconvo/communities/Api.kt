@@ -41,6 +41,8 @@ data class HomeLook(
     val signedUp: Boolean = false,
     // The AI ink button's settings; null = hidden (the cloud sends them only to admins and listed usernames).
     val ink: app.smartconvo.ui.InkSettings? = null,
+    val motion: app.smartconvo.ui.MotionSettings = app.smartconvo.ui.MotionSettings(),
+    val fileDots: Boolean = true,
 )
 
 /** One file of a post (a post carries 1 to 5). [index] 0 is the main file; its name is the post's title. */
@@ -312,7 +314,7 @@ object Api {
     @Volatile var lastLookRaw: String? = null
 
     /** A Home look saved from [lastLookRaw]. */
-    fun lookOf(raw: String): HomeLook = runCatching { JSONObject(raw).let { lookFrom(it.optJSONObject("home"), it.optJSONObject("plan")).copy(ink = inkOf(it.optJSONObject("ink"))) } }.getOrDefault(HomeLook())
+    fun lookOf(raw: String): HomeLook = runCatching { JSONObject(raw).let { lookFrom(it.optJSONObject("home"), it.optJSONObject("plan")).copy(ink = inkOf(it.optJSONObject("ink")), motion = motionOf(it.optJSONObject("motion"))) } }.getOrDefault(HomeLook())
 
     private fun inkOf(o: JSONObject?): app.smartconvo.ui.InkSettings? {
         if (o == null) return null
@@ -327,6 +329,19 @@ object Api {
             points = i("points", d.points, 16, 64), sizeDp = i("size_dp", d.sizeDp, 40, 60), marginDp = i("margin_dp", d.marginDp, 8, 24),
             label = o.optString("label", d.label).take(4).ifBlank { d.label }, revealAt = i("reveal_at", d.revealAt, 40, 100),
             fadeMs = i("fade_ms", d.fadeMs, 0, 400),
+            scrambleOn = o.optBoolean("scramble_on", d.scrambleOn), scrambleMs = i("scramble_ms", d.scrambleMs, 30, 200),
+        )
+    }
+
+    /** Chat typing, the upload drawer and My Space lines (Console App look). Defaults when an older cloud sends none. */
+    private fun motionOf(o: JSONObject?): app.smartconvo.ui.MotionSettings {
+        val d = app.smartconvo.ui.MotionSettings()
+        if (o == null) return d
+        fun i(k: String, def: Int, lo: Int, hi: Int) = if (o.has(k)) o.optInt(k, def).coerceIn(lo, hi) else def
+        return app.smartconvo.ui.MotionSettings(
+            typeOn = o.optBoolean("type_on", d.typeOn), typeLps = i("type_lps", d.typeLps, 10, 120), typeMaxMs = i("type_max_ms", d.typeMaxMs, 500, 5000),
+            planeMs = i("plane_ms", d.planeMs, 300, 3000), planeCloseMs = i("plane_close_ms", d.planeCloseMs, 0, 3000),
+            hideBtnMs = i("hide_btn_ms", d.hideBtnMs, 500, 10000), spaceLines = o.optBoolean("space_lines", d.spaceLines),
         )
     }
 
@@ -334,7 +349,7 @@ object Api {
     suspend fun look(): HomeLook {
         val o = call("GET", "/app/look")
         lastLookRaw = o.toString()
-        return lookFrom(o.optJSONObject("home"), o.optJSONObject("plan")).copy(ink = inkOf(o.optJSONObject("ink")))
+        return lookFrom(o.optJSONObject("home"), o.optJSONObject("plan")).copy(ink = inkOf(o.optJSONObject("ink")), motion = motionOf(o.optJSONObject("motion")))
     }
 
     private fun lookFrom(d: JSONObject?, plan: JSONObject? = null): HomeLook {
@@ -359,7 +374,7 @@ object Api {
             showLoved = b("show_loved", x.showLoved), showAsk = b("show_ask", x.showAsk), showCounts = b("show_counts", x.showCounts),
             showCharCount = b("show_char_count", x.showCharCount), showEnd = b("show_end", x.showEnd), doubleTapSource = b("double_tap_source", x.doubleTapSource),
             ledColours = b("led_colours", x.ledColours), panelPadDp = i("panel_pad_dp", x.panelPadDp, 6, 28), tileDp = i("tile_dp", x.tileDp, 32, 80),
-            postBox = if (t("post_box", x.postBox) == "boxes") "boxes" else "lines",
+            postBox = if (t("post_box", x.postBox) == "boxes") "boxes" else "lines", fileDots = b("file_dots", x.fileDots),
             showUseful = b("show_useful", x.showUseful), showRepost = b("show_repost", x.showRepost), fxOn = b("fx_on", x.fxOn),
             fxParticles = i("fx_particles", x.fxParticles, 0, 30), fxSpeed = i("fx_speed", x.fxSpeed, 50, 200),
             fxTint = if (t("fx_tint", x.fxTint) == "colour") "colour" else "ink",
