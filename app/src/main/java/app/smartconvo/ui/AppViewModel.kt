@@ -98,6 +98,8 @@ data class ImportStatus(
     val name: String, val state: String, val ok: Boolean?, val detail: String? = null,
     val stage: ImportStage = ImportStage.UPLOAD, val step: Float = 0f, val stepNote: String? = null,
     val scanned: Boolean = false,
+    /** Started by dore itself (a followed folder's rescan), not by the person: no upload drawer for it. */
+    val auto: Boolean = false,
 )
 
 /** The named steps shown on the progress card. SCAN only appears for pages that need OCR. */
@@ -658,25 +660,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 walk(tree, android.provider.DocumentsContract.getTreeDocumentId(tree), 0)
             }
             prefs.edit().putStringSet(key("seen_files"), seenFiles.toSet()).apply()
-            if (found.isNotEmpty()) withContext(Dispatchers.Main) { import(found.take(50)) }
+            if (found.isNotEmpty()) withContext(Dispatchers.Main) { import(found.take(50), auto = true) }
         }
     }
 
-    fun import(uris: List<Uri>, replaceDocId: String? = null) {
+    fun import(uris: List<Uri>, replaceDocId: String? = null, auto: Boolean = false) {
         val resolver = getApplication<Application>().contentResolver
-        for (uri in uris) importOne(displayName(uri), { fileSize(uri) }, { resolver.openInputStream(uri) }, replaceDocId, null)
+        for (uri in uris) importOne(displayName(uri), { fileSize(uri) }, { resolver.openInputStream(uri) }, replaceDocId, null, auto)
     }
 
     /** Imports a file that arrived as bytes (a community publication). [onDone] gets the new document id, or null. */
     fun importBytes(name: String, bytes: ByteArray, onDone: (String?) -> Unit) =
         importOne(name, { bytes.size.toLong() }, { bytes.inputStream() }, null, onDone)
 
-    private fun importOne(name: String, sizeOf: () -> Long, open: () -> java.io.InputStream?, replaceDocId: String?, onDone: ((String?) -> Unit)?) {
+    private fun importOne(name: String, sizeOf: () -> Long, open: () -> java.io.InputStream?, replaceDocId: String?, onDone: ((String?) -> Unit)?, auto: Boolean = false) {
         val lib = library ?: run { onDone?.invoke(null); return }
         if (imports.none { it.ok == null }) batchStart = imports.size
         run {
             val pos = imports.size
-            imports += ImportStatus(name, "Uploading", null)
+            imports += ImportStatus(name, "Uploading", null, auto = auto)
             // Progress for the card: posted to the main thread, never moving backwards past a finished file.
             fun stage(s: ImportStage, step: Float = 0f, note: String? = null) {
                 viewModelScope.launch(Dispatchers.Main) {
@@ -740,7 +742,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     ImportStatus(name, "Not imported", false, "Unexpected error while reading the file.")
                 }
                 withContext(Dispatchers.Main) {
-                    if (pos < imports.size) imports[pos] = status
+                    if (pos < imports.size) imports[pos] = status.copy(auto = auto)
                     refresh()
                     // With usage stats on: the kind of file and how it read, or why it failed. Never the name or text.
                     if (newDocId != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.IMPORT_SUCCESS, facts)

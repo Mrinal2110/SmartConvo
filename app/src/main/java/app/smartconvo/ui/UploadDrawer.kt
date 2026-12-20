@@ -195,7 +195,8 @@ private fun Flightpath(progress: Float, words: List<String>, paper: androidx.com
         }
         Plane(
             paper,
-            Modifier.align(Alignment.CenterStart).size(22.dp).layoutFraction(at, dy = (bob?.value ?: 0f) * 3f),
+            // Position first, then size: sized first, the plane was measured 0 wide and never showed (build 115).
+            Modifier.align(Alignment.CenterStart).layoutFraction(at, dy = (bob?.value ?: 0f) * 3f).size(22.dp),
         )
     }
 }
