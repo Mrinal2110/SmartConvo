@@ -371,6 +371,8 @@ class AnswerEngine(
         if (forced == null) (app.smartconvo.engine.structure.StatementFields.answer(q, idx.docs) ?: rawQuestion.takeIf { it != q }?.let { app.smartconvo.engine.structure.StatementFields.answer(it, idx.docs) })?.let { return routed("statement-field", it) }
         // Tax demand bills read their own "pay by" table (month rows, rebate) before the general table reader.
         if (forced == null) app.smartconvo.engine.structure.TaxBills.answer(q, idx.docs)?.let { return routed("tax-bill", it) }
+        // Big data tables (one row per customer, policy, claim): the row named by its key, then the column asked for.
+        if (forced == null && Claims.statement(q) == null) app.smartconvo.engine.table.RowLookup.answer(rawQuestion.ifEmpty { q }, idx.docs)?.let { return routed("row-lookup", it) }
         // Tables: statement transactions, a given row or column, invoice items, fee charts.
         if (forced == null && Claims.statement(q) == null && (!EXPLAIN.containsMatchIn(q) || TableQuestions.looksTabular(q))) tableQuestions.answer(q, idx.docs)?.let { return routed("table", it) }
         // Lab slice 2: general tables (lookup, filter, count, sum, average, min, max, top N, group, compare).
@@ -417,6 +419,8 @@ class AnswerEngine(
         }
         EXPLAIN.find(q)?.let { m -> explain(ctx, m.groupValues[1])?.let { return routed("explain", it) } }
         val rangeQuestion = CONDITION.containsMatchIn(q) && Numbers.quantities(q).any { it.unit != null }
+        // "Was a police report available for policy 342868?": a yes/no question about one row of a data table is a lookup, not a claim to check.
+        if (forced == null && Claims.statement(q) != null) app.smartconvo.engine.table.RowLookup.answer(rawQuestion.ifEmpty { q }, idx.docs)?.let { return routed("row-lookup", it) }
         if (!rangeQuestion) Claims.statement(q)?.let { return routed("claim", verify(ctx, it)) }
         if (labelOwnsIntent) return routed("label-intent", fieldOrProse(ctx))
 

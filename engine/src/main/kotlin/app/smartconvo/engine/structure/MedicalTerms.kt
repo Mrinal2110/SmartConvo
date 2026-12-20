@@ -37,6 +37,40 @@ object MedicalTerms {
     @Suppress("UNCHECKED_CAST")
     val hinglish: Set<String> = (raw["hinglish"] as List<String>).toSet()
 
+    data class Group(val name: String, val ask: Regex, val tests: List<String>)
+    @Suppress("UNCHECKED_CAST")
+    val groups: List<Group> = list("groups").map { g -> (g as Map<String, Any?>).let { Group(it["name"] as String, ci(it["ask"] as String), it["tests"] as List<String>) } }
+    val groupAsk = ci(raw["group_ask"] as String)
+    data class Vaccine(val name: String, val aliases: List<String>)
+    @Suppress("UNCHECKED_CAST")
+    val vaccines: List<Vaccine> = list("vaccines").map { v -> (v as Map<String, Any?>).let { Vaccine(it["name"] as String, it["aliases"] as List<String>) } }
+    @Suppress("UNCHECKED_CAST")
+    private val radiology = raw["radiology"] as Map<String, Any?>
+    val modalities = ci(radiology["modalities"] as String)
+    @Suppress("UNCHECKED_CAST")
+    val regions: Map<String, String> = radiology["regions"] as Map<String, String>
+    val studyDate = Regex(radiology["study_date"] as String)
+    @Suppress("UNCHECKED_CAST")
+    val kinds: List<kotlin.Pair<String, Regex>> = list("kinds").map { k -> (k as Map<String, Any?>).let { it["kind"] as String to ci(it["anchors"] as String) } }
+
+    /** "Smt.", "Kum.", "Shri", "Mohd.": words printed before Indian names (learned from an Indian names list). */
+    @Suppress("UNCHECKED_CAST")
+    val namePrefixes: Set<String> = (raw["name_prefixes"] as List<String>).toSet()
+    val addressWords = ci(raw["address_words"] as String)
+
+    /** "C/O Shri Suresh Patil, H.No 12": care of a person on an address line, not "complaints of". */
+    fun careOf(line: String, after: String): Boolean {
+        val next = after.trimStart().split(Regex("[\\s,]+")).firstOrNull()?.lowercase()?.trimEnd('.') ?: return false
+        return next in namePrefixes || addressWords.containsMatchIn(line)
+    }
+
+    /** "Is my liver ok?", "How is my kidney function?": a body system, asked about as a whole. */
+    fun askedGroup(q: String): Group? {
+        val s = plain(q)
+        if (!groupAsk.containsMatchIn(s)) return null
+        return groups.firstOrNull { it.ask.containsMatchIn(s) }
+    }
+
     /** Everyday or Hinglish words dropped before matching a test name ("mera sugar kitna hai" → "sugar"). */
     fun plain(q: String) = q.lowercase().split(Regex("\\s+")).filter { it !in hinglish }.joinToString(" ")
 
@@ -49,7 +83,8 @@ object MedicalTerms {
     /** The test a question asks about: the longest match of any test's question pattern. */
     fun askedTest(q: String): Test? {
         val s = plain(q)
-        return tests.mapNotNull { t -> t.ask.findAll(s).maxOfOrNull { it.value.length }?.let { t to it } }.maxByOrNull { it.second }?.first
+        // A test whose own printed name is in the question ("ALT") beats one that only shares a topic word ("liver").
+        return tests.mapNotNull { t -> t.ask.findAll(s).maxOfOrNull { it.value.length }?.let { len -> t to len + (if (t.aliases.any { a -> aliasRe(a).containsMatchIn(s) }) 100 else 0) } }.maxByOrNull { it.second }?.first
     }
 
     // ------------------------------------------------------------------ line stream
@@ -128,6 +163,8 @@ object MedicalTerms {
     // ------------------------------------------------------------------ sections by heading words
 
     private val ALL_HEADINGS = sections.flatMap { s -> s.headings.map { it to s.key } }.sortedByDescending { it.first.length }
+    /** One heading can stand for two sections ("Imp" is the diagnosis on an OPD note and the impression on a scan report). */
+    private fun keysOf(h: String) = ALL_HEADINGS.filter { it.first == h }.map { it.second }.distinct()
     private val SHORT_INLINE = setOf("c/o", "k/c/o", "o/e", "imp", "adv", "rx", "h/o", "came with c/o")
 
     /** "Final Diagnosis" then its paragraph; "Imp: UTI." inside a line; "K/c/o T2DM" mid-sentence. */
@@ -139,25 +176,26 @@ object MedicalTerms {
         }
         for ((i, seg) in segs.withIndex()) {
             val t = seg.text
-            headingAt(t)?.let { (h, key) ->
+            headingAt(t)?.takeUnless { (h, _) -> h.equals("c/o", true) && careOf(t, t.substringAfter(t.substring(0, minOf(t.length, t.lowercase().indexOf("c/o") + 3)))) }?.let { (h, key) ->
                 val rest = t.replaceFirst(Regex("^\\s*(\\d+[.)]\\s*)?" + Regex.escape(h) + "\\s*[:\\-–]?\\s*", RegexOption.IGNORE_CASE), "")
                 if (rest.isNotBlank()) {
                     val cut = cutAtNextHeading(rest)
                     val st = seg.start + t.indexOf(cut).coerceAtLeast(0)
-                    out += Medical.Section(key, cut.trim(), doc, seg.block, st, st + cut.trim().length)
+                    for (k in keysOf(h)) out += Medical.Section(k, cut.trim(), doc, seg.block, st, st + cut.trim().length)
                 } else if (seg.block.kind != BlockKind.CELL) { // a heading cell is a table's column title, not a section
-                    val body = segs.drop(i + 1).takeWhile { headingAt(it.text) == null && !(it.block.kind == BlockKind.HEADING) }.take(6)
-                    if (body.isNotEmpty() && body[0].block !== seg.block) {
+                    val body = segs.drop(i + 1).takeWhile { headingAt(it.text) == null && !(it.block.kind == BlockKind.HEADING) && !Regex("^\\s*Dr\\.?\\s").containsMatchIn(it.text) }.take(6)
+                    if (body.isNotEmpty()) {
                         val text = body.joinToString(" ") { it.text.trim() }
-                        out += Medical.Section(key, text, doc, body[0].block, body[0].start, body[0].end, body.drop(1).map { it.block }.distinct().filter { it !== body[0].block })
+                        for (k in keysOf(h)) out += Medical.Section(k, text, doc, body[0].block, body[0].start, body[0].end, body.drop(1).map { it.block }.distinct().filter { it !== body[0].block })
                     }
                 }
             }
             // Short forms written inside a sentence: "came with c/o fever x 3 days", "K/c/o T2DM".
             for (h in SHORT_INLINE) {
                 val m = Regex("(?<![A-Za-z/])" + Regex.escape(h) + "(?![A-Za-z/])\\s*[:\\-]?\\s*", RegexOption.IGNORE_CASE).find(t) ?: continue
-                if (m.range.first <= 2) continue // at the line start it was read above
-                val key = ALL_HEADINGS.first { it.first == h }.second
+                if (m.range.first <= 2 && headingAt(t) != null) continue // a heading at the line start was read above; "c/o cough x 2 days" with no colon is read here
+                if (h == "c/o" && careOf(t, t.substring(m.range.last + 1))) continue
+                val key = ALL_HEADINGS.firstOrNull { it.first == h }?.second ?: continue
                 val body = cutAtNextHeading(t.substring(m.range.last + 1)).substringBefore(". ").trimEnd('.').trim()
                 if (body.isNotEmpty()) { val st = seg.start + m.range.last + 1; out += Medical.Section(key, body, doc, seg.block, st, st + body.length) }
             }

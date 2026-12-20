@@ -1,0 +1,14 @@
+# Made-up policy register (scripts/make-table-lookalikes.py). Written before the first run.
+# Format: id, category, file, question, expected ("a&&b" all, "a||b" any; "-" = must not answer).
+tl01	row	health-policies.csv	What is the sum insured for policy HP7012?	300000
+tl02	row	health-policies.csv	Who is insured under policy HP7012?	Imran Iyer
+tl03	row	health-policies.csv	What is the premium on HP7012?	25974.06
+tl04	row	health-policies.csv	When is the renewal for policy HP7012?	13/07/2027
+tl05	row	health-policies.csv	What is the co-pay for policy HP7012?	0
+tl06	row	health-policies.csv	How many family floater policies are there?	13
+tl07	row	health-policies.csv	How many policies made a claim?	12
+tl08	row	health-policies.csv	How many policies are there in total?	40
+tl09	row	health-policies.csv	What is the highest premium?	31736.66
+tl10	row	health-policies.csv	Which city is policy HP7012 from?	Indore
+tl11	row	health-policies.csv	What is the room rent limit for policy HP7012?	7500
+tl12	row	health-policies.csv	What is the sum insured for policy HP9999?	-

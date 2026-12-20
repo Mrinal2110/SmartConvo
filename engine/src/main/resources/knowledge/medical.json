@@ -356,6 +356,35 @@
     "bicarbonate"
    ],
    "ask": "\\bco2\\b|carbon ?dioxide|bicarbonate"
+  },
+  {
+   "name": "Alkaline phosphatase",
+   "aliases": [
+    "alkaline phosphatase",
+    "alk phos",
+    "alp",
+    "s. alkaline phosphatase"
+   ],
+   "ask": "alkaline phosphatase|\\balp\\b|alk phos"
+  },
+  {
+   "name": "Albumin",
+   "aliases": [
+    "serum albumin",
+    "s. albumin",
+    "albumin"
+   ],
+   "ask": "albumin"
+  },
+  {
+   "name": "GGT",
+   "aliases": [
+    "gamma gt",
+    "ggt",
+    "ggtp",
+    "gamma glutamyl transferase"
+   ],
+   "ask": "\\bggtp?\\b|gamma"
   }
  ],
  "frequencies": [
@@ -611,6 +640,29 @@
     "adv"
    ],
    "ask": "tests? (were |was )?(advised|ordered|recommended|asked|suggested)|which tests|investigations? advised"
+  },
+  {
+   "key": "Impression",
+   "headings": [
+    "impression",
+    "opinion",
+    "conclusion",
+    "final impression",
+    "radiological impression",
+    "imp"
+   ],
+   "ask": "impression|opinion|conclusion|(scan|x-?ray|ct|mri|usg|ultrasound|echo|report|study|imaging)\\b.*\\b(show|say|found|find|result)|what did (the|my) (scan|x-?ray|ct|mri|usg|ultrasound|echo|report)"
+  },
+  {
+   "key": "Findings",
+   "headings": [
+    "findings",
+    "observations",
+    "observation",
+    "sonographic findings",
+    "description"
+   ],
+   "ask": "findings?|observations?|what (was|were) (seen|found)"
   }
  ],
  "labs": "\\b(lab|labs|laboratory|laboratories|diagnostics?|pathology|path lab|clinic|imaging|scans?)\\b",
@@ -633,5 +685,275 @@
   "kab",
   "kaun",
   "kaunsa"
- ]
+ ],
+ "groups": [
+  {
+   "name": "Liver",
+   "ask": "\\bliver\\b|\\blft\\b|hepat\\w*",
+   "tests": [
+    "SGPT (ALT)",
+    "SGOT (AST)",
+    "Total bilirubin",
+    "Alkaline phosphatase",
+    "Albumin",
+    "GGT"
+   ]
+  },
+  {
+   "name": "Kidney",
+   "ask": "\\bkidneys?\\b|\\brenal\\b|\\bkft\\b|\\brft\\b",
+   "tests": [
+    "Creatinine",
+    "Urea",
+    "Uric acid",
+    "Sodium",
+    "Potassium",
+    "Chloride"
+   ]
+  },
+  {
+   "name": "Sugar",
+   "ask": "\\bsugar\\b|diabet\\w*|glucose",
+   "tests": [
+    "Fasting blood sugar",
+    "Post-meal blood sugar",
+    "Random blood sugar",
+    "HbA1c"
+   ]
+  },
+  {
+   "name": "Thyroid",
+   "ask": "thyroid",
+   "tests": [
+    "TSH",
+    "T3",
+    "T4"
+   ]
+  },
+  {
+   "name": "Cholesterol",
+   "ask": "cholesterol|lipid|\\bfats?\\b|heart (test|risk)",
+   "tests": [
+    "Total cholesterol",
+    "LDL cholesterol",
+    "HDL cholesterol",
+    "Triglycerides"
+   ]
+  },
+  {
+   "name": "Blood count",
+   "ask": "\\bcbc\\b|blood count|\\bhaemogram|\\bhemogram",
+   "tests": [
+    "Haemoglobin",
+    "Total WBC count",
+    "Platelet count",
+    "RBC count",
+    "PCV",
+    "ESR"
+   ]
+  }
+ ],
+ "group_ask": "\\b(ok|okay|fine|normal|good|bad|how is|how are|how's|function|report|panel|profile|test results?|results|all|everything|overall|status)\\b",
+ "vaccines": [
+  {
+   "name": "Tdap",
+   "aliases": [
+    "tdap",
+    "td",
+    "tetanus",
+    "tt",
+    "dpt",
+    "dtap",
+    "dtwp"
+   ]
+  },
+  {
+   "name": "Hepatitis B",
+   "aliases": [
+    "hepatitis b",
+    "hep b",
+    "hepb",
+    "hbv"
+   ]
+  },
+  {
+   "name": "Hepatitis A",
+   "aliases": [
+    "hepatitis a",
+    "hep a",
+    "hepa"
+   ]
+  },
+  {
+   "name": "Influenza",
+   "aliases": [
+    "influenza",
+    "flu",
+    "flu shot"
+   ]
+  },
+  {
+   "name": "MMR",
+   "aliases": [
+    "mmr",
+    "measles",
+    "mr"
+   ]
+  },
+  {
+   "name": "BCG",
+   "aliases": [
+    "bcg"
+   ]
+  },
+  {
+   "name": "Polio",
+   "aliases": [
+    "opv",
+    "ipv",
+    "polio",
+    "bopv"
+   ]
+  },
+  {
+   "name": "Typhoid",
+   "aliases": [
+    "typhoid",
+    "tcv",
+    "typbar"
+   ]
+  },
+  {
+   "name": "HPV",
+   "aliases": [
+    "hpv",
+    "cervical cancer vaccine",
+    "gardasil",
+    "cervavac"
+   ]
+  },
+  {
+   "name": "COVID-19",
+   "aliases": [
+    "covid-19",
+    "covid",
+    "covishield",
+    "covaxin",
+    "corbevax"
+   ]
+  },
+  {
+   "name": "Pneumococcal",
+   "aliases": [
+    "pneumococcal",
+    "pcv13",
+    "pcv 13",
+    "ppsv23",
+    "prevnar"
+   ]
+  },
+  {
+   "name": "Varicella",
+   "aliases": [
+    "varicella",
+    "chickenpox",
+    "chicken pox"
+   ]
+  },
+  {
+   "name": "Rabies",
+   "aliases": [
+    "rabies",
+    "arv",
+    "anti rabies"
+   ]
+  },
+  {
+   "name": "Rotavirus",
+   "aliases": [
+    "rotavirus",
+    "rota"
+   ]
+  },
+  {
+   "name": "Hib",
+   "aliases": [
+    "hib",
+    "haemophilus"
+   ]
+  },
+  {
+   "name": "Pentavalent",
+   "aliases": [
+    "pentavalent",
+    "penta"
+   ]
+  }
+ ],
+ "radiology": {
+  "modalities": "\\b(usg|ultra ?sound|ultrasonography|sonography|ct|cect|ncct|hrct|cta|computed tomography|mri|mra|mr|magnetic resonance|x-?ray|xr|cxr|radiograph|mammo\\w*|dexa|doppler|echo(cardiography)?|2d echo|ecg|ekg|tmt|pet[- ]?ct|pet|opg|kub|tiffa|nt scan|anomaly scan|fibroscan|endoscopy|colonoscopy)\\b",
+  "regions": {
+   "pns": "paranasal sinuses",
+   "kub": "kidneys, ureters and bladder",
+   "ls spine": "lumbar spine",
+   "d spine": "dorsal (thoracic) spine",
+   "dl spine": "dorsolumbar spine",
+   "opg": "jaw (orthopantomogram)",
+   "tiffa": "targeted fetal anomaly scan",
+   "nt scan": "nuchal translucency (pregnancy) scan",
+   "hrct": "high resolution CT",
+   "ncct": "CT without contrast",
+   "cect": "CT with contrast",
+   "cxr": "chest X-ray",
+   "usg": "ultrasound",
+   "2d echo": "heart ultrasound (echocardiogram)",
+   "tmt": "treadmill test"
+  },
+  "study_date": "(?i)^(date of (study|exam(ination)?|scan|investigation)|study date|exam(ination)? date|scan date|investigation date)$"
+ },
+ "kinds": [
+  {
+   "kind": "RADIOLOGY",
+   "anchors": "radiolog\\w*|imaging|\\busg\\b|ultrasound|sonograph\\w*|\\bct scan\\b|\\bmri\\b|x-?ray|radiograph|echocardiograph\\w*|2d echo|doppler|impression|opinion|date of study|study date"
+  },
+  {
+   "kind": "IMMUNIZATION",
+   "anchors": "vaccin\\w*|immuni[sz]ation|booster|batch no|lot no|next due"
+  },
+  {
+   "kind": "CERTIFICATE",
+   "anchors": "medical certificate|fitness certificate|fit to (resume|join|work)|unfit|referral letter|consent form"
+  },
+  {
+   "kind": "WELLNESS",
+   "anchors": "health risk assessment|preventive health|health check-?up package|wellness|waist circumference|lifestyle"
+  }
+ ],
+ "name_prefixes": [
+  "mr",
+  "mrs",
+  "ms",
+  "miss",
+  "smt",
+  "shrimati",
+  "shri",
+  "sri",
+  "sh",
+  "kumari",
+  "kum",
+  "km",
+  "ku",
+  "master",
+  "mast",
+  "baby",
+  "b/o",
+  "late",
+  "mohd",
+  "md",
+  "dr",
+  "prof",
+  "capt",
+  "col"
+ ],
+ "address_words": "\\b(address|addr|h\\.? ?no|house|flat|plot|road|rd|street|st|nagar|colony|village|vill|post|dist|district|taluk|tehsil|pin|pincode|near|opp|s/o|d/o|w/o)\\b"
 }
