@@ -714,3 +714,15 @@ def test_bad_extra_file_fails_the_whole_post(world):
     be.write_blob(f"communities/{world['cid']}/publications/{pid}/files/1", fake, "application/pdf")
     assert o.post(f"/publications/{pid}/publish").status_code == 422
     assert world["follower"].get(f"/publications/{pid}").status_code == 404
+
+
+def test_premium_sign_up_is_kept_and_reported_with_the_look(world):
+    s = world["stranger"]
+    assert s.get("/app/look").json()["plan"] == {"premium_gate": False, "signed_up": False}
+    assert s.put("/me/premium", {"name": "Asha Rao", "mobile": "abc", "city": "Pune"}).status_code == 422
+    r = s.put("/me/premium", {"name": "  Asha   Rao ", "mobile": "+91 98765 43210", "city": "Pune"})
+    assert r.status_code == 200 and r.json() == {"signed_up": True}
+    assert s.get("/app/look").json()["plan"]["signed_up"] is True
+    stored = world["be"].db.collection("users").document(s.uid).get().to_dict()["premium"]
+    assert stored["name"] == "Asha Rao" and stored["mobile"] == "+919876543210" and stored["city"] == "Pune"
+    assert world["guest"].put("/me/premium", {"name": "Guest", "mobile": "9876543210", "city": "Pune"}).status_code in (401, 403)

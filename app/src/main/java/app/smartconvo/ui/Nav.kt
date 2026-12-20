@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -320,6 +321,7 @@ fun MainScreen(vm: AppViewModel) {
             }
         }
     }
+    LaunchedEffect(PlanGate.ask) { if (PlanGate.ask) { premiumSheet = true; PlanGate.ask = false } }
     if (premiumSheet) ModalBottomSheet(
         onDismissRequest = { premiumSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
@@ -347,19 +349,48 @@ fun MainScreen(vm: AppViewModel) {
     if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; go(TAB_SPACE) }
 }
 
-/** Free/Premium (round 1 design): why Community is locked. No billing yet, so there is nothing to buy here. */
+/**
+ * Free/Premium (round 1 design, Master 20 Dec): "Sign up with dore" with name, mobile and city. No OTP, no email
+ * check, no billing. Once sent, the cloud remembers it, so posts and Community open on every phone.
+ */
 @Composable
 private fun PremiumSheet(onClose: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("") }
+    var mobile by remember { mutableStateOf("") }
+    var city by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val digits = mobile.count(Char::isDigit)
+    val ready = name.trim().length >= 2 && digits in 7..15 && city.trim().length >= 2 && !busy
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Card2), contentAlignment = Alignment.Center) {
             androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_lock), null, Modifier.size(26.dp), tint = TextHi)
         }
-        Text("Community is in Premium", fontFamily = Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 20.sp,
+        Text("Sign up with dore", fontFamily = Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 20.sp,
             modifier = Modifier.padding(top = 14.dp))
-        Text("Follow schools, libraries and societies, read their uploads and ask them questions. Home and My Space stay free.",
+        Text("Open posts, save them, mark them Useful or Repost, and follow communities. Home and My Space stay free.",
             color = Muted, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-        Spacer(Modifier.height(18.dp))
-        PillButton("OK", onClick = onClose)
+        Spacer(Modifier.height(14.dp))
+        androidx.compose.material3.OutlinedTextField(name, { name = it.take(80); problem = null }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Name") })
+        androidx.compose.material3.OutlinedTextField(mobile, { v -> mobile = v.filter { it.isDigit() || it in "+ -" }.take(20); problem = null },
+            Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, label = { Text("Mobile") },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone))
+        androidx.compose.material3.OutlinedTextField(city, { city = it.take(60); problem = null }, Modifier.fillMaxWidth().padding(top = 8.dp),
+            singleLine = true, label = { Text("City") })
+        problem?.let { Text(it, color = Danger, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
+        Spacer(Modifier.height(16.dp))
+        PillButton("Sign up", enabled = ready, busy = busy) {
+            val send = PlanGate.signUp ?: return@PillButton onClose()
+            busy = true
+            scope.launch {
+                runCatching { send(name.trim(), mobile.trim(), city.trim()) }
+                    .onSuccess { PlanGate.signedUp = true; onClose() }
+                    .onFailure { problem = "Couldn't sign you up. Check the details and try again." }
+                busy = false
+            }
+        }
     }
 }
 

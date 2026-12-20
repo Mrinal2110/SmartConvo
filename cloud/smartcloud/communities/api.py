@@ -1427,9 +1427,35 @@ def parse_latest(raw: bytes | None) -> dict | None:
 
 @router.get("/app/look")
 def app_look(c: Caller = Depends(caller)) -> dict:
-    """Home's look, set by admins in DoRe Console (config/home), and the Free/Premium gate (config/switches).
-    Same for every user."""
-    return {"home": config.get("home"), "plan": {"premium_gate": config.get("switches")["premium_gate"]}}
+    """Home's look, set by admins in DoRe Console (config/home), and the Free/Premium gate (config/switches),
+    with whether this person finished the dore sign-up (which opens Community while the gate is on)."""
+    db = backend.get().db
+    signed_up = bool(((db.collection("users").document(c.uid).get().to_dict() or {}).get("premium") or {}).get("signed_up_at"))
+    return {"home": config.get("home"), "plan": {"premium_gate": config.get("switches")["premium_gate"], "signed_up": signed_up}}
+
+
+class PremiumSignUpIn(BaseModel):
+    """The dore sign-up behind the Premium gate (Master, 20 Dec): name, mobile and city. No OTP, no email check,
+    no payment. Kept on the person's own users document and erased with the account (DELETE /me)."""
+    name: str = Field(min_length=2, max_length=80)
+    mobile: str = Field(min_length=7, max_length=20)
+    city: str = Field(min_length=2, max_length=60)
+
+
+@router.put("/me/premium")
+def premium_sign_up(body: PremiumSignUpIn, c: Caller = Depends(caller)) -> dict:
+    digits = "".join(ch for ch in body.mobile if ch.isdigit())
+    if not 7 <= len(digits) <= 15 or any(ch not in "+0123456789 -" for ch in body.mobile.strip()):
+        raise HTTPException(422, "enter a mobile number, digits only")
+    name, city = " ".join(body.name.split()), " ".join(body.city.split())
+    if rules.abusive(name) or rules.abusive(city):
+        raise HTTPException(422, "choose a different name")
+    db = backend.get().db
+    ref = db.collection("users").document(c.uid)
+    before = (ref.get().to_dict() or {}).get("premium") or {}
+    ref.set({"premium": {"name": name, "mobile": ("+" if body.mobile.strip().startswith("+") else "") + digits, "city": city,
+                         "signed_up_at": before.get("signed_up_at") or _now(), "updated_at": _now()}}, merge=True)
+    return {"signed_up": True}
 
 
 @router.get("/app/latest")

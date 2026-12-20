@@ -22,7 +22,7 @@ data class HomeLook(
     val hideHead: Boolean = true, val hideAfterDp: Int = 60, val showAgainDp: Int = 4,
     val keywordChips: Boolean = true, val edgeDots: Boolean = false, val litBy: String = "visible", val chipSp: Int = 9, val chipOpacity: Int = 42, val chipLitScale: Int = 108,
     val sideDp: Int = 32, val gapDp: Int = 14, val cardPadDp: Int = 18, val cornerDp: Int = 22, val titleSp: Int = 17, val bodySp: Int = 13,
-    val descLines: Int = 2, val cardMinDp: Int = 210, val focusBorder: Boolean = true,
+    val descLines: Int = 2, val cardMinDp: Int = 0, val focusBorder: Boolean = true,
     val showSource: Boolean = true, val showDate: Boolean = true, val showVerified: Boolean = true, val showPinned: Boolean = true,
     val showTypeTag: Boolean = true, val showFileSize: Boolean = true, val showCardKeywords: Boolean = false, val showReason: Boolean = false,
     val markKeywords: Boolean = false, val showFile: Boolean = false, val showBookmark: Boolean = true, val showLoved: Boolean = false,
@@ -37,6 +37,8 @@ data class HomeLook(
     val fxSpeed: Int = 100, val fxTint: String = "ink", val fxHex: String = "#F5B83D",
     // Console > Settings "Premium gate": off = free for all (everyone gets Community). Not part of config/home.
     val premiumGate: Boolean = false,
+    // Whether this person finished the dore sign-up (PUT /me/premium); with the gate on, that opens taps and Community.
+    val signedUp: Boolean = false,
 )
 
 /** One file of a post (a post carries 1 to 5). [index] 0 is the main file; its name is the post's title. */
@@ -318,7 +320,7 @@ object Api {
     }
 
     private fun lookFrom(d: JSONObject?, plan: JSONObject? = null): HomeLook {
-        if (d == null) return HomeLook(premiumGate = plan?.optBoolean("premium_gate") == true)
+        if (d == null) return HomeLook(premiumGate = plan?.optBoolean("premium_gate") == true, signedUp = plan?.optBoolean("signed_up") == true)
         val x = HomeLook()
         fun i(k: String, v: Int, lo: Int, hi: Int) = d.optInt(k, v).coerceIn(lo, hi)
         fun b(k: String, v: Boolean) = d.optBoolean(k, v)
@@ -344,7 +346,7 @@ object Api {
             fxParticles = i("fx_particles", x.fxParticles, 0, 30), fxSpeed = i("fx_speed", x.fxSpeed, 50, 200),
             fxTint = if (t("fx_tint", x.fxTint) == "colour") "colour" else "ink",
             fxHex = t("fx_hex", x.fxHex).takeIf { Regex("^#[0-9A-Fa-f]{6}$").matches(it) } ?: x.fxHex,
-            premiumGate = plan?.optBoolean("premium_gate") == true,
+            premiumGate = plan?.optBoolean("premium_gate") == true, signedUp = plan?.optBoolean("signed_up") == true,
         )
     }
 
@@ -512,6 +514,11 @@ object Api {
     suspend fun mark(id: String, kind: String, on: Boolean): Int {
         require(kind == "useful" || kind == "repost")
         return call(if (on) "PUT" else "DELETE", "/publications/$id/$kind").optInt("count")
+    }
+
+    /** The dore sign-up behind the Premium gate: name, mobile and city. No OTP, no email check, no payment. */
+    suspend fun premiumSignUp(name: String, mobile: String, city: String) {
+        call("PUT", "/me/premium", JSONObject().put("name", name).put("mobile", mobile).put("city", city))
     }
 
     /** What I marked, for the icons (bookmarks included). */
