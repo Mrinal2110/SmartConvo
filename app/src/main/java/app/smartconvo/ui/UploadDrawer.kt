@@ -15,7 +15,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,7 +101,11 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
 
     val ink = TextHi
     val paper = Bg
-    Box(modifier.fillMaxWidth().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+    val failed = flight?.failure != null
+    // Failed (Master, 20 Dec): the message and its buttons stay until the person taps a button or anywhere on the screen.
+    Box(modifier.then(if (failed) Modifier.fillMaxSize() else Modifier.fillMaxWidth())) {
+    if (failed) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { tucked = false; onGone() } })
+    Box(Modifier.fillMaxWidth().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
             flight != null && !tucked,
             enter = if (reduce) fadeIn() else slideInVertically(tween(320, easing = Smooth)) { -it } + fadeIn(),
@@ -162,6 +168,7 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
                 Text(if (f.files > 1) "${f.file} of ${f.files}" else f.step, color = paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
+    }
     }
 }
 
