@@ -210,6 +210,22 @@ Known miss: "How many states have Chandigarh as their capital?" (3) — the valu
 
 **PDF tables with wrapped cells (NMC seat matrix, 0 / 6) — tried and reverted.** Rows printed with vertically centred, wrapped cells were grouped around each figure line; no committed answer changed, but the seat matrix still scored 0 / 6, because neighbouring columns (State and College name) also run together. Reading these needs the PDF's cell borders (ruling lines), which the glyph reader doesn't collect today (JVM and Android both). Parked as its own piece of work.
 
+## Round 7 — hard blind test across every area (Dec 2026)
+
+`testdata/hard-blind`: 37 questions with new wording, Hinglish, typos and traps, on six committed papers (lab, discharge, tenancy act, offer letter, Guntur prescription, population table). Written before the run; **blind 29 / 37 (78%)**. Two passes are lucky: "Which medicine is lifelong?" lists all medicines, and "Bihar or West Bengal, which has more people?" lists both without comparing; counting those as misses, **27 / 37 (73%)**.
+
+| Area | Blind | Misses |
+|---|---|---|
+| Lab report | 6 / 7 | "Which pathologist signed?" (signature line "MD Pathology") |
+| Discharge | 3 / 7 | "Who is the cardiologist?" (DM Cardiology); "How many days in hospital?" (dates of admission and discharge); "avoid heavy lifting for how long?" ("No heavy lifting for 4 weeks"); lifelong medicine not picked out |
+| Tenancy act | 5 / 7 | "Can my landlord enter without telling me?" (notice before entering); "How often can the rent go up?" (revision of rent) |
+| Offer letter | 5 / 6 | "Is my wife covered?" (spouse) |
+| Prescription / places | 4 / 5 | "How much paracetamol syrup and how often?" ("Syp. … 5 ml TDS") |
+| Population table | 5 / 5 | comparison of two rows only lists them |
+| Traps (must say not found) | 6 / 6 | — |
+
+What it says: traps are now safe, tables and labs are strong; the weak spot is **everyday paraphrase in prose** (wife → spouse, go up → revised, enter without telling → notice before entering, avoid → no), the same gap as wording-dev (14 / 20). Specialty words for people (pathologist, cardiologist) and length of stay are the medical gaps.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
