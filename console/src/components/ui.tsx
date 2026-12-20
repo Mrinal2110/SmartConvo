@@ -1,10 +1,10 @@
-import { IconAlertTriangle, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronDown, IconX } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { change } from "../lib/format";
 
 export function PageHeader({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-4 mb-6">
+    <header className="flex flex-wrap items-end justify-between gap-3 mb-4">
       <div>
         <h1 className="title-serif">{title}</h1>
         {sub && <p className="muted text-sm mt-1">{sub}</p>}
@@ -18,9 +18,9 @@ export function Card({ title, children, className = "", action }: {
   title?: string; children: ReactNode; className?: string; action?: ReactNode;
 }) {
   return (
-    <section className={`rounded-box bg-base-100 border hairline p-5 ${className}`}>
+    <section className={`rounded-box bg-base-100 border hairline p-4 min-w-0 ${className}`}>
       {title && (
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center justify-between gap-2 mb-3">
           <h2 className="eyebrow">{title}</h2>
           {action}
         </div>
@@ -30,20 +30,41 @@ export function Card({ title, children, className = "", action }: {
   );
 }
 
-export function Stat({ label, value, cur, prev, hint, lead = false }: {
-  label: string; value: string; cur?: number | null; prev?: number | null; hint?: string; lead?: boolean;
+export function Stat({ label, value, cur, prev, hint, lead = false, children }: {
+  label: string; value: string; cur?: number | null; prev?: number | null; hint?: string; lead?: boolean; children?: ReactNode;
 }) {
   const c = cur !== undefined && prev !== undefined ? change(cur, prev) : null;
   return (
     <div className="min-w-0">
-      <div className="eyebrow">{label}</div>
-      <div className={`mt-1 text-[28px] leading-8 font-medium tabular-nums ${lead ? "underline decoration-accent decoration-2 underline-offset-8" : ""}`}>
+      <div className="text-xs muted truncate">{label}</div>
+      <div className={`mt-1 ${lead ? "text-[28px] leading-8" : "text-[24px] leading-7"} font-semibold tracking-tight tabular-nums`}>
         {value}
       </div>
-      <div className="text-xs muted mt-2 h-4">
-        {c ? <span>{c.text} vs previous period</span> : hint}
+      <div className="text-xs muted mt-1 min-h-4 truncate">
+        {c ? (
+          <span>
+            <span className={`font-semibold ${c.dir === "up" ? "text-success" : c.dir === "down" ? "text-error" : ""}`}>
+              {c.dir === "up" ? "▲ " : c.dir === "down" ? "▼ " : ""}{c.text.replace(/^[+-]/, "")}
+            </span> vs previous period
+          </span>
+        ) : hint}
       </div>
+      {children && <div className="mt-2">{children}</div>}
     </div>
+  );
+}
+
+/** Rarely needed detail, closed until asked for. */
+export function More({ title, sub, children, open = false }: { title: string; sub?: string; children: ReactNode; open?: boolean }) {
+  return (
+    <details className="more rounded-box bg-base-100 border hairline" open={open}>
+      <summary className="flex items-center gap-3 px-4 py-3 cursor-pointer select-none">
+        <span className="font-semibold text-[13px]">{title}</span>
+        {sub && <span className="muted text-xs truncate">{sub}</span>}
+        <IconChevronDown size={16} stroke={1.75} className="chev ml-auto muted transition-transform" />
+      </summary>
+      <div className="px-3 pb-3">{children}</div>
+    </details>
   );
 }
 
@@ -91,14 +112,14 @@ export function Segmented<T extends string | number>({ value, options, onChange,
   value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="join border hairline rounded-field bg-base-100">
+    <div role="radiogroup" aria-label={label} className="inline-flex p-[3px] border hairline rounded-full bg-base-100">
       {options.map((o) => (
         <button
           key={String(o.value)}
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`join-item btn btn-sm border-0 shadow-none font-medium ${o.value === value ? "btn-primary" : "btn-ghost"}`}
+          className={`h-7 px-3 rounded-full text-xs whitespace-nowrap transition-colors ${o.value === value ? "bg-primary text-primary-content font-semibold" : "muted font-medium hover:text-base-content"}`}
         >
           {o.label}
         </button>

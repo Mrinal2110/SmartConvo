@@ -16,7 +16,7 @@ export function Audience({ days }: { days: number }) {
   const qp = a.questions_per_person;
   const g = a.ga4;
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-3">
       <Card title="People">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
           <Stat lead label="Accounts" value={num(a.accounts.total)} hint={`${num(a.accounts.disabled)} disabled`} />
@@ -40,7 +40,7 @@ export function Audience({ days }: { days: number }) {
           </div>
         </figure>
       </Card>
-      <div className="grid lg:grid-cols-2 gap-5">
+      <div className="grid lg:grid-cols-2 gap-3">
         <Card title="Questions per person">
           <Ranked valueLabel="People" rows={qp.buckets.map((b) => ({
             key: b.label, label: `${b.label} questions`, value: Math.max(0, b.people), display: people(b.people, a.small),
