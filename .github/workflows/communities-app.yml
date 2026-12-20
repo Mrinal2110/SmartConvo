@@ -142,6 +142,24 @@ jobs:
           gh release create "$tag" "out/dore-${ver}.apk" "${extra[@]}" --repo "$GITHUB_REPOSITORY" --prerelease \
             --target "$GITHUB_SHA" --title "${name} (${GITHUB_SHA::7})" \
             --notes "${name} (${BUILD_TYPE} build, build ${GITHUB_RUN_NUMBER}): fast release build (shrunk, not debuggable), long documents no longer capped or crashing, all Home and engine fixes on main. Signed with the DoRe key; installs over earlier tester builds."
+      # One download link for testers that never changes (Master, 20 Dec; QR code points here):
+      # https://github.com/<repo>/releases/download/testers/dore.apk always holds the newest build.
+      # Works while the repo is public; a private repo needs a GitHub login to download.
+      - name: Update the testers download link
+        # Only release builds from main, so the link never hands testers a branch or debug build.
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.build_type != 'debug'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp out/dore-communities-test.apk out/dore.apk
+          if ! gh release view testers --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create testers --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+              --title "dore for testers (newest build)" --notes "Always the newest tester build. Download: dore.apk below."
+          fi
+          gh release upload testers out/dore.apk --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit testers --repo "$GITHUB_REPOSITORY" --notes "Always the newest tester build (now build ${GITHUB_RUN_NUMBER}, ${GITHUB_SHA::7}). Download: dore.apk below."
+          echo "Testers link: https://github.com/${GITHUB_REPOSITORY}/releases/download/testers/dore.apk" >> "$GITHUB_STEP_SUMMARY"
       # Settings > Check for updates: the APK and app/latest.json go to the Community bucket; the cloud hands
       # signed-in testers a 10-minute link (/v1/c/app/latest). Skipped, never failing the build, without GCP access.
       - name: Sign in to Google Cloud (tester updates)
