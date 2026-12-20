@@ -1,0 +1,41 @@
+# FairytaleQA blind probe, 2026-12-20: 5 test-split stories, 8 explicit local questions each, expected = the dataset's own answers (two annotators, || between). Scored blind as committed.
+allele53	outcome resolution	alleleiraugh-or-the-many-furred-creature.txt	What happened because the maiden stayed too long beyond the half-hour?	She could not stop to take off the beautiful dress.||could not stop to take off the beautiful dress
+allele10	feeling	alleleiraugh-or-the-many-furred-creature.txt	How did the king's daughter feel when she heard his decision?	not at all pleased||she was not pleased at all
+allele39	action	alleleiraugh-or-the-many-furred-creature.txt	What did the Many-furred Creature do after she made a bread-soup?	fetched her gold ring from her little room, and laid it in the tureen in which the soup was to be served up||laid a gold ring in the tureen in which the was to be served
+allele24	action	alleleiraugh-or-the-many-furred-creature.txt	What did the king do in the wood?	hunt||hunting in it
+allele3	outcome resolution	alleleiraugh-or-the-many-furred-creature.txt	What happened when the king's wife fell ill?	She felt that she must soon die.||she felt she must soon die
+allele40	action	alleleiraugh-or-the-many-furred-creature.txt	What did the king discover at the bottom of the dish?	a gold ring||a gold ring
+allele21	setting	alleleiraugh-or-the-many-furred-creature.txt	Where did the princess fall asleep?	inside a hollow tree||inside a hollow tree
+allele13	action	alleleiraugh-or-the-many-furred-creature.txt	What did the king command the huntsmen to do?	catch one of every kind of beast in the kingdom||catch one of every kind of beast in the kingdom
+enchan13	causal relationship	enchanted-wreath.txt	What increased the wife's and wife's daughter's fury?	the sight of the girl's wreath||her wreath
+enchan6	causal relationship	enchanted-wreath.txt	Why did the wife not want her daughter to fetch the axe?	Her daughter would be sure to catch a bad cold.||Her daughter would be sure to catch a bad cold.
+enchan20	action	enchanted-wreath.txt	What did the physicians do after the princess shrieked at them?	left the room at once||left the room at once
+enchan24	action	enchanted-wreath.txt	How did the prince break the curse on the princess?	cut off the snake's head||cut off the snake's head
+enchan10	feeling	enchanted-wreath.txt	How did the stepmother and her daughter feel when they saw the man's daughter return?	envious||envious
+enchan1	setting	enchanted-wreath.txt	Where did the man and his wife and two girls live?	near a forest||near a forest
+enchan18	action	enchanted-wreath.txt	What did the woman do to the princess at the shore?	stole softly behind the girl and pushed her off the rock on which she was standing, into the deep water||stole softly behind the girl and pushed her off the rock daughter
+enchan2	character	enchanted-wreath.txt	How did the man's daughter look?	beautiful||beautiful
+four-s18	action	four-shilling-piece.txt	What did the mice do when the they saw the cat?	hurried into their holes||the mice had to hurry into their holes
+four-s7	causal relationship	four-shilling-piece.txt	Why did the boy keep the four-shilling piece?	It was honest.||because it was honest
+four-s25	outcome resolution	four-shilling-piece.txt	What happened because the merchant did not want to give all the money to the boy?	Such a storm and tempest arose that all the thought the ship would sink.||a storm and tempest arose that all thought the ship would sink
+four-s26	action	four-shilling-piece.txt	How did the boy live after he got the six hundred dollars?	in splendor and happiness||he lived in splendor and happiness
+four-s12	action	four-shilling-piece.txt	What did the merchant ask his servants?	what he should buy and bring back home for them||What he should buy nad bring back home for them
+four-s1	setting	four-shilling-piece.txt	Where did the poor woman live?	in a wretched hut far away from the village||lived in a wretched hut far away from the village
+four-s24	action	four-shilling-piece.txt	How much did the merchant want in exchange for the cat?	three hundred dollars||three hundred dollars
+four-s2	causal relationship	four-shilling-piece.txt	Why did the woman have but little to bite and less to burn?	She was a poor woman.||she was a poor woman
+fox-an8	causal relationship	fox-and-wolf.txt	Why was the wolf's joy somewhat checked?	He noticed how thin the fox was.||He noticed how thin she was.
+fox-an14	setting	fox-and-wolf.txt	Where did the rich man keep his cheeses according to the fox?	in an old well||in an old well
+fox-an1	setting	fox-and-wolf.txt	Where was the small village?	the foot of some high mountains||at the foot of some high mountains
+fox-an9	causal relationship	fox-and-wolf.txt	Why was the fox not as plump as she was a fortnight ago?	She had been very ill.||She was very ill.
+fox-an6	action	fox-and-wolf.txt	What did the fox do while the wolf was thinking?	galloping along the other road||galloping along the other road
+fox-an7	setting	fox-and-wolf.txt	Where did the fox fling herself to take a little rest?	a tree||under a tree
+fox-an4	feeling	fox-and-wolf.txt	How did the villagers feel from sunrise to sunset?	happy and contented||happy and contented
+fox-an11	causal relationship	fox-and-wolf.txt	Why did the fox say she could not bring the bring up the cheese by herself?	It weighed more than she did.||It weighed more than her.
+golden13	outcome resolution	golden-goose.txt	What happened when the eldest caught hold of the goose by its wing?	Her fingers seemed to stick fast to the goose, and she could not take her hand away.||she could not take her hand away
+golden6	causal relationship	golden-goose.txt	Why did Dullhead's father not allow Dullhead to go out and cut wood?	Both his brothers had injured themselves.||his brothers had injured themselves
+golden20	causal relationship	golden-goose.txt	Why did the King make fresh conditions?	He felt vexed at the idea of a stupid fellow whom people called 'Dullhead' carrying off his daughter.||he felt vexed at the idea of a stupid fellow carrying off his daughter
+golden19	feeling	golden-goose.txt	How did the little grey man feel when Dullhead saw him?	thirsty||sad
+golden12	feeling	golden-goose.txt	How did the three daughters of the landlord feel when they saw the goose?	curious||curious
+golden1	character	golden-goose.txt	Who was the youngest son?	Dullhead||Dullhead
+golden11	setting	golden-goose.txt	Where did Dullhead spend the night?	an inn||an inn
+golden18	outcome resolution	golden-goose.txt	What happened when the Princess saw the seven people continually running after each other?	She burst out laughing and could not stop herself.||burst out laughing

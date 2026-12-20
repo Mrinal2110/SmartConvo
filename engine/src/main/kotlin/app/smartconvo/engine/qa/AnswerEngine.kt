@@ -1571,7 +1571,7 @@ interface SpanReader {
     fun read(queryTokens: List<String>, passages: List<Passage>, idx: LibraryIndex): ReaderSpan?
 }
 
-class LexicalSentenceReader(private val minCoverage: Double = 0.6, private val maxWords: Int = 40) : SpanReader {
+class LexicalSentenceReader(private val minCoverage: Double = 0.5, private val maxWords: Int = 40) : SpanReader {
     /** A run-on "sentence" (a whole slide or page) is cut to about [maxWords] words around the matched words. */
     private fun window(text: String, r: IntRange, got: List<String>): IntRange {
         val words = Regex("\\S+").findAll(text.substring(r.first, r.last + 1)).map { (r.first + it.range.first)..(r.first + it.range.last) }.toList()

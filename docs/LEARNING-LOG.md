@@ -226,6 +226,27 @@ Known miss: "How many states have Chandigarh as their capital?" (3) — the valu
 
 What it says: traps are now safe, tables and labs are strong; the weak spot is **everyday paraphrase in prose** (wife → spouse, go up → revised, enter without telling → notice before entering, avoid → no), the same gap as wording-dev (14 / 20). Specialty words for people (pathologist, cardiologist) and length of stay are the medical gaps.
 
+## Round 8 — everyday wording, and the live build compared (Dec 2026)
+
+**Vocabulary added** (`synonyms.json`): spouse/wife/husband/partner/dependents/family; probation/trial; reimbursed/repaid/refund; visitor/guest; revised/increase/hike/go up; notice/tell/inform/intimation; pathologist↔pathology, cardiologist↔cardiology, radiologist, neurologist, nephrologist, gynaecologist, paediatrician, orthopaedic. **Code:** the prose reader accepts a sentence covering 50% of the asked words' weight (was 60%); vocabulary alone did not move wording-dev until this.
+
+**Lesson 1 — common words in a group hijack other documents.** The first "family" group held daughter/son/child; on fairy tales, "Why did the wife not want her daughter…" answered "I couldn't find anything about family cover". Groups now keep only words that mean the policy term. Rule: a synonym group must not contain everyday words that appear in stories or letters with another meaning.
+
+**Lesson 2 — kill criterion hit.** A fresh held-out wording set (2 new documents, 20 questions written blind) went 7 → 8 / 20 with this round's changes. Gain under 3, so the problem is not missing vocabulary. Misses are (a) the field-missing template saying "nothing about leave" inside a leave policy, (b) confident wrong sentence picks (joining fee → late fee). Next round should be a routing fix, not more word lists.
+
+**FairytaleQA** (Apache-2.0, `testdata/stories-fairytaleqa`): 15 / 40 blind by the strict checker, 18 / 40 by 60% word overlap with the dataset's answer. A reading-comprehension benchmark the engine was never tuned on; same weakness as above.
+
+**Live build vs branch** — the same 36 test sets (599 questions, current checker) run on four engines:
+
+| Engine | Total |
+|---|---|
+| Live pre-release `dore-0.9.91-7b20bd3` (APK published 20 Dec 2026, 14:40 UTC) | 305 / 599 (51%) |
+| `main` 417e6b0 (merged PR #61, not released) | 495 / 599 (83%) |
+| Branch before this round (9234f90) | 521 / 599 (87%) |
+| Branch now | 529 / 599 (88%) |
+
+Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(-heldout) 48→98/98, medical-heldout 12→30/30, cost-index 3→14/14, places 2→14/14, medicines 3→17/18, hard-blind 22→33/37, tables-heldout 10→16/16. Unchanged on both: calc-dev 5/8, typo-dev 12/12, MBBS PDF 0/6, FairytaleQA 15/40. Most of the medical/places/law gain is already on main but not in any released APK.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
