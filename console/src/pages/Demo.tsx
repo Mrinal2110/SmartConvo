@@ -43,7 +43,7 @@ export function Demo({ role, toast }: { role: Role; toast: (m: string) => void }
       {q.isLoading && <Loading />}
       {q.error && <ErrorBox error={q.error} />}
       {q.data && c && (
-        <div className="grid gap-5">
+        <div className="grid gap-3">
           <Card title="In the cloud now">
             <div className="grid sm:grid-cols-4 gap-5">
               <Count label="Communities" value={c.communities} of={q.data.plan.communities} />
