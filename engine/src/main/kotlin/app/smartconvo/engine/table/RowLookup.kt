@@ -97,12 +97,15 @@ object RowLookup {
             val keyUsed = hits.flatMap { it.second }.toSet()
             // 2. The column: the most question words in its name, not counting the key's own words.
             val keyWords = keyUsed.flatMap { words(t.columns[it]) }.toSet() + hits.flatMap { (r, u) -> u.mapNotNull { r.text(it)?.lowercase() } }
-            val money = Regex("(?i)\\bhow much\\b|\\b(cost|costs|price|expensive|spend|fees?|charges?)\\b").containsMatchIn(q)
+            // "How much experience" asks for years, not money.
+            val money = Regex("(?i)\\bhow much\\b(?!\\s+(experience|time|weight|space|data|storage|work|leave|notice))|\\b(cost|costs|price|expensive|spend|fees?|charges?)\\b").containsMatchIn(q)
             val want = (content.filter { w -> w !in keyWords && keyWords.none { same(it, w) } } + if (money) listOf("cost") else emptyList()).distinct()
             if (want.isEmpty()) continue
             // "Who …?" asks for a person: a column holding names wins a tie.
             val who = Regex("(?i)^\\s*who(se|m)?\\b").containsMatchIn(q)
-            val scored = t.columns.indices.filter { it !in keyUsed }.map { c -> c to score(t.columns[c], want) + (if (who && "name" in words(t.columns[c])) 5 else 0) }.filter { it.second >= 5 }.sortedByDescending { it.second }
+            // "Which city is …": the word after which/what names the column asked for, and wins a tie ("city" over "job title").
+            val asked = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)").find(q)?.groupValues?.get(1)?.lowercase()?.takeIf { it !in STOP }
+            val scored = t.columns.indices.filter { it !in keyUsed }.map { c -> c to score(t.columns[c], want) + (if (who && "name" in words(t.columns[c])) 5 else 0) + (if (asked != null && words(t.columns[c]).any { same(it, asked) }) 5 else 0) }.filter { it.second >= 5 }.sortedByDescending { it.second }
             val col = scored.firstOrNull()?.first ?: continue
             val name = words(t.columns[col]).joinToString(" ").replaceFirstChar { it.uppercase() }
             val parts = hits.mapNotNull { (r, u) ->
@@ -132,7 +135,10 @@ object RowLookup {
         val hi = Regex("(?i)\\b(highest|largest|biggest|maximum|max|most expensive|costliest|top)\\b|\\bcosts? the most\\b").containsMatchIn(q)
         val lo = Regex("(?i)\\b(lowest|smallest|minimum|min|least|cheapest)\\b").containsMatchIn(q)
         if (hi == lo || Regex("(?i)\\b(which|who)\\b.*\\b(most|least)\\b.*\\b(claims|rows|times|often)\\b").containsMatchIn(q)) return null
-        val content = qWords.filter { it !in STOP && it !in setOf("highest", "largest", "biggest", "maximum", "max", "lowest", "smallest", "minimum", "min", "least", "top") }
+        val ext = setOf("highest", "largest", "biggest", "maximum", "max", "lowest", "smallest", "minimum", "min", "least", "top")
+        // "the highest maximum salary": the first word asks for the extreme, a second one names the column (salary_max).
+        val qualifiers = qWords.filter { it in ext }.drop(1).map { when (it) { "maximum" -> "max"; "minimum" -> "min"; else -> it } }
+        val content = qWords.filter { it !in STOP && it !in ext } + qualifiers
         if (content.isEmpty()) return null
         fun numeric(c: Int) = t.rows.count { r -> r.text(c)?.replace(",", "")?.toBigDecimalOrNull() != null } >= t.rows.size / 2
         val money = Regex("(?i)\\b(cost|costs|price|expensive|costliest|cheapest|spend)\\b").containsMatchIn(q)
@@ -142,13 +148,15 @@ object RowLookup {
                 ?: t.columns.indices.filter { numeric(it) }.firstOrNull { c -> words(t.columns[c]).any { it in setOf("price", "amount", "cost", "inr", "rs", "total", "fee") } } else null)
             ?: return null
         // "minimum payment due" is a column's own name, not a request for the smallest value.
-        if (words(t.columns[col]).any { Regex("(?i)^(highest|largest|maximum|max|lowest|smallest|minimum|min|least|top)$").matches(it) }) return null
+        if (qualifiers.isEmpty() && words(t.columns[col]).any { Regex("(?i)^(highest|largest|maximum|max|lowest|smallest|minimum|min|least|top)$").matches(it) }) return null
         if (t.columns.indices.any { c -> t.rows.any { r -> r.text(c)?.lowercase()?.let { v -> v.length >= 1 && namedBefore(q.lowercase(), words(t.columns[c]), v) } == true } }) return null
         val nums = t.rows.mapNotNull { r -> r.text(col)?.replace(",", "")?.toBigDecimalOrNull()?.let { r to it } }
         if (nums.size < t.rows.size / 2) return null
         val (row, v) = if (hi) nums.maxBy { it.second } else nums.minBy { it.second }
         val cell = row.cells[col]!!
-        val labelCol = t.columns.indices.firstOrNull { c -> words(t.columns[c]).any { it in setOf("label", "item", "title", "description", "particulars", "name") } && words(t.columns[c]).none { it == "id" } && row.text(c) != null }
+        // "Which company has the lowest rating?" names the row by its company; otherwise by the table's label or name column.
+        val askedCol = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)").find(q)?.groupValues?.get(1)?.lowercase()?.let { w -> t.columns.indices.filter { c -> c != col && row.text(c) != null && words(t.columns[c]).any { same(it, w) } && words(t.columns[c]).none { it in setOf("id", "no", "num", "code") } && row.text(c)!!.any(Char::isLetter) }.maxByOrNull { c -> if (words(t.columns[c]).any { it in setOf("label", "name", "title", "description") }) 1 else 0 } }
+        val labelCol = askedCol ?: t.columns.indices.firstOrNull { c -> words(t.columns[c]).any { it in setOf("label", "item", "title", "description", "particulars", "name") } && words(t.columns[c]).none { it == "id" } && row.text(c) != null }
         if (labelCol != null) {
             val text = "${if (hi) "Highest" else "Lowest"} ${words(t.columns[col]).joinToString(" ")}: ${cell.text} (${row.text(labelCol)}), out of ${nums.size} rows."
             return AnswerRecord(Outcome.CALCULATED, text, text, citations = listOf(cite(cell.doc, cell.block), cite(row.cells[labelCol]!!.doc, row.cells[labelCol]!!.block)), calculation = listOf("${if (hi) "max" else "min"} of ${nums.size} values in ${t.columns[col]}"))

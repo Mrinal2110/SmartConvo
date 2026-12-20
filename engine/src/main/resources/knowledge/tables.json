@@ -185,6 +185,39 @@
    "route",
    "option",
    "alternative"
+  ],
+  "maximum": [
+   "highest",
+   "max",
+   "upper"
+  ],
+  "minimum": [
+   "lower",
+   "lowest",
+   "min"
+  ],
+  "experience": [
+   "exp",
+   "years",
+   "yrs"
+  ],
+  "salary": [
+   "compensation",
+   "ctc",
+   "lpa",
+   "package"
+  ],
+  "city": [
+   "location",
+   "place",
+   "town"
+  ],
+  "pay": [
+   "compensation",
+   "ctc",
+   "salary",
+   "wage",
+   "wages"
   ]
  }
 }
