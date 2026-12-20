@@ -641,6 +641,9 @@ def test_app_latest_needs_sign_in_and_returns_a_signed_link(env, world):
     j = r.json()
     assert j["build"] == 41 and j["version_name"] == "0.9.3" and j["commit"] == "abcdef123456" and j["url"]
     assert "path" not in j
+    # The testers' QR link: no sign-in, straight to the newest APK.
+    g = client.get("/get", follow_redirects=False)
+    assert g.status_code == 302 and "dore-0.9.3-41.apk" in g.headers["location"]
 
 
 # ------------------------------------------------------------------ round 1 (20 Dec): bulb, repost, several files
