@@ -108,7 +108,7 @@ The checker was unified on 2026-12-20. Before that, `Dev` and `reg` used differe
 
 **Repo regression (`reg`):** 453/475. Its 22 fails are exactly the dev-set fails above.
 
-**Honest measure:** the 100% sets were tuned on. First blind runs are the real measure of new wording (medical-heldout 15/30, medicines-heldout 1/6). A blind probe on the owner's new datasets on 2026-12-20 scored 19/36 (see section 7).
+**Honest measure:** the 100% sets were tuned on. First blind runs are the real measure of new wording (medical-heldout 15/30, medicines-heldout 1/6). A blind probe on the owner's new datasets on 2026-12-20 scored 19/36 blind, 27/36 after part 1 of the tables round (private; rebuild from section 7).
 
 **Private sets** (not in git; the owner must re-send the data, see section 7):
 
@@ -125,7 +125,8 @@ The checker was unified on 2026-12-20. Before that, `Dev` and `reg` used differe
 
 | Commit | What it did |
 |---|---|
-| (this) | One checker for both runners (`Checks.kt`); old ` & ` expectations rewritten as `&&` / `||`; dates-dev fixed to its written date (14 Dec 2026); `-` now means "not found", not "asked back" |
+| (this) | Tables round, part 1: year-not-in-table says not found; cells quoted exactly; big tables never spec sheets; 3+ distinct header names = one table; filters in highest/lowest; count distinct; column words. Private blind probe 19 → 27 / 36 |
+| `da5e512` | One checker for both runners (`Checks.kt`); old ` & ` expectations rewritten as `&&` / `||`; dates-dev fixed to its written date (14 Dec 2026); `-` now means "not found", not "asked back" |
 | `16cb285` | Medicines: Indian brand names → what they contain (Indian Medicine Dataset, MIT, 235,846 brands). Brand-led prescription lines are read; "What is Dolo 650?", "Which medicine has metformin?", "How many medicines?" |
 | `65261f3` | Tables: job-listing words (max/min, pay → salary, experience); the which-word picks the column; "highest maximum salary" |
 | `0ee944e` | PDF: spaces kept when letter boxes run wide (fixes "TravelAgent"); US résumé degrees (M.S, B.S, Associate of Arts) |
@@ -158,6 +159,20 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 - Constitution of India JSON (no licence file). open-india-law's notes say s.52(1)(q) of the Copyright Act allows reproducing statutes [UNVERIFIED]. The owner has been asked whether to commit it.
 - CV-JD-Matching résumé PDFs (Kaggle, licence not stated)
 - India Tech Job Market 2026 (Kaggle, licence not stated)
+
+**Owner's batch of 2026-12-20** (private tests unless noted; probe questions live outside git):
+
+| Dataset | Licence | Use |
+|---|---|---|
+| FiveThirtyEight data (data-master) | CC BY 4.0 | table test (US topics); committable with credit |
+| List of companies in India (7,980 rows) | none | private table test |
+| 250 fresher companies (markdown) | none | private markdown-table test |
+| ICRISAT district crops | none in repo | private multi-key table test |
+| NMC MBBS seat matrix PDF (education zip) | government PDF, no licence | private PDF-table test (0/6, wrapped cells) |
+| States & districts, states & cities | none | owner asked whether to commit; private until then |
+| moreThanFAANGM | MIT | parked (company names only) |
+| natural-questions | CC BY-SA 3.0 | parked: questions without documents |
+| exercises-dataset | MIT data; images Gym visual | parked; images never committed |
 
 **Parked or not used:**
 

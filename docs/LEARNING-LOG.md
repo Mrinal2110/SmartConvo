@@ -161,6 +161,21 @@ The two runners scored the same answers by different rules. `Dev` didn't know th
 
 Result: reg 425 → 453 / 475 with no engine change; medical-dev 60 → 59 / 60 (honest). Dev and reg now agree question for question.
 
+## Round 6 — real-world tables (Dec 2026)
+
+Owner's new data sets, used as private tests (only FiveThirtyEight is CC BY; the rest have no licence). 36 questions written before the first run. **Blind 19 / 36; now 27 / 36.** By set: ICRISAT crops 4 → 7 / 7, Indian company ratings 6 → 8 / 8, FiveThirtyEight (US) 6 → 8 / 8, fresher-salary markdown 3 → 4 / 7, NMC MBBS seat-matrix PDF 0 / 6 (still to do). No committed answer flipped.
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| "Rice in Ludhiana in 2030" answered with a list of states | A year the table doesn't have gives "No row has year 2030 for Ludhiana. The table covers 2010 to 2017." (MISSING) |
+| An unemployment rate of 0.063172771 was shown as "0.06" | Table cells are quoted exactly as printed; no rounding or regrouping |
+| "The infosys of the Rating is 3.8"; a 500-row company list read as a model-comparison sheet | A table with more than 30 rows is never a spec sheet; when the first column names the row's thing (Name, Vehicle, Flat, Employee…), the answer reads "AP28 EF 9012: Kilometres 25400" |
+| A 5-column markdown table ("Company \| CTC \| Internship \| Process \| Notes") was cut in two as "side by side" | A header of 3 or more all-different names is one table; side-by-side tables repeat their column names |
+| "Highest wheat production in 2015" ignored the year and named the state | The values the question names (year, state) narrow the rows first; the row is named by the name column that tells rows apart (district, not state) |
+| "How many districts of Punjab?" counted 88 rows | "How many <things>" counts different values of the column for that thing (11 districts), unless the question names one row ("How many employees does Flipkart have?") |
+| "Most fatalities in 2000-2014" read the 1985-99 column | "most" asks for the highest; a year range "2000-2014" also matches column words "00" and "14" |
+| "Where is Zomato headquartered?", "How old is Wipro?", "internship stipend", "Which district" | Column words: headquartered → HQ, old → years, stipend → internship, hire/recruit → process, district → dist (`knowledge/tables.json`) |
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
