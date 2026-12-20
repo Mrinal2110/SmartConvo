@@ -1,0 +1,8 @@
+# Held out: other cities, a hand-written alias (Bangalore), a patient address next to the hospital's. Written before the first run.
+# Format: id, category, file, question, expected ("a&&b" all, "a||b" any; "-" = must not answer). Names, numbers and clinics are made up.
+h01	state	Rx-Guntur.txt	Which state is this clinic in?	Andhra Pradesh
+h02	city	Rx-Guntur.txt	In which city is the doctor?	Guntur
+h03	pin	Discharge-Bengaluru.txt	Hospital pincode?	560011
+h04	state	Discharge-Bengaluru.txt	What state is the hospital in?	Karnataka
+h05	person	Discharge-Bengaluru.txt	What is the patient's address?	Tumkur
+h06	address	Discharge-Bengaluru.txt	Where is the hospital located?	Jayanagar

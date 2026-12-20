@@ -335,6 +335,8 @@ class AnswerEngine(
         }
         if (UNSUPPORTED.containsMatchIn(q)) return Templates.unsupported()
         // Questions about the library itself ("how many documents?") come from the app's list, not from document text.
+        // "Which city / state is the hospital in?", "PIN code of the lab": the issuer's address under the letterhead.
+        if (forced == null) app.smartconvo.engine.structure.Places.answer(rawQuestion.ifEmpty { q }, idx.docs)?.let { return routed("places", it) }
         if (forced == null && Regex("(?i)\\bdocuments?\\b.*\\b(provide|submit|required|needed|must|support|pending|asked|missing)|\\bpay (ourselves|myself|from (my|our) pocket)|\\bout of (my |our )?pocket|\\bnot covered|\\bborne by").containsMatchIn(q)) app.smartconvo.engine.structure.Medical.answer(q, idx.docs)?.let { return routed("medical", it) }
         if (forced == null) LibraryQuestions.answer(q, idx.docs)?.let { return routed("library", it) }
         // Questions across a folder's documents: compare, which came first, "the person who approved the order".
