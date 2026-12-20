@@ -69,6 +69,11 @@ object Medical {
             val text = doc.blocks.take(200).joinToString(" ") { it.text }
             val cues = CUES.findAll(text).map { it.value.lowercase() }.toSet().size + TERM_CUES.findAll(text).map { it.value.lowercase() }.toSet().size
             // Known lab test names printed with a value count too, so a bare lab printout is recognised by its terms.
+            // A prescription of brand names ("Allegra 120  0-0-1 x 5 days"): each brand line with a dose counts as a cue.
+            val brandLines = if (cues >= 4) 0 else doc.blocks.take(200).flatMap { it.text.split('\n') }.count { l ->
+                val w = l.trim().replace(Regex("^(?:[-•*]\\s*)?(\\d+\\s*[.)]\\s*)?(?i:(?:tab|cap|syp|inj)\\.?\\s+)?"), "").split(Regex("\\s+"))
+                w.isNotEmpty() && MedicineNames.isBrandWord(w[0]) && Regex("(?i)(?<![\\d-])[0-2½]\\s*-\\s*[0-2½]\\s*-\\s*[0-2½]|\\b(od|bd|tds|tid|hs|sos)\\b|x\\s*\\d+\\s*days?").containsMatchIn(l) }
+            if (cues + minOf(brandLines, 3) >= 4) return@getOrPut true
             val tests = if (cues >= 4) 0 else MedicalTerms.tests.count { t -> t.aliases.any { a -> Regex("(?i)(?<![A-Za-z])" + Regex.escape(a) + "(?![A-Za-z])[^\\n]{0,40}\\d").containsMatchIn(text) } }
             cues + minOf(tests, 4) >= 4
         }
@@ -757,10 +762,33 @@ object Medical {
         }
     }
 
+    /** What a printed medicine contains, by the Indian medicine list ("Dolo 650" → Paracetamol 650mg). */
+    private fun brandOf(d: Drug): MedicineNames.Brand? =
+        MedicineNames.at(d.name.replace(Regex("^(?i)(" + MedicalTerms.forms.pattern + ")\\s*"), "").trim().split(Regex("\\s+")))?.first
+
     private fun medicines(s: String, reads: List<Read>): AnswerRecord? {
         val drugs = reads.flatMap { it.drugs }
         if (drugs.isEmpty()) return null
-        val named = drugs.firstOrNull { d -> d.name.replace(Regex("^(?i)(" + MedicalTerms.forms.pattern + ")\\s*"), "").split(Regex("[\\s-]+")).first().lowercase().let { it.length >= 4 && Regex("\\b$it").containsMatchIn(s) } }
+        fun cites(ds: List<Drug>) = ds.flatMap { d -> d.blocks.map { cite(d.doc, it) } }
+        val source = "(what it contains is from the Indian medicine list, not printed on the paper)"
+        // "Which medicine has pantoprazole?", "Is there any paracetamol?": an ingredient named in the question.
+        val withIngredient = drugs.mapNotNull { d -> brandOf(d)?.let { b -> d to b } }.filter { (_, b) -> b.ingredients.any { i -> i.length >= 4 && Regex("\\b" + Regex.escape(i.split(' ').first()) + "\\b").containsMatchIn(s) } }
+        if (withIngredient.isNotEmpty() && !drugs.any { d -> d.name.lowercase().split(Regex("[\\s-]+")).any { w -> w.length >= 4 && w !in setOf("tab.", "tablet", "cap.", "capsule") && Regex("\\b" + Regex.escape(w) + "\\b").containsMatchIn(s) } }) {
+            val text = withIngredient.joinToString("\n") { (d, b) -> "• ${d.name}: contains ${b.contains}" + if (d.details.isEmpty()) "" else " (${d.details.joinToString(", ")})" }.let { if (withIngredient.size == 1) it.removePrefix("• ") + " $source." else "$it\n$source" }
+            return AnswerRecord(Outcome.ANSWERED, text, text.replace("\n• ", ". ").replace("\n", " "), citations = cites(withIngredient.map { it.first }))
+        }
+        if (Regex("\\bhow many\\b.*\\b(medicines?|medications?|tablets?|drugs?)\\b").containsMatchIn(s)) {
+            val text = "${drugs.size} medicines:\n" + drugs.joinToString("\n") { "• ${it.name}" }
+            return AnswerRecord(Outcome.CALCULATED, text, text.replace("\n• ", ", ").replace(":\n", ": "), citations = cites(drugs), calculation = listOf("${drugs.size} medicines listed"))
+        }
+        val named = drugs.firstOrNull { d -> d.name.replace(Regex("^(?i)(" + MedicalTerms.forms.pattern + ")\\s*"), "").split(Regex("[\\s-]+")).first().lowercase().let { it.length >= 3 && Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(s) } }
+        // "What is Dolo 650?", "What does Telma 40 contain?", "composition of …": what the brand contains.
+        if (named != null && Regex("\\bwhat\\s+(is|are)\\b(?!.*\\b(dose|dosage|timing|duration)\\b)|\\bcontain|\\bwhat('s| is)? in\\b|\\bcomposition|\\bsalt\\b|\\bgeneric\\b|\\bingredient").containsMatchIn(s)) {
+            brandOf(named)?.let { b ->
+                val text = "${named.name} contains ${b.contains} $source." + if (named.details.isEmpty()) "" else " On the paper: ${named.details.joinToString(", ")}."
+                return AnswerRecord(Outcome.ANSWERED, text, text, citations = cites(listOf(named)))
+            }
+        }
         if (named != null) {
             val dur = named.details.firstNotNullOfOrNull { Regex("(?i)\\d+\\s*(day|week|month|year|yr)\\(?s?\\)?|life ?long").find(it)?.value }
             val decoded = MedicalTerms.decode(named.details)
@@ -771,7 +799,7 @@ object Medical {
             }
             return AnswerRecord(Outcome.ANSWERED, text, text, citations = named.blocks.map { cite(named.doc, it) })
         }
-        if (!Regex("\\b(medicines?|medications?|tablets?|drugs?|prescri\\w+|pills?)\\b").containsMatchIn(s)) return null
+        if (!Regex("\\b(medicines?|medications?|tablets?|drugs?|prescri\\w+|pills?|taking)\\b").containsMatchIn(s)) return null
         val text = "Medicines on the ${of(drugs[0].doc).kind.word}:\n" + drugs.joinToString("\n") { "• ${it.name}" + if (it.details.isEmpty()) "" else ": " + it.details.joinToString(", ") }
         return AnswerRecord(Outcome.ANSWERED, text, text.replace("\n• ", ". ").replace("\n", " "), citations = drugs.flatMap { d -> d.blocks.map { cite(d.doc, it) } })
     }

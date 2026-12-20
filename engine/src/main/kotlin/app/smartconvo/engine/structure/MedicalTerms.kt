@@ -210,6 +210,7 @@ object MedicalTerms {
 
     // ------------------------------------------------------------------ medicines by term
 
+    private val DOSE_HINT = Regex("(?i)(?<![\\d-])[0-2½]\\s*-\\s*[0-2½]\\s*-\\s*[0-2½]|\\b(od|bd|tds|tid|qid|hs|sos|stat|once|twice|daily|after food|before food|x\\s*\\d+\\s*days?)\\b")
     private val STRENGTH = Regex("\\b\\d+(\\.\\d+)?\\s*(mg|mcg|g|ml|iu|units?)\\b", RegexOption.IGNORE_CASE)
     private val DURATION = Regex("(?i)\\bx\\s*\\d+\\s*(days?|weeks?|months?)\\b|\\bfor\\s+\\d+\\s*(days?|weeks?|months?)\\b|\\b\\d+\\s*(days?|weeks?|months?)\\b|\\bfor\\s+\\d+\\s*(years?|yrs?)\\b|\\bto continue\\b|\\bcontinue\\b|\\blong ?term\\b|\\blife ?long\\b")
 
@@ -218,11 +219,40 @@ object MedicalTerms {
         val segs = segments(doc)
         val out = mutableListOf<Medical.Drug>()
         val start = Regex("^\\s*(?:[-•*]\\s*)?(\\d+\\s*[.)]\\s*)?(" + forms.pattern + ")\\s*([A-Z][A-Za-z0-9-]+(\\s+[A-Z0-9][A-Za-z0-9-]*){0,3})", RegexOption.IGNORE_CASE)
+        // A line that starts with a known brand needs no "Tab." in front: "2. Pan 40  1-0-0 before breakfast", "- Telma 40 1-0-0".
+        val lead = Regex("^\\s*(?:[-•*]\\s*)?(\\d+\\s*[.)]\\s*)?(?:(" + forms.pattern + ")\\s*)?")
+        val inRx = segs.indexOfFirst { Regex("(?i)^\\s*(rx|r/x|℞|prescription|medicines|medications?|discharge medications?|treatment advised|treatment|adv|advice|advised)\\b").containsMatchIn(it.text) }
         for ((i, seg) in segs.withIndex()) {
-            val m = start.find(seg.text) ?: continue
-            val nameEnd = STRENGTH.find(seg.text, m.range.first)?.takeIf { it.range.first - m.range.last < 4 }?.range?.last ?: m.range.last
-            val name = seg.text.substring(m.groups[2]!!.range.first, nameEnd + 1).trim()
-            val rest = seg.text.substring(nameEnd + 1).trim()
+            val l = lead.find(seg.text)!!
+            val after = seg.text.substring(l.range.last + 1)
+            val brand = if (inRx >= 0 && i > inRx || l.groups[2] != null) MedicineNames.at(after.trim().split(Regex("\\s+"))) else null
+            val m = start.find(seg.text)
+            // A numbered line in the prescription with a dose but a name the list doesn't know ("4) Shelcal 500  0-1-0 x 30 days").
+            val unknown = m == null && brand == null && inRx >= 0 && i > inRx && l.groups[1] != null && Regex("^[A-Z][A-Za-z-]{2,}").containsMatchIn(after) &&
+                Regex("(?<![\\d-])[0-2½]\\s*-\\s*[0-2½]\\s*-\\s*[0-2½]|\\b(OD|BD|TDS|TID|QID|HS|SOS)\\b").containsMatchIn(after)
+            if (unknown) {
+                val cut = Regex("\\s{2,}|(?<![\\d-])[0-2½]\\s*-\\s*[0-2½]\\s*-|\\b(OD|BD|TDS|TID|QID|HS|SOS)\\b").find(after)?.range?.first ?: after.length
+                out += Medical.Drug(after.substring(0, cut).trim(), listOf(after.substring(cut).trim()).filter { it.isNotEmpty() }, doc, listOf(seg.block))
+                continue
+            }
+            if (m == null && (brand == null || brand.second < 2 && !DOSE_HINT.containsMatchIn(after))) continue
+            val (name, rest) = if (brand != null) {
+                // The printed name: as many words as the brand used, plus a strength right after it ("Thyronorm 50 mcg").
+                val ws = Regex("\\S+").findAll(after).toList()
+                var end = ws[brand.second - 1].range.last
+                // "Thyronorm 50 mcg" takes its unit; "Calpol 250  5 ml TDS" already has its number, and 5 ml is the dose.
+                STRENGTH.find(after, end + 1)?.takeIf { it.range.first - end <= 2 && !ws[brand.second - 1].value.last().isDigit() }?.let { end = it.range.last }
+                    ?: Regex("^\\s?(mg|mcg|iu)\\b", RegexOption.IGNORE_CASE).find(after.substring(end + 1))?.let { end += it.range.last + 1 }
+                    ?: ws.getOrNull(brand.second)?.takeIf { !ws[brand.second - 1].value.last().isDigit() && Regex("^\\d+(\\.\\d+)?$").matches(it.value) && !Regex("^\\d-").containsMatchIn(after.substring(it.range.first)) }?.let { end = it.range.last }
+                val printed = (l.groups[2]?.value?.let { "$it " } ?: "") + after.substring(0, end + 1).trim()
+                printed to after.substring(end + 1).trim()
+            } else {
+                val mm = m!!
+                // The name stops before a dose grid ("Dolo 650 1-0-1").
+                val gridAt = Regex("(?<![\\d-])[0-2½]\\s*-\\s*[0-2½]\\s*-\\s*[0-2½]").find(seg.text, mm.groups[2]!!.range.first)?.range?.first ?: Int.MAX_VALUE
+                val nameEnd = minOf(STRENGTH.find(seg.text, mm.range.first)?.takeIf { it.range.first - mm.range.last < 4 }?.range?.last ?: mm.range.last, gridAt - 1)
+                seg.text.substring(mm.groups[2]!!.range.first, nameEnd + 1).trim() to seg.text.substring(nameEnd + 1).trim()
+            }
             val follow = segs.drop(i + 1).take(4).takeWhile { start.find(it.text) == null && it.block.kind == BlockKind.CELL && seg.block.kind == BlockKind.CELL }
             val details = (listOf(rest) + follow.map { it.text.trim() }).filter { it.isNotEmpty() && it != "-" }
             out += Medical.Drug(name, details, doc, (listOf(seg.block) + follow.map { it.block }).distinct())
