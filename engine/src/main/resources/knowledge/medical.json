@@ -544,9 +544,12 @@
     "imp",
     "dx",
     "assessment",
-    "diagnosis at discharge"
+    "diagnosis at discharge",
+    "a/p",
+    "assessment and plan",
+    "assessment/plan"
    ],
-   "ask": "diagnos\\w*|what (is|was) wrong|condition (is|was) (it|he|she)|disease|illness (is|was)|impression"
+   "ask": "diagnos\\w*|what (is|was) wrong|condition (is|was) (it|he|she)|disease|illness (is|was)|impression|assessment"
   },
   {
    "key": "Complaints",
@@ -556,9 +559,16 @@
     "presenting complaints",
     "complaints",
     "c/o",
-    "came with c/o"
+    "came with c/o",
+    "cc",
+    "presenting complaint",
+    "reason for visit",
+    "reason for consultation",
+    "chief complaint",
+    "c.c.",
+    "complaint"
    ],
-   "ask": "complain\\w*|symptoms? (were|was|is)|came with|why (did )?(he|she|they) come"
+   "ask": "complain\\w*|symptoms? (were|was|is)|came with|why (did )?(he|she|they) come|why did (the patient|he|she|they|i) come( in)?|reason for (the )?visit|chief complaint|\\bcc\\b|what brought (the patient|him|her|them|me|you) (in|here|to)|presenting complaint"
   },
   {
    "key": "Other conditions",
@@ -569,9 +579,13 @@
     "co-morbidities",
     "past history",
     "past medical history",
-    "h/o"
+    "h/o",
+    "pmh",
+    "past medical hx",
+    "past hx",
+    "medical history"
    ],
-   "ask": "other (illness|disease|condition|problem)s?|known case|comorbid|past history|already (has|have)|chronic"
+   "ask": "other (illness|disease|condition|problem)s?|known case|comorbid|past history|already (has|have)|chronic|medical history|\\bpmh\\b|illness(es)? (has|have|had)\\b|conditions? (has|have|had)\\b.*before"
   },
   {
    "key": "Examination",
@@ -663,6 +677,82 @@
     "description"
    ],
    "ask": "findings?|observations?|what (was|were) (seen|found)"
+  },
+  {
+   "key": "Present illness",
+   "headings": [
+    "history of present illness",
+    "history of presenting illness",
+    "history of the present illness",
+    "hpi",
+    "present illness"
+   ],
+   "ask": "present(ing)? illness|\\bhpi\\b|how (did|does) it start|what led to"
+  },
+  {
+   "key": "Past surgery",
+   "headings": [
+    "past surgical history",
+    "past surgical hx",
+    "surgical history",
+    "psh",
+    "previous surgeries",
+    "previous surgery",
+    "past operations"
+   ],
+   "ask": "surgical history|\\bpsh\\b|surger(y|ies) (has|have|had|did|before|done in the past)|(previous|past|earlier|prior) (surger|operation)\\w*|operations? (has|have|had)\\b"
+  },
+  {
+   "key": "Family history",
+   "headings": [
+    "family history",
+    "family hx",
+    "family medical history",
+    "fh"
+   ],
+   "ask": "family (history|hx)|run(s)? in the family|\\bfh\\b|(mother|father|parents?|siblings?) (have|has|had)"
+  },
+  {
+   "key": "Social history",
+   "headings": [
+    "social history",
+    "social hx",
+    "personal history",
+    "habits",
+    "sh"
+   ],
+   "ask": "social (history|hx)|personal history|smok\\w*|drink(s|ing)?\\b|alcohol|tobacco|\\bsh\\b|lives? with|occupation|habits"
+  },
+  {
+   "key": "Allergies",
+   "headings": [
+    "allergies",
+    "allergy",
+    "drug allergies",
+    "known allergies",
+    "nkda / allergies",
+    "allergic to"
+   ],
+   "ask": "allerg\\w*|nkda"
+  },
+  {
+   "key": "Review of systems",
+   "headings": [
+    "review of systems",
+    "review of system",
+    "ros",
+    "systemic review",
+    "system review"
+   ],
+   "ask": "review of systems?|\\bros\\b|systemic review"
+  },
+  {
+   "key": "Disposition",
+   "headings": [
+    "disposition",
+    "dispo"
+   ],
+   "ask": "disposition|\\bdispo\\b|where did (the patient|he|she|they) go|sent home|discharged (to|home)"
   }
  ],
  "labs": "\\b(lab|labs|laboratory|laboratories|diagnostics?|pathology|path lab|clinic|imaging|scans?)\\b",
