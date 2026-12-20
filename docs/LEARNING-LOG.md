@@ -82,6 +82,8 @@ How each round is now run: every test set is re-run after every rule change, and
 | Insurance claims (1,000-row CSV, US auto) | One row per claim: policy, premium, deductible, incident | Yes, same lesson; also column-name words (deductible, premium, umbrella, fraud) |
 | medical-data-toolkit (Apache-2.0 code, uses an LLM) | Medical document types and field rules for FHIR | Yes, as knowledge: document-type anchor phrases, radiology terms and Indian scan shorthand (USG, KUB, PNS, TIFFA, NCCT/CECT), "collected ≠ registered ≠ reported" dates, 0-1-0 dosing, vaccines as single entries. No code or model copied |
 | Indian names (36k names, no licence stated) | First names with prefixes | Partly. Not committed (no licence). It taught the name prefixes (Smt, Kum, Km, Shri, Mohd) and exposed a real bug: "C/O Shri Suresh Patil" on an address line was read as "complaints of" |
+| List-of-Indian-Names (small, no licence stated) | Prefixes, first, middle and last names | Only the prefixes, which are plain facts: Syed, Sayyed, Sri, Shree, Sree, Shaikh, Mohammad. Added to `name_prefixes`, so "c/o Syed Imran Ali" is read as care-of. The name lists are not committed |
+| US surnames (Census list) | 151,671 US surnames | Not used: dore reads names from labels on Indian papers |
 | awesome-public-datasets | A list of links (plus Titanic) | Only as a catalogue. Parked: MeDAL (medical abbreviations), data.gov.in |
 
 **Scores**
