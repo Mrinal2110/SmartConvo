@@ -641,3 +641,88 @@ def test_app_latest_needs_sign_in_and_returns_a_signed_link(env, world):
     j = r.json()
     assert j["build"] == 41 and j["version_name"] == "0.9.3" and j["commit"] == "abcdef123456" and j["url"]
     assert "path" not in j
+
+
+# ------------------------------------------------------------------ round 1 (20 Dec): bulb, repost, several files
+
+def test_useful_and_repost_count_once_and_come_back_on_a_new_phone(world):
+    f, s = world["follower"], world["stranger"]
+    pid = world["pid"]
+    r = s.put(f"/publications/{pid}/useful")  # any signed-in reader, follower or not
+    assert r.status_code == 200 and r.json() == {"kind": "useful", "on": True, "count": 1}
+    assert s.put(f"/publications/{pid}/useful").json()["count"] == 1  # twice = once
+    assert f.put(f"/publications/{pid}/useful").json()["count"] == 2
+    assert f.put(f"/publications/{pid}/repost").json()["count"] == 1
+    p = f.get(f"/publications/{pid}").json()["publication"]
+    assert p["useful"] == 2 and p["reposts"] == 1
+    marks = f.get("/me/marks").json()
+    assert pid in marks["useful"] and pid in marks["repost"]
+    assert pid not in s.get("/me/marks").json()["repost"]
+    assert s.delete(f"/publications/{pid}/useful").json()["count"] == 1
+    assert s.delete(f"/publications/{pid}/useful").json()["count"] == 1  # taking back twice = once
+    assert s.delete(f"/publications/{pid}/repost").json()["count"] == 1  # never reposted: nothing changes
+    assert world["guest"].put(f"/publications/{pid}/useful").status_code in (401, 403)
+    assert s.put("/publications/nope/useful").status_code == 404
+
+
+def test_post_with_several_files_checks_each_and_downloads_each(world):
+    o, f, be = world["owner"], world["follower"], world["be"]
+    main = b"Exam timetable\n\nPhysics on 3 March."
+    extra = [b"Hall tickets\n\nBring your hall ticket.", b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"]
+    files = [{"name": "Hall tickets", "mime": "text/plain", "size": len(extra[0]), "sha256": hashlib.sha256(extra[0]).hexdigest()},
+             {"name": "Seat plan", "mime": "application/pdf", "size": len(extra[1]), "sha256": hashlib.sha256(extra[1]).hexdigest(), "pages": 1}]
+    body = {"title": "Exam pack", "kind": "file", "mime": "text/plain", "size": len(main),
+            "sha256": hashlib.sha256(main).hexdigest(), "rights_confirmed": True, "files": files}
+    six = {**body, "files": files * 2 + files[:1]}  # 1 + 5 = 6 files
+    assert o.post(f"/communities/{world['cid']}/publications", six).status_code == 422
+    assert o.post(f"/communities/{world['cid']}/publications",
+                  {**body, "files": [{**files[0], "mime": "application/x-msdownload"}]}).status_code == 422
+    r = o.post(f"/communities/{world['cid']}/publications", body)
+    assert r.status_code == 201, r.text
+    pid = r.json()["publication"]["id"]
+    assert [u["file"] for u in r.json()["uploads"]] == [1, 2]
+    assert [x["name"] for x in r.json()["publication"]["files"]] == ["Exam pack", "Hall tickets", "Seat plan"]
+    be.write_blob(f"communities/{world['cid']}/publications/{pid}/original", main, "text/plain")
+    be.write_blob(f"communities/{world['cid']}/publications/{pid}/files/1", extra[0], "text/plain")
+    assert o.post(f"/publications/{pid}/publish").status_code == 409  # file 3 not sent yet
+    # The third file through the API fallback (?file=2).
+    bad = o.client.put(f"/v1/c/publications/{pid}/content?file=2", headers=o.h(), content=b"other")
+    assert bad.status_code == 422
+    assert o.client.put(f"/v1/c/publications/{pid}/content?file=3", headers=o.h(), content=extra[1]).status_code == 404
+    assert o.client.put(f"/v1/c/publications/{pid}/content?file=2", headers=o.h(), content=extra[1]).status_code == 200
+    r = o.post(f"/publications/{pid}/publish")
+    assert r.status_code == 200, r.text
+    assert len(r.json()["publication"]["files"]) == 3
+    d = f.get(f"/publications/{pid}/download?file=1").json()
+    assert d["sha256"] == files[0]["sha256"] and d["title"] == "Hall tickets" and d["url"]
+    assert f.get(f"/publications/{pid}/download").json()["sha256"] == body["sha256"]
+    assert f.get(f"/publications/{pid}/download?file=3").status_code == 404
+    assert o.delete(f"/publications/{pid}").status_code == 200
+    assert be.read_blob(f"communities/{world['cid']}/publications/{pid}/files/2", 1000) is None
+
+
+def test_bad_extra_file_fails_the_whole_post(world):
+    o, be = world["owner"], world["be"]
+    main = b"Notice\n\nSchool closed on Friday."
+    fake = b"MZ\x90\x00 not a pdf"
+    r = o.post(f"/communities/{world['cid']}/publications",
+               {"title": "Closure notice", "kind": "file", "mime": "text/plain", "size": len(main),
+                "sha256": hashlib.sha256(main).hexdigest(), "rights_confirmed": True,
+                "files": [{"name": "Map", "mime": "application/pdf", "size": len(fake), "sha256": hashlib.sha256(fake).hexdigest()}]})
+    pid = r.json()["publication"]["id"]
+    be.write_blob(f"communities/{world['cid']}/publications/{pid}/original", main, "text/plain")
+    be.write_blob(f"communities/{world['cid']}/publications/{pid}/files/1", fake, "application/pdf")
+    assert o.post(f"/publications/{pid}/publish").status_code == 422
+    assert world["follower"].get(f"/publications/{pid}").status_code == 404
+
+
+def test_premium_sign_up_is_kept_and_reported_with_the_look(world):
+    s = world["stranger"]
+    assert s.get("/app/look").json()["plan"] == {"premium_gate": False, "signed_up": False}
+    assert s.put("/me/premium", {"name": "Asha Rao", "mobile": "abc", "city": "Pune"}).status_code == 422
+    r = s.put("/me/premium", {"name": "  Asha   Rao ", "mobile": "+91 98765 43210", "city": "Pune"})
+    assert r.status_code == 200 and r.json() == {"signed_up": True}
+    assert s.get("/app/look").json()["plan"]["signed_up"] is True
+    stored = world["be"].db.collection("users").document(s.uid).get().to_dict()["premium"]
+    assert stored["name"] == "Asha Rao" and stored["mobile"] == "+919876543210" and stored["city"] == "Pune"
+    assert world["guest"].put("/me/premium", {"name": "Guest", "mobile": "9876543210", "city": "Pune"}).status_code in (401, 403)

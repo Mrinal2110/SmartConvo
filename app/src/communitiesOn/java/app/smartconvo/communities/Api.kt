@@ -22,17 +22,30 @@ data class HomeLook(
     val hideHead: Boolean = true, val hideAfterDp: Int = 60, val showAgainDp: Int = 4,
     val keywordChips: Boolean = true, val edgeDots: Boolean = false, val litBy: String = "visible", val chipSp: Int = 9, val chipOpacity: Int = 42, val chipLitScale: Int = 108,
     val sideDp: Int = 32, val gapDp: Int = 14, val cardPadDp: Int = 18, val cornerDp: Int = 22, val titleSp: Int = 17, val bodySp: Int = 13,
-    val descLines: Int = 2, val cardMinDp: Int = 210, val focusBorder: Boolean = true,
+    val descLines: Int = 2, val cardMinDp: Int = 0, val focusBorder: Boolean = true,
     val showSource: Boolean = true, val showDate: Boolean = true, val showVerified: Boolean = true, val showPinned: Boolean = true,
     val showTypeTag: Boolean = true, val showFileSize: Boolean = true, val showCardKeywords: Boolean = false, val showReason: Boolean = false,
-    val markKeywords: Boolean = false, val showFile: Boolean = false, val showBookmark: Boolean = false, val showLoved: Boolean = true,
+    val markKeywords: Boolean = false, val showFile: Boolean = false, val showBookmark: Boolean = true, val showLoved: Boolean = false,
     val showAsk: Boolean = false, val showCounts: Boolean = true, val showCharCount: Boolean = false, val showEnd: Boolean = true,
     val doubleTapSource: Boolean = true,
     // 19 Dec (Bru): each lit post gets its own LED colour (admin only); the file panel's padding and icon size.
     val ledColours: Boolean = true, val panelPadDp: Int = 12, val tileDp: Int = 46,
     // 19 Dec (Master): "lines" = full-width posts with a thin line between them, "boxes" = each post in a box.
     val postBox: String = "lines",
+    // 20 Dec (round 1): the bulb (Useful) and Repost replace the heart; their animations (Console "Bulb and Repost").
+    val showUseful: Boolean = true, val showRepost: Boolean = true, val fxOn: Boolean = true, val fxParticles: Int = 14,
+    val fxSpeed: Int = 100, val fxTint: String = "ink", val fxHex: String = "#F5B83D",
+    // Console > Settings "Premium gate": off = free for all (everyone gets Community). Not part of config/home.
+    val premiumGate: Boolean = false,
+    // Whether this person finished the dore sign-up (PUT /me/premium); with the gate on, that opens taps and Community.
+    val signedUp: Boolean = false,
 )
+
+/** One file of a post (a post carries 1 to 5). [index] 0 is the main file; its name is the post's title. */
+data class PostFile(val index: Int, val name: String, val mime: String?, val size: Long, val pages: Int?)
+
+/** A file picked on the Upload page: its name, type and bytes. */
+class PickedFile(val name: String, val mime: String, val bytes: ByteArray)
 
 data class Community(
     val id: String, val handle: String, val name: String, val description: String, val verified: Boolean,
@@ -65,7 +78,15 @@ data class Publication(
     val keywords: List<String> = emptyList(),
     /** The upload's hashtags, best first, folded ("central limit theorem"); shown as #CentralLimitTheorem. */
     val hashtags: List<String> = emptyList(),
+    /** The bulb (Useful) and Repost counts (round 1). */
+    val useful: Int = 0,
+    val reposts: Int = 0,
+    /** The post's files, main file first (empty for a text update or an older cloud: then it is one file). */
+    val files: List<PostFile> = emptyList(),
 )
+
+/** Which uploads I marked Useful, reposted or bookmarked (GET /me/marks), for the icons on a new phone. */
+data class Marks(val useful: Set<String>, val repost: Set<String>, val saved: Set<String>)
 
 /** The # picker's list from the cloud: popular hashtags of one kind of community (school, books, ...). */
 data class HashtagGroup(val kind: String, val tags: List<Pair<String, Int>>)
@@ -85,6 +106,9 @@ data class PublishOptions(
 
 /** Where a publish is, for the moving bar (no percentage): sending the file, then the server reading it. */
 enum class PublishStage { UPLOADING, PREPARING }
+
+/** Where a publish is, with the file being sent for a post of several files ("2 of 5"). */
+data class PublishProgress(val stage: PublishStage, val file: Int = 1, val files: Int = 1)
 
 /** A person (0.9.6): friends = you follow each other. */
 data class Person(
@@ -233,6 +257,10 @@ object Api {
         o.optJSONObject("reactions")?.let { r -> r.keys().asSequence().associateWith { r.optInt(it) } } ?: emptyMap(),
         o.optJSONArray("keywords")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } } ?: emptyList(),
         o.optJSONArray("hashtags")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } } ?: emptyList(),
+        o.optInt("useful"), o.optInt("reposts"),
+        o.optJSONArray("files").map { f ->
+            PostFile(f.optInt("index"), f.optString("name"), f.str("mime"), f.optLong("size"), if (!f.has("pages") || f.isNull("pages")) null else f.optInt("pages"))
+        },
     )
 
     private fun discussion(o: JSONObject) = Discussion(
@@ -282,17 +310,17 @@ object Api {
     @Volatile var lastLookRaw: String? = null
 
     /** A Home look saved from [lastLookRaw]. */
-    fun lookOf(raw: String): HomeLook = runCatching { lookFrom(JSONObject(raw).optJSONObject("home")) }.getOrDefault(HomeLook())
+    fun lookOf(raw: String): HomeLook = runCatching { JSONObject(raw).let { lookFrom(it.optJSONObject("home"), it.optJSONObject("plan")) } }.getOrDefault(HomeLook())
 
     /** Home's look, set by admins in DoRe Console (same for everyone). Defaults when the cloud has none. */
     suspend fun look(): HomeLook {
         val o = call("GET", "/app/look")
         lastLookRaw = o.toString()
-        return lookFrom(o.optJSONObject("home"))
+        return lookFrom(o.optJSONObject("home"), o.optJSONObject("plan"))
     }
 
-    private fun lookFrom(d: JSONObject?): HomeLook {
-        if (d == null) return HomeLook()
+    private fun lookFrom(d: JSONObject?, plan: JSONObject? = null): HomeLook {
+        if (d == null) return HomeLook(premiumGate = plan?.optBoolean("premium_gate") == true, signedUp = plan?.optBoolean("signed_up") == true)
         val x = HomeLook()
         fun i(k: String, v: Int, lo: Int, hi: Int) = d.optInt(k, v).coerceIn(lo, hi)
         fun b(k: String, v: Boolean) = d.optBoolean(k, v)
@@ -314,6 +342,11 @@ object Api {
             showCharCount = b("show_char_count", x.showCharCount), showEnd = b("show_end", x.showEnd), doubleTapSource = b("double_tap_source", x.doubleTapSource),
             ledColours = b("led_colours", x.ledColours), panelPadDp = i("panel_pad_dp", x.panelPadDp, 6, 28), tileDp = i("tile_dp", x.tileDp, 32, 80),
             postBox = if (t("post_box", x.postBox) == "boxes") "boxes" else "lines",
+            showUseful = b("show_useful", x.showUseful), showRepost = b("show_repost", x.showRepost), fxOn = b("fx_on", x.fxOn),
+            fxParticles = i("fx_particles", x.fxParticles, 0, 30), fxSpeed = i("fx_speed", x.fxSpeed, 50, 200),
+            fxTint = if (t("fx_tint", x.fxTint) == "colour") "colour" else "ink",
+            fxHex = t("fx_hex", x.fxHex).takeIf { Regex("^#[0-9A-Fa-f]{6}$").matches(it) } ?: x.fxHex,
+            premiumGate = plan?.optBoolean("premium_gate") == true, signedUp = plan?.optBoolean("signed_up") == true,
         )
     }
 
@@ -328,27 +361,43 @@ object Api {
     suspend fun publishFile(
         communityId: String, title: String, mime: String, bytes: ByteArray, options: PublishOptions = PublishOptions(),
         stage: (PublishStage) -> Unit = {},
+    ): Publication = publishFiles(communityId, title, listOf(PickedFile(title, mime, bytes)), options) { stage(it.stage) }
+
+    /** A post of 1 to [MAX_FILES] files (Master, 20 Dec): the first file is the post's main file, the rest go with it. */
+    suspend fun publishFiles(
+        communityId: String, title: String, files: List<PickedFile>, options: PublishOptions = PublishOptions(),
+        progress: (PublishProgress) -> Unit = {},
     ): Publication {
-        val sha = sha256(bytes)
-        val body = options.json(JSONObject().put("title", title).put("kind", "file").put("mime", mime).put("size", bytes.size)
-            .put("sha256", sha).put("rights_confirmed", true).put("request_id", UUID.randomUUID().toString()))
-        stage(PublishStage.UPLOADING)
+        require(files.isNotEmpty() && files.size <= MAX_FILES) { "1 to $MAX_FILES files" }
+        val first = files.first()
+        val extras = files.drop(1)
+        val body = options.json(JSONObject().put("title", title).put("kind", "file").put("mime", first.mime).put("size", first.bytes.size)
+            .put("sha256", sha256(first.bytes)).put("rights_confirmed", true).put("request_id", UUID.randomUUID().toString()))
+        if (extras.isNotEmpty()) body.put("files", JSONArray(extras.map { f ->
+            JSONObject().put("name", f.name.take(140).ifBlank { "File" }).put("mime", f.mime).put("size", f.bytes.size).put("sha256", sha256(f.bytes))
+        }))
+        progress(PublishProgress(PublishStage.UPLOADING, 1, files.size))
         val draft = call("POST", "/communities/$communityId/publications", body)
         val pub = publication(draft.getJSONObject("publication"))
-        val upload = draft.optJSONObject("upload")
+        val uploads = draft.optJSONArray("uploads")
         try {
-            try {
-                // No signed link (the server couldn't sign one): send the file through the API instead.
-                if (upload == null) throw UploadRefused(0, "no_signed_url", "server sent no upload link")
-                put(upload.getString("url"), upload.getJSONObject("headers"), bytes)
-            } catch (e: UploadRefused) {
-                // Storage refused the signed link: say why in the server log, then send the file through the API.
-                runCatching { call("POST", "/publications/${pub.id}/upload-error", JSONObject().put("status", e.status).put("code", e.code).put("message", e.detail.take(300))) }
-                if (bytes.size > API_UPLOAD_LIMIT) throw ApiError(e.status, "Upload failed (${e.code.ifEmpty { "storage ${e.status}" }}). Try a smaller file.")
-                putThroughApi("/publications/${pub.id}/content", mime, bytes)
+            files.forEachIndexed { i, f ->
+                progress(PublishProgress(PublishStage.UPLOADING, i + 1, files.size))
+                val link = if (i == 0) draft.optJSONObject("upload")
+                    else uploads?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optInt("file") == i } }
+                try {
+                    // No signed link (the server couldn't sign one): send the file through the API instead.
+                    if (link == null) throw UploadRefused(0, "no_signed_url", "server sent no upload link")
+                    put(link.getString("url"), link.getJSONObject("headers"), f.bytes)
+                } catch (e: UploadRefused) {
+                    // Storage refused the signed link: say why in the server log, then send the file through the API.
+                    runCatching { call("POST", "/publications/${pub.id}/upload-error", JSONObject().put("status", e.status).put("code", e.code).put("message", e.detail.take(300))) }
+                    if (f.bytes.size > API_UPLOAD_LIMIT) throw ApiError(e.status, "Upload failed (${e.code.ifEmpty { "storage ${e.status}" }}). Try a smaller file.")
+                    putThroughApi("/publications/${pub.id}/content" + (if (i > 0) "?file=$i" else ""), f.mime, f.bytes)
+                }
             }
             options.cover?.let { (img, type) -> putThroughApi("/publications/${pub.id}/cover", type, img) }
-            stage(PublishStage.PREPARING)
+            progress(PublishProgress(PublishStage.PREPARING, files.size, files.size))
             return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication"))
         } catch (e: Exception) {
             // Never leave a half-made draft behind.
@@ -461,6 +510,24 @@ object Api {
 
     suspend fun save(id: String, on: Boolean) { call(if (on) "PUT" else "DELETE", "/publications/$id/save") }
 
+    /** The bulb (Useful) or Repost, on or off; returns the upload's new count. */
+    suspend fun mark(id: String, kind: String, on: Boolean): Int {
+        require(kind == "useful" || kind == "repost")
+        return call(if (on) "PUT" else "DELETE", "/publications/$id/$kind").optInt("count")
+    }
+
+    /** The dore sign-up behind the Premium gate: name, mobile and city. No OTP, no email check, no payment. */
+    suspend fun premiumSignUp(name: String, mobile: String, city: String) {
+        call("PUT", "/me/premium", JSONObject().put("name", name).put("mobile", mobile).put("city", city))
+    }
+
+    /** What I marked, for the icons (bookmarks included). */
+    suspend fun marks(): Marks {
+        val o = call("GET", "/me/marks")
+        fun set(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
+        return Marks(set("useful"), set("repost"), set("saved"))
+    }
+
     /** Profile > Saved: the uploads I saved, newest first. */
     suspend fun saves(): List<Publication> = call("GET", "/me/saves").optJSONArray("items").map(::publication)
 
@@ -540,6 +607,15 @@ object Api {
         call("PUT", "/me/profile", JSONObject().put("name", name).put("username", username))
 
     suspend fun withdraw(publicationId: String) { call("DELETE", "/publications/$publicationId") }
+
+    /** File [index] of a post (0 = main file): its name, type and checked bytes, for the post sheet's Download. */
+    suspend fun downloadFile(p: Publication, index: Int): PickedFile {
+        if (index == 0) return PickedFile(p.title, p.mime ?: "application/octet-stream", download(p))
+        val o = call("GET", "/publications/${p.id}/download?file=$index")
+        val bytes = get(o.getString("url"))
+        if (sha256(bytes) != o.getString("sha256")) throw ApiError(0, "The download was damaged, try again")
+        return PickedFile(o.optString("title", "File $index"), o.optString("mime", "application/octet-stream"), bytes)
+    }
 
     /** The publication's bytes (file) or text, checked against the SHA-256 the server recorded. */
     suspend fun download(p: Publication): ByteArray {
@@ -657,6 +733,9 @@ object Api {
             conn.disconnect()
         }
     }
+
+    /** Files in one post (Master, 20 Dec). */
+    const val MAX_FILES = 5
 
     /** Files above this go only through the signed link: the API itself takes requests up to 32 MB. */
     private const val API_UPLOAD_LIMIT = 30 * 1024 * 1024

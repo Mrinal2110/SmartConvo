@@ -23,6 +23,9 @@ DEFAULTS = {
     "switches": {
         "usage_paused": False,       # analytics intake: accept and drop
         "publishing_paused": False,  # no new communities or publications
+        # Free/Premium (round 1, Master 20 Dec): off = free for all, everyone gets Community. On = the app dims
+        # Community with a lock and shows the Premium sheet. No billing yet, so the cloud does not refuse anyone.
+        "premium_gate": False,
     },
     # Home (Bru 18 Dec: his "ARCHIVE" monochrome file feed replaces the 3D deck, which is deleted). A plain scroll:
     # the top bar hides after a short scroll down and comes back on a small scroll up; no row under it; the reader's
@@ -56,7 +59,7 @@ DEFAULTS = {
         "title_sp": 17,          # title text size (Nunito, like every title in the app)
         "body_sp": 13,           # description text size
         "desc_lines": 2,         # description lines on a card (0 = none)
-        "card_min_dp": 210,      # least card height (Bru: taller posts); 0 = as tall as its content
+        "card_min_dp": 0,        # least card height; 0 = as tall as its content (round 1, 20 Dec: was 210, posts are boxless)
         "focus_border": True,    # cards on screen get a stronger border
         "show_source": True,     # card: @handle and its letter
         "show_date": True,       # card: "2h"
@@ -68,10 +71,18 @@ DEFAULTS = {
         "show_reason": False,    # card: "Following" / "Mentions #water"
         "mark_keywords": False,  # card: the reader's keywords in bold in the description
         "show_file": False,      # card: download (open the file)
-        "show_bookmark": False,
-        "show_loved": True,
+        "show_bookmark": True,   # bookmark icon at the right of the actions (round 1)
+        "show_loved": False,     # the old heart; replaced by the bulb and Repost (round 1, 20 Dec)
+        "show_useful": True,     # the bulb (Useful) with its count
+        "show_repost": True,     # Repost with its count
         "show_ask": False,
-        "show_counts": True,     # numbers next to Like (and Bookmark when shown)
+        "show_counts": True,     # numbers next to the bulb and Repost
+        # The bulb's rising embers and Repost's ratchet and rings (Master's animations).
+        "fx_on": True,           # off = icons change with no animation
+        "fx_particles": 14,      # embers that rise from the bulb
+        "fx_speed": 100,         # animation speed, percent (200 = twice as fast)
+        "fx_tint": "ink",        # ink = the app's text colour (monochrome); colour = fx_hex
+        "fx_hex": "#F5B83D",     # ember and ring colour when fx_tint is "colour"
         "show_char_count": False,  # "120/300" characters used
         "show_end": True,        # "You're all caught up" after the last post
         "double_tap_source": True,  # double tap a card opens who posted it (one tap opens the file sheet)
@@ -103,10 +114,12 @@ BOUNDS = {
     "body_sp": (9, 20),
     "desc_lines": (0, 12),
     "card_min_dp": (0, 600),
+    "fx_particles": (0, 30),
+    "fx_speed": (50, 200),
 }
 
 # Settings that are one word from a fixed list.
-CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes")}
+CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes"), "fx_tint": ("ink", "colour")}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 _lock = threading.Lock()

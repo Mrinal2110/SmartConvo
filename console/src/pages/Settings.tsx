@@ -45,6 +45,7 @@ function Switches({ s, toast }: { s: S; toast: (m: string) => void }) {
   const rows: { key: keyof S["switches"]; title: string; body: string }[] = [
     { key: "publishing_paused", title: "Pause publishing", body: "No new communities or publications. Reading, following and questions keep working." },
     { key: "usage_paused", title: "Pause analytics intake", body: "The apps' usage events are accepted and dropped. Nothing new is stored." },
+    { key: "premium_gate", title: "Premium gate (Free / Premium)", body: "Off = free for all, everyone gets Community. On = the app dims Community with a lock and shows the Premium sheet. Home and My Space stay free. No billing yet." },
   ];
   return (
     <Card title="Pause switches">

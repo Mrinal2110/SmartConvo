@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import RateLimiter, limiter, require_app
 from ..communities import audit, backend, config
-from ..communities.api import ModerateIn, apply_moderation
+from ..communities.api import ModerateIn, apply_moderation, blob_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
 from . import analytics, audience, demo, official, users
 from .auth import Staff, admin_fresh, admin_only, any_staff, scheduler_job
@@ -89,6 +89,7 @@ def content(s: Staff = Depends(any_staff)) -> dict:
         "follows": count(db.collection("follows")),
         "saves": count(db.collection("saves")),
         "reactions": count(db.collection("reactions")),
+        "marks": count(db.collection("marks")),
         "demo_communities": count(coms.where(filter=fs.FieldFilter("demo", "==", True))),
         "demo_publications": count(pubs.where(filter=fs.FieldFilter("demo", "==", True))),
     }
@@ -166,7 +167,8 @@ _COMMUNITY_FIELDS = ("handle", "name", "description", "status", "verified", "fol
                      "created_at", "removed_at", "removed_reason", "demo")
 _PUBLICATION_FIELDS = ("title", "kind", "mime", "size", "status", "community_id", "community_handle", "community_name",
                        "verified", "reports", "allow_saving", "created_at", "published_at", "removed_at",
-                       "removed_reason", "purge_after", "purged_at", "document_date", "demo", "saves", "discussions")
+                       "removed_reason", "purge_after", "purged_at", "document_date", "demo", "saves", "discussions",
+                       "useful", "reposts")
 
 
 @router.get("/library/communities")
@@ -587,8 +589,9 @@ def purge(now: datetime | None = None) -> int:
          .where(filter=fs.FieldFilter("purge_after", "<=", now)).limit(200))
     for snap in q.stream():
         d = snap.to_dict() or {}
-        if d.get("storage_path") and not d.get("purged_at"):
-            be.delete_blob(d["storage_path"])
+        if not d.get("purged_at"):
+            for path in blob_paths(d):
+                be.delete_blob(path)
         snap.reference.update({"purged_at": now, "purge_after": fs.DELETE_FIELD})
         n += 1
     if n:

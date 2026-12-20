@@ -87,6 +87,8 @@ import app.smartconvo.ui.Card
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.Serif
 import app.smartconvo.ui.CommunitiesHost
+import app.smartconvo.ui.DockFilter
+import app.smartconvo.ui.PlanGate
 import app.smartconvo.ui.GoldText
 import app.smartconvo.ui.KeywordPicker
 import app.smartconvo.ui.Keywords
@@ -137,19 +139,38 @@ private object HomeCache {
 }
 
 /** The file's extension tag (".PDF"), from the cloud's kind and mime. */
-internal fun extOf(p: Publication): String {
-    val m = p.mime.orEmpty()
+internal fun extOf(p: Publication): String = extOf(p.kind, p.mime)
+
+/** The extension tag for a kind and mime (a post's extra files have only a mime). */
+internal fun extOf(kind: String, mime: String?): String {
+    val m = mime.orEmpty()
     val e = when {
-        p.kind == "text" -> "TXT"
+        kind == "text" -> "TXT"
         m == "application/pdf" -> "PDF"
         m.contains("wordprocessingml") -> "DOCX"; m == "application/msword" -> "DOC"
         m.contains("spreadsheetml") -> "XLSX"; m == "application/vnd.ms-excel" -> "XLS"
         m.contains("presentationml") -> "PPTX"; m == "application/vnd.ms-powerpoint" -> "PPT"
         m.contains("rtf") -> "RTF"; m == "text/plain" -> "TXT"
         m == "image/jpeg" -> "JPEG"; m == "image/png" -> "PNG"; m.startsWith("image/") -> "IMAGE"
-        else -> p.kind.uppercase().take(5).ifBlank { "FILE" }
+        else -> kind.uppercase().take(5).ifBlank { "FILE" }
     }
     return e
+}
+
+/** A post's files, main file first; an older cloud (no list) or a text update is one file. */
+internal fun filesOf(p: Publication): List<PostFile> = p.files.ifEmpty { listOf(PostFile(0, p.title, p.mime, p.size, p.pages)) }
+
+/** "1.2 MB · 14 pages" for one file. */
+private fun fileMeta(f: PostFile): String = listOfNotNull(homeSize(f.size), f.pages?.let { if (it == 1) "1 page" else "$it pages" }).joinToString(" · ")
+
+/** A file name with its extension, for adding a downloaded file to My Space. */
+private fun nameWithExt(name: String, mime: String?): String {
+    val ext = when (mime) {
+        "application/pdf" -> "pdf"; "text/plain" -> "txt"; "image/jpeg" -> "jpg"; "image/png" -> "png"
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"; else -> "bin"
+    }
+    val clean = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().take(80).ifEmpty { "File" }
+    return if (clean.lowercase().endsWith(".$ext")) clean else "$clean.$ext"
 }
 
 private fun homeSize(bytes: Long): String = if (bytes < 1_000_000) "${(bytes / 1024).coerceAtLeast(1)} KB" else "%.1f MB".format(bytes / 1_000_000.0)
@@ -203,12 +224,23 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     var picking by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(HomeCache.more) }
     var detail by remember { mutableStateOf<HomePost?>(null) }
-    // One filter at a time: one of the reader's keywords (an edge keyword or a tag on a post).
-    // Tap it again, or ✕ on the banner, to clear it.
-    var filter by remember { mutableStateOf<String?>(null) }
+    // One filter at a time: one of the reader's keywords (an edge keyword or a tag on a post). Round 1: it shows in
+    // the dock's centre pill as "#Tag ×"; tap the pill, the × at the top or the same tag again to clear it.
+    var filter by DockFilter::tag
     var saved by remember { mutableStateOf(prefs.getStringSet("saved", emptySet()).orEmpty()) }
-    var loved by remember { mutableStateOf(prefs.getStringSet("loved", emptySet()).orEmpty()) }
+    // The bulb (Useful) and Repost (round 1): which ones I gave, and the cloud's latest counts ("useful:<id>").
+    var useful by remember { mutableStateOf(prefs.getStringSet("useful", emptySet()).orEmpty()) }
+    var reposted by remember { mutableStateOf(prefs.getStringSet("reposted", emptySet()).orEmpty()) }
+    val counts = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
     var look by remember { mutableStateOf(HomeCache.look ?: prefs.getString("look", null)?.let(Api::lookOf) ?: HomeLook()) }
+    LaunchedEffect(look.premiumGate, look.signedUp) {
+        PlanGate.gate = look.premiumGate
+        if (look.signedUp) PlanGate.signedUp = true
+        PlanGate.signUp = { n, m, c -> Api.premiumSignUp(n, m, c) }
+    }
+    // Gate on and not signed up with dore (Master, 20 Dec): the feed shows and scrolls, hashtags still filter it,
+    // but opening a post, a file or a community, and Useful, Repost and Save, ask for the dore sign-up instead.
+    fun gated(go: () -> Unit) { if (PlanGate.locked) PlanGate.ask = true else go() }
     val ink = appInk()
 
     // One load on open, on pull and when the hashtags change. Everything is asked at once (look, uploads, inbox and
@@ -226,6 +258,13 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 launch { lookJob.await()?.let { l -> look = l; HomeCache.look = l; Api.lastLookRaw?.let { prefs.edit().putString("look", it).apply() } } }
                 launch { inbox.await()?.let { unread = it; HomeCache.unread = it } }
                 if (Keywords.cloud == null) launch { loadHashtags() }
+                // What I marked, so a new phone lights the right icons (an older cloud has no /me/marks: keep the phone's).
+                launch {
+                    runCatching { Api.marks() }.getOrNull()?.let { m ->
+                        useful = m.useful; reposted = m.repost; saved = m.saved
+                        prefs.edit().putStringSet("useful", m.useful).putStringSet("reposted", m.repost).putStringSet("saved", m.saved).apply()
+                    }
+                }
 
                 fun show(list: List<HomePost>) {
                     posts = list.distinctBy { it.p.id }.sortedByDescending { it.p.publishedAt.orEmpty() }
@@ -315,11 +354,19 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
         prefs.edit().putStringSet("saved", saved).apply()
         scope.work({}, { e -> error = e; saved = if (on) saved - p.id else saved + p.id }) { Api.save(p.id, on) }
     }
-    fun toggleLove(p: Publication) {
-        val on = p.id !in loved
-        loved = if (on) loved + p.id else loved - p.id
-        prefs.edit().putStringSet("loved", loved).apply()
-        scope.work({}, { e -> error = e; loved = if (on) loved - p.id else loved + p.id }) { Api.react(p.id, "post", "loved", on, "Post") }
+    fun countOf(p: Publication, kind: String): Int = counts["$kind:${p.id}"] ?: if (kind == "useful") p.useful else p.reposts
+    fun toggleMark(p: Publication, kind: String) {
+        val before = if (kind == "useful") useful else reposted
+        val on = p.id !in before
+        val key = "$kind:${p.id}"
+        val base = countOf(p, kind)
+        fun keep(s: Set<String>) {
+            if (kind == "useful") useful = s else reposted = s
+            prefs.edit().putStringSet(if (kind == "useful") "useful" else "reposted", s).apply()
+        }
+        keep(if (on) before + p.id else before - p.id)
+        counts[key] = (base + if (on) 1 else -1).coerceAtLeast(0)
+        scope.work({}, { e -> error = e; keep(before); counts[key] = base }) { counts[key] = Api.mark(p.id, kind, on) }
     }
 
     // The next page, just before the end (prototype sentinel, 120 px early).
@@ -382,16 +429,18 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 }
                 items(shown, key = { "p:" + it.p.id }) { h ->
                     FeedCard(
-                        h, look, ink, keywords = keywords, saved = h.p.id in saved, loved = h.p.id in loved,
+                        h, look, ink, keywords = keywords,
+                        marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost"), h.p.id in saved),
                         inFocus = look.focusBorder && h.p.id in onScreen, lit = h.p.id in (if (look.litBy == "top") onScreen.take(1) else onScreen),
-                        onOpen = { detail = h }, onSource = { host.open("community", h.p.communityId) },
+                        onOpen = { gated { detail = h } }, onSource = { gated { host.open("community", h.p.communityId) } },
                         onTag = { t -> filter = if (filter == t) null else t },
-                        onFile = { host.open("publication", h.p.id) }, onSave = { toggleSave(h.p) }, onLove = { toggleLove(h.p) },
-                        onAsk = { host.open("publication", h.p.id) },
+                        onFile = { gated { host.open("publication", h.p.id) } }, onSave = { gated { toggleSave(h.p) } },
+                        onUseful = { gated { toggleMark(h.p, "useful") } }, onRepost = { gated { toggleMark(h.p, "repost") } },
+                        onAsk = { gated { host.open("publication", h.p.id) } },
                     )
                 }
                 if (loaded && shown.isEmpty() && filter != null) item(key = "none") {
-                    EndText("No files match \"$filter\" yet.", "Tap ✕ above to show all documents.", ink, boxed = true) { filter = null }
+                    EndText("No files match \"$filter\" yet.", "Tap the tag in the dock to show all documents.", ink, boxed = true) { filter = null }
                 }
                 if (more != null && shown.isNotEmpty()) item(key = "more") {
                     if (more == failedAt) EndText("Couldn't load more", "Tap to try again.", ink, boxed = true) { failedAt = null }
@@ -408,26 +457,15 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
             topPx = headBottomPx, bottomPx = dockPx, onTap = { k -> filter = if (filter == k) null else k },
         )
 
-        // Filter banner (prototype #activeFilterBanner).
-        filter?.let { f ->
-            Box(Modifier.fillMaxWidth().zIndex(3f).offset { IntOffset(0, (headBottomPx + with(density) { 8.dp.toPx() }).toInt()) }, contentAlignment = Alignment.TopCenter) {
-                Row(
-                    Modifier.shadow(6.dp, CircleShape).clip(CircleShape).background(ink.text).pressable(label = "Clear the filter") { filter = null }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(Keywords.tag(f), fontSize = 13.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.bg)
-                    Text("  ✕", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ink.bg)
-                }
-            }
-        }
-
         // The head: the top bar. It slides up out of sight (its bottom edge stays with the shrinking space) and back.
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().zIndex(4f).background(Bar).statusBarsPadding()) {
             Box(Modifier.fillMaxWidth().height(with(density) { (barPx * barShown).toDp() }).clipToBounds().graphicsLayer { alpha = 0.3f + 0.7f * barShown }) {
                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true).height(56.dp).padding(horizontal = 12.dp)) {
-                    // # opens the hashtags (Bru, 19 Dec: was +).
-                    Box(Modifier.align(Alignment.CenterStart)) { PlaceAction(R.drawable.nk_hash, "Hashtags") { picking = true } }
+                    // # opens the hashtags (Bru, 19 Dec: was +). Round 1: while a filter is on, # turns into × and clears it.
+                    Box(Modifier.align(Alignment.CenterStart)) {
+                        if (filter != null) PlaceAction(R.drawable.nk_close, "Clear the filter") { filter = null }
+                        else PlaceAction(R.drawable.nk_hash, "Hashtags") { picking = true }
+                    }
                     BrandMark(24f, Modifier.align(Alignment.Center))
                     // Chat with dore (all files at once) is taken out in the handoff experiment (Master, 19 Dec): top bar is # · dore. · bell.
                     Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
@@ -449,7 +487,12 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
             onDismissRequest = { detail = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
-            DetailSheet(h, look, saved = h.p.id in saved, onSave = { toggleSave(h.p) }, loved = h.p.id in loved, onLove = { toggleLove(h.p) }, open = { r, id -> detail = null; host.open(r, id) })
+            DetailSheet(
+                h, look, host, ink,
+                marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost"), h.p.id in saved),
+                onSave = { toggleSave(h.p) }, onUseful = { toggleMark(h.p, "useful") }, onRepost = { toggleMark(h.p, "repost") },
+                open = { r, id -> detail = null; host.open(r, id) },
+            )
         }
     }
 
@@ -504,7 +547,8 @@ private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLoo
                 contentAlignment = if (onLeft) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
                 if (on) Box(
-                    Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+                    // Grows from its edge, so a lit tab stays flush to the screen edge (round 1 item 14).
+                    Modifier.graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (onLeft) 0f else 1f, 0.5f) }
                         .shadow(3.dp, shape).clip(shape).background(ink.text)
                         .sideways(onLeft).padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
@@ -518,12 +562,21 @@ private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLoo
     }
 }
 
-/** A post (prototype .file-card): who and when, the file box, the keyword tags and the actions. Tap = file sheet. */
+/** What the reader gave a post: the bulb (Useful) and Repost with their counts, and the bookmark. */
+private data class CardMarks(val useful: Boolean, val usefulCount: Int, val reposted: Boolean, val repostCount: Int, val saved: Boolean)
+
+/**
+ * A post (round 1, Master 20 Dec): boxless. A bigger author row (initials, name, then time and hashtags under it),
+ * the title and description, then one row per file (type tag, name, size) with dotted lines between them (a post
+ * carries up to 5 files), then the bulb (Useful) and Repost with their counts and the bookmark icon at the right.
+ * Tap = the post sheet.
+ */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FeedCard(
-    h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, saved: Boolean, loved: Boolean, inFocus: Boolean, lit: Boolean,
-    onOpen: () -> Unit, onSource: () -> Unit, onTag: (String) -> Unit, onFile: () -> Unit, onSave: () -> Unit, onLove: () -> Unit, onAsk: () -> Unit,
+    h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, marks: CardMarks, inFocus: Boolean, lit: Boolean,
+    onOpen: () -> Unit, onSource: () -> Unit, onTag: (String) -> Unit, onFile: () -> Unit, onSave: () -> Unit,
+    onUseful: () -> Unit, onRepost: () -> Unit, onAsk: () -> Unit,
 ) {
     val p = h.p
     val shape = RoundedCornerShape(look.cornerDp.dp)
@@ -533,72 +586,88 @@ private fun FeedCard(
             // Console post_box "lines": no box, a line under each post; the lit post's line is ink.
             .then(postFrame(look, shape, ink.bg, when { lit && inFocus -> ink.text; inFocus -> ink.strong; else -> ink.subtle }, ink.subtle))
             // Double tap does nothing (Master, 19 Dec): no hidden gesture, so the Console double_tap_source switch is not read here.
-            .combinedClickable(onClick = onOpen, onClickLabel = "Open the file")
+            .combinedClickable(onClick = onOpen, onClickLabel = "Open the post")
             .padding(look.cardPadDp.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column {
-            if (look.showSource || look.showDate || look.showVerified || look.showPinned) Row(verticalAlignment = Alignment.CenterVertically) {
-                if (look.showSource) {
-                    Monogram(p.communityName, 24) // the app's community mark, as on Community and post pages
-                    Text(p.communityName, fontSize = 13.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
+        if (look.showSource || look.showDate || look.showVerified || look.showPinned) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (look.showSource) Box(Modifier.pressable(label = "Open ${p.communityName}", onClick = onSource)) { Monogram(p.communityName, 30) }
+            Column(Modifier.padding(start = if (look.showSource) 10.dp else 0.dp).weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (look.showSource) Text(p.communityName, fontSize = 15.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    // The app's verified mark after the name, the same one Community shows.
+                    if (look.showVerified) Verified(p.verified)
                 }
-                // The app's verified mark after the name, the same one Community shows.
-                if (look.showVerified) Verified(p.verified)
-                Spacer(Modifier.weight(1f))
-                if (look.showPinned && p.pinnedUntil != null) Text("Pinned", fontSize = 12.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text, modifier = Modifier.padding(start = 8.dp))
-                if (look.showDate) Text(ago(p.publishedAt), fontSize = 12.sp, color = ink.muted, modifier = Modifier.padding(start = 8.dp))
+                val under = listOfNotNull(if (look.showDate) ago(p.publishedAt) else null) + tagsOf(h).take(2).map { Keywords.tag(it) }
+                if (under.isNotEmpty()) Text(under.joinToString(" · "), fontSize = 11.sp, letterSpacing = 0.2.sp, color = ink.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (look.showReason) Text("${h.reason}", fontSize = 11.sp, color = ink.muted, modifier = Modifier.padding(top = 6.dp))
-            // The file box.
-            Row(
-                Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ink.elevated)
-                    .border(1.dp, ink.subtle, RoundedCornerShape(14.dp)).padding(look.panelPadDp.dp), // Console panel_pad_dp
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (look.showTypeTag) {
-                    // The file-type tag in its colour, white letters (the one place Home uses colour).
-                    Column(
-                        Modifier.size(width = look.tileDp.dp, height = (look.tileDp * 1.13f).dp).clip(RoundedCornerShape(10.dp)).background(typeColor(extOf(p))),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(painterResource(R.drawable.nk_file), null, Modifier.size(15.dp).alpha(0.9f), tint = Color.White)
-                        Text(extOf(p), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
-                    }
-                    Spacer(Modifier.width(12.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(p.title, fontFamily = Serif, fontSize = look.titleSp.sp, lineHeight = (look.titleSp * 1.25f).sp, fontWeight = FontWeight.Bold, color = ink.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (look.showFileSize) Text(metaLine(p), fontSize = 12.sp, color = ink.muted, modifier = Modifier.padding(top = 2.dp))
-                    if (look.descLines > 0 && p.description.isNotBlank()) Text(
-                        marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.text), fontSize = look.bodySp.sp, lineHeight = (look.bodySp * 1.35f).sp,
-                        color = ink.muted, maxLines = look.descLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
+            if (look.showPinned && p.pinnedUntil != null) Text("Pinned", fontSize = 12.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text, modifier = Modifier.padding(start = 8.dp))
+        }
+        if (look.showReason) Text(h.reason, fontSize = 11.sp, color = ink.muted, modifier = Modifier.padding(top = 6.dp))
+        Text(p.title, fontFamily = Serif, fontSize = look.titleSp.sp, lineHeight = (look.titleSp * 1.25f).sp, fontWeight = FontWeight.Bold, color = ink.text,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        if (look.descLines > 0 && p.description.isNotBlank()) Text(
+            marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.text), fontSize = look.bodySp.sp, lineHeight = (look.bodySp * 1.35f).sp,
+            color = ink.muted, maxLines = look.descLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+        )
+        // The files: no grey box (round 1); dotted 1.5 dp lines between them, the solid line stays between posts.
+        Column(Modifier.padding(top = 10.dp)) {
+            filesOf(p).forEachIndexed { i, f ->
+                if (i > 0) DottedLine(ink.subtle)
+                FileRow(p.kind, f, look, ink)
             }
         }
-        // Keyword tags (the reader's own ones filled in) and the actions.
-        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (look.showCardKeywords) tagsOf(h).forEach { t ->
-                    // Plain, never lit: only the edge keywords light up (Bru).
-                    Box(
-                        Modifier.height(26.dp).clip(RoundedCornerShape(10.dp)).background(ink.elevated).border(1.dp, ink.subtle, RoundedCornerShape(10.dp))
-                            .pressable(label = t) { onTag(t) }.padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(Keywords.tag(t), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink.muted) }
-                }
-                if (look.showCharCount) Text("${p.title.length + p.description.length}/300", fontSize = 11.sp, color = ink.muted)
+        if (look.showCardKeywords || look.showCharCount) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (look.showCardKeywords) tagsOf(h).forEach { t ->
+                // Plain, never lit: only the edge keywords light up (Bru).
+                Box(
+                    Modifier.height(26.dp).clip(RoundedCornerShape(10.dp)).background(ink.elevated).border(1.dp, ink.subtle, RoundedCornerShape(10.dp))
+                        .pressable(label = t) { onTag(t) }.padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(Keywords.tag(t), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink.muted) }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (look.showFile) CardIcon(R.drawable.nk_down, "Open the file", false, null, ink, onFile)
-                if (look.showLoved) CardIcon(R.drawable.nk_heart, if (loved) "Liked" else "Like", loved, if (look.showCounts) p.reactions["loved"] ?: 0 else null, ink, onLove)
-                if (look.showAsk) CardIcon(R.drawable.nk_chat, "Ask", false, null, ink, onAsk)
-                if (look.showBookmark) CardIcon(R.drawable.nk_save, if (saved) "Bookmarked" else "Bookmark", saved, if (look.showCounts) p.saves else null, ink, onSave)
-            }
+            if (look.showCharCount) Text("${p.title.length + p.description.length}/300", fontSize = 11.sp, color = ink.muted)
+        }
+        Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (look.showUseful) FxAction(Fx.USEFUL, marks.useful, if (look.showCounts) marks.usefulCount else null, look, ink, p.id, onUseful)
+            if (look.showRepost) FxAction(Fx.REPOST, marks.reposted, if (look.showCounts) marks.repostCount else null, look, ink, p.id, onRepost)
+            if (look.showAsk) CardIcon(R.drawable.nk_chat, "Ask", false, null, ink, onAsk)
+            if (look.showFile) CardIcon(R.drawable.nk_down, "Open the file", false, null, ink, onFile)
+            if (look.showLoved) CardIcon(R.drawable.nk_heart, "Like", false, if (look.showCounts) p.reactions["loved"] ?: 0 else null, ink, onUseful)
+            Spacer(Modifier.weight(1f))
+            if (look.showBookmark) FxAction(Fx.SAVE, marks.saved, null, look, ink, p.id, onSave)
         }
     }
+}
+
+/** One file of a post: its type tag, name and size. */
+@Composable
+private fun FileRow(kind: String, f: PostFile, look: HomeLook, ink: FeedInk, trailing: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (look.showTypeTag) {
+            val ext = extOf(kind, f.mime)
+            Box(Modifier.size(width = 40.dp, height = 22.dp).clip(RoundedCornerShape(6.dp)).background(typeColor(ext)), contentAlignment = Alignment.Center) {
+                Text(ext, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+            }
+            Spacer(Modifier.width(10.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(f.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (look.showFileSize) Text(fileMeta(f), fontSize = 11.sp, color = ink.muted, maxLines = 1)
+        }
+        trailing()
+    }
+}
+
+/** A dotted 1.5 dp line between the files of one post (round 1 item 15). */
+@Composable
+private fun DottedLine(color: Color) {
+    Box(Modifier.fillMaxWidth().height(2.dp).drawBehind {
+        val w = 1.5.dp.toPx()
+        drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = w,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.1f, 4.dp.toPx())))
+    })
 }
 
 @Composable
@@ -615,6 +684,119 @@ private fun CardIcon(icon: Int, label: String, on: Boolean, count: Int?, ink: Fe
     }
 }
 
+/** The post actions with their animations (Master's files): the bulb's rising embers, Repost's ratchet and rings. */
+private enum class Fx { USEFUL, REPOST, SAVE }
+
+/**
+ * A post action that plays its animation once when turned on (never on screen entry, never in a loop). DoRe Console
+ * sets whether it plays (fx_on), the embers (fx_particles), the speed (fx_speed) and the colour (fx_tint, fx_hex).
+ * The phone's "remove animations" setting turns it off. Nothing is clipped, so the embers rise above the button.
+ */
+@Composable
+private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: FeedInk, seedKey: String, onClick: () -> Unit) {
+    val reduce = app.smartconvo.ui.LocalReduceMotion.current
+    val play = look.fxOn && !reduce
+    val t = remember { androidx.compose.animation.core.Animatable(1f) } // 1 = at rest
+    var was by remember { mutableStateOf(on) }
+    LaunchedEffect(on) {
+        if (on && !was && play) {
+            t.snapTo(0f)
+            t.animateTo(1f, tween((600 * 100 / look.fxSpeed.coerceIn(50, 200)), easing = androidx.compose.animation.core.LinearEasing))
+        }
+        was = on
+    }
+    val tint = if (look.fxTint == "colour") runCatching { Color(android.graphics.Color.parseColor(look.fxHex)) }.getOrDefault(ink.text) else ink.text
+    val ring = if (kind == Fx.REPOST && look.fxTint != "colour") ink.muted else tint
+    val label = when (kind) {
+        Fx.USEFUL -> if (on) "Useful, tap to take back" else "Useful"
+        Fx.REPOST -> if (on) "Reposted, tap to take back" else "Repost"
+        Fx.SAVE -> if (on) "Bookmarked" else "Bookmark"
+    }
+    val icon = when (kind) {
+        Fx.USEFUL -> if (on) R.drawable.nk_bulb_on else R.drawable.nk_bulb
+        Fx.REPOST -> R.drawable.nk_repost
+        Fx.SAVE -> if (on) R.drawable.nk_save_on else R.drawable.nk_save
+    }
+    val particles = look.fxParticles
+    val seed = seedKey.hashCode()
+    Row(
+        Modifier.pressable(label = label, onClick = onClick).padding(horizontal = 7.dp, vertical = 6.dp)
+            .semantics { this.contentDescription = label; this.role = Role.Button },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(18.dp).drawBehind {
+                val k = t.value
+                if (k >= 1f) return@drawBehind
+                val c = Offset(size.width / 2, size.height / 2)
+                when (kind) {
+                    Fx.USEFUL -> {
+                        // Flare: a ring that grows from the bulb and fades (first 90% of the time).
+                        val fk = (k / 0.9f).coerceAtMost(1f)
+                        val r0 = size.minDimension / 2
+                        drawCircle(tint.copy(alpha = 0.85f * (1f - fk)), r0 * (0.45f + 1.27f * fk), c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                        // Embers: rise from the top of the bulb, drift sideways, grow then shrink and fade.
+                        val rnd = java.util.Random(seed.toLong())
+                        repeat(particles) { i ->
+                            val delay = i / 14f * 0.3f
+                            val e = ((k - delay) / (1f - delay)).coerceIn(0f, 1f)
+                            val sx = (rnd.nextFloat() - 0.5f) * 18.dp.toPx()
+                            val s2 = sx + (rnd.nextFloat() - 0.5f) * 16.dp.toPx()
+                            val dy = -(44.dp.toPx() * (0.68f + rnd.nextFloat() * 0.45f))
+                            val sz = 1.75.dp.toPx() * (0.75f + rnd.nextFloat() * 0.55f)
+                            if (e <= 0f || e >= 1f) return@repeat
+                            val a = if (e < 0.3f) e / 0.3f else 1f - (e - 0.3f) / 0.7f
+                            val grow = if (e < 0.3f) 0.4f + 0.6f * e / 0.3f else 1f - 0.7f * (e - 0.3f) / 0.7f
+                            val rise = 1f - (1f - e) * (1f - e)
+                            drawCircle(tint.copy(alpha = a.coerceIn(0f, 1f)), sz * grow, Offset(c.x + sx + (s2 - sx) * e, size.height * 0.34f + dy * rise))
+                        }
+                    }
+                    Fx.REPOST -> {
+                        // A ring of ticks that turns and fades, and two rings that pop out one after the other.
+                        val tickA = when { k < 0.3f -> k / 0.3f * 0.95f; k < 0.75f -> 1f; else -> 1f - (k - 0.75f) / 0.25f }
+                        val turn = 110f * k
+                        val rIn = 15.dp.toPx() * (0.76f + 0.56f * k); val rOut = rIn + 3.dp.toPx()
+                        for (j in 0 until 12) {
+                            val ang = Math.toRadians((j * 30f + turn).toDouble())
+                            val cs = kotlin.math.cos(ang).toFloat(); val sn = kotlin.math.sin(ang).toFloat()
+                            drawLine(ring.copy(alpha = tickA.coerceIn(0f, 1f)), Offset(c.x + cs * rIn, c.y + sn * rIn), Offset(c.x + cs * rOut, c.y + sn * rOut),
+                                strokeWidth = 1.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        }
+                        listOf(0.24f, 0.76f).forEach { d ->
+                            val e = ((k - d * 0.55f) / 0.45f).coerceIn(0f, 1f)
+                            if (e > 0f && e < 1f) drawCircle(ring.copy(alpha = 0.9f * (1f - e)), (size.minDimension / 2 - 2.dp.toPx()) * (0.6f + 1.3f * e), c,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                        }
+                    }
+                    Fx.SAVE -> Unit
+                }
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            val k = t.value
+            Icon(
+                painterResource(icon), null,
+                Modifier.size(18.dp).graphicsLayer {
+                    when (kind) {
+                        // A quick swell and settle.
+                        Fx.USEFUL -> { val s = 1f + 0.2f * kotlin.math.sin(Math.PI * k).toFloat() * (1f - 0.4f * k); scaleX = s; scaleY = s }
+                        // The ratchet: half a turn with a small overshoot.
+                        Fx.REPOST -> if (k < 1f) {
+                            val c1 = 1.70158f; val x = k - 1f
+                            rotationZ = 180f * (1f + (c1 + 1f) * x * x * x + c1 * x * x)
+                        }
+                        // The bookmark drops in.
+                        Fx.SAVE -> { translationY = -3.dp.toPx() * (1f - k); val s = 0.8f + 0.2f * k; scaleX = s; scaleY = s }
+                    }
+                    alpha = if (on) 1f else 0.75f
+                },
+                tint = ink.text,
+            )
+        }
+        if (count != null) Text("$count", fontSize = 11.sp, color = ink.muted, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
 /** Boxes: rounded box with a border. Lines: full width, no box and no fill, one hairline under the post (ink when lit). */
 private fun postFrame(look: HomeLook, shape: RoundedCornerShape, bg: Color, edge: Color, line: Color): Modifier =
     if (look.postBox == "boxes") Modifier.clip(shape).background(bg).border(1.dp, edge, shape)
@@ -627,7 +809,7 @@ private fun postFrame(look: HomeLook, shape: RoundedCornerShape, bg: Color, edge
 @Composable
 private fun PlaceholderCard(look: HomeLook, ink: FeedInk) {
     val shape = RoundedCornerShape(look.cornerDp.dp)
-    Column(Modifier.fillMaxWidth().height(look.cardMinDp.dp).then(postFrame(look, shape, ink.bg, ink.subtle, ink.subtle)).padding(look.cardPadDp.dp)) {
+    Column(Modifier.fillMaxWidth().height(look.cardMinDp.coerceAtLeast(150).dp).then(postFrame(look, shape, ink.bg, ink.subtle, ink.subtle)).padding(look.cardPadDp.dp)) {
         Box(Modifier.width(120.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(ink.elevated))
         Box(Modifier.padding(top = 14.dp).fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(ink.elevated))
         Box(Modifier.padding(top = 14.dp).width(160.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(ink.elevated))
@@ -654,39 +836,126 @@ private fun EndText(title: String, body: String, ink: FeedInk, boxed: Boolean = 
     }
 }
 
-/** Tap a post (prototype docDetail): the file, its description and keywords, Open file and Bookmark, Ask and who posted. */
+/**
+ * The post sheet (round 1, Master's upgrade file): the author row (tap opens the community), title, description and
+ * hashtags, then the files with checkboxes and Select all, then the bulb, Repost, Ask and the bookmark icon. The
+ * button reads Download (n), or Download all (n) when every file is picked, and a bar fills while it downloads.
+ * Downloaded files go into My Space on this phone, only when the publisher allows keeping a copy (as before).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailSheet(h: HomePost, look: HomeLook, saved: Boolean, onSave: () -> Unit, loved: Boolean, onLove: () -> Unit, open: (String, String) -> Unit) {
+private fun DetailSheet(
+    h: HomePost, look: HomeLook, host: CommunitiesHost, ink: FeedInk, marks: CardMarks,
+    onSave: () -> Unit, onUseful: () -> Unit, onRepost: () -> Unit, open: (String, String) -> Unit,
+) {
     val p = h.p
+    val files = filesOf(p)
+    val scope = rememberCoroutineScope()
+    var picked by remember(p.id) { mutableStateOf(files.map { it.index }.toSet()) }
+    var got by remember(p.id) { mutableIntStateOf(0) }          // files downloaded so far in this run
+    var running by remember(p.id) { mutableStateOf(false) }
+    var done by remember(p.id) { mutableStateOf(false) }
+    var problem by remember(p.id) { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(extOf(p), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(typeColor(extOf(p))).padding(horizontal = 6.dp, vertical = 2.dp))
-            Text(p.communityName + if (p.verified) " · Verified" else "", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 8.dp))
+        Row(Modifier.fillMaxWidth().pressable(label = "Open ${p.communityName}") { open("community", p.communityId) }.padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Monogram(p.communityName, 34)
+            Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.communityName, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false))
+                    Verified(p.verified)
+                }
+                Text(ago(p.publishedAt), fontSize = 12.sp, color = Muted)
+            }
         }
         Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextHi, modifier = Modifier.padding(top = 12.dp))
-        Text("${p.communityName} · ${homeSize(p.size)}${p.pages?.let { " · $it pages" } ?: ""} · ${ago(p.publishedAt)}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
-        Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(14.dp)) {
-            Text("Description", fontSize = 12.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = Muted)
-            Text(p.description.ifBlank { "No description." }, fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, modifier = Modifier.padding(top = 4.dp))
-        }
+        if (p.description.isNotBlank()) Text(p.description, fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, modifier = Modifier.padding(top = 6.dp))
         val tags = tagsOf(h)
-        if (tags.isNotEmpty()) FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (tags.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             tags.forEach { t -> Text(Keywords.tag(t), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted,
                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) }
         }
-        Row(Modifier.padding(top = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton("Open file", modifier = Modifier.weight(1f)) { open("publication", p.id) }
-            // The sheet always has Bookmark, Ask/Comment and Like: the card keeps only Like (Bru 19 Dec).
-            SheetButton(if (saved) "Bookmarked" else "Bookmark", primary = false, modifier = Modifier.weight(1f), onClick = onSave)
+        // The files, each with a checkbox; Select all / Clear.
+        Row(Modifier.padding(top = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (files.size == 1) "File" else "${files.size} files", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
+            if (files.size > 1) {
+                val all = picked.size == files.size
+                Text(if (all) "Clear" else "Select all", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextHi,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable(enabled = !running) { picked = if (all) emptySet() else files.map { it.index }.toSet(); done = false }.padding(6.dp))
+            }
         }
-        Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Ask or comment", primary = false, modifier = Modifier.weight(1f)) { open("publication", p.id) }
-            SheetButton(if (loved) "Liked" else "Like", primary = false, modifier = Modifier.weight(1f), onClick = onLove)
+        files.forEachIndexed { i, f ->
+            if (i > 0) DottedLine(ink.subtle)
+            val on = f.index in picked
+            Box(Modifier.pressable(enabled = !running, label = if (on) "Don't download ${f.name}" else "Download ${f.name}") {
+                picked = if (on) picked - f.index else picked + f.index; done = false
+            }) {
+                FileRow(p.kind, f, look, ink) {
+                    Box(
+                        Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (on) TextHi else Color.Transparent)
+                            .border(1.5.dp, if (on) TextHi else Muted, RoundedCornerShape(6.dp))
+                            .semantics { role = Role.Checkbox; contentDescription = if (on) "Picked" else "Not picked" },
+                        contentAlignment = Alignment.Center,
+                    ) { if (on) Icon(painterResource(R.drawable.nk_check), null, Modifier.size(14.dp), tint = Card) }
+                }
+            }
         }
-        Row(Modifier.padding(top = 10.dp).fillMaxWidth()) {
-            SheetButton(p.communityName, primary = false, modifier = Modifier.weight(1f)) { open("community", p.communityId) }
+        // Bulb, Repost, Ask, and the bookmark at the right.
+        Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FxAction(Fx.USEFUL, marks.useful, if (look.showCounts) marks.usefulCount else null, look, ink, p.id, onUseful)
+            FxAction(Fx.REPOST, marks.reposted, if (look.showCounts) marks.repostCount else null, look, ink, p.id, onRepost)
+            Row(Modifier.clip(RoundedCornerShape(8.dp)).pressable(label = "Ask or comment") { open("publication", p.id) }.padding(horizontal = 7.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(18.dp), tint = TextHi)
+                Text("Ask", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(start = 5.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            FxAction(Fx.SAVE, marks.saved, null, look, ink, p.id, onSave)
+        }
+        val k = picked.size
+        if (running || done) androidx.compose.material3.LinearProgressIndicator(
+            progress = { if (k == 0) 1f else got / k.toFloat() },
+            modifier = Modifier.padding(top = 10.dp).fillMaxWidth().height(3.dp).clip(CircleShape), color = Pill, trackColor = Card2,
+        )
+        problem?.let { Text(it, fontSize = 13.sp, color = app.smartconvo.ui.Danger, modifier = Modifier.padding(top = 8.dp)) }
+        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SheetButton("Open file", primary = false, modifier = Modifier.weight(1f)) { open("publication", p.id) }
+            if (!p.allowSaving) SheetButton("Online only", primary = false, modifier = Modifier.weight(1f)) {
+                problem = "${p.communityName} keeps this online only, so it can't be added to My Space."
+            } else SheetButton(
+                when {
+                    done -> "In My Space ✓"
+                    running -> "Downloading ${got + 1} of $k"
+                    k == 0 -> "Select files"
+                    k == files.size && k > 1 -> "Download all ($k)"
+                    else -> "Download ($k)"
+                },
+                primary = true, modifier = Modifier.weight(1f),
+            ) {
+                if (running || done || k == 0) return@SheetButton
+                running = true; got = 0; problem = null
+                val want = files.filter { it.index in picked }
+                scope.launch {
+                    try {
+                        for (f in want) {
+                            if (p.kind == "text") host.vm.importText(p.title, Api.download(p).decodeToString()) { }
+                            else {
+                                val file = Api.downloadFile(p, f.index)
+                                host.vm.importBytes(nameWithExt(file.name, file.mime), file.bytes) { docId ->
+                                    // The main file is linked to the post, as Save on the post page does.
+                                    if (docId != null && f.index == 0) Links.save(Link(p.id, docId, p.sha256, p.title, p.communityName))
+                                }
+                            }
+                            got++
+                        }
+                        done = true
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                    } catch (e: ApiError) { problem = e.message ?: "The download failed. Try again."
+                    } catch (_: Exception) { problem = "Can't reach DoRe right now. Check your connection and try again."
+                    } finally { running = false }
+                }
+            }
         }
     }
 }

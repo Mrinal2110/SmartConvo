@@ -51,6 +51,8 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Home; scale?: number }) {
   const [detail, setDetail] = useState<Post | null>(null);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [loved, setLoved] = useState<Set<string>>(new Set());
+  const [useful, setUseful] = useState<Set<string>>(new Set());
+  const [reposted, setReposted] = useState<Set<string>>(new Set());
   const scroller = useRef<HTMLDivElement>(null);
   const last = useRef({ top: 0, up: 0 });
 
@@ -189,6 +191,10 @@ export function HomeDemo({ d, scale = 0.72 }: { d: Home; scale?: number }) {
                         {d.show_file && <span style={{ padding: 6, opacity: 0.75 }} title="Open the file">{icon("M6 9l6 6 6-6")}</span>}
                         {d.show_loved && <span style={{ padding: 6, opacity: loved.has(p.id) ? 1 : 0.75, display: "inline-flex", alignItems: "center", gap: 3 }} onClick={() => setLoved(toggle(loved, p.id))}>
                           {icon("M12 21L3 12C-2 5 7 0 12 7C17 0 26 5 21 12Z", loved.has(p.id))}{d.show_counts && <span style={{ fontSize: 10, color: c.muted }}>{p.loved + (loved.has(p.id) ? 1 : 0)}</span>}</span>}
+                        {d.show_useful && <span title="Useful" style={{ padding: 6, opacity: useful.has(p.id) ? 1 : 0.75, display: "inline-flex", alignItems: "center", gap: 3 }} onClick={() => setUseful(toggle(useful, p.id))}>
+                          {icon("M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z", useful.has(p.id))}{d.show_counts && <span style={{ fontSize: 10, color: c.muted }}>{Math.round(p.loved / 3) + (useful.has(p.id) ? 1 : 0)}</span>}</span>}
+                        {d.show_repost && <span title="Repost" style={{ padding: 6, opacity: reposted.has(p.id) ? 1 : 0.75, display: "inline-flex", alignItems: "center", gap: 3 }} onClick={() => setReposted(toggle(reposted, p.id))}>
+                          {icon("M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3")}{d.show_counts && <span style={{ fontSize: 10, color: c.muted }}>{Math.round(p.saves / 4) + (reposted.has(p.id) ? 1 : 0)}</span>}</span>}
                         {d.show_ask && <span style={{ padding: 6, opacity: 0.75 }} title="Ask">{icon("M3 4h18v13H9l-6 4Z")}</span>}
                         {d.show_bookmark && <span style={{ padding: 6, opacity: saved.has(p.id) ? 1 : 0.75, display: "inline-flex", alignItems: "center", gap: 3 }} onClick={() => setSaved(toggle(saved, p.id))}>
                           {icon("M5 3h14v18l-7-5-7 5Z", saved.has(p.id))}{d.show_counts && <span style={{ fontSize: 10, color: c.muted }}>{p.saves + (saved.has(p.id) ? 1 : 0)}</span>}</span>}

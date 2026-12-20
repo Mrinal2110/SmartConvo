@@ -188,11 +188,17 @@ internal fun Verified(on: Boolean) {
     ) { Icon(painterResource(R.drawable.nk_check), null, Modifier.size(10.dp), tint = Card) }
 }
 
-/** A round monogram, the community's first letter in the book serif. */
+/** Initials for an avatar (round 1, Master 20 Dec): the first letter of each word, up to 3 ("Pune City Library" = PCL). */
+internal fun initials(name: String, max: Int = 3): String =
+    name.split(Regex("[\\s_\\-]+")).mapNotNull { w -> w.firstOrNull { it.isLetterOrDigit() } }.take(max).joinToString("").uppercase().ifEmpty { "?" }
+
+/** A round monogram: the name's initials (up to 3), smaller text for 2 or 3 letters. */
 @Composable
 internal fun Monogram(name: String, size: Int = 44) {
+    val letters = initials(name)
+    val scale = when (letters.length) { 1 -> 0.42f; 2 -> 0.36f; else -> 0.3f }
     Box(Modifier.size(size.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
-        Text(name.trim().take(1).uppercase().ifEmpty { "?" }, fontFamily = BookSerif, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp, color = GoldText)
+        Text(letters, fontFamily = BookSerif, fontWeight = FontWeight.Bold, fontSize = (size * scale).sp, color = GoldText, maxLines = 1, softWrap = false)
     }
 }
 

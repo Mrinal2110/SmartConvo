@@ -21,10 +21,12 @@ export function Look({ toast }: { toast: (m: string) => void }) {
 }
 
 type Num = "page_size" | "pages" | "preload" | "pull_dp" | "hide_after_dp" | "show_again_dp" | "chip_sp" | "chip_opacity" | "chip_lit_scale"
-  | "side_dp" | "gap_dp" | "card_pad_dp" | "corner_dp" | "title_sp" | "body_sp" | "desc_lines" | "card_min_dp" | "panel_pad_dp" | "tile_dp";
+  | "side_dp" | "gap_dp" | "card_pad_dp" | "corner_dp" | "title_sp" | "body_sp" | "desc_lines" | "card_min_dp" | "panel_pad_dp" | "tile_dp"
+  | "fx_particles" | "fx_speed";
 type Flag = "pull_refresh" | "hide_head" | "keyword_chips" | "edge_dots" | "focus_border" | "show_source" | "show_date" | "show_verified"
   | "show_pinned" | "show_type_tag" | "show_file_size" | "show_card_keywords" | "show_reason" | "mark_keywords" | "show_file"
-  | "show_bookmark" | "show_loved" | "show_ask" | "show_counts" | "show_char_count" | "show_end" | "double_tap_source" | "led_colours";
+  | "show_bookmark" | "show_loved" | "show_ask" | "show_counts" | "show_char_count" | "show_end" | "double_tap_source" | "led_colours"
+  | "show_useful" | "show_repost" | "fx_on";
 
 const SIZES: Record<string, Partial<Home>> = {
   Compact: { card_min_dp: 0, card_pad_dp: 12, title_sp: 15, body_sp: 12, desc_lines: 1, gap_dp: 10 },
@@ -110,13 +112,30 @@ export function HomeLook({ s, toast }: { s: S; toast: (m: string) => void }) {
           {toggle("focus_border", "Stronger border on screen", "Posts on screen get a slightly stronger border.")}
         </>)}
         {group("Post buttons", <>
-          <p className="text-xs muted">Bru 19 Dec: a post shows only Like. Open file, Bookmark and Ask or comment are always in the sheet that opens on a tap.</p>
-          {toggle("show_loved", "Like", "The heart.")}
-          {toggle("show_counts", "Counts on buttons", "How many liked it (and bookmarked, when Bookmark is on).")}
+          <p className="text-xs muted">Round 1 (20 Dec): the bulb (Useful) and Repost replace the heart; Bookmark is an icon at the right. The sheet that opens on a tap has them too, with Ask and the files.</p>
+          {toggle("show_useful", "Useful (bulb)", "The bulb and how many found it useful.")}
+          {toggle("show_repost", "Repost", "Repost and how many reposted it.")}
+          {toggle("show_counts", "Counts on buttons", "The numbers next to the bulb and Repost.")}
+          {toggle("show_loved", "Old heart (Like)", "Off since round 1. Only for apps older than this build.")}
           {toggle("show_file", "Open file on the post too", "The download arrow.")}
           {toggle("show_ask", "Ask on the post too", "Ask dore or comment.")}
-          {toggle("show_bookmark", "Bookmark on the post too", "Save it for later.")}
+          {toggle("show_bookmark", "Bookmark icon", "Save it for later (Profile > Saved).")}
           {toggle("double_tap_source", "Double tap opens who posted", "One tap always opens the file sheet.")}
+        </>)}
+        {group("Bulb and Repost animations", <>
+          {toggle("fx_on", "Animations", "Off: the icons change with no embers, ratchet or rings.")}
+          {slider("fx_particles", "Embers", "How many embers rise from the bulb.")}
+          {slider("fx_speed", "Speed", "100 = as designed; 200 = twice as fast.", "%")}
+          <div>
+            <span className="text-sm font-medium">Colour</span>
+            <div className="join mt-1 block">
+              {(["ink", "colour"] as const).map((v) => <button key={v} className={`btn btn-sm join-item ${d.fx_tint === v ? "btn-primary" : ""}`} disabled={!s.editable}
+                onClick={() => setD({ ...d, fx_tint: v })}>{v === "ink" ? "Text colour (monochrome)" : "Own colour"}</button>)}
+            </div>
+            {d.fx_tint === "colour" && <input type="color" className="mt-2 h-8 w-16" value={d.fx_hex} disabled={!s.editable} aria-label="Ember colour"
+              onChange={(e) => setD({ ...d, fx_hex: e.target.value.toUpperCase() })} />}
+            <p className="text-xs muted mt-1">Embers, the bulb's flare and Repost's rings.</p>
+          </div>
         </>)}
         {group("Keywords at the edges", <>
           {toggle("keyword_chips", "Edge hashtags", "The reader's hashtags at the left and right edges. The only thing on Home that lights up.")}

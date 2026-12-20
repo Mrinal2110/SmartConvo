@@ -98,7 +98,9 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
     var ownTags by remember { mutableStateOf("") }
     var mode by remember { mutableIntStateOf(if (arg.endsWith("|notice")) 1 else 0) }
     var text by remember { mutableStateOf("") }
-    var file by remember { mutableStateOf<Picked?>(null) }
+    // A post holds 1 to Api.MAX_FILES files (Master, 20 Dec); the first is the main file (cover, contents, pages).
+    var files by remember { mutableStateOf<List<Picked>>(emptyList()) }
+    val file = files.firstOrNull()
     var cover by remember { mutableStateOf<Pair<ByteArray, String>?>(null) }
     var rights by remember { mutableStateOf(false) }
     var allowSaving by remember { mutableStateOf(true) }
@@ -106,6 +108,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
     var notify by remember { mutableStateOf(true) }
     var pin by remember { mutableStateOf(true) }
     var stage by remember { mutableStateOf<PublishStage?>(null) }
+    var progress by remember { mutableStateOf<PublishProgress?>(null) }
     var reading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf<Publication?>(null) }
@@ -134,7 +137,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
         if (mime != null && bytes != null && bytes.size <= 25 * 1024 * 1024) {
             val contents = d.blocks.filter { it.kind == app.smartconvo.engine.BlockKind.HEADING && (it.level ?: 1) <= 2 && it.text.length in 3..90 }
                 .map { it.text.trim() to it.locator.page }.distinctBy { it.first }.take(60)
-            file = Picked(d.name, mime, bytes, d.pageCount, contents); mode = 0
+            files = listOf(Picked(d.name, mime, bytes, d.pageCount, contents)); mode = 0
         } else {
             text = d.blocks.joinToString("\n\n") { it.text }.take(20_000); mode = 1
         }
@@ -146,37 +149,38 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             if (owned.isEmpty()) { host.back(); host.open("create", "") }
         }
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val cr = context.contentResolver
-        val mime = cr.getType(uri) ?: "application/octet-stream"
-        if (mime !in PUBLISH_MIMES) { error = "Choose a PDF, Word or text file."; return@rememberLauncherForActivityResult }
-        val bytes = runCatching { cr.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-        when {
-            bytes == null -> error = "That file couldn't be opened."
-            bytes.size > 25 * 1024 * 1024 -> error = "Files up to 25 MB."
-            else -> {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val room = Api.MAX_FILES - files.size
+        val take = uris.take(room)
+        error = if (uris.size > room) "A post holds up to ${Api.MAX_FILES} files. The first ${take.size} you chose were added." else null
+        reading = true
+        scope.work({}, { error = it; reading = false }) {
+            for (uri in take) {
+                val cr = context.contentResolver
+                val mime = cr.getType(uri) ?: "application/octet-stream"
                 val name = cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                     if (c.moveToFirst()) c.getString(0) else null
                 } ?: "file"
-                error = null; reading = true
-                scope.work({}, { error = it; reading = false }) {
-                    // Read it here first: a file dore can't read is refused before it is uploaded.
-                    val doc = withContext(Dispatchers.Default) {
-                        runCatching {
-                            app.smartconvo.engine.extract.Importer.extract(
-                                name, bytes, app.smartconvo.engine.extract.PdfTextSource { b -> app.smartconvo.data.PdfBoxTextSource().read(b) },
-                            )
-                        }.getOrNull()
-                    }
-                    reading = false
-                    if (doc == null || doc.blocks.isEmpty()) { error = "dore couldn't read any text in that file."; return@work }
-                    val contents = doc.blocks.filter { it.kind == app.smartconvo.engine.BlockKind.HEADING && (it.level ?: 1) <= 2 && it.text.length in 3..90 }
-                        .map { it.text.trim() to it.locator.page }.distinctBy { it.first }.take(60)
-                    file = Picked(name, mime, bytes, doc.pageCount, contents)
-                    if (title.isBlank()) title = name.substringBeforeLast('.').replace('_', ' ').take(140)
+                if (mime !in PUBLISH_MIMES) { error = "$name: choose a PDF, Word or text file."; continue }
+                val bytes = withContext(Dispatchers.IO) { runCatching { cr.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() }
+                if (bytes == null) { error = "$name couldn't be opened."; continue }
+                if (bytes.size > 25 * 1024 * 1024) { error = "$name is over 25 MB. Files up to 25 MB."; continue }
+                // Read it here first: a file dore can't read is refused before it is uploaded.
+                val doc = withContext(Dispatchers.Default) {
+                    runCatching {
+                        app.smartconvo.engine.extract.Importer.extract(
+                            name, bytes, app.smartconvo.engine.extract.PdfTextSource { b -> app.smartconvo.data.PdfBoxTextSource().read(b) },
+                        )
+                    }.getOrNull()
                 }
+                if (doc == null || doc.blocks.isEmpty()) { error = "dore couldn't read any text in $name."; continue }
+                val contents = doc.blocks.filter { it.kind == app.smartconvo.engine.BlockKind.HEADING && (it.level ?: 1) <= 2 && it.text.length in 3..90 }
+                    .map { it.text.trim() to it.locator.page }.distinctBy { it.first }.take(60)
+                files = (files + Picked(name, mime, bytes, doc.pageCount, contents)).take(Api.MAX_FILES)
+                if (title.isBlank()) title = name.substringBeforeLast('.').replace('_', ' ').take(140)
             }
+            reading = false
         }
     }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -192,31 +196,36 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
     var sending by remember { mutableStateOf(false) }
     val ready = cid.isNotEmpty() && title.trim().length >= 2 && hasContent && (notice || rights) && stage == null && !sending && Dore.verified.value
 
+    // The paper-plane drawer (round 1): one flight per screen; a failure stays in the drawer with the next step.
+    var flying by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    fun upload() {
+        val opts = PublishOptions(
+                category = CATEGORIES[category].first, description = description.trim(), pages = file?.pages,
+                contents = file?.contents.orEmpty(), allowSaving = allowSaving, allowDiscussions = discussions && !notice,
+                notify = notify, pinUntil = if (notice && pin) pinUntil.toString() else null, cover = cover,
+                hashtags = splitHashtags(ownTags),
+            )
+            if (sending) return
+            sending = true; error = null; failure = null; flying = true
+            scope.work({ if (!it) { stage = null; progress = null; sending = false } }, { failure = it }) {
+                val p = if (mode == 0 && files.isNotEmpty())
+                    Api.publishFiles(cid, title.trim(), files.map { PickedFile(it.name, it.mime, it.bytes) }, opts) { progress = it; stage = it.stage }
+                else Api.publishText(cid, title.trim(), text.trim(), opts) { stage = it }
+                Seen.keep(p)
+                // Finished from an unfinished upload: the old half-made draft goes.
+                fromDraft?.let { d -> runCatching { Api.withdraw(d.id) }; Seen.publications.remove(d.id) }
+                CommunitiesEntry.event(Event.PUBLICATION_PUBLISH)
+                done = p
+            }
+    }
+
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 20.dp)) {
             KitTop(if (notice) "New notice" else "Upload a file", host.back) {
-                if (done == null) PillButton("Upload", enabled = ready, visual = 38.dp, busy = sending) {
-                    val opts = PublishOptions(
-                        category = CATEGORIES[category].first, description = description.trim(), pages = file?.pages,
-                        contents = file?.contents.orEmpty(), allowSaving = allowSaving, allowDiscussions = discussions && !notice,
-                        notify = notify, pinUntil = if (notice && pin) pinUntil.toString() else null, cover = cover,
-                        hashtags = splitHashtags(ownTags),
-                    )
-                    if (sending) return@PillButton
-                    sending = true; error = null
-                    scope.work({ if (!it) { stage = null; sending = false } }, { error = it }) {
-                        val f = file
-                        val p = if (mode == 0 && f != null) Api.publishFile(cid, title.trim(), f.mime, f.bytes, opts) { stage = it }
-                        else Api.publishText(cid, title.trim(), text.trim(), opts) { stage = it }
-                        Seen.keep(p)
-                        // Finished from an unfinished upload: the old half-made draft goes.
-                        fromDraft?.let { d -> runCatching { Api.withdraw(d.id) }; Seen.publications.remove(d.id) }
-                        CommunitiesEntry.event(Event.PUBLICATION_PUBLISH)
-                        done = p
-                    }
-                }
+                if (done == null) PillButton("Upload", enabled = ready, visual = 38.dp, busy = sending) { upload() }
             }
-            PublishBar(stage, Modifier.padding(bottom = 8.dp))
         }
         val published = done
         if (published != null) {
@@ -289,22 +298,28 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             Segmented(listOf("Upload a file", "Write or paste text"), mode, { mode = it }, Modifier)
             Spacer(Modifier.height(10.dp))
             if (mode == 0) {
-                val f = file
-                if (f == null) QuietButton(if (reading) "Reading the file" else "Choose a file", Modifier.fillMaxWidth(), icon = R.drawable.nk_file, enabled = !reading) { picker.launch(PUBLISH_MIMES) }
-                else Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).border(0.5.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(Card2), contentAlignment = Alignment.Center) {
-                        Text(f.name.substringAfterLast('.', "file").uppercase().take(4), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextHi)
+                files.forEachIndexed { i, f ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(Card).border(0.5.dp, Line, RoundedCornerShape(14.dp)).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(Card2), contentAlignment = Alignment.Center) {
+                            Text(f.name.substringAfterLast('.', "file").uppercase().take(4), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextHi)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(f.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(listOfNotNull(if (i == 0 && files.size > 1) "main file" else null, f.pages?.let { "$it pages" }, sizeLabel(f.bytes.size.toLong()), "checked")
+                                .joinToString(" · "), fontSize = 13.sp, color = Muted)
+                        }
+                        Text("Remove", color = GoldText, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.pressable(label = "Remove ${f.name}") { files = files.filterIndexed { j, _ -> j != i } }.padding(8.dp))
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(f.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOfNotNull(f.pages?.let { "$it pages" }, sizeLabel(f.bytes.size.toLong()), "checked").joinToString(" · "), fontSize = 13.sp, color = Muted)
-                    }
-                    Text("Change", color = GoldText, fontWeight = FontWeight.SemiBold, modifier = Modifier.pressable { picker.launch(PUBLISH_MIMES) }.padding(8.dp))
                 }
+                if (files.size < Api.MAX_FILES) QuietButton(
+                    when { reading -> "Reading the file"; files.isEmpty() -> "Choose files (up to ${Api.MAX_FILES})"; else -> "Add another file (${files.size} of ${Api.MAX_FILES})" },
+                    Modifier.fillMaxWidth(), icon = R.drawable.nk_file, enabled = !reading,
+                ) { picker.launch(PUBLISH_MIMES) }
             } else KitField(text, { text = it.take(20_000) }, if (notice) "The school will stay closed on…" else "Write or paste the text", minLines = 5)
             Spacer(Modifier.height(12.dp))
             if (notice) {
@@ -322,6 +337,23 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
             if (!notice) KitToggle("Allow discussions on passages", discussions) { discussions = it }
             Status(error, true)
         }
+    }
+    val pg = progress
+    val words = (splitHashtags(ownTags) + (app.smartconvo.ui.Keywords.cloud?.firstOrNull { it.first == current?.kind }?.second?.map { it.first }?.take(12).orEmpty()))
+        .ifEmpty { listOf(CATEGORIES[category].second) }
+    app.smartconvo.ui.UploadDrawer(
+        if (!flying) null else app.smartconvo.ui.Flight(
+            title = if (mode == 0 && files.size > 1) "Uploading ${files.size} files" else title.trim(),
+            step = if (stage == PublishStage.PREPARING) "dore is preparing it for readers" else "Uploading",
+            file = pg?.file ?: 1, files = pg?.files ?: 1,
+            progress = when { done != null -> 1f; pg == null -> 0f; pg.stage == PublishStage.PREPARING -> 0.9f; else -> (pg.file - 1f) / pg.files * 0.85f + 0.05f },
+            words = words, failure = failure, finished = done != null, tags = done?.hashtags.orEmpty(),
+            primary = "Try again" to { upload() },
+            secondary = if (mode == 0) "Choose another file" to { failure = null; flying = false; files = emptyList(); picker.launch(PUBLISH_MIMES) }
+                else "Close" to { failure = null; flying = false },
+        ),
+        Modifier.align(Alignment.TopCenter),
+    ) { flying = false; failure = null }
     }
 }
 

@@ -38,7 +38,7 @@ private val SLIDES = listOf(
     Slide("Ask your files anything", "PDFs, Word, sheets, slides or a photo of a page. dore answers with the exact passage, and lights it up on the page behind the chat.", app.smartconvo.R.drawable.nk_chat),
     Slide("Your files stay on this phone", "My Space is yours alone. dore reads your files on the phone, with no internet needed. Nothing leaves the phone unless you upload it to Community.", app.smartconvo.R.drawable.nk_stack),
     Slide("Upload to share, follow to learn", "Only what you upload goes to the cloud, for your followers to read and ask. Follow a community or a person to see their new uploads under Community > Following.", app.smartconvo.R.drawable.nk_people),
-    Slide("Pick what you care about", "Choose up to ${Keywords.MAX} hashtags. Uploads that carry them come to your Home. Your hashtags stay on this phone.", app.smartconvo.R.drawable.nk_tag),
+    Slide("Pick what you care about", "Choose ${Keywords.MIN} to ${Keywords.MAX} hashtags. Uploads that carry them come to your Home. Your hashtags stay on this phone.", app.smartconvo.R.drawable.nk_tag),
 )
 
 /** One welcome slide: round icon, title, body. */
@@ -104,9 +104,17 @@ internal fun WelcomeGuide(vm: AppViewModel, slides: Boolean = true) {
                 Box(Modifier.padding(horizontal = 4.dp).size(if (i == pager.currentPage) 18.dp else 7.dp, 7.dp).clip(CircleShape).background(if (i == pager.currentPage) Pill else Line))
             }
         }
+        // Round 1 (Master, 20 Dec): at least Keywords.MIN hashtags before Continue. A meter fills as they are picked.
+        val need = (Keywords.MIN - vm.keywords.size).coerceAtLeast(0)
+        if (last) androidx.compose.material3.LinearProgressIndicator(
+            progress = { (vm.keywords.size / Keywords.MIN.toFloat()).coerceAtMost(1f) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp).height(4.dp).clip(CircleShape),
+            color = Pill, trackColor = Line,
+        )
         PillButton(
-            when { last -> if (vm.keywords.isEmpty()) "Skip for now" else "Done"; pager.currentPage == shown.size - 1 -> "Pick hashtags"; else -> "Next" },
+            when { last -> if (need > 0) "Pick $need more" else "Continue"; pager.currentPage == shown.size - 1 -> "Pick hashtags"; else -> "Next" },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).height(52.dp),
+            enabled = !last || need == 0,
         ) {
             if (last) vm.finishWelcome() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
         }
