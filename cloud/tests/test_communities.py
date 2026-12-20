@@ -732,7 +732,8 @@ def test_ink_button_only_for_admins_and_listed_usernames(world):
     from smartcloud.communities import config
     s, f, db = world["stranger"], world["follower"], world["be"].db
     config.invalidate()
-    assert s.get("/app/look").json()["ink"] is None
+    look = s.get("/app/look").json()
+    assert look["ink"] is None and look["motion"]["type_on"] is True and look["motion"]["type_lps"] == 45
     db.collection("users").document(s.uid).set({"username": "asha_r"}, merge=True)
     db.collection("config").document("ink_button").set(config.validate("ink_button", {"allow_usernames": ["@Asha_R", "bad name!"]}))
     config.invalidate()

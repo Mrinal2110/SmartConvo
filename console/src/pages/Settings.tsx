@@ -34,7 +34,7 @@ export function Settings({ toast, me }: { toast: (m: string) => void; me: string
 export function useSave(toast: (m: string) => void) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: Partial<Pick<S, "moderation" | "switches" | "home" | "ink_button">> & { reason?: string }) => put<{ changed: string[] }>("/settings", body),
+    mutationFn: (body: Partial<Pick<S, "moderation" | "switches" | "home" | "ink_button" | "motion">> & { reason?: string }) => put<{ changed: string[] }>("/settings", body),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["settings"] });
       qc.invalidateQueries({ queryKey: ["audit"] });

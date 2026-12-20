@@ -231,7 +231,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 }
                 itemsIndexed(rows, key = { _, r -> if (r is DocumentRevision) r.docId else "tag:" + (r as Pair<*, *>).let { (it.first as Folder).id } }) { i, r ->
                     // A light hairline between rows, the same grey as the lines between Home posts (Master, 20 Dec).
-                    if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(Line))
+                    if (i > 0 && MotionGate.settings.spaceLines) Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(Line))
                     if (r !is DocumentRevision) {
                         val p = r as Pair<*, *>
                         val f = p.first as Folder
@@ -395,11 +395,12 @@ private fun TimelineEntry(
                 .animateContentSize(if (reduce) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntSize>(if (expanded) 220 else 175, easing = Motion.Ui)),
         ) {
             // Row swipe (Master, 20 Dec): swipe the row RIGHT to show Tag and Delete, so it never clashes with the left
-            // swipe that changes screens. Let go past half way and it stays open, otherwise it slides back. Nothing
+            // swipe that changes screens. On release it springs fully open or fully closed, never half way. Nothing
             // happens until a button is tapped. Delete still asks first.
             val swipeScope = androidx.compose.runtime.rememberCoroutineScope()
             val revealPx = with(androidx.compose.ui.platform.LocalDensity.current) { 148.dp.toPx() }
-            val swipe = remember { androidx.compose.animation.core.Animatable(0f) }
+            // Never below 0: closing stops flat at the edge; opening may bounce a little past the buttons.
+            val swipe = remember { androidx.compose.animation.core.Animatable(0f).also { it.updateBounds(lowerBound = 0f) } }
             LaunchedEffect(selecting, expanded) { if (selecting || expanded) swipe.animateTo(0f) }
             fun close(then: () -> Unit) { swipeScope.launch { swipe.animateTo(0f) }; then() }
             Box(Modifier.fillMaxWidth().height(ROW_DP.dp)) {
@@ -418,23 +419,48 @@ private fun TimelineEntry(
                     // pages, so swiping left on a row still changes the screen.
                     .pointerInput(selecting, expanded) {
                         if (selecting || expanded) return@pointerInput
+                        // Master, 20 Dec: a row must never rest half open. However the touch ends (let go, flicked, or
+                        // taken by the pager), it springs fully open or fully closed: a small flick right opens it, a
+                        // flick left or a short drag springs it back, like a rubber band.
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
-                            val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
-                                if (over > 0f || swipe.value > 0f) {
-                                    change.consume()
-                                    swipeScope.launch { swipe.snapTo((swipe.value + over).coerceIn(0f, revealPx)) }
-                                }
-                            } ?: return@awaitEachGesture
                             val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
-                            horizontalDrag(drag.id) { ch ->
-                                tracker.addPosition(ch.uptimeMillis, ch.position)
-                                val dx = ch.positionChange().x
-                                ch.consume()
-                                swipeScope.launch { swipe.snapTo((swipe.value + dx).coerceIn(0f, revealPx)) }
+                            tracker.addPosition(down.uptimeMillis, down.position)
+                            var target = swipe.value
+                            var moved = false
+                            try {
+                                val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                                    if (over > 0f || swipe.value > 0f) {
+                                        change.consume()
+                                        moved = true
+                                        tracker.addPosition(change.uptimeMillis, change.position)
+                                        target = (target + over).coerceIn(0f, revealPx)
+                                        swipeScope.launch { swipe.snapTo(target) }
+                                    }
+                                }
+                                if (drag != null) {
+                                    moved = true
+                                    horizontalDrag(drag.id) { ch ->
+                                        tracker.addPosition(ch.uptimeMillis, ch.position)
+                                        ch.consume()
+                                        target = (target + ch.positionChange().x).coerceIn(0f, revealPx)
+                                        swipeScope.launch { swipe.snapTo(target) }
+                                    }
+                                }
+                            } finally {
+                                if (moved) {
+                                    val v = runCatching { tracker.calculateVelocity().x }.getOrDefault(0f)
+                                    val open = when {
+                                        v > 350f -> true          // a small flick right opens it
+                                        v < -350f -> false        // a flick left closes it
+                                        else -> target > revealPx * 0.35f
+                                    }
+                                    swipeScope.launch {
+                                        swipe.animateTo(if (open) revealPx else 0f,
+                                            androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 500f), initialVelocity = v)
+                                    }
+                                }
                             }
-                            val v = tracker.calculateVelocity().x
-                            swipeScope.launch { swipe.animateTo(if (swipe.value > revealPx / 2 || v > 1200f) revealPx else 0f, tween(Motion.PANEL, easing = Motion.Ui)) }
                         }
                     }
                     .combinedClickable(onClick = { if (swipe.value > 0f) close {} else onClick() }, onLongClick = onLongClick, onLongClickLabel = "Options", onClickLabel = "Chat")

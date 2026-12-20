@@ -231,3 +231,17 @@ def test_ink_button_settings_are_checked():
     import pytest
     with pytest.raises(ValueError):
         config.validate("ink_button", {"open_ms": 50})
+
+
+def test_motion_settings_are_checked():
+    from smartcloud.communities import config
+    import pytest
+    v = config.validate("motion", {"type_on": False, "type_lps": 60})
+    assert v["type_on"] is False and v["type_lps"] == 60 and v["space_lines"] is True and v["type_max_ms"] == 1800
+    for bad in ({"type_lps": 500}, {"hide_btn_ms": 0}, {"plane_close_ms": 9000}):
+        with pytest.raises(ValueError):
+            config.validate("motion", bad)
+    assert config.validate("ink_button", {})["scramble_ms"] == 70
+    with pytest.raises(ValueError):
+        config.validate("ink_button", {"scramble_ms": 5})
+    assert config.validate("home", {})["file_dots"] is True

@@ -801,15 +801,17 @@ internal fun RevealText(text: String, animate: Boolean) {
     val end = text.length.toFloat()
     // Decided once per answer: whether this answer plays the reveal. The caller's flag may flip to false a moment
     // after the answer arrives; that must never stop the reveal half-way (it used to leave the words invisible).
-    val play = remember(text) { animate && !reduce }
+    val m = MotionGate.settings
+    val play = remember(text) { animate && !reduce && m.typeOn }
     val progress = remember(text) { Animatable(if (play) 0f else end) }
     var finished by remember(text) { mutableStateOf(!play) }
     LaunchedEffect(text) {
         try {
             if (play) {
-                // Typewriter at about 45 letters a second, at a steady pace; long answers speed up so it never takes
-                // longer than 1.8 s (this is the action people repeat most).
-                progress.animateTo(end, tween((text.length * 22).coerceIn(250, 1800), easing = LinearEasing))
+                // Typewriter at a steady pace (Console: letters a second, default 45); long answers speed up so it never
+                // takes longer than the Console's longest time (default 1.8 s; this is the action people repeat most).
+                val perLetter = 1000f / m.typeLps.coerceAtLeast(1)
+                progress.animateTo(end, tween((text.length * perLetter).toInt().coerceIn(150, m.typeMaxMs.coerceAtLeast(150)), easing = LinearEasing))
             }
         } finally {
             finished = true // cancelled or done: from here on the whole answer is drawn normally
