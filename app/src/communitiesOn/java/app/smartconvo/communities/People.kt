@@ -207,8 +207,9 @@ internal fun PersonRow(x: Person, action: String, primary: Boolean, onOpen: () -
 @Composable
 private fun Initials(name: String, sizeDp: Int) {
     Box(Modifier.size(sizeDp.dp).clip(CircleShape).background(Color(0xFF161616)), contentAlignment = Alignment.Center) {
-        Text(name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" },
-            color = Color.White, fontWeight = FontWeight.Bold, fontSize = (sizeDp * 0.36f).sp)
+        val letters = initials(name)
+        Text(letters, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+            fontSize = (sizeDp * when (letters.length) { 1 -> 0.42f; 2 -> 0.36f; else -> 0.3f }).sp)
     }
 }
 

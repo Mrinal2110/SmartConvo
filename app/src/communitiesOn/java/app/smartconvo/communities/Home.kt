@@ -141,7 +141,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
             item {
                 // The shared place bar: Search and Profile at the same spot as on dore and My Space. The inbox lives in
                 // the profile now; a dot on the picture says it has news.
-                app.smartconvo.ui.PlaceTopBar(edge = 20.dp, searchScope = "community", profileDot = unread > 0)
+                app.smartconvo.ui.PlaceTopBar(edge = 20.dp, searchScope = "community", profileDot = unread > 0, start = { app.smartconvo.ui.PlaceTitle("Community") })
                 KitTabs(listOf("Discover", "Following", "Yours"), tab, Modifier.padding(top = 4.dp), even = true) { tab = it }
                 ConfirmEmailBanner()
             }
@@ -233,12 +233,14 @@ private fun FollowedCommunityRow(c: Community, onOpen: () -> Unit, onUnfollow: (
     }
 }
 
-/** A community's mark: its first letter on a rounded square, so a community (a page) never looks like a person (round). */
+/** A community's mark: its initials (up to 3, round 1) on a rounded square, so a community (a page) never looks like a person (round). */
 @Composable
 internal fun PageMark(name: String, size: Int) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape((size / 4).dp)
     Box(Modifier.size(size.dp).clip(shape).background(app.smartconvo.ui.Tint).border(0.5.dp, app.smartconvo.ui.Line, shape), contentAlignment = Alignment.Center) {
-        Text(name.trim().take(1).uppercase().ifEmpty { "?" }, fontFamily = app.smartconvo.ui.BookSerif, fontWeight = FontWeight.Bold, fontSize = (size * 0.42f).sp, color = GoldText)
+        val letters = initials(name)
+        Text(letters, fontFamily = app.smartconvo.ui.BookSerif, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+            fontSize = (size * when (letters.length) { 1 -> 0.42f; 2 -> 0.36f; else -> 0.3f }).sp, color = GoldText)
     }
 }
 

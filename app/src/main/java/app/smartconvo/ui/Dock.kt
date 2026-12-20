@@ -31,7 +31,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -47,23 +54,38 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
+/** Home's hashtag filter (round 1): shown as "#Tag ×" in the dock's centre pill. Home sets it; the pill or Home clears it. */
+internal object DockFilter { var tag by mutableStateOf<String?>(null) }
+
+/** Free/Premium (Console > Settings "Premium gate", round 1): when on, Community is locked behind the Premium sheet. */
+internal object PlanGate { var locked by mutableStateOf(false) }
+
 /**
- * The Morning Glacier dock (Prototypes/studio.js, studio.css): a floating surface pill with a hairline edge and a
- * soft shadow over full-screen places. Each place is an icon; the chosen one widens on the accent pill and shows
- * its name (dore shows its icon only). The accent pill slides between places with the swipe. Dragging along the dock
- * moves between places like swiping the page. Tapping dore while on dore puts the cursor in the message box.
+ * The dock (round 1, Master 20 Dec): icons only, compact. The current place sits in a filled drop that stretches
+ * toward the next icon while you swipe (its leading edge runs ahead, the trailing edge catches up) and snaps round
+ * on landing; the current icon glows. On Home a hashtag filter pops into the centre pill as "#Tag ×" (tap clears).
+ * A locked place (Premium gate) is dimmed with a small lock. Dragging along the dock moves between places like
+ * swiping the page. Tapping dore while on dore puts the cursor in the message box.
  */
 @Composable
-internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Unit) {
+internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Unit, locked: Int = -1, filterAt: Int = -1) {
     val reduce = LocalReduceMotion.current
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
     val drag = rememberDraggableState { pager.dispatchRawDelta(-it * 2.4f) }
+    val filter = DockFilter.tag
+    // Each slot is 52 dp; the filtered Home slot widens to hold "#Tag ×".
+    val slot = 52.dp
+    val widths = places.indices.map { i ->
+        val want = if (i == filterAt && filter != null) (slot + (filter.length.coerceAtMost(14) * 7.5f + 30f).dp) else slot
+        animateDpAsState(want, if (reduce) snap() else androidx.compose.animation.core.spring(0.62f, 380f), label = "slot$i").value
+    }
     Box(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 72.dp, end = 72.dp, bottom = 14.dp),
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            Modifier.fillMaxWidth().height(50.dp)
+        Box(
+            Modifier.height(50.dp)
                 .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f))
                 .clip(CircleShape).background(Card).border(1.dp, Line.copy(alpha = 0.6f), CircleShape)
                 .draggable(drag, Orientation.Horizontal, onDragStopped = { v ->
@@ -76,30 +98,63 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                     }
                 })
                 .padding(5.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            places.forEachIndexed { i, name ->
-                val on = i == pager.targetPage
-                val weight by androidx.compose.animation.core.animateFloatAsState(if (on) 2f else 1f, if (reduce) snap() else tween(320, easing = Motion.Ui), label = "dock")
-                val bg by animateColorAsState(if (on) Pill else Color.Transparent, tween(if (reduce) 0 else 240), label = "dockBg")
-                val fg = if (on) OnPill else Muted
-                Row(
-                    Modifier.weight(weight).height(40.dp).clip(CircleShape).background(bg)
-                        .pressable(label = "Open $name") { onSelect(i) }
-                        .semantics(mergeDescendants = true) { role = Role.Tab; selected = on; contentDescription = name },
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(painterResource(placeIcon(name)), null, Modifier.size(20.dp), tint = fg)
-                    // Home (dore) shows its icon only: the logo is already in the top bar (Bru, 0.9.6).
-                    if (on && weight > 1.6f && placeIcon(name) != app.smartconvo.R.drawable.nk_wave) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = fg, maxLines = 1, softWrap = false)
+            val pill = Pill
+            // The drop: from the pager's live position. Left and right edges ease differently, so it stretches mid-swipe.
+            Box(Modifier.matchParentSize().drawBehind {
+                val pos = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, places.lastIndex.toFloat())
+                val i = pos.toInt().coerceAtMost(places.lastIndex - 1).coerceAtLeast(0)
+                val t = if (places.size < 2) 0f else (pos - i).coerceIn(0f, 1f)
+                val px = widths.map { with(density) { it.toPx() } }
+                fun left(k: Int) = px.take(k).sum()
+                val l0 = left(i); val l1 = left((i + 1).coerceAtMost(places.lastIndex))
+                val r0 = l0 + px[i]; val r1 = l1 + px[(i + 1).coerceAtMost(places.lastIndex)]
+                val easeIn = t * t; val easeOut = 1f - (1f - t) * (1f - t)
+                val l = l0 + (l1 - l0) * easeIn
+                val r = r0 + (r1 - r0) * easeOut
+                val h = size.height
+                // Mid-stretch the drop thins a little, like water pulled along.
+                val squeeze = 4f * t * (1f - t) * h * 0.12f
+                drawRoundRect(pill, androidx.compose.ui.geometry.Offset(l, squeeze / 2f),
+                    androidx.compose.ui.geometry.Size(r - l, h - squeeze), androidx.compose.ui.geometry.CornerRadius(h / 2f))
+            })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                places.forEachIndexed { i, name ->
+                    val pos = pager.currentPage + pager.currentPageOffsetFraction
+                    val near = (1f - kotlin.math.abs(pos - i)).coerceIn(0f, 1f) // 1 = the drop is on this icon
+                    val isLocked = i == locked
+                    val showFilter = i == filterAt && filter != null
+                    val fg = androidx.compose.ui.graphics.lerp(Muted, OnPill, near)
+                    Box(
+                        Modifier.width(widths[i]).height(40.dp).clip(CircleShape)
+                            .pressable(label = if (showFilter) "Clear the filter" else "Open $name") {
+                                if (showFilter && pager.currentPage == i) DockFilter.tag = null else onSelect(i)
+                            }
+                            .semantics(mergeDescendants = true) { role = Role.Tab; selected = pager.targetPage == i; contentDescription = if (isLocked) "$name, Premium" else name },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (showFilter) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("#" + filter, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = fg, maxLines = 1, softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 110.dp))
+                            Text("  ×", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = fg)
+                        } else Box(contentAlignment = Alignment.Center) {
+                            // The glow (LED) behind the current icon: soft, no colour of its own.
+                            if (near > 0.01f && !reduce) Box(Modifier.size(34.dp).graphicsLayer { alpha = near }.drawBehind {
+                                drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(OnPillGlow, Color.Transparent)), radius = size.minDimension / 2f)
+                            })
+                            Icon(painterResource(placeIcon(name)), null, Modifier.size(20.dp).alpha(if (isLocked) 0.45f else 1f), tint = fg)
+                            if (isLocked) Icon(painterResource(app.smartconvo.R.drawable.nk_lock), null,
+                                Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 4.dp).size(11.dp), tint = fg)
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/** The glow colour under the current dock icon: the pill's ink, faint. */
+private val OnPillGlow: Color get() = OnPill.copy(alpha = 0.35f)
 
 private fun placeIcon(name: String): Int = when (name) {
     "My Space" -> app.smartconvo.R.drawable.nk_stack

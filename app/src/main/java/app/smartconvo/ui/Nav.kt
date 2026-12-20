@@ -3,7 +3,11 @@ package app.smartconvo.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -112,6 +116,9 @@ fun MainScreen(vm: AppViewModel) {
     fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
 
     var source by remember { mutableStateOf<AnswerRecord?>(null) }
+    // Free/Premium (round 1): the Premium sheet, and which page is Community (-1 in the offline build).
+    var premiumSheet by remember { mutableStateOf(false) }
+    val communityTab = if (places.size > TAB_COMMUNITY) TAB_COMMUNITY else -1
     val navContext = androidx.compose.ui.platform.LocalContext.current
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
@@ -197,6 +204,10 @@ fun MainScreen(vm: AppViewModel) {
                 entry<Dest.Tabs> {
                     // Back from My Space or Community returns to dore; from dore it leaves the app.
                     BackHandler(pager.currentPage != TAB_DORE) { go(TAB_DORE) }
+                    // Premium gate on (Console): a swipe to Community bounces back to Home and shows the Premium sheet.
+                    LaunchedEffect(pager.settledPage, PlanGate.locked) {
+                        if (PlanGate.locked && pager.settledPage == communityTab) { go(TAB_DORE); premiumSheet = true }
+                    }
                     val typing = WindowInsets.isImeVisible
                     // Kit Dock: three full-screen pages that swipe, with a floating pill dock and page dots over them.
                     CompositionLocalProvider(LocalDockSpace provides if (typing) 0.dp else DOCK_SPACE, LocalComposerFocus provides composerFocus) {
@@ -217,7 +228,18 @@ fun MainScreen(vm: AppViewModel) {
                                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
                                 exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 },
                             ) {
-                                Dock(places, pager, onSelect = { i -> if (i == TAB_DORE && pager.currentPage == TAB_DORE) composerFocus.intValue++ else go(i) })
+                                Dock(
+                                    places, pager,
+                                    onSelect = { i ->
+                                        when {
+                                            i == communityTab && PlanGate.locked -> premiumSheet = true
+                                            i == TAB_DORE && pager.currentPage == TAB_DORE -> composerFocus.intValue++
+                                            else -> go(i)
+                                        }
+                                    },
+                                    locked = if (PlanGate.locked) communityTab else -1,
+                                    filterAt = if (HOME_DECK) TAB_DORE else -1,
+                                )
                             }
                             // The round + beside the dock on My Space and Community (Bru, 19 Dec): what can be added there.
                             var plusOpen by remember { mutableStateOf(false) }
@@ -298,6 +320,10 @@ fun MainScreen(vm: AppViewModel) {
             }
         }
     }
+    if (premiumSheet) ModalBottomSheet(
+        onDismissRequest = { premiumSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
+    ) { PremiumSheet { premiumSheet = false } }
     if (askMorePages) {
         val n = vm.scanPages.size
         androidx.compose.material3.AlertDialog(
@@ -319,6 +345,22 @@ fun MainScreen(vm: AppViewModel) {
         confirmButton = { androidx.compose.material3.TextButton(onClick = { cameraMissing = false }) { Text("OK", color = Pill) } },
     )
     if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; go(TAB_SPACE) }
+}
+
+/** Free/Premium (round 1 design): why Community is locked. No billing yet, so there is nothing to buy here. */
+@Composable
+private fun PremiumSheet(onClose: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Card2), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_lock), null, Modifier.size(26.dp), tint = TextHi)
+        }
+        Text("Community is in Premium", fontFamily = Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 20.sp,
+            modifier = Modifier.padding(top = 14.dp))
+        Text("Follow schools, libraries and societies, read their uploads and ask them questions. Home and My Space stay free.",
+            color = Muted, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(18.dp))
+        PillButton("OK", onClick = onClose)
+    }
 }
 
 /** Page-to-page motion for the back stack: one duration and one curve everywhere. */

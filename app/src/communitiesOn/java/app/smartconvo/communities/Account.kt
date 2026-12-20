@@ -250,7 +250,7 @@ internal fun SetupScreen(vm: AppViewModel) {
             Text("Set up your profile", style = Type.title.copy(fontSize = 30.sp, lineHeight = 36.sp), modifier = Modifier.padding(top = 22.dp))
             Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(64.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
-                    Text(name.trim().take(1).uppercase().ifEmpty { "Photo" }, color = GoldText, fontWeight = FontWeight.Bold, fontSize = if (name.isBlank()) 14.sp else 24.sp)
+                    Text(if (name.isBlank()) "Photo" else initials(name), color = GoldText, fontWeight = FontWeight.Bold, fontSize = if (name.isBlank()) 14.sp else 20.sp, maxLines = 1)
                 }
                 Text(
                     if (Dore.isGoogle) "Your Google photo is used." else "Optional. Your Google photo is used if you signed in with Google.",
