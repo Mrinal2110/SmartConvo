@@ -22,4 +22,8 @@ for d in "$REPO"/testdata/*/ "$@"; do
 done
 $J RegKt "$REPO/testdata" runs/new/reg.full >/dev/null 2>&1; cut -d'|' -f1-3 runs/new/reg.full | sed 's/|true$/ PASS/;s/|false$/ FAIL/' > runs/new/reg.txt
 for f in runs/new/*.txt; do n=$(basename $f); echo "$n $(grep -c PASS $f)/$(wc -l < $f)"; [ -f runs/last/$n ] && diff <(sort runs/last/$n) <(sort $f) | grep '^[<>]' | sed 's/^</  WAS:/;s/^>/  NOW:/' || true; done
+echo "-- by learning area (scripts/harness/domains.tsv) --"
+for f in runs/new/*.txt; do n=$(basename $f .txt); [ $n = reg ] && continue
+  a=$(awk -F'\t' -v n=$n '$1==n{print $2}' "$REPO/scripts/harness/domains.tsv"); echo "${a:-unsorted} $(grep -c PASS $f) $(wc -l < $f)"
+done | awk '{p[$1]+=$2; t[$1]+=$3} END{for (a in p) printf "  %-10s %d/%d\n", a, p[a], t[a]}' | sort
 rm -rf runs/last; mv runs/new runs/last
