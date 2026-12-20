@@ -191,7 +191,6 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 // Round 1 (20 Dec): the dock has icons only, so the place's name is the title at the top left.
                 PlaceTopBar(edge = 21.dp, searchScope = "space", start = { PlaceTitle("My Space") })
             }
-            item { WorkCard(vm) }
             if (vm.imports.any { it.ok == false }) item { ImportList(vm) }
             if (vm.documents.isEmpty()) item { EmptyLibrary { shell.onAdd() } } else {
                 item {

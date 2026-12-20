@@ -44,22 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * While documents are added: one slim animated bar for the whole batch, nothing else (no step labels). The file is
- * usable as soon as its text is in; scanned pages carry on in the background with a bar on the document's own row.
- */
-@Composable
-internal fun WorkCard(vm: AppViewModel, modifier: Modifier = Modifier) {
-    val batch = vm.imports.drop(vm.batchStart)
-    val importing = batch.any { it.ok == null }
-    // The bar's slot is always there, so nothing below it moves when it appears or goes.
-    Box(modifier.fillMaxWidth().height(11.dp)) { AnimatedVisibility(importing, Modifier.fillMaxWidth(), enter = fadeIn(), exit = fadeOut()) {
-        val stages = ImportStage.entries.size
-        val target = batch.sumOf { s -> (if (s.ok != null) 1f else (s.stage.ordinal + s.step) / stages).toDouble() }.toFloat() / batch.size.coerceAtLeast(1)
-        SlimBar(target, "Adding documents", Modifier.fillMaxWidth().padding(vertical = 4.dp))
-    } }
-}
-
 /** A 3 dp rounded bar that eases to its value, with a soft moving sheen so it reads as alive. */
 @Composable
 internal fun SlimBar(value: Float, label: String, modifier: Modifier = Modifier) {

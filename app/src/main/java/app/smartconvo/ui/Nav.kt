@@ -119,6 +119,7 @@ fun MainScreen(vm: AppViewModel) {
     var source by remember { mutableStateOf<AnswerRecord?>(null) }
     // Free/Premium (round 1): the Premium sheet, and which page is Community (-1 in the offline build).
     var premiumSheet by remember { mutableStateOf(false) }
+    var goneBatch by remember { mutableStateOf("") }
     val communityTab = if (places.size > TAB_COMMUNITY) TAB_COMMUNITY else -1
     val navContext = androidx.compose.ui.platform.LocalContext.current
     var adding by remember { mutableStateOf(false) }
@@ -241,6 +242,11 @@ fun MainScreen(vm: AppViewModel) {
                                     locked = if (PlanGate.locked) communityTab else -1,
                                     filterAt = if (HOME_DECK) TAB_DORE else -1,
                                 )
+                            }
+                            // My Space imports fly in the paper-plane drawer (round 1): Add file, Paste, Camera, followed
+                            // folders (start-up rescans too) and Share into dore. One drawer per batch, closed once seen.
+                            UploadDrawer(spaceFlight(vm, goneBatch, { goneBatch = it }, { picker.launch(PICK_MIMES) }, { scanPages { shootPage() } }), Modifier.align(Alignment.TopCenter)) {
+                                goneBatch = batchKey(vm)
                             }
                             // The round + beside the dock on My Space and Community (Bru, 19 Dec): what can be added there.
                             var plusOpen by remember { mutableStateOf(false) }
@@ -392,6 +398,40 @@ private fun PremiumSheet(onClose: () -> Unit) {
             }
         }
     }
+}
+
+/** Names one My Space import batch, so a drawer that was closed stays closed until the next batch. */
+private fun batchKey(vm: AppViewModel): String {
+    val batch = vm.imports.drop(vm.batchStart)
+    return "${vm.batchStart}:${batch.firstOrNull()?.name}:${batch.size}"
+}
+
+/**
+ * The drawer for the current My Space batch, or null. Step text only ("Copying in": files never leave the phone),
+ * "N of M" for several files, and the person's own hashtags drifting past (never words from the file).
+ */
+private fun spaceFlight(vm: AppViewModel, gone: String, close: (String) -> Unit, chooseFile: () -> Unit, camera: () -> Unit): Flight? {
+    val batch = vm.imports.drop(vm.batchStart)
+    if (batch.isEmpty()) return null
+    val key = batchKey(vm)
+    if (key == gone) return null
+    val left = batch.firstOrNull { it.ok == null }
+    val failed = batch.filter { it.ok == false }
+    val stages = ImportStage.entries.size
+    val progress = batch.sumOf { s -> (if (s.ok != null) 1f else (s.stage.ordinal + s.step) / stages).toDouble() }.toFloat() / batch.size
+    val photo = failed.any { it.detail == PHOTO_NOT_TAKEN }
+    return Flight(
+        title = if (batch.size > 1) "Adding ${batch.size} files" else batch.first().name,
+        step = left?.let { if (it.stage == ImportStage.UPLOAD) "Copying in" else it.stage.working } ?: "",
+        file = (batch.count { it.ok != null } + 1).coerceAtMost(batch.size), files = batch.size, progress = progress,
+        words = vm.keywords,
+        failure = if (left != null || failed.isEmpty()) null
+            else if (failed.size == 1) "${failed[0].name} wasn't added. ${failed[0].detail.orEmpty()}".trim()
+            else "${failed.size} of ${batch.size} files weren't added. ${failed[0].name}: ${failed[0].detail.orEmpty()}".trim(),
+        finished = left == null && failed.isEmpty(),
+        primary = if (photo) "Use Camera" to { close(key); camera() } else "Choose another file" to { close(key); chooseFile() },
+        secondary = "Close" to { close(key) },
+    )
 }
 
 /** Page-to-page motion for the back stack: one duration and one curve everywhere. */
