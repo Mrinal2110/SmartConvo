@@ -1433,7 +1433,7 @@ def app_look(c: Caller = Depends(caller)) -> dict:
     me = db.collection("users").document(c.uid).get().to_dict() or {}
     signed_up = bool((me.get("premium") or {}).get("signed_up_at"))
     return {"home": config.get("home"), "plan": {"premium_gate": config.get("switches")["premium_gate"], "signed_up": signed_up},
-            "ink": _ink_for(db, c, me)}
+            "ink": _ink_for(db, c, me), "motion": config.get("motion")}
 
 
 def _ink_for(db, c: Caller, me: dict) -> dict | None:

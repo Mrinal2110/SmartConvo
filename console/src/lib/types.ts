@@ -87,6 +87,8 @@ export type Home = {
   /** 20 Dec (round 1): the bulb (Useful) and Repost replace the heart; their animations. */
   show_useful: boolean; show_repost: boolean; fx_on: boolean; fx_particles: number; fx_speed: number;
   fx_tint: "ink" | "colour"; fx_hex: string;
+  /** 20 Dec: dotted line between a post and its files. */
+  file_dots: boolean;
 };
 
 /** 20 Dec (Master): the AI ink button, shown only to admins and the usernames listed here. */
@@ -94,6 +96,13 @@ export type InkButton = {
   enabled: boolean; allow_usernames: string[]; style: "ink" | "drops" | "circle"; lite_on_low_end: boolean;
   open_ms: number; close_ms: number; easing: string; lobes: number; amp_dp: number; rough_dp: number; swirl_x10: number;
   points: number; size_dp: number; margin_dp: number; label: string; reveal_at: number; fade_ms: number;
+  scramble_on: boolean; scramble_ms: number;
+};
+
+/** 20 Dec (Master): motion outside Home: chat typing, the paper-plane upload drawer, My Space rows. */
+export type Motion = {
+  type_on: boolean; type_lps: number; type_max_ms: number;
+  plane_ms: number; plane_close_ms: number; hide_btn_ms: number; space_lines: boolean;
 };
 
 export type Settings = {
@@ -104,6 +113,7 @@ export type Settings = {
   switches: { usage_paused: boolean; publishing_paused: boolean; premium_gate: boolean };
   home: Home;
   ink_button: InkButton;
+  motion: Motion;
   bounds: Record<string, [number, number]>;
   editable: boolean;
   info: {

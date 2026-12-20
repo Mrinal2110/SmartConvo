@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Card, ErrorBox, Loading, PageHeader } from "../components/ui";
 import { get } from "../lib/api";
-import type { Home, InkButton, Settings as S } from "../lib/types";
+import type { Home, InkButton, Motion, Settings as S } from "../lib/types";
 import { useSave } from "./Settings";
 import { HomeDemo } from "../components/HomeDemo";
 
@@ -17,6 +17,7 @@ export function Look({ toast }: { toast: (m: string) => void }) {
       {q.error && <ErrorBox error={q.error} />}
       {q.data && <HomeLook s={q.data} toast={toast} />}
       {q.data && <div className="mt-6"><InkCard s={q.data} toast={toast} /></div>}
+      {q.data && <div className="mt-6"><MotionCard s={q.data} toast={toast} /></div>}
     </>
   );
 }
@@ -27,7 +28,7 @@ type Num = "page_size" | "pages" | "preload" | "pull_dp" | "hide_after_dp" | "sh
 type Flag = "pull_refresh" | "hide_head" | "keyword_chips" | "edge_dots" | "focus_border" | "show_source" | "show_date" | "show_verified"
   | "show_pinned" | "show_type_tag" | "show_file_size" | "show_card_keywords" | "show_reason" | "mark_keywords" | "show_file"
   | "show_bookmark" | "show_loved" | "show_ask" | "show_counts" | "show_char_count" | "show_end" | "double_tap_source" | "led_colours"
-  | "show_useful" | "show_repost" | "fx_on";
+  | "show_useful" | "show_repost" | "fx_on" | "file_dots";
 
 const SIZES: Record<string, Partial<Home>> = {
   Compact: { card_min_dp: 0, card_pad_dp: 12, title_sp: 15, body_sp: 12, desc_lines: 1, gap_dp: 10 },
@@ -111,6 +112,7 @@ export function HomeLook({ s, toast }: { s: S; toast: (m: string) => void }) {
           {toggle("mark_keywords", "Bold keywords in the text", "The reader's keywords in bold in the description.")}
           {toggle("show_char_count", "Characters used", "\"120/300\" next to the tags.")}
           {toggle("focus_border", "Stronger border on screen", "Posts on screen get a slightly stronger border.")}
+          {toggle("file_dots", "Dotted line to files", "A dotted line between a post and its files, and between files (also in the post sheet).")}
         </>)}
         {group("Post buttons", <>
           <p className="text-xs muted">Round 1 (20 Dec): the bulb (Useful) and Repost replace the heart; Bookmark is an icon at the right. The sheet that opens on a tap has them too, with Ask and the files.</p>
@@ -197,7 +199,7 @@ function LiveDemo({ d, live, dirty }: { d: Home; live: Home; dirty: boolean }) {
   );
 }
 
-type InkNum = "open_ms" | "close_ms" | "lobes" | "amp_dp" | "rough_dp" | "swirl_x10" | "points" | "size_dp" | "margin_dp" | "reveal_at" | "fade_ms";
+type InkNum = "open_ms" | "close_ms" | "lobes" | "amp_dp" | "rough_dp" | "swirl_x10" | "points" | "size_dp" | "margin_dp" | "reveal_at" | "fade_ms" | "scramble_ms";
 const EASINGS: [string, string][] = [["0.16,1,0.3,1", "Expo out"], ["0.05,0.7,0.1,1", "Emphasized (Android standard)"], ["0.2,0,0,1", "Standard"], ["0.33,0,0.67,1", "Even"]];
 
 /**
@@ -281,12 +283,80 @@ function InkCard({ s, toast }: { s: S; toast: (m: string) => void }) {
           {slider("fade_ms", "Content fade", " ms")}
         </div>
       </section>
-      <p className="text-xs muted">Bottom left on the dock row, the mirror of the +. Hidden while typing and on pages opened on top. Ink is always the opposite of the phone's theme. Tapping it opens a placeholder for now.</p>
+      <section className="mb-6">
+        <h3 className="text-xs uppercase tracking-wider muted mb-3">Opened screen</h3>
+        <div className="grid md:grid-cols-2 gap-5">
+          <label className="flex items-start gap-3">
+            <input type="checkbox" className="toggle toggle-sm mt-0.5" checked={d.scramble_on} disabled={!s.editable} aria-label="Scramble decode"
+              onChange={(e) => setD({ ...d, scramble_on: e.target.checked })} />
+            <span className="text-sm"><span className="font-medium">Scramble decode</span>
+              <span className="text-xs muted block">"Coming soon" flickers through random letters, then settles left to right. Off: plain text.</span></span>
+          </label>
+          {slider("scramble_ms", "One letter settles every", " ms")}
+        </div>
+      </section>
+      <p className="text-xs muted">Bottom left on the dock row, the mirror of the +. Hidden while typing and on pages opened on top. Ink is always the opposite of the phone's theme. Tapping it opens a "Coming soon" screen for now.</p>
       {save.error && <div className="mt-3"><ErrorBox error={save.error} /></div>}
       {s.editable && (
         <div className="flex justify-end gap-2 mt-4">
           <button className="btn btn-ghost btn-sm" disabled={!dirty} onClick={() => setD(s.ink_button)}>Undo changes</button>
           <button className="btn btn-primary btn-sm" disabled={!dirty || save.isPending} onClick={() => save.mutate({ ink_button: d })}>Save</button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+type MotionNum = "type_lps" | "type_max_ms" | "plane_ms" | "plane_close_ms" | "hide_btn_ms";
+
+/** Motion outside Home (Master, 20 Dec): dore's chat answers, the paper-plane upload drawer and My Space rows. */
+function MotionCard({ s, toast }: { s: S; toast: (m: string) => void }) {
+  const save = useSave(toast);
+  const [d, setD] = useState<Motion>(s.motion);
+  useEffect(() => setD(s.motion), [s.motion]);
+  const dirty = JSON.stringify(d) !== JSON.stringify(s.motion);
+  const slider = (key: MotionNum, label: string, help: string, unit = "") => (
+    <label className="block" key={key}>
+      <span className="text-sm font-medium flex justify-between">{label}<span className="tabular-nums muted">{d[key]}{unit}</span></span>
+      <input type="range" className="range range-xs w-full mt-2 block" min={s.bounds[key]?.[0] ?? 0} max={s.bounds[key]?.[1] ?? 100}
+        value={d[key]} disabled={!s.editable} aria-label={label} onChange={(e) => setD({ ...d, [key]: Number(e.target.value) })} />
+      <span className="text-xs muted block mt-1">{help}</span>
+    </label>
+  );
+  const toggle = (key: "type_on" | "space_lines", label: string, help: string) => (
+    <label className="flex items-start gap-3" key={key}>
+      <input type="checkbox" className="toggle toggle-sm mt-0.5" checked={d[key]} disabled={!s.editable} aria-label={label}
+        onChange={(e) => setD({ ...d, [key]: e.target.checked })} />
+      <span className="text-sm"><span className="font-medium">{label}</span><span className="text-xs muted block">{help}</span></span>
+    </label>
+  );
+  const group = (title: string, children: React.ReactNode) => (
+    <section className="mb-6">
+      <h3 className="text-xs uppercase tracking-wider muted mb-3">{title}</h3>
+      <div className="grid md:grid-cols-2 gap-5">{children}</div>
+    </section>
+  );
+  return (
+    <Card title="Chat, uploads and My Space">
+      {group("Chat answers", <>
+        {toggle("type_on", "Typewriter", "dore's answers type in letter by letter. Off: they appear at once. Old chats always open as plain text.")}
+        {slider("type_lps", "Typing speed", "Letters a second.", " /s")}
+        {slider("type_max_ms", "Longest typing time", "Long answers speed up so typing never takes longer than this.", " ms")}
+      </>)}
+      {group("Upload drawer (paper plane)", <>
+        {slider("plane_ms", "Plane glide", "How long the plane takes to glide from one step to the next.", " ms")}
+        {slider("plane_close_ms", "Close after success", "How long the drawer stays after the plane lands. Failures stay until tapped.", " ms")}
+        {slider("hide_btn_ms", "Hide button appears after", "How long after an upload starts the Hide button shows.", " ms")}
+      </>)}
+      {group("My Space", <>
+        {toggle("space_lines", "Lines between files", "Thin grey lines between My Space rows.")}
+      </>)}
+      <p className="text-xs muted">Every user gets these. Phones with animations turned off skip the motion either way. Needs the app build after 116.</p>
+      {save.error && <div className="mt-3"><ErrorBox error={save.error} /></div>}
+      {s.editable && (
+        <div className="flex justify-end gap-2 mt-4">
+          <button className="btn btn-ghost btn-sm" disabled={!dirty} onClick={() => setD(s.motion)}>Undo changes</button>
+          <button className="btn btn-primary btn-sm" disabled={!dirty || save.isPending} onClick={() => save.mutate({ motion: d })}>Save</button>
         </div>
       )}
     </Card>

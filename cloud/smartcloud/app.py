@@ -64,6 +64,20 @@ if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off 
     from .answer_review import router as admin_router  # kit 23: Answer review page for moderators
     app.include_router(admin_router)
 
+    # The testers' QR code (Master, 20 Dec): scan, and the newest tester APK downloads straight away. No sign-in,
+    # no GitHub: a redirect to a 10-minute link to the APK CI put in the Community bucket (app/latest.json).
+    from fastapi.responses import RedirectResponse
+
+    @app.api_route("/get", methods=["GET", "HEAD"], dependencies=[Depends(light)])
+    def get_app() -> RedirectResponse:
+        from .communities import backend as _backend
+        from .communities.api import APP_LATEST, parse_latest
+        be = _backend.get()
+        latest = parse_latest(be.read_blob(APP_LATEST, 64 * 1024))
+        if latest is None:
+            raise HTTPException(404, "no tester build yet")
+        return RedirectResponse(be.download_url(latest["path"]), status_code=302, headers={"Cache-Control": "no-store"})
+
 
 # Cloud Run's front end answers 404 for paths ending in "z", so /health is the public one.
 @app.get("/health")

@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -55,7 +58,7 @@ data class InkSettings(
     val style: String = "ink", val liteOnLowEnd: Boolean = true, val openMs: Int = 520, val closeMs: Int = 340,
     val easing: List<Float> = listOf(0.16f, 1f, 0.3f, 1f), val lobes: Int = 6, val ampDp: Int = 16, val roughDp: Int = 5,
     val swirl: Float = 0.6f, val points: Int = 32, val sizeDp: Int = 50, val marginDp: Int = 12, val label: String = "AI",
-    val revealAt: Int = 70, val fadeMs: Int = 180,
+    val revealAt: Int = 70, val fadeMs: Int = 180, val scrambleOn: Boolean = true, val scrambleMs: Int = 70,
 )
 
 /** Filled by Home (communities source set) from /app/look; builds without communities never show the button. */
@@ -135,8 +138,7 @@ internal fun InkButton(s: InkSettings, show: Boolean) {
             if (shown > 0f) Column(Modifier.fillMaxSize().alpha(shown).padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
                 Text("dore AI", color = paper, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                Text("Coming soon. What opens here is still being decided.", color = paper.copy(alpha = 0.7f), fontSize = 15.sp,
-                    textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+                Scramble("Coming soon", run = shown > 0f, still = reduce || !s.scrambleOn, stepMs = s.scrambleMs, color = paper.copy(alpha = 0.75f), modifier = Modifier.padding(top = 10.dp))
             }
         }
         if (show) {
@@ -154,4 +156,35 @@ internal fun InkButton(s: InkSettings, show: Boolean) {
             }
         }
     }
+}
+
+private const val GLYPHS = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&*+=/<>?"
+
+/** Scramble decode: every letter cycles random glyphs, then settles left to right. Monospace so nothing shifts. */
+@Composable
+private fun Scramble(text: String, run: Boolean, still: Boolean, stepMs: Int, color: Color, modifier: Modifier = Modifier) {
+    var shown by remember(text) { mutableStateOf(if (still) text else "") }
+    LaunchedEffect(text, run, still) {
+        if (!run || still) { shown = text; return@LaunchedEffect }
+        val start = withFrameMillis { it }
+        val step = stepMs.coerceAtLeast(1).toLong()
+        val total = 160L + text.length * step // a short wait, then one letter settles every stepMs (Console, default 70)
+        var last = -1L
+        while (true) {
+            val t = withFrameMillis { it } - start
+            if (t >= total) break
+            val tick = t / 45 // swap glyphs about 22 times a second, not every frame
+            if (tick == last) continue
+            last = tick
+            val settled = ((t - 160) / step).toInt()
+            shown = buildString {
+                text.forEachIndexed { i, c ->
+                    append(if (c == ' ' || i < settled) c else GLYPHS[(((tick * 31 + i * 17) xor (i * 7919L)) and 0x7fffffff).toInt() % GLYPHS.length])
+                }
+            }
+        }
+        shown = text
+    }
+    Text(shown, color = color, fontFamily = FontFamily.Monospace, fontSize = 16.sp, letterSpacing = 2.sp, maxLines = 1,
+        textAlign = TextAlign.Center, modifier = modifier)
 }
