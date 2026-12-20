@@ -247,6 +247,8 @@ What it says: traps are now safe, tables and labs are strong; the weak spot is *
 
 Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(-heldout) 48→98/98, medical-heldout 12→30/30, cost-index 3→14/14, places 2→14/14, medicines 3→17/18, hard-blind 22→33/37, tables-heldout 10→16/16. Unchanged on both: calc-dev 5/8, typo-dev 12/12, MBBS PDF 0/6, FairytaleQA 15/40. Most of the medical/places/law gain is already on main but not in any released APK.
 
+**Learning tree (2026-12-20).** The owner pointed out that DoRe reads any document and medical is one branch. `docs/ENGINE-TREE.md` now maps nine areas with scores and needs; per-area totals print after every run. Weakest areas: letters & policies (held-out 8/20) and general reading (FairytaleQA 15/40); both need the same routing fix.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

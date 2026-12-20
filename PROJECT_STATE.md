@@ -5,6 +5,8 @@ Hand-over file. A new Claude session (any account) should be able to continue fr
 
 Last updated: 2026-12-20, after the unified-checker commit (see "Last commits").
 
+**Learning tree:** `docs/ENGINE-TREE.md` maps every area (medical is one of nine), its scores, data, misses and needs. `run-all.sh` prints scores per area from `scripts/harness/domains.tsv`. Work moved to the neutral branch `claude/engine-learning` on 2026-12-20; the old branch `claude/medical-document-rules` is frozen.
+
 ## 1. Goal
 
 dore (repo `SmartConvo`, app v0.9.4 beta) answers questions about the user's own documents on the phone.
@@ -22,7 +24,7 @@ Owner's vision: the user tags their report next to a reference (a textbook or le
 
 1. **No generative AI** and no paid AI APIs. Every answer is extractive (quoted) or computed, always cited, and documents stay on the phone.
 2. **Engine only.** No UI changes. **No APK and no release until the owner says so.** No pull request unless asked.
-3. **Everything goes to GitHub on branch `claude/medical-document-rules`**, with `docs/LEARNING-LOG.md` updated in the same commit (dataset table, plus a rule for every failure).
+3. **Everything goes to GitHub on branch `claude/engine-learning`**, with `docs/LEARNING-LOG.md` updated in the same commit (dataset table, plus a rule for every failure).
 4. **Every dataset the owner sends is learning material.** Extract vocabulary, rules and tests; store them per domain in `engine/src/main/resources/knowledge/*` plus a reader.
 5. **Licences:**
    - Commit data only if its licence allows it (CC BY, Apache-2.0, MIT, CC0), with a credit or notice file.
@@ -129,7 +131,8 @@ Hard blind 33/37 (blind 29/37). New committed sets: tables-population 13/14, tab
 
 | Commit | What it did |
 |---|---|
-| (this) | Everyday-wording round: paraphrase groups (wife→spouse, trial→probation, repaid→reimbursed, guest→visitor, go up→revised, tell→notice, specialty words); prose reader accepts 50% word coverage (was 60%). hard-blind 29→33/37, wording-dev 14→16/20, endings-dev 7→8/11, no flips. Fresh held-out wording set blind 7→8/20: **kill criterion hit** (gain under 3), vocabulary is not the main fix. New set stories-fairytaleqa (Apache-2.0) 15/40 blind. Live comparison in LEARNING-LOG round 8 |
+| (this) | Learning tree `docs/ENGINE-TREE.md`; per-area scores in run-all (`domains.tsv`); moved to branch `claude/engine-learning`. No engine change |
+| `a4df9f0` | Everyday-wording round: paraphrase groups (wife→spouse, trial→probation, repaid→reimbursed, guest→visitor, go up→revised, tell→notice, specialty words); prose reader accepts 50% word coverage (was 60%). hard-blind 29→33/37, wording-dev 14→16/20, endings-dev 7→8/11, no flips. Fresh held-out wording set blind 7→8/20: **kill criterion hit** (gain under 3), vocabulary is not the main fix. New set stories-fairytaleqa (Apache-2.0) 15/40 blind. Live comparison in LEARNING-LOG round 8 |
 | `9234f90` | Hard blind test `testdata/hard-blind` committed at its blind score, 29/37 (27/37 counting two lucky passes); no engine change |
 | `74c2bd5` | Held-out tables set (CC BY): blind 13/16, now 16/16; unknown single names say not found; "listed" counts rows; field acronyms aren't initials. PDF wrapped-cell tables tried and reverted (needs ruling lines) |
 | `e236566` | Tables round, part 3: new committed sets tables-population (13/14) and tables-survey (10/10), MIT; checker numbers stand alone; first-letter rule for typos; units ignored and rarer word wins in column choice; blank cell says blank; label column fallback; iphone → ios |
