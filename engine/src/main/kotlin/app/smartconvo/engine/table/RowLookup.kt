@@ -81,6 +81,23 @@ object RowLookup {
                 if (used.any { it in nameCols } && nameCols.any { c -> r.text(c)?.lowercase()?.let { !it.contains(' ') && it !in tokens } == true }) continue
                 hits += r to used
             }
+            // "Vimala Public School" also contains every word of a row named "Public School": keep the rows whose name matched most fully.
+            if (hits.size > 1) {
+                fun strength(h: Pair<TableRow, List<Int>>) = h.second.maxOf { c -> words(h.first.text(c) ?: "").count { it.length >= 2 && it !in STOP } }
+                val best = hits.maxOf { strength(it) }
+                hits.retainAll { strength(it) == best }
+                // Six "Govt Boys Sr Sec School" rows: the question's other words ("Jahangirpuri") pick the one whose cells hold them.
+                if (hits.size > 1) {
+                    fun extra(h: Pair<TableRow, List<Int>>): Int {
+                        val nameWords = h.second.flatMap { words(h.first.text(it) ?: "") }.toSet()
+                        val rest = content.filter { w -> w.length >= 4 && nameWords.none { same(it, w) } }
+                        val cellWords = h.first.cells.filterNotNull().flatMap { words(it.text) }.toSet()
+                        return rest.count { w -> cellWords.any { same(it, w) } }
+                    }
+                    val most = hits.maxOf { extra(it) }
+                    if (most > 0) hits.retainAll { extra(it) == most }
+                }
+            }
             if (hits.isEmpty()) {
                 // "customer 99999" when no row has it: say so plainly instead of answering from somewhere else.
                 for (c in keyCols) {
@@ -94,6 +111,8 @@ object RowLookup {
                         }
                     }
                 }
+                // "VC of Hogwarts University" when no row is named that: rows are named "… University", so say there is no such row.
+                unknownName(q, t, keyCols)?.let { return it }
                 continue
             }
             if (hits.size > 3) continue
@@ -109,6 +128,17 @@ object RowLookup {
             // "Which city is …": the word after which/what names the column asked for, and wins a tie ("city" over "job title").
             val asked = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)").find(q)?.groupValues?.get(1)?.lowercase()?.takeIf { it !in STOP }
             val scored = t.columns.indices.filter { it !in keyUsed }.map { c -> c to score(t.columns[c], want) + (if (who && "name" in words(t.columns[c])) 5 else 0) + (if (asked != null && words(t.columns[c]).any { same(it, asked) }) 5 else 0) }.filter { it.second >= 5 }.sortedByDescending { it.second }
+            // "PIN code of Banaras Hindu University" when the PIN sits at the end of the address cell: quote it from there.
+            if (scored.isEmpty() && want.any { it in setOf("pin", "pincode", "postal", "zip") } && hits.size == 1) {
+                val (r, _) = hits.single()
+                val ac = t.columns.indices.firstOrNull { c -> words(t.columns[c]).any { it == "address" } && r.text(c) != null }
+                val cell = ac?.let { r.cells[it] }
+                val pin = cell?.let { Regex("(?<!\\d)(\\d{3}\\s?\\d{3})(?!\\d)").findAll(it.text).lastOrNull()?.value }
+                if (cell != null && pin != null) {
+                    val text = "PIN code: $pin, from the address \"${cell.text.trim()}\"."
+                    return AnswerRecord(Outcome.ANSWERED, text, text, citations = listOf(cite(cell.doc, cell.block)))
+                }
+            }
             val col = scored.firstOrNull()?.first ?: continue
             val name = words(t.columns[col]).joinToString(" ").replaceFirstChar { it.uppercase() }
             val parts = hits.mapNotNull { (r, u) ->
@@ -128,6 +158,33 @@ object RowLookup {
         return null
     }
 
+    /**
+     * A capitalised name in the question ("Hogwarts University") that no row has, in a name column whose values end in the same kind
+     * of word ("… University", "… School") at least three times: the user asked about a row that isn't there.
+     */
+    private fun unknownName(q: String, t: DocTable, keyCols: List<Int>): AnswerRecord? {
+        val phrases = Regex("\\b([A-Z][a-zA-Z&.'-]+(?:\\s+(?:of\\s+|and\\s+|&\\s+|the\\s+)?[A-Z][a-zA-Z&.'-]+)+)").findAll(q).map { it.value.trim() }.toList()
+        for (p in phrases) {
+            // "VC of Hogwarts University": leading column names ("VC") are what is asked, not part of the name.
+            val pWords = p.split(Regex("\\s+"))
+            val lead = pWords.takeWhile { w -> w.lowercase() in SMALL || t.columns.any { col -> words(col).any { same(it, w.lowercase()) } } }.size
+            val name = pWords.drop(lead).dropWhile { it.lowercase() in SMALL }.joinToString(" ")
+            val pw = words(name).filter { it.length >= 3 && it !in STOP && it !in SMALL }
+            if (pw.size < 2) continue
+            val kind = pw.last()
+            for (c in keyCols.filter { c -> "name" in words(t.columns[c]) }) {
+                val vals = t.rows.mapNotNull { it.text(c)?.lowercase() }
+                if (vals.count { v -> words(v).any { same(it, kind) } } < 3) continue
+                // Some row holds every distinctive word of the name: it is there, just written differently.
+                if (vals.any { v -> pw.all { w -> words(v).any { same(it, w) } } }) return null
+                if (t.columns.any { col -> words(col).any { cw -> pw.any { same(it, cw) } } }) continue
+                val text = "No row in ${t.title ?: t.doc.name} is named $name."
+                return AnswerRecord(Outcome.MISSING, text, text, citations = emptyList())
+            }
+        }
+        return null
+    }
+
     /** "customer 2", "customer ID 2", "policy number 521585": the column's own word written just before the value. */
     private fun namedBefore(ql: String, colWords: List<String>, v: String): Boolean = colWords.filter { it !in setOf("id", "no", "num", "number", "code") }.any { w ->
         Regex("\\b" + Regex.escape(stem(w)) + "\\w*\\s+(?:(?:id|no|num|number|code|#)\\.?\\s*)?:?\\s*" + Regex.escape(v) + "(?![\\w.])").containsMatchIn(ql)
@@ -135,17 +192,28 @@ object RowLookup {
 
     /** "What is the highest credit limit?": the largest (or smallest) number in the column the question names, and whose row it is. */
     private fun extreme(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
-        val hi = Regex("(?i)\\b(highest|largest|biggest|maximum|max|most expensive|costliest|top|most)\\b|\\bcosts? the most\\b").containsMatchIn(q)
-        val lo = Regex("(?i)\\b(lowest|smallest|minimum|min|least|cheapest)\\b").containsMatchIn(q)
+        // "Which is the oldest school?": the earliest founding year, or the highest age when the table has ages.
+        val ageWord = Regex("(?i)\\b(oldest|earliest|newest|latest|youngest|most recent)\\b").find(q)?.value?.lowercase()
+        val ageCol = t.columns.indices.firstOrNull { c -> words(t.columns[c]).any { it == "age" } && numericCol(t, c) }
+        val sinceCol = t.columns.indices.firstOrNull { c -> words(t.columns[c]).any { it in setOf("found", "founded", "established", "estd", "inception", "year", "since", "started") } && numericCol(t, c) }
+        val older = ageWord in setOf("oldest", "earliest")
+        val byAge: Pair<Int, Boolean>? = when {
+            ageWord == null -> null
+            ageCol != null && ageWord != "earliest" && ageWord != "latest" && ageWord != "most recent" -> ageCol to older
+            sinceCol != null -> sinceCol to !older
+            else -> null
+        }
+        val hi = byAge?.second ?: Regex("(?i)\\b(highest|largest|biggest|maximum|max|most expensive|costliest|top|most)\\b|\\bcosts? the most\\b").containsMatchIn(q)
+        val lo = if (byAge != null) !byAge.second else Regex("(?i)\\b(lowest|smallest|minimum|min|least|cheapest)\\b").containsMatchIn(q)
         if (hi == lo || Regex("(?i)\\b(which|who)\\b.*\\b(most|least)\\b.*\\b(claims|rows|times|often)\\b").containsMatchIn(q)) return null
         val ext = setOf("highest", "largest", "biggest", "maximum", "max", "lowest", "smallest", "minimum", "min", "least", "top")
         // "the highest maximum salary": the first word asks for the extreme, a second one names the column (salary_max).
         val qualifiers = qWords.filter { it in ext }.drop(1).map { when (it) { "maximum" -> "max"; "minimum" -> "min"; else -> it } }
         val content = qWords.filter { it !in STOP && it !in ext } + qualifiers
-        if (content.isEmpty()) return null
+        if (content.isEmpty() && byAge == null) return null
         fun numeric(c: Int) = t.rows.count { r -> r.text(c)?.replace(",", "")?.toBigDecimalOrNull() != null } >= t.rows.size / 2
         val money = Regex("(?i)\\b(cost|costs|price|expensive|costliest|cheapest|spend)\\b").containsMatchIn(q)
-        val col = t.columns.indices.map { c -> c to score(t.columns[c], content) }.filter { it.second >= 5 && numeric(it.first) }.maxByOrNull { it.second }?.first
+        val col = byAge?.first ?: t.columns.indices.map { c -> c to score(t.columns[c], content) }.filter { it.second >= 5 && numeric(it.first) }.maxByOrNull { it.second }?.first
             // A table of ranges ("low_inr", "high_inr"): the most costly is the highest top of a range, the cheapest the lowest bottom.
             ?: (if (money) t.columns.indices.filter { numeric(it) }.firstOrNull { c -> words(t.columns[c]).any { it == (if (hi) "high" else "low") || it == (if (hi) "max" else "min") } }
                 ?: t.columns.indices.filter { numeric(it) }.firstOrNull { c -> words(t.columns[c]).any { it in setOf("price", "amount", "cost", "inr", "rs", "total", "fee") } } else null)
@@ -164,7 +232,7 @@ object RowLookup {
         val askedCol = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)").find(q)?.groupValues?.get(1)?.lowercase()?.let { w -> t.columns.indices.filter { c -> c != col && row.text(c) != null && words(t.columns[c]).any { cw -> expand(w).any { same(it, cw) } } && words(t.columns[c]).none { it in setOf("id", "no", "num", "code") } && row.text(c)!!.any(Char::isLetter) }.maxByOrNull { c -> if (words(t.columns[c]).any { it in setOf("label", "name", "title", "description") }) 1 else 0 } }
         // Of several name columns (State Name, Dist Name), the one that tells the rows apart names the row, never a pinned one.
         val labelCol = askedCol ?: t.columns.indices.filter { c -> c !in pinned.map { it.first } && words(t.columns[c]).any { it in setOf("label", "item", "title", "description", "particulars", "name") } && words(t.columns[c]).none { it == "id" } && row.text(c) != null }
-            .maxByOrNull { c -> pool.mapNotNull { it.text(c) }.toSet().size }
+            .maxWithOrNull(compareBy<Int>({ c -> if (words(t.columns[c]).firstOrNull() == "name") 1 else 0 }, { c -> pool.mapNotNull { it.text(c) }.toSet().size }))
         if (labelCol != null) {
             val among = if (pinned.isEmpty()) "" else " for " + pinned.joinToString(", ") { it.second }
             val text = "${if (hi) "Highest" else "Lowest"} ${words(t.columns[col]).joinToString(" ")}$among: ${cell.text} (${row.text(labelCol)}), out of ${nums.size} rows."

@@ -1,5 +1,5 @@
 {
- "_about": "Everyday words people use for the words data tables use in their column names (CSV, sheets). Question word -> column words it can stand for. Learned from public sample data sets (banking, insurance claims), Dec 2026. Money words (cost, price, spend) and Indian cost-index columns added from the PaisaTools India Cost Index 2026 (CC BY 4.0). Company, crop and fresher-salary words (district, headquartered, stipend, hiring) added from the owner's 2026-12-20 table datasets (private tests).",
+ "_about": "Everyday words people use for the words data tables use in their column names (CSV, sheets). Question word -> column words it can stand for. Learned from public sample data sets (banking, insurance claims), Dec 2026. Money words (cost, price, spend) and Indian cost-index columns added from the PaisaTools India Cost Index 2026 (CC BY 4.0). Company, crop and fresher-salary words (district, headquartered, stipend, hiring) added from the owner's 2026-12-20 table datasets (private tests). University and school words (registrar → reg, vice chancellor → vc, principal → princi, affiliation → aff, PIN → pincode, founded → year_found) from the owner's education datasets (UGC list, CBSE schools CC BY-SA).",
  "column_words": {
   "car": [
    "auto",
@@ -258,6 +258,59 @@
   ],
   "selection": [
    "process"
+  ],
+  "registrar": [
+   "reg"
+  ],
+  "chancellor": [
+   "vc"
+  ],
+  "vice": [
+   "vc"
+  ],
+  "principal": [
+   "princi",
+   "head"
+  ],
+  "headmaster": [
+   "princi",
+   "head"
+  ],
+  "affiliation": [
+   "aff"
+  ],
+  "affiliated": [
+   "aff"
+  ],
+  "pin": [
+   "pincode",
+   "postal",
+   "zip"
+  ],
+  "pincode": [
+   "pin",
+   "postal",
+   "zip"
+  ],
+  "postal": [
+   "pincode",
+   "zip"
+  ],
+  "founded": [
+   "found",
+   "established",
+   "estd",
+   "inception"
+  ],
+  "established": [
+   "found",
+   "estd",
+   "inception"
+  ],
+  "started": [
+   "found",
+   "inception",
+   "established"
   ]
  }
 }
