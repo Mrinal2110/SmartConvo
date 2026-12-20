@@ -176,6 +176,17 @@ Owner's new data sets, used as private tests (only FiveThirtyEight is CC BY; the
 | "Most fatalities in 2000-2014" read the 1985-99 column | "most" asks for the highest; a year range "2000-2014" also matches column words "00" and "14" |
 | "Where is Zomato headquartered?", "How old is Wipro?", "internship stipend", "Which district" | Column words: headquartered → HQ, old → years, stipend → internship, hire/recruit → process, district → dist (`knowledge/tables.json`) |
 
+**Part 2 — universities and schools.** UGC university list (981 rows, no licence) and a 400-row sample of CBSE schools (deedy/cbse_schools_data, CC BY-SA 4.0), both private tests. Blind 7 / 14, now 14 / 14. Committed sets unchanged.
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| "Who is the VC of Hogwarts University?" gave another university's VC | A capitalised name in the question that no row has, where rows are named "… University" (3 or more), gives "No row is named Hogwarts University." (MISSING); leading column names ("VC") are not part of the name |
+| "Vimala Public School" also matched every row named "Public School" | Only the rows whose name matched the most words are kept |
+| Six "Govt Boys Sr Sec School" rows | The question's other words ("Jahangirpuri") pick the row whose cells hold them |
+| "Registrar", "Vice Chancellor", "principal", "affiliation number", "PIN code" missed REG, VC, princi_name, aff_no, pincode | Column words in `knowledge/tables.json` |
+| "PIN code of Banaras Hindu University" when the table has only an address | The PIN at the end of the row's address cell, quoted with the address |
+| "Which is the oldest school?" | Oldest / earliest = lowest founding year (found, established, inception, year); newest / latest = highest; with an age column, oldest = highest age. The row is named by the "name" column first |
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

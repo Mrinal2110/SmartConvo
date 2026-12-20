@@ -125,7 +125,8 @@ The checker was unified on 2026-12-20. Before that, `Dev` and `reg` used differe
 
 | Commit | What it did |
 |---|---|
-| (this) | Tables round, part 1: year-not-in-table says not found; cells quoted exactly; big tables never spec sheets; 3+ distinct header names = one table; filters in highest/lowest; count distinct; column words. Private blind probe 19 → 27 / 36 |
+| (this) | Tables round, part 2: unknown named row → not found; best-matching name wins; other words pick among same-named rows; university/school column words; PIN from address; oldest/newest. UGC 4→7/7, CBSE 3→7/7 (private) |
+| `f34e529` | Tables round, part 1: year-not-in-table says not found; cells quoted exactly; big tables never spec sheets; 3+ distinct header names = one table; filters in highest/lowest; count distinct; column words. Private blind probe 19 → 27 / 36 |
 | `da5e512` | One checker for both runners (`Checks.kt`); old ` & ` expectations rewritten as `&&` / `||`; dates-dev fixed to its written date (14 Dec 2026); `-` now means "not found", not "asked back" |
 | `16cb285` | Medicines: Indian brand names → what they contain (Indian Medicine Dataset, MIT, 235,846 brands). Brand-led prescription lines are read; "What is Dolo 650?", "Which medicine has metformin?", "How many medicines?" |
 | `65261f3` | Tables: job-listing words (max/min, pay → salary, experience); the which-word picks the column; "highest maximum salary" |
@@ -172,6 +173,12 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 | States & districts, states & cities | none | owner asked whether to commit; private until then |
 | moreThanFAANGM | MIT | parked (company names only) |
 | natural-questions | CC BY-SA 3.0 | parked: questions without documents |
+| india-board-schools-open-data (schools.csv) | CC BY 4.0 (credit staffroom) | committable; 36,980 schools with district + PIN, candidate source for districts in places.json |
+| deedy/cbse_schools_data | CC BY-SA 4.0 | private table test (CBSE schools, 60+ columns) |
+| UGC Universities CSV | none | private table test (VC, registrar, address) |
+| India-Education, Indian-Government-School-Analysis | none | parked (old data.gov.in CSVs, .xls) |
+| cbse-schools-data, indian-colleges-data | MIT (code) | parked: JSON only |
+| indian-cs-student-survival | CC0 | parked: synthetic |
 | exercises-dataset | MIT data; images Gym visual | parked; images never committed |
 
 **Parked or not used:**
