@@ -35,6 +35,8 @@ object TableEngine {
     private val GROUP = Regex("(?i)\\b(?:by|per|for each|each)\\s+(\\w+)")
     private val CMP = Regex("(?i)\\b(more than|greater than|above|over|at least|less than|below|under|at most|fewer than|>=|<=|>|<)\\s*(?:rs\\.?|₹|inr)?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(%|k|lakh|lakhs|l)?")
     private val COMPARE = Regex("(?i)\\bcompare\\b|\\bdifference between\\b|\\bversus\\b|\\bvs\\.?\\b")
+    private val COUNT_GENERIC = setOf("rows", "entries", "records", "items", "lines", "listings", "properties", "places", "times", "people", "ones")
+    private val STOP_COUNT = setOf("are", "were", "is", "was", "the", "there", "does", "did", "have", "has", "in", "of", "for", "with", "from", "and")
     private val WHO = Regex("(?i)^\\s*(?:who|whom|which|name|list|show)\\b")
     private val NUMBER_WORDS = mapOf("three" to 3, "five" to 5, "ten" to 10)
 
@@ -249,7 +251,20 @@ object TableEngine {
                 }
                 rec("${name(r)}: " + targets.joinToString(", ") { c -> "${c.name} ${show(r, c)}" } + ".", targets.map { cite(r, it.k) } + cite(r, label.k))
             }
-            Op.COUNT -> rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${rows.joinToString(", ") { name(it) }}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } })
+            Op.COUNT -> {
+                // "How many electric cars does Hyundai make?" over a table where nothing says electric: counting Hyundai's rows drops the
+                // qualifier. When the counted thing has a qualifier, every word of it must be somewhere in the table, its title or its file name.
+                // A bare noun ("transactions", "respondents") names what the rows are, which tables seldom spell out.
+                val counted = Regex("^\\s*how many\\s+([a-z]+(?:\\s+[a-z]+)?)").find(ql)?.groupValues?.get(1)?.let { words(it) }.orEmpty()
+                    .filter { it.length >= 3 && it !in COUNT_GENERIC && it + "s" !in COUNT_GENERIC && it !in STOP_COUNT }
+                val seenWords = (t.columns + listOfNotNull(t.title, t.doc.name)).flatMap { words(it) }.map { it.removeSuffix("s") }.toSet()
+                val unseen = counted.filter { w -> w.removeSuffix("s") !in seenWords && t.rows.none { r -> r.cells.any { c -> c != null && words(c.text).any { it.removeSuffix("s") == w.removeSuffix("s") } } } }
+                if (unseen.isNotEmpty() && counted.size >= 2) {
+                    val text = "I couldn't find ${unseen.joinToString(" ")} in ${t.title ?: t.doc.name}, so I can't count them."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
+                rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${rows.joinToString(", ") { name(it) }}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } })
+            }
             Op.SUM, Op.AVG -> {
                 val m = measure ?: return null
                 val vals = rows.mapNotNull { r -> r.text(m.k)?.let(::number)?.let { r to it } }
