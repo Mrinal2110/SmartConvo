@@ -14,7 +14,7 @@ import app.smartconvo.engine.plan.QuestionPlan
 object ShapeGate {
     private val DIGIT = Regex("\\d")
     private val ONE_ROW = Regex("^1 [^:(]+\\([^)]*\\): (.+)$")
-    private val LONG_NUMBER = Regex("(?<![\\d.,])\\d{5,}(?![\\d.,])")
+    private val LONG_NUMBER = Regex("(?<![\\d.,])\\d{5,}(?![\\d,]|\\.\\d)")
     private val DATE = Regex(
         "\\b(\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}|(19|20)\\d{2}|" +
             "jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t|tember)?|oct(ober)?|nov(ember)?|dec(ember)?|" +
@@ -83,6 +83,7 @@ object ShapeGate {
     private val ANY_ID = Regex("\\b(number|no\\.|#|id)(?!\\s+of\\b)", RegexOption.IGNORE_CASE)
     private val PHONE_OR_COUNT = Regex("\\b(how many|number of|total number)\\b", RegexOption.IGNORE_CASE)
     private val NAMING = Regex("\\b(called|named|name of|mean|means|stand for)\\b", RegexOption.IGNORE_CASE)
+    private val ID_LABEL = Regex("(?i)\\b(no\\.?|number|id|#|code)\\s*(is|:)?\\s*\\d{5,}")
     private val PLAIN = Regex("[A-Z][a-z]+")
     private val DEMONYM = Regex("(ian|ish|ese|an|ch)$")
     private val NOT_NAMES = setOf(
@@ -110,6 +111,8 @@ object ShapeGate {
         if (plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(q) && !PHONE_OR_COUNT.containsMatchIn(q) && !NAMING.containsMatchIn(q) && !DIGIT.containsMatchIn(text)) return "no digits for a number question"
         // A question that says "date" (lower case: "Signing Date" is a defined term) needs a date, not "within 15 days".
         if (Regex("\\bdate\\b").containsMatchIn(q) && plan.op != QuestionPlan.Op.HOW_LONG && !DATE.containsMatchIn(text)) return "no date for a date question"
+        // "How many items?" answered "The invoice no is 51109349": the only number is an ID, not a count.
+        if (plan.op == QuestionPlan.Op.COUNT && Regex("\\d+").findAll(value).all { LONG_NUMBER.matches(it.value) } && ID_LABEL.containsMatchIn(value)) return "only an ID number for a count question"
         val numeric = plan.kind == QuestionPlan.Kind.MONEY || plan.kind == QuestionPlan.Kind.PERCENT ||
             (plan.kind == QuestionPlan.Kind.QUANTITY && plan.op == QuestionPlan.Op.COUNT)
         if (numeric && !DIGIT.containsMatchIn(value) && !NUMBER_WORD.containsMatchIn(value)) return "no number for a ${plan.kind.name.lowercase()} question"
