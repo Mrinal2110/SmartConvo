@@ -34,6 +34,7 @@ object TableEngine {
     private val BOTTOM_N = Regex("(?i)\\b(?:bottom|lowest|last)\\s+(\\d{1,2}|three|five|ten)\\b")
     private val GROUP = Regex("(?i)\\b(?:by|per|for each|each)\\s+(\\w+)")
     private val CMP = Regex("(?i)\\b(more than|greater than|above|over|at least|less than|below|under|at most|fewer than|>=|<=|>|<)\\s*(?:rs\\.?|₹|inr)?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(%|k|lakh|lakhs|l)?")
+    private val YEARS = Regex("\\b(?:19|20)\\d{2}\\b")
     private val COMPARE = Regex("(?i)\\bcompare\\b|\\bdifference between\\b|\\bversus\\b|\\bvs\\.?\\b")
     private val COUNT_GENERIC = setOf("rows", "entries", "records", "items", "lines", "listings", "properties", "places", "times", "people", "ones")
     private val STOP_COUNT = setOf("are", "were", "is", "was", "the", "there", "does", "did", "have", "has", "in", "of", "for", "with", "from", "and")
@@ -66,11 +67,15 @@ object TableEngine {
     private fun words(s: String): Set<String> = Text.contentTokens(s).flatMap { listOf(it, lemma(it)) }.toSet()
 
     fun number(s: String): BigDecimal? {
-        val t = s.trim().replace(Regex("(?i)^(?:rs\\.?|inr|₹|\\$|€|£)\\s*"), "").replace(Regex("(?i)\\s*(?:/-|%)$"), "").replace(",", "")
-        return t.takeIf { Regex("-?\\d+(?:\\.\\d+)?").matches(it) }?.toBigDecimalOrNull()
+        val t = s.trim().replace(CURRENCY_BEFORE, "").replace(MARK_AFTER, "").replace(",", "")
+        return t.takeIf { PLAIN_NUMBER.matches(it) }?.toBigDecimalOrNull()
     }
+    private val CURRENCY_BEFORE = Regex("(?i)^(?:rs\\.?|inr|₹|\\$|€|£)\\s*")
+    private val MARK_AFTER = Regex("(?i)\\s*(?:/-|%)$")
+    private val PLAIN_NUMBER = Regex("-?\\d+(?:\\.\\d+)?")
+    private val SPACES = Regex("\\s+")
 
-    private fun norm(s: String) = Text.normalize(s).replace(Regex("\\s+"), " ").trim()
+    private fun norm(s: String) = Text.normalize(s).replace(SPACES, " ").trim()
 
     fun answer(q: String, docs: List<app.smartconvo.engine.DocumentRevision>): AnswerRecord? {
         val tables = docs.flatMap { Tables.of(it) }.filter { it.hasHeader && it.rows.size >= 2 && it.columns.size >= 2 }
@@ -78,11 +83,12 @@ object TableEngine {
         // The question may arrive with "HRA" already spelled out ("house rent allowance"): its initials name the column too.
         val qWords = words(q) + Text.contentTokens(q).let { ts -> (2..4).flatMap { n -> ts.windowed(n).map { w -> w.joinToString("") { it.take(1) } } } }
         val ql = q.lowercase()
+        val qTokens = Text.tokens(q)
         var best: Pair<DocTable, Int>? = null
         for (t in tables) {
             // Columns named, distinct cell values named, and the sheet's own title ("Sales Q1").
             val score = t.columns.count { c -> words(c).any { it in qWords || Synonyms.expand(it).any { s -> s in qWords } } } +
-                t.rows.flatMap { r -> r.cells.filterNotNull().map { it.text } }.distinct().count { v -> v.length >= 2 && (!v.any(Char::isDigit) || CODE.matches(v)) && Text.containsPhrase(q, v) } +
+                cellPhrases(t).inside(qTokens).size +
                 (t.title ?: t.rows.firstOrNull()?.cells?.firstNotNullOfOrNull { it }?.block?.section).orEmpty().let { words(it).count { w -> w in qWords } }
             if (score > 0 && (best == null || score > best.second)) best = t to score
         }
@@ -90,7 +96,37 @@ object TableEngine {
         return answerTable(q, ql, qWords, table, docs)
     }
 
-    private fun columns(t: DocTable): List<Col> = t.columns.mapIndexed { k, name ->
+    /** Every different cell that can name something: words, or a code such as "B2". */
+    private fun cellPhrases(t: DocTable): PhraseIndex = t.once("cellPhrases") {
+        PhraseIndex(t.rows.asSequence().flatMap { r -> r.cells.asSequence().filterNotNull().map { it.text } }.filter { v -> v.length >= 2 && (!v.any(Char::isDigit) || CODE.matches(v)) }.toCollection(LinkedHashSet()))
+    }
+
+    /** The most rows one answer spells out. The figure is always worked out from all of them; a phone can't show thousands. */
+    private const val LISTED = 50
+
+    /** The rows an answer rests on, in the sheet's order. Past [LISTED] it says how many more there are, so a cut list never looks whole. */
+    private fun <T> listed(all: List<T>, separator: String = ", ", say: (T) -> String): String =
+        all.take(LISTED).joinToString(separator) { say(it) } + if (all.size > LISTED) "${separator}and ${all.size - LISTED} more" else ""
+
+    /** Works out now what the first question about [t] would otherwise wait for. */
+    fun prepare(t: DocTable) {
+        if (!t.hasHeader || t.rows.size < 2 || t.columns.size < 2) return
+        cellPhrases(t)
+        columns(t).filter { !it.numeric }.forEach { t.phrases(it.k) }
+        rowNames(t)
+    }
+
+    /** Every word of the table's cells, singular, for "is this word anywhere in the sheet?". */
+    private fun vocabulary(t: DocTable): Set<String> = t.once("vocabulary") { t.columns.indices.flatMapTo(HashSet()) { c -> t.distinct(c).asSequence().flatMap { words(it) }.map { it.removeSuffix("s") }.asIterable() } }
+
+    /** The label column's names by their first word ("Meera" → Meera Iyer), as many times as they are printed. */
+    private fun rowNames(t: DocTable): Map<String, List<String>> = t.once("rowNames") {
+        val label = columns(t).let { cols -> cols.firstOrNull { !it.numeric && it.unique } ?: cols.firstOrNull { !it.numeric } }
+        if (label == null) emptyMap() else t.rows.mapNotNull { it.text(label.k) }.filter { ' ' in it }.groupBy { Text.tokens(it.substringBefore(' ')).joinToString(" ") }
+    }
+
+    private fun columns(t: DocTable): List<Col> = t.once("columns") { readColumns(t) }
+    private fun readColumns(t: DocTable): List<Col> = t.columns.mapIndexed { k, name ->
         val vals = t.rows.mapNotNull { it.text(k) }
         val nums = vals.mapNotNull { number(it) }
         val numeric = vals.isNotEmpty() && nums.size * 5 >= vals.size * 4
@@ -112,15 +148,22 @@ object TableEngine {
         for (c in cols.filter { !it.numeric }) {
             // Short codes ("A", "B2") count only next to their column's name: "section A".
             val qt = Text.tokens(q)
-            val named = t.rows.mapNotNull { it.text(c.k) }.distinct().filter { v ->
-                if (v.length == 1 || (v.length == 2 && v.any(Char::isDigit))) c.tokens.any { h -> Regex("(?i)\\b${Regex.escape(h)}\\s+${Regex.escape(v)}\\b").containsMatchIn(q) }
-                else Text.containsPhrase(q, v) || (c == label && Text.tokens(v).let { vt -> vt.size >= 2 && vt.all { it in qt } })
-            }
+            fun short(v: String) = v.length == 1 || (v.length == 2 && v.any(Char::isDigit))
+            val hit = HashSet<String>()
+            t.phrases(c.k).inside(qt).filterNotTo(hit, ::short)
+            if (c == label) t.phrases(c.k).madeOf(qt.toSet()).filterNotTo(hit, ::short)
+            t.once("codes${c.k}") { t.distinct(c.k).filter(::short) }.filterTo(hit) { v -> c.tokens.any { h -> Regex("(?i)\\b${Regex.escape(h)}\\s+${Regex.escape(v)}\\b").containsMatchIn(q) } }
+            val named = if (hit.isEmpty()) emptyList() else t.distinct(c.k).filter { it in hit }
             if (named.isNotEmpty()) filters += Filter(c, named.map(::norm).toSet(), named)
         }
+        val asked = PhraseIndex.outermost(Text.tokens(q), filters.flatMap { it.shown })
+        filters.replaceAll { f -> f.shown.filter { it in asked }.let { left -> if (left.size == f.shown.size) f else Filter(f.col, left.map(::norm).toSet(), left) } }
+        filters.removeAll { it.shown.isEmpty() }
         // A first name alone ("Meera") names one row when it is unique.
         if (filters.none { it.col == label }) {
-            val byFirst = t.rows.mapNotNull { it.text(label.k) }.filter { v -> v.contains(' ') && Text.containsPhrase(q, v.substringBefore(' ')) }
+            val qt = Text.tokens(q); val names = rowNames(t)
+            // A first word such as "Al-Amin" is several words, so runs of up to four are looked up.
+            val byFirst = (1..4).flatMap { n -> qt.windowed(n).map { it.joinToString(" ") } }.distinct().flatMap { names[it].orEmpty() }
             if (byFirst.size == 1) filters += Filter(label, setOf(norm(byFirst.single())), byFirst)
         }
         val cmp = CMP.find(ql)?.let { m ->
@@ -158,7 +201,7 @@ object TableEngine {
         // Nothing in the question points at this table: leave it to the other readers.
         if (filters.isEmpty() && cmp == null && numericMentioned.isEmpty() && textMentioned.isEmpty() && groupCol == null) return null
 
-        var rows = t.rows.filter { r -> filters.all { f -> r.text(f.col.k)?.let(::norm) in f.values } }
+        var rows = matching(t, filters)
         if (op == Op.COMPARE) rows = t.rows.filter { r -> filters.any { f -> r.text(f.col.k)?.let(::norm) in f.values } }
         cmp?.let { c ->
             rows = rows.filter { r ->
@@ -174,8 +217,22 @@ object TableEngine {
         val measure = numericMentioned.firstOrNull { cmp == null || it != cmp.col } ?: numericMentioned.firstOrNull()
             ?: cmp?.col
             ?: if (op in setOf(Op.SUM, Op.AVG, Op.MAX, Op.MIN, Op.TOP, Op.GROUP, Op.COMPARE)) cols.filter { it.numeric && !it.year }.singleOrNull() else null
+        // "Total paid by Chennai in 2018" is about that year's rows. A year that can't be tied to rows is said, never dropped.
+        val yearsAsked = YEARS.findAll(ql.replace(CMP, " ")).map { it.value }.toSet()
+            .filterNot { y -> filters.any { f -> f.shown.any { y in it } } || t.columns.any { y in it } || y in (t.title ?: "") || y in t.doc.name }.toSet()
+        var yearPart = emptyList<String>()
+        if (yearsAsked.isNotEmpty() && op in setOf(Op.SUM, Op.AVG, Op.COUNT, Op.GROUP, Op.LIST) && cmp?.col?.year != true) {
+            val yc = cols.firstOrNull { it.year }?.k
+            val dc = if (yc == null) RowLookup.dateColumn(t) else null
+            if (yc == null && dc == null) {
+                val text = "I can't tell which rows of ${t.title ?: t.doc.name} are from ${yearsAsked.joinToString(" or ")}."
+                return AnswerRecord(Outcome.MISSING, text, text)
+            }
+            rows = rows.filter { r -> (if (yc != null) r.text(yc)?.trim()?.take(4) else r.text(dc!!)?.let(RowLookup::yearOf)) in yearsAsked }
+            yearPart = listOf("${t.columns[yc ?: dc!!]}: ${yearsAsked.joinToString(" or ")}")
+        }
         val noun = label.name.lowercase().let { if (it.endsWith("s")) it else it + "s" }
-        val where = describe(filters.filter { it.col != label || op == Op.LIST }, cmp)
+        val where = describe(filters.filter { it.col != label || op == Op.LIST }, cmp, yearPart)
 
         fun cite(r: TableRow, k: Int): Citation? = r.cells.getOrNull(k)?.let { c -> Citation(t.doc.docId, t.doc.revision, t.doc.name, c.block.ordinal, c.block.locator, 0, c.block.text.length, c.block.text) }
         fun name(r: TableRow) = r.text(label.k) ?: r.label
@@ -229,7 +286,7 @@ object TableEngine {
                     val r = rows.first()
                     return rec("${name(r)}: ${show.name} ${r.text(show.k)} (the same on all ${rows.size} rows).", listOf(cite(r, show.k), cite(r, label.k)))
                 }
-                rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${items.joinToString(", ")}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } + listOfNotNull(cmp?.let { cite(r, it.col.k) }) })
+                rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${listed(items) { it }}.", rows.take(LISTED).flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } + listOfNotNull(cmp?.let { cite(r, it.col.k) }) })
             }
             Op.LOOKUP -> {
                 val all = (numericMentioned + textMentioned).distinct()
@@ -243,7 +300,7 @@ object TableEngine {
                     val text = "I couldn't tell which column you mean. ${t.title ?: t.doc.name} has: ${targets.joinToString(", ") { it.name }}."
                     return AnswerRecord(Outcome.MISSING, text, text)
                 }
-                val r = rows.singleOrNull() ?: return rec(rows.joinToString("; ") { r -> name(r) + ": " + targets.joinToString(", ") { c -> "${c.name} ${show(r, c)}" } } + ".", rows.flatMap { r -> targets.map { cite(r, it.k) } })
+                val r = rows.singleOrNull() ?: return rec(listed(rows, "; ") { r -> name(r) + ": " + targets.joinToString(", ") { c -> "${c.name} ${show(r, c)}" } } + ".", rows.take(LISTED).flatMap { r -> targets.map { cite(r, it.k) } })
                 // The row is there but the asked cell is empty ("Capital" for Jammu and Kashmir): say the table leaves it blank, never "(blank)".
                 if (targets.all { r.text(it.k).isNullOrBlank() }) {
                     val text = "The table leaves ${targets.joinToString(" and ") { it.name }} blank for ${name(r)}."
@@ -258,12 +315,12 @@ object TableEngine {
                 val counted = Regex("^\\s*how many\\s+([a-z]+(?:\\s+[a-z]+)?)").find(ql)?.groupValues?.get(1)?.let { words(it) }.orEmpty()
                     .filter { it.length >= 3 && it !in COUNT_GENERIC && it + "s" !in COUNT_GENERIC && it !in STOP_COUNT }
                 val seenWords = (t.columns + listOfNotNull(t.title, t.doc.name)).flatMap { words(it) }.map { it.removeSuffix("s") }.toSet()
-                val unseen = counted.filter { w -> w.removeSuffix("s") !in seenWords && t.rows.none { r -> r.cells.any { c -> c != null && words(c.text).any { it.removeSuffix("s") == w.removeSuffix("s") } } } }
+                val unseen = counted.filter { w -> w.removeSuffix("s") !in seenWords && w.removeSuffix("s") !in vocabulary(t) }
                 if (unseen.isNotEmpty() && counted.size >= 2) {
                     val text = "I couldn't find ${unseen.joinToString(" ")} in ${t.title ?: t.doc.name}, so I can't count them."
                     return AnswerRecord(Outcome.MISSING, text, text)
                 }
-                rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${rows.joinToString(", ") { name(it) }}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } })
+                rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${listed(rows) { name(it) }}.", rows.take(LISTED).flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } })
             }
             Op.SUM, Op.AVG -> {
                 val m = measure ?: return null
@@ -273,8 +330,8 @@ object TableEngine {
                 val v = if (op == Op.SUM) total else total.divide(BigDecimal(vals.size), 2, RoundingMode.HALF_UP).stripTrailingZeros()
                 val what = if (op == Op.SUM) "Total" else "Average"
                 val missing = rows.size - vals.size
-                rec("$what ${m.name}$where: ${fmt(v)} (from ${vals.size} ${noun}: ${vals.joinToString(", ") { "${name(it.first)} ${fmt(it.second)}" }})" +
-                    (if (missing > 0) ". $missing had no value and were left out." else "."), vals.map { cite(it.first, m.k) })
+                rec("$what ${m.name}$where: ${fmt(v)} (from ${vals.size} ${noun}: ${listed(vals) { "${name(it.first)} ${fmt(it.second)}" }})" +
+                    (if (missing > 0) ". $missing had no value and were left out." else "."), vals.take(LISTED).map { cite(it.first, m.k) })
             }
             Op.MAX, Op.MIN, Op.TOP -> {
                 // "Which city had the most transactions?" must not pick City Tier through "city", the label's own word: the measure is
@@ -300,7 +357,7 @@ object TableEngine {
                 } else measure ?: cols.filter { it.numeric }.singleOrNull() ?: return null
                 // "… in 2022": keep only that year's rows. A year the table can't scope to is not ignored.
                 var rows = rows
-                val years = Regex("\\b(?:19|20)\\d{2}\\b").findAll(ql).map { it.value }.toSet()
+                val years = YEARS.findAll(ql).map { it.value }.toSet()
                 if (years.isNotEmpty() && !m.year) {
                     val yc = cols.firstOrNull { it.year && it != m }
                     val named = t.columns.any { c -> years.any { y -> c.contains(y) || Regex("(?<!\\d)${y.takeLast(2)}(?!\\d)").containsMatchIn(c) } }
@@ -327,7 +384,7 @@ object TableEngine {
                 val edge = sorted.first().second
                 val tied = sorted.takeWhile { it.second.compareTo(edge) == 0 }
                 val word = if (m.year) (if (low) "earliest" else "latest") else (if (low) "lowest" else "highest")
-                val who = tied.joinToString(" and ") { name(it.first) }
+                val who = listed(tied, " and ") { name(it.first) }.replace(" and and ", " and ")
                 rec((if (tied.size > 1) "Tied for the $word ${m.name}$where: $who (${show(tied.first().first, m)})." else "$who has the $word ${m.name}$where: ${show(tied.first().first, m)}."),
                     tied.flatMap { listOf(cite(it.first, m.k), cite(it.first, label.k)) })
             }
@@ -344,7 +401,7 @@ object TableEngine {
                     }
                 }
                 val what = when { m == null || COUNT.containsMatchIn(ql) -> "Number of $noun"; AVG.containsMatchIn(ql) -> "Average ${m.name}"; else -> "Total ${m.name}" }
-                rec("$what by ${g.name}$where:\n" + lines.joinToString("\n"), rows.mapNotNull { r -> m?.let { cite(r, it.k) } ?: cite(r, g.k) })
+                rec("$what by ${g.name}$where:\n" + listed(lines, "\n") { it }, rows.mapNotNull { r -> m?.let { cite(r, it.k) } ?: cite(r, g.k) })
             }
             Op.COMPARE -> {
                 val m = measure ?: return null
@@ -360,7 +417,14 @@ object TableEngine {
     /** The filters name exactly one row through a column whose values are all different (a name, a flat, a vehicle). */
     private fun pinsOneRow(t: DocTable, filters: List<Filter>, label: Col): Boolean =
         filters.any { f -> f.col == label || (f.col.unique && f.values.size == 1) } &&
-            t.rows.count { r -> filters.all { f -> r.text(f.col.k)?.let(::norm) in f.values } } == 1
+            matching(t, filters).size == 1
+
+    /** The rows every filter keeps. Each different cell text is compared once, not once per row. */
+    private fun matching(t: DocTable, filters: List<Filter>): List<TableRow> {
+        if (filters.isEmpty()) return t.rows
+        val wanted = filters.map { f -> f.col.k to t.distinct(f.col.k).filterTo(HashSet()) { norm(it) in f.values } }
+        return t.rows.filter { r -> wanted.all { (k, texts) -> r.text(k) in texts } }
+    }
 
     private val CODE = Regex("(?i)[a-z]{1,4}[- ]?\\d{1,5}[a-z]?|\\d{1,5}[- ]?[a-z]{1,3}")
     private val POSSESSOR = Regex("\\b([A-Z][a-z]+(?: [A-Z][a-z]+){0,2})'s\\b")
@@ -384,8 +448,8 @@ object TableEngine {
         return fmt(BigDecimal(raw.substringBefore('.'))) + raw.dropWhile { it != '.' }
     }
 
-    private fun describe(filters: List<Filter>, cmp: Cmp?): String {
-        val parts = filters.map { f -> "${f.col.name}: ${f.shown.joinToString(" or ")}" } +
+    private fun describe(filters: List<Filter>, cmp: Cmp?, years: List<String>): String {
+        val parts = filters.map { f -> "${f.col.name}: ${f.shown.joinToString(" or ")}" } + years +
             listOfNotNull(cmp?.let { "with ${it.col.name} ${it.op} ${fmt(it.v)}" })
         return if (parts.isEmpty()) "" else " (" + parts.joinToString(", ") + ")"
     }

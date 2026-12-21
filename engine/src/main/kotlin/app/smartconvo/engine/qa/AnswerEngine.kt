@@ -12,6 +12,7 @@ import app.smartconvo.engine.index.Timeline
 import app.smartconvo.engine.index.TimelineEntry
 import app.smartconvo.engine.Outcome
 import app.smartconvo.engine.library.Library
+import app.smartconvo.engine.library.Prepare
 import app.smartconvo.engine.library.Versions
 import app.smartconvo.engine.math.Dates
 import app.smartconvo.engine.math.Numbers
@@ -65,6 +66,16 @@ class AnswerEngine(
         state.reset()
         tableQuestions.reset()
         structure.reset()
+    }
+
+    /**
+     * Gets everything ready that a question would otherwise wait for. Call it in the background after an import, when the
+     * app opens and when the scope changes; asking before it has finished is safe.
+     */
+    fun prepare() {
+        for (d in library.documents) Prepare.document(d)
+        val idx = synchronized(this) { scopeIndex() }
+        if (idx.docs.isNotEmpty()) { idx.words; synchronized(this) { stems(idx) } }
     }
 
     /** The search index for the current scope, rebuilt only when the scope or the library changes. */
