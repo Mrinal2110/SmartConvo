@@ -669,9 +669,9 @@ class AnswerEngine(
             val oneSubjectPerDoc = bySubject.values.map { g -> g.map { it.first.citation.docId }.toSet() }
                 .let { sets -> sets.all { it.size == 1 } && sets.flatten().toSet().size == sets.size }
             if (c.entity == null && bySubject.size > 1 && !oneSubjectPerDoc) {
-                val entities = bySubject.keys.filterNotNull().map { k ->
-                    Entity(c.idx.subjects.first { Text.normalize(it.name).trim() == k }.name, c.idx.subjects.filter { Text.normalize(it.name).trim() == k })
-                }
+                // Grouped once: a sheet has a subject per row, and comparing every name with every other took 20 seconds a question.
+                val byName = c.idx.subjects.groupBy { Text.normalize(it.name).trim() }
+                val entities = bySubject.keys.filterNotNull().map { k -> byName.getValue(k).let { Entity(it.first().name, it) } }
                 if (entities.size > 1 && askable(entities)) {
                     state.pending = Pending(c.q, entities)
                     return Templates.whichEntity(entities, matches.first().first.label)

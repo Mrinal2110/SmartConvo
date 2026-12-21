@@ -227,6 +227,10 @@ object ShapeGate {
                     timeOnly || pctTime || Regex("(section|clause|article|schedule|exhibit|annex|annexure|para|paragraph|rule|§)\\s*$").containsMatchIn(before)
                 }) return "only a period or clause number for a ${plan.kind.name.lowercase()} question"
         }
+        // "Which city had the fewest transactions in 2023?" answered "The 2023 of the City is Mumbai": a field read from a sheet's first
+        // match, not a comparison of rows. A most/least question needs a computed answer.
+        if (Regex("(?i)\\b(most|highest|largest|biggest|maximum|fewest|lowest|least|smallest|minimum)\\b").containsMatchIn(q) &&
+            Regex("(?i)^the .{1,60} of the .{1,60} is ").containsMatchIn(text.trim())) return "a single field, not a comparison, for a most/least question"
         if (plan.op == QuestionPlan.Op.COUNT && Regex("(?i)^\\s*how many\\b").containsMatchIn(q)) {
             // "How many Maruti variants?" answered by one row's description: a count needs a number.
             if (!DIGIT.containsMatchIn(value) && !NUMBER_WORD.containsMatchIn(value) && !Regex("(?i)\\b(no|none|zero)\\b").containsMatchIn(value)) return "no number for a how-many question"

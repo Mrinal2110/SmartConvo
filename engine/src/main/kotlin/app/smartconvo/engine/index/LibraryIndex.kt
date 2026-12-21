@@ -72,7 +72,15 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
         wordPool.clear()
     }
 
-    fun subject(key: String?): Subject? = key?.let { k -> subjects.firstOrNull { it.key == k } }
+    /** Subjects by key, the first one winning. [subjects] only grows, so only the new ones are added: a sheet has one per row. */
+    private val subjectsByKey = HashMap<String, Subject>()
+    private var subjectsKeyed = 0
+    @Synchronized
+    fun subject(key: String?): Subject? {
+        if (key == null) return null
+        while (subjectsKeyed < subjects.size) subjects[subjectsKeyed++].let { subjectsByKey.putIfAbsent(it.key, it) }
+        return subjectsByKey[key]
+    }
 
     private fun indexDoc(doc: DocumentRevision) {
         // 1. Split into sections at headings.

@@ -277,7 +277,44 @@ object TableEngine {
                     (if (missing > 0) ". $missing had no value and were left out." else "."), vals.map { cite(it.first, m.k) })
             }
             Op.MAX, Op.MIN, Op.TOP -> {
-                val m = measure ?: cols.filter { it.numeric }.singleOrNull() ?: return null
+                // "Which city had the most transactions?" must not pick City Tier through "city", the label's own word: the measure is
+                // the numeric column with the most question words outside the label's. A tie between two columns is a guess.
+                val cand = cols.filter { it.numeric && !it.year && it != label }
+                // "Which city …" over City and City Tier: the asked column's word is no reason to rank by the other.
+                val which = Regex("^\\s*(?:which|what)\\s+([a-z]+)").find(ql)?.groupValues?.get(1)?.let { words(it) }.orEmpty().filter { w -> cols.any { !it.numeric && it.tokens == setOf(w) } }
+                val own = label.tokens + which
+                val hits = { c: Col -> c.tokens.count { it in qWords && it !in own && it.length > 1 } }
+                // Reached by the label's or the asked column's word alone: the table has no figure for what was asked.
+                if (cand.none { hits(it) > 0 } && measure != null && measure.tokens.any { it in qWords } && measure.tokens.filter { it in qWords }.all { it in own }) {
+                    val text = "I couldn't find a figure for that in ${t.title ?: t.doc.name}. It has: ${t.columns.joinToString(", ")}."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
+                val best = cand.maxOfOrNull(hits) ?: 0
+                val m = if (best > 0) {
+                    val top = cand.filter { hits(it) == best }
+                    if (top.size > 1) {
+                        val text = "I couldn't tell which figure you mean. ${t.title ?: t.doc.name} has: ${top.joinToString(", ") { it.name }}."
+                        return AnswerRecord(Outcome.MISSING, text, text)
+                    }
+                    top.single()
+                } else measure ?: cols.filter { it.numeric }.singleOrNull() ?: return null
+                // "… in 2022": keep only that year's rows. A year the table can't scope to is not ignored.
+                var rows = rows
+                val years = Regex("\\b(?:19|20)\\d{2}\\b").findAll(ql).map { it.value }.toSet()
+                if (years.isNotEmpty() && !m.year) {
+                    val yc = cols.firstOrNull { it.year && it != m }
+                    val named = t.columns.any { c -> years.any { y -> c.contains(y) || Regex("(?<!\\d)${y.takeLast(2)}(?!\\d)").containsMatchIn(c) } }
+                    if (yc != null) {
+                        rows = rows.filter { r -> r.text(yc.k)?.trim()?.let { v -> years.any { v.startsWith(it) } } == true }
+                        if (rows.isEmpty()) {
+                            val text = "${t.title ?: t.doc.name} has no rows for ${years.joinToString(" or ")}."
+                            return AnswerRecord(Outcome.MISSING, text, text)
+                        }
+                    } else if (!named && t.rows.none { r -> r.cells.any { c -> c != null && years.any { y -> c.text.contains(y) } } }) {
+                        val text = "${t.title ?: t.doc.name} doesn't break its figures down by year, so I can't say for ${years.joinToString(" or ")}."
+                        return AnswerRecord(Outcome.MISSING, text, text)
+                    }
+                }
                 val vals = rows.mapNotNull { r -> r.text(m.k)?.let(::number)?.let { r to it } }
                 if (vals.isEmpty()) return null
                 val low = op == Op.MIN || BOTTOM_N.containsMatchIn(ql) || (op == Op.TOP && MIN.containsMatchIn(ql) && !MAX.containsMatchIn(ql))

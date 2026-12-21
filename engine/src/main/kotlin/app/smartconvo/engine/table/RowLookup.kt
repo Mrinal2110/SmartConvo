@@ -241,26 +241,41 @@ object RowLookup {
             else -> null
         }
         val hi = byAge?.second ?: Regex("(?i)\\b(highest|largest|biggest|maximum|max|most expensive|costliest|top|most)\\b|\\bcosts? the most\\b").containsMatchIn(q)
-        val lo = if (byAge != null) !byAge.second else Regex("(?i)\\b(lowest|smallest|minimum|min|least|cheapest)\\b").containsMatchIn(q)
+        val lo = if (byAge != null) !byAge.second else Regex("(?i)\\b(lowest|smallest|minimum|min|least|fewest|cheapest)\\b").containsMatchIn(q)
         if (hi == lo || Regex("(?i)\\b(which|who)\\b.*\\b(most|least)\\b.*\\b(claims|rows|times|often)\\b").containsMatchIn(q)) return null
-        val ext = setOf("highest", "largest", "biggest", "maximum", "max", "lowest", "smallest", "minimum", "min", "least", "top")
+        val ext = setOf("highest", "largest", "biggest", "maximum", "max", "lowest", "smallest", "minimum", "min", "least", "fewest", "top")
         // "the highest maximum salary": the first word asks for the extreme, a second one names the column (salary_max).
         val qualifiers = qWords.filter { it in ext }.drop(1).map { when (it) { "maximum" -> "max"; "minimum" -> "min"; else -> it } }
         val content = qWords.filter { it !in STOP && it !in ext } + qualifiers
         if (content.isEmpty() && byAge == null) return null
         fun numeric(c: Int) = t.rows.count { r -> r.text(c)?.replace(",", "")?.toBigDecimalOrNull() != null } >= t.rows.size / 2
+        mostRows(q, t, hi)?.let { return it }
         val money = Regex("(?i)\\b(cost|costs|price|expensive|costliest|cheapest|spend)\\b").containsMatchIn(q)
-        val col = byAge?.first ?: t.columns.indices.map { c -> c to score(t.columns[c], content) }.filter { it.second >= 5 && numeric(it.first) }.maxByOrNull { it.second }?.first
+        // "Which city has the most …": "city" names the City column, so it is no reason to rank by City Tier.
+        val whichWord = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)\\b").find(q)?.groupValues?.get(1)?.lowercase()?.takeIf { w -> t.columns.indices.any { c -> !numericCol(t, c) && words(t.columns[c]).let { it.size == 1 && same(it[0], w) } } }
+        val measured = content.filter { whichWord == null || !same(it, whichWord) }
+        val col0 = byAge?.first ?: t.columns.indices.map { c -> c to score(t.columns[c], measured) }.filter { it.second >= 5 && numeric(it.first) }.maxByOrNull { it.second }?.first
             // A table of ranges ("low_inr", "high_inr"): the most costly is the highest top of a range, the cheapest the lowest bottom.
             ?: (if (money) t.columns.indices.filter { numeric(it) }.firstOrNull { c -> words(t.columns[c]).any { it == (if (hi) "high" else "low") || it == (if (hi) "max" else "min") } }
                 ?: t.columns.indices.filter { numeric(it) }.firstOrNull { c -> words(t.columns[c]).any { it in setOf("price", "amount", "cost", "inr", "rs", "total", "fee") } } else null)
             ?: return null
+        val col = if (byAge != null) col0 else band(q, col0, t, pins(q, qWords, t).map { it.second }) ?: return bandUnclear(t)
         // "minimum payment due" is a column's own name, not a request for the smallest value.
         if (qualifiers.isEmpty() && words(t.columns[col]).any { Regex("(?i)^(highest|largest|maximum|max|lowest|smallest|minimum|min|least|top)$").matches(it) }) return null
         if (t.columns.indices.any { c -> t.rows.any { r -> r.text(c)?.lowercase()?.let { v -> v.length >= 1 && namedBefore(q.lowercase(), words(t.columns[c]), v) } == true } }) return null
         // "Highest wheat production in 2015", "… in Punjab": the values the question names narrow the rows first.
         val pinned = pins(q, qWords, t).filter { it.first != col }
-        val pool = (if (pinned.isEmpty()) t.rows else t.rows.filter { r -> pinned.all { (c, v) -> r.text(c)?.trim() == v } }.ifEmpty { t.rows }).filterNot { totalRow(it) }
+        var pool = (if (pinned.isEmpty()) t.rows else t.rows.filter { r -> pinned.all { (c, v) -> r.text(c)?.trim() == v } }.ifEmpty { t.rows }).filterNot { totalRow(it) }
+        // "Highest close in 2016" over one row per day: the year is in the date, and only that year's rows count.
+        val year = YEAR.findAll(q).map { it.value }.toSet().singleOrNull()?.takeIf { y -> pinned.none { y in it.second } && !t.columns[col].contains(y) }
+        val dateCol = if (year == null) null else t.columns.indices.firstOrNull { c -> t.rows.mapNotNull { it.text(c)?.takeIf(String::isNotBlank) }.let { v -> v.size >= t.rows.size / 2 && v.count { yearOf(it) != null } * 10 >= v.size * 9 } }
+        if (year != null && dateCol != null) {
+            pool = pool.filter { r -> r.text(dateCol)?.let(::yearOf) == year }
+            if (pool.isEmpty()) {
+                val text = "No row in ${t.title ?: t.doc.name} has a ${words(t.columns[dateCol]).joinToString(" ")} in $year."
+                return AnswerRecord(Outcome.MISSING, text, text)
+            }
+        }
         val nums = pool.mapNotNull { r -> r.text(col)?.replace(",", "")?.toBigDecimalOrNull()?.let { r to it } }
         if (nums.size < pool.size / 2 || nums.isEmpty()) return null
         // "Which card type has the highest total spend?", "On which expense type was the most money spent?": a category
@@ -293,13 +308,42 @@ object RowLookup {
             // A table with no Name column (State | Capital | Population): the first text column whose values tell the rows apart.
             ?: t.columns.indices.firstOrNull { c -> c != col && !numericCol(t, c) && row.text(c) != null && t.rows.mapNotNull { it.text(c) }.let { v -> v.size >= t.rows.size / 2 && v.toSet().size * 10 >= v.size * 9 } }
         if (labelCol != null) {
-            val among = if (pinned.isEmpty()) "" else " for " + pinned.joinToString(", ") { it.second }
+            val among = (pinned.map { it.second } + listOfNotNull(year.takeIf { dateCol != null })).let { if (it.isEmpty()) "" else " for " + it.joinToString(", ") }
             val text = "${if (hi) "Highest" else "Lowest"} ${words(t.columns[col]).joinToString(" ")}$among: ${cell.text} (${row.text(labelCol)}), out of ${nums.size} rows."
             return AnswerRecord(Outcome.CALCULATED, text, text, citations = listOf(cite(cell.doc, cell.block), cite(row.cells[labelCol]!!.doc, row.cells[labelCol]!!.block)), calculation = listOf("${if (hi) "max" else "min"} of ${nums.size} values in ${t.columns[col]}"))
         }
         val key = row.label.takeIf { it.isNotEmpty() && it != cell.text }?.let { " (row: ${t.columns.getOrNull(row.cells.indexOfFirst { c -> c?.text?.lineSequence()?.first() == it })?.let { c -> words(c).joinToString(" ") + " " } ?: ""}$it)" } ?: ""
         val text = "${if (hi) "Highest" else "Lowest"} ${words(t.columns[col]).joinToString(" ")}: ${cell.text}$key, out of ${nums.size} rows."
         return AnswerRecord(Outcome.CALCULATED, text, text, citations = listOf(cite(cell.doc, cell.block)), calculation = listOf("${if (hi) "max" else "min"} of ${nums.size} values in ${t.columns[col]}"))
+    }
+
+    private val ROW_NOUNS = setOf("transactions", "orders", "invoices", "purchases", "bookings", "claims", "loans", "payments", "rows", "records", "entries")
+
+    /**
+     * "Which city has the most transactions?" over one row per transaction: the value that repeats most, not the highest number.
+     * Only for things a row can be, and only when the table itself uses the word: "most stores" is not a count of sales rows.
+     */
+    private fun mostRows(q: String, t: DocTable, hi: Boolean): AnswerRecord? {
+        val m = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)\\s+(?:has|have|had|saw|made|placed|got)\\s+(?:the\\s+)?(?:most|fewest|least)\\s+(?:number of\\s+)?([a-z]+)\\s*(?:in\\s+((?:19|20)\\d{2})\\s*)?\\??\\s*$").find(q) ?: return null
+        val (what, noun, year) = m.destructured
+        if (noun.lowercase() !in ROW_NOUNS) return null
+        val generic = noun.lowercase() in setOf("rows", "records", "entries")
+        if (!generic && (t.columns + listOfNotNull(t.title, t.doc.name)).none { n -> words(n).any { same(it, noun.lowercase()) } }) return null
+        // A figure column for the counted thing ("Transactions (lakh)") holds the answer itself.
+        if (t.columns.indices.any { c -> numericCol(t, c) && words(t.columns[c]).let { w -> w.any { same(it, noun.lowercase()) } && w.none { it in setOf("id", "no", "num", "number", "code") } } }) return null
+        val c = t.columns.indices.filter { !numericCol(t, it) && words(t.columns[it]).let { w -> w.size == 1 && same(w[0], what.lowercase()) } }.singleOrNull() ?: return null
+        var rows = t.rows.filterNot { totalRow(it) }
+        if (year.isNotEmpty()) {
+            val d = t.columns.indices.filter { k -> rows.count { r -> r.text(k)?.let(::yearOf) != null } * 10 >= rows.size * 9 }.singleOrNull() ?: return null
+            rows = rows.filter { r -> r.text(d)?.let(::yearOf) == year }
+        }
+        val groups = rows.filter { !it.text(c).isNullOrBlank() }.groupBy { it.text(c)!!.trim() }
+        if (groups.size < 2 || groups.size * 2 > rows.size) return null
+        val edge = if (hi) groups.values.maxOf { it.size } else groups.values.minOf { it.size }
+        val top = groups.filterValues { it.size == edge }
+        val text = "${top.keys.joinToString(" and ")} ${if (top.size > 1) "have" else "has"} the ${if (hi) "most" else "fewest"} ${noun.lowercase()}${if (year.isEmpty()) "" else " in $year"}: $edge of ${rows.size} rows in ${t.title ?: t.doc.name}, one row each."
+        return AnswerRecord(Outcome.CALCULATED, text, text, citations = top.values.flatten().take(3).mapNotNull { it.cells.getOrNull(c) }.map { cite(it.doc, it.block) },
+            calculation = groups.entries.sortedByDescending { it.value.size }.take(12).map { "${it.key}: ${it.value.size}" })
     }
 
     /** "How many customers are there?" counts rows; "How many loans were rejected?" counts rows holding "Rejected". */
@@ -495,6 +539,34 @@ object RowLookup {
         }
     }
 
+    private val YEAR = Regex("(?<![\\d-])(?:19|20)\\d{2}(?![\\d-])")
+    /** The year a date cell falls in ("2016-03-01", "2016-03-01T00:00", "31-05-2019"), or null when the cell is not a date. */
+    private fun yearOf(v: String): String? = Regex("^((?:19|20)\\d{2})[-/.]\\d{1,2}[-/.]\\d{1,2}(?!\\d)").find(v.trim())?.groupValues?.get(1)
+        ?: Regex("^\\d{1,2}[-/. ](?:\\d{1,2}|[A-Za-z]{3,9})[-/. ]((?:19|20)\\d{2})(?!\\d)").find(v.trim())?.groupValues?.get(1)
+
+    /**
+     * Columns that differ by a band ("under3_30h_plus", "under3_1_to_29h", "under3_no_care"): the numbers in the question, and a plain
+     * "no", pick between them. Returns [chosen] when nothing in the question says otherwise, a better column, or null when it can't tell.
+     */
+    private fun band(q: String, chosen: Int, t: DocTable, known: List<String>): Int? {
+        fun numbers(c: Int) = Regex("\\d+").findAll(t.columns[c]).map { it.value }.filter { it.length <= 3 }.toSet()
+        // "no_care", not "Invoice No".
+        fun none(c: Int) = words(t.columns[c]).let { w -> w.indexOf("no").let { it in 0 until w.size - 1 } }
+        val cols = t.columns.indices.filter { numericCol(t, it) }
+        val asked = Regex("(?<![\\d.,/]|\\d-)\\d{1,3}(?![\\d/%]|[.,]\\d|-\\d)").findAll(q).map { it.value }.filter { n -> known.none { k -> Regex("(?<!\\d)$n(?!\\d)").containsMatchIn(k) } }.toSet()
+            .filter { n -> cols.any { n in numbers(it) } }.toSet()
+        val saysNo = Regex("(?i)\\b(no|without|not|none|any)\\b").containsMatchIn(q)
+        if (asked.all { it in numbers(chosen) } && (saysNo || !none(chosen))) return chosen
+        val ok = cols.filter { c -> asked.all { it in numbers(c) } && (saysNo || !none(c)) }
+        if (asked.isEmpty()) return null
+        return ok.singleOrNull()
+    }
+
+    private fun bandUnclear(t: DocTable): AnswerRecord {
+        val text = "I couldn't tell which column of ${t.title ?: t.doc.name} you mean. Several differ only by their range."
+        return AnswerRecord(Outcome.MISSING, text, text)
+    }
+
     private fun narrowed(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
         val content = qWords.filter { it !in STOP }
         fun numeric(c: Int) = numericCol(t, c)
@@ -524,7 +596,8 @@ object RowLookup {
         // "girls enrolled" names two columns equally (enrolled, girls): show both rather than guess.
         val cols = (if (best != null) scored.filter { it.second == best }.map { it.first }.take(3) else listOfNotNull(nums.singleOrNull()))
             .filter { row.cells.getOrNull(it) != null }
-        if (cols.isEmpty()) return null
+            .let { cs -> if (cs.size == 1) listOf(band(q, cs[0], t, filters.map { it.second }) ?: return bandUnclear(t)) else cs }
+        if (cols.isEmpty() || cols.any { row.cells.getOrNull(it) == null }) return null
         val where = filters.joinToString(", ") { it.second }
         fun label(c: Int) = words(t.columns[c]).joinToString(" ").replaceFirstChar { it.uppercase() }
         val text = if (cols.size == 1) "${label(cols[0])} for $where: ${row.cells[cols[0]]!!.text}."
