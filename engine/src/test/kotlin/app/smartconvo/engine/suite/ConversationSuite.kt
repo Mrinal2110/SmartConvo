@@ -82,7 +82,7 @@ object ConversationSuite {
         val l = Library("personal", InMemoryStore())
         // A refused file must say why, not vanish: the accuracy check then reported
         // "No document named …" for it.
-        for ((name, bytes) in files) (l.add(Importer.extract(name, bytes, if (layout) JvmPdfGlyphs else JvmPdf)) as? CommitResult.Rejected)
+        for ((name, bytes) in files) (l.add(Importer.extract(name, bytes, if (System.getProperty("smartconvo.ocr") == "tesseract") TesseractPdf else if (layout) JvmPdfGlyphs else JvmPdf)) as? CommitResult.Rejected)
             ?.let { throw IllegalStateException(it.reason) }
         return l
     }

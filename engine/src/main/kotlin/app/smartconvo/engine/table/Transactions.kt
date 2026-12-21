@@ -171,6 +171,15 @@ object Transactions {
             txns += Txn(r, date, TIME.find(dateText)?.value?.uppercase()?.replace(Regex("\\s+"), " "), kind, party, partyWord, upi, txnId, ref, amount, balance, cell!!)
         }
         if (txns.size < 2 || txns.size * 10 < table.rows.size * 7) return null
+        // A scan can lose a minus sign ("−404.31" read as "404.31"). Where the running balance moves by exactly the
+        // amount the other way, the balance is right and the sign was lost: money out stays money out.
+        for (i in 1 until txns.size) {
+            val prev = txns[i - 1].balance ?: continue
+            val t = txns[i]; val bal = t.balance ?: continue
+            val delta = bal - prev
+            if (delta.signum() != 0 && delta.compareTo(t.amount.negate()) == 0)
+                txns[i] = Txn(t.row, t.date, t.time, t.kind, t.party, t.partyWord, t.upi, t.txnId, t.reference, delta, t.balance, t.amountCell)
+        }
         val chained = txns.zipWithNext().all { (a, b) -> a.balance == null || b.balance == null || (a.balance + b.amount).compareTo(b.balance) == 0 }
         return Statement(table, txns, currency, chained)
     }
