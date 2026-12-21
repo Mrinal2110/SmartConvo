@@ -230,6 +230,13 @@ object ShapeGate {
         if (plan.op == QuestionPlan.Op.COUNT && Regex("(?i)^\\s*how many\\b").containsMatchIn(q)) {
             // "How many Maruti variants?" answered by one row's description: a count needs a number.
             if (!DIGIT.containsMatchIn(value) && !NUMBER_WORD.containsMatchIn(value) && !Regex("(?i)\\b(no|none|zero)\\b").containsMatchIn(value)) return "no number for a how-many question"
+            // A field read from one row ("Loans held for Nepal: 7.45E-9", "Variant for Swift LXi is a petrol car …") answers a how-many
+            // question only when the field itself is a whole number.
+            val first = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+            Regex("^[A-Z][\\w ()'&/.-]{0,60}? for [^:]{1,120}?(?::\\s*| is )(.*)$").find(first)?.let { m ->
+                val v = m.groupValues[1].trim()
+                if (!Regex("^(about |around |approximately )?\\d[\\d,]*(\\.0+)?(\\.\\d+\\s*[kKmMlL])?([kK]|\\s*(lakh|crore|million|thousand))?\\b").containsMatchIn(v)) return "a field from one row, not a count, for a how-many question"
+            }
             // "How many loans did India get?" answered 7.45E-9 from Loans Held: things are counted in whole numbers.
             val ns = Regex("(?<![\\w.])\\d[\\d,]*(?:\\.\\d+)?(?:[eE]-?\\d+)?(?![\\w.])").findAll(value).map { it.value.replace(",", "") }.toList()
             if (ns.isNotEmpty() && ns.all { n -> n.contains('e', true) || (n.contains('.') && n.substringAfter('.').trimEnd('0').isNotEmpty()) } && !Regex("(?i)\\b(per|average|avg|mean|%|percent|lakh|crore|million|billion|km|kg|litres?|hours?|years?)\\b").containsMatchIn(q + " " + value)) return "a fraction for a how-many question"

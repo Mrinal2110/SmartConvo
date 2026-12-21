@@ -331,6 +331,10 @@ Learned: a column counts as asked only through a word that column alone carries.
 
 "How many electric cars does Hyundai make?" counted Hyundai's rows and dropped "electric". A qualifier the table never mentions means the count is of something else. A bare noun is different: tables seldom say "transactions" or "respondents" because that is simply what each row is. And a how-many answer must hold a whole number; a cell like 7.45E-9 is a value, not a count.
 
+## 2026-12-21: check the question's shape, not the answer's
+
+The count fixes of the previous round never fired on the hidden set, because those answers came through the row-lookup formatter ("Loans held for X: 7.45E-9"), not as counts. The safer place for a rule is the question plan: a how-many question must end in a whole number, whichever reader produced the answer.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
