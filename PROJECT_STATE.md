@@ -5,7 +5,7 @@ Hand-over file. A new Claude session (any account) should be able to continue fr
 
 Last updated: 2026-12-20, after the unified-checker commit (see "Last commits").
 
-**Product focus (owner, 2026-12-21):** DoRe is a document reader: every uploaded document format read accurately, including images inside documents. Camera/photo upload is out of scope; handwriting parked. **Headline metric: zero confident wrong answers** (printed per area by run-all; baseline 196). Dataset verdicts: PURSUE or KILL only.
+**Product focus (owner, 2026-12-21):** DoRe is a document reader: every uploaded document format read accurately, including images inside documents. Camera/photo upload is out of scope; handwriting parked. **Headline metric: zero confident wrong answers** (printed per area by run-all; baseline 196, 136 after the shape gate). Dataset verdicts: PURSUE or KILL only.
 
 **Learning tree:** `docs/ENGINE-TREE.md` maps every area (medical is one of nine), its scores, data, misses and needs. `run-all.sh` prints scores per area from `scripts/harness/domains.tsv`. Work moved to the neutral branch `claude/engine-learning` on 2026-12-20; the old branch `claude/medical-document-rules` is frozen.
 
@@ -133,7 +133,8 @@ Hard blind 33/37 (blind 29/37). New committed sets: tables-population 13/14, tab
 
 | Commit | What it did |
 |---|---|
-| (this) | Big-table practice (`gen_tables.py`, 8 tables, 295 questions, blind 128 → ~200), invoice layout 2 (263 private questions, 125 → 131), table rules (month names, entity keys, count-vs-lookup, totals rows, when-highest, joined words, thresholds, A-or-B), confident-wrong count in run-all. Flip check clean |
+| 7c1c954 | Big-table practice (`gen_tables.py`, 8 tables, 295 questions, blind 128 → ~200), invoice layout 2 (263 private questions, 125 → 131), table rules (month names, entity keys, count-vs-lookup, totals rows, when-highest, joined words, thresholds, A-or-B), confident-wrong count in run-all. Flip check clean |
+| (this) | Shape gate (`qa/ShapeGate.kt`): wrong-kind answers become "not found". Confident wrong 196 → 136, reg 576/652 unchanged, flip check clean. Generator writes plain thresholds (1100000, not 1.1e+06) |
 | `c625b04` | Question plan step 1: `QuestionPlan` (operation + answer kind) logged for every question, no answer change; `PlanCheck` type accuracy 236/240 tuning, held-out labels blind 42/60 then 59/60; q04 relabelled calculate. Flip check clean |
 | `aabe3ac` | Invoices blind probe (owner's Kaggle GST invoices, private, no licence): 15/80; added to ENGINE-TREE as a weakest area. No engine change |
 | `46f86be` | Question-plan design `docs/QUESTION-PLAN.md` (not built); `testdata/question-types` 24/40 blind; 240 type-labelled questions and `scripts/harness/types.py`. Yes/no never answered Yes/No; compare 2/7. Parked: photos/camera, real users, type-ahead |
