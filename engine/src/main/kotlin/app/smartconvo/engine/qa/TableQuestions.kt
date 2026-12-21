@@ -101,6 +101,10 @@ class TableQuestions {
 
     // ------------------------------------------------------------------ statements
 
+    private val NAMED_PARTY = Regex("\\b(?:the|at|to|from|for|with)\\s+([A-Z][A-Za-z&'.-]+(?:\\s+[A-Z0-9][A-Za-z0-9&'.-]*)*)")
+    private val MONTH_WORDS = setOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+        "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "upi", "neft", "imps", "rtgs", "atm")
+
     private fun statementAnswer(q: String, ql: String, statements: List<Statement>): AnswerRecord? {
         val date = statements.firstNotNullOfOrNull { s -> questionDate(ql, s)?.let { s to it } }
         val st = date?.first ?: statements.first()
@@ -133,7 +137,14 @@ class TableQuestions {
         if (Regex("\\bupi\\b").containsMatchIn(ql)) { picked = picked.filter { it.upi != null || it.kind.contains("UPI", true) }; filters += "UPI" }
         if (ql.contains("interest")) { picked = picked.filter { it.kind.contains("interest", true) }; filters += "interest" }
         if (ql.contains("bank account")) { picked = picked.filter { it.kind.contains("bank account", true) }; filters += "from your bank account" }
-        partyFilter(ql, st)?.let { (name, ts) -> picked = picked.filter { it in ts }; filters += name }
+        val party = partyFilter(ql, st)
+        party?.let { (name, ts) -> picked = picked.filter { it in ts }; filters += name }
+        // "How much was the Larkspur Hardware transaction?" when no row names Larkspur: not the statement's totals.
+        if (party == null) NAMED_PARTY.find(q)?.groupValues?.get(1)?.let { name ->
+            val first = name.split(' ').first().lowercase()
+            if (first !in MONTH_WORDS && st.txns.none { t -> listOfNotNull(t.party, t.kind).any { it.lowercase().contains(first) } })
+                return rec(Outcome.MISSING, "I couldn't find a transaction for $name in this statement.")
+        }
         val what = filters.joinToString(", ").ifEmpty { "transactions" }
 
         EXTREME.find(ql)?.let { m -> return extreme(st, picked, m, ql) }
