@@ -42,8 +42,10 @@ object ShapeGate {
         val stated = a.field ?: Regex("^(?:The )?([A-Za-z][A-Za-z ./]{1,40}?) is (?=\\S)").find(text.trim())?.groupValues?.get(1)?.takeIf { it.split(' ').size <= 4 && plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(question) }
         val why = reason(question, plan, text) ?: idKind(question, stated) ?: offField(question, stated) ?: titleSwap(question, label) ?: return a
         val msg = "I couldn't find that in your documents."
+        if (DEBUG) System.err.println("GATE [$question] $why <- ${text.take(160)}")
         return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $why"))
     }
+    private val DEBUG = System.getProperty("gate.debug") != null
 
     /**
      * "How much was spent at Uber Eats?" over a statement that never mentions Uber or Eats: whatever was found
@@ -90,7 +92,12 @@ object ShapeGate {
     private val ANY_ID = Regex("\\b(number|no\\.|#|id|registration|regn|reg\\.|udyam|msme|gstin|licen[cs]e)(?!\\s+of\\b)", RegexOption.IGNORE_CASE)
     // "number of employees" counts; "registration number of the supplier" names an ID, so "number of" needs a plural after it.
     private val PHONE_OR_COUNT = Regex("\\b(how many|total number)\\b|(?<!(registration|account|invoice|policy|bill|order|reg\\.|serial|gstin|phone|mobile|contact) )\\bnumber of (the )?[a-z]+s\\b", RegexOption.IGNORE_CASE)
-    private val LABEL_CODE = Regex("(?i)\\b(inv(oice)?|bill|gstin|pan|ifsc|cin|account|a/c|upi|udyam|msme|regn|registration|licen[cs]e|policy|order|po|ref(erence)?)\\.?\\s*(id|no\\.?|number|#|reg\\.?)?\\s*(?:[:.#-]|is)\\s*(?=[A-Za-z0-9@./-]*\\d)[A-Za-z0-9@][A-Za-z0-9@./-]{3,}")
+    private val LABEL_CODE = Regex("(?i)\\b(inv(oice)?|bill|gstin|pan|ifsc|cin|account|a/c|upi|udyam|msme|regn|registration|licen[cs]e|policy|order|po|ref(erence)?)\\.?\\s*(id|no\\.?|number|#|reg\\.?)?(?:\\s*[:.#]|\\s+-|\\s+is)\\s*(?=[A-Za-z0-9@./-]*\\d)[A-Za-z0-9@][A-Za-z0-9@./-]{3,}")
+    /** The asked label with a code after it ("Inv #: TI/26-27/2829"); "Udyam UDYAM-…" does not answer "bill number". */
+    private fun labelCode(q: String, text: String): Boolean {
+        val asked = q.lowercase().split(Regex("[^a-z/]+")).mapNotNull { ID_KINDS[it] }.toSet()
+        return LABEL_CODE.findAll(text).any { m -> asked.isEmpty() || ID_KINDS[m.groupValues[1].lowercase().let { if (it.startsWith("inv")) "invoice" else it }] in asked }
+    }
     private val COMPANY = Regex("(?i)\\b(pvt|private|ltd|limited|llp|inc|corp|corporation|enterprises|industries|traders|& co)\\b\\.?")
     // "the supplier named on the bill" points at a party; it doesn't ask what something is called.
     private val NAMING = Regex("\\b(called|named(?! (on|in|as|above|below))|name of|mean|means|stand for)\\b", RegexOption.IGNORE_CASE)
@@ -157,10 +164,15 @@ object ShapeGate {
         }?.let { return "the $it column was read, not what was asked" }
         if (ID_WORD.containsMatchIn(q) && !CODE.containsMatchIn(text)) return "no code for an ID question"
         // "What is the bill number?", "registration no.", "policy #": any identifier holds a digit somewhere.
-        if (plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(q) && !PHONE_OR_COUNT.containsMatchIn(q) && !NAMING.containsMatchIn(q) && (!DIGIT.containsMatchIn(line) || !DIGIT.containsMatchIn(value)) && !LABEL_CODE.containsMatchIn(text)) return "no digits for a number question"
+        if (plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(q) && !PHONE_OR_COUNT.containsMatchIn(q) && !NAMING.containsMatchIn(q) && (!DIGIT.containsMatchIn(line) || !DIGIT.containsMatchIn(value)) && !labelCode(q, text)) return "no digits for a number question"
         // "Who is the authorised signatory?" answered "Tessaline Foods Pvt. Ltd." or a goods-received note: a signatory is a person.
         if (Regex("(?i)\\b(signator(y|ies)|signed|signs|signing authority|authori[sz]ed person|contact person|proprietor)\\b").containsMatchIn(q) &&
             (COMPANY.containsMatchIn(value) || value.split(Regex("\\s+")).size > 8 || DATE.containsMatchIn(value) || '@' in value)) return "a company or a sentence, not a signatory's name"
+        // "What discount was given?" / "Within how many days must it be paid?" answered "The INVOICE NO is INV/26-27/4353": an ID for a question that asks no ID.
+        if (Regex("(?i)^(the )?(invoice|bill|inv)\\.? ?(no\\.?|number|#)( is|:)").containsMatchIn(line) && '\n' !in text.trim() && !ANY_ID.containsMatchIn(q) &&
+            !((plan.op == QuestionPlan.Op.WHEN || plan.kind == QuestionPlan.Kind.DATE) && Regex("(?i)\\bdate\\b\\s*:?\\s*").containsMatchIn(line) && DATE.containsMatchIn(line.substringAfter(" is ")))) return "a document number for a question that asks no number"
+        // "Total Amt Due: INR 4,107,S11.00": a letter read into the digits makes the amount unreadable.
+        if (plan.kind == QuestionPlan.Kind.MONEY && Regex("\\d,(?=[0-9]*[A-Za-z])[0-9A-Za-z]{3}(?![0-9A-Za-z])").containsMatchIn(value)) return "a misread amount"
         // "What is the bill number?" answered "Invoice: Issued by Apex Wire…" (digits only in later lines) or "Document 1: invoice.txt".
         // A block that quotes the label it was asked for ("Inv #: TI/26-27/2829") further down passes.
         if (plan.op == QuestionPlan.Op.LOOKUP && ID_WORD.containsMatchIn(q) && !CODE.containsMatchIn(line) &&
