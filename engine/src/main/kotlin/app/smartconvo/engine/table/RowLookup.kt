@@ -323,6 +323,21 @@ object RowLookup {
             val text = "${yes.size} rows where ${words(t.columns[c]).joinToString(" ")} is yes, out of ${t.rows.size} in ${t.title ?: t.doc.name}."
             return AnswerRecord(Outcome.CALCULATED, text, text, citations = yes.take(3).mapNotNull { it.cells.getOrNull(c) }.map { cite(it.doc, it.block) }, calculation = listOf("${yes.size} of ${t.rows.size} rows counted"))
         }
+        // "How many properties are listed in Narela?": a place among hundreds of values, so no short-value filter caught it.
+        // Count the rows whose text column names it; never fall back to counting every row.
+        if (filters.isEmpty()) Regex("\\b(?:in|at|from)\\s+([A-Z][\\w.'&-]*(?:[ ,]+[A-Z0-9][\\w.'&-]*)*)\\s*\\??\\s*$").find(q.trim())?.let { m ->
+            val place = m.groupValues[1].trim().trimEnd(',')
+            if (t.title?.contains(place, true) == true || t.doc.name.contains(place, true)) return@let
+            val re = Regex("(?i)(?<![\\w])" + Regex.escape(place) + "(?![\\w])")
+            val best = cols.filter { !numericCol(t, it) }.map { c -> c to t.rows.filter { r -> r.text(c)?.let { re.containsMatchIn(it) } == true } }
+                .maxByOrNull { it.second.size } ?: return null
+            if (best.second.isEmpty()) return null
+            val (c, hit) = best
+            val exact = hit.count { it.text(c)?.trim().equals(place, true) }
+            val col = words(t.columns[c]).joinToString(" ")
+            val text = "${hit.size} rows mention $place in $col" + (if (exact in 1 until hit.size) " ($exact list it as the whole $col)" else "") + ", out of ${t.rows.size} in ${t.title ?: t.doc.name}."
+            return AnswerRecord(Outcome.CALCULATED, text, text, citations = hit.take(3).mapNotNull { it.cells.getOrNull(c) }.map { cite(it.doc, it.block) }, calculation = listOf("${hit.size} of ${t.rows.size} rows counted"))
+        }
         val rows = if (filters.isEmpty()) t.rows else t.rows.filter { r -> filters.all { (c, v) -> r.text(c)?.trim().equals(v, true) } }
         if (filters.isEmpty() && !Regex("(?i)\\b(are there|in total|total|altogether|listed|included|in (the|this) (file|sheet|table|data|list))\\b").containsMatchIn(q) && content.size > 1) return null
         val what = if (filters.isEmpty()) "rows" else "rows where " + filters.joinToString(" and ") { (c, v) -> "${words(t.columns[c]).joinToString(" ")} is $v" }

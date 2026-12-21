@@ -54,6 +54,10 @@ ibrd-data-dictionary	tables
 ipl-auction	tables
 invoice-tax-rules	tables
 apple-india-xlsx	tables
-china-entry-rules	tables
 eu-neet-youth	tables
 image-only-pages	images
+deity-names	tables
+tcs-company-info	tables
+ncrb-district-report	law
+india-ipos	tables
+delhi-housing	tables

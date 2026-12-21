@@ -20,7 +20,7 @@ object QuestionPlan {
 
     private val MONEY = r("\\b(how much|cost|costs|price|fee|fees|charge|charges|salary|salery|pay|paid|rent|deposit|premium|bill|amount|tax|gst|vat|ctc|stipend|bonus|income|earn|earnings|spend|fine|refund|money|rs\\.?|₹|rupees?|lakh|crore|insured)\\b")
     private val SECTION = r("\\b(present illness|history|review of systems|systemic review|systems review|assessment|impression|complaints?|brought .* in\\b|reason for (the )?visit|how did it start|what happened in the hospital|sub-?clause|section \\d|sec\\.? ?\\d|article \\d|title of section|findings|plan of care|chief complaint|on examination|examination)")
-    private val CALC = r("\\b(total of|sum of|add up|added up|combined|altogether|in total|difference between|how much more|how much less|more than .* by|percent of|percentage of|what percent|monthly salary|per month|days (until|left|before|till)|months (until|left|before|till)|how many (days|months|weeks|years) (until|left|till|before|are left))\\b|\\btotal (household|of)\\b|\\bwhat (do|will) i pay in total|\\b(average|mean)\\b|\\bplus\\b|\\bwould .* cost\\b|\\btotal \\w+ (in|of|for|across)\\b")
+    private val CALC = r("\\b(total of|sum of|add up|added up|combined|altogether|in total|difference between|how much more|how much less|more than .* by|percent of|percentage of|what percent|monthly salary|per month|days (until|left|before|till)|months (until|left|before|till)|how many (days|months|weeks|years) (until|left|till|before|are left))\\b|\\btotal (household|of)\\b|\\bwhat (do|will) i pay in total|\\baverage\\b|\\bmean (of|value|score|age|salary|price|rate)\\b|\\bthe mean\\b|\\bplus\\b|\\bwould .* cost\\b|\\btotal \\w+ (in|of|for|across)\\b")
     private val COMPARE = r("\\b(which|who|what) (is|are|has|have|costs?|pays?|earns?|gets?)? ?(more|less|higher|lower|bigger|smaller|larger|cheaper|costlier|older|younger|better|worse|greater)\\b|\\b(more|less|higher|lower|bigger|smaller|larger|cheaper|costlier|greater)\\b[^?]{0,30}\\bthan (?!\\d)|\\bwhich .* cheaper\\b|\\b\\w+ or \\w+[^?]*\\?$")
     private val EXTREME = r("\\b(highest|lowest|most|least|largest|smallest|biggest|oldest|youngest|newest|latest|earliest|maximum|minimum|best|worst|top|cheapest|costliest|dearest|longest|shortest|priciest|richest|poorest|wettest|driest|hottest|coldest|busiest|heaviest|lightest|fastest|slowest|rainiest|safest|deadliest)\\b")
     private val YESNO = r("^(is|are|was|were|can|could|do|does|did|will|would|shall|should|may|has|have|am)\\b")
@@ -55,7 +55,7 @@ object QuestionPlan {
             Regex("^which (one|medicine|section|scan|item|plan|policy|leave|state|department|tablet|drug|test|doctor)\\b").containsMatchIn(l) &&
                 !Regex("department|scan").containsMatchIn(l) -> Op.WHICH
             Regex("^(?i:what (is|'s)) (?!(?i:the |my |a |an |his |her |our |their |this |that ))(?!the |my |a |an |his |her |our |their |this |that )[A-Z][\\w-]*( \\d+)?\\?$").containsMatchIn(q) ||
-                Regex("^(composition of|what does \\S+ ?\\d* ?contain)").containsMatchIn(l) -> Op.DEFINE
+                Regex("^(composition of|what does \\S+ ?\\d* ?contain)|\\b(mean|means|stand for)\\s*\\??$").containsMatchIn(l) -> Op.DEFINE
             else -> Op.LOOKUP
         }
         val kind = when (op) {

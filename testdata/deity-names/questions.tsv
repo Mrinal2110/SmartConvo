@@ -1,0 +1,35 @@
+# Names of Shiva, Narayan and Devi with meaning, mantra and Sanskrit (Devanagari) text. Avadhoot Kesarkar, MIT (LICENSE-MIT.md). Answers computed before any engine run.
+g001	meaning	Names.csv	What does the name Pinakine mean?	One Who Has A Bow In His Hand
+g002	meaning	Names.csv	What does the name Vidyalaxmi mean?	Giver Of Knowledge & Wealth
+g003	meaning	Names.csv	What does the name kalakal mean?	He is the death Of Ocean
+g004	meaning	Names.csv	What does the name Sahsraksha mean?	One Who Has Limitless Forms
+g005	meaning	Names.csv	What does the name Kathor mean?	The God who has Strong Body
+g006	meaning	Names.csv	What does the name Khatvangi mean?	The God Who Carries A Knurled Club (Khatvanga)
+g007	meaning	Names.csv	What does the name kawachi mean?	The God Who Possess Armour
+g008	meaning	Names.csv	What does the name Shrinivasa mean?	The Permanent Abode of Shree
+g009	meaning	Names.csv	What does the name Anagha mean?	He Who Is Pure
+g010	meaning	Names.csv	What does the name Tripurantak mean?	The God Who Killed Tripurasura
+g011	mantra	Names.csv	What is the mantra for Nilalohita?	Om Nilalohitaya Namah
+g012	mantra	Names.csv	What is the mantra for Srikantha?	Om Shrikanthaya Namah
+g013	mantra	Names.csv	What is the mantra for Kailashwasi?	Om Kailashavasine Namah
+g014	mantra	Names.csv	What is the mantra for Anagha?	Om Anaghaya Namah।
+g015	mantra	Names.csv	What is the mantra for Shrinivasa?	Om Shrinivasaya Namah।
+g016	sanskrit	Names.csv	How is the Mahamaya mantra written in Sanskrit?	महामायायै
+g017	sanskrit	Names.csv	How is the Dhruva mantra written in Sanskrit?	ध्रुवाय
+g018	sanskrit	Names.csv	How is the Anaghaa mantra written in Sanskrit?	अनघायै
+g019	belongs	Names.csv	Which deity is the name Sadashiva for?	Shiva
+g020	belongs	Names.csv	Which deity is the name Kapali for?	Shiva
+g021	belongs	Names.csv	Which deity is the name Bheema for?	Shiva
+g022	belongs	Names.csv	Which deity is the name Vamadev for?	Shiva
+g023	count	Names.csv	How many names of Shiva are listed?	108
+g024	count	Names.csv	How many names of Devi are listed?	17
+g025	count	Names.csv	How many names of Narayan are listed?	25
+g026	reverse	Names.csv	Which name means "The Lord Who Is Great Liberator Of Mankind"?	Taraka
+g027	reverse	Names.csv	Which name means "Lord Who Releases All Fetters"?	Pashvimochana
+g028	reverse	Names.csv	Which name means "The One Who Includes The Form Of Uma"?	Soma
+g029	trap/row	Names.csv	What does the name Ganesha mean?	-
+g030	trap/row	Names.csv	What does the name Hanuman mean?	-
+g031	trap/row	Names.csv	What does the name Murugan mean?	-
+g032	trap/row	Names.csv	How many names of Lakshmi are listed?	-
+g033	trap/column	Names.csv	On which day should the Maheshwar mantra be chanted?	-
+g034	trap/column	Names.csv	Which temple is associated with Shivay?	-

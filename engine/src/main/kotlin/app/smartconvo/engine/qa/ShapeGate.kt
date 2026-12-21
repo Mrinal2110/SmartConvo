@@ -51,9 +51,29 @@ object ShapeGate {
             val words = m.value.split(Regex("[\\s-]+")).map { it.removeSuffix("'s") }
                 .filter { it.length >= 3 && PLAIN.matches(it) && it.lowercase() !in NOT_NAMES && !DEMONYM.containsMatchIn(it) }
             if (words.isEmpty()) continue
-            if (words.none { w -> forms(w.lowercase()).any { it in docWords } }) return m.value
+            if (words.none { w -> forms(w.lowercase()).any { it in docWords } } && !knownShortForm(m.value, docWords)) return m.value
         }
         return null
+    }
+
+    /** "Maharashtra" stored as MH, "China" as mainland, "Bombay" for Mumbai: the place is there under another name. */
+    private fun knownShortForm(phrase: String, docWords: Map<String, Int>): Boolean {
+        val p = phrase.lowercase()
+        val alts = SHORT_FORMS.filter { (k, _) -> k in p || p in k }.flatMap { it.value }
+        return alts.any { a -> Regex("\\p{L}+").findAll(a.lowercase()).map { it.value }.toList().let { ws -> ws.isNotEmpty() && ws.all { it in docWords } } }
+    }
+
+    private val SHORT_FORMS: Map<String, List<String>> by lazy {
+        @Suppress("UNCHECKED_CAST")
+        val d = ShapeGate::class.java.classLoader?.getResourceAsStream("knowledge/places.json")?.bufferedReader(Charsets.UTF_8)
+            ?.use { app.smartconvo.engine.knowledge.Json.parse(it.readText()) as Map<String, Any?> }.orEmpty()
+        val m = HashMap<String, MutableList<String>>()
+        (d["short_forms"] as? Map<String, Any?>)?.forEach { (k, v) -> m.getOrPut(k.lowercase()) { mutableListOf() } += (v as? List<*>).orEmpty().map { it.toString() } }
+        (d["aliases"] as? Map<String, Any?>)?.forEach { (k, v) ->
+            m.getOrPut(k.lowercase()) { mutableListOf() } += v.toString()
+            m.getOrPut(v.toString().lowercase()) { mutableListOf() } += k
+        }
+        m
     }
 
     private fun forms(w: String) = listOf(w, w.removeSuffix("'s"), w.removeSuffix("s"), w.removeSuffix("es"), w.removeSuffix("n"), w.removeSuffix("an"), w.removeSuffix("ian"), w.removeSuffix("ese"), w.removeSuffix("ish")).filter { it.length >= 3 }
@@ -79,7 +99,12 @@ object ShapeGate {
         // "1 state name (District name: Gandhinagar): GUJARAT." — the value is what follows the last colon.
         // A count line ("60 citys: Mumbai, ...") leads with its number; a one-row cell line does not count anything.
         val value = ONE_ROW.matchEntire(line)?.groupValues?.get(1)
-            ?: if (line.first().isDigit()) line else line.substringAfterLast(": ", line).ifBlank { line }
+            ?: if (line.first().isDigit() && plan.op == QuestionPlan.Op.COUNT) line else line.substringAfterLast(": ", line).ifBlank { line }
+        // "What does the name Pinakine mean?" answered "Pinakine": the question's own words echoed back are not an answer.
+        if (plan.op != QuestionPlan.Op.COMPARE && !Regex("\\bor\\b").containsMatchIn(q)) {
+            val bare = value.trim().trimEnd('.', '!', '?').trim()
+            if (bare.length >= 3 && Regex("(?i)(?<![\\w])" + Regex.escape(bare) + "(?![\\w])").containsMatchIn(q)) return "the question's own words echoed back"
+        }
         if (ID_WORD.containsMatchIn(q) && !CODE.containsMatchIn(text)) return "no code for an ID question"
         // "What is the bill number?", "registration no.", "policy #": any identifier holds a digit somewhere.
         if (plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(q) && !PHONE_OR_COUNT.containsMatchIn(q) && !NAMING.containsMatchIn(q) && !DIGIT.containsMatchIn(text)) return "no digits for a number question"
