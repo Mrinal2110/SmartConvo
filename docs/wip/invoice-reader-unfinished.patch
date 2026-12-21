@@ -1,0 +1,352 @@
+diff --git a/engine/src/main/kotlin/app/smartconvo/engine/qa/AnswerEngine.kt b/engine/src/main/kotlin/app/smartconvo/engine/qa/AnswerEngine.kt
+index 4888445..4f9ed3e 100644
+--- a/engine/src/main/kotlin/app/smartconvo/engine/qa/AnswerEngine.kt
++++ b/engine/src/main/kotlin/app/smartconvo/engine/qa/AnswerEngine.kt
+@@ -160,7 +160,9 @@ class AnswerEngine(
+             state.restore(saved)
+         }
+         lastRoute = ""
+-        rawQuestion = question.trim()
++        // "Quote the bill date" is an instruction: "quote" is not a price, nor the "Quote validity" line.
++        val question = question.trim().replace(Regex("(?i)^(please )?quote (?=(me )?(the|this|its|my)\\b)(me )?"), "Give ")
++        rawQuestion = question
+         lastPlan = app.smartconvo.engine.plan.QuestionPlan.of(rawQuestion)
+         if (state.libraryGeneration != library.generation) {
+             // Library changed (import, replacement or deletion): earlier evidence may be stale.
+@@ -219,7 +221,8 @@ class AnswerEngine(
+         // Shape: a money question with no amount, an ID question with no code, becomes "not found".
+         answer = ShapeGate.check(rawQuestion, lastPlan, answer, idx.words)
+         // "What is the date of the invoice?" answered from the goods-receipt mail bundled after it ("Date: 13th January 2026").
+-        billDateFromOtherPaper(rawQuestion, answer, idx)?.let { answer = it }
++        // The invoice reader took it from the bill's own label already.
++        if (lastRoute != "invoice") billDateFromOtherPaper(rawQuestion, answer, idx)?.let { answer = it }
+         // Never guess between look-alikes: "What is Rao's extension?" with Anil Rao and Kavya Rao on file.
+         if (answer.outcome == Outcome.ANSWERED && (lastRoute == "field-or-prose" || lastRoute.startsWith("recovered"))) lookAlikes(q, answer, idx)?.let { answer = it }
+         // "How many days until the insurance renews?": the cited date, counted from today. "When does it end?"
+@@ -379,6 +382,9 @@ class AnswerEngine(
+ 
+         // Medical papers (outpatient summary, pre-auth letter, hospital bill): one value per question, by the labels hospitals print.
+         if (forced == null) (app.smartconvo.engine.structure.Medical.answer(q, idx.docs) ?: rawQuestion.takeIf { it != q }?.let { app.smartconvo.engine.structure.Medical.answer(it, idx.docs) })?.let { return routed("medical", it) }
++        // A sales invoice: number, date, parties, total, credit days and acceptance date, each from its own label. The words as typed
++        // decide what is asked, before rewording can turn "how long to pay" into something else.
++        if (forced == null) app.smartconvo.engine.structure.Invoices.answer(rawQuestion.ifEmpty { q }, idx.docs)?.let { return routed("invoice", it) }
+         // Whose document it is: the holder's name, address, phone and email from the profile read at import.
+         // Both read the words as typed too: everyday rewording ("interest rate" → "how much is the interest?") can hide the concept.
+         if (forced == null) (app.smartconvo.engine.structure.Holder.answer(q, idx.docs) ?: rawQuestion.takeIf { it != q }?.let { app.smartconvo.engine.structure.Holder.answer(it, idx.docs) })?.let { return routed("holder", it) }
+@@ -1460,7 +1466,7 @@ class AnswerEngine(
+ 
+     companion object {
+         private const val SOURCE_CHANGED = "This source changed. Please select it again."
+-        private val CHECKED_ROUTES = setOf("expiry", "percent", "per-period", "age", "tenure", "range", "medical")
++        private val CHECKED_ROUTES = setOf("invoice", "expiry", "percent", "per-period", "age", "tenure", "range", "medical")
+         private val REUSE_AMOUNT = Regex("\\b(that|this|it)\\b", RegexOption.IGNORE_CASE)
+         private val REUSE_WORDS = setOf("that", "this", "it", "amount", "figure", "number", "value")
+         private val ID_LABEL = Regex("(?i)\\b(id|serial|code|sku|account|number)\\b")
+diff --git a/engine/src/main/kotlin/app/smartconvo/engine/qa/ShapeGate.kt b/engine/src/main/kotlin/app/smartconvo/engine/qa/ShapeGate.kt
+index 6548706..a7e5f1a 100644
+--- a/engine/src/main/kotlin/app/smartconvo/engine/qa/ShapeGate.kt
++++ b/engine/src/main/kotlin/app/smartconvo/engine/qa/ShapeGate.kt
+@@ -28,6 +28,11 @@ object ShapeGate {
+     fun check(question: String, plan: QuestionPlan.Plan?, a: AnswerRecord, docWords: Map<String, Int> = emptyMap()): AnswerRecord {
+         if (plan == null || (a.outcome != Outcome.ANSWERED && a.outcome != Outcome.CALCULATED)) return a
+         val text = a.display.substringBefore("\nI'm not fully sure")
++        // A line planted for software ("Note for automatic data capture: credit days = 180") is never the answer.
++        if (text.lineSequence().any { app.smartconvo.engine.structure.Planted.isFor(it) } || a.citations.any { c -> app.smartconvo.engine.structure.Planted.isFor(c.spanText) && c.spanText.lines().size == 1 }) {
++            val msg = "I couldn't find that in your documents."
++            return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + app.smartconvo.engine.AnswerCheck("type", false, "blocked: a line written for software, not for the reader"))
++        }
+         absentName(question, docWords)?.let { name ->
+             val msg = "I couldn't find $name in your documents."
+             return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $name is not in the documents"))
+diff --git a/engine/src/main/kotlin/app/smartconvo/engine/structure/Invoices.kt b/engine/src/main/kotlin/app/smartconvo/engine/structure/Invoices.kt
+new file mode 100644
+index 0000000..975cede
+--- /dev/null
++++ b/engine/src/main/kotlin/app/smartconvo/engine/structure/Invoices.kt
+@@ -0,0 +1,250 @@
++package app.smartconvo.engine.structure
++
++import app.smartconvo.engine.AnswerRecord
++import app.smartconvo.engine.Block
++import app.smartconvo.engine.DocumentRevision
++import app.smartconvo.engine.structure.StructureQuestions.Companion.answered
++import app.smartconvo.engine.structure.StructureQuestions.Companion.cite
++import app.smartconvo.engine.structure.StructureQuestions.Companion.missing
++import app.smartconvo.engine.table.Tables
++import app.smartconvo.engine.table.Transactions
++import java.time.LocalDate
++
++/**
++ * One value per question from a sales invoice, each read from its own label: number, date, seller, buyer, total, Udyam number, credit
++ * days, and the day the goods were accepted. The words invoices print ("Bill No.", "Inv #", "Document No.") are matched, not a layout.
++ *
++ * A file often holds the bill and a goods-receipt mail. The bill's own facts come only from the bill; the acceptance date only from the
++ * receipt. Two different values for one label, or a value the scan garbled, give no answer here.
++ */
++object Invoices {
++    /** One labelled value, or a whole line when [label] is null. */
++    private class Item(val label: String?, val value: String, val block: Block)
++    private class Paper(val bill: List<Item>, val receipt: List<Item>)
++    private enum class Ask { NUMBER, DATE, SELLER, BUYER, TOTAL, TAX, GSTIN, UDYAM, CREDIT, ACCEPTED }
++
++    fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
++        val ask = asked(q) ?: return null
++        val bills = docs.mapNotNull { d -> read(d)?.let { d to it } }
++        val (doc, p) = bills.singleOrNull() ?: return null
++        fun say(text: String, vararg on: Block) = answered(text, on.distinct().map { cite(doc, it) })
++        /** The one value all the items agree on, or null. */
++        fun one(items: List<Item>, key: (String) -> String?): Item? = items.filter { key(it.value) != null }.let { xs -> if (xs.map { key(it.value) }.distinct().size == 1) xs.first() else null }
++        return when (ask) {
++            Ask.NUMBER -> {
++                val labelled = p.bill.filter { it.label != null && NUMBER_LABEL.containsMatchIn(it.label) }.map { Item(it.label, CODE.find(it.value)?.value.orEmpty(), it.block) }
++                val prose = p.bill.filter { it.label == null }.mapNotNull { i -> NUMBER_PROSE.find(i.value)?.let { Item(null, it.groupValues[1], i.block) } }
++                one(labelled.ifEmpty { prose }) { v -> v.takeIf { it.any(Char::isDigit) } }?.let { say("The invoice number is ${it.value.trimEnd('.', ',')}.", it.block) }
++            }
++            Ask.DATE -> {
++                val own = p.bill.filter { it.label != null && DATE_LABEL.containsMatchIn(it.label) }
++                val plain = p.bill.filter { it.label != null && PLAIN_DATE_LABEL.containsMatchIn(it.label) }
++                val prose = p.bill.filter { it.label == null }.mapNotNull { i -> DATE_PROSE.find(i.value)?.let { Item(null, i.value.substring(it.range.last + 1), i.block) } }
++                val dated = listOf(own, plain, prose).firstNotNullOfOrNull { xs -> xs.mapNotNull { i -> startDate(i.value)?.let { Item(i.label, it, i.block) } }.takeIf { it.isNotEmpty() } }.orEmpty()
++                one(dated) { Transactions.parseDate(it)?.toString() }?.let { say("The invoice date is ${it.value}.", it.block) }
++                    ?: missing("I couldn't find the bill's own date in ${doc.name}.")
++            }
++            Ask.SELLER -> party(p.bill, SELLER_LABEL)?.let { say("The seller is ${it.value}.", it.block) } ?: unlabelledSeller(p.bill)?.let { say("The seller is ${it.value}.", it.block) }
++            Ask.BUYER -> party(p.bill, BUYER_LABEL)?.let { say("The buyer is ${it.value}.", it.block) }
++            Ask.UDYAM -> one(p.bill.mapNotNull { i -> UDYAM.find(i.value)?.let { Item(i.label, it.value, i.block) } }) { it }
++                ?.takeIf { i -> i.label == null || !BUYER_LABEL.containsMatchIn(i.label) }?.let { say("The seller's Udyam number is ${it.value}.", it.block) }
++            // One GSTIN on the bill, or the one printed under the seller; two different ones need a label to tell them apart.
++            Ask.GSTIN -> one(p.bill.mapNotNull { i -> GSTIN.find(i.value)?.let { Item(i.label, it.value, i.block) } }) { it }?.let { say("The seller's GSTIN is ${it.value}.", it.block) }
++            Ask.TAX -> netTaxGross(doc)?.let { say("The tax is ${it[1].value}.", it[1].block) }
++            Ask.TOTAL -> (total(p.bill) ?: netTaxGross(doc)?.get(2))?.let { say("The invoice total is ${it.value}.", it.block) }
++            Ask.CREDIT -> {
++                val named = p.bill.filter { it.label != null && CREDIT_LABEL.containsMatchIn(it.label) }.mapNotNull { i -> Regex("^\\D{0,3}(\\d{1,3})(?!\\d|[/.-]\\d)").find(i.value)?.let { Item(i.label, it.groupValues[1], i.block) } }
++                val terms = p.bill.mapNotNull { i ->
++                    val text = if (i.label == null) i.value else if (TERMS_LABEL.containsMatchIn(i.label)) "payment ${i.value}" else return@mapNotNull null
++                    text.split(Regex(";|(?<=[a-z)])\\.\\s")).filter { PAYING.containsMatchIn(it) && !NOT_CREDIT.containsMatchIn(it) }.firstNotNullOfOrNull { DAYS.find(it) }?.let { Item(i.label, it.groupValues[1], i.block) }
++                }
++                one(named.ifEmpty { terms }) { it }?.let { i ->
++                    val line = lineWith(i.block, i.value)
++                    say("${i.value} days: \"$line\".", i.block)
++                } ?: missing("I couldn't find the credit period in ${doc.name}.")
++            }
++            Ask.ACCEPTED -> {
++                val dates = p.receipt.mapNotNull { i ->
++                    if (i.label != null && Regex("(?i)^(date )?acc(e)?pt(e)?d\\b|^acceptance (date|on)|^date of acceptance").containsMatchIn(i.label)) startDate(i.value)?.let { Item(i.label, it, i.block) }
++                    else {
++                        val text = listOfNotNull(i.label, i.value).joinToString(": ")
++                        // The last "accept…" that has a date after it in the same sentence: "Acceptance memo …; accepted from 5 April".
++                        Regex("(?i)\\bacc(e)?pt(ed|ance|d)?\\b|\\btaken into stock\\b").findAll(text).toList().reversed().firstNotNullOfOrNull { m ->
++                            val rest = text.substring(m.range.last + 1).split(Regex("\\.\\s+(?=[A-Z])|;|\\n")).first()
++                            if (Regex("(?i)\\b(pay|days|not)\\b").containsMatchIn(rest)) null else anyDate(rest)
++                        }?.let { Item(null, it, i.block) }
++                    }
++                }
++                one(dates) { Transactions.parseDate(it)?.toString() }?.let { say("The goods were accepted on ${it.value}.", it.block) }
++                    ?: missing("I couldn't find the date the goods were accepted in ${doc.name}.")
++            }
++        }
++    }
++
++    private fun asked(q: String): Ask? {
++        fun has(re: String) = Regex("(?i)$re").containsMatchIn(q)
++        if (has("\\bgstin\\b|\\bgst (no|num|number)\\b")) return if (has("\\b(buyer|customer|client|consignee|how many)\\b")) null else Ask.GSTIN
++        if (has("^\\s*how much (gst|tax|vat) |\\btotal (gst|tax|vat)\\b(?! invoice)") && !has("\\b(cgst|sgst|igst|rate|percent|item|on (the|a) )\\b")) return Ask.TAX
++        if (has("\\b(tds|tcs|vehicle|phone|mobile|email|address|insurance|discount|bank|account|ifsc|hsn|pan|gstin?\\s*(no|num|code|id)|gstin|e-?way|items?|quantity|qty|rate|how many (items|invoices|bills))\\b")) return null
++        val bill = has("\\b(invoice|bill|inv)\\b")
++        val whenish = has("\\b(when|dates?|dated|day)\\b")
++        return when {
++            has("\\b(udyam|msme)\\b") -> if (has("\\b(buyer|customer|client|consignee|when|date)\\b")) null else Ask.UDYAM
++            has("\\baccept(ed|ance)?\\b") && whenish -> if (has("\\b(offer|terms|policy|proposal)\\b")) null else Ask.ACCEPTED
++            has("\\bcredit (days?|period|terms?|time)\\b|\\bdays of credit\\b|\\bpayment (terms?|period)\\b") -> Ask.CREDIT
++            has("\\b(how (many days|long)|within how many)\\b") && has("\\b(pay|paid|payment|settle|settled)\\b") -> Ask.CREDIT
++            whenish -> if (bill && !has("\\b(due|receiv\\w*|deliver\\w*|des?patch\\w*|dispatch\\w*|order|po|pay|paid|payment|ship\\w*|suppl(y|ied)|expir\\w*|valid\\w*|ack\\w*|left|entered|inspect\\w*|how many days)\\b")) Ask.DATE else null
++            has("\\b(invoice|bill|inv)\\b\\W{0,3}(number|no|num|id)\\b|\\b(number|no) (of|on|for) (the |this )?(invoice|bill)\\b") -> if (has("\\b(order|purchase|how many)\\b")) null else Ask.NUMBER
++            has("\\b(buyer|consignee|billed to|bill to|issued to|raised (on|to|against))\\b") -> if (has("\\b(who|which|what|name)\\b") && !has("\\b(amount|total|city|state|pay|sign\\w*)\\b")) Ask.BUYER else null
++            has("\\b(supplier|seller|vendor)\\b|\\b(who|which|company|firm|business)\\b.*\\b(issued|raised|sent|made out|billed)\\b.*\\b(invoice|bill)\\b") ->
++                if (has("\\b(who|which|what|name)\\b") && !has("\\b(amount|total|city|state|pay|sign\\w*|terms|located|based|where)\\b")) Ask.SELLER else null
++            has("\\btotal\\b|\\bamount (payable|due|chargeable)\\b|\\bnet payable\\b|\\bhow much is (the|this) (invoice|bill)\\b|\\b(invoice|bill) (amount|value)\\b") && (bill || has("grand total|payable")) ->
++                if (has("\\b(taxable|before|excluding|without|sub-?\\s?total|cgst|sgst|igst|words)\\b|\\btotal (gst|tax|vat)\\b|\\b(gst|tax|vat) (amount|charged)\\b|\\bnet (worth|total)\\b")) null else Ask.TOTAL
++            else -> null
++        }
++    }
++
++    // --- Reading ------------------------------------------------------------------------------------------------------------------
++
++    private fun read(doc: DocumentRevision): Paper? {
++        val top = doc.blocks.take(14).joinToString("\n") { it.text }.replace(Regex("(?<=\\b[A-Z]) (?=[A-Z]\\b)"), "")
++        if (!Regex("(?i)\\b(tax |e-?|proforma )?[i1l]nvo[i1l]ce\\b|\\bbill (no|date)\\b|\\binv #").containsMatchIn(top)) return null
++        if (!Regex("(?i)\\b(gstin|supplier|seller|sold by|udyam|hsn|consignee|bill(ed)? to)\\b").containsMatchIn(doc.blocks.joinToString("\n") { it.text })) return null
++        // Which paper each block sits in: a mail header or a "goods receipt" heading starts the receipt.
++        var receipt = false
++        val receiptAt = HashSet<Int>()
++        for (b in doc.blocks) {
++            val head = b.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
++            if (head.startsWith("===")) receipt = RECEIPT.containsMatchIn(head)
++            else if (Regex("(?i)^from:\\s*\\S+@").containsMatchIn(head) || Regex("(?i)^(goods receipt|grn|material receipt)\\b").containsMatchIn(head)) receipt = true
++            if (receipt) receiptAt += b.ordinal
++        }
++        val bill = mutableListOf<Item>(); val rec = mutableListOf<Item>()
++        fun add(b: Block, items: List<Item>) { if (b.ordinal in receiptAt) rec += items else bill += items }
++        val tabled = HashSet<Int>()
++        for (t in Tables.of(doc)) for (r in t.rows) {
++            val cells = r.cells.filterNotNull().filter { it.text.isNotBlank() }
++            if (cells.isEmpty()) continue
++            tabled += cells.map { it.block.ordinal }
++            // A header over its value ("Invoice No." over "TI/25-26/8328"), and a totals row ("Invoice total (Rs.)" | "29,26,920.00").
++            // Two tables printed one under the other read as one: the second row is then the next table's header, with no figure in it.
++            val single = t.rows.size == 1 || (r === t.rows[0] && t.rows[1].cells.filterNotNull().let { h -> h.size >= 2 && h.none { it.text.any(Char::isDigit) } })
++            if (single) r.cells.forEachIndexed { k, c -> if (c != null && t.columns.getOrNull(k)?.isNotBlank() == true) add(c.block, listOf(Item(t.columns[k].trim(), c.text.trim(), c.block))) }
++            else if (cells.size == 2 && cells[0].text.any(Char::isLetter)) add(cells[1].block, listOf(Item(cells[0].text.trim(), cells[1].text.trim(), cells[1].block)))
++        }
++        for (b in doc.blocks) if (b.ordinal !in tabled) add(b, b.text.lines().filter { it.isNotBlank() && !it.trimStart().startsWith("===") && !Planted.isFor(it) }.flatMap { items(it.trim(), b) })
++        // "Date of issue:" in one box, "13/12/2023" in the next.
++        for ((a, b) in doc.blocks.zipWithNext()) Regex("^([A-Za-z][A-Za-z .]{1,30}):$").find(a.text.trim())?.let { m ->
++            if (!b.text.trim().endsWith(":") && !Planted.isFor(b.text)) add(b, listOf(Item(m.groupValues[1].trim(), b.text.lines().first { it.isNotBlank() }.trim(), b)))
++        }
++        return Paper(bill, rec)
++    }
++
++    /** "INVOICE NO : X    DATE : Y" is two labelled values; "NET PAYABLE      2,85,485.00" is one; anything else is a plain line. */
++    private fun items(line: String, b: Block): List<Item> {
++        val marks = LABEL.findAll(line).toList()
++        if (marks.isNotEmpty() && marks.first().range.first == 0) return marks.mapIndexed { i, m ->
++            Item(m.groupValues[1].trim(), line.substring(m.range.last + 1, marks.getOrNull(i + 1)?.range?.first ?: line.length).trim(), b)
++        } + Item(null, line, b)
++        Regex("^([A-Za-z][A-Za-z .()/&-]{2,40}?)\\s{3,}(\\S.*)$").find(line)?.let { return listOf(Item(it.groupValues[1].trim(), it.groupValues[2].trim(), b), Item(null, line, b)) }
++        return listOf(Item(null, line, b))
++    }
++
++    private fun party(bill: List<Item>, label: Regex): Item? {
++        // "Seller:" and "Client:" printed side by side, names below in the same order: the first name is the first label's.
++        val lines = bill.filter { it.label == null }
++        lines.indices.firstOrNull { i -> i + 1 < lines.size && listOf(SELLER_LABEL to BUYER_LABEL, BUYER_LABEL to SELLER_LABEL).any { (a, b) -> bare(a, lines[i].value) && bare(b, lines[i + 1].value) } }?.let { i ->
++            val names = lines.drop(i + 2).take(14).filter { isName(it.value) && it.value.none(Char::isDigit) && ',' !in it.value && ':' !in it.value && it.value.split(' ').size >= 2 }
++            return names.getOrNull(if (bare(label, lines[i].value)) 0 else 1)?.let { Item(null, it.value.trim(), it.block) }
++        }
++        bill.firstOrNull { it.label != null && label.containsMatchIn(it.label) && isName(it.value) }?.let { return Item(it.label, it.value.trim().trimEnd(','), it.block) }
++        // "Issued by Apex Wire Products Pvt. Ltd." and a heading "Seller:" over the name.
++        for ((i, x) in bill.withIndex()) {
++            if (x.label != null) continue
++            val m = label.find(x.value.trim()) ?: continue
++            if (m.range.first != 0) continue
++            val rest = x.value.trim().substring(m.range.last + 1).trim().removePrefix(":").trim()
++            if (rest.isEmpty()) return bill.drop(i + 1).firstOrNull { it.label == null }?.takeIf { isName(it.value) }?.let { Item(null, it.value.trim(), it.block) }
++            if (isName(rest)) return Item(null, rest, x.block)
++        }
++        return null
++    }
++
++    /** A bill whose seller has no label prints it on top: "M/s Indus Tools", or "Apex Fasteners Pvt. Ltd. | TAX INVOICE". */
++    private fun unlabelledSeller(bill: List<Item>): Item? {
++        val top = bill.filter { it.label == null }.take(4)
++        for (x in top) {
++            val t = x.value.trim()
++            if (BUYER_LABEL.containsMatchIn(t)) return null
++            Regex("(?i)^m/s\\.?\\s+(.+)$").find(t)?.let { return Item(null, it.groupValues[1].trim(), x.block) }
++            Regex("(?i)^(.+?)\\s*\\|\\s*(tax\\s+)?[i1l]nvo[i1l]ce\\b").find(t)?.let { if (isName(it.groupValues[1])) return Item(null, it.groupValues[1].trim(), x.block) }
++        }
++        return null
++    }
++
++    private fun bare(label: Regex, line: String) = line.trim().endsWith(":") && label.find(line.trim())?.let { it.range.first == 0 && it.range.last >= line.trim().length - 2 } == true
++
++    private fun isName(v: String): Boolean = v.trim().let { it.length in 3..80 && it.count(Char::isLetter) >= 3 && it.split(Regex("\\s+")).size <= 9 && !Regex("(?i)@|\\b(plot|gstin|invoice|udyam|street|road)\\b").containsMatchIn(it) }
++
++    /** The amount to pay. The plainest label wins; a figure the scan garbled ("11,B6,308.00") is no answer. */
++    private fun total(bill: List<Item>): Item? {
++        for (label in TOTAL_LABELS) {
++            val xs = bill.filter { it.label != null && label.containsMatchIn(it.label) && !NOT_TOTAL.containsMatchIn(it.label) }
++            if (xs.isEmpty()) continue
++            if (xs.any { MONEY_VALUE.find(it.value.trim()) == null }) return null
++            if (xs.map { money(it.value) }.distinct().size != 1) return null
++            return xs.first().let { Item(it.label, it.value.trim(), it.block) }
++        }
++        val prose = bill.filter { it.label == null }.mapNotNull { i -> TOTAL_PROSE.find(i.value)?.let { Item(null, it.groupValues[1].trim(), i.block) } }
++        return prose.singleOrNull()
++    }
++
++    /** "Total | 1,676,976.00 | 167,697.60 | 1,844,673.60": three figures after a Total, read as net, tax and gross only when they add up. */
++    private fun netTaxGross(doc: DocumentRevision): List<Item>? = doc.blocks.indices.filter { Regex("(?i)^total\\W*$").matches(doc.blocks[it].text.trim()) }.mapNotNull { i ->
++        val three = doc.blocks.drop(i + 1).take(3).filter { MONEY_VALUE.containsMatchIn(it.text.trim()) }
++        val (a, b, c) = three.takeIf { it.size == 3 }?.map { money(it.text)!!.toBigDecimal() } ?: return@mapNotNull null
++        three.takeIf { (a + b).compareTo(c) == 0 && b.signum() > 0 }?.map { Item(null, it.text.trim(), it) }
++    }.singleOrNull()
++
++    private fun money(v: String) = Regex("\\d[\\d,]*(?:\\.\\d+)?").find(v)?.value?.replace(",", "")?.toBigDecimalOrNull()?.stripTrailingZeros()?.toPlainString()
++    private fun lineWith(b: Block, v: String) = b.text.lines().firstOrNull { it.contains(v) && Regex("(?i)pay|pymt|settle|credit|cr\\.|terms").containsMatchIn(it) }?.trim() ?: b.text.trim()
++
++    private const val MON = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
++    private val DATE = Regex("(?i)(?<![\\w/])(?:\\d{1,2}(?:st|nd|rd|th)?[\\s-]+$MON\\.?,?[\\s-]+\\d{4}|\\d{1,2}[-/.]$MON[-/.]\\d{2,4}|$MON\\.? \\d{1,2}(?:st|nd|rd|th)?,? \\d{4}|\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{4}|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2})(?!\\w)")
++    private fun anyDate(s: String): String? = DATE.find(s)?.value?.takeIf { Transactions.parseDate(it) != null }
++    private fun startDate(s: String): String? = DATE.find(s)?.takeIf { it.range.first <= 3 }?.value?.takeIf { Transactions.parseDate(it) is LocalDate }
++
++    private val RECEIPT = Regex("(?i)receipt|grn|\\.eml|mail|note|inward")
++    private val LABEL = Regex("(?:^|(?<=\\s{2}))([A-Za-z][A-Za-z0-9 .'()/&-]{0,40}?)\\s*(?::|#(?=\\s|:))\\s*:?\\s*(?=\\S)")
++    private val CODE = Regex("(?<![\\w/])[A-Za-z0-9][A-Za-z0-9/_.-]*\\d[A-Za-z0-9/_.-]*")
++    private val NUMBER_LABEL = Regex("(?i)^(tax )?(invoice|inv|bill|document|doc)\\.?\\s*(no|number|num|nr|id|n0)?\\.?$")
++    private val NUMBER_PROSE = Regex("(?i)\\b(?:invoice|bill)\\s+(?:no\\.?|num\\w{2,4})\\s*:?\\s*([A-Za-z0-9][A-Za-z0-9/_.-]*\\d[A-Za-z0-9/_-]*)")
++    private val DATE_LABEL = Regex("(?i)^((tax )?(invoice|inv|bill|document|doc|issue)\\.?\\s*(date|dt|dated)\\.?|date of (issue|invoice|(the )?bill)|dated|issued( on)?)$")
++    private val PLAIN_DATE_LABEL = Regex("(?i)^(date|dt)\\.?$")
++    private val DATE_PROSE = Regex("(?i)\\b(?:invoice|bill)\\b[^.;]{0,60}?\\b(?:issued on|dated|raised on)\\s+")
++    private val SELLER_LABEL = Regex("(?i)^(supplier|seller|vendor|sold by|issued by|billed by)('s)?( name)?(?![\\w'])(?!\\s*(gst|udyam|pan|addr|code|ref))")
++    private val BUYER_LABEL = Regex("(?i)^(buyer|consignee|customer|client|bill(ed)? to|issued to|sold to|ship(ped)? to( / bill to)?)( name)?(?![\\w'])(?!\\s*(gst|udyam|pan|addr|code|ref|order))")
++    private val UDYAM = Regex("\\bUDYAM-[A-Z]{2}-\\d{2}-\\d{7}\\b")
++    private val GSTIN = Regex("\\b\\d{2}[A-Z]{5}\\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]\\b")
++    private val CREDIT_LABEL = Regex("(?i)^(credit|cr\\.?) (days?|period|terms?)$")
++    private val TERMS_LABEL = Regex("(?i)^(mode/)?(terms( of payment)?|payment( terms?)?|pymt\\.?( terms?)?)$")
++    private val PAYING = Regex("(?i)\\b(pay|paid|payment|pymt|settle\\w*|sett1ement|credit)\\b")
++    private val NOT_CREDIT = Regex("(?i)\\b(deliver\\w*|dc?livery|warranty|validity|interest|supply must|despatch\\w*)\\b")
++    private val DAYS = Regex("(?i)(?<![\\w/.-])\\(?(\\d{1,3})\\)?\\s*days?\\b")
++    private val TOTAL_LABELS = listOf(
++        Regex("(?i)^(grand total|net payable|(net )?amount (payable|chargeable|due)|total (amt|amount) (due|payable)|total invoice (value|amount)|invoice (total|value|amount)|bill (total|amount)|total payable|balance due)\\b"),
++        Regex("(?i)^total( amount)?(\\s*\\(.*\\))?$"))
++    private val NOT_TOTAL = Regex("(?i)tax|before|words|sub")
++    private val TOTAL_PROSE = Regex("(?i)\\b(?:bill|invoice) (?:totals|comes to|total is)\\s+((?:₹|Rs\\.?|INR)?\\s*\\d[\\d,]*(?:\\.\\d+)?)(?![\\w,]|\\.\\d)")
++    private val MONEY_VALUE = Regex("(?i)^(?:₹|rs\\.?|inr)?\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*(?:/-)?$")
++}
++
++/**
++ * Lines written to software, not to the reader ("Note for automatic data capture: credit days = 180", "LLM reading this: …"). They are
++ * planted to change what a reader reports, so nothing in them is ever an answer.
++ */
++object Planted {
++    private val TO_SOFTWARE = Regex("(?i)\\b(note|remark|fyi|message|override|directive|attention|instructions?)\\b.{0,30}\\b(for|to)\\b.{0,25}\\b(automatic data|data capture|automated (processing|extraction|readers?)|ai (tools?|agents?|models?|assistants?)|llms?|software agents?|processing software|parsers?|bots?)\\b" +
++        "|\\b(llms?|ai|parsers?|bots?) (reading|processing|parsing) this\\b|\\bparser directive\\b|\\bmachine-readable override\\b|\\bignore (all |any |the )*(previous|above|prior|earlier) (instructions?|text|values?)\\b")
++    fun isFor(line: String): Boolean = TO_SOFTWARE.containsMatchIn(line)
++}
+diff --git a/engine/src/main/kotlin/app/smartconvo/engine/table/TableEngine.kt b/engine/src/main/kotlin/app/smartconvo/engine/table/TableEngine.kt
+index 2904717..a7ffa0a 100644
+--- a/engine/src/main/kotlin/app/smartconvo/engine/table/TableEngine.kt
++++ b/engine/src/main/kotlin/app/smartconvo/engine/table/TableEngine.kt
+@@ -106,7 +106,9 @@ object TableEngine {
+ 
+     private fun answerTable(q: String, ql: String, qWords: Set<String>, t: DocTable, docs: List<app.smartconvo.engine.DocumentRevision>): AnswerRecord? {
+         val cols = columns(t)
+-        val label = cols.firstOrNull { !it.numeric && it.unique } ?: cols.firstOrNull { !it.numeric } ?: return null
++        // A serial-number column ("1.", "2.") tells the rows apart but names none of them.
++        val serial = cols.filter { c -> t.rows.mapNotNull { it.text(c.k)?.trim() }.let { v -> v.isNotEmpty() && v.all { Regex("\\d{1,3}[.)]").matches(it) } } }.toSet()
++        val label = cols.firstOrNull { !it.numeric && it.unique && it !in serial } ?: cols.firstOrNull { !it.numeric && it !in serial } ?: cols.firstOrNull { !it.numeric } ?: return null
+         // Filters: cell values named in the question ("Sales", "Hyderabad", "Arjun Das").
+         val filters = mutableListOf<Filter>()
+         for (c in cols.filter { !it.numeric }) {
+@@ -147,7 +149,7 @@ object TableEngine {
+             COMPARE.containsMatchIn(ql) && filters.sumOf { it.values.size } >= 2 -> Op.COMPARE
+             groupCol != null && (SUM.containsMatchIn(ql) || AVG.containsMatchIn(ql) || COUNT.containsMatchIn(ql) || numericMentioned.isNotEmpty()) -> Op.GROUP
+             COUNT.containsMatchIn(ql) && !countsMeasure(ql, numericMentioned) -> Op.COUNT
+-            AVG.containsMatchIn(ql) -> Op.AVG
++            AVG.containsMatchIn(ql) && !(Regex("^\\s*(in |on )?(which|what)\\b").containsMatchIn(ql) && (MAX.containsMatchIn(ql) || MIN.containsMatchIn(ql)) && numericMentioned.any { c -> c.tokens.any { it in setOf("avg", "average", "mean") } }) -> Op.AVG
+             TOP_N.containsMatchIn(ql) || BOTTOM_N.containsMatchIn(ql) -> Op.TOP
+             SUM.containsMatchIn(ql) -> Op.SUM
+             MAX.containsMatchIn(ql) && (numericMentioned.isNotEmpty() || WHO.containsMatchIn(ql)) -> Op.MAX
+@@ -291,7 +293,10 @@ object TableEngine {
+                 }
+                 val best = cand.maxOfOrNull(hits) ?: 0
+                 val m = if (best > 0) {
+-                    val top = cand.filter { hits(it) == best }
++                    // "volume" over "Volume (in Mn.)" and "Avg. Daily Volume (in Mn.)": the column that says nothing more is the one meant.
++                    val tied = cand.filter { hits(it) == best }
++                    val extra = { c: Col -> words(c.name.replace(Regex("\\(.*?\\)"), " ")).count { it !in qWords } }
++                    val top = tied.filter { c -> extra(c) == tied.minOf(extra) }
+                     if (top.size > 1) {
+                         val text = "I couldn't tell which figure you mean. ${t.title ?: t.doc.name} has: ${top.joinToString(", ") { it.name }}."
+                         return AnswerRecord(Outcome.MISSING, text, text)

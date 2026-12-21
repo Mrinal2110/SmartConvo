@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>DoRe engine then and now</title>
+<meta name="claude:search" content="A before-and-after report on the DoRe document-reading engine. Compares the live app, the main version and the current work, shows a tree of learning areas with scores, what was added and learned in each, and the gaps still open. White page with yellow highlights and bar charts.">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#f1f3f5);--mute:light-dark(#4d5965,#a9b4bf);--line:light-dark(#cfd6dc,#38424c);--old:light-dark(#aab4bd,#66727e);--main:light-dark(#5c6975,#a3b0bc);--soft:light-dark(#f2f4f6,#1a2027);--y:#ffd84a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+section{padding:clamp(28px,4vw,56px) max(5vw,16px)}section>*{max-width:1160px;margin-inline:auto}
+section.soft{background:var(--soft)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 auto 14px;font-weight:800;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin-top:0;margin-bottom:10px}
+h3{font-size:20px;margin:0;line-height:1.25}p{max-width:70ch;margin-top:0}
+section>p{margin-inline:auto;max-width:1160px}section>p>span{display:block;max-width:70ch}
+.v{display:grid;gap:14px;margin-block:26px}
+.v div{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr);gap:4px 18px;align-items:center}
+.v b{font-size:17px}.v small{display:block;color:var(--mute);font-size:14px;font-weight:400}
+.bar{background:var(--soft);height:58px}.bar i{display:flex;align-items:center;padding-left:14px;height:100%;font-style:normal;font-weight:800;font-size:22px;color:#101418;white-space:nowrap}
+.note{font-size:14px;color:var(--mute)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+ul{padding-left:20px;margin:10px 0 0}li{margin-bottom:7px}
+.root{background:var(--ink);color:var(--bg);display:inline-block;padding:12px 18px;font-weight:800;font-size:18px}
+.tree{border-left:3px solid var(--ink);margin-left:22px;padding-top:22px}
+.br{position:relative;padding:0 0 34px 34px}.br::before{content:"";position:absolute;left:0;top:15px;width:24px;border-top:3px solid var(--ink)}
+.br:last-child{padding-bottom:4px}
+.in{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:10px 34px}
+.m{display:grid;grid-template-columns:52px minmax(0,1fr) 66px;gap:8px;align-items:center;font-size:14px;margin-top:6px}
+.m s{display:block;background:var(--line);height:12px;text-decoration:none}.m s i{display:block;height:100%}
+dl{margin:0;display:grid;grid-template-columns:76px minmax(0,1fr);gap:6px 12px;font-size:15px}dt{font-weight:700}dd{margin:0}
+ol{padding:0;margin:20px auto 0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:24px 36px}
+ol li{border-top:2px solid var(--ink);padding-top:12px;margin:0}ol p{margin:6px 0 0;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:right;padding:9px 6px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+mark{background:var(--y);color:#101418;padding:0 5px;font-weight:700}
+@media(max-width:700px){.in,.v div{grid-template-columns:minmax(0,1fr)}.br{padding-left:26px}.br::before{width:16px}.tree{margin-left:6px}table{font-size:13px}.bar{height:46px}}
+</style></head><body>
+<section>
+<h1>The new engine answers far more, but users don't have it yet</h1>
+<p><span>The same 599 questions, asked of all three versions. The big jump was medical papers, places and law, and it is already in main. The current work adds tables, invoices and refusing to guess.</span></p>
+<div class="v" id="v"></div>
+<p class="note"><span>These numbers come from runs already done on 20 and 21 December; nothing was re-run for this report. We tuned on most of these questions, so they show what was added, not how the engine does on a stranger's document. That is next.</span></p>
+</section>
+
+<section class="soft">
+<h2>On documents it has never seen, it gets about half right</h2>
+<p><span>A separate tester keeps questions hidden from the engine work. This is the honest score. A "confident wrong" is a wrong answer stated as fact, the thing you asked us to bring to zero.</span></p>
+<div class="scroll"><table><thead><tr><th>Hidden questions</th><th>Right</th><th>Confident wrong</th></tr></thead><tbody>
+<tr><td>Morning of 21 Dec</td><td>255 of 546</td><td>161</td></tr>
+<tr><td>Same sets now, plus 20 new questions</td><td>316 of 566</td><td><mark>56</mark></td></tr>
+<tr><td>Brand-new sets, written that evening</td><td>143 of 339</td><td>27</td></tr></tbody></table></div>
+<p style="margin-top:18px"><span>So the day's work made the engine much safer and somewhat smarter. Nearly all the gain was in invoices and tables. Medical, law, places and core answers did not move on the hidden sets. The live app and main were never run on them.</span></p>
+</section>
+
+<section>
+<h2>What each version added</h2>
+<div class="two">
+<div><h3>Old: the live app</h3><p class="note">Test build 0.9.91, 20 December</p><ul>
+<li>Core skills: dates, sums, lists, typos, follow-up questions</li><li>Simple lookups in letters, spreadsheets and PDFs</li><li>Answers quoted from the document, with the source shown</li><li>No proper reader for medical papers, Indian addresses or large tables</li></ul></div>
+<div><h3>Existing: main</h3><p class="note">Merged 20 December, not released</p><ul>
+<li>Medical reader: lab reports, discharge papers, prescriptions, clinic notes, hospital bills</li><li>235,846 Indian medicine brands and what they contain</li><li>Row lookup in large tables, including tables with several keys</li><li>Addresses: city, district, state and PIN</li><li>Law: articles and their clauses</li><li>Cleaner PDF text and more résumé degrees</li></ul></div>
+<div><h3>Current: engine-learning</h3><p class="note">On its own branch, not in main</p><ul>
+<li>A final check that blocks the wrong kind of answer, such as an email for "who is the seller"</li><li>It works out what kind of question is asked before the check runs</li><li>Tables: years, months, exact dates, filters, totals by category, most and least</li><li>Invoices: right total, right date, right party's city, right ID number</li><li>Bank statements told apart from price lists</li><li>Scanned pages inside PDFs: rows kept together, lost minus signs repaired</li><li>Everyday wording, such as "wife" for "spouse"</li><li>A slow step removed on very large sheets</li></ul></div>
+</div></section>
+
+<section class="soft">
+<h2>The tree: every area, what it gained and what it lacks</h2>
+<p><span>One engine, many kinds of document. Bars show the same questions on the old app, main and now. Where the older versions were never scored, only the current score is shown.</span></p>
+<div style="margin-top:22px"><span class="root">DoRe engine: reads any document you upload</span><div class="tree" id="t"></div></div>
+</section>
+
+<section>
+<h2>Important things still left out</h2>
+<ol>
+<li><h3>Users have none of this</h3><p>The live app is still the old engine. Main and the current branch both wait for your word on a release.</p></li>
+<li><h3>The invoice reader is unfinished</h3><p>On the invoices we built it with, it takes right answers from 142 to 259 of 264. On another invoice form it gets 41 of 80, with 18 confident wrong, and in 7 of those it names the seller as the buyer. It is saved on its own, separate from the current engine.</p></li>
+<li><h3>Very large spreadsheets are slow</h3><p>Normal documents are read once at upload, then answer in 2 to 15 thousandths of a second. A 26,000-row sheet takes 2 to 8 seconds for every question, because some rules re-read every row. The table should be prepared once, at upload.</p></li>
+<li><h3>Whose address is it?</h3><p>In letters, the engine can give the receiver's address as the sender's. On the newest hidden places questions it got 4 of 13, with 6 confident wrong.</p></li>
+<li><h3>Everyday wording in letters</h3><p>It can say "nothing about leave" inside a leave policy. Adding more words did not fix it. Choosing the right reader first should [assumption].</p></li>
+<li><h3>Yes or no questions</h3><p>It never simply says "Yes" or "No". The plan for this is written and not approved.</p></li>
+<li><h3>One known step back</h3><p>"Which month had the highest volume?" lost 5 right answers when two columns share the word. The fix sits with the unfinished invoice work.</p></li>
+<li><h3>PDF tables with wrapped cells</h3><p>The medical-seats PDF still scores 0 of 6. It needs the engine to see the table's printed lines.</p></li>
+<li><h3>Nothing checked on a phone</h3><p>Speed and scanned pages were measured on a test computer, with a different scan reader from the phone's.</p></li>
+</ol></section>
+
+<section class="soft">
+<h2>What we understood</h2>
+<div class="two"><ul>
+<li><b>Learn terms, not layouts.</b> Every hospital and shop prints differently, but the words repeat. This is what lifted medical from 88 to 232 of 235.</li>
+<li><b>"Not found" beats a wrong answer.</b> Checking the kind of answer removed more errors than any single reader.</li>
+<li><b>Our own scores flatter us.</b> A fix counts only when documents we never saw improve too.</li></ul>
+<ul><li><b>Read once, at upload.</b> Your point is right. Any rule that re-reads the document for each question is a defect.</li>
+<li><b>Fixing one question type at a time has slowed down.</b> Over the later rounds, wrong answers kept falling, but right answers stayed almost flat.</li>
+<li><b>Read the question first.</b> About 40 readers are tried in turn and the first answer wins. That is behind many of the remaining errors.</li></ul></div>
+<h2 style="margin-top:34px">Recommended next step</h2>
+<p><span>Prepare tables once at upload, and finish the invoice reader. Both are named gaps with a clear end, unlike more question-by-question rounds. <b>Strongest objection:</b> neither helps anyone until a release puts the engine in users' hands.</span></p>
+</section>
+<script>{
+const Y='var(--y)',O='var(--old)',M='var(--main)';
+document.getElementById('v').innerHTML=[['Old','The live app',305,O],['Existing','Main, not released',495,O],['Current','Engine-learning branch',528,Y]].map(([a,b,n,c])=>`<div><b>${a}<small>${b}</small></b><span class="bar"><i style="width:${n/5.99}%;background:${c}">${n} right</i></span></div>`).join('');
+const T=[
+['Medical papers',235,88,232,232,'Lab values with ranges, prescriptions, discharge papers, clinic notes, medicine brands','Read by the words hospitals share, not by one hospital\'s form','"Blood group" asks back instead of "not found"; some brands missing','Papers from new hospitals and labs'],
+['Tables and spreadsheets',158,97,120,146,'Row lookup, years, dates, filters, counts, most and least, bank statements','A count must count the thing asked; a price list is not a statement','Wrapped cells in PDFs; slow on huge sheets; near-identical columns','Prepare tables at upload. On all 977 table questions it now gets 742, with 108 confident wrong'],
+['Places and addresses',14,2,14,14,'City, district, state and PIN, and the right party\'s address','Each address belongs to a name; never swap them','Sender and receiver mixed up in letters','A rule for who the letter is from, and a licensed PIN list'],
+['Law',9,5,9,9,'Articles by number or title, and the clause asked about','Answer the asked clause, not the article\'s opening','A crime-report PDF gets 7 of 25, with 12 confident wrong','More acts, and tables inside legal reports'],
+['Letters and policies',40,21,21,23,'Everyday words, contract clauses, job titles that must match','More words alone hardly helped','Says "nothing about leave" inside a leave policy','Pick the right reader before answering'],
+['Core skills',66,55,55,56,'Dates, sums, lists, typos and follow-ups were already good','Little left to gain here','Some sums and list questions','Small code fixes'],
+['Stories and general reading',40,15,15,15,'Nothing yet','Reasons and feelings need more than matching words','Answers spread over two sentences','Treat as a yardstick, not a target'],
+['Mixed exam, all areas',37,22,29,33,'New questions written across every area','A fair check that areas don\'t break each other','4 still missed','Keep it as the guard'],
+['Bills and invoices',607,null,null,308,'Right total, date, ID number and party city','Each number must come from its own label','Many safe "not found"; seller and buyer side by side','Finish the invoice reader. 19 confident wrong remain'],
+['Understanding the question',40,null,null,24,'Names the kind of question; used only by the final check','The first reader to answer often wins by accident','Yes or no, comparing two things','Your go-ahead on the question plan'],
+['Images inside documents',137,null,null,85,'Scanned bank statements went from 45 to 85 right','A scan that scores below its typed copy is a layout problem','Lost minus signs, split rows','A run on a real phone'],
+['Résumés',12,null,null,7,'More degree formats','Layouts vary more than words do','Placeholder company names, degree on the next line','Résumés we are allowed to use'],
+];
+const bar=(l,n,t,c)=>n==null?'':`<div class="m"><span>${l}</span><s><i style="width:${n/t*100}%;background:${c}"></i></s><span>${n}/${t}</span></div>`;
+document.getElementById('t').innerHTML=T.map(([n,t,a,b,c,ad,le,mi,ne])=>`<div class="br"><div class="in"><div><h3>${n}</h3>${bar('Old',a,t,O)}${bar('Main',b,t,M)}${bar('Now',c,t,Y)}</div><dl><dt>Gained</dt><dd>${ad}</dd><dt>Learned</dt><dd>${le}</dd><dt>Missing</dt><dd>${mi}</dd><dt>Needs</dt><dd>${ne}</dd></dl></div></div>`).join('')+'<div class="br"><h3>Handwriting</h3><p class="note" style="margin:4px 0 0">Parked by you. Camera and photo upload are out of scope.</p></div>';
+}</script></body></html>

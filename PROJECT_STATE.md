@@ -3,11 +3,25 @@
 Hand-over file. A new Claude session (any account) should be able to continue from this file alone.
 **Update it with every commit** on this branch.
 
-Last updated: 2026-12-20, after the unified-checker commit (see "Last commits").
+Last updated: 2026-12-21 (evening, US Central). **New session: read "Start here" first.**
 
-**Product focus (owner, 2026-12-21):** DoRe is a document reader: every uploaded document format read accurately, including images inside documents. Camera/photo upload is out of scope; handwriting parked. **Headline metric: zero confident wrong answers** (printed per area by run-all; baseline 196, 136 after the shape gate; with the 10 new blind sets 387 → 318). Dataset verdicts: PURSUE or KILL only.
+## Start here
 
-**Resumed 2026-12-21 (owner "go").** Was paused after 34a1146. Next, in order: (1) the tester's 5 newest blind sets on 34a1146: deity-names 16/34 (18 confident wrong, MIT, can be committed; engine echoes the name instead of its meaning), tcs-company-info 8/19 (2), ncrb-district-report 5/25 (17), india-ipos 21/29 (7), delhi-housing 5/20 (13; "how many in <locality>" counts every row). Only deity-names can be committed. (2) Root fixes: goods-accepted date, invoice total vs discount, urban unemployment rate (two-key date match), tax ID by country. (3) Images inside documents. (4) Contracts and policies blind sets. (5) Full before-and-after report.
+**Where things stand.** The owner stopped the fix-and-test rounds on 2026-12-21 ("Checking every question one by one. No, this is not how we want"). Do not start another round, a full test run, an APK, a release or a pull request unless the owner asks. The engine on this branch is at 9d39084; later commits change only notes and helper scripts.
+
+**Scores.** Same 599 questions: live app 305, `main` 495, this branch 528. Hidden questions the engine work never saw: 316/566 with 56 confident wrong, and 143/339 with 27 on the newest sets. Per area: `docs/ENGINE-TREE.md`. Report for the owner: `docs/reports/engine-old-vs-now-2026-12-21.html` (open in a browser; also https://claude.ai/artifact/XbgA1oU4yZD4KGTWEMCZzN, which only opens in the account that made it unless it is shared).
+
+**Next steps. Item 1 is the owner's priority (2026-12-21: "We cannot take like 4 5 seconds for each answer"); confirm the start with the owner. Items 2 and 3 are not approved.**
+
+1. **Prepare everything in the background at upload.** Each document is prepared as soon as it arrives, while the user is still uploading others or opening the chat, so the first question finds the work done. Proposed target: about 1 s a question on a phone [not set by the owner; no phone measurement exists]. Also warm up the engine then: the first question of a session is slower (about 2 s for the first invoice on the test machine). If a question arrives before a document is ready, say so or wait; never answer from half a document. **Cloud:** the owner asked whether it could help. Not approved, and documents never leave the phone today, so build nothing there. The owner's principle: a document is read and tagged at upload, never re-read for each question. Ordinary documents already work this way (2 to 15 ms a question on the test machine after a slower first one). A 26,055-row CSV took 3.8 s to upload and then 1.8 to 8 s for every question, even a repeated one, because readers go over every row again. Places to look first (seen in earlier profiling, confirm before changing): `TableEngine.answer` (collects every distinct cell), `RowLookup.pins` and `numericCol`, `Columns.roleOf`, `TableQuestions.rowLookup`, `Medical.isMedical`, `Text.normalize`. Build per-table data once when `Library` builds its `LibraryIndex`. Answers must stay identical: compare before and after. Phone speed is unmeasured.
+2. **Finish the invoice reader.** `docs/wip/invoice-reader-unfinished.patch` (apply with `git apply`; same code on branch `claude/engine-learning-invoice-wip`). It also holds the "highest volume" fix (5 right answers lost at 9d39084) and a rule that ignores lines planted for software. On evidence-invoices 142 -> 259/264 (tuned on it), on another private form 41/80 with 18 confident wrong. **Known bug:** when "Seller:" and "Client:" sit in two boxes side by side, "Client:" is paired with the next box, so the seller is given as the buyer (7 cases). Cause: the last loop of `Invoices.read()` pairs a lone label with the block after it; two lone labels in a row need the first name for the first label and the second name for the second. Not flip-checked. Do not merge before both are done.
+3. **Question plan** (`docs/QUESTION-PLAN.md`). The plan is worked out for every question and used by the shape gate, but does not choose the reader. Letting it choose needs the owner's yes.
+
+Other open gaps: sender and receiver address mixed up in letters; "nothing about leave" inside a leave policy; no plain yes/no answers; PDF tables with wrapped cells; nothing checked on a real phone.
+
+**This repository is public.** Never commit private or unlicensed documents, or questions quoting them. The private test files are in a zip the owner downloads and uploads again: see section 7.
+
+**Product focus (owner, 2026-12-21):** DoRe is a document reader: every uploaded document format read accurately, including images inside documents. Camera and photo upload are out of scope; handwriting parked. **Headline metric: zero confident wrong answers** (189 over all our own sets now). Dataset verdicts: PURSUE or KILL only. "No AI" means no third-party or paid AI. The owner allowed an in-house on-phone model later, only if blind tests show that rules have hit their limit.
 
 **Learning tree:** `docs/ENGINE-TREE.md` maps every area (medical is one of nine), its scores, data, misses and needs. `run-all.sh` prints scores per area from `scripts/harness/domains.tsv`. Work moved to the neutral branch `claude/engine-learning` on 2026-12-20; the old branch `claude/medical-document-rules` is frozen.
 
@@ -51,6 +65,10 @@ Owner's vision: the user tags their report next to a reference (a textbook or le
 | What | Where |
 |---|---|
 | Question routing | `engine/.../qa/AnswerEngine.kt` `answer()`. Order: library, folder, calculator, exact table row, spec, holder, **places**, medical pre-hook, statement fields, tax bills, row lookup, tables, structure, field-or-prose |
+| Answer-shape check (blocks the wrong kind of answer) | `qa/ShapeGate.kt` |
+| Question plan (operation and answer kind) | `plan/QuestionPlan.kt`, design in `docs/QUESTION-PLAN.md` |
+| Table questions (filters, most/least, counts) | `table/TableEngine.kt`, `qa/TableQuestions.kt`; statements in `table/Transactions.kt` |
+| Upload-time index | `library/Library.kt`, `index/LibraryIndex.kt` |
 | Medical reader | `structure/Medical.kt`, `structure/MedicalTerms.kt`, vocabulary `knowledge/medical.json` |
 | Medicine brands | `structure/MedicineNames.kt` + `knowledge/medicines.tsv.gz` (MIT, see notice) |
 | Addresses (city, state, PIN) | `structure/Places.kt` + `knowledge/places.json` (Apache-2.0, see notice) |
@@ -72,6 +90,8 @@ mkdir -p /tmp/work && cd /tmp/work
 WORK=/tmp/work <repo>/scripts/harness/run-all.sh [private set dirs ...]
 ```
 
+Used here: Kotlin compiler 2.1.0. A full run with all private sets takes about 15 minutes, so start it in the background. `scripts/harness/quick.sh <set dir>` runs single sets. `TimingKt` (in `Timing.kt`, compiled by quick.sh) measures upload and question time. For scanned pages install `tesseract-ocr` and pass `-Dsmartconvo.ocr=tesseract`.
+
 `run-all.sh` compiles the engine and the runners, then runs:
 
 - every committed 5-column set in `testdata/*/`
@@ -92,7 +112,7 @@ It prints each set's score and the flips since the last run. The first run has n
 **Real papers.** For the owner's private real papers (never committed), run:
 `java -cp engine-test.jar:pdfbox-app.jar:kotlinc/lib/kotlin-stdlib.jar:<repo>/engine/src/main/resources ProbeKt <dir> questions.tsv`
 
-## 5. Current scores (2026-12-20, unified checker)
+## 5. Scores of 2026-12-20 (older; current ones are in docs/ENGINE-TREE.md)
 
 The checker was unified on 2026-12-20. Before that, `Dev` and `reg` used different rules and disagreed on 21 questions; the old figures (reg 425/475) are not comparable.
 
@@ -154,7 +174,8 @@ Hard blind 33/37 (blind 29/37). New committed sets: tables-population 13/14, tab
 | 1b1c92e | Tables, counts that drop the counted thing (tester on 95bfbc2: tables 134/193, confident wrong 16 -> 14; all held-out 63; 3 count shapes left). A count whose counted thing has a qualifier ("electric cars", "daycare centres") is refused when any of its words is nowhere in the table, title or file name; a bare noun ("transactions") still counts rows. A how-many answer with no number, or only a fraction such as 7.45E-9, is refused (a "3.3k" figure is not a fraction). Probe confident wrong 2 -> 0. First flip check lost 4 right answers (bare nouns, "3.3k"); narrowed, second run clean. ALL confident wrong 191, tables 740/977, reg 938/1263 |
 | 45ac2ca | Tables, how-many answered by one row's field (tester on 1b1c92e: tables 134/193, 14 confident wrong, unchanged; the count fixes missed because the answers came through the row-lookup formatter). Gate: a how-many question answered by "<Field> for <row>: <value>" or "<Field> for <row> is …" is refused unless the value is a whole number ("Loans held for X: 7.45E-9" and a one-row variant description are refused; "Reviews for Swiggy: 3.3k" stands). Flip check clean; ALL confident wrong 191, tables 740/977, reg 938/1263 |
 | e25541f | Gate fix (tester on 45ac2ca: tables 134/193, confident wrong 14 -> 13; indian-cars count fixed; ibrd "Loans held for X, X: 7.45E-9" still through, because the whole-number test read the leading 7). The whole-number test now rejects scientific notation and decimals while still accepting "24." and "3.3k". A first version also rejected "24." (full stop) and lost 29 right counts; fixed before commit. Flip check matches 45ac2ca: ALL confident wrong 191, tables 740/977, reg 938/1263. **Paused here by the owner (2026-12-21 19:42 UTC).** Next: tester held-out round on this commit; remaining table shapes are wrong column 5 (eu-childcare age bands, 2 traps), superlative ignoring year 4, the eu single-noun count trap, wrong grain 1, petrol qualifier 1 |
-| (this) | No engine change. The owner stopped the fix rounds (2026-12-21) and asked for an old vs main vs current comparison: table in docs/ENGINE-TREE.md. Unfinished and not pushed: an invoice reader and the fix for "highest volume" (5 right answers lost at 9d39084). Known gap: sheets of about 26,000 rows take 2 to 8 s per question because readers re-read every row; prepare tables once at upload. Next step waits for the owner |
+| (this) | Hand-over for another account: "Start here", docs/HANDOFF.md, report copy in docs/reports, unfinished invoice reader in docs/wip, quick.sh and Timing.kt. No engine change |
+| b4d3ba7 | No engine change. The owner stopped the fix rounds (2026-12-21) and asked for an old vs main vs current comparison: table in docs/ENGINE-TREE.md. Unfinished: an invoice reader and the fix for "highest volume" (5 right answers lost at 9d39084). Known gap: sheets of about 26,000 rows take 2 to 8 s per question because readers re-read every row; prepare tables once at upload. Next step waits for the owner |
 | 9d39084 | Tables, most/least (tester on 3685cff: tables 134/193, confident wrong 13 -> 12; all held-out 60). A year in the question now narrows the rows, read from a Year column or from the date in a Date column; a year the table does not hold is "no row in 2024". "Which city has the most transactions?" counts the most frequent city, only for things a row can be and only when the table uses the word; "city" no longer ranks by City Tier. Columns that differ by a band (under3_30h_plus / under3_1_to_29h / under3_no_care) are picked by the question's numbers and its "no", else refused. A most/least question is never answered by "The X of the Y is Z". Private probe (three tables, truths computed separately) confident wrong 10 -> 0, right 3 -> 14/14; small-table probe confident wrong 4 -> 0. Speed: naming the subjects of a sheet compared every row with every other; grouped once, a 1.9 MB CSV went from about 23 s a question to about 4 s (22 questions: 501 s to 82 s), same answers. run-all.sh stopped without a message when one set passed its 500 s limit; it now says so and goes on. Flip check: no losses, 2 gained; ALL confident wrong 191 -> 189, tables 740 -> 742/977, reg 938/1263. Known gap: on tables under 20 rows a most/least question with a year is often "not found", because the field reader answers first and is refused. |
 | 7714960 | Date columns pick rows (tester on 0d49344: tables 107 -> 111/193, confident wrong 46 -> 37, petrol 9 -> 0 wrong; 7 petrol city+date lookups still safe misses). A date column with more than 120 values was never used as a row filter; now it is, with the exact date. "May 2019" also pins a monthly row dated 31-05-2019 when it is the only date of that month in the column. Price probe 20/20, unemployment 0 -> 22/25 (the old month-vs-date weak spot), tables 713 -> 735 right; flip check clean; ALL confident wrong 213 -> 214 (unem017 answers 30-11-2019 where the checker wants "November 2019"). |
 | 0d49344 | Price tables are not statements (tester on 9a8e666: tables confident wrong 49 -> 46; petrol-prices 9 of 14 wrong, all "<sum> out, over N transactions" from the statement day-total path on a city/date/price table). A headed table is a statement only with a debit, credit or balance column, or an amount column plus a description column. A date cell ("2024-01-01") pins a row only when written in the question as it stands (its parts matched "2024-01-02"). A list of several rows with the same label and different values, or whose rows never name the place asked, is refused. Own price probe 9 -> 23/23; bank statements 78 -> 82 right, confident wrong 30 -> 27; ALL 216 -> 213. Honest loss: unemployment 7 -> 0 right; all 7 were lucky passes (lists of every month's value, or every row of both regions); reg 934/1263 |
@@ -252,6 +273,17 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 
 **Batch of 2026-12-20, late:** FairytaleQA (Apache-2.0) committed as `testdata/stories-fairytaleqa` with NOTICE.md. Killed for the engine: Svarah (speech), tell_me_a_story (story writing), Awesome-Scientific (link list), akshare (finance API code), Webz.io free-news-datasets (1.1 GB, own terms, no Q&A). Parked as source lists: AmericanStories, HDLTex, toddrjones datasets (CC0), awesome-economic-data (CC BY), industry-datasets. local-news-dataset (no licence): private only.
 
+**Batches of 2026-12-21** (blind scores in the learning log and section 6):
+
+| Kind | Sets |
+|---|---|
+| Committed, licence allows | evidence-invoices, bank-statements, invoice-tax-rules, cuad-clauses, ombudsman-awards, packaged-foods (CC BY 4.0); ipl-auction, deity-names (MIT); apple-india-xlsx (CC0) |
+| Private, in the zip | ibrd-india-loans, ibrd-data-dictionary (CC BY 3.0 IGO, owner to confirm), eu-neet-youth, tcs-company-info, ncrb-district-report, india-ipos, delhi-housing, hyderabad-restaurants, india-city-hotels, india-card-spending, policy-pdfs, ecc-controls-xlsx, assessment-support-md, image-only-pages, invoices (GST forms), inv2 and inv2-heldout (pharmacy invoices with people's names: never commit), the big public tables (rain, census, crime, schools, unemployment, shark-tank, imdb), agri, cbse, companies, lpa, mbbs, ugc, us538 |
+| Dropped by the owner | China entry rules |
+| KILL, do not reopen | handwriting sets, language-model passages, synthetic sales, banking and HR tables, foreign school and airline surveys, football, Formula 1, medical image scans, phishing emails, and one file of real people's salaries (personal data) |
+
+**Private test files.** `dore-private-tests.zip` (the sets above plus small probes) and `dore-hidden-tests.zip` (the independent tester's questions) are given to the owner as downloads on 2026-12-21, not stored here. Unzip the first and pass its set directories to `run-all.sh`. **Hidden tests:** whoever fixes the engine must not open them; a separate session runs them and reports only totals per area. The owner's real medical papers, banking and insurance CSVs, education data, Constitution, résumé and jobs sets are in neither zip; the owner must re-send those.
+
 ## 8. Known misses
 
 00. Field-missing template: "How long is leave for new mothers?" says "I couldn't find anything about leave" in a leave policy; the canonical-field route declares a field missing even when the word is all over the document (wording-heldout h01, h03, h14, h19).
@@ -266,7 +298,7 @@ The medical toolkit (Apache-2.0) was used for vocabulary ideas only.
 6. tables-lookalike tl02: "Who is insured under policy HP7012?"
 7. The older repo dev sets in section 5 (lists-dev 0/8, etc.) were never part of this effort.
 
-## 9. Next step
+## 9. Older next steps (history; the current ones are in "Start here")
 
 Owner asked to fix question understanding (2026-12-20). Design in `docs/QUESTION-PLAN.md`; step 1 (plan only, no answer change, 95% type accuracy on 240 labels) waits for the owner's look at the design.
 

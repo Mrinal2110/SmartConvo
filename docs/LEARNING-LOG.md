@@ -349,6 +349,8 @@ A slow test set was a real defect, not a test nuisance. One 1.9 MB file took abo
 
 The owner pointed out that a document should be read once, at upload, and never again per question. Measured on the test machine: ordinary documents already do this (2 to 15 ms a question after the first), but a 26,000-row sheet takes 2 to 8 s for every question, even a repeated one, because some readers re-read every row. Rule: work that depends only on the document belongs at upload. Also: over the later rounds hidden confident wrong answers kept falling while right answers stayed almost flat, so fixing one question type at a time was stopped.
 
+Handed over the same day: see "Start here" in `PROJECT_STATE.md`.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
