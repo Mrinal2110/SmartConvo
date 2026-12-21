@@ -317,6 +317,12 @@ When a table question matched a filter but no column, the engine listed the rows
 
 Learned: a list of row names answers only list-shaped questions ("which", "list", "how many X are there", "who" over a names column, "when" over a date column). Anything else gets "not found" with the table's columns shown, so the user can rephrase.
 
+## 2026-12-21: one row per person, facts per season
+
+A file with one row per contestant repeats season-level facts (host, house, start date) on every row. "Who hosted the Tamil season?" listed every Tamil contestant with the start date in brackets, because "season" reached the Season Start Date column. Seven columns say "season", so that word picks none of them.
+
+Learned: a column counts as asked only through a word that column alone carries. And when every matching row holds the same value, that value is the answer, said once.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

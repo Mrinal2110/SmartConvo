@@ -209,12 +209,24 @@ object TableEngine {
                 // and with two spellings of the key repeated ("X, Y, X, Y").
                 val names = rows.map { norm(name(it)) }
                 val keyOnly = filters.filter { it.col == label }.flatMap { it.values }.toSet()
-                val showAsked = show != null && show.tokens.any { it in qWords }
-                if (!showAsked && cmp == null && rows.size > 1 && names.distinct().size < names.size && keyOnly.isNotEmpty() && names.all { it in keyOnly }) {
+                // A word the bracket column shares with another column ("season" in Season and Season Premiere) does not ask for it.
+                val showAsked = show != null && show.tokens.any { w -> w in qWords && cols.none { o -> o != show && w in o.tokens } }
+                // "Who hosted the Tamil season?" reaching Season Start Date only through "season", which seven columns share: the bracket
+                // column was never asked for, so the list ("Person 11 (25-Jun-17), …") answers nothing. A count still stands: the number is what was asked.
+                if (show != null && !showAsked && cmp == null && !Regex("^\\s*how many\\b").containsMatchIn(ql)) {
+                    val text = "I couldn't find that in ${t.title ?: t.doc.name}. It has: ${t.columns.joinToString(", ")}."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
+                if (!showAsked && cmp == null && (names.size == 1 || names.distinct().size < names.size) && keyOnly.isNotEmpty() && names.all { it in keyOnly }) {
                     val text = "I couldn't find that in ${t.title ?: t.doc.name}. It has: ${t.columns.joinToString(", ")}."
                     return AnswerRecord(Outcome.MISSING, text, text)
                 }
                 val items = rows.map { r -> name(r) + (show?.let { s -> r.text(s.k)?.let { " ($it)" } } ?: "") + (cmp?.let { c -> r.text(c.col.k)?.let { " — ${fmt(number(it)!!)}" } } ?: "") }
+                // Every row says the same ("Kannada (Pune)" five times, one per contestant): say it once.
+                if (show != null && cmp == null && rows.size > 1 && items.distinct().size == 1 && rows.mapNotNull { it.text(show.k) }.distinct().size == 1) {
+                    val r = rows.first()
+                    return rec("${name(r)}: ${show.name} ${r.text(show.k)} (the same on all ${rows.size} rows).", listOf(cite(r, show.k), cite(r, label.k)))
+                }
                 rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${items.joinToString(", ")}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } + listOfNotNull(cmp?.let { cite(r, it.col.k) }) })
             }
             Op.LOOKUP -> {
