@@ -148,6 +148,231 @@ How each round is now run: every test set is re-run after every rule change, and
 
 Known misses: "Who is the radiologist?" on a report whose signature is a heading line; "Which car make has the most claims?" (grouped counts).
 
+## Round 5 — one honest checker (Dec 2026)
+
+The two runners scored the same answers by different rules. `Dev` didn't know the older sets' ` & `; `reg` didn't know `||` and passed any "-" answer that contained the word "not". 21 of reg's 50 fails were the checker's, not dore's, and one Dev "pass" (blood group) was dore asking back with patient names.
+
+| What went wrong | Rule now |
+|---|---|
+| ` & ` meant "all" in lists-dev and clarify-dev, but "any" in xlsx-dev and dates-dev | Rewritten as `&&` or `||` by what each test meant; ` & ` is no longer special |
+| Date tests written for 14 Dec 2026 failed every other day | `# today: 2026-12-14` line in the set; both runners read it |
+| A trap question passed when dore asked back or said the papers disagree | `-` passes only for "couldn't find" (MISSING / UNSUPPORTED) |
+| "56000" didn't match "56,000" | Thousands commas ignored on both sides |
+
+Result: reg 425 → 453 / 475 with no engine change; medical-dev 60 → 59 / 60 (honest). Dev and reg now agree question for question.
+
+## Round 6 — real-world tables (Dec 2026)
+
+Owner's new data sets, used as private tests (only FiveThirtyEight is CC BY; the rest have no licence). 36 questions written before the first run. **Blind 19 / 36; now 27 / 36.** By set: ICRISAT crops 4 → 7 / 7, Indian company ratings 6 → 8 / 8, FiveThirtyEight (US) 6 → 8 / 8, fresher-salary markdown 3 → 4 / 7, NMC MBBS seat-matrix PDF 0 / 6 (still to do). No committed answer flipped.
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| "Rice in Ludhiana in 2030" answered with a list of states | A year the table doesn't have gives "No row has year 2030 for Ludhiana. The table covers 2010 to 2017." (MISSING) |
+| An unemployment rate of 0.063172771 was shown as "0.06" | Table cells are quoted exactly as printed; no rounding or regrouping |
+| "The infosys of the Rating is 3.8"; a 500-row company list read as a model-comparison sheet | A table with more than 30 rows is never a spec sheet; when the first column names the row's thing (Name, Vehicle, Flat, Employee…), the answer reads "AP28 EF 9012: Kilometres 25400" |
+| A 5-column markdown table ("Company \| CTC \| Internship \| Process \| Notes") was cut in two as "side by side" | A header of 3 or more all-different names is one table; side-by-side tables repeat their column names |
+| "Highest wheat production in 2015" ignored the year and named the state | The values the question names (year, state) narrow the rows first; the row is named by the name column that tells rows apart (district, not state) |
+| "How many districts of Punjab?" counted 88 rows | "How many <things>" counts different values of the column for that thing (11 districts), unless the question names one row ("How many employees does Flipkart have?") |
+| "Most fatalities in 2000-2014" read the 1985-99 column | "most" asks for the highest; a year range "2000-2014" also matches column words "00" and "14" |
+| "Where is Zomato headquartered?", "How old is Wipro?", "internship stipend", "Which district" | Column words: headquartered → HQ, old → years, stipend → internship, hire/recruit → process, district → dist (`knowledge/tables.json`) |
+
+**Part 2 — universities and schools.** UGC university list (981 rows, no licence) and a 400-row sample of CBSE schools (deedy/cbse_schools_data, CC BY-SA 4.0), both private tests. Blind 7 / 14, now 14 / 14. Committed sets unchanged.
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| "Who is the VC of Hogwarts University?" gave another university's VC | A capitalised name in the question that no row has, where rows are named "… University" (3 or more), gives "No row is named Hogwarts University." (MISSING); leading column names ("VC") are not part of the name |
+| "Vimala Public School" also matched every row named "Public School" | Only the rows whose name matched the most words are kept |
+| Six "Govt Boys Sr Sec School" rows | The question's other words ("Jahangirpuri") pick the row whose cells hold them |
+| "Registrar", "Vice Chancellor", "principal", "affiliation number", "PIN code" missed REG, VC, princi_name, aff_no, pincode | Column words in `knowledge/tables.json` |
+| "PIN code of Banaras Hindu University" when the table has only an address | The PIN at the end of the row's address cell, quoted with the address |
+| "Which is the oldest school?" | Oldest / earliest = lowest founding year (found, established, inception, year); newest / latest = highest; with an age column, oldest = highest age. The row is named by the "name" column first |
+
+**Part 3 — committed population and survey tables.** Two MIT data sets are now committed test sets with notices: `testdata/tables-population` (state population, Census 2011 figures, 14 questions) and `testdata/tables-survey` (300-row sample of a social-media survey, 10 questions). Blind 11 / 14 and 8 / 10 (the checker first scored the survey 9 / 10 because "52" was found inside "152"); now 13 / 14 and 10 / 10. Committed answers unchanged.
+
+| What went wrong | Rule now |
+|---|---|
+| The checker found "52" inside "152" | A whole number must stand alone; a decimal may begin a longer one (32.9 in 32.94) (`Checks.kt`) |
+| "Northern zone" counted the Southern rows | A misspelling keeps its first letter: Northern ≠ Southern, Eastern ≠ Western |
+| "Population density of Delhi" gave the population | Units and numbers in a column name ("Density (1/km*km)") don't count against it; on a tie, the column with the rarer question word wins (four columns say "population", one says "density") |
+| "Capital of Jammu and Kashmir" answered "(blank)" | "The table leaves Capital blank for Jammu and Kashmir." (MISSING) |
+| "Most populous state" named the row by its rank | With no Name column, the first text column whose values tell the rows apart names the row |
+| "Female iPhone users" ignored the phone; "iOs" was split as "i Os" | iphone → ios in `tables.json`; camel-case is split only after two lower-case letters |
+
+Known miss: "How many states have Chandigarh as their capital?" (3) — the value sits in two columns with 32–35 distinct values; widening the count filter broke two other answers, so it was left.
+
+**Held-out tables set (the kill-criterion test).** `testdata/tables-heldout`: FiveThirtyEight hate-crimes (CC BY) and a 300-row sample of staffroom's India board schools (CC BY), 16 questions written after parts 1–3 and run once. **Blind 13 / 16 (81%)**, above the 75% line, so the tables work continues. One test was wrong (it expected 40 Uttar Pradesh schools; the sample has 45, five written "Uttar Pradesh" in lower case) and was corrected, not the engine. Now 16 / 16.
+
+| What went wrong | Rule now |
+|---|---|
+| "Median income in Ontario", "pincode of Riverdale Hogwarts School" answered the first row | A capitalised name no cell holds, in a table keyed by names, gives "No row has Ontario." (MISSING); the "kind" word ("School") may also be a column word ("school_id") |
+| "How many states are listed?" | "listed", "included", "in the list" mean count all rows |
+| "School ID of Cross Belly International School" also gave "International Delhi Public School" | Field acronyms (ID, PIN, VC, HQ, UHID…) are never read as a name's initials |
+
+**PDF tables with wrapped cells (NMC seat matrix, 0 / 6) — tried and reverted.** Rows printed with vertically centred, wrapped cells were grouped around each figure line; no committed answer changed, but the seat matrix still scored 0 / 6, because neighbouring columns (State and College name) also run together. Reading these needs the PDF's cell borders (ruling lines), which the glyph reader doesn't collect today (JVM and Android both). Parked as its own piece of work.
+
+## Round 7 — hard blind test across every area (Dec 2026)
+
+`testdata/hard-blind`: 37 questions with new wording, Hinglish, typos and traps, on six committed papers (lab, discharge, tenancy act, offer letter, Guntur prescription, population table). Written before the run; **blind 29 / 37 (78%)**. Two passes are lucky: "Which medicine is lifelong?" lists all medicines, and "Bihar or West Bengal, which has more people?" lists both without comparing; counting those as misses, **27 / 37 (73%)**.
+
+| Area | Blind | Misses |
+|---|---|---|
+| Lab report | 6 / 7 | "Which pathologist signed?" (signature line "MD Pathology") |
+| Discharge | 3 / 7 | "Who is the cardiologist?" (DM Cardiology); "How many days in hospital?" (dates of admission and discharge); "avoid heavy lifting for how long?" ("No heavy lifting for 4 weeks"); lifelong medicine not picked out |
+| Tenancy act | 5 / 7 | "Can my landlord enter without telling me?" (notice before entering); "How often can the rent go up?" (revision of rent) |
+| Offer letter | 5 / 6 | "Is my wife covered?" (spouse) |
+| Prescription / places | 4 / 5 | "How much paracetamol syrup and how often?" ("Syp. … 5 ml TDS") |
+| Population table | 5 / 5 | comparison of two rows only lists them |
+| Traps (must say not found) | 6 / 6 | — |
+
+What it says: traps are now safe, tables and labs are strong; the weak spot is **everyday paraphrase in prose** (wife → spouse, go up → revised, enter without telling → notice before entering, avoid → no), the same gap as wording-dev (14 / 20). Specialty words for people (pathologist, cardiologist) and length of stay are the medical gaps.
+
+## Round 8 — everyday wording, and the live build compared (Dec 2026)
+
+**Vocabulary added** (`synonyms.json`): spouse/wife/husband/partner/dependents/family; probation/trial; reimbursed/repaid/refund; visitor/guest; revised/increase/hike/go up; notice/tell/inform/intimation; pathologist↔pathology, cardiologist↔cardiology, radiologist, neurologist, nephrologist, gynaecologist, paediatrician, orthopaedic. **Code:** the prose reader accepts a sentence covering 50% of the asked words' weight (was 60%); vocabulary alone did not move wording-dev until this.
+
+**Lesson 1 — common words in a group hijack other documents.** The first "family" group held daughter/son/child; on fairy tales, "Why did the wife not want her daughter…" answered "I couldn't find anything about family cover". Groups now keep only words that mean the policy term. Rule: a synonym group must not contain everyday words that appear in stories or letters with another meaning.
+
+**Lesson 2 — kill criterion hit.** A fresh held-out wording set (2 new documents, 20 questions written blind) went 7 → 8 / 20 with this round's changes. Gain under 3, so the problem is not missing vocabulary. Misses are (a) the field-missing template saying "nothing about leave" inside a leave policy, (b) confident wrong sentence picks (joining fee → late fee). Next round should be a routing fix, not more word lists.
+
+**FairytaleQA** (Apache-2.0, `testdata/stories-fairytaleqa`): 15 / 40 blind by the strict checker, 18 / 40 by 60% word overlap with the dataset's answer. A reading-comprehension benchmark the engine was never tuned on; same weakness as above.
+
+**Live build vs branch** — the same 36 test sets (599 questions, current checker) run on four engines:
+
+| Engine | Total |
+|---|---|
+| Live pre-release `dore-0.9.91-7b20bd3` (APK published 20 Dec 2026, 14:40 UTC) | 305 / 599 (51%) |
+| `main` 417e6b0 (merged PR #61, not released) | 495 / 599 (83%) |
+| Branch before this round (9234f90) | 521 / 599 (87%) |
+| Branch now | 529 / 599 (88%) |
+
+Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(-heldout) 48→98/98, medical-heldout 12→30/30, cost-index 3→14/14, places 2→14/14, medicines 3→17/18, hard-blind 22→33/37, tables-heldout 10→16/16. Unchanged on both: calc-dev 5/8, typo-dev 12/12, MBBS PDF 0/6, FairytaleQA 15/40. Most of the medical/places/law gain is already on main but not in any released APK.
+
+**Learning tree (2026-12-20).** The owner pointed out that DoRe reads any document and medical is one branch. `docs/ENGINE-TREE.md` now maps nine areas with scores and needs; per-area totals print after every run. Weakest areas: letters & policies (held-out 8/20) and general reading (FairytaleQA 15/40); both need the same routing fix.
+
+**Question types (2026-12-20).** 240 questions hand-labelled by type. Our sets were mostly lookups and places; compare (1), most/least (3) and why (1) were nearly absent, so 40 blind questions were added (`testdata/question-types`, 24/40). Rule learned: the engine has no question plan, so the first reader to answer wins and the form is accidental. Also: a synonym group's name leaked into an answer ("nothing about visitor" for guests).
+
+**Invoices (2026-12-21).** Blind probe on 8 GST-style invoice PDFs (private, Kaggle, no licence; answer key from the dataset's JSON): 15/80. Seller and Client sit side by side, so blocks interleave; the summary totals aren't read; the item table's label column is the serial number. Rule: a party block (Seller/Client/Bill to/Ship to) must own the lines under it, and a serial-number column is never a label.
+
+**Question plan step 1 (2026-12-21).** Rules tuned on 240 labels reached 98%, but 60 fresh labels scored 42/60 blind: the first rules were fitted to our own wording. General fixes (not per-question): 'the number of' only at the start ("GST number of the seller" is a lookup), -iest superlatives, 'more … than' anywhere before a non-number (a number after 'than' is a filter → list), 'how many times' = how often, 'which doctor' = who. Rule: every classifier change is checked on labels it was not tuned on.
+
+**Big tables and confident wrong answers (2026-12-21).** Generated questions from 8 big public tables scored 128/295 blind. The misses were few kinds repeated hundreds of times: month names vs JAN…DEC headers, key columns found only by name ("Name", "ID"), "how many murders in Gonda" counted rows instead of reading the Murder column, a "Total" row winning "highest". Rules learned: a column word reached through everyday words is still a column word (never "no row has September"); a place or entity column is a row key; a summary row is never ranked; a fix must be checked on the generator's other tables too. New headline metric: confident wrong answers, 196 at baseline, mostly invoices (101) and tables (64).
+
+**Shape gate (2026-12-21).** Many confident wrong answers were the wrong *kind* of thing: "GUJARAT" for "how many households", "Client:" for "who is the buyer", "ORIGINAL FOR RECIPIENT" for a GSTIN, an invoice number for "when was it issued". A last check now turns these into "not found": money, percent and count questions need a number in the value; ID questions (GSTIN, IFSC, PAN in capitals, "invoice number") need a code; a date question answered with a long ID number and no date is blocked; a bare label ending in ":" is blocked. First try blocked 8 right answers ("within 15 days" for a when-question, "Pan 40" the tablet, "60 citys: Mumbai…" count lines), so the rules were narrowed until the flip check was clean. Confident wrong 196 → 136, reg 576/652 unchanged. Rule: a gate checks shape only, never meaning, and every gate rule is run against all passing answers before it stays.
+
+**Independent blind sets (2026-12-21).** A separate triage thread built 10 blind sets (634 questions) from the owner's archives 48–80 and ran them before any fix. They caught what our own sets missed: the shape gate blocked 17 right answers because the question plan called "Which company issued this bill?" and "What is the bill number?" money questions (the word "bill"). Fix in the plan, not the gate: "which/who" asks for a name, "number/ID/code/called" for an identifier unless an amount word is present. Rule: a gate is only as safe as the classifier under it, and every gate change is run on sets written by someone else.
+
+**Gate round 2 (2026-12-21).** The independent held-out invoices showed more right answers (54 → 61) but also more confident wrong ones (90 → 93): un-blocking "bill number" let new wrong answers through on unseen layouts. Rules added: any "number/no./#" question needs a digit; a lower-case "date" question needs a date (a capitalised "Signing Date" is a defined term, not a date question); a capitalised name with no word anywhere in the documents means the thing is not there. Mistakes on the way: "PhD" (file says "Ph.D."), "Wi-Fi", nationality words (file says IT, PL) and "tax ID called" (asks for a name) were blocked first and then excluded. Rule: a fix that adds right answers must be checked for added wrong answers on data we never saw.
+
+**Pause (2026-12-21).** Stopped at 34a1146 on the owner's word. Next steps are listed in PROJECT_STATE.
+
+**Short forms (2026-12-21).** The tester's held-out drop (9/10 → 5/10) was the missing-name rule saying "couldn't find China" where the table says "mainland". The same would hit Indian tables that store MH for Maharashtra. The rule now checks known short forms (ISO state/UT codes, older codes, country codes, old city names) before saying a name is absent. Also: "What does the name X mean?" was classed as an average question ("mean"), and the engine echoed X back; now it is a definition, and an answer made only of the question's own words is blocked. Rule: a "not in your documents" check must know every way a document can write the name.
+
+**Invoice total and an honest warning (2026-12-21).** "What is the total amount?" took the last row labelled total, which on one layout is "Total Discount". Now a total of something else (discount, tax, items, taxable, round off) is never the bill total, and grand total / amount due wins. Layout-2 invoices: 8 → 0 confident wrong on both the tuning and held-out halves. The tester's held-out sets moved only +2 answers over the last three pushes while our own sets moved far more: our fixes still fit the documents we can see. Rule: count a fix as general only when a set we never saw moves too.
+
+**Rules from unseen documents (2026-12-21).** The tester shared only routes, plans and answer lengths for its 168 held-out confident wrong answers. Patterns: the "is it free?" reader fired on "how much do we pay in total"; a structure field answered a registration-number question with the supplier name; a plain date answered a qualified date question. Rule learned: a field answer must name what was asked. The label must share a real word or synonym with the question (document-type words like "invoice" don't count), and a generic label ("Date", "Amount") can't answer a question that names something more specific. This blocked one lucky right answer and 8+ wrong ones, a trade accepted under the zero-confident-wrong goal.
+
+**First held-out win, and party addresses (2026-12-21).** The tester's held-out sets confirmed that the "field must name what was asked" rules generalise: invoices confident wrong 93 → 74 on unseen documents, right 61 → 63, nothing lost. Then: "Which city is the client in?" took the issuer's address (the address reader only knew the paper's own address). Now the address is read under that party's label (Client, Bill to, Consignee…), and a party question is never answered with the issuer's address, even when a side-by-side layout mixes the lines. Rule: a reader built for one party must refuse questions about another.
+
+**Images inside documents, first numbers (2026-12-21).** The bench can now read scanned pages: Tesseract stands in for the phone's ML Kit and feeds the same OcrPages.merge the app uses. Same questions on typed vs image-only copies: medical papers 21 vs 21, layout-2 invoices 73 vs 68 with no confident wrong answers, bank statements 77 vs 45 with confident wrong 33 vs 56. Statements suffer most: the scan reader drops minus signs and splits rows. Rules: a merchant no row names must give "couldn't find", never the statement totals; when the running balance moves by the amount the other way, the sign was lost in reading. Caveat: Tesseract is not ML Kit, so the phone's own numbers must still be checked on a device.
+
+**Scanned statements (2026-12-21).** Scanned statements scored 45/137 against 77 typed. Three causes, all general: a word box's bottom depends on its letters ("Description" hangs lower than "Date"), so a header row split and its cells came out of order; a printed "|" became its own cell; and a statement printed over two pages was read as two statements, so "how many transactions" counted one page. Now words that share a line share its median baseline, lone pipes are dropped, and same-column statement tables on consecutive pages join. Scanned statements: 85/137, confident wrong 56 → 36. Rule: when a scan scores below its typed copy, the gap is a layout problem to fix in the engine, not in the scan reader.
+
+**Totals by category, numbered kinds, raw column names (2026-12-21).** "Which card type has the highest total spend?" was answered with the single biggest row; now a repeating category is ranked by its sum. "How many 5-star hotels?" counted every row; now "5-star" means Star Rating = 5. "Which insurer is named in award X?" was answered "award_date", a raw column name. A snake_case name ending like a column (_date, _id, _amount) that the question doesn't ask for now blocks the answer, but a value such as "life_death" passes. Rule: a raw header in an answer means the engine read the wrong cell.
+
+**Contracts and policies (2026-12-21).** The tester's new sets scored well blind (contract clauses 17/25, policies 25/27, 18/20, 17/24) but still had 11 confident wrong answers. Patterns: "What is the maximum the Carrier will pay?" answered with "within 30 days"; "How many securities?" with "Section 3"; "How often are rules reviewed?" with "Reviewed by: Raj"; "Who is the Chief Medical Officer?" with the Chief Operating Officer; "Who is the owner of control X?" with the control's capability name. Rules: a number that is only a period or a clause reference is not an amount, unless the question asks about time; a frequency needs a frequency word; a job title with one word swapped is a different person; "who" may break a tie between columns, never pick one alone. Six of 11 fixed with no right answer lost. The flip check caught two first drafts that were too broad (a product name read as a title, "how much sick leave" read as money): narrow rules, always re-run everything.
+
+**Invoice lookups: contacts, codes, dates (2026-12-21).** The tester's held-out round said the remaining confident wrong answers are mostly value and date lookups on invoices. Our own invoice set showed the same: "Which company issued this bill?" answered with an email address (8 times), "What is the bill number?" with a line that has no code in it, and "What is the total amount?" with "The INVOICE NO is INV/26-27/4353 DATE: 12-May-2026", whose only numbers are a code and a date. Rules: a contact is not a name; an ID answer must hold a code where it answers; a money answer needs a number that is not part of a date or a document code; hidden HTML comments are never the document's answer. Evidence invoices 33 -> 23 confident wrong, nothing lost.
+
+**Unseen invoices: what the asked field looks like (2026-12-21).** Our invoice rules cut our own set's confident wrong answers by 30% but the tester's unseen invoices by only 4%. Its aggregate report showed why: the questions were worded differently ("the supplier's Udyam registration number", "the authorised signatory"), which sent them to the structure reader, which returned the nearest party block. A probe with new wordings on our invoices reproduced it (59 confident wrong). Rules: an ID answer needs its digits where it answers, not in an address line below; a signatory is a person, never a company, an email or a goods-received note. Lesson: when a set we can see improves far more than one we can't, rewrite our own questions in new words before trusting the rule.
+
+**Which number (2026-12-21).** The signatory rule held on the tester's unseen invoices (19 of 19), but the MSME-number rule never fired there. Ten new wordings of the question reproduced it: "registration number of the supplier" contains "number of", which the gate read as a count question, and "the supplier named on the bill" looked like a "what is it called" question, so the ID check was skipped. A third gap: "The INVOICE NO is …" was accepted for an MSME number because both are numbers. Rules: "number of" counts only before a plural; "named on" points at a party; an ID answer's label must be the same kind of number as the one asked. Lesson: exceptions written for one wording swallow other wordings; test each exception with phrases it was not written for.
+
+**Counts that drop half the question (2026-12-21).** The largest group of confident wrong answers left was counts. "How many IPOs were there in 2017?" counted every IPO; "How many districts have male population above 1100000?" counted the Population column; "How many blocks are there in Karnataka?" counted rows that mention Karnataka instead of reading the Blocks cell. Rules: a count must show every condition it used (a year, a qualifier), or it is not the answer; a question word that names a column on its own ("female") picks that column over the general one ("population"). Column names shorten words (apr, sqkm, li), so a qualifier also counts as present when a column word is its abbreviation. The first draft missed those abbreviations and lost five right answers; the flip check caught it. Confident wrong 256 -> 231, census 23 -> 26 right.
+
+**Money in long tables (2026-12-21).** The tester's remaining table errors were mostly money lookups in wide tables. Ours showed the same shapes: "How much was the Annual Card Fee transaction?" answered from the Balance column; "How much was the Metro Parking transaction?" answered with the whole statement's money in and out; a money question answered with a date; "What is the price of X?" answered with the highest price of the brand; "current share price" answered from "Offer price". Rules: a balance is not a transaction; one transaction asked means one row answered; a ranking cannot answer a lookup; when the question and the column put different words before the same noun (current vs offer price), it is another column. One former pass was lost and it was luck: the checker matched "5%" inside "15%".
+
+**A price list is not a bank statement (2026-12-21).** The tester's petrol-price set had 9 confident wrong answers, all "<sum> out, over N transactions": a table with a city, a date and a price looked enough like a statement (a date and a money column) that the statement reader added up every city's price for that day. Now a headed table needs a debit, credit or balance column, or an amount plus a description column, to count as a statement. Building our own price table also showed the row reader matching "2024-01-01" for a question about "2024-01-02" (the parts 2024 and 01 are in both); a date now pins a row only when written exactly. Side effect, reported honestly: the unemployment set drops from 7 right to 0, but all 7 were lucky passes where the answer listed every month's value and the checker found the wanted one among them. Rule: an answer that lists several rows with the same label and different values has not found the row.
+
+**Dates pick rows (2026-12-21).** After the statement fix, the tester's petrol questions were safe misses: the row with that city and that exact date existed but was not found. A daily table has hundreds of different dates, and the row reader skipped any column with more than 120 values as a filter. Date columns are now allowed, with an exact match. The same change closes the old "July 2019" vs "31-07-2019" gap: a month and year in the question pin a monthly row when that is the only date of that month. Unemployment: 0 -> 22 of 25 right.
+
+**Invoices, round 4, and a rule that failed (2026-12-21).** Our remaining invoice errors had three shapes: "The INVOICE NO is INV/…" given for a discount, a credit period or the total; a bill-number question passing because "Udyam UDYAM-…" looked like a label with a code; and an OCR-garbled total ("4,107,S11.00"). Rules: a document number cannot answer a question that asks no number; a label code counts only when its label is the kind of number asked; a letter inside an amount's digit groups means the amount was misread. Confident wrong 17 -> 7. A broader idea was tried and dropped: refusing a table answer when any question word appears nowhere in the table. It blocked about 50 right answers ("15 to 29 year olds", "original principal"), because questions use everyday words that tables never print. Rule: a missing word is evidence only when it names a thing (a product, a place), not when it describes.
+
+## 2026-12-21: invoice dates from the wrong paper
+
+An invoice PDF often carries more than one paper: the bill, a goods-receipt note, an acceptance stamp, a covering mail. Asked "what is the invoice date", the engine took the first date it trusted, which was often the receipt or acceptance date. The answer looked right and was wrong.
+
+Learned: a date answer must carry its own label. "Invoice date", "Bill date", "Dated" and "Date of issue" count; a received, accepted, delivered, due, order or validity date does not, and nor does any date under a receipt or mail heading. When no labelled bill date is found, "not found" is the honest answer. A blank "date: -" is not a date.
+
+Result: evidence invoices confident wrong 7 -> 2, private probe 21 -> 0 wrong dates, no losses elsewhere.
+
+## 2026-12-21: table lookups that pick a sibling column
+
+The hidden tables round showed the same row but the wrong column: a project id for "which project", an interest rate for "how much was paid out", a State for "where was it bought". The engine picked whichever column shared any word with the question, even a word it had added itself ("how much" adds "cost", and "cost" reaches "rate").
+
+Learned: a column must be reached by the user's own words, and a name beats an id unless an id is asked. A yes/no question is not answered by a figure. When the only word reaching several columns is the key's own word ("loan"), the question picks no column, and saying so is right. A first broad rule lost 27 right answers on others' sets; the narrow version lost none. Write the rule against the exact failure shape, then check it on sets someone else wrote.
+
+## 2026-12-21: lists of row names nobody asked for
+
+When a table question matched a filter but no column, the engine listed the rows by their first unique column, which is often a date or an id: "2 premieres (Language: Kannada): 24-Mar-13, 29-Jun-14" for "Who won the Kannada seasons?". It looked like an answer.
+
+Learned: a list of row names answers only list-shaped questions ("which", "list", "how many X are there", "who" over a names column, "when" over a date column). Anything else gets "not found" with the table's columns shown, so the user can rephrase.
+
+## 2026-12-21: one row per person, facts per season
+
+A file with one row per contestant repeats season-level facts (host, house, start date) on every row. "Who hosted the Tamil season?" listed every Tamil contestant with the start date in brackets, because "season" reached the Season Start Date column. Seven columns say "season", so that word picks none of them.
+
+Learned: a column counts as asked only through a word that column alone carries. And when every matching row holds the same value, that value is the answer, said once.
+
+## 2026-12-21: "how many days" is a length, not a row count
+
+"How many days was the Tamil season?" got "433 rows where language is Tamil". When the counted word is a unit of time, the question asks for a length that a column must hold. Counting rows answers it only when the rows are themselves days, or when the question sets a threshold ("days with rain above 10 mm").
+
+## 2026-12-21: a count must count the thing asked
+
+"How many electric cars does Hyundai make?" counted Hyundai's rows and dropped "electric". A qualifier the table never mentions means the count is of something else. A bare noun is different: tables seldom say "transactions" or "respondents" because that is simply what each row is. And a how-many answer must hold a whole number; a cell like 7.45E-9 is a value, not a count.
+
+## 2026-12-21: check the question's shape, not the answer's
+
+The count fixes of the previous round never fired on the hidden set, because those answers came through the row-lookup formatter ("Loans held for X: 7.45E-9"), not as counts. The safer place for a rule is the question plan: a how-many question must end in a whole number, whichever reader produced the answer.
+
+## 2026-12-21: a number test must look past the first digit
+
+"7.45E-9" passed a whole-number test because the test stopped after the 7. The stricter version then rejected "24." because of the sentence's full stop, losing 29 right counts in the flip check. A number check must read the whole token, and a full stop that ends a sentence is not a decimal point.
+
+## 2026-12-21: "highest in 2016" is not "highest ever"
+
+A most/least question has two parts: what to rank, and which rows count. The engine dropped the second when the year sat inside a Date column, and guessed the first when a word was shared ("city" reached City Tier). Dropping a condition the user stated is worse than not answering. "Most transactions" is a third kind: nothing to rank, only rows to count, and it is safe only when the table itself says its rows are transactions.
+
+A slow test set was a real defect, not a test nuisance. One 1.9 MB file took about 23 seconds a question, because a loop compared every row's name with every other. It now takes about 4, which is still slow for a phone. The test script also hid it: it stopped without a message when a set ran out of time, and two cut-off runs were first blamed on the machine. A check that can fail silently has to say so.
+
+## 2026-12-21: read once at upload, and rounds that slow down
+
+The owner pointed out that a document should be read once, at upload, and never again per question. Measured on the test machine: ordinary documents already do this (2 to 15 ms a question after the first), but a 26,000-row sheet takes 2 to 8 s for every question, even a repeated one, because some readers re-read every row. Rule: work that depends only on the document belongs at upload. Also: over the later rounds hidden confident wrong answers kept falling while right answers stayed almost flat, so fixing one question type at a time was stopped.
+
+Handed over the same day: see "Start here" in `PROJECT_STATE.md`.
+
+## 2026-12-21: the type tag does not choose the reader
+
+Drawing the engine as a tree from the code showed that the document type (résumé, statement, invoice, medical, letter, law, general) is used for the summary and for questions like "in the invoice", not to pick a reader. Every reader checks the document for itself and the first that answers wins. The owner's idea, tag the document at upload and go straight to its branch, is only half built. Also: invoices, statements, letters and law have no word list to add to; their words are inside the code. Not started; waiting for the owner. Walkthrough: `docs/reports/engine-tree-walkthrough-2026-12-21.html`.
+
+## 2026-12-21: judge the question as it was understood, not as it was typed
+
+The answer check (`ShapeGate`) compared the found field with the words the user typed. It ran after typing slips, Hinglish, short forms and follow-ups had already been worked out, but did not use them, so right answers were turned into "I couldn't find that". 10 engine tests failed; the question runner used on this branch does not include them, so nobody saw it. **Run `./gradlew :engine:test` as well as `run-all.sh`.**
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| "saal mein kitni chhutti", "how much storge" refused | The check reads the question both as typed and as understood |
+| "The controller" after "the PUMP or the CONTROLLER?" refused | The check uses the question that was being answered (`resolvedQuestion`) |
+| "HRA", "PF" refused against House Rent Allowance, Provident Fund | A label's initials name it |
+| "How much do I owe" refused against "Total" | Owe, payable, due, outstanding, total and amount are one thing on a bill, unless the question names something else ("demurrage") |
+| "How many documents?", "email id", "bill no", "when was this signed?" refused | The number, ID and signatory rules no longer fire on these |
+| "Address" and "which city" on a bank statement gave the bank's branch | On a statement they mean the holder; the bank's own is asked for as the bank's or the branch's |
+| "Shipping address" gave the seller's address | The bill reader answers with the party's whole address |
+| "Received in total?" after "transactions on 7 Mar" gave the whole statement's total | It totals the transactions just listed |
+| A question about a chapter with no text under it crashed | Empty sections are allowed for |
+
+All 282 older engine tests pass, 4 of which also failed on `main`. No answer in the question sets was lost; confident wrong unchanged (87 on the committed sets).
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

@@ -1,0 +1,32 @@
+=== Document 1: invoice.txt ===
+T A X   I N V O I C E
+SUPPLIER   : Vertex Corrugators Pvt. Ltd.
+Plot 38, MIDC Phase 2, Ludhiana - 141003
+UDYAM NO.  : UDYAM-WB-05-8898816
+GSTIN: 35AABPG8530A1Z6  PAN: AABPG8530A
+CONSIGNEE  : Ridgeway Appliances Pvt. Ltd.
+INVOICE NO : TI/25-26/8371    DATE : 26/08/2025
+ORDER NO   : PO/2416/5854    ORDER DATE : 21/08/2025
+DESCRIPTION                      QTY        RATE          AMOUNT
+steel brackets              1383 Nos      349.50     4,83,358.50
+kraft paper rolls          337 rolls      429.50     1,44,741.50
+TAXABLE AMT                                          6,28,100.00
+CGST @ 9%                                              56,529.00
+SGST @ 9%                                              56,529.00
+Round off                                                   0.00
+NET PAYABLE                                          7,41,158.00
+Amount in words: Rupees Seven Lakh Forty-One Thousand One Hundred Fifty-Eight Only
+PAYMENT    : 45 DAYS FROM INVOICE DATE
+Due Date: 10-Oct-2025
+INTEREST @18% P.A. ON DELAYED PAYMENT
+Bank: Fictional Co-operative Bank, A/c No. 51172804082470, IFSC XFCB0004350
+
+=== Document 2: goods_receipt.eml ===
+From: stores.ridgeway@example.in
+Date: 07-Sep-2025
+Subject: Material inward - steel brackets
+Inward date: 03-Sep-2025
+Accepted on: 04-Sep-2025 (inv TI/25-26/8371)
+Note: payment 60 days per PO
+Regards,
+Ridgeway Appliances Pvt. Ltd.

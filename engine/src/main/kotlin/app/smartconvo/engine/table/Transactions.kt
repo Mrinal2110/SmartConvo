@@ -49,7 +49,7 @@ class Txn(
 }
 
 /** A table read as a bank or wallet statement. [chained] is true when every balance follows from the one before. */
-class Statement(val table: DocTable, val txns: List<Txn>, val currency: String?, val chained: Boolean) {
+class Statement(val table: DocTable, val txns: List<Txn>, val currency: String?, val chained: Boolean, val parts: List<DocTable> = listOf(table)) {
     val opening: BigDecimal? get() = txns.firstOrNull()?.let { t -> t.balance?.minus(t.amount) }
     val closing: BigDecimal? get() = txns.lastOrNull()?.balance
     val credits get() = txns.filter { it.isCredit }
@@ -74,7 +74,21 @@ object Transactions {
     }
 
     fun of(doc: app.smartconvo.engine.DocumentRevision): List<Statement> = synchronized(cache) {
-        cache.getOrPut(doc.key) { Tables.of(doc).mapNotNull { read(it) } }
+        cache.getOrPut(doc.key) { joinPages(Tables.of(doc).mapNotNull { read(it) }) }
+    }
+
+    /** A statement that runs over several pages repeats its header on each: same columns in a row means one statement. */
+    private fun joinPages(list: List<Statement>): List<Statement> {
+        val out = mutableListOf<Statement>()
+        for (s in list) {
+            val prev = out.lastOrNull()
+            if (prev != null && prev.table.columns.map { it.trim().lowercase() } == s.table.columns.map { it.trim().lowercase() } && prev.currency == s.currency) {
+                val txns = prev.txns + s.txns
+                val chained = txns.zipWithNext().all { (a, b) -> a.balance == null || b.balance == null || (a.balance + b.amount).compareTo(b.balance) == 0 }
+                out[out.size - 1] = Statement(prev.table, txns, prev.currency, chained, prev.parts + s.table)
+            } else out += s
+        }
+        return out
     }
 
     /** Day-first unless the table shows otherwise (a first part above 12, or US dollars). */
@@ -121,6 +135,10 @@ object Transactions {
         val amountCol = roles.indexOf(ColumnRole.AMOUNT).takeIf { it >= 0 }
             ?: if (debitCol == null && creditCol == null) table.columns.indices.firstOrNull { k -> k != balanceCol && k != dateCol && byContent(Money::isMoney).let { it != null } && table.rows.count { r -> r.text(k)?.let(Money::isMoney) == true } * 10 >= table.rows.size * 7 } else null
         if (amountCol == null && debitCol == null && creditCol == null) return null
+        // A price list (city, date, price, state) is not a statement: with no debit, credit or balance column, the table must
+        // name an amount and describe each row ("Description", "Narration"), as a signed-amount statement export does.
+        if (table.hasHeader && debitCol == null && creditCol == null && balanceCol == null &&
+            (ColumnRole.DETAILS !in roles || amountCol == null || !Regex("(?i)amount|transaction|txn|value|\\bamt\\b").containsMatchIn(table.columns[amountCol]))) return null
         val detailsCol = roles.indexOf(ColumnRole.DETAILS).takeIf { it >= 0 }
             ?: table.columns.indices.firstOrNull { k -> k != dateCol && k != amountCol && k != balanceCol && k != debitCol && k != creditCol && roles[k] != ColumnRole.VALUE_DATE && roles[k] != ColumnRole.REFERENCE }
         val refCol = roles.indexOf(ColumnRole.REFERENCE).takeIf { it >= 0 }
@@ -171,6 +189,15 @@ object Transactions {
             txns += Txn(r, date, TIME.find(dateText)?.value?.uppercase()?.replace(Regex("\\s+"), " "), kind, party, partyWord, upi, txnId, ref, amount, balance, cell!!)
         }
         if (txns.size < 2 || txns.size * 10 < table.rows.size * 7) return null
+        // A scan can lose a minus sign ("−404.31" read as "404.31"). Where the running balance moves by exactly the
+        // amount the other way, the balance is right and the sign was lost: money out stays money out.
+        for (i in 1 until txns.size) {
+            val prev = txns[i - 1].balance ?: continue
+            val t = txns[i]; val bal = t.balance ?: continue
+            val delta = bal - prev
+            if (delta.signum() != 0 && delta.compareTo(t.amount.negate()) == 0)
+                txns[i] = Txn(t.row, t.date, t.time, t.kind, t.party, t.partyWord, t.upi, t.txnId, t.reference, delta, t.balance, t.amountCell)
+        }
         val chained = txns.zipWithNext().all { (a, b) -> a.balance == null || b.balance == null || (a.balance + b.amount).compareTo(b.balance) == 0 }
         return Statement(table, txns, currency, chained)
     }

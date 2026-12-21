@@ -181,7 +181,13 @@
     "earlier",
     "beforehand",
     "notice",
-    "prior"
+    "prior",
+    "tell",
+    "telling",
+    "inform",
+    "informing",
+    "intimation",
+    "intimate"
    ]
   },
   {
@@ -485,6 +491,135 @@
     "text",
     "coursebook",
     "book"
+   ]
+  },
+  {
+   "name": "family",
+   "words": [
+    "spouse",
+    "wife",
+    "husband",
+    "partner",
+    "dependents",
+    "dependants",
+    "family"
+   ]
+  },
+  {
+   "name": "probation",
+   "words": [
+    "probation",
+    "probationary",
+    "trial"
+   ]
+  },
+  {
+   "name": "reimbursement",
+   "words": [
+    "reimburse",
+    "reimbursed",
+    "reimbursement",
+    "repaid",
+    "repay",
+    "refund",
+    "refunded"
+   ]
+  },
+  {
+   "name": "visitor",
+   "words": [
+    "visitor",
+    "visitors",
+    "guest",
+    "guests"
+   ]
+  },
+  {
+   "name": "revision",
+   "words": [
+    "revise",
+    "revised",
+    "revision",
+    "increase",
+    "increased",
+    "hike",
+    "hiked"
+   ]
+  },
+  {
+   "name": "pathologist",
+   "words": [
+    "pathologist",
+    "pathology"
+   ]
+  },
+  {
+   "name": "cardiologist",
+   "words": [
+    "cardiologist",
+    "cardiology",
+    "cardiac"
+   ]
+  },
+  {
+   "name": "radiologist",
+   "words": [
+    "radiologist",
+    "radiology"
+   ]
+  },
+  {
+   "name": "neurologist",
+   "words": [
+    "neurologist",
+    "neurology"
+   ]
+  },
+  {
+   "name": "nephrologist",
+   "words": [
+    "nephrologist",
+    "nephrology"
+   ]
+  },
+  {
+   "name": "gynaecologist",
+   "words": [
+    "gynaecologist",
+    "gynecologist",
+    "gynaecology",
+    "gynecology",
+    "obstetrics",
+    "obstetrician"
+   ]
+  },
+  {
+   "name": "paediatrician",
+   "words": [
+    "paediatrician",
+    "pediatrician",
+    "paediatrics",
+    "pediatrics",
+    "child specialist"
+   ]
+  },
+  {
+   "name": "orthopaedic",
+   "words": [
+    "orthopaedic",
+    "orthopedic",
+    "orthopaedics",
+    "orthopedics",
+    "ortho"
+   ]
+  },
+  {
+   "name": "date of issue",
+   "words": [
+    "issued",
+    "issue",
+    "dated",
+    "invoiced"
    ]
   }
  ],

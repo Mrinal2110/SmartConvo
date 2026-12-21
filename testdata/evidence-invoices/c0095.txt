@@ -1,0 +1,31 @@
+=== Document 1: invoice.txt ===
+Kaveri Polymers LLP | TAX INVOICE
+Plot 154, MIDC Phase 1, Pune - 411026
+Udyam: UDYAM-KA-06-5212769
+GSTIN: 13AABFB9987J1Z4  PAN: AABFB9987J
+Consignee: Tessaline Foods Pvt. Ltd.
+| Invoice No. | Invoice Date | PO No. | PO Date |
+|---|---|---|---|
+| TI/25-26/8392 | 12-Jun-2025 | PO/2664/5484 | 30-May-2025 |
+| # | Description | HSN | Qty | Rate (Rs.) | Amount (Rs.) |
+|---|---|---|---|---|---|
+| 1 | aluminium die castings | 7616 | 991 Nos | 1,266.00 | 12,54,606.00 |
+| | Taxable value | | | | 12,54,606.00 |
+| | CGST @ 2.5% | | | | 31,365.15 |
+| | SGST @ 2.5% | | | | 31,365.15 |
+| | Round off | | | | -1.70 |
+| | Invoice total (Rs.) | | | | 13,17,336.00 |
+Terms: payment within 45 days of acceptance; delivery within 14 days of PO.
+E. & O. E.
+Bank: Fictional Co-operative Bank, A/c No. 72410508172188, IFSC XFCB0008468
+
+=== Document 2: goods_receipt.eml ===
+From: receiving@tessaline.example.in
+Date: 16-Jun-2025
+Subject: GRN GRN-60517 - aluminium die castings
+| GRN No. | Received | Accepted | Remarks |
+|---|---|---|---|
+| GRN-60517 | 12-Jun-2025 | 14-Jun-2025 | OK (inv TI/25-26/8392) |
+Remark: invoice date per our register is 19-Jun-2025.
+Regards,
+Tessaline Foods Pvt. Ltd.

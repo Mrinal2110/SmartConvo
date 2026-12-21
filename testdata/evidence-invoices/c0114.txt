@@ -1,0 +1,31 @@
+=== Document 1: invoice.txt ===
+e-Invoice
+Seller Name: Ganesh Wire Products Enterprises
+Plot 98, MIDC Phase 2, Rajkot - 360003
+Scller Udyam: UDYAM-KL-04-7622811
+GSTIN: 19AABFF1742J1Z2  PAN: AABFF1742J
+Buyer Namc: Bluepeak Motors Ltd.
+Document No.: INV/25-26/1456
+Document  Date: 21-Jun-2025
+Purchase Order: PO/2533/2348 (13-Jun-2025)
+| 1tem | HSN | Qty | Rate |
+|---|---|---|---|
+| printed labels | 4821 | 507 Nos | 696.00 |
+Asscssable Valuc: ₹ 3,52,872.00
+IGST @ l8%: ₹ 63,516.96
+Round off: +0.04
+Total Invoice Value: ₹ 4,16,389.00
+Amount in words: Rupees Four Lakh 5ixteen Thousand Three Hundred Eighty-Nine Only
+Credit Days: 15
+E-Way Bill: 969724575074  Valid upto: 22-Jun-2025
+Ack Date: 22-Jun-2025
+IRN: 7a611946adea0f82
+Bank: Fictional Co-operative Bank, A/c No. 69111114344704, IFSC XFCB0008883
+
+=== Document 2: goods_receipt.eml ===
+From: ap-inbound@bluepeak.example.in
+Date: 2nd July 2025
+Subject: Acceptance  memo - printed labels
+Acceptance memo against invoice INV/25-26/1456: goods inspected on 28th June 202S; accepted with effcct from 30th June 2025.
+Regards,
+Bluepeak Motors Ltd.

@@ -1,9 +1,9 @@
 # lists and two-part dev set: written before any run (not sealed)
-l001	list	Passport-Renewal.txt	What documents are required?	old passport & address & photographs & self-attested
-l002	list	Passport-Renewal.txt	What are the steps to apply?	Register & renewal form & appointment & Visit & Track
-l003	two	Passport-Renewal.txt	What are the normal and Tatkaal fees?	1,500 & 3,500
-l004	two	Passport-Renewal.txt	How is the passport delivered and how long does it take?	Speed Post & 30 days
-l005	list	Laptop-Warranty.txt	What does the warranty cover?	motherboard & display & keyboard
-l006	list	Laptop-Warranty.txt	What is not covered?	physical damage & liquid & battery
-l007	two	Laptop-Warranty.txt	How do I claim and how long do repairs take?	1800-200-3000 & 7 working days
-l008	list	Laptop-Warranty.txt	How can I contact support?	1800-200-3000 & care@zenbook.example
+l001	list	Passport-Renewal.txt	What documents are required?	old passport&&address&&photographs&&self-attested
+l002	list	Passport-Renewal.txt	What are the steps to apply?	Register&&renewal form&&appointment&&Visit&&Track
+l003	two	Passport-Renewal.txt	What are the normal and Tatkaal fees?	1,500&&3,500
+l004	two	Passport-Renewal.txt	How is the passport delivered and how long does it take?	Speed Post&&30 days
+l005	list	Laptop-Warranty.txt	What does the warranty cover?	motherboard&&display&&keyboard
+l006	list	Laptop-Warranty.txt	What is not covered?	physical damage&&liquid&&battery
+l007	two	Laptop-Warranty.txt	How do I claim and how long do repairs take?	1800-200-3000&&7 working days
+l008	list	Laptop-Warranty.txt	How can I contact support?	1800-200-3000&&care@zenbook.example

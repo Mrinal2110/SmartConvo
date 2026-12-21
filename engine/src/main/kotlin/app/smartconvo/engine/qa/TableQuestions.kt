@@ -43,7 +43,7 @@ class TableQuestions {
         val ql = q.lowercase()
         followUp(ql)?.let { return it }
         if (statements.isNotEmpty()) statementAnswer(q, ql, statements)?.let { return it }
-        val others = tables.filter { t -> statements.none { it.table === t } }
+        val others = tables.filter { t -> statements.none { s -> s.parts.any { it === t } } }
         grandTotal(ql, others)?.let { return it }
         totalsRow(ql, others)?.let { return it }
         return tableAnswer(q, ql, others, statements)
@@ -54,7 +54,10 @@ class TableQuestions {
     /** "What is the total?": the money on the table's Total row (the last one when there are several). */
     private fun grandTotal(ql: String, tables: List<DocTable>): AnswerRecord? {
         if (!GRAND_TOTAL_Q.matches(ql)) return null
-        val row = tables.flatMap { it.totals }.lastOrNull { r -> Regex("(?i)\\b(?:grand\\s+)?total\\b|amount\\s+due|net\\s+payable").containsMatchIn(r.label) } ?: return null
+        // "Total Discount", "Total Tax", "Total Items" are totals of something else: never the bill's total.
+        val partial = Regex("(?i)\\b(discount|savings?|saved|tax|gst|cgst|sgst|igst|cess|items?|qty|quantity|taxable|tds|round(ed)?\\s*off)\\b")
+        val rows = tables.flatMap { it.totals }.filter { r -> Regex("(?i)\\b(?:grand\\s+)?total\\b|amount\\s+due|net\\s+payable").containsMatchIn(r.label) && !partial.containsMatchIn(r.label) }
+        val row = rows.lastOrNull { Regex("(?i)\\bgrand\\s+total|amount\\s+due|net\\s+payable|total\\s+payable").containsMatchIn(it.label) } ?: rows.lastOrNull() ?: return null
         val cell = row.cells.filterNotNull().lastOrNull { Money.isMoney(it.text) } ?: return null
         val text = "The total is ${cell.text.trim()}."
         return AnswerRecord(Outcome.ANSWERED, text, text, field = "Total", rawValue = cell.text.trim(), citations = listOf(cite(cell)))
@@ -80,6 +83,14 @@ class TableQuestions {
 
     // ------------------------------------------------------------------ follow-ups on the last list
 
+    /** "Received in total?" right after "transactions on 7 Mar": the total of the transactions just listed, not of the whole statement. */
+    fun totalOfLast(q: String): AnswerRecord? {
+        val st = lastStatement ?: return null
+        if (lastList.isEmpty() || !TOTAL_FOLLOW_UP.matches(q.trim())) return null
+        val dir = direction(q.lowercase()) ?: return null
+        return listAnswer(st, lastList.filter { t -> if (dir > 0) t.isCredit else !t.isCredit }, if (dir > 0) "money received" else "money out", null)
+    }
+
     private fun followUp(ql: String): AnswerRecord? {
         val list = lastList
         val st = lastStatement ?: return null
@@ -97,6 +108,10 @@ class TableQuestions {
     }
 
     // ------------------------------------------------------------------ statements
+
+    private val NAMED_PARTY = Regex("\\b(?:the|at|to|from|for|with)\\s+([A-Z][A-Za-z&'.-]+(?:\\s+[A-Z0-9][A-Za-z0-9&'.-]*)*)")
+    private val MONTH_WORDS = setOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+        "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "upi", "neft", "imps", "rtgs", "atm")
 
     private fun statementAnswer(q: String, ql: String, statements: List<Statement>): AnswerRecord? {
         val date = statements.firstNotNullOfOrNull { s -> questionDate(ql, s)?.let { s to it } }
@@ -130,7 +145,14 @@ class TableQuestions {
         if (Regex("\\bupi\\b").containsMatchIn(ql)) { picked = picked.filter { it.upi != null || it.kind.contains("UPI", true) }; filters += "UPI" }
         if (ql.contains("interest")) { picked = picked.filter { it.kind.contains("interest", true) }; filters += "interest" }
         if (ql.contains("bank account")) { picked = picked.filter { it.kind.contains("bank account", true) }; filters += "from your bank account" }
-        partyFilter(ql, st)?.let { (name, ts) -> picked = picked.filter { it in ts }; filters += name }
+        val party = partyFilter(ql, st)
+        party?.let { (name, ts) -> picked = picked.filter { it in ts }; filters += name }
+        // "How much was the Larkspur Hardware transaction?" when no row names Larkspur: not the statement's totals.
+        if (party == null) NAMED_PARTY.find(q)?.groupValues?.get(1)?.let { name ->
+            val first = name.split(' ').first().lowercase()
+            if (first !in MONTH_WORDS && st.txns.none { t -> listOfNotNull(t.party, t.kind).any { it.lowercase().contains(first) } })
+                return rec(Outcome.MISSING, "I couldn't find a transaction for $name in this statement.")
+        }
         val what = filters.joinToString(", ").ifEmpty { "transactions" }
 
         EXTREME.find(ql)?.let { m -> return extreme(st, picked, m, ql) }
@@ -571,6 +593,7 @@ class TableQuestions {
         private const val ORD = "(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|second last|last|\\d{1,4}(?:st|nd|rd|th)?)"
         private val ROW_POSITION = Regex("\\b(?:the\\s+)?$ORD\\s+(?:row|transaction|entry|line item|item|payment|line)\\b|\\brow\\s+(?:no\\.?\\s*|number\\s*|#)?(\\d{1,4})\\b")
         private val ORDINAL_ONLY = Regex("^(?:and\\s+)?(?:the\\s+)?$ORD(?:\\s+one)?\\s*\\??$")
+        private val TOTAL_FOLLOW_UP = Regex("(?i)(?:and\\s+)?(?:how much\\s+)?(?:received|credited|came in|spent|paid|sent|debited|went out)\\s+(?:in total|altogether|in all)\\s*\\??")
         private val ONLY_FOLLOW_UP = Regex("^(?:and\\s+)?(?:only|just)\\b")
         private val ID_TOKEN = Regex("\\b(?=[A-Za-z0-9]*\\d)[A-Za-z]{0,3}\\d{6,}\\b")
         private val REF_WORDS = Regex("\\b(reference|ref|transaction id|txn|utr|upi ref)\\b")

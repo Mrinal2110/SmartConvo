@@ -1,0 +1,31 @@
+=== Document 1: invoice.txt ===
+e-Invoice
+Seller Name: Narmada Precision Tools LLP
+Plot 113, MIDC Phase 2, Coimbatore - 641021
+Seller Udyam: UDYAM-DL-24-9706833
+GSTIN: 28AABPD4091A1Z4  PAN: AABPD4091A
+Buyer Name: Bluepeak Motors Ltd.
+Document No.: INV/26-27/6418
+Document Date: 3rd April 2026
+Purchase Order: PO/2611/5052 (16th March 2026)
+| Item | HSN | Qty | Rate |
+|---|---|---|---|
+| HDPE granules | 3901 | 864 kg | 22.00 |
+Assessable Value: ₹19,008.00
+IGST @ 12%: ₹2,280.96
+Round off: +0.04
+Total Invoice Value: ₹21,289.00
+Amount in words: Rupees Twenty-One Thousand Two Hundred Eighty-Nine Only
+Payment Terms: 21 days post acceptance
+E-Way Bill: 501171889667  Valid upto: 3rd April 2026
+Ack Date: 4th April 2026
+IRN: 309dde5358ea332f
+Bank: Fictional Co-operative Bank, A/c No. 26799196957338, IFSC XFCB0008319
+
+=== Document 2: goods_receipt.eml ===
+From: ap-inbound@bluepeak.example.in
+Date: 09-Apr-2026
+Subject: Acceptance memo - HDPE granules
+We acknowledge acceptance of the goods against invoice INV/26-27/6418 on 07-Apr-2026.
+Regards,
+Bluepeak Motors Ltd.
