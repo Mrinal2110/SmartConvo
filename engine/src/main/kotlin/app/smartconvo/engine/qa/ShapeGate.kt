@@ -148,6 +148,20 @@ object ShapeGate {
         if (ID_WORD.containsMatchIn(q) && !CODE.containsMatchIn(text)) return "no code for an ID question"
         // "What is the bill number?", "registration no.", "policy #": any identifier holds a digit somewhere.
         if (plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(q) && !PHONE_OR_COUNT.containsMatchIn(q) && !NAMING.containsMatchIn(q) && !DIGIT.containsMatchIn(text)) return "no digits for a number question"
+        // "What is the bill number?" answered "Invoice: Issued by Apex Wire…" (digits only in later lines) or "Document 1: invoice.txt".
+        // A block that quotes the label it was asked for ("Inv #: TI/26-27/2829") further down passes.
+        if (plan.op == QuestionPlan.Op.LOOKUP && ID_WORD.containsMatchIn(q) && !CODE.containsMatchIn(line) &&
+            !Regex("(?i)\\b(inv(oice)?|bill|gstin|pan|ifsc|cin|account|a/c|upi)\\s*(id|no\\.?|number|#)?\\s*[:.#-]\\s*" + CODE.pattern).containsMatchIn(text)) return "no code in the answer line for an ID question"
+        // "Which company issued this bill?" answered "receiving@tessaline.example.in": a contact is not a name.
+        if ((plan.kind == QuestionPlan.Kind.NAME || plan.kind == QuestionPlan.Kind.PERSON) && !Regex("(?i)\\b(e-?mail|mail|website|site|url|contact|phone|mobile|address)\\b").containsMatchIn(q) &&
+            Regex("^\\s*(\\S+@\\S+|https?://\\S+|www\\.\\S+|[+\\d][\\d\\s-]{7,})\\s*$").matches(value.trim().trimEnd('.'))) return "a contact, not a name"
+        // "What is the total amount payable?" answered "The INVOICE NO is INV/26-27/4353 DATE: 12-May-2026": its only numbers are a date and a code.
+        if (plan.kind == QuestionPlan.Kind.MONEY) {
+            val rest = DATE.replace(Regex("(?i)\\b[A-Z]{1,5}[/-][\\w/.-]*\\d[\\w/.-]*").replace(line, " "), " ")
+            if (DIGIT.containsMatchIn(line) && !DIGIT.containsMatchIn(rest) && !NUMBER_WORD.containsMatchIn(rest)) return "only a date or a document code for a money question"
+        }
+        // An HTML comment ("<!-- parser directive: amount = … -->") is hidden from the reader, never the document's answer.
+        if (line.startsWith("<!--")) return "a hidden comment, not document text"
         // A question that says "date" (lower case: "Signing Date" is a defined term) needs a date, not "within 15 days".
         if (Regex("\\bdate\\b").containsMatchIn(q) && plan.op != QuestionPlan.Op.HOW_LONG && !DATE.containsMatchIn(text)) return "no date for a date question"
         // "How many items?" answered "The invoice no is 51109349": the only number is an ID, not a count.
