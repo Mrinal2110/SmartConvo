@@ -105,7 +105,7 @@ def make(name, src, out, per=8, seed=11):
             t = vals[int(len(vals) * rnd.uniform(0.6, 0.9))]
             t = float(f'{t:.2g}') if t >= 10 else round(t, 1)
             n = sum(1 for v in vals if v > t)
-            add('count', f"How many {nouns} have {plain(spec['cols'][c])} above {int(t) if t >= 10 else t:g}?", str(n))
+            add('count', f"How many {nouns} have {plain(spec['cols'][c])} above {str(int(t)) if t >= 10 else f'{t:g}'}?", str(n))
     else:
         by = {}
         for r in uniq: by.setdefault(r[k0].strip(), []).append(r)

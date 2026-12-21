@@ -23,7 +23,7 @@ object ShapeGate {
     )
     // "PAN" the card, not "Pan 40" the tablet: bare acronyms only in capitals, otherwise with "number"/"no".
     private val ID_WORD = Regex("\\b(GSTIN|IFSC|PAN|CIN|UPI ID)\\b|(?i)\\b(gstin|ifsc( code)?|(pan|cin|tan|gst|invoice|account|upi) ?(no\\.?|number|#|card|id))(?!\\w)")
-    private val CODE = Regex("\\b(?=[A-Za-z0-9@.]*\\d)[A-Za-z0-9@.]{5,}\\b")
+    private val CODE = Regex("(?=[A-Za-z0-9@./-]*\\d)[A-Za-z0-9@][A-Za-z0-9@./-]{3,}")
 
     fun check(question: String, plan: QuestionPlan.Plan?, a: AnswerRecord): AnswerRecord {
         if (plan == null || a.outcome != Outcome.ANSWERED) return a
@@ -42,7 +42,7 @@ object ShapeGate {
         // A count line ("60 citys: Mumbai, ...") leads with its number; a one-row cell line does not count anything.
         val value = ONE_ROW.matchEntire(line)?.groupValues?.get(1)
             ?: if (line.first().isDigit()) line else line.substringAfterLast(": ", line).ifBlank { line }
-        if (ID_WORD.containsMatchIn(q) && !CODE.containsMatchIn(value)) return "no code for an ID question"
+        if (ID_WORD.containsMatchIn(q) && !CODE.containsMatchIn(text)) return "no code for an ID question"
         val numeric = plan.kind == QuestionPlan.Kind.MONEY || plan.kind == QuestionPlan.Kind.PERCENT ||
             (plan.kind == QuestionPlan.Kind.QUANTITY && plan.op == QuestionPlan.Op.COUNT)
         if (numeric && !DIGIT.containsMatchIn(value) && !NUMBER_WORD.containsMatchIn(value)) return "no number for a ${plan.kind.name.lowercase()} question"

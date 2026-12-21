@@ -69,6 +69,10 @@ object QuestionPlan {
             Op.WHICH, Op.COMPARE -> Kind.NAME
             Op.SECTION, Op.WHY, Op.HOW, Op.EVENT, Op.DEFINE, Op.LIST, Op.MULTI -> Kind.TEXT
             else -> when {
+                // "Which company issued this bill?" asks for a name; "What is the bill number?" for an identifier.
+                Regex("^(which|who|whose)\\b").containsMatchIn(l) -> Kind.NAME
+                Regex("\\b(number|no\\.?|id|code|name|called|gstin|ifsc|pan)\\b").containsMatchIn(l) &&
+                    !Regex("\\b(how much|amount|total|sum|value|cost|price)\\b").containsMatchIn(l) -> Kind.VALUE
                 Regex("\\b(percent|percentage|rate|%)").containsMatchIn(l) -> Kind.PERCENT
                 MONEY.containsMatchIn(l) -> Kind.MONEY
                 op == Op.CALCULATE && Regex("\\b(days|months|weeks|years)\\b").containsMatchIn(l) -> Kind.DURATION

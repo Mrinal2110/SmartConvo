@@ -1,0 +1,30 @@
+=== Document 1: invoice.txt ===
+INVOICE
+M/s Indus Precision Tools Enterprises
+Plot 52, MIDC Phase 3, Pune - 411026
+Udyam Regn: UDYAM-TN-17-2409090
+GSTIN: 10AABFH8330F1Z2  PAN: AABFH8330F
+Ship to / Bill to: Ridgeway Appliances Pvt. Ltd.
+Inv #: SI/25-26/9161
+Dt.: 08-May-2025
+Ord. Ref.: PO/2512/0233 / 23/04/2025
+| Item | HSN | Qty | Rate |
+|---|---|---|---|
+| corrugated boxes 5-ply | 4819 | 4305 Nos | 1,408.50 |
+Basic Amt: Rs. 60,63,592.50
+CGST @ 9%: Rs. 5,45,723.32
+SGST @ 9%: Rs. 5,45,723.33
+Round off: -0.15
+Total Amt Due: Rs. 71,55,039/-
+Pymt: 45 days net
+Disp. dt: 09-May-2025  Trpt: Swift Roadlines
+Quote validity: 14 days.
+Delivery: within 14 days.
+
+=== Document 2: goods_receipt.eml ===
+From: quality@ridgeway.example.in
+Date: 21/05/2025
+Subject: Re: material corrugated boxes 5-ply
+Rcvd 19/05/2025. Accptd 20/05/2025. Inv SI/25-26/9161.
+Regards,
+Ridgeway Appliances Pvt. Ltd.

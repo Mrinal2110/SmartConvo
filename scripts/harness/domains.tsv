@@ -47,3 +47,13 @@ unemployment	tables
 invoices	invoices
 inv2	invoices
 inv2-heldout	invoices
+evidence-invoices	invoices
+bank-statements	tables
+ibrd-india-loans	tables
+ibrd-data-dictionary	tables
+ipl-auction	tables
+invoice-tax-rules	tables
+apple-india-xlsx	tables
+china-entry-rules	tables
+eu-neet-youth	tables
+image-only-pages	images

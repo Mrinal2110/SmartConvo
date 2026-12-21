@@ -1,0 +1,21 @@
+=== Document 1: invoice.txt ===
+INVOICE
+Issued by Kaveri Printers & Co.
+Plot l20, MIDC Phase 1, Hosur - 635126
+(Udyam UDYAM-TS-05-1682177)
+GSTIN 22AABCC9594G1Z5
+Issued to Haldor Pharma Ltd.
+This is  invoice numbcr INV/26-27/9293, issued on 4th June 2026, covering 692 Nos of corrugated boxes 5-ply at Rs. 808.0O per Nos supplied against order PO/2496/6l53 of 30th May 2026. Before tax the value comes to Rs. 5,59,136/-; with GST of Rs. 67,096.32 the bill totals Rs. 6,26,232/-, that is Rupees Six Lakh Twenty-Six Thousand Two Hundred Thirty-Two Only.
+Sett1ement is expected 45 days after you accept the goods.
+Warranty: 7 months from dispatch.
+The goods left our works on 4th June 2O26.
+For Kaveri Printers & Co.
+Authorised Signatory
+
+=== Document 2: goods_receipt.eml ===
+From: qa@haldor.example.in
+Date: 12 June 2026
+Subject: Your consignment of  corrugated boxes 5-ply
+Hello, this is to confirm acceptance of your goods against invoice INV/26-27/9293 as of 11 June 2026.
+Regards,
+Haldor Pharma Ltd.

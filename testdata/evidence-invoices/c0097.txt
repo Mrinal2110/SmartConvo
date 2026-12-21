@@ -1,0 +1,30 @@
+=== Document 1: invoice.txt ===
+Apex Fasteners Pvt. Ltd. | TAX INVOICE
+Plot 60, MIDC Phase 2, Ludhiana - 141003
+Udyam: UDYAM-GJ-03-2708309
+GSTIN: 21AABCJ3070G1Z7  PAN: AABCJ3070G
+Consignee: Haldor Pharma Ltd.
+| Invoice No. | Invoice Date | PO No. | PO Date |
+|---|---|---|---|
+| TI/25-26/8328 | 27-Nov-2025 | PO/2567/0879 | 13-Nov-2025 |
+| # | Description | HSN | Qty | Rate (Rs.) | Amount (Rs.) |
+|---|---|---|---|---|---|
+| 1 | brass fittings | 7412 | 3615 Nos | 524.00 | 18,94,260.00 |
+| 2 | aluminium die castings | 7616 | 2471 Nos | 291.00 | 7,19,061.00 |
+| | Taxable value | | | | 26,13,321.00 |
+| | IGST @ 12% | | | | 3,13,598.52 |
+| | Round off | | | | 0.48 |
+| | Invoice total (Rs.) | | | | 29,26,920.00 |
+Terms: payment within 45 days of acceptance; delivery within 10 days of PO.
+E. & O. E.
+Bank: Fictional Co-operative Bank, A/c No. 58611809515165, IFSC XFCB0001557
+
+=== Document 2: goods_receipt.eml ===
+From: receiving@haldor.example.in
+Date: 04-Dec-2025
+Subject: GRN GRN-99302 - brass fittings
+| GRN No. | Received | Accepted | Remarks |
+|---|---|---|---|
+| GRN-99302 | 01-Dec-2025 | 02-Dec-2025 | OK (inv TI/25-26/8328) |
+Regards,
+Haldor Pharma Ltd.

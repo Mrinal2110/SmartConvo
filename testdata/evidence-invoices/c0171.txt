@@ -1,0 +1,28 @@
+=== Document 1: invoice.txt ===
+Sai Textiles LLP | TAX INVOICE
+Plot 202, MIDC Phase 3, Hosur - 635126
+GSTIN: 23AABCE9472G1Z6  PAN: AABCE9472G
+Consignee: Tessaline Foods Pvt. Ltd.
+| Invoice No. | Invoice Date | PO No. | PO Date |
+|---|---|---|---|
+| INV/26-27/2460 | 16/09/2026 | PO/2579/9700 | 24/08/2026 |
+| # | Description | HSN | Qty | Rate (Rs.) | Amount (Rs.) |
+|---|---|---|---|---|---|
+| 1 | printed labels | 4821 | 3230 Nos | 310.50 | 10,02,915.00 |
+| | Taxable value | | | | 10,02,915.00 |
+| | IGST @ 12% | | | | 1,20,349.80 |
+| | Round off | | | | 0.20 |
+| | Invoice total (Rs.) | | | | 11,23,265.00 |
+Terms: delivery within 14 days of PO.
+E. & O. E.
+Bank: Fictional Co-operative Bank, A/c No. 52230565950657, IFSC XFCB0007214
+
+=== Document 2: goods_receipt.eml ===
+From: receiving@tessaline.example.in
+Date: 23/09/2026
+Subject: GRN GRN-66737 - printed labels
+| GRN No. | Received | Accepted | Remarks |
+|---|---|---|---|
+| GRN-66737 | 20/09/2026 | 22/09/2026 | OK (inv INV/26-27/2460) |
+Regards,
+Tessaline Foods Pvt. Ltd.
