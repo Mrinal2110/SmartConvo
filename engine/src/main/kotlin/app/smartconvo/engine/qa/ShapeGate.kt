@@ -235,7 +235,7 @@ object ShapeGate {
             val first = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
             Regex("^[A-Z][\\w ()'&/.-]{0,60}? for [^:]{1,120}?(?::\\s*| is )(.*)$").find(first)?.let { m ->
                 val v = m.groupValues[1].trim()
-                if (!Regex("^(about |around |approximately )?\\d[\\d,]*(\\.0+)?(\\.\\d+\\s*[kKmMlL])?([kK]|\\s*(lakh|crore|million|thousand))?\\b").containsMatchIn(v)) return "a field from one row, not a count, for a how-many question"
+                if (!Regex("^(about |around |approximately )?\\d[\\d,]*(\\.0+)?(\\.\\d+\\s*[kKmMlL])?([kK]|\\s*(lakh|crore|million|thousand))?(?!\\w|\\.\\d|[eE][-+]?\\d)").containsMatchIn(v)) return "a field from one row, not a count, for a how-many question"
             }
             // "How many loans did India get?" answered 7.45E-9 from Loans Held: things are counted in whole numbers.
             val ns = Regex("(?<![\\w.])\\d[\\d,]*(?:\\.\\d+)?(?:[eE]-?\\d+)?(?![\\w.])").findAll(value).map { it.value.replace(",", "") }.toList()
