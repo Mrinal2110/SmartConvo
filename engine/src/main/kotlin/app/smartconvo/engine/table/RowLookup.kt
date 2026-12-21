@@ -46,6 +46,7 @@ object RowLookup {
         return direct * 10 + (matched - direct) * 8 - unmatched
     }
 
+    private val TIME_UNITS = setOf("days", "weeks", "months", "years", "hours", "minutes", "episodes", "nights")
     private val ID_WORDS = setOf("id", "code", "no", "num", "number", "ids", "codes")
     private val UNITS = setOf("km", "ha", "kg", "tons", "tonnes", "rs", "inr", "usd", "lpa", "cr", "lakh", "mins", "minutes", "hrs", "hours", "pct", "percent", "in", "per", "of", "sq", "m", "cm", "mm")
     private fun stem(w: String) = w.removeSuffix("s").removeSuffix("e")
@@ -316,6 +317,14 @@ object RowLookup {
         val keyCols0 = cols.filter { c -> KEYISH.containsMatchIn(words(t.columns[c]).joinToString(" ")) && !numericCol(t, c) }
         val namesRow = keyCols0.any { c -> t.rows.any { r -> r.text(c)?.trim()?.lowercase()?.let { v -> v.length >= 3 && v.any(Char::isLetter) && Regex("(?<![a-z0-9])" + Regex.escape(v) + "(?![a-z0-9])").containsMatchIn(ql0) } == true } }
         val counted = Regex("(?i)(?:^\\s*how many|\\bnumber of)\\s+([a-z]+(?:\\s+(?:with|of)\\s+[a-z]+)?)").find(q)?.groupValues?.get(1)?.let { words(it).filter { w -> w !in STOP } }.orEmpty()
+        // "How many days was Tamil season 1?" asks for a length, not for how many rows say Tamil. Unless the rows themselves are days
+        // (a column named for the unit) or the question sets a threshold, the row count is the wrong thing.
+        val unit = counted.firstOrNull()?.takeIf { it in TIME_UNITS }
+        if (unit != null && !Regex("(?i)\\b(above|over|more than|greater than|exceeding|below|under|less than|fewer than|at least|at most)\\b").containsMatchIn(q) &&
+            cols.none { c -> words(t.columns[c]).any { stem(it) == stem(unit) } }) {
+            val text = "I couldn't find how many $unit in ${t.doc.name}. Counting its rows would not answer that."
+            return AnswerRecord(Outcome.MISSING, text, text)
+        }
         if (namesRow && counted.isNotEmpty() && cols.any { c -> numericCol(t, c) && words(t.columns[c]).none { it in setOf("code", "id", "no", "num") } && score(t.columns[c], counted) >= 5 }) return null
         // "How many districts have murders above 52?": rows whose number in the named column passes the threshold.
         Regex("(?i)\\b(above|over|more than|greater than|exceeding|below|under|less than|fewer than)\\s+(\\d[\\d,]*(?:\\.\\d+)?)").find(q)?.let { m ->
