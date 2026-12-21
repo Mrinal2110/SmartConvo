@@ -34,7 +34,9 @@ object ShapeGate {
         }
         if (a.outcome != Outcome.ANSWERED) return a
         val label = a.field ?: text.lineSequence().firstOrNull()?.substringBefore(": ", "")?.takeIf { it.isNotBlank() && it.split(' ').size <= 6 }
-        val why = reason(question, plan, text) ?: offField(question, a.field) ?: titleSwap(question, label) ?: return a
+        // "The INVOICE NO is INV/26-27/2089" for an MSME registration question: a stated label is checked like a field.
+        val stated = a.field ?: Regex("^(?:The )?([A-Za-z][A-Za-z ./]{1,40}?) is (?=\\S)").find(text.trim())?.groupValues?.get(1)?.takeIf { it.split(' ').size <= 4 && plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(question) }
+        val why = reason(question, plan, text) ?: idKind(question, stated) ?: offField(question, stated) ?: titleSwap(question, label) ?: return a
         val msg = "I couldn't find that in your documents."
         return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $why"))
     }
@@ -81,11 +83,13 @@ object ShapeGate {
 
     // Capitalised words after the first word: "Uber Eats", "Hogwarts". All-capital acronyms (SGPT, GST) are left out.
     private val NAME = Regex("(?<=\\s)[A-Z][a-z][a-zA-Z'&-]*(?:\\s+[A-Z][a-z][a-zA-Z'&-]*)*")
-    private val ANY_ID = Regex("\\b(number|no\\.|#|id|registration|regn|udyam|gstin|licen[cs]e)(?!\\s+of\\b)", RegexOption.IGNORE_CASE)
-    private val PHONE_OR_COUNT = Regex("\\b(how many|number of|total number)\\b", RegexOption.IGNORE_CASE)
-    private val LABEL_CODE = Regex("(?i)\\b(inv(oice)?|bill|gstin|pan|ifsc|cin|account|a/c|upi|udyam|msme|regn|registration|licen[cs]e|policy|order|po|ref(erence)?)\\.?\\s*(id|no\\.?|number|#|reg\\.?)?\\s*[:.#-]\\s*(?=[A-Za-z0-9@./-]*\\d)[A-Za-z0-9@][A-Za-z0-9@./-]{3,}")
+    private val ANY_ID = Regex("\\b(number|no\\.|#|id|registration|regn|reg\\.|udyam|msme|gstin|licen[cs]e)(?!\\s+of\\b)", RegexOption.IGNORE_CASE)
+    // "number of employees" counts; "registration number of the supplier" names an ID, so "number of" needs a plural after it.
+    private val PHONE_OR_COUNT = Regex("\\b(how many|total number)\\b|(?<!(registration|account|invoice|policy|bill|order|reg\\.|serial|gstin|phone|mobile|contact) )\\bnumber of (the )?[a-z]+s\\b", RegexOption.IGNORE_CASE)
+    private val LABEL_CODE = Regex("(?i)\\b(inv(oice)?|bill|gstin|pan|ifsc|cin|account|a/c|upi|udyam|msme|regn|registration|licen[cs]e|policy|order|po|ref(erence)?)\\.?\\s*(id|no\\.?|number|#|reg\\.?)?\\s*(?:[:.#-]|is)\\s*(?=[A-Za-z0-9@./-]*\\d)[A-Za-z0-9@][A-Za-z0-9@./-]{3,}")
     private val COMPANY = Regex("(?i)\\b(pvt|private|ltd|limited|llp|inc|corp|corporation|enterprises|industries|traders|& co)\\b\\.?")
-    private val NAMING = Regex("\\b(called|named|name of|mean|means|stand for)\\b", RegexOption.IGNORE_CASE)
+    // "the supplier named on the bill" points at a party; it doesn't ask what something is called.
+    private val NAMING = Regex("\\b(called|named(?! (on|in|as|above|below))|name of|mean|means|stand for)\\b", RegexOption.IGNORE_CASE)
     private val ID_LABEL = Regex("(?i)\\b(no\\.?|number|id|#|code)\\s*(is|:)?\\s*\\d{5,}")
     private val PLAIN = Regex("[A-Z][a-z]+")
     private val DEMONYM = Regex("(ian|ish|ese|an|ch)$")
@@ -149,7 +153,7 @@ object ShapeGate {
         }?.let { return "the $it column was read, not what was asked" }
         if (ID_WORD.containsMatchIn(q) && !CODE.containsMatchIn(text)) return "no code for an ID question"
         // "What is the bill number?", "registration no.", "policy #": any identifier holds a digit somewhere.
-        if (plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(q) && !PHONE_OR_COUNT.containsMatchIn(q) && !NAMING.containsMatchIn(q) && !DIGIT.containsMatchIn(line) && !LABEL_CODE.containsMatchIn(text)) return "no digits for a number question"
+        if (plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(q) && !PHONE_OR_COUNT.containsMatchIn(q) && !NAMING.containsMatchIn(q) && (!DIGIT.containsMatchIn(line) || !DIGIT.containsMatchIn(value)) && !LABEL_CODE.containsMatchIn(text)) return "no digits for a number question"
         // "Who is the authorised signatory?" answered "Tessaline Foods Pvt. Ltd." or a goods-received note: a signatory is a person.
         if (Regex("(?i)\\b(signator(y|ies)|signed|signs|signing authority|authori[sz]ed person|contact person|proprietor)\\b").containsMatchIn(q) &&
             (COMPANY.containsMatchIn(value) || value.split(Regex("\\s+")).size > 8 || DATE.containsMatchIn(value) || '@' in value)) return "a company or a sentence, not a signatory's name"
@@ -207,6 +211,21 @@ object ShapeGate {
      * shape (two words shared) with the asked word swapped. A label sharing one word ("Manager" for "Branch Manager") passes.
      */
     private val ROLE_WORDS = setOf("officer", "manager", "director", "head", "secretary", "president", "chairman", "chairperson", "chair", "engineer", "executive", "administrator", "controller", "auditor", "counsel", "lead", "coordinator", "supervisor", "commissioner", "registrar", "dean", "principal", "treasurer", "inspector", "superintendent", "analyst", "architect", "partner")
+
+    /** "MSME registration number" answered from "Invoice No": both are numbers, but of different things. */
+    private val ID_KINDS = mapOf("msme" to "msme", "udyam" to "msme", "registration" to "msme", "regn" to "msme", "reg" to "msme",
+        "gstin" to "gst", "gst" to "gst", "pan" to "pan", "cin" to "cin", "ifsc" to "ifsc", "account" to "account", "a/c" to "account",
+        "policy" to "policy", "order" to "order", "po" to "order", "phone" to "phone", "mobile" to "phone", "licence" to "licence", "license" to "licence",
+        "invoice" to "invoice", "inv" to "invoice", "bill" to "invoice", "hsn" to "hsn", "sac" to "hsn")
+    private fun idKind(question: String, label: String?): String? {
+        if (label.isNullOrBlank()) return null
+        fun kinds(s: String, skipDoc: Boolean) = s.lowercase().split(Regex("[^a-z/]+")).mapNotNull { ID_KINDS[it] }.toSet()
+        // The question's own document word ("number shown on this invoice") is where, not which number.
+        val asked = kinds(question.replace(Regex("(?i)\\b(on|in|of|from|for) (this|the|my) (invoice|bill)\\b|\\b(issued|raised) (this|the) (invoice|bill)\\b"), " "), false)
+        val got = kinds(label, false)
+        if (asked.isEmpty() || got.isEmpty() || asked.any { it in got }) return null
+        return "the \"${label.trim()}\" number is not the ${asked.first()} number asked for"
+    }
 
     fun titleSwap(question: String, label: String?): String? {
         if (label.isNullOrBlank()) return null
