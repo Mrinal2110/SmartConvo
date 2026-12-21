@@ -1,0 +1,21 @@
+=== Document 1: invoice.txt ===
+INVOICE
+Issued by Apex Wire Products Pvt. Ltd.
+Plot 32, MIDC Phase 1, Hosur - 635126
+(Udyam UDYAM-WB-33-1661021)
+GSTIN 21AABFC5263C1Z5
+Issued to Bluepeak Motors Ltd.
+This is invoice number SI/26-27/5465, issued on 2 September 2026, covering 4368 rolls of kraft paper rolls at Rs. 348.50 per rolls and 246 rolls of kraft paper rolls at Rs. 890.50 per rolls supplied against order PO/2652/5938 of 30 July 2026. Before tax the value comes to Rs. 17,41,311/-; with GST of Rs. 87,065.55 the bill totals Rs. 18,28,377/-, that is Rupees Eighteen Lakh Twenty-Eight Thousand Three Hundred Seventy-Seven Only.
+Settlement is expected 45 days after you accept the goods.
+Warranty: 7 months from dispatch.
+The goods left our works on 2 September 2026.
+For Apex Wire Products Pvt. Ltd.
+Authorised Signatory
+
+=== Document 2: goods_receipt.eml ===
+From: qa@bluepeak.example.in
+Date: 10 September 2026
+Subject: Your consignment of kraft paper rolls
+Hello, your shipment against invoice SI/26-27/5465 arrived on 10 September 2026 and, following inspection, we accepted it on 10 September 2026.
+Regards,
+Bluepeak Motors Ltd.

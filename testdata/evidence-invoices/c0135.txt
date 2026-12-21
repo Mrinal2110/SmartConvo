@@ -1,0 +1,29 @@
+=== Document 1: invoice.txt ===
+T A X   I N V O I C E
+SUPPLIER   : Sai Castings Pvt. Ltd.
+Plot 40, MIDC Phase 3, Ludhiana - 141003
+UDYAM NO.  : UDYAM-KA-16-2492523
+GSTIN: 10AABPA9380H1Z3  PAN: AABPA9380H
+CONSIGNEE  : Ridgeway Appliances Pvt. Ltd.
+INVOICE NO : INV/26-27/4353    DATE : 12-May-2026
+ORDER NO   : PO/2459/1079    ORDER DATE : 08-Apr-2026
+DESCRIPTION                      QTY        RATE          AMOUNT
+brass fittings               247 Nos      979.50     2,41,936.50
+TAXABLE AMT                                          2,41,936.50
+CGST @ 9%                                              21,774.28
+SGST @ 9%                                              21,774.29
+Round off                                                  -1.93
+NET PAYABLE                                          2,85,485.00
+Amount in words: Rupees Two Lakh Eighty-Five Thousand Four Hundred Eighty-Five Only
+PAYMENT    : 21 DAYS FROM INVOICE DATE
+Due Date: 02-Jun-2026
+INTEREST @24% P.A. ON DELAYED PAYMENT
+Bank: Fictional Co-operative Bank, A/c No. 36102769982632, IFSC XFCB0001058
+
+=== Document 2: goods_receipt.eml ===
+From: stores.ridgeway@example.in
+Date: 20.05.2026
+Subject: Material inward - brass fittings
+Status: ACCEPTED (19.05.2026) (inv INV/26-27/4353)
+Regards,
+Ridgeway Appliances Pvt. Ltd.

@@ -1,0 +1,32 @@
+=== Document 1: invoice.txt ===
+e-Invoice
+Seller Name: Apex Printers Industries
+Plot 110, MIDC Phase 2, Hosur - 635126
+Seller Udyam: UDYAM-WB-32-4012589
+GSTIN: 33AABPF4617H1Z4  PAN: AABPF4617H
+Buyer Name: Tessaline Foods Pvt. Ltd.
+Document No.: TI/26-27/1693
+Document Date: 29th April 2026
+Purchase Order: PO/2583/5110 (14th April 2026)
+| Item | HSN | Qty | Rate |
+|---|---|---|---|
+| HDPE granules | 3901 | 529 kg | 118.50 |
+| HDPE granules | 3901 | 702 kg | 564.00 |
+Assessable Value: ₹4,58,614.50
+IGST @ 12%: ₹55,033.74
+Round off: -0.24
+Total Invoice Value: ₹5,13,648.00
+Amount in words: Rupees Five Lakh Forty-Three Thousand Sixty-Eight Only
+Payment Terms: 45 days post acceptance
+E-Way Bill: 734668390302  Valid upto: 30th April 2026
+Ack Date: 30th April 2026
+IRN: 4301bed458433d7c
+Bank: Fictional Co-operative Bank, A/c No. 55605937084279, IFSC XFCB0002920
+
+=== Document 2: goods_receipt.eml ===
+From: ap-inbound@tessaline.example.in
+Date: 14-May-2026
+Subject: Acceptance memo - HDPE granules
+Acceptance memo against invoice TI/26-27/1693: goods inspected on 10-May-2026; accepted with effect from 11-May-2026.
+Regards,
+Tessaline Foods Pvt. Ltd.

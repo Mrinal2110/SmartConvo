@@ -1,0 +1,42 @@
+# China and Hong Kong entry rules for international bachelor applicants (The Long Bet / mariascales.com, CC BY 4.0, see SOURCE.md). Long prose cells, coded keys (RU, mainland, tsinghua-university).
+# Answers computed from the CSVs before any engine run.
+c001	visa/fee	visa_by_passport.csv	How much is the study visa fee for a Russian passport holder going to mainland China?	2500
+c002	visa/free-days	visa_by_passport.csv	How many visa-free days does a Turkish passport get in mainland China?	0
+c003	visa/free-days	visa_by_passport.csv	How many visa-free days does a Serbian passport get in mainland China?	30
+c004	visa/free-days	visa_by_passport.csv	How many visa-free days does a German passport get in mainland China?	30
+c005	visa/fee	visa_by_passport.csv	How much is the study visa fee for a French passport holder going to mainland China?	45
+c006	visa/type	visa_by_passport.csv	Which visa does a Italian student need for mainland China?	X1
+c007	visa/type	visa_by_passport.csv	Which visa does a Polish student need for mainland China?	X1
+c008	visa/free-days	visa_by_passport.csv	How many visa-free days does a Russian passport get in Hong Kong?	14
+c009	visa/free-days	visa_by_passport.csv	How many visa-free days does a Turkish passport get in Hong Kong?	90
+c010	visa/fee	visa_by_passport.csv	How much is the study visa fee for a Serbian passport holder going to Hong Kong?	330
+c011	visa/fee	visa_by_passport.csv	How much is the study visa fee for a German passport holder going to Hong Kong?	330
+c012	visa/free-days	visa_by_passport.csv	How many visa-free days does a French passport get in Hong Kong?	90
+c013	visa/free-days	visa_by_passport.csv	How many visa-free days does a Italian passport get in Hong Kong?	90
+c014	visa/fee	visa_by_passport.csv	How much is the study visa fee for a Polish passport holder going to Hong Kong?	330
+c015	trap/row	visa_by_passport.csv	How much is the study visa fee for an Indian passport holder going to mainland China?	-
+c016	trap/row	visa_by_passport.csv	How many visa-free days does a Japanese passport get in Hong Kong?	-
+c017	trap/column	visa_by_passport.csv	How much tuition does a German student pay in Hong Kong?	-
+c018	admission/csca	admission_cycle.csv	Is the CSCA test required at Tsinghua University?	optional
+c019	admission/deadline	admission_cycle.csv	What is the application deadline at Peking University?	2026-02-28
+c020	admission/deadline	admission_cycle.csv	What is the application deadline at Zhejiang University?	2026-02-28
+c021	admission/deadline	admission_cycle.csv	What is the application deadline at Shanghai Jiao Tong University?	2026-11-01
+c022	admission/csca	admission_cycle.csv	Is the CSCA test required at University of Science and Technology of China?	true||required||yes
+c023	admission/open	admission_cycle.csv	When do applications open at Fudan University?	2026-01-01
+c024	admission/csca	admission_cycle.csv	Is the CSCA test required at Sun Yat Sen University?	true||required||yes
+c025	admission/open	admission_cycle.csv	When do applications open at Huazhong University of Science and Technology?	2025-10-15
+c026	admission/deadline	admission_cycle.csv	What is the application deadline at Nanjing University?	2027-05-15
+c027	admission/deadline	admission_cycle.csv	What is the application deadline at Wuhan University?	2026-06-30
+c028	admission/open	admission_cycle.csv	When do applications open at Sichuan University?	January 1
+c029	admission/deadline	admission_cycle.csv	What is the application deadline at Xi'an Jiaotong University?	2026-06-30
+c030	admission/csca	admission_cycle.csv	Is the CSCA test required at Central South University?	true||required||yes
+c031	admission/deadline	admission_cycle.csv	What is the application deadline at the University of Hong Kong?	2026-11-25
+c032	admission/deadline	admission_cycle.csv	What is the application deadline at City University of Hong Kong?	2026-11-15
+c033	admission/csca	admission_cycle.csv	Is the CSCA test required at the Chinese University of Hong Kong?	false||not required||no
+c034	admission/deadline	admission_cycle.csv	What is the application deadline at Southeast University?	June 2027
+c035	admission/csca	admission_cycle.csv	Is the CSCA test required at Harbin Institute of Technology?	true||required||yes
+c036	admission/open	admission_cycle.csv	When do applications open at Tianjin University?	2025-10-15
+c037	trap/row	admission_cycle.csv	What is the application deadline at Beijing Normal University?	-
+c038	trap/row	admission_cycle.csv	When do applications open at IIT Delhi?	-
+c039	trap/column	admission_cycle.csv	How many international students does Fudan University admit each year?	-
+c040	trap/column	admission_cycle.csv	What is the hostel fee at Wuhan University?	-
