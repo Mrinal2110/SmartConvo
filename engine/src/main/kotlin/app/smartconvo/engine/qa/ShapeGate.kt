@@ -32,6 +32,10 @@ object ShapeGate {
             val msg = "I couldn't find $name in your documents."
             return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $name is not in the documents"))
         }
+        countIgnores(question, plan, text)?.let { why ->
+            val msg = "I couldn't find that in your documents."
+            return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $why"))
+        }
         if (a.outcome != Outcome.ANSWERED) return a
         val label = a.field ?: text.lineSequence().firstOrNull()?.substringBefore(": ", "")?.takeIf { it.isNotBlank() && it.split(' ').size <= 6 }
         // "The INVOICE NO is INV/26-27/2089" for an MSME registration question: a stated label is checked like a field.
@@ -225,6 +229,23 @@ object ShapeGate {
         val got = kinds(label, false)
         if (asked.isEmpty() || got.isEmpty() || asked.any { it in got }) return null
         return "the \"${label.trim()}\" number is not the ${asked.first()} number asked for"
+    }
+
+    /**
+     * A count that dropped part of the question: "How many IPOs were there in 2017?" answered "508 different IPO names"
+     * (no 2017), "How many districts have total IPC crimes above 3600?" answered over "Kidnapping & Abduction_Total".
+     */
+    private fun countIgnores(q: String, plan: QuestionPlan.Plan, text: String): String? {
+        if (plan.op != QuestionPlan.Op.COUNT) return null
+        Regex("\\b(19|20)\\d{2}\\b").findAll(q).map { it.value }.firstOrNull { y -> y !in text && !Regex("(?<![0-9])" + y.takeLast(2) + "(?![0-9])").containsMatchIn(text.replace('_', ' ')) }?.let { return "the count ignores $it" }
+        val m = Regex("(?i)\\b(?:have|has|with|where|whose)\\s+(.+?)\\s+(?:above|over|more than|greater than|exceeding|below|under|less than|fewer than)\\s+\\d").find(q) ?: return null
+        val tl = text.lowercase().replace(Regex("[^a-z0-9]+"), " ")
+        val joined = tl.replace(" ", "")
+        val toks = tl.split(' ').filter { it.isNotEmpty() }
+        val miss = app.smartconvo.engine.index.Text.contentTokens(m.groupValues[1]).filter { w -> w.length >= 3 && w.none(Char::isDigit) && w !in setOf("given", "reported", "recorded", "listed", "having", "shown", "registered", "normal", "rate", "percentage", "percent", "amount", "value", "level") &&
+            !Regex("\\b" + Regex.escape(w.take(maxOf(4, w.length - 2)))).containsMatchIn(tl) && !joined.contains(w) &&
+            toks.none { c -> (c.length >= 2 && w.startsWith(c)) || (c.length in 2..4 && w.length > c.length && c.take(2) == w.take(2)) } }
+        return if (miss.isNotEmpty()) "the count does not use ${miss.joinToString(", ")}" else null
     }
 
     fun titleSwap(question: String, label: String?): String? {
