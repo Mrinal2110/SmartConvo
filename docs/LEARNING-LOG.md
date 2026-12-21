@@ -351,6 +351,10 @@ The owner pointed out that a document should be read once, at upload, and never 
 
 Handed over the same day: see "Start here" in `PROJECT_STATE.md`.
 
+## 2026-12-21: the type tag does not choose the reader
+
+Drawing the engine as a tree from the code showed that the document type (résumé, statement, invoice, medical, letter, law, general) is used for the summary and for questions like "in the invoice", not to pick a reader. Every reader checks the document for itself and the first that answers wins. The owner's idea, tag the document at upload and go straight to its branch, is only half built. Also: invoices, statements, letters and law have no word list to add to; their words are inside the code. Not started; waiting for the owner. Walkthrough: `docs/reports/engine-tree-walkthrough-2026-12-21.html`.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
