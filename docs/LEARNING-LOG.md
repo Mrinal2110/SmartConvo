@@ -251,6 +251,8 @@ Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(
 
 **Question types (2026-12-20).** 240 questions hand-labelled by type. Our sets were mostly lookups and places; compare (1), most/least (3) and why (1) were nearly absent, so 40 blind questions were added (`testdata/question-types`, 24/40). Rule learned: the engine has no question plan, so the first reader to answer wins and the form is accidental. Also: a synonym group's name leaked into an answer ("nothing about visitor" for guests).
 
+**Invoices (2026-12-21).** Blind probe on 8 GST-style invoice PDFs (private, Kaggle, no licence; answer key from the dataset's JSON): 15/80. Seller and Client sit side by side, so blocks interleave; the summary totals aren't read; the item table's label column is the serial number. Rule: a party block (Seller/Client/Bill to/Ship to) must own the lines under it, and a serial-number column is never a label.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

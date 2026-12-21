@@ -22,6 +22,7 @@ DoRe engine (one reader for any document)
 │   ├── Law ................ bare acts, Constitution articles                         9/9
 │   ├── Places ............. addresses, city, district, state, PIN                  14/14
 │   ├── Stories & reading .. general prose comprehension (FairytaleQA)              15/40   ← weakest
+│   ├── Bills & invoices ... GST invoices (seller, buyer, items, totals)          15/80 private blind  ← weakest
 │   └── Résumés ............ CVs (private set only)                                  7/12 private
 ├── Question understanding . question type, target, conditions, answer shape    see docs/QUESTION-PLAN.md
 ├── Cross-area exam ........ hard-blind, 37 new questions across all areas          33/37   (blind 29/37)
@@ -79,6 +80,12 @@ DoRe engine (one reader for any document)
 - **Sets:** private cv 7/12 only (no licence to commit).
 - **Misses:** "Company Name" placeholders; degree on the line after its year.
 - **Needs:** **data** with a licence, or made-up résumés written to commit.
+
+### 8b. Bills & invoices
+- **Can do:** invoice number (8/8); some quantities.
+- **Sets:** private invoices probe (owner's Kaggle GST invoices, no licence; 8 PDFs, 80 template questions written before the run): **15/80 blind** (2026-12-21). Date 0/8, total 0/8, tax 0/8, buyer 1/8, seller GSTIN 1/8, client city 0/8 (gives the seller's), highest-price item 0/8 (names the "No." column).
+- **Misses:** "issued" not linked to "Date of issue"; summary totals block not read; side-by-side Seller/Client columns mixed up; item tables label rows by serial number instead of description.
+- **Needs:** **code** (party blocks: seller vs buyer; summary totals; label column skips serial numbers) and words (issued → date of issue, buyer → client, tax → VAT/GST). Then a committed made-up invoice set.
 
 ### 9. Scanned pages / phone OCR
 - Untested here (no text layer). **Needs:** a phone run with Settings → Accuracy check.
