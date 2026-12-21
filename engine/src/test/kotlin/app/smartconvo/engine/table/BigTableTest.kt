@@ -68,6 +68,13 @@ class BigTableTest {
         assertContains(askAuction("how many Overseas players in 2016"), "4 rows")
     }
 
+    @Test fun `volume means the volume column, not the average daily volume`() {
+        val csv = "Month,Volume (in Mn.),Avg. Daily Volume (in Mn.)\nJanuary,410.5,1.9\nFebruary,612.0,2.4\nMarch,598.2,2.9\n".toByteArray()
+        val e = AnswerEngine(ConversationSuite.libraryOf(listOf("months.csv" to csv)), { LocalDate.of(2026, 12, 21) })
+        assertContains(e.ask("Which month had the highest volume?").display, "February")
+        assertContains(e.ask("Which month had the highest average daily volume?").display, "March")
+    }
+
     @Test fun `names are found only as whole words, in the sheet's order`() {
         val names = PhraseIndex(listOf("New Delhi", "Delhi", "Pune", "Navi Mumbai"))
         assertEquals(listOf("New Delhi", "Delhi"), names.inside(listOf("sales", "in", "new", "delhi")))
