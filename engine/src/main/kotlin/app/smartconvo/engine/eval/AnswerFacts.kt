@@ -40,6 +40,8 @@ object AnswerFacts {
     fun step(route: String): String {
         val base = route.removePrefix("recovered").removePrefix(":").ifBlank { return "none" }
         val name = if (base.startsWith("doc-")) "doc" else base.replace('-', '_')
+        // The invoice reader is one of the structure readers; the cloud knows only the listed words.
+        if (name == "invoice") return "structure"
         return if (name in STEPS) name else "other"
     }
 }
