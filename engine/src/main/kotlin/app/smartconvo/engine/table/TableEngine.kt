@@ -375,9 +375,13 @@ object TableEngine {
         return numeric.any { c -> c.tokens.any { it in ws } }
     }
 
+    private val ID_COLUMN = setOf("id", "code", "number", "num", "pin", "pincode", "zip", "phone", "mobile", "account", "policy", "roll", "serial", "year")
     private fun show(r: TableRow, c: Col): String {
         // Quoted exactly as printed: reformatting rounded 0.063 to 0.06, which changes the user's figure.
-        return r.text(c.k)?.trim() ?: "(blank)"
+        val raw = r.text(c.k)?.trim() ?: return "(blank)"
+        // Thousands commas only: every digit stays. An ID, code or year is no amount and keeps its bare digits.
+        if (!c.numeric || c.year || c.tokens.any { it in ID_COLUMN } || Regex("(?i)\\b(no|id)\\b").containsMatchIn(c.name) || !Regex("\\d{4,9}(\\.\\d+)?").matches(raw)) return raw
+        return fmt(BigDecimal(raw.substringBefore('.'))) + raw.dropWhile { it != '.' }
     }
 
     private fun describe(filters: List<Filter>, cmp: Cmp?): String {

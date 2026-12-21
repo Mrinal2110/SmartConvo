@@ -69,6 +69,8 @@ object QuestionPlan {
             Op.WHICH, Op.COMPARE -> Kind.NAME
             Op.SECTION, Op.WHY, Op.HOW, Op.EVENT, Op.DEFINE, Op.LIST, Op.MULTI -> Kind.TEXT
             else -> when {
+                // "Bill to", "billed to": the party, not an amount.
+                Regex("\\b(bill(ed)?|ship(ped)?) to\\b").containsMatchIn(l) -> Kind.NAME
                 // "Which company issued this bill?" asks for a name; "What is the bill number?" for an identifier.
                 Regex("^(which|who|whose)\\b").containsMatchIn(l) -> Kind.NAME
                 Regex("\\b(number|no\\.?|id|code|name|called|gstin|ifsc|pan)\\b").containsMatchIn(l) &&

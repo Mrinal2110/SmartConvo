@@ -7,6 +7,8 @@ Last updated: 2026-12-21 (evening, US Central). **New session: read "Start here"
 
 ## Start here
 
+**Update, later on 2026-12-21.** The owner asked for the branch to be merged into `main` and the engine improved. The engine tests were repaired first (all of `./gradlew :engine:test` passes; see the last entry of `docs/LEARNING-LOG.md`). Next: item 1 below. Gradle works in Claude cloud sessions now, so run it as well as `run-all.sh`.
+
 **Where things stand.** The owner stopped the fix-and-test rounds on 2026-12-21 ("Checking every question one by one. No, this is not how we want"). Do not start another round, a full test run, an APK, a release or a pull request unless the owner asks. The engine on this branch is at 9d39084; later commits change only notes and helper scripts.
 
 **Scores.** Same 599 questions: live app 305, `main` 495, this branch 528. Hidden questions the engine work never saw: 316/566 with 56 confident wrong, and 143/339 with 27 on the newest sets. Per area: `docs/ENGINE-TREE.md`. Report for the owner: `docs/reports/engine-old-vs-now-2026-12-21.html` (open in a browser; also https://claude.ai/artifact/XbgA1oU4yZD4KGTWEMCZzN, which only opens in the account that made it unless it is shared).

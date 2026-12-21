@@ -83,6 +83,14 @@ class TableQuestions {
 
     // ------------------------------------------------------------------ follow-ups on the last list
 
+    /** "Received in total?" right after "transactions on 7 Mar": the total of the transactions just listed, not of the whole statement. */
+    fun totalOfLast(q: String): AnswerRecord? {
+        val st = lastStatement ?: return null
+        if (lastList.isEmpty() || !TOTAL_FOLLOW_UP.matches(q.trim())) return null
+        val dir = direction(q.lowercase()) ?: return null
+        return listAnswer(st, lastList.filter { t -> if (dir > 0) t.isCredit else !t.isCredit }, if (dir > 0) "money received" else "money out", null)
+    }
+
     private fun followUp(ql: String): AnswerRecord? {
         val list = lastList
         val st = lastStatement ?: return null
@@ -585,6 +593,7 @@ class TableQuestions {
         private const val ORD = "(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|second last|last|\\d{1,4}(?:st|nd|rd|th)?)"
         private val ROW_POSITION = Regex("\\b(?:the\\s+)?$ORD\\s+(?:row|transaction|entry|line item|item|payment|line)\\b|\\brow\\s+(?:no\\.?\\s*|number\\s*|#)?(\\d{1,4})\\b")
         private val ORDINAL_ONLY = Regex("^(?:and\\s+)?(?:the\\s+)?$ORD(?:\\s+one)?\\s*\\??$")
+        private val TOTAL_FOLLOW_UP = Regex("(?i)(?:and\\s+)?(?:how much\\s+)?(?:received|credited|came in|spent|paid|sent|debited|went out)\\s+(?:in total|altogether|in all)\\s*\\??")
         private val ONLY_FOLLOW_UP = Regex("^(?:and\\s+)?(?:only|just)\\b")
         private val ID_TOKEN = Regex("\\b(?=[A-Za-z0-9]*\\d)[A-Za-z]{0,3}\\d{6,}\\b")
         private val REF_WORDS = Regex("\\b(reference|ref|transaction id|txn|utr|upi ref)\\b")

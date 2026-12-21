@@ -60,6 +60,10 @@ object Holder {
         }
     }
 
+    /** The holder's address, city or PIN only. */
+    fun place(q: String, docs: List<DocumentRevision>): AnswerRecord? =
+        if (ask(q) in setOf(Ask.ADDRESS, Ask.CITY, Ask.PIN)) answer(q, docs) else null
+
     fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
         val ask = ask(q) ?: return null
         // Bills have their own parties (billed to, shipped to, seller); résumés their own contact reader.

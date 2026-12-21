@@ -69,7 +69,7 @@ class StructureQuestions {
         current = outline to part
         val word = outline.numberWord.ifEmpty { m.groupValues[1].lowercase().replaceFirstChar { it.uppercase() } }
         // "What does Article 15(2) provide protection for in the private sector?": the line of the part that the rest of the question is about.
-        if (part.body.first() == part.titleBlock && !ABOUT_ONLY.containsMatchIn(q)) outline.clauseLines(part, path)?.let { ls -> focus(q.removeRange(m.range), ls) }?.let { (line, i) ->
+        if (part.body.firstOrNull() == part.titleBlock && !ABOUT_ONLY.containsMatchIn(q)) outline.clauseLines(part, path)?.let { ls -> focus(q.removeRange(m.range), ls) }?.let { (line, i) ->
             val ls = outline.clauseLines(part, path)!!
             // The clause the line sits in: "(2)" for a "(b)" line under it.
             val top = if (path.isEmpty()) (i downTo 0).firstNotNullOfOrNull { k -> Regex("^\\((\\d{1,2}[A-Z]?)\\)").find(ls[k].second)?.groupValues?.get(1) }?.let { "($it)" } ?: "" else ""
@@ -77,7 +77,7 @@ class StructureQuestions {
             return answered("$word $number${path.joinToString("") { "($it)" }}$top: $text", listOf(cite(outline.doc, line.first)))
         }
         if (path.isNotEmpty()) {
-            outline.clauseLines(part, path)?.takeIf { part.body.first() == part.titleBlock }?.let { ls ->
+            outline.clauseLines(part, path)?.takeIf { part.body.firstOrNull() == part.titleBlock }?.let { ls ->
                 val text = window(q.removeRange(m.range), ls.joinToString(" ") { ListMarkers.clean(it.second).trim() })
                 return answered("$word $number${path.joinToString("") { "($it)" }}: $text", ls.map { it.first }.distinct().map { cite(outline.doc, it) })
             }
@@ -94,7 +94,7 @@ class StructureQuestions {
         val subs = body.count { b -> ListMarkers.of(b.text)?.kind == ListMarkers.Kind.NUMBER }
         val more = if (subs > 1) " It has $subs sub-sections." else ""
         val firstText = ListMarkers.clean(first.text.replace(Outline.BARE_ACT, "")).trim()
-        val shown = if (part.body.first() == part.titleBlock) window(q.removeRange(m.range), firstText) else short(firstText)
+        val shown = if (part.body.firstOrNull() == part.titleBlock) window(q.removeRange(m.range), firstText) else short(firstText)
         return answered("$head: $shown$more", listOf(cite(outline.doc, first)))
     }
 
