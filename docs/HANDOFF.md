@@ -2,6 +2,25 @@
 
 This file explains how to keep working on DoRe from any tool or machine. It covers what is where, how to build and test it, what the cloud needs, and the product rules to keep.
 
+## 0. Continue here (2026-12-21)
+
+The active work is the **document-reading engine** on branch **`claude/engine-learning`**, which is ahead of `main` and not released. To continue in a new Claude account:
+
+1. Connect GitHub and give Claude this repository.
+2. Say: "Check out `claude/engine-learning`, read `PROJECT_STATE.md`, then `docs/ENGINE-TREE.md`, and tell me where we are. Do not start work yet."
+3. Upload `dore-private-tests.zip` if tests are wanted. It is not on GitHub because this repository is public.
+
+| File | What it holds |
+|---|---|
+| `PROJECT_STATE.md` | Start here: state, owner's rules, next steps, how to build and test, datasets |
+| `docs/ENGINE-TREE.md` | Every area, scores of the live app, main and this branch, what is missing |
+| `docs/LEARNING-LOG.md` | What each round taught |
+| `docs/QUESTION-PLAN.md` | Design for understanding the question first |
+| `docs/reports/` | The old-versus-now report for the owner |
+| `docs/wip/invoice-reader-unfinished.patch` | Unfinished invoice reader, with a known bug. Not part of the engine yet |
+
+The live app is pre-release `dore-0.9.91-7b20bd3`. Merged into `main` but not released: medical, places, law and large tables (PR #61). Sections 1 to 7 describe the whole product; the branch table in section 5 is older.
+
 ## 1. What the product is
 
 DoRe is an Android app that answers questions about your own documents, fully on the phone. It reads PDF, Office and text files, runs OCR on scans, and answers in chat or by voice. It is extractive: answers come from the document's own words, and no generative AI model runs, on the phone or in the cloud.
