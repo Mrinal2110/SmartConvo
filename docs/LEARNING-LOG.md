@@ -345,6 +345,10 @@ A most/least question has two parts: what to rank, and which rows count. The eng
 
 A slow test set was a real defect, not a test nuisance. One 1.9 MB file took about 23 seconds a question, because a loop compared every row's name with every other. It now takes about 4, which is still slow for a phone. The test script also hid it: it stopped without a message when a set ran out of time, and two cut-off runs were first blamed on the machine. A check that can fail silently has to say so.
 
+## 2026-12-21: read once at upload, and rounds that slow down
+
+The owner pointed out that a document should be read once, at upload, and never again per question. Measured on the test machine: ordinary documents already do this (2 to 15 ms a question after the first), but a 26,000-row sheet takes 2 to 8 s for every question, even a repeated one, because some readers re-read every row. Rule: work that depends only on the document belongs at upload. Also: over the later rounds hidden confident wrong answers kept falling while right answers stayed almost flat, so fixing one question type at a time was stopped.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

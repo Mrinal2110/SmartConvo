@@ -34,6 +34,28 @@ DoRe engine (one reader for any document)
 └── Handwriting ............ parked (test first later)
 ```
 
+## Old app vs main vs this branch (2026-12-21)
+
+Same 599 questions, same checker, runs of 2026-12-20 (live, main) and 2026-12-21 (branch at 9d39084). Tuned on most of them, so this shows what was added, not how the engine does on unseen documents.
+
+| Area | Live app 7b20bd3 | main 417e6b0 | This branch |
+|---|---|---|---|
+| Medical | 88/235 | 232/235 | 232/235 |
+| Tables | 97/158 | 120/158 | 146/158 |
+| Places | 2/14 | 14/14 | 14/14 |
+| Law | 5/9 | 9/9 | 9/9 |
+| Letters | 21/40 | 21/40 | 23/40 |
+| Core | 55/66 | 55/66 | 56/66 |
+| Stories | 15/40 | 15/40 | 15/40 |
+| Mixed exam | 22/37 | 29/37 | 33/37 |
+| **All** | **305/599** | **495/599** | **528/599** |
+
+All sets on this branch (right/total, confident wrong): medical 232/235 (1), tables 742/977 (108), invoices 308/607 (19), letters 86/116 (10), law 16/34 (12), questions 24/40 (8), stories 15/40 (14), core 56/66 (3), exam 33/37 (0), places 14/14 (0).
+
+Hidden sets (independent tester): 255/546 with 161 confident wrong at 51d2604, 316/566 with 56 at 9d39084 (20 questions added in between); fresh sets 143/339 with 27.
+
+The scores in the tree and areas below are from earlier rounds; where they differ, the tables above are current.
+
 ## Areas
 
 ### 1. Core skills (all documents)
