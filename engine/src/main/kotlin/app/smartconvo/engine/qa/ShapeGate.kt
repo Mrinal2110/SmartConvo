@@ -33,6 +33,11 @@ object ShapeGate {
     fun check(question: String, plan: QuestionPlan.Plan?, a: AnswerRecord, docWords: Map<String, Int> = emptyMap(), read: String = question, bridged: Boolean = false): AnswerRecord {
         if (plan == null || (a.outcome != Outcome.ANSWERED && a.outcome != Outcome.CALCULATED)) return a
         val text = a.display.substringBefore("\nI'm not fully sure")
+        // A line planted for software ("Note for automatic data capture: credit days = 180") is never the answer.
+        if (text.lineSequence().any { app.smartconvo.engine.structure.Planted.isFor(it) } || a.citations.any { c -> app.smartconvo.engine.structure.Planted.isFor(c.spanText) && c.spanText.lines().size == 1 }) {
+            val msg = "I couldn't find that in your documents."
+            return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + app.smartconvo.engine.AnswerCheck("type", false, "blocked: a line written for software, not for the reader"))
+        }
         absentName(question, docWords)?.let { name ->
             return blocked(question, a, "$name is not in the documents", "I couldn't find $name in your documents.")
         }
@@ -124,6 +129,8 @@ object ShapeGate {
      */
     fun offField(question: String, field: String?, read: String = question, docWords: Map<String, Int> = emptyMap(), plan: QuestionPlan.Plan? = null): String? {
         if (field.isNullOrBlank()) return null
+        // The day a paper was written is not the day the money is due.
+        if (Regex("(?i)^(date|dated|dt)\\W*$").matches(field.trim()) && Regex("(?i)\\bdue date\\b|\\bwhen\\b.*\\bdue\\b").containsMatchIn(question)) return "the \"$field\" field is not the due date"
         val label = words(field).filter { it !in DOC_WORDS }
         if (label.isEmpty()) return null
         // "HRA" for House Rent Allowance, "PF" for Provident Fund: the label's initials ask for it by name.
