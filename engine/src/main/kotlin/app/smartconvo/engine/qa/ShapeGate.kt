@@ -33,7 +33,8 @@ object ShapeGate {
             return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $name is not in the documents"))
         }
         if (a.outcome != Outcome.ANSWERED) return a
-        val why = reason(question, plan, text) ?: offField(question, a.field) ?: return a
+        val label = a.field ?: text.lineSequence().firstOrNull()?.substringBefore(": ", "")?.takeIf { it.isNotBlank() && it.split(' ').size <= 6 }
+        val why = reason(question, plan, text) ?: offField(question, a.field) ?: titleSwap(question, label) ?: return a
         val msg = "I couldn't find that in your documents."
         return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $why"))
     }
@@ -157,6 +158,47 @@ object ShapeGate {
             (plan.kind == QuestionPlan.Kind.QUANTITY && plan.op == QuestionPlan.Op.COUNT)
         if (numeric && !DIGIT.containsMatchIn(value) && !NUMBER_WORD.containsMatchIn(value)) return "no number for a ${plan.kind.name.lowercase()} question"
         if (plan.kind == QuestionPlan.Kind.DATE && LONG_NUMBER.containsMatchIn(value) && !DATE.containsMatchIn(value)) return "an ID number but no date for a date question"
+        // "What is the maximum the Carrier will pay?" answered with "within thirty 30 days", "How many securities?" with
+        // "Section 3": every number is a period or a clause reference, not an amount. A count of days asked in days passes.
+        // "How much notice?" (30 days) and "What termination fee?" (12 months' pay) are rightly answered in time.
+        val timeAsked = Regex("(?i)\\b(notice|period|time|term|duration|long|fee|fees|compensation|severance|day|days|week|weeks|month|months|year|years)\\b").containsMatchIn(q)
+        // A money question must say money ("amount", "pay", "cost") for a time answer to be wrong: "How much sick leave?" is days.
+        val moneyAsked = Regex("(?i)\\b(amount|pay|paid|payable|cost|costs|price|fee|fees|charge|charges|rate|worth|value|salary|rent|premium|royalty|money)\\b|₹|\\brs\\b").containsMatchIn(q)
+        if (numeric && !CURRENCY.containsMatchIn(value) && (plan.kind != QuestionPlan.Kind.MONEY || moneyAsked)) {
+            val nums = Regex("(?<![\\w.])\\d[\\d,]*(?:\\.\\d+)?").findAll(value).toList()
+            if (nums.isNotEmpty() && nums.all { m ->
+                    val after = value.substring(m.range.last + 1).trimStart().lowercase()
+                    val before = value.substring(0, m.range.first).trimEnd().lowercase()
+                    val unit = Regex("^-?(day|week|month|year|hour|minute|business day|calendar day)s?\\b").find(after.removePrefix("-"))?.groupValues?.get(1)
+                    val timeOnly = unit != null && !timeAsked && plan.kind != QuestionPlan.Kind.PERCENT && !(plan.kind == QuestionPlan.Kind.QUANTITY && Regex("(?i)\\b${unit}s?\\b").containsMatchIn(q))
+                    val pctTime = unit != null && !timeAsked && plan.kind == QuestionPlan.Kind.PERCENT
+                    timeOnly || pctTime || Regex("(section|clause|article|schedule|exhibit|annex|annexure|para|paragraph|rule|§)\\s*$").containsMatchIn(before)
+                }) return "only a period or clause number for a ${plan.kind.name.lowercase()} question"
+        }
+        // "How often are firewall rules reviewed?" answered "Reviewed by: Raj": a frequency needs a frequency.
+        if (plan.op == QuestionPlan.Op.HOW_OFTEN && !DIGIT.containsMatchIn(value) && !NUMBER_WORD.containsMatchIn(value) && !FREQ.containsMatchIn(value)) return "no frequency for a how-often question"
+        return null
+    }
+
+    private val CURRENCY = Regex("(?i)(₹|\\$|€|£|\\brs\\.?|\\binr\\b|\\busd\\b|rupees?|dollars?|lakh|crore|\\bpaise\\b|%|per ?cent)")
+    private val FREQ = Regex("(?i)\\b(daily|weekly|monthly|quarterly|annual(ly)?|yearly|hourly|fortnightly|biannual(ly)?|semi-annual(ly)?|bi-?weekly|every|each|per|once|twice|times|regular(ly)?|periodic(ally)?|continuous(ly)?|always|never|whenever|upon|after|before|ongoing|real[- ]time|frequency|interval)\\b")
+
+    /**
+     * "Who is the Chief Medical Officer?" answered from "Chief Operating Officer (COO)": the label is a title of the same
+     * shape (two words shared) with the asked word swapped. A label sharing one word ("Manager" for "Branch Manager") passes.
+     */
+    private val ROLE_WORDS = setOf("officer", "manager", "director", "head", "secretary", "president", "chairman", "chairperson", "chair", "engineer", "executive", "administrator", "controller", "auditor", "counsel", "lead", "coordinator", "supervisor", "commissioner", "registrar", "dean", "principal", "treasurer", "inspector", "superintendent", "analyst", "architect", "partner")
+
+    fun titleSwap(question: String, label: String?): String? {
+        if (label.isNullOrBlank()) return null
+        val lw = label.split(Regex("[^A-Za-z]+")).map { it.lowercase() }.toSet()
+        for (m in NAME.findAll(question)) {
+            val pw = m.value.split(Regex("[\\s-]+")).filter { PLAIN.matches(it) && it.lowercase() !in NOT_NAMES }.map { it.lowercase() }.distinct()
+            // Only job titles ("Chief Medical Officer"), never product or place names, which a label shortens.
+            if (pw.size < 2 || pw.size > 5 || pw.none { it in ROLE_WORDS }) continue
+            val shared = pw.count { it in lw }
+            if (shared >= 2 && shared < pw.size) return "the \"${label.trim()}\" field is a different title from ${m.value}"
+        }
         return null
     }
 

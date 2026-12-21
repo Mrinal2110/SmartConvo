@@ -136,7 +136,8 @@ object RowLookup {
             val asked = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)").find(q)?.groupValues?.get(1)?.lowercase()?.takeIf { it !in STOP }
             // On a tie, the column holding the rarer question word wins: "population density" → Density, since four columns say "population".
             fun rarity(c: Int) = words(t.columns[c]).filter { cw -> want.any { w -> expand(w).any { same(it, cw) } } }.minOfOrNull { cw -> t.columns.count { o -> words(o).any { same(it, cw) } } } ?: 99
-            val scored = t.columns.indices.filter { it !in keyUsed }.map { c -> c to score(t.columns[c], want) + (if (who && "name" in words(t.columns[c])) 5 else 0) + (if (asked != null && words(t.columns[c]).any { same(it, asked) }) 5 else 0) }.filter { it.second >= 5 }
+            // The "who" bonus breaks ties only: "Who is the owner of control X?" must not get the "Capability name" column when no column says owner.
+            val scored = t.columns.indices.filter { it !in keyUsed }.map { c -> val base = score(t.columns[c], want); c to base + (if (who && base > 0 && "name" in words(t.columns[c])) 5 else 0) + (if (asked != null && words(t.columns[c]).any { same(it, asked) }) 5 else 0) }.filter { it.second >= 5 }
                 .sortedWith(compareByDescending<Pair<Int, Int>> { it.second }.thenBy { rarity(it.first) })
             // "PIN code of Banaras Hindu University" when the PIN sits at the end of the address cell: quote it from there.
             if (scored.isEmpty() && want.any { it in setOf("pin", "pincode", "postal", "zip") } && hits.size == 1) {
