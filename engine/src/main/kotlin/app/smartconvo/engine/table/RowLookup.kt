@@ -150,7 +150,10 @@ object RowLookup {
                     return AnswerRecord(Outcome.ANSWERED, text, text, citations = listOf(cite(cell.doc, cell.block)))
                 }
             }
-            val col = scored.firstOrNull()?.first ?: continue
+            val col0 = scored.firstOrNull()?.first ?: continue
+            // "female population" with columns Population and Female: the qualifier names its own column, and that column wins.
+            val col = scored.map { it.first }.firstOrNull { c -> c != col0 && words(t.columns[c]).let { cw -> cw.isNotEmpty() && cw.all { w -> want.any { same(it, w) } } } &&
+                words(t.columns[c]).none { w -> words(t.columns[col0]).any { same(it, w) } } && want.any { w -> words(t.columns[col0]).none { same(it, w) } && words(t.columns[c]).any { same(it, w) } } } ?: col0
             val name = words(t.columns[col]).joinToString(" ").replaceFirstChar { it.uppercase() }
             val parts = hits.mapNotNull { (r, u) ->
                 val cell = r.cells.getOrNull(col) ?: return@mapNotNull null
@@ -289,6 +292,10 @@ object RowLookup {
     }
 
     /** "How many customers are there?" counts rows; "How many loans were rejected?" counts rows holding "Rejected". */
+    /** Column names shorten words: "apr" for April, "li" for literacy, "sqkm" for square km. */
+    private fun abbrev(c: String, w: String) = (c.length >= 2 && w.startsWith(c)) || (c.length in 2..4 && w.length > c.length && c.take(2) == w.take(2))
+    private val COUNT_VERBS = setOf("given", "reported", "recorded", "listed", "having", "shown", "registered", "normal", "rate", "percentage", "percent", "amount", "value", "level")
+
     private fun count(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
         if (!Regex("(?i)^\\s*how many\\b|\\b(number|count) of\\b").containsMatchIn(q)) return null
         val content = qWords.filter { it !in STOP && it != "total" }
@@ -304,6 +311,14 @@ object RowLookup {
             val limit = m.groupValues[2].replace(",", "").toBigDecimalOrNull() ?: return@let
             val up = m.groupValues[1].lowercase() in setOf("above", "over", "more than", "greater than", "exceeding")
             val col = cols.filter { numericCol(t, it) }.map { it to score(t.columns[it], content) }.filter { it.second >= 5 }.maxByOrNull { it.second }?.first ?: return@let
+            // "How many districts have male population above …" over a "Population" column: the qualifier ("male", "total",
+            // "internet") must be in the column's name or the table's title, or another column was counted.
+            val phrase = Regex("(?i)\\b(?:have|has|with|where|whose)\\s+(.+?)\\s+" + Regex.escape(m.groupValues[1])).find(q)?.groupValues?.get(1)
+            if (phrase != null) {
+                val cw = words(t.columns[col]); val tw = words((t.title ?: "") + " " + t.doc.name.replace(Regex("[_.-]"), " "))
+                val missing = words(phrase).filter { w -> w.length >= 3 && w !in STOP && !w.all(Char::isDigit) && counted.none { same(it, w) } && w !in COUNT_VERBS && cw.none { c -> expand(w).any { same(it, c) } || abbrev(c, w) } && !cw.joinToString("").contains(w) && tw.none { same(it, w) } }
+                if (missing.isNotEmpty()) return null
+            }
             val pool = t.rows.filterNot { totalRow(it) }.filter { r -> pins(q, qWords, t).filter { it.first != col }.all { (c, v) -> r.text(c)?.trim() == v } }
             val hit = pool.filter { r -> r.text(col)?.replace(",", "")?.trim()?.toBigDecimalOrNull()?.let { if (up) it > limit else it < limit } == true }
             val text = "${hit.size} rows have ${words(t.columns[col]).joinToString(" ")} ${if (up) "above" else "below"} ${m.groupValues[2]}, out of ${pool.size} in ${t.title ?: t.doc.name}."
@@ -346,6 +361,8 @@ object RowLookup {
         // Count the rows whose text column names it; never fall back to counting every row.
         if (filters.isEmpty()) Regex("\\b(?:in|at|from)\\s+([A-Z][\\w.'&-]*(?:[ ,]+[A-Z0-9][\\w.'&-]*)*)\\s*\\??\\s*$").find(q.trim())?.let { m ->
             val place = m.groupValues[1].trim().trimEnd(',')
+            // "How many blocks are there in Karnataka?" with a Blocks column: the number is in a cell, not a count of rows.
+            if (counted.isNotEmpty() && cols.any { c -> numericCol(t, c) && score(t.columns[c], counted) >= 5 }) return null
             if (t.title?.contains(place, true) == true || t.doc.name.contains(place, true)) return@let
             val re = Regex("(?i)(?<![\\w])" + Regex.escape(place) + "(?![\\w])")
             val best = cols.filter { !numericCol(t, it) }.map { c -> c to t.rows.filter { r -> r.text(c)?.let { re.containsMatchIn(it) } == true } }
