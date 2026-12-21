@@ -83,6 +83,8 @@ object ShapeGate {
     private val NAME = Regex("(?<=\\s)[A-Z][a-z][a-zA-Z'&-]*(?:\\s+[A-Z][a-z][a-zA-Z'&-]*)*")
     private val ANY_ID = Regex("\\b(number|no\\.|#|id|registration|regn|udyam|gstin|licen[cs]e)(?!\\s+of\\b)", RegexOption.IGNORE_CASE)
     private val PHONE_OR_COUNT = Regex("\\b(how many|number of|total number)\\b", RegexOption.IGNORE_CASE)
+    private val LABEL_CODE = Regex("(?i)\\b(inv(oice)?|bill|gstin|pan|ifsc|cin|account|a/c|upi|udyam|msme|regn|registration|licen[cs]e|policy|order|po|ref(erence)?)\\.?\\s*(id|no\\.?|number|#|reg\\.?)?\\s*[:.#-]\\s*(?=[A-Za-z0-9@./-]*\\d)[A-Za-z0-9@][A-Za-z0-9@./-]{3,}")
+    private val COMPANY = Regex("(?i)\\b(pvt|private|ltd|limited|llp|inc|corp|corporation|enterprises|industries|traders|& co)\\b\\.?")
     private val NAMING = Regex("\\b(called|named|name of|mean|means|stand for)\\b", RegexOption.IGNORE_CASE)
     private val ID_LABEL = Regex("(?i)\\b(no\\.?|number|id|#|code)\\s*(is|:)?\\s*\\d{5,}")
     private val PLAIN = Regex("[A-Z][a-z]+")
@@ -147,7 +149,10 @@ object ShapeGate {
         }?.let { return "the $it column was read, not what was asked" }
         if (ID_WORD.containsMatchIn(q) && !CODE.containsMatchIn(text)) return "no code for an ID question"
         // "What is the bill number?", "registration no.", "policy #": any identifier holds a digit somewhere.
-        if (plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(q) && !PHONE_OR_COUNT.containsMatchIn(q) && !NAMING.containsMatchIn(q) && !DIGIT.containsMatchIn(text)) return "no digits for a number question"
+        if (plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(q) && !PHONE_OR_COUNT.containsMatchIn(q) && !NAMING.containsMatchIn(q) && !DIGIT.containsMatchIn(line) && !LABEL_CODE.containsMatchIn(text)) return "no digits for a number question"
+        // "Who is the authorised signatory?" answered "Tessaline Foods Pvt. Ltd." or a goods-received note: a signatory is a person.
+        if (Regex("(?i)\\b(signator(y|ies)|signed|signs|signing authority|authori[sz]ed person|contact person|proprietor)\\b").containsMatchIn(q) &&
+            (COMPANY.containsMatchIn(value) || value.split(Regex("\\s+")).size > 8 || DATE.containsMatchIn(value) || '@' in value)) return "a company or a sentence, not a signatory's name"
         // "What is the bill number?" answered "Invoice: Issued by Apex Wire…" (digits only in later lines) or "Document 1: invoice.txt".
         // A block that quotes the label it was asked for ("Inv #: TI/26-27/2829") further down passes.
         if (plan.op == QuestionPlan.Op.LOOKUP && ID_WORD.containsMatchIn(q) && !CODE.containsMatchIn(line) &&
