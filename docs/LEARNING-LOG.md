@@ -297,6 +297,14 @@ Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(
 
 **Invoices, round 4, and a rule that failed (2026-12-21).** Our remaining invoice errors had three shapes: "The INVOICE NO is INV/…" given for a discount, a credit period or the total; a bill-number question passing because "Udyam UDYAM-…" looked like a label with a code; and an OCR-garbled total ("4,107,S11.00"). Rules: a document number cannot answer a question that asks no number; a label code counts only when its label is the kind of number asked; a letter inside an amount's digit groups means the amount was misread. Confident wrong 17 -> 7. A broader idea was tried and dropped: refusing a table answer when any question word appears nowhere in the table. It blocked about 50 right answers ("15 to 29 year olds", "original principal"), because questions use everyday words that tables never print. Rule: a missing word is evidence only when it names a thing (a product, a place), not when it describes.
 
+## 2026-12-21: invoice dates from the wrong paper
+
+An invoice PDF often carries more than one paper: the bill, a goods-receipt note, an acceptance stamp, a covering mail. Asked "what is the invoice date", the engine took the first date it trusted, which was often the receipt or acceptance date. The answer looked right and was wrong.
+
+Learned: a date answer must carry its own label. "Invoice date", "Bill date", "Dated" and "Date of issue" count; a received, accepted, delivered, due, order or validity date does not, and nor does any date under a receipt or mail heading. When no labelled bill date is found, "not found" is the honest answer. A blank "date: -" is not a date.
+
+Result: evidence invoices confident wrong 7 -> 2, private probe 21 -> 0 wrong dates, no losses elsewhere.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
