@@ -441,6 +441,8 @@ object RowLookup {
             if (values.size !in 2..120) return@mapNotNull null
             val hit = values.filter { v ->
                 if (Regex("\\d{4}(-\\d{2,4})?").matches(v)) return@filter Regex("(?<![\\d-])" + Regex.escape(v) + "(?![\\d-])").containsMatchIn(q)
+                // A date cell ("2024-01-01") must be written in the question as it stands: its parts "2024", "01" are in "2024-01-02" too.
+                if (Regex("\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4}").matches(v)) return@filter Regex("(?<![\\d])" + Regex.escape(v) + "(?![\\d])").containsMatchIn(q)
                 val vw = words(v).filter { it !in STOP && it !in SMALL }
                 vw.isNotEmpty() && (vw.all { w -> content.any { same(it, w) } } || (squash(v).length >= 3 && squash(v) in qSquashed) || (vw.size >= 2 && squash(v).length >= 6 && squash(v) in qs))
             }.maxByOrNull { squash(it).length } ?: return@mapNotNull null

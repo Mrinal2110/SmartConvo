@@ -135,6 +135,10 @@ object Transactions {
         val amountCol = roles.indexOf(ColumnRole.AMOUNT).takeIf { it >= 0 }
             ?: if (debitCol == null && creditCol == null) table.columns.indices.firstOrNull { k -> k != balanceCol && k != dateCol && byContent(Money::isMoney).let { it != null } && table.rows.count { r -> r.text(k)?.let(Money::isMoney) == true } * 10 >= table.rows.size * 7 } else null
         if (amountCol == null && debitCol == null && creditCol == null) return null
+        // A price list (city, date, price, state) is not a statement: with no debit, credit or balance column, the table must
+        // name an amount and describe each row ("Description", "Narration"), as a signed-amount statement export does.
+        if (table.hasHeader && debitCol == null && creditCol == null && balanceCol == null &&
+            (ColumnRole.DETAILS !in roles || amountCol == null || !Regex("(?i)amount|transaction|txn|value|\\bamt\\b").containsMatchIn(table.columns[amountCol]))) return null
         val detailsCol = roles.indexOf(ColumnRole.DETAILS).takeIf { it >= 0 }
             ?: table.columns.indices.firstOrNull { k -> k != dateCol && k != amountCol && k != balanceCol && k != debitCol && k != creditCol && roles[k] != ColumnRole.VALUE_DATE && roles[k] != ColumnRole.REFERENCE }
         val refCol = roles.indexOf(ColumnRole.REFERENCE).takeIf { it >= 0 }
