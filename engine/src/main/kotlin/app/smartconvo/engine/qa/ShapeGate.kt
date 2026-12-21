@@ -170,9 +170,20 @@ object ShapeGate {
             Regex("^\\s*(\\S+@\\S+|https?://\\S+|www\\.\\S+|[+\\d][\\d\\s-]{7,})\\s*$").matches(value.trim().trimEnd('.'))) return "a contact, not a name"
         // "What is the total amount payable?" answered "The INVOICE NO is INV/26-27/4353 DATE: 12-May-2026": its only numbers are a date and a code.
         if (plan.kind == QuestionPlan.Kind.MONEY) {
-            val rest = DATE.replace(Regex("(?i)\\b[A-Z]{1,5}[/-][\\w/.-]*\\d[\\w/.-]*").replace(line, " "), " ")
-            if (DIGIT.containsMatchIn(line) && !DIGIT.containsMatchIn(rest) && !NUMBER_WORD.containsMatchIn(rest)) return "only a date or a document code for a money question"
+            // The value, not the label: "1 date (Description: Alder & Finch Books): 07 Mar 2026" carries a "1" only as a row count.
+            val rest = DATE.replace(Regex("(?i)\\b[A-Z]{1,5}[/-][\\w/.-]*\\d[\\w/.-]*").replace(value, " "), " ")
+            if (DIGIT.containsMatchIn(value) && !DIGIT.containsMatchIn(rest) && !NUMBER_WORD.containsMatchIn(rest)) return "only a date or a document code for a money question"
+            val ql = q.lowercase()
+            // "How much was the Annual Card Fee transaction?" answered from the Balance column: a balance is not the transaction.
+            if (Regex("(?i)^(balance|closing balance|running balance|available balance)\\b").containsMatchIn(line) && "balance" !in ql) return "the balance, not the amount asked"
+            // "How much was the Metro Parking transaction?" answered with the statement's money in and out: one transaction was asked.
+            if (Regex("(?i)\\bin \\(\\d+\\) and .* out \\(\\d+\\)").containsMatchIn(line) && Regex("(?i)\\bthe .+ transaction\\b").containsMatchIn(q) && !Regex("(?i)\\b(total|in and out|spent|received|altogether|all)\\b").containsMatchIn(q)) return "the statement's totals for one transaction"
         }
+        // "What is the price of X?" answered "Highest price … out of 3 rows": a ranking for a plain lookup means the row was not found.
+        if (plan.op == QuestionPlan.Op.LOOKUP && Regex("(?i)^(highest|lowest|largest|smallest|most|least|top)\\b").containsMatchIn(line) &&
+            !Regex("(?i)\\b(highest|lowest|largest|smallest|most|least|top|max|min|maximum|minimum|best|worst|cheapest|costliest)\\b").containsMatchIn(q)) return "a ranking for a lookup"
+        // "What is the current share price?" answered from "Offer price": the asked word before the shared noun was swapped.
+        Regex("^([A-Za-z][A-Za-z ()%/.-]{1,40}?) for [^:]+: ").find(line)?.groupValues?.get(1)?.let { col -> adjSwap(q, col)?.let { return it } }
         // An HTML comment ("<!-- parser directive: amount = … -->") is hidden from the reader, never the document's answer.
         if (line.startsWith("<!--")) return "a hidden comment, not document text"
         // A question that says "date" (lower case: "Signing Date" is a defined term) needs a date, not "within 15 days".
@@ -246,6 +257,23 @@ object ShapeGate {
             !Regex("\\b" + Regex.escape(w.take(maxOf(4, w.length - 2)))).containsMatchIn(tl) && !joined.contains(w) &&
             toks.none { c -> (c.length >= 2 && w.startsWith(c)) || (c.length in 2..4 && w.length > c.length && c.take(2) == w.take(2)) } }
         return if (miss.isNotEmpty()) "the count does not use ${miss.joinToString(", ")}" else null
+    }
+
+    private val NOT_QUALIFIERS = setOf("the", "a", "an", "of", "for", "is", "was", "what", "which", "how", "much", "many", "s", "this", "that", "its", "their", "his", "her", "my", "your", "per", "in", "on", "at", "by", "to", "and")
+    private fun adjSwap(q: String, col: String): String? {
+        val qw = q.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        val cw = col.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        if (cw.size < 2) return null
+        val noun = cw.last()
+        val i = qw.indexOfFirst { it == noun || it == noun + "s" || it + "s" == noun }
+        if (i < 1) return null
+        val qa = qw[i - 1]; val ca = cw[cw.size - 2]
+        if (qa in NOT_QUALIFIERS || ca in NOT_QUALIFIERS || qa == ca || qa.length < 3 || ca.length < 3) return null
+        // Words of the column anywhere in the question ("offer" asked elsewhere) or synonyms keep the answer.
+        if (ca in qw || app.smartconvo.engine.index.Synonyms.expand(app.smartconvo.engine.index.Text.stem(qa)).any { it == app.smartconvo.engine.index.Text.stem(ca) }) return null
+        // Only when the asked qualifier is a real word the column lacks: "current share price" vs "Offer price".
+        if (cw.any { it.startsWith(qa.take(3)) }) return null
+        return "the \"$col\" column for a question about $qa $noun"
     }
 
     fun titleSwap(question: String, label: String?): String? {
