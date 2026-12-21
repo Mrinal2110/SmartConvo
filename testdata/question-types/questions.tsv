@@ -2,7 +2,7 @@
 q01	compare	India-Population-2011.csv	Which has more people, Kerala or Punjab?	Kerala
 q02	compare	India-Population-2011.csv	Is Goa's literacy rate higher than Sikkim's?	Yes||88.7
 q03	compare	India-Population-2011.csv	Which is bigger in area, Gujarat or Tamil Nadu?	Gujarat
-q04	compare	Hostel-Rules.txt	How much more is a single room than a shared room?	3,500
+q04	calc	Hostel-Rules.txt	How much more is a single room than a shared room?	3,500
 q05	compare	Leave-Policy.txt	Do I get more earned leave or casual leave?	earned
 q06	compare	Gym-Membership.txt	Which costs more, the joining fee or a month of Gold?	Gold||3,500
 q07	extreme	India-Population-2011.csv	Which state has the lowest literacy rate?	Bihar

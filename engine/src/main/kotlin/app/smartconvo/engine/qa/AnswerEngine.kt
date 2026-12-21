@@ -161,6 +161,7 @@ class AnswerEngine(
         }
         lastRoute = ""
         rawQuestion = question.trim()
+        lastPlan = app.smartconvo.engine.plan.QuestionPlan.of(rawQuestion)
         if (state.libraryGeneration != library.generation) {
             // Library changed (import, replacement or deletion): earlier evidence may be stale.
             state.reset()
@@ -316,6 +317,8 @@ class AnswerEngine(
 
     /** Test hook: the name of the step that produced the last answer (for the document check report). */
     var lastRoute: String = ""
+    /** Step 1 of the question plan (docs/QUESTION-PLAN.md): computed for every question and logged; no answer uses it yet. */
+    var lastPlan: app.smartconvo.engine.plan.QuestionPlan.Plan? = null
         private set
 
     private fun routed(name: String, r: AnswerRecord): AnswerRecord { lastRoute = name; return r }

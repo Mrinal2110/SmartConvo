@@ -20,7 +20,7 @@ fun main(args: Array<String>) {
         val a = rec?.display ?: "EXC"
         val ok = Checks.ok(r[4], a, rec?.outcome)
         if (ok) pass++
-        out.append("${if (ok) "PASS" else "FAIL"} ${r[0]} ${r[1]} | ${r[3]} | want ${r[4]} | ${e.lastRoute}\n    => ${a.replace("\n", " ⏎ ")}\n")
+        out.append("${if (ok) "PASS" else "FAIL"} ${r[0]} ${r[1]} | ${r[3]} | want ${r[4]} | ${e.lastRoute} | plan ${e.lastPlan}\n    => ${a.replace("\n", " ⏎ ")}\n")
     }
     println("DEV $pass/${rows.size}"); print(out)
 }
