@@ -1,6 +1,6 @@
 # Question plan: understand the question before reading
 
-Status: **design, not built** (2026-12-20). Baseline numbers below are from the engine on `claude/engine-learning`.
+Status: **step 1 built** (2026-12-21): `plan/QuestionPlan.kt` computes operation and answer kind for every question, logged as `AnswerEngine.lastPlan` and in Dev output; no answer uses it yet. Type accuracy: tuning labels 236/240; **60 fresh labels blind 42/60 (70%)**, 59/60 after general rules (count-vs-'number of', superlatives like priciest, 'more … than' in yes/no form, 'which doctor' = who, 'how frequently'). `run-all.sh` prints both. Design written 2026-12-20. Baseline numbers below are from the engine on `claude/engine-learning`.
 
 ## Why answers come out in the wrong form today
 

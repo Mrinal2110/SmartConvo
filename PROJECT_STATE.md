@@ -131,7 +131,8 @@ Hard blind 33/37 (blind 29/37). New committed sets: tables-population 13/14, tab
 
 | Commit | What it did |
 |---|---|
-| (this) | Invoices blind probe (owner's Kaggle GST invoices, private, no licence): 15/80; added to ENGINE-TREE as a weakest area. No engine change |
+| (this) | Question plan step 1: `QuestionPlan` (operation + answer kind) logged for every question, no answer change; `PlanCheck` type accuracy 236/240 tuning, held-out labels blind 42/60 then 59/60; q04 relabelled calculate. Flip check clean |
+| `aabe3ac` | Invoices blind probe (owner's Kaggle GST invoices, private, no licence): 15/80; added to ENGINE-TREE as a weakest area. No engine change |
 | `46f86be` | Question-plan design `docs/QUESTION-PLAN.md` (not built); `testdata/question-types` 24/40 blind; 240 type-labelled questions and `scripts/harness/types.py`. Yes/no never answered Yes/No; compare 2/7. Parked: photos/camera, real users, type-ahead |
 | `f28cd4b` | Learning tree `docs/ENGINE-TREE.md`; per-area scores in run-all (`domains.tsv`); moved to branch `claude/engine-learning`. No engine change |
 | `a4df9f0` | Everyday-wording round: paraphrase groups (wife→spouse, trial→probation, repaid→reimbursed, guest→visitor, go up→revised, tell→notice, specialty words); prose reader accepts 50% word coverage (was 60%). hard-blind 29→33/37, wording-dev 14→16/20, endings-dev 7→8/11, no flips. Fresh held-out wording set blind 7→8/20: **kill criterion hit** (gain under 3), vocabulary is not the main fix. New set stories-fairytaleqa (Apache-2.0) 15/40 blind. Live comparison in LEARNING-LOG round 8 |

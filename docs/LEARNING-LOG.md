@@ -253,6 +253,8 @@ Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(
 
 **Invoices (2026-12-21).** Blind probe on 8 GST-style invoice PDFs (private, Kaggle, no licence; answer key from the dataset's JSON): 15/80. Seller and Client sit side by side, so blocks interleave; the summary totals aren't read; the item table's label column is the serial number. Rule: a party block (Seller/Client/Bill to/Ship to) must own the lines under it, and a serial-number column is never a label.
 
+**Question plan step 1 (2026-12-21).** Rules tuned on 240 labels reached 98%, but 60 fresh labels scored 42/60 blind: the first rules were fitted to our own wording. General fixes (not per-question): 'the number of' only at the start ("GST number of the seller" is a lookup), -iest superlatives, 'more … than' anywhere before a non-number (a number after 'than' is a filter → list), 'how many times' = how often, 'which doctor' = who. Rule: every classifier change is checked on labels it was not tuned on.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
