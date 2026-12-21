@@ -335,6 +335,10 @@ Learned: a column counts as asked only through a word that column alone carries.
 
 The count fixes of the previous round never fired on the hidden set, because those answers came through the row-lookup formatter ("Loans held for X: 7.45E-9"), not as counts. The safer place for a rule is the question plan: a how-many question must end in a whole number, whichever reader produced the answer.
 
+## 2026-12-21: a number test must look past the first digit
+
+"7.45E-9" passed a whole-number test because the test stopped after the 7. The stricter version then rejected "24." because of the sentence's full stop, losing 29 right counts in the flip check. A number check must read the whole token, and a full stop that ends a sentence is not a decimal point.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
