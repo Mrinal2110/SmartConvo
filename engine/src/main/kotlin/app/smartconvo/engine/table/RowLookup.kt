@@ -294,6 +294,7 @@ object RowLookup {
     /** "How many customers are there?" counts rows; "How many loans were rejected?" counts rows holding "Rejected". */
     /** Column names shorten words: "apr" for April, "li" for literacy, "sqkm" for square km. */
     private fun abbrev(c: String, w: String) = (c.length >= 2 && w.startsWith(c)) || (c.length in 2..4 && w.length > c.length && c.take(2) == w.take(2))
+    private val VAGUE = setOf("more", "less", "higher", "lower", "much", "many", "value", "amount", "figure", "number", "price", "rate", "cost", "level", "total", "what", "were", "was", "recorded", "reported", "listed", "given", "show", "shown", "there")
     private val COUNT_VERBS = setOf("given", "reported", "recorded", "listed", "having", "shown", "registered", "normal", "rate", "percentage", "percent", "amount", "value", "level")
 
     private fun count(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
