@@ -13,12 +13,12 @@ S="$REPO/engine/src"
   $S/test/kotlin/app/smartconvo/engine/suite/{ConversationSuite,JvmPdfGlyphs,TesseractPdf,AnswerChecks}.kt \
   "$REPO"/scripts/harness/{Checks,Dev,Probe,Reg,PlanCheck}.kt -d engine-test.jar 2>&1 | grep -i "error" && exit 1 || true
 CP="engine-test.jar:pdfbox-app.jar:kotlinc/lib/kotlin-stdlib.jar:$S/main/resources"; J="java -Dstdout.encoding=UTF-8 -cp $CP"
-mkdir -p runs/new
+rm -rf runs/new; mkdir -p runs/new
 for d in "$REPO"/testdata/*/ "$@"; do
   [ -f "$d/questions.tsv" ] || continue
   # Only 5-column sets (id, category, file, question, expected) run here; the repo's own suite runs in Reg below.
   head -50 "$d/questions.tsv" | grep -v '^#' | awk -F'\t' 'NF==5{f=1} END{exit !f}' || continue
-  n=$(basename "$d"); timeout 500 $J DevKt "$d" 2>/dev/null > "runs/new/$n.full"
+  n=$(basename "$d"); timeout 500 $J DevKt "$d" 2>/dev/null > "runs/new/$n.full" || echo "!! $n did not finish (time limit or crash): its scores below are incomplete"
   grep -E "^(PASS|FAIL)" "runs/new/$n.full" | sed 's/ | want.*//' > "runs/new/$n.txt"
   grep -m1 '^DEV' "runs/new/$n.full" | awk '{print $4}' > "runs/new/$n.cw"
 done

@@ -339,6 +339,12 @@ The count fixes of the previous round never fired on the hidden set, because tho
 
 "7.45E-9" passed a whole-number test because the test stopped after the 7. The stricter version then rejected "24." because of the sentence's full stop, losing 29 right counts in the flip check. A number check must read the whole token, and a full stop that ends a sentence is not a decimal point.
 
+## 2026-12-21: "highest in 2016" is not "highest ever"
+
+A most/least question has two parts: what to rank, and which rows count. The engine dropped the second when the year sat inside a Date column, and guessed the first when a word was shared ("city" reached City Tier). Dropping a condition the user stated is worse than not answering. "Most transactions" is a third kind: nothing to rank, only rows to count, and it is safe only when the table itself says its rows are transactions.
+
+A slow test set was a real defect, not a test nuisance. One 1.9 MB file took about 23 seconds a question, because a loop compared every row's name with every other. The test script also hid it: it stopped without a message when a set ran out of time, and two cut-off runs were first blamed on the machine. A check that can fail silently has to say so.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
