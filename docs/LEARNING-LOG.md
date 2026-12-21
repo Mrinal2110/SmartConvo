@@ -277,6 +277,8 @@ Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(
 
 **Scanned statements (2026-12-21).** Scanned statements scored 45/137 against 77 typed. Three causes, all general: a word box's bottom depends on its letters ("Description" hangs lower than "Date"), so a header row split and its cells came out of order; a printed "|" became its own cell; and a statement printed over two pages was read as two statements, so "how many transactions" counted one page. Now words that share a line share its median baseline, lone pipes are dropped, and same-column statement tables on consecutive pages join. Scanned statements: 85/137, confident wrong 56 → 36. Rule: when a scan scores below its typed copy, the gap is a layout problem to fix in the engine, not in the scan reader.
 
+**Totals by category, numbered kinds, raw column names (2026-12-21).** "Which card type has the highest total spend?" was answered with the single biggest row; now a repeating category is ranked by its sum. "How many 5-star hotels?" counted every row; now "5-star" means Star Rating = 5. "Which insurer is named in award X?" was answered "award_date", a raw column name. A snake_case name ending like a column (_date, _id, _amount) that the question doesn't ask for now blocks the answer, but a value such as "life_death" passes. Rule: a raw header in an answer means the engine read the wrong cell.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
