@@ -384,6 +384,18 @@ object RowLookup {
             // "How many blocks are there in Karnataka?" with a Blocks column: the number is in a cell, not a count of rows.
             if (counted.isNotEmpty() && cols.any { c -> numericCol(t, c) && score(t.columns[c], counted) >= 5 }) return null
             if (t.title?.contains(place, true) == true || t.doc.name.contains(place, true)) return@let
+            // "How many daycare centres are in Germany?" over a table where no column, cell or title says daycare: counting the rows that
+            // mention Germany drops the counted thing. Not found beats a count of something else.
+            val generic = setOf("rows", "entries", "records", "items", "lines", "listings", "properties", "places", "times")
+            val noun = counted.filter { it !in generic && it.length >= 3 }
+            if (noun.isNotEmpty()) {
+                val where = (t.columns + listOfNotNull(t.title, t.doc.name)).flatMap { words(it) }
+                fun seen(w: String) = where.any { same(it, w) || abbrev(it, w) } || t.rows.any { r -> r.cells.any { c -> c != null && words(c.text).any { same(it, w) } } }
+                if (noun.size >= 2 && noun.any { !seen(it) }) {
+                    val text = "I couldn't find ${noun.joinToString(" ")} in ${t.title ?: t.doc.name}, so I can't count them."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
+            }
             val re = Regex("(?i)(?<![\\w])" + Regex.escape(place) + "(?![\\w])")
             val best = cols.filter { !numericCol(t, it) }.map { c -> c to t.rows.filter { r -> r.text(c)?.let { re.containsMatchIn(it) } == true } }
                 .maxByOrNull { it.second.size } ?: return null

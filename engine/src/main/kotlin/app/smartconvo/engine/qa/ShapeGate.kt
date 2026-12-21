@@ -227,6 +227,13 @@ object ShapeGate {
                     timeOnly || pctTime || Regex("(section|clause|article|schedule|exhibit|annex|annexure|para|paragraph|rule|§)\\s*$").containsMatchIn(before)
                 }) return "only a period or clause number for a ${plan.kind.name.lowercase()} question"
         }
+        if (plan.op == QuestionPlan.Op.COUNT && Regex("(?i)^\\s*how many\\b").containsMatchIn(q)) {
+            // "How many Maruti variants?" answered by one row's description: a count needs a number.
+            if (!DIGIT.containsMatchIn(value) && !NUMBER_WORD.containsMatchIn(value) && !Regex("(?i)\\b(no|none|zero)\\b").containsMatchIn(value)) return "no number for a how-many question"
+            // "How many loans did India get?" answered 7.45E-9 from Loans Held: things are counted in whole numbers.
+            val ns = Regex("(?<![\\w.])\\d[\\d,]*(?:\\.\\d+)?(?:[eE]-?\\d+)?(?![\\w.])").findAll(value).map { it.value.replace(",", "") }.toList()
+            if (ns.isNotEmpty() && ns.all { n -> n.contains('e', true) || (n.contains('.') && n.substringAfter('.').trimEnd('0').isNotEmpty()) } && !Regex("(?i)\\b(per|average|avg|mean|%|percent|lakh|crore|million|billion|km|kg|litres?|hours?|years?)\\b").containsMatchIn(q + " " + value)) return "a fraction for a how-many question"
+        }
         // "How often are firewall rules reviewed?" answered "Reviewed by: Raj": a frequency needs a frequency.
         if (plan.op == QuestionPlan.Op.HOW_OFTEN && !DIGIT.containsMatchIn(value) && !NUMBER_WORD.containsMatchIn(value) && !FREQ.containsMatchIn(value)) return "no frequency for a how-often question"
         return null

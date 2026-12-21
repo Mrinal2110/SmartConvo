@@ -327,6 +327,10 @@ Learned: a column counts as asked only through a word that column alone carries.
 
 "How many days was the Tamil season?" got "433 rows where language is Tamil". When the counted word is a unit of time, the question asks for a length that a column must hold. Counting rows answers it only when the rows are themselves days, or when the question sets a threshold ("days with rain above 10 mm").
 
+## 2026-12-21: a count must count the thing asked
+
+"How many electric cars does Hyundai make?" counted Hyundai's rows and dropped "electric". A qualifier the table never mentions means the count is of something else. A bare noun is different: tables seldom say "transactions" or "respondents" because that is simply what each row is. And a how-many answer must hold a whole number; a cell like 7.45E-9 is a value, not a count.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
