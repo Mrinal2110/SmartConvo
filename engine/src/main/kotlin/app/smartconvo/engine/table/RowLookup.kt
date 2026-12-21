@@ -432,17 +432,30 @@ object RowLookup {
     private fun yearCol(t: DocTable, c: Int) = t.rows.mapNotNull { r -> r.text(c)?.trim()?.takeIf { it.isNotEmpty() } }.let { f -> f.size >= t.rows.size / 2 && f.all { YEARISH.matches(it) } }
 
     /** Every value the question names in a key column (a state, a district, a year, a level): column → the value. */
+    private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+    private fun monthOf(q: String): Pair<Int, Int>? = Regex("(?i)\\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+((?:19|20)\\d{2})\\b").find(q)
+        ?.let { it.groupValues[2].toInt() to MONTHS.indexOf(it.groupValues[1].lowercase()) + 1 }
+    private fun ym(v: String): Pair<Int, Int>? {
+        Regex("^(\\d{4})[-/.](\\d{1,2})[-/.]\\d{1,2}$").find(v.trim())?.let { return it.groupValues[1].toInt() to it.groupValues[2].toInt() }
+        Regex("^\\d{1,2}[-/.](\\d{1,2})[-/.](\\d{4})$").find(v.trim())?.let { return it.groupValues[2].toInt() to it.groupValues[1].toInt() }
+        return null
+    }
+
     private fun pins(q: String, qWords: List<String>, t: DocTable): List<Pair<Int, String>> {
         val content = qWords.filter { it !in STOP }
         val qs = squash(q); val qSquashed = q.lowercase().split(Regex("\\s+")).map(::squash).toSet()
         fun numeric(c: Int) = numericCol(t, c)
         return t.columns.indices.filter { !numeric(it) || t.rows.mapNotNull { r -> r.text(it) }.all { v -> Regex("\\d{4}(-\\d{2,4})?").matches(v.trim()) } }.mapNotNull { c ->
             val values = t.rows.mapNotNull { it.text(c)?.trim() }.filter { it.length in 2..40 }.toSet()
-            if (values.size !in 2..120) return@mapNotNull null
+            // A date column has a value per day (hundreds), but a date written in the question still pins its rows.
+            val dates = values.size > 120 && values.count { Regex("\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4}").matches(it) } * 10 >= values.size * 9
+            if (values.size < 2 || (values.size > 120 && !dates)) return@mapNotNull null
             val hit = values.filter { v ->
                 if (Regex("\\d{4}(-\\d{2,4})?").matches(v)) return@filter Regex("(?<![\\d-])" + Regex.escape(v) + "(?![\\d-])").containsMatchIn(q)
                 // A date cell ("2024-01-01") must be written in the question as it stands: its parts "2024", "01" are in "2024-01-02" too.
-                if (Regex("\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4}").matches(v)) return@filter Regex("(?<![\\d])" + Regex.escape(v) + "(?![\\d])").containsMatchIn(q)
+                if (Regex("\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4}").matches(v)) return@filter Regex("(?<![\\d])" + Regex.escape(v) + "(?![\\d])").containsMatchIn(q) ||
+                    // "May 2019" for a monthly table dated "31-05-2019": the only date of that month in the column.
+                    monthOf(q)?.let { ym -> ym(v) == ym && values.count { ym(it) == ym } == 1 } == true
                 val vw = words(v).filter { it !in STOP && it !in SMALL }
                 vw.isNotEmpty() && (vw.all { w -> content.any { same(it, w) } } || (squash(v).length >= 3 && squash(v) in qSquashed) || (vw.size >= 2 && squash(v).length >= 6 && squash(v) in qs))
             }.maxByOrNull { squash(it).length } ?: return@mapNotNull null
