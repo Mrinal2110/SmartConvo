@@ -21,7 +21,8 @@ fun main(args: Array<String>) {
         val a = rec?.display ?: "EXC"
         val ok = Checks.ok(r[4], a, rec?.outcome)
         if (ok) pass++ else if (rec?.outcome == app.smartconvo.engine.Outcome.ANSWERED || rec?.outcome == app.smartconvo.engine.Outcome.CALCULATED) cw++
-        out.append("${if (ok) "PASS" else "FAIL"} ${r[0]} ${r[1]} | ${r[3]} | want ${r[4]} | ${e.lastRoute} | plan ${e.lastPlan}\n    => ${a.replace("\n", " ⏎ ")}\n")
+        val confident = !ok && (rec?.outcome == app.smartconvo.engine.Outcome.ANSWERED || rec?.outcome == app.smartconvo.engine.Outcome.CALCULATED)
+        out.append("${if (ok) "PASS" else "FAIL"} ${r[0]} ${r[1]} | ${r[3]} | want ${r[4]} | ${e.lastRoute} | plan ${e.lastPlan}\n    =>${if (confident) "!" else ""} ${a.replace("\n", " ⏎ ")}\n")
     }
     println("DEV $pass/${rows.size} confident-wrong $cw"); print(out)
 }
