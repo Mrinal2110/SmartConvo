@@ -343,7 +343,7 @@ The count fixes of the previous round never fired on the hidden set, because tho
 
 A most/least question has two parts: what to rank, and which rows count. The engine dropped the second when the year sat inside a Date column, and guessed the first when a word was shared ("city" reached City Tier). Dropping a condition the user stated is worse than not answering. "Most transactions" is a third kind: nothing to rank, only rows to count, and it is safe only when the table itself says its rows are transactions.
 
-A slow test set was a real defect, not a test nuisance. One 1.9 MB file took about 23 seconds a question, because a loop compared every row's name with every other. The test script also hid it: it stopped without a message when a set ran out of time, and two cut-off runs were first blamed on the machine. A check that can fail silently has to say so.
+A slow test set was a real defect, not a test nuisance. One 1.9 MB file took about 23 seconds a question, because a loop compared every row's name with every other. It now takes about 4, which is still slow for a phone. The test script also hid it: it stopped without a message when a set ran out of time, and two cut-off runs were first blamed on the machine. A check that can fail silently has to say so.
 
 ## Still needed
 
