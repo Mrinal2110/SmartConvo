@@ -271,6 +271,8 @@ Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(
 
 **Rules from unseen documents (2026-12-21).** The tester shared only routes, plans and answer lengths for its 168 held-out confident wrong answers. Patterns: the "is it free?" reader fired on "how much do we pay in total"; a structure field answered a registration-number question with the supplier name; a plain date answered a qualified date question. Rule learned: a field answer must name what was asked. The label must share a real word or synonym with the question (document-type words like "invoice" don't count), and a generic label ("Date", "Amount") can't answer a question that names something more specific. This blocked one lucky right answer and 8+ wrong ones, a trade accepted under the zero-confident-wrong goal.
 
+**First held-out win, and party addresses (2026-12-21).** The tester's held-out sets confirmed that the "field must name what was asked" rules generalise: invoices confident wrong 93 → 74 on unseen documents, right 61 → 63, nothing lost. Then: "Which city is the client in?" took the issuer's address (the address reader only knew the paper's own address). Now the address is read under that party's label (Client, Bill to, Consignee…), and a party question is never answered with the issuer's address, even when a side-by-side layout mixes the lines. Rule: a reader built for one party must refuse questions about another.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
