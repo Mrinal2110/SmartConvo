@@ -354,6 +354,8 @@ object RowLookup {
 
     private fun count(q: String, qWords: List<String>, t: DocTable): AnswerRecord? {
         if (!Regex("(?i)^\\s*how many\\b|\\b(number|count) of\\b").containsMatchIn(q)) return null
+        // A bank or wallet statement's transactions are counted by the statement reader, which knows them as transactions.
+        if (Regex("(?i)\\btransactions?\\b").containsMatchIn(q) && Transactions.of(t.doc).any { s -> s.parts.any { it === t } }) return null
         val content = qWords.filter { it !in STOP && it != "total" }
         val cols = t.columns.indices
         val ql0 = q.lowercase()

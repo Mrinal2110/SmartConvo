@@ -355,6 +355,24 @@ Handed over the same day: see "Start here" in `PROJECT_STATE.md`.
 
 Drawing the engine as a tree from the code showed that the document type (résumé, statement, invoice, medical, letter, law, general) is used for the summary and for questions like "in the invoice", not to pick a reader. Every reader checks the document for itself and the first that answers wins. The owner's idea, tag the document at upload and go straight to its branch, is only half built. Also: invoices, statements, letters and law have no word list to add to; their words are inside the code. Not started; waiting for the owner. Walkthrough: `docs/reports/engine-tree-walkthrough-2026-12-21.html`.
 
+## 2026-12-21: judge the question as it was understood, not as it was typed
+
+The answer check (`ShapeGate`) compared the found field with the words the user typed. It ran after typing slips, Hinglish, short forms and follow-ups had already been worked out, but did not use them, so right answers were turned into "I couldn't find that". 10 engine tests failed; the question runner used on this branch does not include them, so nobody saw it. **Run `./gradlew :engine:test` as well as `run-all.sh`.**
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| "saal mein kitni chhutti", "how much storge" refused | The check reads the question both as typed and as understood |
+| "The controller" after "the PUMP or the CONTROLLER?" refused | The check uses the question that was being answered (`resolvedQuestion`) |
+| "HRA", "PF" refused against House Rent Allowance, Provident Fund | A label's initials name it |
+| "How much do I owe" refused against "Total" | Owe, payable, due, outstanding, total and amount are one thing on a bill, unless the question names something else ("demurrage") |
+| "How many documents?", "email id", "bill no", "when was this signed?" refused | The number, ID and signatory rules no longer fire on these |
+| "Address" and "which city" on a bank statement gave the bank's branch | On a statement they mean the holder; the bank's own is asked for as the bank's or the branch's |
+| "Shipping address" gave the seller's address | The bill reader answers with the party's whole address |
+| "Received in total?" after "transactions on 7 Mar" gave the whole statement's total | It totals the transactions just listed |
+| A question about a chapter with no text under it crashed | Empty sections are allowed for |
+
+All 282 older engine tests pass, 4 of which also failed on `main`. No answer in the question sets was lost; confident wrong unchanged (87 on the committed sets).
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

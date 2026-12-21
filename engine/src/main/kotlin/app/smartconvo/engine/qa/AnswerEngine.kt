@@ -111,6 +111,9 @@ class AnswerEngine(
     /** The question as typed (trimmed), before everyday wording is rewritten. */
     private var rawQuestion: String = ""
 
+    /** The earlier question this message completes: a choice ("the controller") or a correction ("I meant the pump"). */
+    private var resolvedQuestion: String? = null
+
     @Synchronized fun ask(question: String): AnswerRecord {
         // Several questions in one message ("What is the BP? What is the pulse?", "What is the weight, height and BMI?"):
         // each is answered on its own and shown as its own point, never merged into one passage.
@@ -159,8 +162,10 @@ class AnswerEngine(
             // Not both found: answer the question as one, as before.
             state.restore(saved)
         }
+        val listedLast = lastRoute == "table"
         lastRoute = ""
         rawQuestion = question.trim()
+        resolvedQuestion = null
         lastPlan = app.smartconvo.engine.plan.QuestionPlan.of(rawQuestion)
         if (state.libraryGeneration != library.generation) {
             // Library changed (import, replacement or deletion): earlier evidence may be stale.
@@ -175,11 +180,13 @@ class AnswerEngine(
         var q = dropDocumentPlace(Phrases.normalize(AnswerPolish.question(question).trim()), idx)
         // Clear slips in longer words ("refrsh rate") are fixed up front, so a lucky partial match can't win first.
         if (idx.docs.isNotEmpty()) q = Typos.fix(q, idx.words, minLength = 5)
+        var listed: AnswerRecord? = null
         var answer = when {
             q.isEmpty() -> Templates.empty()
             idx.docs.isEmpty() && scope != null && library.index.docs.isNotEmpty() -> Templates.emptyScope()
             idx.docs.isEmpty() -> Templates.noDocuments()
             RESET.containsMatchIn(q) -> { state.reset(); Templates.reset() }
+            listedLast && idx.docs.isNotEmpty() && tableQuestions.totalOfLast(q)?.also { listed = it } != null -> routed("table", listed!!)
             INCLUDED_FOLLOW.containsMatchIn(q) && includedWithLast(idx) != null -> includedWithLast(idx)!!
             else -> answer(q, idx, forced = null)
         }
@@ -217,7 +224,10 @@ class AnswerEngine(
         // Type, evidence, math and confidence: a wrong kind of value is blocked, a doubtful one says "check page N".
         answer = AnswerChecks.apply(q, answer, idx)
         // Shape: a money question with no amount, an ID question with no code, becomes "not found".
-        answer = ShapeGate.check(rawQuestion, lastPlan, answer, idx.words)
+        // "The controller" answers the question dore asked back, so the kept question is what the answer must fit.
+        val kept = resolvedQuestion
+        answer = if (kept != null) ShapeGate.check(kept, app.smartconvo.engine.plan.QuestionPlan.of(kept), answer, idx.words)
+            else ShapeGate.check(rawQuestion, lastPlan, answer, idx.words, read = q, bridged = lastRoute == "folder-hops")
         // "What is the date of the invoice?" answered from the goods-receipt mail bundled after it ("Date: 13th January 2026").
         billDateFromOtherPaper(rawQuestion, answer, idx)?.let { answer = it }
         // Never guess between look-alikes: "What is Rao's extension?" with Anil Rao and Kavya Rao on file.
@@ -337,12 +347,16 @@ class AnswerEngine(
             state.pending = null
             chooseOption(q, p.options)?.let { chosen ->
                 state.focus(chosen, null)
+                resolvedQuestion = p.question
                 return answer(p.question, idx, chosen)
             }
         }
         if (UNSUPPORTED.containsMatchIn(q)) return Templates.unsupported()
         // Questions about the library itself ("how many documents?") come from the app's list, not from document text.
         // "Which city / state is the hospital in?", "PIN code of the lab": the issuer's address under the letterhead.
+        // On a bank or wallet statement "address" is the holder's; the bank's own is asked for as the bank's or the branch's.
+        if (forced == null && idx.docs.isNotEmpty() && idx.docs.all { app.smartconvo.engine.structure.StatementFields.isStatement(it) })
+            app.smartconvo.engine.structure.Holder.place(q, idx.docs)?.let { return routed("holder", it) }
         if (forced == null) app.smartconvo.engine.structure.Places.answer(rawQuestion.ifEmpty { q }, idx.docs)?.let { return routed("places", it) }
         if (forced == null && Regex("(?i)\\bdocuments?\\b.*\\b(provide|submit|required|needed|must|support|pending|asked|missing)|\\bpay (ourselves|myself|from (my|our) pocket)|\\bout of (my |our )?pocket|\\bnot covered|\\bborne by").containsMatchIn(q)) app.smartconvo.engine.structure.Medical.answer(q, idx.docs)?.let { return routed("medical", it) }
         if (forced == null) LibraryQuestions.answer(q, idx.docs)?.let { return routed("library", it) }
@@ -409,6 +423,7 @@ class AnswerEngine(
         if (forced == null && CORRECTION.containsMatchIn(q) && resolution.candidates.size == 1 && state.lastQuestion != null) {
             val e = resolution.candidates.single()
             state.focus(e, resolution.alias)
+            resolvedQuestion = state.lastQuestion
             return answer(state.lastQuestion!!, idx, e)
         }
         if (resolution.candidates.size > 1 && askable(resolution.candidates)) {
@@ -636,7 +651,9 @@ class AnswerEngine(
         }
         val next = Text.sentences(c.blockText).firstOrNull { it.first >= c.end - 1 && it.first > c.start } ?: return a
         val nextText = c.blockText.substring(next.first, next.last + 1).trim()
-        if (nextText.split(Regex("\\s+")).size > 40 || Text.contentTokens(nextText).map(Text::stem).none { it in missing }) return a
+        // "Why does a ship float?": "This upward push is called buoyancy" is the rest of the reason.
+        val explains = Regex("(?i)^\\s*why\\b").containsMatchIn(q) && Regex("^(This|That|These)\\b").containsMatchIn(nextText)
+        if (nextText.split(Regex("\\s+")).size > 40 || !explains && Text.contentTokens(nextText).map(Text::stem).none { it in missing }) return a
         val joined = a.display.trimEnd() + " " + nextText
         return a.copy(display = joined, speech = a.speech.trimEnd() + " " + nextText, citations = listOf(c.copy(end = next.last + 1)))
     }

@@ -33,10 +33,15 @@ object Places {
     /** The person's own address is read elsewhere (holder, care-of); this reader is for the place that issued the paper. */
     private val PERSON = Regex("(?i)\\b(patient|my|his|her|their|insured|customer|employee|candidate|tenant|applicant)'?s?\\s+(home\\s+)?(address|city|state|pin)|\\b(live|lives|living|stay|stays|reside)\\b")
 
+    private val MAIL_ADDRESS = Regex("(?i)\\be?-?mail\\s+address\\b")
+    private val BILL_ADDRESS = Regex("(?i)\\b(ship(ped|ping)?|deliver(y|ed)?|bill(ed|ing)?)\\s+(to\\s+)?address\\b")
+
     data class Address(val doc: DocumentRevision, val blocks: List<Block>, val text: String, val city: String?, val state: String?, val stateFrom: String?, val pin: String?)
 
     fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
-        if (!ASK.containsMatchIn(q) || PERSON.containsMatchIn(q)) return null
+        if (!ASK.containsMatchIn(q) || PERSON.containsMatchIn(q) || MAIL_ADDRESS.containsMatchIn(q)) return null
+        // "Ship to address", "billing address" on a bill: the bill reader gives the party's whole address, never the seller's.
+        if (BILL_ADDRESS.containsMatchIn(q)) return Parties.answer(q, docs)
         // "Which city is the client in?": the other party's address, read under its own label, never the issuer's.
         val party = PARTY.find(q)?.groupValues?.get(1)?.lowercase()
         // Side-by-side layouts can put the issuer's lines under the other party's label: never answer with the issuer's address then.
