@@ -7,6 +7,8 @@ Last updated: 2026-12-20, after the unified-checker commit (see "Last commits").
 
 **Product focus (owner, 2026-12-21):** DoRe is a document reader: every uploaded document format read accurately, including images inside documents. Camera/photo upload is out of scope; handwriting parked. **Headline metric: zero confident wrong answers** (printed per area by run-all; baseline 196, 136 after the shape gate; with the 10 new blind sets 387 → 318). Dataset verdicts: PURSUE or KILL only.
 
+**Paused by owner (2026-12-21, after 34a1146).** Next, in order: (1) the tester's 5 newest blind sets on 34a1146: deity-names 16/34 (18 confident wrong, MIT, can be committed; engine echoes the name instead of its meaning), tcs-company-info 8/19 (2), ncrb-district-report 5/25 (17), india-ipos 21/29 (7), delhi-housing 5/20 (13; "how many in <locality>" counts every row). Only deity-names can be committed. (2) Root fixes: goods-accepted date, invoice total vs discount, urban unemployment rate (two-key date match), tax ID by country. (3) Images inside documents. (4) Contracts and policies blind sets. (5) Full before-and-after report.
+
 **Learning tree:** `docs/ENGINE-TREE.md` maps every area (medical is one of nine), its scores, data, misses and needs. `run-all.sh` prints scores per area from `scripts/harness/domains.tsv`. Work moved to the neutral branch `claude/engine-learning` on 2026-12-20; the old branch `claude/medical-document-rules` is frozen.
 
 ## 1. Goal

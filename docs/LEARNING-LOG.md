@@ -263,6 +263,8 @@ Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(
 
 **Gate round 2 (2026-12-21).** The independent held-out invoices showed more right answers (54 → 61) but also more confident wrong ones (90 → 93): un-blocking "bill number" let new wrong answers through on unseen layouts. Rules added: any "number/no./#" question needs a digit; a lower-case "date" question needs a date (a capitalised "Signing Date" is a defined term, not a date question); a capitalised name with no word anywhere in the documents means the thing is not there. Mistakes on the way: "PhD" (file says "Ph.D."), "Wi-Fi", nationality words (file says IT, PL) and "tax ID called" (asks for a name) were blocked first and then excluded. Rule: a fix that adds right answers must be checked for added wrong answers on data we never saw.
 
+**Pause (2026-12-21).** Stopped at 34a1146 on the owner's word. Next steps are listed in PROJECT_STATE.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
