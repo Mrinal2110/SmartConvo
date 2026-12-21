@@ -29,7 +29,7 @@ object Text {
 
     /** Lowercase, compatibility forms folded and accents dropped, so "Café" and "cafe" are the same word. */
     fun normalize(s: String): String =
-        Normalizer.normalize(MARKS.replace(Normalizer.normalize(asciiDigits(s), Normalizer.Form.NFKD), ""), Normalizer.Form.NFC).lowercase()
+        if (s.all { it.code < 128 }) s.lowercase() else Normalizer.normalize(MARKS.replace(Normalizer.normalize(asciiDigits(s), Normalizer.Form.NFKD), ""), Normalizer.Form.NFC).lowercase()
             .replace('’', '\'').replace('–', '-').replace('—', '-')
 
     fun tokens(s: String): List<String> =
@@ -48,7 +48,9 @@ object Text {
         Regex("\\bdob\\b") to " date of birth ",
         Regex("(\\d)(gb|tb|mb|mah|ghz|mhz|hz|mm|cm|km|kg|kwh|kw|mp|rpm)\\b") to "$1 $2",
     )
-    private fun expandShortForms(s: String): String { var t = s; for ((re, to) in SHORT_FORMS) t = re.replace(t, to); return t }
+    /** Text without any of these cannot hold a short form, so the patterns are not tried (most cells of a sheet). */
+    private fun mayHoldShortForm(s: String) = s.any { it in '0'..'9' } || 'w' in s && 'f' in s || "qty" in s || "approx" in s || "p." in s || "dob" in s
+    private fun expandShortForms(s: String): String { if (!mayHoldShortForm(s)) return s; var t = s; for ((re, to) in SHORT_FORMS) t = re.replace(t, to); return t }
 
     fun contentTokens(s: String): List<String> = tokens(s).filter { (it !in STOPWORDS && it.length > 1) || it.any(Char::isDigit) }
 

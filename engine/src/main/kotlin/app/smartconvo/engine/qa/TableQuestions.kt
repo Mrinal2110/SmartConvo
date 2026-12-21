@@ -482,9 +482,10 @@ class TableQuestions {
     private fun rowLookup(ql: String, tables: List<DocTable>): AnswerRecord? {
         val qTokens = Text.contentTokens(ql).map { Text.stem(it) }.filter { it !in GENERIC_STEMS }.toSet()
         if (qTokens.isEmpty()) return null
-        data class Hit(val t: DocTable, val r: TableRow, val score: Double)
+        data class Hit(val t: DocTable, val r: TableRow, val words: Set<String>, val score: Double)
         val hits = tables.flatMap { t ->
-            t.rows.mapNotNull { r ->
+            // Only rows whose own name shares a word with the question can match.
+            rowsByName(t).let { byName -> qTokens.flatMapTo(java.util.TreeSet()) { byName[it].orEmpty() } }.map { t.rows[it] }.mapNotNull { r ->
                 val labelCells = r.cells.withIndex().filter { (k, c) -> c != null && !Money.isMoney(c.text) && Columns.roleOf(t.columns[k]) !in setOf(ColumnRole.QUANTITY, ColumnRole.UNIT_PRICE, ColumnRole.AMOUNT) }
                 val label = labelCells.joinToString(" ") { it.value!!.text.lines().first() }
                 val lt = Text.contentTokens(label).map { Text.stem(it) }.toSet()
@@ -493,11 +494,17 @@ class TableQuestions {
                 // The row's own name (its last label cell: "Interior" under "Door") must be asked for.
                 val own = Text.contentTokens(labelCells.last().value!!.text.lines().first()).map { Text.stem(it) }.toSet()
                 if (common.isEmpty() || own.intersect(qTokens).isEmpty()) return@mapNotNull null
-                Hit(t, r, common.size.toDouble() / lt.size + common.size * 0.1)
+                Hit(t, r, common, common.size.toDouble() / lt.size + common.size * 0.1)
             }
         }
         val best = hits.maxByOrNull { it.score } ?: return null
         val ties = hits.filter { kotlin.math.abs(it.score - best.score) < 1e-9 && it !== best }
+        // "Total amount in Pune" over 100 Pune rows: the words name many rows, so no single one of them is the answer.
+        // A total or an average is worked out over all of them by TableEngine; more than can be shown side by side is no lookup either.
+        val named = hits.count { it.t === best.t && it.words.containsAll(best.words) }
+        if (named > SHOWN_TIES || (named > 1 && OVER_ROWS.containsMatchIn(ql))) return null
+        // "Average amount in 2023": the year is when, not a shop that happens to be called "Store 2023".
+        if (best.words.all { YEAR_WORD.matches(it) }) return null
         val col = askedColumn(ql, best.t)?.takeIf { it >= 0 }
             ?: best.t.columns.indices.lastOrNull { k -> best.r.text(k)?.let(Money::isMoney) == true }
             ?: return null
@@ -577,6 +584,21 @@ class TableQuestions {
         AnswerRecord(outcome, text, speech, citations = cites, calculation = calc)
 
     companion object {
+        /** The words of each row's own name (its last label cell) → row numbers. */
+        private fun rowsByName(t: DocTable): Map<String, List<Int>> = t.once("rowsByName") {
+            val naming = t.columns.map { Columns.roleOf(it) !in setOf(ColumnRole.QUANTITY, ColumnRole.UNIT_PRICE, ColumnRole.AMOUNT) }
+            val words = HashMap<String, Set<String>>() // the same name repeats over many rows
+            val out = HashMap<String, MutableList<Int>>()
+            t.rows.forEachIndexed { i, r ->
+                val own = r.cells.withIndex().lastOrNull { (k, c) -> c != null && naming[k] && !Money.isMoney(c.text) }?.value?.text?.lines()?.first() ?: return@forEachIndexed
+                for (w in words.getOrPut(own) { Text.contentTokens(own).map { Text.stem(it) }.toSet() }) out.getOrPut(w) { mutableListOf() } += i
+            }
+            out
+        }
+
+        /** Works out now what the first question about [t] would otherwise wait for. */
+        fun prepare(t: DocTable) { rowsByName(t) }
+
         /** Questions worth trying on tables even when they are phrased as "explain …". */
         fun looksTabular(q: String): Boolean = q.lowercase().let { TXN_WORDS.containsMatchIn(it) || ROW_POSITION.containsMatchIn(it) || COLUMN_TOTAL.containsMatchIn(it) }
 
@@ -613,6 +635,10 @@ class TableQuestions {
         private val TAX_WORDS = Regex("(?i)\\b(gst|igst|cgst|sgst|vat|tax(?:es)?)\\b")
         private val ITEMS = Regex("\\bwhat am i paying for\\b|\\bwhat (?:is|was) (?:this|the) (?:invoice|bill) for\\b|\\b(?:list|show)(?: me)? (?:the |all )?(?:line )?items\\b|\\bline items\\b|\\bwhat did i (?:buy|pay for|order)\\b|\\b(?:what|which) (?:items|products|services|things)\\b|\\bitems? (?:billed|bought|ordered|charged|purchased|included|listed)\\b|\\bwhat(?:'s| is| was)? (?:billed|charged|included)\\b")
         private val QTY_FOLLOW = Regex("^(?:and\\s+)?(?:how many(?: of)? (?:those|them|these|it|that)|how many (?:did i|were) (?:buy|bought|order|ordered|get)|(?:what|which) quantity\\s*\\??$|qty\\s*\\??$)")
+        /** Rows one lookup answer can put side by side: the best one and two alternatives. */
+        private const val SHOWN_TIES = 3
+        private val YEAR_WORD = Regex("(?:19|20)\\d{2}")
+        private val OVER_ROWS = Regex("\\b(?:total|sum|altogether|combined|average|mean|avg)\\b")
         private val PRICE_ONLY = Regex("\\b(price|cost|costs|rate)\\b")
         private val HOW_MANY_ITEMS = Regex("\\bhow many (?:line )?items\\b")
         private val BARE_HOW_MUCH = Regex("^(?:so |and )?(?:how much|total|amount)\\s*\\??$")

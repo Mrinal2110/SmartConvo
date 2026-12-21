@@ -72,7 +72,8 @@ object Medical {
             // A prescription of brand names ("Allegra 120  0-0-1 x 5 days"): each brand line with a dose counts as a cue.
             val brandLines = if (cues >= 4) 0 else doc.blocks.take(200).flatMap { it.text.split('\n') }.count { l ->
                 val w = l.trim().replace(Regex("^(?:[-•*]\\s*)?(\\d+\\s*[.)]\\s*)?(?i:(?:tab|cap|syp|inj)\\.?\\s+)?"), "").split(Regex("\\s+"))
-                w.isNotEmpty() && MedicineNames.isBrandWord(w[0]) && Regex("(?i)(?<![\\d-])[0-2½]\\s*-\\s*[0-2½]\\s*-\\s*[0-2½]|\\b(od|bd|tds|tid|hs|sos)\\b|x\\s*\\d+\\s*days?").containsMatchIn(l) }
+                // The dose first: the brand list is large, and most papers have no dose line at all.
+                w.isNotEmpty() && Regex("(?i)(?<![\\d-])[0-2½]\\s*-\\s*[0-2½]\\s*-\\s*[0-2½]|\\b(od|bd|tds|tid|hs|sos)\\b|x\\s*\\d+\\s*days?").containsMatchIn(l) && MedicineNames.isBrandWord(w[0]) }
             if (cues + minOf(brandLines, 3) >= 4) return@getOrPut true
             val tests = if (cues >= 4) 0 else MedicalTerms.tests.count { t -> t.aliases.any { a -> Regex("(?i)(?<![A-Za-z])" + Regex.escape(a) + "(?![A-Za-z])[^\\n]{0,40}\\d").containsMatchIn(text) } }
             cues + minOf(tests, 4) >= 4

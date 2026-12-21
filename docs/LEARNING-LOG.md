@@ -373,6 +373,25 @@ The answer check (`ShapeGate`) compared the found field with the words the user 
 
 All 282 older engine tests pass, 4 of which also failed on `main`. No answer in the question sets was lost; confident wrong unchanged (87 on the committed sets).
 
+## 2026-12-21: read a sheet once, at upload
+
+Readers went over every row of a sheet again for each question. The work is now done once per table and kept with it (`DocTable.once`), and `AnswerEngine.prepare()` does it in the background after an import, when the app opens and when the scope changes. A question that arrives first does the missing work itself, over the whole document, so an answer never rests on half of it.
+
+Made-up sheet of 26,000 rows, on the cloud test machine (**not a phone**): 0.7 to 4.8 s a question before, and one ("how many rows have amount above 500000") ran over 4 minutes without finishing. Now 0.03 to 0.7 s, after 1.7 s of upload and 2.3 s of background preparation. The speed work alone changed no answer: about 4,500 generated questions over the sheets in `testdata/`, plus all question sets, gave the same text before and after.
+
+Timing the sheets also showed confident wrong answers no question set had caught:
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| "Total amount in Pune" gave the amount of one Pune row | Words that many rows share name no single row; totals and averages are worked out over all of them |
+| "Average amount in 2023" gave the row of a shop called "Store 2023" | A bare year is when, not a name |
+| "Total paid by Chennai Super Kings in 2018" added up every year | The year narrows the rows, by the Year column or the date. A year that can't be tied to rows is said |
+| "How many bowlers in 2016" was refused | The count uses that year's rows |
+| "Mumbai Indians" also filtered on player origin "Indian" | A name inside a longer name counts only if the question also says it on its own (`PhraseIndex.outermost`) |
+| A total listed all 26,000 rows it came from | The first 50 are listed, then "and N more" |
+
+Committed sets 876 to 879 of 1,200, confident wrong unchanged at 87, reg 939 to 942 of 1,263, no right answer lost. `BigTableTest` holds the rules.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
