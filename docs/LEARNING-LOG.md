@@ -269,6 +269,8 @@ Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(
 
 **Invoice total and an honest warning (2026-12-21).** "What is the total amount?" took the last row labelled total, which on one layout is "Total Discount". Now a total of something else (discount, tax, items, taxable, round off) is never the bill total, and grand total / amount due wins. Layout-2 invoices: 8 → 0 confident wrong on both the tuning and held-out halves. The tester's held-out sets moved only +2 answers over the last three pushes while our own sets moved far more: our fixes still fit the documents we can see. Rule: count a fix as general only when a set we never saw moves too.
 
+**Rules from unseen documents (2026-12-21).** The tester shared only routes, plans and answer lengths for its 168 held-out confident wrong answers. Patterns: the "is it free?" reader fired on "how much do we pay in total"; a structure field answered a registration-number question with the supplier name; a plain date answered a qualified date question. Rule learned: a field answer must name what was asked. The label must share a real word or synonym with the question (document-type words like "invoice" don't count), and a generic label ("Date", "Amount") can't answer a question that names something more specific. This blocked one lucky right answer and 8+ wrong ones, a trade accepted under the zero-confident-wrong goal.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

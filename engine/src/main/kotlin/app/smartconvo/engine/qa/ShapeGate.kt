@@ -33,7 +33,7 @@ object ShapeGate {
             return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $name is not in the documents"))
         }
         if (a.outcome != Outcome.ANSWERED) return a
-        val why = reason(question, plan, text) ?: return a
+        val why = reason(question, plan, text) ?: offField(question, a.field) ?: return a
         val msg = "I couldn't find that in your documents."
         return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $why"))
     }
@@ -80,7 +80,7 @@ object ShapeGate {
 
     // Capitalised words after the first word: "Uber Eats", "Hogwarts". All-capital acronyms (SGPT, GST) are left out.
     private val NAME = Regex("(?<=\\s)[A-Z][a-z][a-zA-Z'&-]*(?:\\s+[A-Z][a-z][a-zA-Z'&-]*)*")
-    private val ANY_ID = Regex("\\b(number|no\\.|#|id)(?!\\s+of\\b)", RegexOption.IGNORE_CASE)
+    private val ANY_ID = Regex("\\b(number|no\\.|#|id|registration|regn|udyam|gstin|licen[cs]e)(?!\\s+of\\b)", RegexOption.IGNORE_CASE)
     private val PHONE_OR_COUNT = Regex("\\b(how many|number of|total number)\\b", RegexOption.IGNORE_CASE)
     private val NAMING = Regex("\\b(called|named|name of|mean|means|stand for)\\b", RegexOption.IGNORE_CASE)
     private val ID_LABEL = Regex("(?i)\\b(no\\.?|number|id|#|code)\\s*(is|:)?\\s*\\d{5,}")
@@ -91,6 +91,35 @@ object ShapeGate {
         "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mr", "mrs", "ms", "dr", "rs", "the", "and", "for",
     )
+
+    /**
+     * "What is the total amount payable?" answered from the "Invoice No" field, "Whose account is this?" from
+     * "Statement Period": the field shares only the document's own name with the question. A field answer must
+     * share a real word (or a synonym of one) with what was asked; "invoice", "bill", "statement" don't count.
+     */
+    fun offField(question: String, field: String?): String? {
+        if (field.isNullOrBlank()) return null
+        val label = words(field).filter { it !in DOC_WORDS }
+        if (label.isEmpty()) return null
+        val asked = words(question).flatMap { app.smartconvo.engine.index.Synonyms.expand(it) }.toSet()
+        val labelAll = label.flatMap { app.smartconvo.engine.index.Synonyms.expand(it) }.toSet()
+        if (labelAll.none { it in asked }) return "the \"$field\" field is not what was asked"
+        // "When did the buyer accept the goods?" answered from a plain "Date" field: the question names something the label doesn't.
+        if (label.all { it in GENERIC }) {
+            val extra = words(question).filter { it !in DOC_WORDS && it !in GENERIC && it !in QUESTION_WORDS && it.none(Char::isDigit) }
+            if (extra.any { e -> app.smartconvo.engine.index.Synonyms.expand(e).none { it in labelAll } }) return "a plain \"$field\" field for a more specific question"
+        }
+        return null
+    }
+
+    private fun words(s: String) = app.smartconvo.engine.index.Text.contentTokens(
+        Regex("(?i)\\b(no\\.?|num|#)(?=\\s|$|:)").replace(s.replace("#", " number "), " number ")
+    )
+
+    private val GENERIC = listOf("date", "dated", "amount", "total", "name", "number", "value", "payable", "due", "grand", "net", "final", "overall", "full").map { app.smartconvo.engine.index.Text.stem(it) }.toSet()
+    private val QUESTION_WORDS = listOf("when", "what", "which", "who", "whose", "how", "much", "many", "give", "tell", "show", "find", "on", "was", "were", "is", "did", "does").map { app.smartconvo.engine.index.Text.stem(it) }.toSet()
+    private val DOC_WORDS = listOf("invoice", "bill", "statement", "document", "policy", "report", "receipt", "letter", "the", "of", "this", "my")
+        .map { app.smartconvo.engine.index.Text.stem(it) }.toSet()
 
     private fun reason(q: String, plan: QuestionPlan.Plan, text: String): String? {
         if (plan.parts > 1 || plan.op == QuestionPlan.Op.YES_NO || plan.op == QuestionPlan.Op.MULTI) return null
@@ -113,6 +142,8 @@ object ShapeGate {
         if (Regex("\\bdate\\b").containsMatchIn(q) && plan.op != QuestionPlan.Op.HOW_LONG && !DATE.containsMatchIn(text)) return "no date for a date question"
         // "How many items?" answered "The invoice no is 51109349": the only number is an ID, not a count.
         if (plan.op == QuestionPlan.Op.COUNT && Regex("\\d+").findAll(value).all { LONG_NUMBER.matches(it.value) } && ID_LABEL.containsMatchIn(value)) return "only an ID number for a count question"
+        // "What is the buyer's name?" answered with a whole sentence: a name is a few words, not a clause.
+        if (plan.kind == QuestionPlan.Kind.PERSON && Regex("(?i)\\bname\\b").containsMatchIn(q) && value.split(Regex("\\s+")).size > 8) return "a sentence, not a name"
         val numeric = plan.kind == QuestionPlan.Kind.MONEY || plan.kind == QuestionPlan.Kind.PERCENT ||
             (plan.kind == QuestionPlan.Kind.QUANTITY && plan.op == QuestionPlan.Op.COUNT)
         if (numeric && !DIGIT.containsMatchIn(value) && !NUMBER_WORD.containsMatchIn(value)) return "no number for a ${plan.kind.name.lowercase()} question"
