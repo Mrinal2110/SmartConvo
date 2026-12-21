@@ -612,6 +612,15 @@
     "orthopedics",
     "ortho"
    ]
+  },
+  {
+   "name": "date of issue",
+   "words": [
+    "issued",
+    "issue",
+    "dated",
+    "invoiced"
+   ]
   }
  ],
  "phrases": []

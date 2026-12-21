@@ -54,7 +54,10 @@ class TableQuestions {
     /** "What is the total?": the money on the table's Total row (the last one when there are several). */
     private fun grandTotal(ql: String, tables: List<DocTable>): AnswerRecord? {
         if (!GRAND_TOTAL_Q.matches(ql)) return null
-        val row = tables.flatMap { it.totals }.lastOrNull { r -> Regex("(?i)\\b(?:grand\\s+)?total\\b|amount\\s+due|net\\s+payable").containsMatchIn(r.label) } ?: return null
+        // "Total Discount", "Total Tax", "Total Items" are totals of something else: never the bill's total.
+        val partial = Regex("(?i)\\b(discount|savings?|saved|tax|gst|cgst|sgst|igst|cess|items?|qty|quantity|taxable|tds|round(ed)?\\s*off)\\b")
+        val rows = tables.flatMap { it.totals }.filter { r -> Regex("(?i)\\b(?:grand\\s+)?total\\b|amount\\s+due|net\\s+payable").containsMatchIn(r.label) && !partial.containsMatchIn(r.label) }
+        val row = rows.lastOrNull { Regex("(?i)\\bgrand\\s+total|amount\\s+due|net\\s+payable|total\\s+payable").containsMatchIn(it.label) } ?: rows.lastOrNull() ?: return null
         val cell = row.cells.filterNotNull().lastOrNull { Money.isMoney(it.text) } ?: return null
         val text = "The total is ${cell.text.trim()}."
         return AnswerRecord(Outcome.ANSWERED, text, text, field = "Total", rawValue = cell.text.trim(), citations = listOf(cite(cell)))
