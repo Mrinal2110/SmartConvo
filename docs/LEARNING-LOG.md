@@ -305,6 +305,12 @@ Learned: a date answer must carry its own label. "Invoice date", "Bill date", "D
 
 Result: evidence invoices confident wrong 7 -> 2, private probe 21 -> 0 wrong dates, no losses elsewhere.
 
+## 2026-12-21: table lookups that pick a sibling column
+
+The hidden tables round showed the same row but the wrong column: a project id for "which project", an interest rate for "how much was paid out", a State for "where was it bought". The engine picked whichever column shared any word with the question, even a word it had added itself ("how much" adds "cost", and "cost" reaches "rate").
+
+Learned: a column must be reached by the user's own words, and a name beats an id unless an id is asked. A yes/no question is not answered by a figure. When the only word reaching several columns is the key's own word ("loan"), the question picks no column, and saying so is right. A first broad rule lost 27 right answers on others' sets; the narrow version lost none. Write the rule against the exact failure shape, then check it on sets someone else wrote.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

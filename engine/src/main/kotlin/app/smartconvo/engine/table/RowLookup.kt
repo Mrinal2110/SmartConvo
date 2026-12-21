@@ -46,6 +46,7 @@ object RowLookup {
         return direct * 10 + (matched - direct) * 8 - unmatched
     }
 
+    private val ID_WORDS = setOf("id", "code", "no", "num", "number", "ids", "codes")
     private val UNITS = setOf("km", "ha", "kg", "tons", "tonnes", "rs", "inr", "usd", "lpa", "cr", "lakh", "mins", "minutes", "hrs", "hours", "pct", "percent", "in", "per", "of", "sq", "m", "cm", "mm")
     private fun stem(w: String) = w.removeSuffix("s").removeSuffix("e")
     /** Data sets misspell their columns ("deductable"): two words match when they differ by a letter or two. */
@@ -132,12 +133,15 @@ object RowLookup {
             if (want.isEmpty()) continue
             // "Who …?" asks for a person: a column holding names wins a tie.
             val who = Regex("(?i)^\\s*who(se|m)?\\b").containsMatchIn(q)
+            val idAsked = qWords.any { it in ID_WORDS }
             // "Which city is …": the word after which/what names the column asked for, and wins a tie ("city" over "job title").
             val asked = Regex("(?i)^\\s*(?:which|what)\\s+([a-z]+)").find(q)?.groupValues?.get(1)?.lowercase()?.takeIf { it !in STOP }
             // On a tie, the column holding the rarer question word wins: "population density" → Density, since four columns say "population".
             fun rarity(c: Int) = words(t.columns[c]).filter { cw -> want.any { w -> expand(w).any { same(it, cw) } } }.minOfOrNull { cw -> t.columns.count { o -> words(o).any { same(it, cw) } } } ?: 99
             // The "who" bonus breaks ties only: "Who is the owner of control X?" must not get the "Capability name" column when no column says owner.
-            val scored = t.columns.indices.filter { it !in keyUsed }.map { c -> val base = score(t.columns[c], want); c to base + (if (who && base > 0 && "name" in words(t.columns[c])) 5 else 0) + (if (asked != null && words(t.columns[c]).any { same(it, asked) }) 5 else 0) }.filter { it.second >= 5 }
+            val scored = t.columns.indices.filter { it !in keyUsed }.map { c -> val base = score(t.columns[c], want); c to base + (if (who && base > 0 && "name" in words(t.columns[c])) 5 else 0) + (if (asked != null && words(t.columns[c]).any { same(it, asked) }) 5 else 0) -
+                // "Which project is loan X for?" asks for the project's name: an id or code column loses a tie unless the question asks for one.
+                (if (!idAsked && words(t.columns[c]).any { it in ID_WORDS }) 2 else 0) }.filter { it.second >= 5 }
                 .sortedWith(compareByDescending<Pair<Int, Int>> { it.second }.thenBy { rarity(it.first) })
             // "PIN code of Banaras Hindu University" when the PIN sits at the end of the address cell: quote it from there.
             if (scored.isEmpty() && want.any { it in setOf("pin", "pincode", "postal", "zip") } && hits.size == 1) {
@@ -151,6 +155,10 @@ object RowLookup {
                 }
             }
             val col0 = scored.firstOrNull()?.first ?: continue
+            // "How much has been paid out on loan X?": when only the "cost" that "how much" adds reaches the column (Interest Rate),
+            // and the question's own words reach no column, the table doesn't say. Not found beats a sibling column.
+            val own = want.filter { it != "cost" || Regex("(?i)\\bcosts?\\b").containsMatchIn(q) }
+            if (money && own.isNotEmpty() && score(t.columns[col0], own) == 0 && words(t.columns[col0]).any { it in setOf("rate", "interest", "percent", "pct") }) continue
             // "female population" with columns Population and Female: the qualifier names its own column, and that column wins.
             val col = scored.map { it.first }.firstOrNull { c -> c != col0 && words(t.columns[c]).let { cw -> cw.isNotEmpty() && cw.all { w -> want.any { same(it, w) } } } &&
                 words(t.columns[c]).none { w -> words(t.columns[col0]).any { same(it, w) } } && want.any { w -> words(t.columns[col0]).none { same(it, w) } && words(t.columns[c]).any { same(it, w) } } } ?: col0
@@ -165,6 +173,8 @@ object RowLookup {
                 Triple(key, cell.text + (basis?.let { " ($it)" } ?: ""), cell)
             }
             if (parts.isEmpty()) continue
+            // "Is loan X repaid?" is a yes/no question: a figure from the "Repaid to IBRD" column does not answer it.
+            if (Regex("(?i)^\\s*(is|are|was|were|has|have|does|do|did)\\b").containsMatchIn(q) && parts.all { it.third.text.replace(",", "").trim().toBigDecimalOrNull() != null }) continue
             val text = if (parts.size == 1) "$name for ${parts[0].first}: ${parts[0].second}."
             else "$name:\n" + parts.joinToString("\n") { "• ${it.first}: ${it.second}" }
             return AnswerRecord(Outcome.ANSWERED, text, text.replace("\n• ", ". ").replace("\n", " "), citations = parts.map { cite(it.third.doc, it.third.block) })

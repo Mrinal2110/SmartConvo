@@ -194,6 +194,12 @@ object TableEngine {
         return when (op) {
             Op.LIST -> {
                 val show = textMentioned.firstOrNull()
+                // "Who hosted the Tamil season?" filtered on Language and listing the Language column: the list only repeats the key
+                // ("5 seasons (Language: Tamil): Tamil, Tamil, …"). That answers nothing.
+                if (show == null && cmp == null && rows.size > 1 && rows.map { name(it) }.distinct().size == 1 && filters.any { it.col == label }) {
+                    val text = "I couldn't find that in ${t.title ?: t.doc.name}. It has: ${t.columns.joinToString(", ")}."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
                 val items = rows.map { r -> name(r) + (show?.let { s -> r.text(s.k)?.let { " ($it)" } } ?: "") + (cmp?.let { c -> r.text(c.col.k)?.let { " — ${fmt(number(it)!!)}" } } ?: "") }
                 rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${items.joinToString(", ")}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } + listOfNotNull(cmp?.let { cite(r, it.col.k) }) })
             }
@@ -202,6 +208,13 @@ object TableEngine {
                 val overlap = { c: Col -> c.tokens.count { it in qWords } }
                 val bestOverlap = all.maxOf(overlap)
                 val targets = all.filter { overlap(it) == bestOverlap }
+                // "How much has been paid out on loan X?" reaching Loans Held, Loan Type and Loan Status only through "loan": the question
+                // picks no column, because the only words that reach them are the key column's own.
+                val keyWords = filters.flatMap { it.col.tokens }.toSet()
+                if (targets.size > 2 && targets.all { c -> c.tokens.filter { it in qWords }.all { it in keyWords } }) {
+                    val text = "I couldn't tell which column you mean. ${t.title ?: t.doc.name} has: ${targets.joinToString(", ") { it.name }}."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
                 val r = rows.singleOrNull() ?: return rec(rows.joinToString("; ") { r -> name(r) + ": " + targets.joinToString(", ") { c -> "${c.name} ${show(r, c)}" } } + ".", rows.flatMap { r -> targets.map { cite(r, it.k) } })
                 // The row is there but the asked cell is empty ("Capital" for Jammu and Kashmir): say the table leaves it blank, never "(blank)".
                 if (targets.all { r.text(it.k).isNullOrBlank() }) {
