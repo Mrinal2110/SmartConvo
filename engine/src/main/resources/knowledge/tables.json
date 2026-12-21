@@ -323,6 +323,64 @@
   ],
   "populous": [
    "population"
+  ],
+  "january": [
+   "jan"
+  ],
+  "february": [
+   "feb"
+  ],
+  "march": [
+   "mar"
+  ],
+  "april": [
+   "apr"
+  ],
+  "june": [
+   "jun"
+  ],
+  "july": [
+   "jul"
+  ],
+  "august": [
+   "aug"
+  ],
+  "september": [
+   "sep",
+   "sept"
+  ],
+  "october": [
+   "oct"
+  ],
+  "november": [
+   "nov"
+  ],
+  "december": [
+   "dec"
+  ],
+  "monsoon": [
+   "jun",
+   "sep"
+  ],
+  "yearly": [
+   "annual"
+  ],
+  "sell": [
+   "idea",
+   "product"
+  ],
+  "sells": [
+   "idea",
+   "product"
+  ],
+  "business": [
+   "idea"
+  ],
+  "directed": [
+   "director"
+  ],
+  "direct": [
+   "director"
   ]
  }
 }
