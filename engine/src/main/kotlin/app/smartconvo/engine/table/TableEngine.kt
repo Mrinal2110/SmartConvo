@@ -196,7 +196,21 @@ object TableEngine {
                 val show = textMentioned.firstOrNull()
                 // "Who hosted the Tamil season?" filtered on Language and listing the Language column: the list only repeats the key
                 // ("5 seasons (Language: Tamil): Tamil, Tamil, …"). That answers nothing.
-                if (show == null && cmp == null && rows.size > 1 && rows.map { name(it) }.distinct().size == 1 && filters.any { it.col == label }) {
+                // "Who won the Kannada seasons?" filtered on Language, listing the Premiere column because it is the first unique one:
+                // the rows' names are not what was asked. A plain list answers only "which …" / "list …" questions, or "who" over names.
+                val personLabel = label.tokens.any { it in setOf("name", "names", "employee", "person", "student", "member", "contestant", "player", "candidate", "customer", "who") }
+                val listAsk = Regex("^\\s*(which|list|name|show|give|what are|what were)\\b").containsMatchIn(ql) || Regex("^\\s*how many( [a-z]+){1,2} (are|were|is|was|exist|have there been)\\b").containsMatchIn(ql) || (WHO.containsMatchIn(ql) && personLabel) ||
+                    (Regex("^\\s*when\\b").containsMatchIn(ql) && label.tokens.any { it in setOf("date", "day", "year", "month") })
+                if (show == null && cmp == null && filters.none { it.col == label } && label.tokens.none { it in qWords } && !listAsk) {
+                    val text = "I couldn't find that in ${t.title ?: t.doc.name}. It has: ${t.columns.joinToString(", ")}."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
+                // The same holds with a bracket value the question never asked for ("Telugu (16-Jul-17), Telugu (…)" for a host question),
+                // and with two spellings of the key repeated ("X, Y, X, Y").
+                val names = rows.map { norm(name(it)) }
+                val keyOnly = filters.filter { it.col == label }.flatMap { it.values }.toSet()
+                val showAsked = show != null && show.tokens.any { it in qWords }
+                if (!showAsked && cmp == null && rows.size > 1 && names.distinct().size < names.size && keyOnly.isNotEmpty() && names.all { it in keyOnly }) {
                     val text = "I couldn't find that in ${t.title ?: t.doc.name}. It has: ${t.columns.joinToString(", ")}."
                     return AnswerRecord(Outcome.MISSING, text, text)
                 }
