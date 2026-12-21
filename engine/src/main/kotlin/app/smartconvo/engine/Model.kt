@@ -105,6 +105,9 @@ data class DocumentRevision(
     val pageCount: Int? = null,
 ) {
     val key: String get() = "$docId@$revision"
+
+    /** The id and revision name one immutable text. Hashing every block made each cache lookup read a whole big sheet again. */
+    override fun hashCode(): Int = docId.hashCode() * 31 + revision
 }
 
 /** A located span of original text. Values shown or copied always come from here. */

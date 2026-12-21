@@ -70,7 +70,7 @@ object Transactions {
     private val CREDIT_WORDS = Regex("(?i)received|credit|refund|cashback|interest|deposit|reversal|\\bcr\\b")
 
     private val cache = object : LinkedHashMap<String, List<Statement>>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Statement>>?) = size > 32
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Statement>>?) = size > Tables.KEPT
     }
 
     fun of(doc: app.smartconvo.engine.DocumentRevision): List<Statement> = synchronized(cache) {
