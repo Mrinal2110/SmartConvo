@@ -37,7 +37,11 @@ object Places {
 
     fun answer(q: String, docs: List<DocumentRevision>): AnswerRecord? {
         if (!ASK.containsMatchIn(q) || PERSON.containsMatchIn(q)) return null
-        val a = docs.firstNotNullOfOrNull { of(it) } ?: return null
+        // "Which city is the client in?": the other party's address, read under its own label, never the issuer's.
+        val party = PARTY.find(q)?.groupValues?.get(1)?.lowercase()
+        // Side-by-side layouts can put the issuer's lines under the other party's label: never answer with the issuer's address then.
+        val a = if (party != null) docs.firstNotNullOfOrNull { d -> partyAddress(d, party)?.takeIf { pa -> party in setOf("seller", "supplier", "vendor") || of(d)?.let { it.pin == pa.pin && it.city == pa.city } != true } } ?: return null
+            else docs.firstNotNullOfOrNull { of(it) } ?: return null
         val ql = q.lowercase()
         val cites = a.blocks.map { cite(a.doc, it) }
         return when {
@@ -52,6 +56,35 @@ object Places {
             Regex("\\b(city|town)\\b").containsMatchIn(ql) -> a.city?.let { AnswerRecord(Outcome.ANSWERED, "$it (address: ${a.text}).", "$it.", citations = cites) }
             else -> AnswerRecord(Outcome.ANSWERED, "Address: ${a.text}.", "Address: ${a.text}.", citations = cites)
         }
+    }
+
+    private val PARTY = Regex("(?i)\\b(client|buyer|customer|consignee|recipient|receiver|bill(?:ed)? to|ship(?:ped)? to|purchaser|seller|supplier|vendor)\\b")
+    private val PARTY_LABELS = mapOf(
+        "client" to "client|buyer|customer|bill(?:ed)? to|purchaser", "buyer" to "buyer|client|customer|bill(?:ed)? to|purchaser",
+        "customer" to "customer|client|buyer|bill(?:ed)? to", "purchaser" to "purchaser|buyer|client", "consignee" to "consignee|ship(?:ped)? to|deliver(?:ed|y)? to",
+        "recipient" to "recipient|receiver|consignee|ship(?:ped)? to", "receiver" to "receiver|recipient|consignee",
+        "seller" to "seller|supplier|vendor|from|issued by", "supplier" to "supplier|seller|vendor|from|issued by", "vendor" to "vendor|seller|supplier",
+    )
+
+    /** The address printed under a party's label ("Client:", "Bill to:"): the first line after it with a PIN or a known city. */
+    fun partyAddress(doc: DocumentRevision, party: String): Address? {
+        val key = PARTY_LABELS.entries.firstOrNull { party.startsWith(it.key.substring(0, 4)) }?.value ?: Regex.escape(party)
+        val label = Regex("(?i)^\\s*(?:$key)\\b\\s*(?:details|name|address)?\\s*[:\\-]?")
+        val lines = doc.blocks.filter { it.kind != BlockKind.FURNITURE }.flatMap { b -> b.text.split('\n').map { b to it.trim() } }.filter { it.second.isNotEmpty() }
+        val start = lines.indexOfFirst { label.containsMatchIn(it.second) }
+        if (start < 0) return null
+        for (i in start until minOf(lines.size, start + 7)) {
+            val (block, l) = lines[i]
+            if (i > start && PARTY.containsMatchIn(l.substringBefore(':')) && l.contains(':')) break
+            if (!(PIN.containsMatchIn(l) || cityIn(l) != null)) continue
+            val city = cityIn(l) ?: Regex("([A-Z][A-Za-z.]+(?:\\s+[A-Z][A-Za-z.]+)?)\\s*[-,]?\\s*$").find(PIN.find(l)?.let { l.substringBefore(it.value) }?.trimEnd(' ', '-', ',') ?: "")?.groupValues?.get(1)?.takeIf { it !in states }
+            val pin = PIN.find(l)?.let { it.groupValues[1] + it.groupValues[2] }
+            val canon = city?.let { aliases[it] ?: it }
+            val named = states.firstOrNull { st -> Regex("(?i)\\b" + Regex.escape(st) + "\\b").containsMatchIn(l) }
+            val listed = canon?.let { cities[it] }
+            return Address(doc, listOf(block), l.trimEnd(',', '.'), city, named ?: listed, if (named == null && listed != null) city else null, pin)
+        }
+        return null
     }
 
     /** The issuer's address: among the first lines of the paper, the line with a PIN code or a known city, plus the street line just above it. */
