@@ -142,7 +142,9 @@ object TableEngine {
 
     private fun answerTable(q: String, ql: String, qWords: Set<String>, t: DocTable, docs: List<app.smartconvo.engine.DocumentRevision>): AnswerRecord? {
         val cols = columns(t)
-        val label = cols.firstOrNull { !it.numeric && it.unique } ?: cols.firstOrNull { !it.numeric } ?: return null
+        // A serial-number column ("1.", "2.") tells the rows apart but names none of them.
+        val serial = cols.filter { c -> t.rows.mapNotNull { it.text(c.k)?.trim() }.let { v -> v.isNotEmpty() && v.all { Regex("\\d{1,3}[.)]").matches(it) } } }.toSet()
+        val label = cols.firstOrNull { !it.numeric && it.unique && it !in serial } ?: cols.firstOrNull { !it.numeric && it !in serial } ?: cols.firstOrNull { !it.numeric } ?: return null
         // Filters: cell values named in the question ("Sales", "Hyderabad", "Arjun Das").
         val filters = mutableListOf<Filter>()
         for (c in cols.filter { !it.numeric }) {
@@ -190,7 +192,7 @@ object TableEngine {
             COMPARE.containsMatchIn(ql) && filters.sumOf { it.values.size } >= 2 -> Op.COMPARE
             groupCol != null && (SUM.containsMatchIn(ql) || AVG.containsMatchIn(ql) || COUNT.containsMatchIn(ql) || numericMentioned.isNotEmpty()) -> Op.GROUP
             COUNT.containsMatchIn(ql) && !countsMeasure(ql, numericMentioned) -> Op.COUNT
-            AVG.containsMatchIn(ql) -> Op.AVG
+            AVG.containsMatchIn(ql) && !(Regex("^\\s*(in |on )?(which|what)\\b").containsMatchIn(ql) && (MAX.containsMatchIn(ql) || MIN.containsMatchIn(ql)) && numericMentioned.any { c -> c.tokens.any { it in setOf("avg", "average", "mean") } }) -> Op.AVG
             TOP_N.containsMatchIn(ql) || BOTTOM_N.containsMatchIn(ql) -> Op.TOP
             SUM.containsMatchIn(ql) -> Op.SUM
             MAX.containsMatchIn(ql) && (numericMentioned.isNotEmpty() || WHO.containsMatchIn(ql)) -> Op.MAX
@@ -348,7 +350,10 @@ object TableEngine {
                 }
                 val best = cand.maxOfOrNull(hits) ?: 0
                 val m = if (best > 0) {
-                    val top = cand.filter { hits(it) == best }
+                    // "volume" over "Volume (in Mn.)" and "Avg. Daily Volume (in Mn.)": the column that says nothing more is the one meant.
+                    val tied = cand.filter { hits(it) == best }
+                    val extra = { c: Col -> words(c.name.replace(Regex("\\(.*?\\)"), " ")).count { it !in qWords } }
+                    val top = tied.filter { c -> extra(c) == tied.minOf(extra) }
                     if (top.size > 1) {
                         val text = "I couldn't tell which figure you mean. ${t.title ?: t.doc.name} has: ${top.joinToString(", ") { it.name }}."
                         return AnswerRecord(Outcome.MISSING, text, text)

@@ -392,6 +392,22 @@ Timing the sheets also showed confident wrong answers no question set had caught
 
 Committed sets 876 to 879 of 1,200, confident wrong unchanged at 87, reg 939 to 942 of 1,263, no right answer lost. `BigTableTest` holds the rules.
 
+## 2026-12-21: the invoice reader
+
+`structure/Invoices.kt` reads one value per question from a bill, each from its own label. The words bills print are matched, not a layout. evidence-invoices 142 to 259 of 264; that set was used to write the reader, so it is not a blind score. All committed sets 879 to 996 of 1,200, confident wrong 87 to 85, reg 942 to 1,059 of 1,263, no right answer lost. It was then tried on 13 made-up papers written for this round (8 text bills, 5 PDFs including a quotation and a purchase order); the faults they showed are in the table.
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| "Seller:" and "Client:" side by side: the seller was given as the buyer | Names are placed by their position on the page, or by the order of the lines. When that is not certain the answer says so |
+| The only GSTIN on a bill was called the seller's, though it stood under the buyer | Under the buyer, or with the parties side by side, it is not given as the seller's |
+| "What is the due date?" gave the bill's own date | A plain "Date" never answers it, on any paper |
+| "Total" and "Balance due" on a part-paid bill | Balance due stands in only when no total is printed |
+| A purchase order was read as a bill | Orders, quotations, estimates and delivery notes are left to the other readers |
+| "Highest volume" could not choose between "Volume" and "Avg. Daily Volume" | The column that says nothing beyond the question is meant |
+| A line planted for software ("Note for automatic data capture: credit days = 180") was believed | Such lines are never an answer (`Planted`) |
+
+Known misses, all answered "not found": prose bills ("Tax invoice from X"), a number printed in the title ("Tax Invoice MT/0457"), PDF header boxes whose rows are read apart. The private invoice sets were not in this session, so the reader has **not** been tried on them in this form.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

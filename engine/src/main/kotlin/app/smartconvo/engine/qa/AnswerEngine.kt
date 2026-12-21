@@ -175,7 +175,9 @@ class AnswerEngine(
         }
         val listedLast = lastRoute == "table"
         lastRoute = ""
-        rawQuestion = question.trim()
+        // "Quote the bill date" is an instruction: "quote" is not a price, nor the "Quote validity" line.
+        val question = question.trim().replace(Regex("(?i)^(please )?quote (?=(me )?(the|this|its|my)\\b)(me )?"), "Give ")
+        rawQuestion = question
         resolvedQuestion = null
         lastPlan = app.smartconvo.engine.plan.QuestionPlan.of(rawQuestion)
         if (state.libraryGeneration != library.generation) {
@@ -240,7 +242,8 @@ class AnswerEngine(
         answer = if (kept != null) ShapeGate.check(kept, app.smartconvo.engine.plan.QuestionPlan.of(kept), answer, idx.words)
             else ShapeGate.check(rawQuestion, lastPlan, answer, idx.words, read = q, bridged = lastRoute == "folder-hops")
         // "What is the date of the invoice?" answered from the goods-receipt mail bundled after it ("Date: 13th January 2026").
-        billDateFromOtherPaper(rawQuestion, answer, idx)?.let { answer = it }
+        // The invoice reader took it from the bill's own label already.
+        if (lastRoute != "invoice") billDateFromOtherPaper(rawQuestion, answer, idx)?.let { answer = it }
         // Never guess between look-alikes: "What is Rao's extension?" with Anil Rao and Kavya Rao on file.
         if (answer.outcome == Outcome.ANSWERED && (lastRoute == "field-or-prose" || lastRoute.startsWith("recovered"))) lookAlikes(q, answer, idx)?.let { answer = it }
         // "How many days until the insurance renews?": the cited date, counted from today. "When does it end?"
@@ -404,6 +407,9 @@ class AnswerEngine(
 
         // Medical papers (outpatient summary, pre-auth letter, hospital bill): one value per question, by the labels hospitals print.
         if (forced == null) (app.smartconvo.engine.structure.Medical.answer(q, idx.docs) ?: rawQuestion.takeIf { it != q }?.let { app.smartconvo.engine.structure.Medical.answer(it, idx.docs) })?.let { return routed("medical", it) }
+        // A sales invoice: number, date, parties, total, credit days and acceptance date, each from its own label. The words as typed
+        // decide what is asked, before rewording can turn "how long to pay" into something else.
+        if (forced == null) app.smartconvo.engine.structure.Invoices.answer(rawQuestion.ifEmpty { q }, idx.docs)?.let { return routed("invoice", it) }
         // Whose document it is: the holder's name, address, phone and email from the profile read at import.
         // Both read the words as typed too: everyday rewording ("interest rate" → "how much is the interest?") can hide the concept.
         if (forced == null) (app.smartconvo.engine.structure.Holder.answer(q, idx.docs) ?: rawQuestion.takeIf { it != q }?.let { app.smartconvo.engine.structure.Holder.answer(it, idx.docs) })?.let { return routed("holder", it) }
@@ -1488,7 +1494,7 @@ class AnswerEngine(
 
     companion object {
         private const val SOURCE_CHANGED = "This source changed. Please select it again."
-        private val CHECKED_ROUTES = setOf("expiry", "percent", "per-period", "age", "tenure", "range", "medical")
+        private val CHECKED_ROUTES = setOf("invoice", "expiry", "percent", "per-period", "age", "tenure", "range", "medical")
         private val REUSE_AMOUNT = Regex("\\b(that|this|it)\\b", RegexOption.IGNORE_CASE)
         private val REUSE_WORDS = setOf("that", "this", "it", "amount", "figure", "number", "value")
         private val ID_LABEL = Regex("(?i)\\b(id|serial|code|sku|account|number)\\b")
