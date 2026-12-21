@@ -407,7 +407,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val ids = scopeDocIds()
         if (ids == null && scope != Scope.All && scope != Scope.Loose) scope = Scope.Loose
         val eng = engine ?: return
-        viewModelScope.launch(Dispatchers.Default) { eng.setScope(ids) }
+        // Files are read and tagged now, in the background, so the first question finds the work done.
+        viewModelScope.launch(Dispatchers.Default) {
+            eng.setScope(ids)
+            runCatching { eng.prepare() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; android.util.Log.w("dore", "Preparing files failed; the first question will do it", it) }
+        }
     }
 
     /** Sets (blank clears) a file's nickname. Returns a message for the person when it can't be saved. */

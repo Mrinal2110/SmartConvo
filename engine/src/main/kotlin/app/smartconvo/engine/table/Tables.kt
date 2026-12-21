@@ -40,17 +40,80 @@ class DocTable(
     val hasHeader: Boolean get() = columns.any { !it.startsWith(UNNAMED) }
     val firstPage: Int? get() = (rows + totals).mapNotNull { it.page }.minOrNull()
 
+    private val prepared = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    /**
+     * Facts about this table that no question changes (which columns are numbers, their different values, a word index):
+     * worked out once, normally in the background at upload ([app.smartconvo.engine.library.Prepare]), and kept with the table.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> once(fact: String, make: () -> T): T = (prepared[fact] ?: make().also { prepared[fact] = it }) as T
+
+    /** The different non-blank cell texts of a column, in the order they first appear. */
+    fun distinct(col: Int): Set<String> = once("distinct$col") { rows.mapNotNullTo(LinkedHashSet()) { it.text(col) } }
+
+    /** Cell texts of a column by their words: a phrase of the question is looked up instead of being compared with every cell. */
+    fun phrases(col: Int): PhraseIndex = once("phrases$col") { PhraseIndex(distinct(col)) }
 
     companion object {
         const val UNNAMED = "Column "
     }
 }
 
+/** Finds the texts that a question contains as a run of whole words, as [Text.containsPhrase] would, without reading each text. */
+class PhraseIndex(texts: Collection<String>) {
+    private class Entry(val order: Int, val text: String)
+    private val byWords = HashMap<String, MutableList<Entry>>()
+    private var longest = 0
+
+    init {
+        texts.forEachIndexed { i, t ->
+            val words = Text.tokens(t)
+            if (words.isNotEmpty()) {
+                longest = maxOf(longest, words.size)
+                byWords.getOrPut(words.joinToString(SEP)) { ArrayList(1) } += Entry(i, t)
+            }
+        }
+    }
+
+    /** The texts whose words stand together in [question], in their original order. */
+    fun inside(question: List<String>): List<String> {
+        val hits = LinkedHashSet<String>()
+        for (from in question.indices) for (to in from + 1..minOf(question.size, from + longest)) hits += question.subList(from, to).joinToString(SEP)
+        return hits.flatMap { byWords[it].orEmpty() }.sortedBy { it.order }.map { it.text }
+    }
+
+    /** The texts of two words or more whose words are all in [words], wherever they stand. */
+    fun madeOf(words: Set<String>): List<String> =
+        byWords.entries.filter { (k, _) -> SEP in k && k.split(SEP).all { it in words } }.flatMap { it.value }.sortedBy { it.order }.map { it.text }
+
+    companion object {
+        private const val SEP = "\u0001"
+
+        /**
+         * The [values] the question really names. "Mumbai Indians" is one team: the "Indian" (a player's origin) and the "Mumbai"
+         * inside it are not asked for, unless the question also says them on their own.
+         */
+        fun outermost(question: List<String>, values: Collection<String>): Set<String> {
+            val words = values.associateWith { Text.tokens(it) }
+            fun at(v: List<String>, i: Int) = v.isNotEmpty() && i + v.size <= question.size && question.subList(i, i + v.size) == v
+            return values.filterTo(LinkedHashSet()) { value ->
+                val own = words.getValue(value)
+                val places = question.indices.filter { at(own, it) }
+                val longer = words.values.filter { it.size > own.size }
+                places.isEmpty() || places.any { p -> longer.none { l -> question.indices.any { i -> at(l, i) && i <= p && p + own.size <= i + l.size } } }
+            }
+        }
+    }
+}
+
 /** Builds tables from a document's CELL blocks. */
 object Tables {
+    /** Documents whose tables stay read. With fewer than the library holds, each question would read them all again. */
+    internal const val KEPT = 1000
     private val TOTAL_ROW = Regex("(?i)^\\s*(sub\\s*-?total|grand\\s+total|total|amount\\s+due|balance\\s+due|net\\s+payable|tax|gst|vat)\\b")
     private val cache = object : LinkedHashMap<String, List<DocTable>>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<DocTable>>?) = size > 32
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<DocTable>>?) = size > KEPT
     }
 
     fun of(doc: DocumentRevision): List<DocTable> = synchronized(cache) { cache.getOrPut(doc.key) { read(doc) } }
