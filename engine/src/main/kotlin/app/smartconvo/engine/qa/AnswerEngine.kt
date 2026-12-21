@@ -217,7 +217,7 @@ class AnswerEngine(
         // Type, evidence, math and confidence: a wrong kind of value is blocked, a doubtful one says "check page N".
         answer = AnswerChecks.apply(q, answer, idx)
         // Shape: a money question with no amount, an ID question with no code, becomes "not found".
-        answer = ShapeGate.check(rawQuestion, lastPlan, answer)
+        answer = ShapeGate.check(rawQuestion, lastPlan, answer, idx.words)
         // Never guess between look-alikes: "What is Rao's extension?" with Anil Rao and Kavya Rao on file.
         if (answer.outcome == Outcome.ANSWERED && (lastRoute == "field-or-prose" || lastRoute.startsWith("recovered"))) lookAlikes(q, answer, idx)?.let { answer = it }
         // "How many days until the insurance renews?": the cited date, counted from today. "When does it end?"

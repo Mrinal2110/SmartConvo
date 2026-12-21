@@ -25,13 +25,51 @@ object ShapeGate {
     private val ID_WORD = Regex("\\b(GSTIN|IFSC|PAN|CIN|UPI ID)\\b|(?i)\\b(gstin|ifsc( code)?|(pan|cin|tan|gst|invoice|account|upi) ?(no\\.?|number|#|card|id))(?!\\w)")
     private val CODE = Regex("(?=[A-Za-z0-9@./-]*\\d)[A-Za-z0-9@][A-Za-z0-9@./-]{3,}")
 
-    fun check(question: String, plan: QuestionPlan.Plan?, a: AnswerRecord): AnswerRecord {
-        if (plan == null || a.outcome != Outcome.ANSWERED) return a
+    fun check(question: String, plan: QuestionPlan.Plan?, a: AnswerRecord, docWords: Map<String, Int> = emptyMap()): AnswerRecord {
+        if (plan == null || (a.outcome != Outcome.ANSWERED && a.outcome != Outcome.CALCULATED)) return a
         val text = a.display.substringBefore("\nI'm not fully sure")
+        absentName(question, docWords)?.let { name ->
+            val msg = "I couldn't find $name in your documents."
+            return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $name is not in the documents"))
+        }
+        if (a.outcome != Outcome.ANSWERED) return a
         val why = reason(question, plan, text) ?: return a
         val msg = "I couldn't find that in your documents."
         return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $why"))
     }
+
+    /**
+     * "How much was spent at Uber Eats?" over a statement that never mentions Uber or Eats: whatever was found
+     * is about something else. A capitalised name (not the first word, not an acronym, not a month or day)
+     * none of whose words occur anywhere in the documents means the thing asked about is not there.
+     */
+    fun absentName(question: String, docWords: Map<String, Int>): String? {
+        if (docWords.isEmpty()) return null
+        for (m in NAME.findAll(question)) {
+            // Only plain words: "PhD"/"iPad" (inner capitals) may be written "Ph.D." in the file, "Wi-Fi" splits into parts,
+            // and nationality words ("Italian", "Polish") are often stored as the country or a code (IT, PL).
+            val words = m.value.split(Regex("[\\s-]+")).map { it.removeSuffix("'s") }
+                .filter { it.length >= 3 && PLAIN.matches(it) && it.lowercase() !in NOT_NAMES && !DEMONYM.containsMatchIn(it) }
+            if (words.isEmpty()) continue
+            if (words.none { w -> forms(w.lowercase()).any { it in docWords } }) return m.value
+        }
+        return null
+    }
+
+    private fun forms(w: String) = listOf(w, w.removeSuffix("'s"), w.removeSuffix("s"), w.removeSuffix("es"), w.removeSuffix("n"), w.removeSuffix("an"), w.removeSuffix("ian"), w.removeSuffix("ese"), w.removeSuffix("ish")).filter { it.length >= 3 }
+
+    // Capitalised words after the first word: "Uber Eats", "Hogwarts". All-capital acronyms (SGPT, GST) are left out.
+    private val NAME = Regex("(?<=\\s)[A-Z][a-z][a-zA-Z'&-]*(?:\\s+[A-Z][a-z][a-zA-Z'&-]*)*")
+    private val ANY_ID = Regex("\\b(number|no\\.|#|id)(?!\\s+of\\b)", RegexOption.IGNORE_CASE)
+    private val PHONE_OR_COUNT = Regex("\\b(how many|number of|total number)\\b", RegexOption.IGNORE_CASE)
+    private val NAMING = Regex("\\b(called|named|name of|mean|means|stand for)\\b", RegexOption.IGNORE_CASE)
+    private val PLAIN = Regex("[A-Z][a-z]+")
+    private val DEMONYM = Regex("(ian|ish|ese|an|ch)$")
+    private val NOT_NAMES = setOf(
+        "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+        "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mr", "mrs", "ms", "dr", "rs", "the", "and", "for",
+    )
 
     private fun reason(q: String, plan: QuestionPlan.Plan, text: String): String? {
         if (plan.parts > 1 || plan.op == QuestionPlan.Op.YES_NO || plan.op == QuestionPlan.Op.MULTI) return null
@@ -43,6 +81,10 @@ object ShapeGate {
         val value = ONE_ROW.matchEntire(line)?.groupValues?.get(1)
             ?: if (line.first().isDigit()) line else line.substringAfterLast(": ", line).ifBlank { line }
         if (ID_WORD.containsMatchIn(q) && !CODE.containsMatchIn(text)) return "no code for an ID question"
+        // "What is the bill number?", "registration no.", "policy #": any identifier holds a digit somewhere.
+        if (plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(q) && !PHONE_OR_COUNT.containsMatchIn(q) && !NAMING.containsMatchIn(q) && !DIGIT.containsMatchIn(text)) return "no digits for a number question"
+        // A question that says "date" (lower case: "Signing Date" is a defined term) needs a date, not "within 15 days".
+        if (Regex("\\bdate\\b").containsMatchIn(q) && plan.op != QuestionPlan.Op.HOW_LONG && !DATE.containsMatchIn(text)) return "no date for a date question"
         val numeric = plan.kind == QuestionPlan.Kind.MONEY || plan.kind == QuestionPlan.Kind.PERCENT ||
             (plan.kind == QuestionPlan.Kind.QUANTITY && plan.op == QuestionPlan.Op.COUNT)
         if (numeric && !DIGIT.containsMatchIn(value) && !NUMBER_WORD.containsMatchIn(value)) return "no number for a ${plan.kind.name.lowercase()} question"
