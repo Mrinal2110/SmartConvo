@@ -323,6 +323,10 @@ A file with one row per contestant repeats season-level facts (host, house, star
 
 Learned: a column counts as asked only through a word that column alone carries. And when every matching row holds the same value, that value is the answer, said once.
 
+## 2026-12-21: "how many days" is a length, not a row count
+
+"How many days was the Tamil season?" got "433 rows where language is Tamil". When the counted word is a unit of time, the question asks for a length that a column must hold. Counting rows answers it only when the rows are themselves days, or when the question sets a threshold ("days with rain above 10 mm").
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
