@@ -28,6 +28,18 @@
    "address",
    "state"
   ],
+  "bought": [
+   "store",
+   "partner",
+   "shop",
+   "seller"
+  ],
+  "purchased": [
+   "store",
+   "partner",
+   "shop",
+   "seller"
+  ],
   "where": [
    "city",
    "address",
