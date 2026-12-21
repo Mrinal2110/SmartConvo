@@ -265,6 +265,8 @@ Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(
 
 **Pause (2026-12-21).** Stopped at 34a1146 on the owner's word. Next steps are listed in PROJECT_STATE.
 
+**Short forms (2026-12-21).** The tester's held-out drop (9/10 → 5/10) was the missing-name rule saying "couldn't find China" where the table says "mainland". The same would hit Indian tables that store MH for Maharashtra. The rule now checks known short forms (ISO state/UT codes, older codes, country codes, old city names) before saying a name is absent. Also: "What does the name X mean?" was classed as an average question ("mean"), and the engine echoed X back; now it is a definition, and an answer made only of the question's own words is blocked. Rule: a "not in your documents" check must know every way a document can write the name.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
