@@ -32,7 +32,7 @@ object ShapeGate {
             val msg = "I couldn't find $name in your documents."
             return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $name is not in the documents"))
         }
-        countIgnores(question, plan, text)?.let { why ->
+        (countIgnores(question, plan, text) ?: severalRows(question, text))?.let { why ->
             val msg = "I couldn't find that in your documents."
             return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + AnswerCheck("type", false, "blocked: $why"))
         }
@@ -274,6 +274,24 @@ object ShapeGate {
         // Only when the asked qualifier is a real word the column lacks: "current share price" vs "Offer price".
         if (cw.any { it.startsWith(qa.take(3)) }) return null
         return "the \"$col\" column for a question about $qa $noun"
+    }
+
+    /**
+     * "10.92 for Goa › Monthly › Urban. Also: 39.73 for Goa › Monthly › Urban; 36.05 …": several rows with the same label and
+     * different values means the row asked for (a month) was not told apart. And a list whose rows never name the place asked
+     * ("NEET rate in Japan" → Austria, Belgium, Iceland) is about other rows.
+     */
+    private fun severalRows(q: String, text: String): String? {
+        if (!text.contains(" Also: ")) return null
+        val parts = text.split(Regex("\\. Also: |; ")).map { it.trim().trimEnd('.') }
+        val labels = parts.mapNotNull { Regex(" for (.+)$").find(it)?.groupValues?.get(1)?.trim() }
+        val values = parts.map { it.substringBefore(" for ") }
+        if (labels.size >= 2 && labels.toSet().size == 1 && values.toSet().size > 1) return "several rows with the same label and different values"
+        for (m in NAME.findAll(q)) {
+            val ws = m.value.split(Regex("[\\s-]+")).filter { it.length >= 3 && PLAIN.matches(it) && it.lowercase() !in NOT_NAMES }
+            if (ws.isNotEmpty() && ws.none { w -> text.contains(w, ignoreCase = true) }) return "the rows listed never name ${m.value}"
+        }
+        return null
     }
 
     fun titleSwap(question: String, label: String?): String? {
