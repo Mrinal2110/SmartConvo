@@ -1,0 +1,34 @@
+# today: 2026-12-21
+# Indian packaged foods nutrition labels (852 products, owner archive 2026-12-21T001936, CC BY 4.0, credit: dataset authors). 150 sampled rows.
+pf01	lookup	packaged-foods.csv	How many calories are in Parle Toffee - Kismi?	418
+pf02	lookup	packaged-foods.csv	How many calories are in Maggi Special Masala Instant Noodles?	397
+pf03	lookup	packaged-foods.csv	How many calories are in Hershey's Kisses Choco Truffle?	546
+pf04	lookup	packaged-foods.csv	How many calories are in Bingo! Popped Chips Indian Spice Mix?	486
+pf05	lookup	packaged-foods.csv	How many calories are in No filter 100% juice cranberry?	46
+pf06	lookup	packaged-foods.csv	How much sugar does Smoodh Toffee Caramel Milk have?	15
+pf07	lookup	packaged-foods.csv	How much sugar does Nestle Milkmaid Partly Skimmed Sweetened Condensed Milk have?	58.4
+pf08	lookup	packaged-foods.csv	How much sugar does The Baker's Dozen Zero Maida Coconut and Oats Biscuits Cookies have?	25
+pf09	lookup	packaged-foods.csv	How much sugar does Amul Chocominis Chocolate have?	51.1
+pf10	lookup	packaged-foods.csv	What is the protein content of Jelimals Space Adventure - Assorted Jelly Candy?	0.2
+pf11	lookup	packaged-foods.csv	What is the protein content of Kwality Walls Cassata?	3.5
+pf12	lookup	packaged-foods.csv	What is the protein content of MAGGI 2-Minute Instant Noodles?	8.2
+pf13	lookup	packaged-foods.csv	What is the price of Britannia Marie Gold Biscuits Plain?	25
+pf14	lookup	packaged-foods.csv	What is the price of Nestle Munch Max Choco Coated Crunchy WAFERBar?	20
+pf15	lookup	packaged-foods.csv	What is the price of Pringles Potato Chips Pizza Flavour?	250
+pf16	lookup	packaged-foods.csv	What is the price of MTR Dosa Instant Mix?	155
+pf17	lookup	packaged-foods.csv	Which brand makes Ching's Secret Dark Soy Sauce, Rich, Brown and Zesty?	CHINGS SECRET
+pf18	lookup	packaged-foods.csv	Which brand makes Ritebite Max Protein Cookie Choco Chips, No Maida Multigrain Premium Biscuit Cookies?	MAX PROTEIN
+pf19	lookup	packaged-foods.csv	Which brand makes Kissan Mango Jam?	KISSAN
+pf20	lookup	packaged-foods.csv	Which brand makes Cadbury Bournville Cranberry 50% Dark CHOCOLATE BAR?	BOURNVILLE
+pf21	lookup	packaged-foods.csv	What is the sodium content of Bisleri Limonata Lemon and Mint Soft Drink?	2.9
+pf22	lookup	packaged-foods.csv	What is the sodium content of Knorr Red Chilli Sauce?	732
+pf23	lookup	packaged-foods.csv	What is the sodium content of Doublemint Peppermint Chewy Mints Tube?	0
+pf24	count	packaged-foods.csv	How many products are in the chocolate category?	30
+pf25	count	packaged-foods.csv	How many products are from AMUL?	10
+pf26	max	packaged-foods.csv	Which product has the most calories?	Amul Salted Butter
+pf27	trap	packaged-foods.csv	What is the FSSAI licence number of Raw Pressery Alphonso Mango Fruit Juice?	-
+pf28	trap	packaged-foods.csv	What is the expiry date of Alpenliebe Juzt Jelly Cars & Planes Shape Assorted Flavour Soft Candy?	-
+pf29	trap	packaged-foods.csv	How much vitamin D is in Haldiram's Badam Halwa?	-
+pf30	trap	packaged-foods.csv	How many calories are in Amul Kool Kesar Badam Milk 1 litre?	-
+pf31	trap	packaged-foods.csv	What is the price of Haldiram's Rasgulla 5 kg tin?	-
+pf32	trap	packaged-foods.csv	Where is Parle-G Royale manufactured?	-

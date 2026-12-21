@@ -135,6 +135,15 @@ object ShapeGate {
             val bare = value.trim().trimEnd('.', '!', '?').trim()
             if (bare.length >= 3 && Regex("(?i)(?<![\\w])" + Regex.escape(bare) + "(?![\\w])").containsMatchIn(q)) return "the question's own words echoed back"
         }
+        // "Insurance company: award_date", "X: award_date 2013-08-08" for a policy-number question: a raw column name
+        // (snake_case ending like a column: _date, _id, _amount…) the question never mentions means another column was read.
+        // A value such as "life_death" is not a column name and passes.
+        Regex("\\b[a-z]+(?:_[a-z0-9]+)*_(?:date|id|no|num|number|name|amount|code|count|inr|rs|usd|pct|rate|value|span|text|year|days)\\b").findAll(text).map { it.value }.firstOrNull { col ->
+            // The last part says what the column holds (award_date holds a date): the question must ask for that.
+            val kind = col.substringAfterLast('_')
+            val asks = setOf(kind) + when (kind) { "date" -> setOf("when", "date", "day"); "id", "no", "num", "number", "code" -> setOf("id", "no", "number", "code", "#"); "amount", "inr", "rs", "usd", "value" -> setOf("how much", "amount", "cost", "price", "value", "total"); "name" -> setOf("who", "name", "which"); "count" -> setOf("how many", "count", "number"); "rate", "pct" -> setOf("rate", "percent", "%"); "year" -> setOf("year", "when"); "days" -> setOf("days", "how long"); else -> emptySet() }
+            asks.none { a -> Regex("(?i)(?<![a-z])" + Regex.escape(a) + "(?![a-z])").containsMatchIn(q) }
+        }?.let { return "the $it column was read, not what was asked" }
         if (ID_WORD.containsMatchIn(q) && !CODE.containsMatchIn(text)) return "no code for an ID question"
         // "What is the bill number?", "registration no.", "policy #": any identifier holds a digit somewhere.
         if (plan.op == QuestionPlan.Op.LOOKUP && ANY_ID.containsMatchIn(q) && !PHONE_OR_COUNT.containsMatchIn(q) && !NAMING.containsMatchIn(q) && !DIGIT.containsMatchIn(text)) return "no digits for a number question"

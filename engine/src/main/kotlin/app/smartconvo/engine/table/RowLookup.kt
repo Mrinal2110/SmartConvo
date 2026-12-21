@@ -248,6 +248,24 @@ object RowLookup {
         val pool = (if (pinned.isEmpty()) t.rows else t.rows.filter { r -> pinned.all { (c, v) -> r.text(c)?.trim() == v } }.ifEmpty { t.rows }).filterNot { totalRow(it) }
         val nums = pool.mapNotNull { r -> r.text(col)?.replace(",", "")?.toBigDecimalOrNull()?.let { r to it } }
         if (nums.size < pool.size / 2 || nums.isEmpty()) return null
+        // "Which card type has the highest total spend?", "On which expense type was the most money spent?": a category
+        // that repeats over many rows is ranked by its sum, not by its single biggest row.
+        if (Regex("(?i)\\b(total|in all|overall|altogether|most money|spent the most|spend the most|most spent|the most money)\\b").containsMatchIn(q) || Regex("(?i)\\bmost\\b.*\\bspent\\b").containsMatchIn(q)) {
+            // The words after which/what name the category column ("expense type" → "Exp Type", over "Card Type").
+            val asked = Regex("(?i)^\\s*(?:on |in |for |at )?(?:which|what)\\s+([a-z]+)(?:\\s+([a-z]+))?").find(q)?.groupValues?.drop(1)?.filter { it.isNotEmpty() && it.lowercase() !in STOP }?.map { it.lowercase() }.orEmpty()
+            fun hits(c: Int) = asked.count { w -> words(t.columns[c]).any { cw -> expand(w).any { same(it, cw) } || (cw.length >= 3 && w.startsWith(cw)) } }
+            val cat = t.columns.indices.filter { c -> c != col && !numericCol(t, c) && hits(c) > 0 }.maxByOrNull { hits(it) }
+            if (cat != null) {
+                val groups = nums.groupBy { (r, _) -> r.text(cat)?.trim().orEmpty() }.filterKeys { it.isNotEmpty() }
+                if (groups.size in 2..(nums.size / 2)) {
+                    val sums = groups.mapValues { (_, rs) -> rs.fold(java.math.BigDecimal.ZERO) { a, (_, n) -> a + n } }
+                    val (name, sum) = if (hi) sums.maxBy { it.value } else sums.minBy { it.value }
+                    val text = "$name has the ${if (hi) "highest" else "lowest"} total ${words(t.columns[col]).joinToString(" ")}: ${sum.stripTrailingZeros().toPlainString()}, over ${groups[name]!!.size} rows (${groups.size} ${words(t.columns[cat]).joinToString(" ")} values, ${nums.size} rows in ${t.title ?: t.doc.name})."
+                    return AnswerRecord(Outcome.CALCULATED, text, text, citations = groups[name]!!.take(3).mapNotNull { it.first.cells[col] }.map { cite(it.doc, it.block) },
+                        calculation = sums.entries.sortedByDescending { it.value }.map { "${it.key}: ${it.value.stripTrailingZeros().toPlainString()}" })
+                }
+            }
+        }
         val (row, v) = if (hi) nums.maxBy { it.second } else nums.minBy { it.second }
         val cell = row.cells[col]!!
         // "Which company has the lowest rating?" names the row by its company; otherwise by the table's label or name column.
@@ -339,6 +357,17 @@ object RowLookup {
             return AnswerRecord(Outcome.CALCULATED, text, text, citations = hit.take(3).mapNotNull { it.cells.getOrNull(c) }.map { cite(it.doc, it.block) }, calculation = listOf("${hit.size} of ${t.rows.size} rows counted"))
         }
         val rows = if (filters.isEmpty()) t.rows else t.rows.filter { r -> filters.all { (c, v) -> r.text(c)?.trim().equals(v, true) } }
+        // "How many 5-star hotels?": a number joined to a column's word ("5-star" → Star Rating = 5).
+        if (filters.isEmpty()) Regex("(?i)\\b(\\d+(?:\\.\\d+)?)[- ]([a-z]{3,})\\b").find(q)?.let { m ->
+            val n = m.groupValues[1].toBigDecimal(); val w = m.groupValues[2].lowercase()
+            val c = cols.firstOrNull { c -> numericCol(t, c) && words(t.columns[c]).any { cw -> same(cw, w) || same(cw, w.removeSuffix("s")) } } ?: return@let
+            val hit = t.rows.filter { r -> r.text(c)?.replace(",", "")?.trim()?.toBigDecimalOrNull()?.compareTo(n) == 0 }
+            val text = "${hit.size} rows where ${words(t.columns[c]).joinToString(" ")} is ${m.groupValues[1]}, out of ${t.rows.size} in ${t.title ?: t.doc.name}."
+            return AnswerRecord(Outcome.CALCULATED, text, text, citations = hit.take(3).mapNotNull { it.cells.getOrNull(c) }.map { cite(it.doc, it.block) }, calculation = listOf("${hit.size} of ${t.rows.size} rows counted"))
+        }
+        // "How many 5-star hotels are listed?": "listed" doesn't make every row count when the question also names a kind.
+        val extraWords = content.filter { w -> w.any(Char::isDigit) || (counted.none { same(it, w) } && w !in setOf("listed", "included", "there", "total", "altogether", "file", "sheet", "table", "data", "list", "rows", "entries", "records")) }
+        if (filters.isEmpty() && extraWords.isNotEmpty() && Regex("(?i)\\b(listed|included|are there)\\b").containsMatchIn(q)) return null
         if (filters.isEmpty() && !Regex("(?i)\\b(are there|in total|total|altogether|listed|included|in (the|this) (file|sheet|table|data|list))\\b").containsMatchIn(q) && content.size > 1) return null
         val what = if (filters.isEmpty()) "rows" else "rows where " + filters.joinToString(" and ") { (c, v) -> "${words(t.columns[c]).joinToString(" ")} is $v" }
         val text = "${rows.size} $what in ${t.title ?: t.doc.name}."
