@@ -443,5 +443,7 @@ object PdfPages {
 
 /** Shared pattern for "Label: value" lines. */
 object FieldPatterns {
-    val LABEL_VALUE = Regex("^\\s*([\\p{L}][\\p{L}\\p{N} ./()&'’-]{0,48}?)\\s*[:：]\\s*(\\S.*)$")
+    /** "GSTIN 23AADCU2395N1ZY", "PAN ABCDE1234F": a tax or bank code after its name, with no colon. */
+    val ID_NO_COLON = Regex("^\\s*(GSTIN|GST No\\.?|PAN|IFSC(?: Code)?|CIN|TAN|UPI ID)\\s+([A-Za-z0-9]{8,21})\\b")
+    val LABEL_VALUE = Regex("^\\s*([\\p{L}][\\p{L}\\p{N} ./()&'’#-]{0,48}?)\\s*[:：]\\s*(\\S.*)$")
 }

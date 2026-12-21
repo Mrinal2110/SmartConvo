@@ -36,3 +36,14 @@ neighbour-dev	core
 typo-dev	core
 hard-blind	exam
 question-types	questions
+rain-districts	tables
+rain-years	tables
+census-districts	tables
+crime-districts	tables
+schools-states	tables
+imdb-india	tables
+shark-tank	tables
+unemployment	tables
+invoices	invoices
+inv2	invoices
+inv2-heldout	invoices

@@ -1,6 +1,6 @@
 # DoRe engine: learning tree
 
-DoRe reads **any** document the user owns and answers from it, extractively and with a citation. Medical is one
+DoRe is a **document reader**: it reads any document format the user uploads (PDF, Word, Excel, CSV, text), including images inside those documents. Standalone photo or camera upload is out of scope. It reads any document the user owns and answers from it, extractively and with a citation. Medical is one
 branch of that, not the whole. This file maps every learning area: what it can do, how it scores, what data
 teaches it, what still misses, and what it needs next. Update it in the same commit as `PROJECT_STATE.md`.
 
@@ -8,6 +8,10 @@ All areas share one engine (`engine/`), so they live on **one git branch** (`cla
 git branches per area would edit the same files (`AnswerEngine.kt`, `synonyms.json`) and conflict on every
 merge. The areas are separated by **test sets** instead: `scripts/harness/domains.tsv` assigns each set to an
 area, and `scripts/harness/run-all.sh` prints a score per area after every run.
+
+**Headline metric (owner, 2026-12-21): zero confident wrong answers.** A confident wrong answer is a failed answer stated as an answer (not "not found", not a question back). `run-all.sh` prints the count per area every run. Baseline 2026-12-21: 196 (invoices 101, tables 64, stories 14, questions 7, letters 5, core 3, exam 1, medical 1).
+
+Datasets: verdicts are PURSUE or KILL only (owner, 2026-12-21); PURSUE data with no licence is used as a private test.
 
 Scores: "now" = after tuning (all 5-column sets, current checker, 2026-12-20). "Blind" = first run before any
 fix, which is the honest measure of how the engine copes with new documents and wording.
@@ -22,11 +26,12 @@ DoRe engine (one reader for any document)
 │   ├── Law ................ bare acts, Constitution articles                         9/9
 │   ├── Places ............. addresses, city, district, state, PIN                  14/14
 │   ├── Stories & reading .. general prose comprehension (FairytaleQA)              15/40   ← weakest
-│   ├── Bills & invoices ... GST invoices (seller, buyer, items, totals)          15/80 private blind  ← weakest
+│   ├── Bills & invoices ... GST and pharmacy invoices                            146/343 private (blind 140/343) ← weakest
 │   └── Résumés ............ CVs (private set only)                                  7/12 private
 ├── Question understanding . question type, target, conditions, answer shape    see docs/QUESTION-PLAN.md
 ├── Cross-area exam ........ hard-blind, 37 new questions across all areas          33/37   (blind 29/37)
-└── Not testable here ...... scanned pages / phone OCR                              untested
+├── Images inside documents  scanned pages and pictures in PDFs (OCR)              MUST FIX, test set next
+└── Handwriting ............ parked (test first later)
 ```
 
 ## Areas
@@ -45,6 +50,7 @@ DoRe engine (one reader for any document)
 - **Needs:** more **examples** from new hospitals and labs (each new layout = a blind round). Phone OCR test.
 
 ### 3. Tables (CSV, Excel, PDF tables)
+- **Big tables (2026-12-21):** `scripts/harness/gen_tables.py` turns any table into checkable questions (lookup, most/least, compare, count) with answers computed from the table. 8 government and public tables (rainfall, district census, NCRB crime, school statistics, IMDb India, Shark Tank, unemployment): **blind 128/295 → about 200/295** after rules: month names → JAN…DEC, place/entity columns are row keys, "how many X in <row>" is a lookup when a column counts X, totals rows are never ranked, "when was it highest" names the year, two words can match one column (SEXRATIO), threshold counts ("above 50"), both rows kept for "A or B".
 - **Can do:** row lookup by name and year, highest/lowest with filters, counts, distinct counts, exact quoting, "not found" for years or names not in the table, several-key rows.
 - **Sets:** tables-heldout 16/16 (blind 13/16), lookalike 11/12, multikey 12/12, population 13/14, survey 10/10, cost-index 14/14, xlsx-dev 29/30. Private probes: agri 7/7, companies 8/8, FiveThirtyEight 8/8, UGC 7/7, CBSE 7/7, fresher markdown 4/7, **MBBS PDF 0/6**; bank/ins/edu/jobs (see PROJECT_STATE).
 - **Data:** FiveThirtyEight (CC BY), staffroom schools (CC BY), IndiaPopulation and social-media survey (MIT). Many no-licence tables kept private.
@@ -82,13 +88,16 @@ DoRe engine (one reader for any document)
 - **Needs:** **data** with a licence, or made-up résumés written to commit.
 
 ### 8b. Bills & invoices
+- **2026-12-21:** second layout (24 pharmacy invoice PDFs, private, personal names: never committed): 263 blind questions, 125 blind → 131. GSTIN/IFSC without a colon now read as fields; '#' in a label means number.
 - **Can do:** invoice number (8/8); some quantities.
 - **Sets:** private invoices probe (owner's Kaggle GST invoices, no licence; 8 PDFs, 80 template questions written before the run): **15/80 blind** (2026-12-21). Date 0/8, total 0/8, tax 0/8, buyer 1/8, seller GSTIN 1/8, client city 0/8 (gives the seller's), highest-price item 0/8 (names the "No." column).
 - **Misses:** "issued" not linked to "Date of issue"; summary totals block not read; side-by-side Seller/Client columns mixed up; item tables label rows by serial number instead of description.
 - **Needs:** **code** (party blocks: seller vs buyer; summary totals; label column skips serial numbers) and words (issued → date of issue, buyer → client, tax → VAT/GST). Then a committed made-up invoice set.
 
-### 9. Scanned pages / phone OCR
-- Untested here (no text layer). **Needs:** a phone run with Settings → Accuracy check.
+### 9. Images inside documents (must fix, owner 2026-12-21)
+- Whatever OCR reads from images inside PDFs and documents must be read accurately and never skipped, and every rule learned for typed text must apply to it.
+- **Test plan:** wrap committed test documents and the owner's receipt images as image-only PDF pages; score typed vs imaged per area. The phone uses ML Kit, which can't run here: Tesseract on the JVM is the stand-in [ASSUMPTION: its errors differ from ML Kit's], and a phone run (Settings → Accuracy check) is the real check.
+- Handwriting: parked.
 
 ### 10. Question understanding (all areas)
 - **Can do today:** nothing explicit; about 40 readers are tried in order and the first answer wins.
@@ -96,8 +105,9 @@ DoRe engine (one reader for any document)
 - **Misses:** never answers "Yes"/"No"; compare 2/7; how long 5/8; calculate 8/12; 19 wrong "not found".
 - **Needs:** **code**: the question plan in `docs/QUESTION-PLAN.md`. Owner can add 10–20 real questions per type.
 
-## Parked
-- Phone photos and camera input (images inside PDFs and documents stay in scope for later).
+## Out of scope / parked
+- Standalone photo or camera upload: out of scope (DoRe is a document reader).
+- Handwriting: parked.
 - Real-user wording tests, after the engine part is confirmed.
 - Reading the question while it is typed (UI).
 

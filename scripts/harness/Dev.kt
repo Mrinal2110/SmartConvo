@@ -12,6 +12,7 @@ fun main(args: Array<String>) {
     val e = AnswerEngine(l, { today })
     val rows = File(dir, "questions.tsv").readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split('\t') }
     var pass = 0
+    var cw = 0 // confident wrong: a failed answer stated as an answer, not as "not found" or a question back
     val out = StringBuilder()
     for (r in rows) {
         val ids = l.documents.filter { it.name == r[2] }.map { it.docId }.toSet()
@@ -19,8 +20,8 @@ fun main(args: Array<String>) {
         val rec = runCatching { e.ask(r[3]) }.getOrNull()
         val a = rec?.display ?: "EXC"
         val ok = Checks.ok(r[4], a, rec?.outcome)
-        if (ok) pass++
+        if (ok) pass++ else if (rec?.outcome == app.smartconvo.engine.Outcome.ANSWERED || rec?.outcome == app.smartconvo.engine.Outcome.CALCULATED) cw++
         out.append("${if (ok) "PASS" else "FAIL"} ${r[0]} ${r[1]} | ${r[3]} | want ${r[4]} | ${e.lastRoute} | plan ${e.lastPlan}\n    => ${a.replace("\n", " ⏎ ")}\n")
     }
-    println("DEV $pass/${rows.size}"); print(out)
+    println("DEV $pass/${rows.size} confident-wrong $cw"); print(out)
 }

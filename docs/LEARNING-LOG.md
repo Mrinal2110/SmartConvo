@@ -255,6 +255,8 @@ Biggest gaps between live and now: medical-dev 15→59/60, medical-clinic-notes(
 
 **Question plan step 1 (2026-12-21).** Rules tuned on 240 labels reached 98%, but 60 fresh labels scored 42/60 blind: the first rules were fitted to our own wording. General fixes (not per-question): 'the number of' only at the start ("GST number of the seller" is a lookup), -iest superlatives, 'more … than' anywhere before a non-number (a number after 'than' is a filter → list), 'how many times' = how often, 'which doctor' = who. Rule: every classifier change is checked on labels it was not tuned on.
 
+**Big tables and confident wrong answers (2026-12-21).** Generated questions from 8 big public tables scored 128/295 blind. The misses were few kinds repeated hundreds of times: month names vs JAN…DEC headers, key columns found only by name ("Name", "ID"), "how many murders in Gonda" counted rows instead of reading the Murder column, a "Total" row winning "highest". Rules learned: a column word reached through everyday words is still a column word (never "no row has September"); a place or entity column is a row key; a summary row is never ranked; a fix must be checked on the generator's other tables too. New headline metric: confident wrong answers, 196 at baseline, mostly invoices (101) and tables (64).
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).

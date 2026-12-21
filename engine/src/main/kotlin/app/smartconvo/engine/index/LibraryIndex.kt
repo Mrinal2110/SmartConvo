@@ -98,7 +98,7 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
                 for (line in b.text.split('\n')) {
                     // "• Job Title: Engineer" is a field too: the bullet is decoration.
                     val (rest, shift) = ListMarkers.strip(line)
-                    val m = FieldPatterns.LABEL_VALUE.find(rest)
+                    val m = FieldPatterns.LABEL_VALUE.find(rest) ?: FieldPatterns.ID_NO_COLON.find(rest)
                     if (m != null) {
                         val v = m.groups[2]!!.range
                         val valueEnd = trimValueEnd(rest, v.first, v.last + 1)
@@ -131,7 +131,7 @@ class LibraryIndex(val docs: List<DocumentRevision>) {
                 // "Site Address:" whose line ran on into a disclaimer (a brochure's text flow): the address is the
                 // address-looking paragraph right after it, not the words glued to the label.
                 val moved = if (PLACE_LABEL.containsMatchIn(label) && !addressLike(b.text.substring(r.first, r.last + 1))) addressAfter(doc, b) else null
-                fields += Field(subjectKey, label, Text.contentTokens(label), moved ?: cite(doc, b, r.first, r.last + 1))
+                fields += Field(subjectKey, label, Text.contentTokens(label.replace(Regex("#|\\bNo\\.?(?=\\s|$)"), " number")), moved ?: cite(doc, b, r.first, r.last + 1))
             }
             // "Contact for further details:" alone, with the details in the next short paragraph.
             for (b in blocks.filter { it.kind != BlockKind.CELL }) {
