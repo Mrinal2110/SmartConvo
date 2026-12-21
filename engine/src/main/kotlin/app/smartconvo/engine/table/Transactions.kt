@@ -49,7 +49,7 @@ class Txn(
 }
 
 /** A table read as a bank or wallet statement. [chained] is true when every balance follows from the one before. */
-class Statement(val table: DocTable, val txns: List<Txn>, val currency: String?, val chained: Boolean) {
+class Statement(val table: DocTable, val txns: List<Txn>, val currency: String?, val chained: Boolean, val parts: List<DocTable> = listOf(table)) {
     val opening: BigDecimal? get() = txns.firstOrNull()?.let { t -> t.balance?.minus(t.amount) }
     val closing: BigDecimal? get() = txns.lastOrNull()?.balance
     val credits get() = txns.filter { it.isCredit }
@@ -74,7 +74,21 @@ object Transactions {
     }
 
     fun of(doc: app.smartconvo.engine.DocumentRevision): List<Statement> = synchronized(cache) {
-        cache.getOrPut(doc.key) { Tables.of(doc).mapNotNull { read(it) } }
+        cache.getOrPut(doc.key) { joinPages(Tables.of(doc).mapNotNull { read(it) }) }
+    }
+
+    /** A statement that runs over several pages repeats its header on each: same columns in a row means one statement. */
+    private fun joinPages(list: List<Statement>): List<Statement> {
+        val out = mutableListOf<Statement>()
+        for (s in list) {
+            val prev = out.lastOrNull()
+            if (prev != null && prev.table.columns.map { it.trim().lowercase() } == s.table.columns.map { it.trim().lowercase() } && prev.currency == s.currency) {
+                val txns = prev.txns + s.txns
+                val chained = txns.zipWithNext().all { (a, b) -> a.balance == null || b.balance == null || (a.balance + b.amount).compareTo(b.balance) == 0 }
+                out[out.size - 1] = Statement(prev.table, txns, prev.currency, chained, prev.parts + s.table)
+            } else out += s
+        }
+        return out
     }
 
     /** Day-first unless the table shows otherwise (a first part above 12, or US dollars). */

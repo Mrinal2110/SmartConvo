@@ -19,13 +19,34 @@ object OcrPages {
 
     fun glyphs(words: List<OcrWord>, width: Float, height: Float): PageGlyphs {
         val out = ArrayList<Glyph>(words.sumOf { it.text.length })
+        // Words on one printed line share a baseline. Boxes differ ("Description" hangs lower than "Date" because of
+        // the p), so words whose boxes overlap mostly in height are put on the line's median baseline; otherwise a
+        // header row splits and its cells come out of order.
+        val lineBase = HashMap<OcrWord, Float>()
+        val sorted = words.filter { it.text.isNotBlank() && it.right > it.left && it.bottom > it.top }.sortedBy { (it.top + it.bottom) / 2 }
+        var line = mutableListOf<OcrWord>()
+        fun close() {
+            if (line.isEmpty()) return
+            val b = line.map { it.bottom - (it.bottom - it.top) * 0.2f }.sorted()[line.size / 2]
+            line.forEach { lineBase[it] = b }; line = mutableListOf()
+        }
+        for (w in sorted) {
+            if (line.isNotEmpty()) {
+                // Against the line's own extent (its median box), so a slow drift can't chain two rows together.
+                val top = line.map { it.top }.sorted()[line.size / 2]; val bottom = line.map { it.bottom }.sorted()[line.size / 2]
+                val overlap = minOf(bottom, w.bottom) - maxOf(top, w.top)
+                if (overlap < 0.6f * minOf(bottom - top, w.bottom - w.top)) close()
+            }
+            line += w
+        }
+        close()
         for (w in words) {
             val t = w.text.trim()
             if (t.isEmpty() || w.right <= w.left || w.bottom <= w.top) continue
             val h = w.bottom - w.top
             val cw = (w.right - w.left) / t.length
-            // Baseline a little above the box bottom (descenders); size from the box height.
-            val base = w.bottom - h * 0.2f
+            // Baseline: the line's shared one (a little above the box bottoms, for descenders); size from the box height.
+            val base = lineBase[w] ?: (w.bottom - h * 0.2f)
             val size = (h * 0.9f).coerceAtLeast(4f)
             t.forEachIndexed { i, ch -> out += Glyph(ch.toString(), w.left + i * cw, base, cw, size, FONT) }
         }

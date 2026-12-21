@@ -43,7 +43,7 @@ class TableQuestions {
         val ql = q.lowercase()
         followUp(ql)?.let { return it }
         if (statements.isNotEmpty()) statementAnswer(q, ql, statements)?.let { return it }
-        val others = tables.filter { t -> statements.none { it.table === t } }
+        val others = tables.filter { t -> statements.none { s -> s.parts.any { it === t } } }
         grandTotal(ql, others)?.let { return it }
         totalsRow(ql, others)?.let { return it }
         return tableAnswer(q, ql, others, statements)
