@@ -13,7 +13,9 @@ object OcrRepair {
         val vocab = HashMap<String, Int>()
         for (w in words) if (w.confidence >= OcrPages.UNCLEAR) core(w.text)?.let { c -> if (c.all { it.isLetter() }) vocab[c.lowercase()] = (vocab[c.lowercase()] ?: 0) + 1 }
         for (c in DOC_WORDS) vocab.putIfAbsent(c, 0)
-        return words.map { w -> if (w.confidence >= OcrPages.UNCLEAR) w else fix(w, vocab)?.let { w.copy(text = it) } ?: w }
+        // A lone "|" is a table rule or a separator the reader turned into a character: it carries no text and would
+        // split a line into cells.
+        return words.filter { it.text.trim() !in setOf("|", "||", "¦") }.map { w -> if (w.confidence >= OcrPages.UNCLEAR) w else fix(w, vocab)?.let { w.copy(text = it) } ?: w }
     }
 
     private fun fix(w: OcrWord, vocab: Map<String, Int>): String? {
