@@ -311,6 +311,12 @@ The hidden tables round showed the same row but the wrong column: a project id f
 
 Learned: a column must be reached by the user's own words, and a name beats an id unless an id is asked. A yes/no question is not answered by a figure. When the only word reaching several columns is the key's own word ("loan"), the question picks no column, and saying so is right. A first broad rule lost 27 right answers on others' sets; the narrow version lost none. Write the rule against the exact failure shape, then check it on sets someone else wrote.
 
+## 2026-12-21: lists of row names nobody asked for
+
+When a table question matched a filter but no column, the engine listed the rows by their first unique column, which is often a date or an id: "2 premieres (Language: Kannada): 24-Mar-13, 29-Jun-14" for "Who won the Kannada seasons?". It looked like an answer.
+
+Learned: a list of row names answers only list-shaped questions ("which", "list", "how many X are there", "who" over a names column, "when" over a date column). Anything else gets "not found" with the table's columns shown, so the user can rephrase.
+
 ## Still needed
 
 1. **Scanned pages.** The claim form's photo pages and the re-KYC file have no text layer. Only the phone's OCR can read them, so they're untested here. Next: run the same questions on the phone (Settings → Accuracy check).
