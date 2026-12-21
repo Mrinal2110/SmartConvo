@@ -1,0 +1,21 @@
+=== Document 1: invoice.txt ===
+INVOICE
+Issued by Sahyadri Wire Products Enterprises
+Plot 194, MIDC Phase 3, Coimbatore - 641021
+(Udyam UDYAM-TN-31-6695168)
+GSTIN 21AABFK5149H1Z7
+Issued to Bluepeak Motors Ltd.
+This is invoice number TI/26-27/3752 covering 1307 kg of HDPE granules at Rs. 340.00 per kg supplied against order PO/2621/7583 of 19 May 2026. Before tax the value comes to rupees 4,44,380.00; with GST of rupees 53,325.60 the bill totals rupees 4,97,706.00, that is Rupees Four Lakh Ninety-Seven Thousand Seven Hundred Six Only.
+We request settlement within twenty-one (21) days of acceptance.
+Warranty: 7 months from dispatch.
+The goods left our works on 26 June 2026.
+For Sahyadri Wire Products Enterprises
+Authorised Signatory
+
+=== Document 2: goods_receipt.eml ===
+From: qa@bluepeak.example.in
+Date: 4th July 2026
+Subject: Your consignment of HDPE granules
+Hello, your shipment against invoice TI/26-27/3752 arrived on 29th June 2026; the inspection report is awaited.
+Regards,
+Bluepeak Motors Ltd.

@@ -1,0 +1,34 @@
+=== Document 1: invoice.txt ===
+Tax Invoice (Original for Recipient)
+Supplier: Sai Packaging LLP
+Plot 91, MIDC Phase 3, Rajkot - 360003
+MSME/Udyam Reg.: UDYAM-TN-35-0208514
+GSTIN: 34AABFG7808J1Z3  PAN: AABFG7808J
+Buyer: Tessaline Foods Pvt. Ltd.
+Bill No.: INV/26-27/0117
+Bill Date: 28/03/2026
+Buyer's Order No.: PO/2470/3861  Order Date: 26/02/2026
+| Item | HSN | Qty | Rate |
+|---|---|---|---|
+| printed labels | 4821 | 1291 Nos | 20.00 |
+| cotton yarn 40s | 5205 | 1574 kg | 404.50 |
+Sub-total: INR 662,503.00
+CGST @ 2.5%: INR 16,562.58
+SGST @ 2.5%: INR 16,562.57
+Round off: -0.15
+Amount Chargeable: INR 695,628.00
+Amount in words: Rupees Six Lakh Ninety-Five Thousand Six Hundred Twenty-Eight Only
+Mode/Terms of Payment: within 45 days of invoice
+Due Date: 12-May-2026
+Despatch Date: 28/03/2026  Despatched through: Western Cargo Movers
+Supply must be completed within 7 days of order.
+Subject to Rajkot jurisdiction.
+Bank: Fictional Co-operative Bank, A/c No. 50943011711838, IFSC XFCB0008066
+
+=== Document 2: goods_receipt.eml ===
+From: grn@tessaline.example.in
+Date: 03-Apr-2026
+Subject: GRN posted - printed labels
+Inward entry made on 01-Apr-2026. Acceptance recorded on 02-Apr-2026 after QC against invoice INV/26-27/0117.
+Regards,
+Tessaline Foods Pvt. Ltd.

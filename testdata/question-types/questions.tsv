@@ -1,0 +1,41 @@
+# question-types: written blind 2026-12-20, before any run, to fill question types our other sets rarely ask. Category column = question type (see docs/QUESTION-PLAN.md). Copies of committed documents; population table credit in NOTICE.md.
+q01	compare	India-Population-2011.csv	Which has more people, Kerala or Punjab?	Kerala
+q02	compare	India-Population-2011.csv	Is Goa's literacy rate higher than Sikkim's?	Yes||88.7
+q03	compare	India-Population-2011.csv	Which is bigger in area, Gujarat or Tamil Nadu?	Gujarat
+q04	calc	Hostel-Rules.txt	How much more is a single room than a shared room?	3,500
+q05	compare	Leave-Policy.txt	Do I get more earned leave or casual leave?	earned
+q06	compare	Gym-Membership.txt	Which costs more, the joining fee or a month of Gold?	Gold||3,500
+q07	extreme	India-Population-2011.csv	Which state has the lowest literacy rate?	Bihar
+q08	extreme	India-Population-2011.csv	Which state is the most crowded per square km?	Delhi
+q09	extreme	India-Population-2011.csv	Which state has the best sex ratio?	Kerala
+q10	extreme	India-Population-2011.csv	Which is the smallest state by area?	Lakshadweep
+q11	extreme	Hostel-Rules.txt	What is the biggest charge when I join?	15,000
+q12	list	India-Population-2011.csv	Which states have literacy above 90%?	Kerala&&Mizoram&&Lakshadweep
+q13	list	Riverbend-Discharge.txt	What medicines is he going home on?	Ecosprin&&Clopidogrel&&Atorvastatin&&Metoprolol&&Insulin
+q14	list	Riverbend-Discharge.txt	What are his diagnoses?	angina&&hypertension
+q15	list	Hostel-Rules.txt	What is included in the rent?	Breakfast&&dinner
+q16	list	Riverbend-Discharge.txt	What symptoms mean he should go to emergency?	chest pain&&sweating&&breathlessness
+q17	list	Leave-Policy.txt	What kinds of leave are there?	Earned&&Casual&&Maternity&&Paternity
+q18	yesno	Offer-Letter.txt	Are my kids covered by the medical insurance?	Yes||children
+q19	yesno	Gym-Membership.txt	Is the joining fee refundable?	not refundable||No
+q20	yesno	Hostel-Rules.txt	Can I use a heater in my room?	not allowed||No
+q21	yesno	Leave-Policy.txt	Can I combine casual leave with earned leave?	cannot||No
+q22	yesno	Riverbend-Discharge.txt	Did he have a stent put in?	Yes||stenting
+q23	yesno	Hostel-Rules.txt	Is laundry free?	Yes||free of charge
+q24	why	Riverbend-Discharge.txt	Why was he admitted?	Chest heaviness||angina
+q25	why	Gym-Membership.txt	Why can a member freeze the membership?	medical reasons
+q26	how	Leave-Policy.txt	How do I claim travel expenses?	10 days&&original bills||original bills
+q27	how	Gym-Membership.txt	How do I get a personal trainer?	24 hours
+q28	how_often	Riverbend-Discharge.txt	How often does he take metoprolol?	1-0-1||twice
+q29	how_often	Gym-Membership.txt	How often can I bring a guest?	twice
+q30	how_often	Hostel-Rules.txt	How often is rent due?	every month||5th
+q31	how_long	Riverbend-Discharge.txt	How long was he in hospital?	4 days
+q32	how_long	Riverbend-Discharge.txt	How long must he take clopidogrel?	1 year
+q33	how_long	Leave-Policy.txt	How long before do I need to apply for leave?	7 days
+q34	calc	Hostel-Rules.txt	What do I pay in total at joining for a shared room, including the first month?	27,500
+q35	calc	Offer-Letter.txt	What is the monthly salary?	80,000
+q36	calc	India-Population-2011.csv	What is the combined population of Kerala and Goa?	34,864,606
+q37	which	Riverbend-Discharge.txt	Which medicine is for life?	Ecosprin
+q38	which	Riverbend-Discharge.txt	Which medicine is taken at bedtime?	Insulin
+q39	which	Leave-Policy.txt	Which leave is only for women?	Maternity
+q40	which	India-Population-2011.csv	Which state has Lucknow as its capital?	Uttar Pradesh

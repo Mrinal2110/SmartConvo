@@ -1,0 +1,27 @@
+=== Document 1: invoice.txt ===
+e-Invoice
+Seller Name: Aravalli Fasteners Enterprises
+Plot 33, MIDC Phase 1, Ludhiana - 141003
+Seller Udyam: not registered
+GSTIN: 28AABHD2295K1Z4  PAN: AABHD2295K
+Buyer Name: Bluepeak Motors Ltd.
+Document No.: GST/26-27/2090
+Document Date: 06-Aug-2026
+Purchase Order: PO/2479/8307 (29-Jun-2026)
+| Item | HSN | Qty | Rate |
+|---|---|---|---|
+| cotton yarn 40s | 5205 | 2454 kg | 1,239.00 |
+[Page 2 of 2 (tax and totals) not received]
+Payment Terms: 30 days post acceptance
+E-Way Bill: 386442840019  Valid upto: 06-Aug-2026
+Ack Date: 07-Aug-2026
+IRN: da69ed13e811b935
+Bank: Fictional Co-operative Bank, A/c No. 80993563477195, IFSC XFCB0009163
+
+=== Document 2: goods_receipt.eml ===
+From: ap-inbound@bluepeak.example.in
+Date: 11th August 2026
+Subject: Acceptance memo - cotton yarn 40s
+We acknowledge acceptance of the goods against invoice GST/26-27/2090 on 8th August 2026.
+Regards,
+Bluepeak Motors Ltd.

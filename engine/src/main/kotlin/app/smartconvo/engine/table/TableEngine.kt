@@ -35,6 +35,8 @@ object TableEngine {
     private val GROUP = Regex("(?i)\\b(?:by|per|for each|each)\\s+(\\w+)")
     private val CMP = Regex("(?i)\\b(more than|greater than|above|over|at least|less than|below|under|at most|fewer than|>=|<=|>|<)\\s*(?:rs\\.?|₹|inr)?\\s*([\\d,]+(?:\\.\\d+)?)\\s*(%|k|lakh|lakhs|l)?")
     private val COMPARE = Regex("(?i)\\bcompare\\b|\\bdifference between\\b|\\bversus\\b|\\bvs\\.?\\b")
+    private val COUNT_GENERIC = setOf("rows", "entries", "records", "items", "lines", "listings", "properties", "places", "times", "people", "ones")
+    private val STOP_COUNT = setOf("are", "were", "is", "was", "the", "there", "does", "did", "have", "has", "in", "of", "for", "with", "from", "and")
     private val WHO = Regex("(?i)^\\s*(?:who|whom|which|name|list|show)\\b")
     private val NUMBER_WORDS = mapOf("three" to 3, "five" to 5, "ten" to 10)
 
@@ -194,7 +196,39 @@ object TableEngine {
         return when (op) {
             Op.LIST -> {
                 val show = textMentioned.firstOrNull()
+                // "Who hosted the Tamil season?" filtered on Language and listing the Language column: the list only repeats the key
+                // ("5 seasons (Language: Tamil): Tamil, Tamil, …"). That answers nothing.
+                // "Who won the Kannada seasons?" filtered on Language, listing the Premiere column because it is the first unique one:
+                // the rows' names are not what was asked. A plain list answers only "which …" / "list …" questions, or "who" over names.
+                val personLabel = label.tokens.any { it in setOf("name", "names", "employee", "person", "student", "member", "contestant", "player", "candidate", "customer", "who") }
+                val listAsk = Regex("^\\s*(which|list|name|show|give|what are|what were)\\b").containsMatchIn(ql) || Regex("^\\s*how many( [a-z]+){1,2} (are|were|is|was|exist|have there been)\\b").containsMatchIn(ql) || (WHO.containsMatchIn(ql) && personLabel) ||
+                    (Regex("^\\s*when\\b").containsMatchIn(ql) && label.tokens.any { it in setOf("date", "day", "year", "month") })
+                if (show == null && cmp == null && filters.none { it.col == label } && label.tokens.none { it in qWords } && !listAsk) {
+                    val text = "I couldn't find that in ${t.title ?: t.doc.name}. It has: ${t.columns.joinToString(", ")}."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
+                // The same holds with a bracket value the question never asked for ("Telugu (16-Jul-17), Telugu (…)" for a host question),
+                // and with two spellings of the key repeated ("X, Y, X, Y").
+                val names = rows.map { norm(name(it)) }
+                val keyOnly = filters.filter { it.col == label }.flatMap { it.values }.toSet()
+                // A word the bracket column shares with another column ("season" in Season and Season Premiere) does not ask for it.
+                val showAsked = show != null && show.tokens.any { w -> w in qWords && cols.none { o -> o != show && w in o.tokens } }
+                // "Who hosted the Tamil season?" reaching Season Start Date only through "season", which seven columns share: the bracket
+                // column was never asked for, so the list ("Person 11 (25-Jun-17), …") answers nothing. A count still stands: the number is what was asked.
+                if (show != null && !showAsked && cmp == null && !Regex("^\\s*how many\\b").containsMatchIn(ql)) {
+                    val text = "I couldn't find that in ${t.title ?: t.doc.name}. It has: ${t.columns.joinToString(", ")}."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
+                if (!showAsked && cmp == null && (names.size == 1 || names.distinct().size < names.size) && keyOnly.isNotEmpty() && names.all { it in keyOnly }) {
+                    val text = "I couldn't find that in ${t.title ?: t.doc.name}. It has: ${t.columns.joinToString(", ")}."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
                 val items = rows.map { r -> name(r) + (show?.let { s -> r.text(s.k)?.let { " ($it)" } } ?: "") + (cmp?.let { c -> r.text(c.col.k)?.let { " — ${fmt(number(it)!!)}" } } ?: "") }
+                // Every row says the same ("Kannada (Pune)" five times, one per contestant): say it once.
+                if (show != null && cmp == null && rows.size > 1 && items.distinct().size == 1 && rows.mapNotNull { it.text(show.k) }.distinct().size == 1) {
+                    val r = rows.first()
+                    return rec("${name(r)}: ${show.name} ${r.text(show.k)} (the same on all ${rows.size} rows).", listOf(cite(r, show.k), cite(r, label.k)))
+                }
                 rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${items.joinToString(", ")}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } + listOfNotNull(cmp?.let { cite(r, it.col.k) }) })
             }
             Op.LOOKUP -> {
@@ -202,10 +236,35 @@ object TableEngine {
                 val overlap = { c: Col -> c.tokens.count { it in qWords } }
                 val bestOverlap = all.maxOf(overlap)
                 val targets = all.filter { overlap(it) == bestOverlap }
+                // "How much has been paid out on loan X?" reaching Loans Held, Loan Type and Loan Status only through "loan": the question
+                // picks no column, because the only words that reach them are the key column's own.
+                val keyWords = filters.flatMap { it.col.tokens }.toSet()
+                if (targets.size > 2 && targets.all { c -> c.tokens.filter { it in qWords }.all { it in keyWords } }) {
+                    val text = "I couldn't tell which column you mean. ${t.title ?: t.doc.name} has: ${targets.joinToString(", ") { it.name }}."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
                 val r = rows.singleOrNull() ?: return rec(rows.joinToString("; ") { r -> name(r) + ": " + targets.joinToString(", ") { c -> "${c.name} ${show(r, c)}" } } + ".", rows.flatMap { r -> targets.map { cite(r, it.k) } })
+                // The row is there but the asked cell is empty ("Capital" for Jammu and Kashmir): say the table leaves it blank, never "(blank)".
+                if (targets.all { r.text(it.k).isNullOrBlank() }) {
+                    val text = "The table leaves ${targets.joinToString(" and ") { it.name }} blank for ${name(r)}."
+                    return AnswerRecord(Outcome.MISSING, text, text, citations = listOfNotNull(cite(r, label.k)))
+                }
                 rec("${name(r)}: " + targets.joinToString(", ") { c -> "${c.name} ${show(r, c)}" } + ".", targets.map { cite(r, it.k) } + cite(r, label.k))
             }
-            Op.COUNT -> rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${rows.joinToString(", ") { name(it) }}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } })
+            Op.COUNT -> {
+                // "How many electric cars does Hyundai make?" over a table where nothing says electric: counting Hyundai's rows drops the
+                // qualifier. When the counted thing has a qualifier, every word of it must be somewhere in the table, its title or its file name.
+                // A bare noun ("transactions", "respondents") names what the rows are, which tables seldom spell out.
+                val counted = Regex("^\\s*how many\\s+([a-z]+(?:\\s+[a-z]+)?)").find(ql)?.groupValues?.get(1)?.let { words(it) }.orEmpty()
+                    .filter { it.length >= 3 && it !in COUNT_GENERIC && it + "s" !in COUNT_GENERIC && it !in STOP_COUNT }
+                val seenWords = (t.columns + listOfNotNull(t.title, t.doc.name)).flatMap { words(it) }.map { it.removeSuffix("s") }.toSet()
+                val unseen = counted.filter { w -> w.removeSuffix("s") !in seenWords && t.rows.none { r -> r.cells.any { c -> c != null && words(c.text).any { it.removeSuffix("s") == w.removeSuffix("s") } } } }
+                if (unseen.isNotEmpty() && counted.size >= 2) {
+                    val text = "I couldn't find ${unseen.joinToString(" ")} in ${t.title ?: t.doc.name}, so I can't count them."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
+                rec("${rows.size} ${if (rows.size == 1) noun.removeSuffix("s") else noun}$where: ${rows.joinToString(", ") { name(it) }}.", rows.flatMap { r -> listOf(cite(r, label.k)) + filters.map { cite(r, it.col.k) } })
+            }
             Op.SUM, Op.AVG -> {
                 val m = measure ?: return null
                 val vals = rows.mapNotNull { r -> r.text(m.k)?.let(::number)?.let { r to it } }
@@ -218,7 +277,44 @@ object TableEngine {
                     (if (missing > 0) ". $missing had no value and were left out." else "."), vals.map { cite(it.first, m.k) })
             }
             Op.MAX, Op.MIN, Op.TOP -> {
-                val m = measure ?: cols.filter { it.numeric }.singleOrNull() ?: return null
+                // "Which city had the most transactions?" must not pick City Tier through "city", the label's own word: the measure is
+                // the numeric column with the most question words outside the label's. A tie between two columns is a guess.
+                val cand = cols.filter { it.numeric && !it.year && it != label }
+                // "Which city …" over City and City Tier: the asked column's word is no reason to rank by the other.
+                val which = Regex("^\\s*(?:which|what)\\s+([a-z]+)").find(ql)?.groupValues?.get(1)?.let { words(it) }.orEmpty().filter { w -> cols.any { !it.numeric && it.tokens == setOf(w) } }
+                val own = label.tokens + which
+                val hits = { c: Col -> c.tokens.count { it in qWords && it !in own && it.length > 1 } }
+                // Reached by the label's or the asked column's word alone: the table has no figure for what was asked.
+                if (cand.none { hits(it) > 0 } && measure != null && measure.tokens.any { it in qWords } && measure.tokens.filter { it in qWords }.all { it in own }) {
+                    val text = "I couldn't find a figure for that in ${t.title ?: t.doc.name}. It has: ${t.columns.joinToString(", ")}."
+                    return AnswerRecord(Outcome.MISSING, text, text)
+                }
+                val best = cand.maxOfOrNull(hits) ?: 0
+                val m = if (best > 0) {
+                    val top = cand.filter { hits(it) == best }
+                    if (top.size > 1) {
+                        val text = "I couldn't tell which figure you mean. ${t.title ?: t.doc.name} has: ${top.joinToString(", ") { it.name }}."
+                        return AnswerRecord(Outcome.MISSING, text, text)
+                    }
+                    top.single()
+                } else measure ?: cols.filter { it.numeric }.singleOrNull() ?: return null
+                // "… in 2022": keep only that year's rows. A year the table can't scope to is not ignored.
+                var rows = rows
+                val years = Regex("\\b(?:19|20)\\d{2}\\b").findAll(ql).map { it.value }.toSet()
+                if (years.isNotEmpty() && !m.year) {
+                    val yc = cols.firstOrNull { it.year && it != m }
+                    val named = t.columns.any { c -> years.any { y -> c.contains(y) || Regex("(?<!\\d)${y.takeLast(2)}(?!\\d)").containsMatchIn(c) } }
+                    if (yc != null) {
+                        rows = rows.filter { r -> r.text(yc.k)?.trim()?.let { v -> years.any { v.startsWith(it) } } == true }
+                        if (rows.isEmpty()) {
+                            val text = "${t.title ?: t.doc.name} has no rows for ${years.joinToString(" or ")}."
+                            return AnswerRecord(Outcome.MISSING, text, text)
+                        }
+                    } else if (!named && t.rows.none { r -> r.cells.any { c -> c != null && years.any { y -> c.text.contains(y) } } }) {
+                        val text = "${t.title ?: t.doc.name} doesn't break its figures down by year, so I can't say for ${years.joinToString(" or ")}."
+                        return AnswerRecord(Outcome.MISSING, text, text)
+                    }
+                }
                 val vals = rows.mapNotNull { r -> r.text(m.k)?.let(::number)?.let { r to it } }
                 if (vals.isEmpty()) return null
                 val low = op == Op.MIN || BOTTOM_N.containsMatchIn(ql) || (op == Op.TOP && MIN.containsMatchIn(ql) && !MAX.containsMatchIn(ql))
@@ -279,9 +375,13 @@ object TableEngine {
         return numeric.any { c -> c.tokens.any { it in ws } }
     }
 
+    private val ID_COLUMN = setOf("id", "code", "number", "num", "pin", "pincode", "zip", "phone", "mobile", "account", "policy", "roll", "serial", "year")
     private fun show(r: TableRow, c: Col): String {
-        val raw = r.text(c.k) ?: return "(blank)"
-        return if (c.numeric && !c.year) number(raw)?.let(::fmt) ?: raw else raw
+        // Quoted exactly as printed: reformatting rounded 0.063 to 0.06, which changes the user's figure.
+        val raw = r.text(c.k)?.trim() ?: return "(blank)"
+        // Thousands commas only: every digit stays. An ID, code or year is no amount and keeps its bare digits.
+        if (!c.numeric || c.year || c.tokens.any { it in ID_COLUMN } || Regex("(?i)\\b(no|id)\\b").containsMatchIn(c.name) || !Regex("\\d{4,9}(\\.\\d+)?").matches(raw)) return raw
+        return fmt(BigDecimal(raw.substringBefore('.'))) + raw.dropWhile { it != '.' }
     }
 
     private fun describe(filters: List<Filter>, cmp: Cmp?): String {

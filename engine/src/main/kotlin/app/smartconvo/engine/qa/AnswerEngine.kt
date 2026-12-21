@@ -111,6 +111,9 @@ class AnswerEngine(
     /** The question as typed (trimmed), before everyday wording is rewritten. */
     private var rawQuestion: String = ""
 
+    /** The earlier question this message completes: a choice ("the controller") or a correction ("I meant the pump"). */
+    private var resolvedQuestion: String? = null
+
     @Synchronized fun ask(question: String): AnswerRecord {
         // Several questions in one message ("What is the BP? What is the pulse?", "What is the weight, height and BMI?"):
         // each is answered on its own and shown as its own point, never merged into one passage.
@@ -159,8 +162,11 @@ class AnswerEngine(
             // Not both found: answer the question as one, as before.
             state.restore(saved)
         }
+        val listedLast = lastRoute == "table"
         lastRoute = ""
         rawQuestion = question.trim()
+        resolvedQuestion = null
+        lastPlan = app.smartconvo.engine.plan.QuestionPlan.of(rawQuestion)
         if (state.libraryGeneration != library.generation) {
             // Library changed (import, replacement or deletion): earlier evidence may be stale.
             state.reset()
@@ -174,11 +180,13 @@ class AnswerEngine(
         var q = dropDocumentPlace(Phrases.normalize(AnswerPolish.question(question).trim()), idx)
         // Clear slips in longer words ("refrsh rate") are fixed up front, so a lucky partial match can't win first.
         if (idx.docs.isNotEmpty()) q = Typos.fix(q, idx.words, minLength = 5)
+        var listed: AnswerRecord? = null
         var answer = when {
             q.isEmpty() -> Templates.empty()
             idx.docs.isEmpty() && scope != null && library.index.docs.isNotEmpty() -> Templates.emptyScope()
             idx.docs.isEmpty() -> Templates.noDocuments()
             RESET.containsMatchIn(q) -> { state.reset(); Templates.reset() }
+            listedLast && idx.docs.isNotEmpty() && tableQuestions.totalOfLast(q)?.also { listed = it } != null -> routed("table", listed!!)
             INCLUDED_FOLLOW.containsMatchIn(q) && includedWithLast(idx) != null -> includedWithLast(idx)!!
             else -> answer(q, idx, forced = null)
         }
@@ -215,6 +223,13 @@ class AnswerEngine(
         answer = PassageProof.includeConditions(Evidence.check(answer, idx), idx)
         // Type, evidence, math and confidence: a wrong kind of value is blocked, a doubtful one says "check page N".
         answer = AnswerChecks.apply(q, answer, idx)
+        // Shape: a money question with no amount, an ID question with no code, becomes "not found".
+        // "The controller" answers the question dore asked back, so the kept question is what the answer must fit.
+        val kept = resolvedQuestion
+        answer = if (kept != null) ShapeGate.check(kept, app.smartconvo.engine.plan.QuestionPlan.of(kept), answer, idx.words)
+            else ShapeGate.check(rawQuestion, lastPlan, answer, idx.words, read = q, bridged = lastRoute == "folder-hops")
+        // "What is the date of the invoice?" answered from the goods-receipt mail bundled after it ("Date: 13th January 2026").
+        billDateFromOtherPaper(rawQuestion, answer, idx)?.let { answer = it }
         // Never guess between look-alikes: "What is Rao's extension?" with Anil Rao and Kavya Rao on file.
         if (answer.outcome == Outcome.ANSWERED && (lastRoute == "field-or-prose" || lastRoute.startsWith("recovered"))) lookAlikes(q, answer, idx)?.let { answer = it }
         // "How many days until the insurance renews?": the cited date, counted from today. "When does it end?"
@@ -316,6 +331,8 @@ class AnswerEngine(
 
     /** Test hook: the name of the step that produced the last answer (for the document check report). */
     var lastRoute: String = ""
+    /** Step 1 of the question plan (docs/QUESTION-PLAN.md): computed for every question and logged; no answer uses it yet. */
+    var lastPlan: app.smartconvo.engine.plan.QuestionPlan.Plan? = null
         private set
 
     private fun routed(name: String, r: AnswerRecord): AnswerRecord { lastRoute = name; return r }
@@ -330,12 +347,16 @@ class AnswerEngine(
             state.pending = null
             chooseOption(q, p.options)?.let { chosen ->
                 state.focus(chosen, null)
+                resolvedQuestion = p.question
                 return answer(p.question, idx, chosen)
             }
         }
         if (UNSUPPORTED.containsMatchIn(q)) return Templates.unsupported()
         // Questions about the library itself ("how many documents?") come from the app's list, not from document text.
         // "Which city / state is the hospital in?", "PIN code of the lab": the issuer's address under the letterhead.
+        // On a bank or wallet statement "address" is the holder's; the bank's own is asked for as the bank's or the branch's.
+        if (forced == null && idx.docs.isNotEmpty() && idx.docs.all { app.smartconvo.engine.structure.StatementFields.isStatement(it) })
+            app.smartconvo.engine.structure.Holder.place(q, idx.docs)?.let { return routed("holder", it) }
         if (forced == null) app.smartconvo.engine.structure.Places.answer(rawQuestion.ifEmpty { q }, idx.docs)?.let { return routed("places", it) }
         if (forced == null && Regex("(?i)\\bdocuments?\\b.*\\b(provide|submit|required|needed|must|support|pending|asked|missing)|\\bpay (ourselves|myself|from (my|our) pocket)|\\bout of (my |our )?pocket|\\bnot covered|\\bborne by").containsMatchIn(q)) app.smartconvo.engine.structure.Medical.answer(q, idx.docs)?.let { return routed("medical", it) }
         if (forced == null) LibraryQuestions.answer(q, idx.docs)?.let { return routed("library", it) }
@@ -402,6 +423,7 @@ class AnswerEngine(
         if (forced == null && CORRECTION.containsMatchIn(q) && resolution.candidates.size == 1 && state.lastQuestion != null) {
             val e = resolution.candidates.single()
             state.focus(e, resolution.alias)
+            resolvedQuestion = state.lastQuestion
             return answer(state.lastQuestion!!, idx, e)
         }
         if (resolution.candidates.size > 1 && askable(resolution.candidates)) {
@@ -629,7 +651,9 @@ class AnswerEngine(
         }
         val next = Text.sentences(c.blockText).firstOrNull { it.first >= c.end - 1 && it.first > c.start } ?: return a
         val nextText = c.blockText.substring(next.first, next.last + 1).trim()
-        if (nextText.split(Regex("\\s+")).size > 40 || Text.contentTokens(nextText).map(Text::stem).none { it in missing }) return a
+        // "Why does a ship float?": "This upward push is called buoyancy" is the rest of the reason.
+        val explains = Regex("(?i)^\\s*why\\b").containsMatchIn(q) && Regex("^(This|That|These)\\b").containsMatchIn(nextText)
+        if (nextText.split(Regex("\\s+")).size > 40 || !explains && Text.contentTokens(nextText).map(Text::stem).none { it in missing }) return a
         val joined = a.display.trimEnd() + " " + nextText
         return a.copy(display = joined, speech = a.speech.trimEnd() + " " + nextText, citations = listOf(c.copy(end = next.last + 1)))
     }
@@ -662,9 +686,9 @@ class AnswerEngine(
             val oneSubjectPerDoc = bySubject.values.map { g -> g.map { it.first.citation.docId }.toSet() }
                 .let { sets -> sets.all { it.size == 1 } && sets.flatten().toSet().size == sets.size }
             if (c.entity == null && bySubject.size > 1 && !oneSubjectPerDoc) {
-                val entities = bySubject.keys.filterNotNull().map { k ->
-                    Entity(c.idx.subjects.first { Text.normalize(it.name).trim() == k }.name, c.idx.subjects.filter { Text.normalize(it.name).trim() == k })
-                }
+                // Grouped once: a sheet has a subject per row, and comparing every name with every other took 20 seconds a question.
+                val byName = c.idx.subjects.groupBy { Text.normalize(it.name).trim() }
+                val entities = bySubject.keys.filterNotNull().map { k -> byName.getValue(k).let { Entity(it.first().name, it) } }
                 if (entities.size > 1 && askable(entities)) {
                     state.pending = Pending(c.q, entities)
                     return Templates.whichEntity(entities, matches.first().first.label)
@@ -834,6 +858,30 @@ class AnswerEngine(
      * policies that each "renew". dore shows each one as written, with where it is, and asks which is meant.
      * Only when a different sentence matches exactly as well; a word that picks one ("Kavya", "car") wins outright.
      */
+    private val BILL_DATE_Q = Regex("(?i)\\b(date of (the |this |my )?(invoice|bill)|(invoice|bill)(['’]s)? date|(invoice|bill) (was )?dated|when was (this |the |my )?(invoice|bill) (raised|issued|dated|made|generated|prepared|created))\\b")
+    private val OTHER_PAPER = Regex("(?i)\\b(receipt|grn|inward|delivery|challan|acceptance|accepted|accptd|rcvd|received|inspection|qc|mail|email|e-mail|eml|reply|re:|note)\\b")
+    private fun billDateFromOtherPaper(q: String, a: AnswerRecord, idx: LibraryIndex): AnswerRecord? {
+        if (a.outcome != Outcome.ANSWERED || !(BILL_DATE_Q.containsMatchIn(q) || (Regex("(?i)\\b(invoice|bill)\\b").containsMatchIn(q) && Regex("(?i)\\b(when|date|dated|day)\\b").containsMatchIn(q))) || Regex("(?i)\\b(due|receiv|accept|deliver|despatch|dispatch|order|po|pay|paid|payment|ship|shipped|supply|inspect)").containsMatchIn(q)) return null
+        val c = a.citations.firstOrNull() ?: return null
+        val doc = idx.docById[c.docId] ?: return null
+        val own = doc.blocks.getOrNull(c.blockOrdinal)?.text ?: return null
+        // The date's own label names the bill ("Bill Date", "Invoice Dt.", "Dated"): it is the bill's date.
+        // But "E-Way Bill: … Valid upto: 06-Aug-2026" and "acceptance_date=04-Jun-2026" are other dates on the same paper.
+        val otherDate = Regex("(?i)valid|validity|upto|expir|e-?way|accept|receiv|rcvd|deliver|despatch|dispatch|due|order|po date|inspection").containsMatchIn(own)
+        if (otherDate) return AnswerRecord(Outcome.MISSING, "I couldn't find the bill's own date in your documents.", "I couldn't find the bill's own date in your documents.", checks = a.checks + app.smartconvo.engine.AnswerCheck("type", false, "blocked: another date on the bill"))
+        if (Regex("(?i)\\b((invoice|inv|bill)\\.?\\s*(date|dt)|dated|dt\\.?|date of issue|issued on)\\b").containsMatchIn(own.substringBefore(":", own))) return null
+        // Otherwise look at the paper it sits in: the nearest "=== Document N: name ===" heading and the lines just above it.
+        val before = (maxOf(0, c.blockOrdinal - 40) until c.blockOrdinal).map { doc.blocks[it].text }
+        val heading = before.lastOrNull { it.trimStart().startsWith("===") }
+        val near = before.takeLast(3) + own
+        val mailHeader = near.any { Regex("(?i)^\\s*(from|to|subject|sent|cc):").containsMatchIn(it) }
+        if ((heading != null && OTHER_PAPER.containsMatchIn(heading)) || mailHeader || near.any { OTHER_PAPER.containsMatchIn(it.substringBefore(":", "")) }) {
+            val msg = "I couldn't find the bill's own date in your documents."
+            return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + app.smartconvo.engine.AnswerCheck("type", false, "blocked: date from another paper"))
+        }
+        return null
+    }
+
     private fun lookAlikes(q: String, a: AnswerRecord, idx: LibraryIndex): AnswerRecord? {
         val cite = a.citations.singleOrNull() ?: return null
         val asked = Text.contentTokens(q).filter { it !in INTENT_WORDS && it !in LOOK_ALIKE_IGNORE }.map { Text.stem(it) }.distinct()
@@ -1571,7 +1619,7 @@ interface SpanReader {
     fun read(queryTokens: List<String>, passages: List<Passage>, idx: LibraryIndex): ReaderSpan?
 }
 
-class LexicalSentenceReader(private val minCoverage: Double = 0.6, private val maxWords: Int = 40) : SpanReader {
+class LexicalSentenceReader(private val minCoverage: Double = 0.5, private val maxWords: Int = 40) : SpanReader {
     /** A run-on "sentence" (a whole slide or page) is cut to about [maxWords] words around the matched words. */
     private fun window(text: String, r: IntRange, got: List<String>): IntRange {
         val words = Regex("\\S+").findAll(text.substring(r.first, r.last + 1)).map { (r.first + it.range.first)..(r.first + it.range.last) }.toList()

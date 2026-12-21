@@ -1,0 +1,201 @@
+# 200 questions sampled (seed 7, up to 7 per set) from the committed sets on 2026-12-20, each hand-labelled with its question type. set<TAB>id<TAB>type<TAB>question<TAB>expected
+calc-dev	c007	calc	What percent of Ravi's salary is the rent?	32.9
+calc-dev	c008	calc	What is the total of the water bill and rent?	-
+calc-dev	c003	calc	How much more does Ravi earn than Sunita?	23,000
+calc-dev	c005	calc	What is the difference between the two quotes?	6,500
+calc-dev	c001	calc	What is the total household income?	1,47,000
+calc-dev	c004	compare	Which painting quote is cheaper?	BrightWalls
+calc-dev	c002	calc	How much do rent and groceries add up to?	42,500
+clarify-dev	q002	when	When does the policy renew?	Health&&Car&&Home
+clarify-dev	q004	lookup	What is Kavya Rao's extension?	309
+clarify-dev	q006	when	When did Deepak join?	2017
+clarify-dev	q001	lookup	What is Rao's extension?	Anil&&Kavya
+clarify-dev	q005	when	When does the car policy renew?	15 August
+clarify-dev	q003	lookup	What is the premium?	Health&&Car&&Home
+cost-index	ci08	count	How many items are in Festivals?	3
+cost-index	ci03	lookup	How much is knee replacement?	₹2.5–5 lakh
+cost-index	ci06	lookup	How much does a family of four in Bangalore spend?	₹1.05–1.75 lakh&&month
+cost-index	ci11	lookup	How much to retire on 6 lakh a year?	₹1.5–1.8 crore
+cost-index	ci14	lookup	What does a normal delivery cost?	₹40,000–1 lakh
+cost-index	ci09	count	How many items are there in total?	40
+cost-index	ci05	lookup	cataract surgery cost	₹25,000–1 lakh
+dates-dev	d002	when	When does the passport expire?	2028
+dates-dev	d003	when	When does the rental agreement end?	31
+dates-dev	d006	when	When is property tax due?	30 June 2027
+dates-dev	d001	calc	How many days until the car insurance renews?	32
+dates-dev	d004	calc	How many days are left before the rental agreement ends?	107
+dates-dev	d007	calc	How many months until property tax is due?	6
+dates-dev	d005	when	When does the gym membership end?	October 2027||1 October 2027||30 September 2027
+endings-dev	e008	where	Where do they serve breakfast?	Lotus
+endings-dev	e006	yesno	Can I arrive early?	availability
+endings-dev	e004	who	Who supervises the pool?	lifeguard
+endings-dev	e010	when	When can I check out late?	2 pm
+endings-dev	e001	how	How do I reserve a room?	credit card
+endings-dev	e011	yesno	Is there a gym?	-
+endings-dev	e002	yesno	Can I cancel for free?	48 hours
+hard-blind	k03	lookup	What was my potassium?	5.1
+hard-blind	w07	who	Who decides whether a tenant can be evicted?	Rent Authority
+hard-blind	r03	where	Which state is this clinic in?	Andhra Pradesh
+hard-blind	r05	lookup	What is the doctor's registration number?	-
+hard-blind	o05	lookup	What is my joining bonus?	-
+hard-blind	k01	yesno	Is my HbA1c ok?	8.2
+hard-blind	r04	lookup	How much paracetamol syrup and how often?	5 ml&&TDS||5 ml&&three times
+law-bare-act	ba05	which	Which section deals with eviction?	6
+law-bare-act	ba07	section	sec. 8?	fifty thousand rupees
+law-bare-act	ba02	section	What is section 3(2)?	refunded within one month
+law-bare-act	ba09	section	What is section 3(1)?	two months' rent
+law-bare-act	ba06	section	What is the title of section 7?	Rent Authority
+law-bare-act	ba01	section	What does section 4 say?	once in twelve months
+law-bare-act	ba04	section	What is sub-clause (c) of section 5?	twenty-four hours
+lists-dev	l006	list	What is not covered?	physical damage&&liquid&&battery
+lists-dev	l003	lookup	What are the normal and Tatkaal fees?	1,500&&3,500
+lists-dev	l002	list	What are the steps to apply?	Register&&renewal form&&appointment&&Visit&&Track
+lists-dev	l007	multi	How do I claim and how long do repairs take?	1800-200-3000&&7 working days
+lists-dev	l001	list	What documents are required?	old passport&&address&&photographs&&self-attested
+lists-dev	l004	multi	How is the passport delivered and how long does it take?	Speed Post&&30 days
+lists-dev	l005	list	What does the warranty cover?	motherboard&&display&&keyboard
+medical-clinic-notes-heldout	m4hpi	section	Tell me the present illness	The patient is
+medical-clinic-notes-heldout	m2cc	section	What brought the patient in?	Perioperative elevated blood
+medical-clinic-notes-heldout	m2ros	section	Systemic review findings?	Negative fever, negative
+medical-clinic-notes-heldout	m1hpi	section	How did it start?	The patient is
+medical-clinic-notes-heldout	m1ros	section	Review of systems?	The patient denies
+medical-clinic-notes-heldout	m0cc	section	What brought the patient in?	Coronary artery disease
+medical-clinic-notes-heldout	m3cc	section	What was the reason for the visit?	coughing up blood
+medical-clinic-notes	m4ass	section	What is the assessment?	Clinical sinusitis and
+medical-clinic-notes	m1psh	list	What surgeries has the patient had?	She has also
+medical-clinic-notes	m4all	list	What is the patient allergic to?	The patient has
+medical-clinic-notes	m2ros	section	What did the review of systems show?	INTEGUMENTARY: Negative rash
+medical-clinic-notes	m0fh	section	What is the family history?	Father died of
+medical-clinic-notes	m0ros	section	What did the review of systems show?	Otherwise well
+medical-clinic-notes	m2hpi	section	What is the history of present illness?	Pregnancy and delivery
+medical-dev	m005	lookup	What is the sugar level fasting?	132
+medical-dev	m036	when	When should she come back immediately?	101||vomiting
+medical-dev	m046	yesno	Does she have any other illness?	T2DM||diabetes
+medical-dev	m033	how_long	How long should she take pantoprazole?	7 days
+medical-dev	m015	lookup	mera sugar kitna hai	132
+medical-dev	m003	lookup	What is the hemoglobn?	10.2
+medical-dev	m037	section	What happened in the hospital?	Ceftriaxone||E. coli
+medical-heldout	h005	lookup	What is the urea?	52
+medical-heldout	h013	when	When was he admitted?	14/05/2026
+medical-heldout	h017	how_often	How often should he take metoprolol?	1-0-1||twice
+medical-heldout	h025	lookup	How much do we have to pay ourselves?	29,750
+medical-heldout	h009	lookup	What is the bad cholesterol?	142
+medical-heldout	h010	lookup	What is the platelet count?	-
+medical-heldout	h030	list	Which tests should be repeated?	creatinine&&potassium
+medical-medicines-heldout	h02	which	Which one is the antibiotic azithromycin?	Azithral
+medical-medicines-heldout	h05	count	How many medicines were given?	4
+medical-medicines-heldout	h03	define	Composition of Shelcal 500?	Calcium
+medical-medicines-heldout	h01	define	What is Allegra 120?	Fexofenadine
+medical-medicines-heldout	h06	how_long	For how many days is Shelcal 500?	30 days
+medical-medicines-heldout	h04	define	What is Calpol?	Paracetamol
+medical-medicines	m10	when	When should Ecosprin 75 be taken?	after lunch||0-1-0
+medical-medicines	m05	how	How should Pan 40 be taken?	before breakfast
+medical-medicines	m09	define	What does Telma 40 contain?	Telmisartan
+medical-medicines	m04	yesno	Is there any paracetamol in the prescription?	Dolo
+medical-medicines	m02	which	Which medicine has pantoprazole?	Pan 40
+medical-medicines	m06	count	How many medicines are prescribed?	4
+medical-medicines	m07	define	What is Thyronorm?	Thyroxine
+medical-reference	r006	lookup	What is my triglyceride level?	176&&below 150
+medical-reference	r008	lookup	What is my vitamin D?	-
+medical-reference	r004	lookup	What is my fasting sugar?	104&&70 and 99
+medical-reference	r001	lookup	What is my LDL?	151&&below 100&&Heart-Health-Guide
+medical-reference	r002	lookup	What is my total cholesterol compared to the guide?	228&&200 to 239
+medical-reference	r007	lookup	What is my LDL?	151
+medical-reference	r005	lookup	What does the guide say about my HbA1c?	5.9&&5.7%
+medical-types	t012	when	When is the next vaccine due?	10/09/2026
+medical-types	t021	section	What are the complaints?	!Syed
+medical-types	t003	lookup	Which scan was done?	USG ABDOMEN
+medical-types	t016	who	What is the patient's name?	Riya Patil
+medical-types	t002	section	What is the impression?	fatty liver
+medical-types	t011	list	Which values are high?	62&&48
+medical-types	t008	when	When was the sample collected?	13/08/2026
+neighbour-dev	n014	lookup	What is the first period on Saturday?	-
+neighbour-dev	n004	when	When does the Tuesday workshop start?	3 pm
+neighbour-dev	n006	where	Where is lunch on Tuesday?	Terrace
+neighbour-dev	n001	who	Who is Wednesday's keynote speaker?	Farah
+neighbour-dev	n012	lookup	What is the first period on Friday?	Social Studies
+neighbour-dev	n002	who	Who speaks at the keynote on Tuesday?	Rohan
+neighbour-dev	n005	where	Where is the Wednesday workshop?	Hall A
+places-heldout	h04	where	What state is the hospital in?	Karnataka
+places-heldout	h03	where	Hospital pincode?	560011
+places-heldout	h06	where	Where is the hospital located?	Jayanagar
+places-heldout	h02	where	In which city is the doctor?	Guntur
+places-heldout	h01	where	Which state is this clinic in?	Andhra Pradesh
+places-heldout	h05	where	What is the patient's address?	Tumkur
+places	g04	where	Where is the hospital located?	Banjara Hills||Hyderabad
+places	g03	where	What is the pin code of the clinic?	518002
+places	g02	where	Which state is the clinic in?	Andhra Pradesh
+places	g07	where	In which state is the lab?	Maharashtra
+places	g01	where	Which city is the clinic in?	Kurnool
+places	g06	where	Which city is the lab in?	Navi Mumbai
+places	g05	where	Which state is the hospital in?	Telangana
+stories-fairytaleqa	allele10	how	How did the king's daughter feel when she heard his decision?	not at all pleased||she was not pleased at all
+stories-fairytaleqa	golden11	where	Where did Dullhead spend the night?	an inn||an inn
+stories-fairytaleqa	enchan6	why	Why did the wife not want her daughter to fetch the axe?	Her daughter would be sure to catch a bad cold.||Her daughter would be sure to catch a bad cold.
+stories-fairytaleqa	four-s25	event	What happened because the merchant did not want to give all the money to the boy?	Such a storm and tempest arose that all the thought the ship would sink.||a storm and tempest arose that all thought the ship would sink
+stories-fairytaleqa	allele40	event	What did the king discover at the bottom of the dish?	a gold ring||a gold ring
+stories-fairytaleqa	fox-an14	where	Where did the rich man keep his cheeses according to the fox?	in an old well||in an old well
+stories-fairytaleqa	fox-an7	where	Where did the fox fling herself to take a little rest?	a tree||under a tree
+tables-heldout	s04	where	In which state is Shah Satnam Ji Boys School?	Haryana
+tables-heldout	h01	lookup	What is the median household income in Texas?	53875||53,875
+tables-heldout	h07	lookup	What is the median household income in Ontario?	-
+tables-heldout	s01	where	Which district is Manav Mangal School in?	Panchkula
+tables-heldout	s08	lookup	What is the school ID of Cross Belly International School?	sr104485
+tables-heldout	s05	count	How many ICSE schools are there?	24
+tables-heldout	h08	count	How many states are listed?	51
+tables-lookalike	tl01	lookup	What is the sum insured for policy HP7012?	300000
+tables-lookalike	tl11	lookup	What is the room rent limit for policy HP7012?	7500
+tables-lookalike	tl02	who	Who is insured under policy HP7012?	Imran Iyer
+tables-lookalike	tl12	lookup	What is the sum insured for policy HP9999?	-
+tables-lookalike	tl05	lookup	What is the co-pay for policy HP7012?	0
+tables-lookalike	tl09	extreme	What is the highest premium?	31736.66
+tables-lookalike	tl06	count	How many family floater policies are there?	13
+tables-multikey	mk08	lookup	Placement rate at NCS Kingsbury?	97.6
+tables-multikey	mk07	lookup	What is the median salary at RIT Ashford?	18.09
+tables-multikey	mk09	yesno	Is RIIT Riverton ranked in the top 100?	Yes
+tables-multikey	mk12	count	How many NCS are there?	8
+tables-multikey	mk05	count	How many pharmacy UG students were placed in 2019-20?	6921
+tables-multikey	mk03	count	How many female post graduates in Avalon?	85419
+tables-multikey	mk01	lookup	What was the PhD out-turn in Corvana for females?	29360
+tables-population	p04	lookup	What is the literacy rate of Bihar?	61.80||61.8
+tables-population	p03	lookup	What is the sex ratio in Haryana?	879
+tables-population	p13	count	How many females live in Goa?	719,405
+tables-population	p11	lookup	What is the capital of Jammu and Kashmir?	-
+tables-population	p14	lookup	What is the area of Lakshadweep?	32
+tables-population	p08	count	How many states have Chandigarh as their capital?	3
+tables-population	p01	lookup	What is the population of Kerala?	33,406,061
+tables-survey	v08	count	How many people are from the Northern zone?	107
+tables-survey	v10	count	How many female iPhone users are there?	52
+tables-survey	v06	extreme	What is the youngest age?	15
+tables-survey	v09	count	How many rows are there?	300
+tables-survey	v04	count	How many respondents live in Mumbai?	60
+tables-survey	v02	count	How many people are students?	102
+tables-survey	v07	extreme	How old is the oldest respondent?	74
+typo-dev	t011	yesno	Is there a sauna?	-
+typo-dev	t005	list	What does the medical insurence cover?	spouse
+typo-dev	t004	count	How many days of vacaton do I get?	24 days
+typo-dev	t002	who	Who is my manger?	Suresh
+typo-dev	t007	lookup	What is the joinning fee?	2,000
+typo-dev	t003	how_long	How long is the probaton?	six months
+typo-dev	t001	lookup	What is the anual salery?	9,60,000
+wording-dev	w015	yesno	Can I pause my membership?	60 days
+wording-dev	w017	yesno	Do I get money back if I cancel in the first month?	half
+wording-dev	w006	when	When do travel expenses get repaid?	15 days
+wording-dev	w007	how_long	How long is the trial period?	six months
+wording-dev	w013	lookup	What is the monthly cost of the Gold plan?	3,500
+wording-dev	w011	count	How many sick days do I get?	-
+wording-dev	w016	lookup	What does it cost if I lose my locker key?	300
+wording-heldout	h14	how_long	How long is leave for new mothers?	26 weeks
+wording-heldout	h07	yesno	Can my friend stay the night?	not permitted
+wording-heldout	h16	who	Who signs off on my leave?	reporting manager
+wording-heldout	h20	count	How many sick days are there?	-
+wording-heldout	h10	yesno	Can I keep an iron in my room?	not allowed
+wording-heldout	h18	when	When will my travel bill be paid back?	next salary
+wording-heldout	h13	yesno	Can I save unused leave for next year?	10
+xlsx-dev	x006	lookup	What is Meena Iyer's provident fund?	-
+xlsx-dev	x025	lookup	How much deposit did Qureshi pay?	72,000||72000
+xlsx-dev	x019	lookup	What is Charan's fee?	500
+xlsx-dev	x010	count	How many employees are in Sales?	2
+xlsx-dev	x027	lookup	What is the electricity bill for B-202?	-
+xlsx-dev	x003	lookup	Which department is Vikram Nair in?	IT
+xlsx-dev	x005	lookup	What bonus did Arjun Das get?	0

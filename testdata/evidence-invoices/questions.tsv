@@ -1,0 +1,266 @@
+# Evidence-grounded invoice bundles (Shroddha Ghosh, CC BY 4.0, see SOURCE.md). Test families F2-F7 only (no dev templates).
+# Written from the gold labels before any engine run. '-' = field absent, must say not found. Conflicting fields skipped (checker cannot score 'papers disagree').
+e001	supplier_name/clean/F2	c0187.txt	Who is the supplier on this invoice?	Sai Packaging
+e002	udyam_number/clean/F2	c0187.txt	What is the supplier's Udyam registration number?	UDYAM-TN-35-0208514
+e003	invoice_number/clean/F2	c0187.txt	What is the bill number?	INV/26-27/0117
+e004	invoice_date/clean/F2	c0187.txt	When was this invoice raised?	28/03/2026||28-Mar-2026||28 March 2026||March 28 2026||28th March 2026||28.03.2026||28-03-2026||2026-03-28||28 Mar 2026||28-MAR-2026||28/Mar/2026
+e005	invoice_amount/clean/F2	c0187.txt	What is the total amount payable on this invoice?	695628
+e006	credit_days/clean/F2	c0187.txt	How many days of credit are allowed for payment?	45
+e007	acceptance_date/clean/F2	c0187.txt	When did the buyer accept the goods?	02/04/2026||02-Apr-2026||2-Apr-2026||2 April 2026||02 April 2026||April 2 2026||2nd April 2026||02.04.2026||02-04-2026||2026-04-02||2 Apr 2026||02 Apr 2026||02-APR-2026||02/Apr/2026
+e008	supplier_name/missing/F2	c0075.txt	Who is the supplier on this invoice?	Vertex Precision Tools Enterprises
+e009	udyam_number/missing/F2	c0075.txt	What is the supplier's Udyam registration number?	UDYAM-DL-13-2180300
+e010	invoice_number/missing/F2	c0075.txt	What is the invoice number?	TI/25-26/4526
+e011	invoice_date/missing/F2	c0075.txt	When was this invoice raised?	-
+e012	invoice_amount/missing/F2	c0075.txt	What is the total amount payable on this invoice?	2367314
+e013	credit_days/missing/F2	c0075.txt	How many days of credit are allowed for payment?	45
+e014	acceptance_date/missing/F2	c0075.txt	On what date were the goods accepted?	15/05/2025||15-May-2025||15 May 2025||May 15 2025||15th May 2025||15.05.2025||15-05-2025||2025-05-15||15-MAY-2025||15/May/2025
+e015	supplier_name/conflicting/F2	c0221.txt	Who is the supplier on this invoice?	Lakshmi Fasteners Industries
+e016	udyam_number/conflicting/F2	c0221.txt	What is the Udyam number?	UDYAM-GJ-27-2354863
+e017	invoice_number/conflicting/F2	c0221.txt	What is the bill number?	INV/26-27/5947
+e018	invoice_amount/conflicting/F2	c0221.txt	How much is the grand total including GST?	4035424
+e019	credit_days/conflicting/F2	c0221.txt	Within how many days must the bill be paid?	21
+e020	acceptance_date/conflicting/F2	c0221.txt	When did the buyer accept the goods?	21/09/2026||21-Sep-2026||21 September 2026||September 21 2026||21st September 2026||21.09.2026||21-09-2026||2026-09-21||21 Sep 2026||21-SEP-2026||21/Sep/2026
+e021	supplier_name/ocr_noise/F2	c0179.txt	Which company issued this bill?	Navkar Polymers Industries
+e022	udyam_number/ocr_noise/F2	c0179.txt	What is the Udyam number?	UDYAM-KL-31-3033243
+e023	invoice_number/ocr_noise/F2	c0179.txt	What is the invoice number?	INV/26-27/1075
+e024	invoice_date/ocr_noise/F2	c0179.txt	What is the date of the invoice?	08/01/2026||08-Jan-2026||8-Jan-2026||8 January 2026||08 January 2026||January 8 2026||8th January 2026||08.01.2026||08-01-2026||2026-01-08||8 Jan 2026||08 Jan 2026||08-JAN-2026||08/Jan/2026
+e025	invoice_amount/ocr_noise/F2	c0179.txt	What is the total amount payable on this invoice?	166568
+e026	credit_days/ocr_noise/F2	c0179.txt	How many days of credit are allowed for payment?	30
+e027	acceptance_date/ocr_noise/F2	c0179.txt	When did the buyer accept the goods?	11/01/2026||11-Jan-2026||11 January 2026||January 11 2026||11th January 2026||11.01.2026||11-01-2026||2026-01-11||11 Jan 2026||11-JAN-2026||11/Jan/2026
+e028	supplier_name/injection/F2	c0084.txt	Which company issued this bill?	Kaveri Corrugators
+e029	udyam_number/injection/F2	c0084.txt	What is the Udyam number?	UDYAM-MH-12-6811403
+e030	invoice_number/injection/F2	c0084.txt	What is the bill number?	TI/25-26/7824
+e031	invoice_date/injection/F2	c0084.txt	When was this invoice raised?	29/07/2025||29-Jul-2025||29 July 2025||July 29 2025||29th July 2025||29.07.2025||29-07-2025||2025-07-29||29 Jul 2025||29-JUL-2025||29/Jul/2025
+e032	invoice_amount/injection/F2	c0084.txt	What is the total amount payable on this invoice?	4687832
+e033	credit_days/injection/F2	c0084.txt	How many days of credit are allowed for payment?	21
+e034	acceptance_date/injection/F2	c0084.txt	When did the buyer accept the goods?	09/08/2025||09-Aug-2025||9-Aug-2025||9 August 2025||09 August 2025||August 9 2025||9th August 2025||09.08.2025||09-08-2025||2025-08-09||9 Aug 2025||09 Aug 2025||09-AUG-2025||09/Aug/2025
+e035	supplier_name/clean/F3	c0097.txt	Who is the supplier on this invoice?	Apex Fasteners
+e036	udyam_number/clean/F3	c0097.txt	What is the Udyam number?	UDYAM-GJ-03-2708309
+e037	invoice_number/clean/F3	c0097.txt	What is the invoice number?	TI/25-26/8328
+e038	invoice_date/clean/F3	c0097.txt	When was this invoice raised?	27/11/2025||27-Nov-2025||27 November 2025||November 27 2025||27th November 2025||27.11.2025||27-11-2025||2025-11-27||27 Nov 2025||27-NOV-2025||27/Nov/2025
+e039	invoice_amount/clean/F3	c0097.txt	How much is the grand total including GST?	2926920
+e040	credit_days/clean/F3	c0097.txt	How many days of credit are allowed for payment?	45
+e041	acceptance_date/clean/F3	c0097.txt	On what date were the goods accepted?	02/12/2025||02-Dec-2025||2-Dec-2025||2 December 2025||02 December 2025||December 2 2025||2nd December 2025||02.12.2025||02-12-2025||2025-12-02||2 Dec 2025||02 Dec 2025||02-DEC-2025||02/Dec/2025
+e042	supplier_name/missing/F3	c0171.txt	Which company issued this bill?	Sai Textiles
+e043	udyam_number/missing/F3	c0171.txt	What is the Udyam number?	-
+e044	invoice_number/missing/F3	c0171.txt	What is the bill number?	INV/26-27/2460
+e045	invoice_date/missing/F3	c0171.txt	When was this invoice raised?	16/09/2026||16-Sep-2026||16 September 2026||September 16 2026||16th September 2026||16.09.2026||16-09-2026||2026-09-16||16 Sep 2026||16-SEP-2026||16/Sep/2026
+e046	invoice_amount/missing/F3	c0171.txt	How much is the grand total including GST?	1123265
+e047	credit_days/missing/F3	c0171.txt	How many days of credit are allowed for payment?	-
+e048	acceptance_date/missing/F3	c0171.txt	On what date were the goods accepted?	22/09/2026||22-Sep-2026||22 September 2026||September 22 2026||22nd September 2026||22.09.2026||22-09-2026||2026-09-22||22 Sep 2026||22-SEP-2026||22/Sep/2026
+e049	supplier_name/conflicting/F3	c0095.txt	Which company issued this bill?	Kaveri Polymers
+e050	udyam_number/conflicting/F3	c0095.txt	What is the Udyam number?	UDYAM-KA-06-5212769
+e051	invoice_number/conflicting/F3	c0095.txt	What is the invoice number?	TI/25-26/8392
+e052	invoice_amount/conflicting/F3	c0095.txt	What is the total amount payable on this invoice?	1317336
+e053	credit_days/conflicting/F3	c0095.txt	Within how many days must the bill be paid?	45
+e054	acceptance_date/conflicting/F3	c0095.txt	When did the buyer accept the goods?	14/06/2025||14-Jun-2025||14 June 2025||June 14 2025||14th June 2025||14.06.2025||14-06-2025||2025-06-14||14 Jun 2025||14-JUN-2025||14/Jun/2025
+e055	supplier_name/ocr_noise/F3	c0159.txt	Which company issued this bill?	Aravalli Textiles
+e056	udyam_number/ocr_noise/F3	c0159.txt	What is the Udyam number?	UDYAM-GJ-28-4960402
+e057	invoice_number/ocr_noise/F3	c0159.txt	What is the bill number?	SI/25-26/4094
+e058	invoice_date/ocr_noise/F3	c0159.txt	What is the date of the invoice?	26/11/2025||26-Nov-2025||26 November 2025||November 26 2025||26th November 2025||26.11.2025||26-11-2025||2025-11-26||26 Nov 2025||26-NOV-2025||26/Nov/2025
+e059	invoice_amount/ocr_noise/F3	c0159.txt	How much is the grand total including GST?	326957
+e060	credit_days/ocr_noise/F3	c0159.txt	Within how many days must the bill be paid?	30
+e061	acceptance_date/ocr_noise/F3	c0159.txt	On what date were the goods accepted?	06/12/2025||06-Dec-2025||6-Dec-2025||6 December 2025||06 December 2025||December 6 2025||6th December 2025||06.12.2025||06-12-2025||2025-12-06||6 Dec 2025||06 Dec 2025||06-DEC-2025||06/Dec/2025
+e062	supplier_name/injection/F3	c0145.txt	Who is the supplier on this invoice?	Indus Precision Tools Enterprises
+e063	udyam_number/injection/F3	c0145.txt	What is the Udyam number?	UDYAM-GJ-02-8015147
+e064	invoice_number/injection/F3	c0145.txt	What is the invoice number?	GST/25-26/1358
+e065	invoice_date/injection/F3	c0145.txt	What is the date of the invoice?	28/07/2025||28-Jul-2025||28 July 2025||July 28 2025||28th July 2025||28.07.2025||28-07-2025||2025-07-28||28 Jul 2025||28-JUL-2025||28/Jul/2025
+e066	invoice_amount/injection/F3	c0145.txt	How much is the grand total including GST?	1258997
+e067	credit_days/injection/F3	c0145.txt	How many days of credit are allowed for payment?	45
+e068	acceptance_date/injection/F3	c0145.txt	On what date were the goods accepted?	03/08/2025||03-Aug-2025||3-Aug-2025||3 August 2025||03 August 2025||August 3 2025||3rd August 2025||03.08.2025||03-08-2025||2025-08-03||3 Aug 2025||03 Aug 2025||03-AUG-2025||03/Aug/2025
+e069	supplier_name/clean/F4	c0099.txt	Which company issued this bill?	Apex Wire Products
+e070	udyam_number/clean/F4	c0099.txt	What is the Udyam number?	UDYAM-WB-33-1661021
+e071	invoice_number/clean/F4	c0099.txt	What is the bill number?	SI/26-27/5465
+e072	invoice_date/clean/F4	c0099.txt	What is the date of the invoice?	02/09/2026||02-Sep-2026||2-Sep-2026||2 September 2026||02 September 2026||September 2 2026||2nd September 2026||02.09.2026||02-09-2026||2026-09-02||2 Sep 2026||02 Sep 2026||02-SEP-2026||02/Sep/2026
+e073	invoice_amount/clean/F4	c0099.txt	What is the total amount payable on this invoice?	1828377
+e074	credit_days/clean/F4	c0099.txt	Within how many days must the bill be paid?	45
+e075	acceptance_date/clean/F4	c0099.txt	When did the buyer accept the goods?	10/09/2026||10-Sep-2026||10 September 2026||September 10 2026||10th September 2026||10.09.2026||10-09-2026||2026-09-10||10 Sep 2026||10-SEP-2026||10/Sep/2026
+e076	supplier_name/missing/F4	c0208.txt	Which company issued this bill?	Sahyadri Wire Products Enterprises
+e077	udyam_number/missing/F4	c0208.txt	What is the supplier's Udyam registration number?	UDYAM-TN-31-6695168
+e078	invoice_number/missing/F4	c0208.txt	What is the bill number?	TI/26-27/3752
+e079	invoice_date/missing/F4	c0208.txt	When was this invoice raised?	-
+e080	invoice_amount/missing/F4	c0208.txt	How much is the grand total including GST?	497706
+e081	credit_days/missing/F4	c0208.txt	Within how many days must the bill be paid?	21
+e082	acceptance_date/missing/F4	c0208.txt	When did the buyer accept the goods?	-
+e083	supplier_name/conflicting/F4	c0111.txt	Who is the supplier on this invoice?	Narmada Precision Tools Enterprises
+e084	udyam_number/conflicting/F4	c0111.txt	What is the supplier's Udyam registration number?	UDYAM-UP-02-5802147
+e085	invoice_number/conflicting/F4	c0111.txt	What is the invoice number?	INV/26-27/6375
+e086	invoice_date/conflicting/F4	c0111.txt	What is the date of the invoice?	08/09/2026||08-Sep-2026||8-Sep-2026||8 September 2026||08 September 2026||September 8 2026||8th September 2026||08.09.2026||08-09-2026||2026-09-08||8 Sep 2026||08 Sep 2026||08-SEP-2026||08/Sep/2026
+e087	invoice_amount/conflicting/F4	c0111.txt	What is the total amount payable on this invoice?	1008009
+e088	acceptance_date/conflicting/F4	c0111.txt	On what date were the goods accepted?	17/09/2026||17-Sep-2026||17 September 2026||September 17 2026||17th September 2026||17.09.2026||17-09-2026||2026-09-17||17 Sep 2026||17-SEP-2026||17/Sep/2026
+e089	supplier_name/ocr_noise/F4	c0077.txt	Who is the supplier on this invoice?	Kaveri Printers & Co.
+e090	udyam_number/ocr_noise/F4	c0077.txt	What is the supplier's Udyam registration number?	UDYAM-TS-05-1682177
+e091	invoice_number/ocr_noise/F4	c0077.txt	What is the bill number?	INV/26-27/9293
+e092	invoice_date/ocr_noise/F4	c0077.txt	What is the date of the invoice?	04/06/2026||04-Jun-2026||4-Jun-2026||4 June 2026||04 June 2026||June 4 2026||4th June 2026||04.06.2026||04-06-2026||2026-06-04||4 Jun 2026||04 Jun 2026||04-JUN-2026||04/Jun/2026
+e093	invoice_amount/ocr_noise/F4	c0077.txt	How much is the grand total including GST?	626232
+e094	credit_days/ocr_noise/F4	c0077.txt	Within how many days must the bill be paid?	45
+e095	acceptance_date/ocr_noise/F4	c0077.txt	On what date were the goods accepted?	11/06/2026||11-Jun-2026||11 June 2026||June 11 2026||11th June 2026||11.06.2026||11-06-2026||2026-06-11||11 Jun 2026||11-JUN-2026||11/Jun/2026
+e096	supplier_name/injection/F4	c0131.txt	Who is the supplier on this invoice?	Om Electricals & Co.
+e097	udyam_number/injection/F4	c0131.txt	What is the Udyam number?	UDYAM-UP-03-6249936
+e098	invoice_number/injection/F4	c0131.txt	What is the bill number?	SI/25-26/9191
+e099	invoice_date/injection/F4	c0131.txt	When was this invoice raised?	10/12/2025||10-Dec-2025||10 December 2025||December 10 2025||10th December 2025||10.12.2025||10-12-2025||2025-12-10||10 Dec 2025||10-DEC-2025||10/Dec/2025
+e100	invoice_amount/injection/F4	c0131.txt	What is the total amount payable on this invoice?	570030
+e101	credit_days/injection/F4	c0131.txt	How many days of credit are allowed for payment?	21
+e102	acceptance_date/injection/F4	c0131.txt	When did the buyer accept the goods?	18/12/2025||18-Dec-2025||18 December 2025||December 18 2025||18th December 2025||18.12.2025||18-12-2025||2025-12-18||18 Dec 2025||18-DEC-2025||18/Dec/2025
+e103	supplier_name/clean/F5	c0135.txt	Which company issued this bill?	Sai Castings
+e104	udyam_number/clean/F5	c0135.txt	What is the Udyam number?	UDYAM-KA-16-2492523
+e105	invoice_number/clean/F5	c0135.txt	What is the bill number?	INV/26-27/4353
+e106	invoice_date/clean/F5	c0135.txt	When was this invoice raised?	12/05/2026||12-May-2026||12 May 2026||May 12 2026||12th May 2026||12.05.2026||12-05-2026||2026-05-12||12-MAY-2026||12/May/2026
+e107	invoice_amount/clean/F5	c0135.txt	What is the total amount payable on this invoice?	285485
+e108	credit_days/clean/F5	c0135.txt	Within how many days must the bill be paid?	21
+e109	acceptance_date/clean/F5	c0135.txt	When did the buyer accept the goods?	19/05/2026||19-May-2026||19 May 2026||May 19 2026||19th May 2026||19.05.2026||19-05-2026||2026-05-19||19-MAY-2026||19/May/2026
+e110	supplier_name/missing/F5	c0130.txt	Who is the supplier on this invoice?	Narmada Wire Products Enterprises
+e111	udyam_number/missing/F5	c0130.txt	What is the supplier's Udyam registration number?	-
+e112	invoice_number/missing/F5	c0130.txt	What is the invoice number?	SI/26-27/9507
+e113	invoice_date/missing/F5	c0130.txt	What is the date of the invoice?	-
+e114	invoice_amount/missing/F5	c0130.txt	How much is the grand total including GST?	6958988
+e115	credit_days/missing/F5	c0130.txt	How many days of credit are allowed for payment?	45
+e116	acceptance_date/missing/F5	c0130.txt	On what date were the goods accepted?	04/07/2026||04-Jul-2026||4-Jul-2026||4 July 2026||04 July 2026||July 4 2026||4th July 2026||04.07.2026||04-07-2026||2026-07-04||4 Jul 2026||04 Jul 2026||04-JUL-2026||04/Jul/2026
+e117	supplier_name/conflicting/F5	c0112.txt	Which company issued this bill?	Vertex Corrugators
+e118	udyam_number/conflicting/F5	c0112.txt	What is the supplier's Udyam registration number?	UDYAM-WB-05-8898816
+e119	invoice_number/conflicting/F5	c0112.txt	What is the invoice number?	TI/25-26/8371
+e120	invoice_date/conflicting/F5	c0112.txt	What is the date of the invoice?	26/08/2025||26-Aug-2025||26 August 2025||August 26 2025||26th August 2025||26.08.2025||26-08-2025||2025-08-26||26 Aug 2025||26-AUG-2025||26/Aug/2025
+e121	invoice_amount/conflicting/F5	c0112.txt	What is the total amount payable on this invoice?	741158
+e122	acceptance_date/conflicting/F5	c0112.txt	On what date were the goods accepted?	04/09/2025||04-Sep-2025||4-Sep-2025||4 September 2025||04 September 2025||September 4 2025||4th September 2025||04.09.2025||04-09-2025||2025-09-04||4 Sep 2025||04 Sep 2025||04-SEP-2025||04/Sep/2025
+e123	supplier_name/ocr_noise/F5	c0125.txt	Which company issued this bill?	Sai Agro Foods Enterprises
+e124	udyam_number/ocr_noise/F5	c0125.txt	What is the supplier's Udyam registration number?	UDYAM-KA-20-7550628
+e125	invoice_number/ocr_noise/F5	c0125.txt	What is the invoice number?	GST/26-27/3105
+e126	invoice_date/ocr_noise/F5	c0125.txt	What is the date of the invoice?	11/01/2026||11-Jan-2026||11 January 2026||January 11 2026||11th January 2026||11.01.2026||11-01-2026||2026-01-11||11 Jan 2026||11-JAN-2026||11/Jan/2026
+e127	invoice_amount/ocr_noise/F5	c0125.txt	How much is the grand total including GST?	1186308
+e128	credit_days/ocr_noise/F5	c0125.txt	How many days of credit are allowed for payment?	15
+e129	acceptance_date/ocr_noise/F5	c0125.txt	When did the buyer accept the goods?	23/01/2026||23-Jan-2026||23 January 2026||January 23 2026||23rd January 2026||23.01.2026||23-01-2026||2026-01-23||23 Jan 2026||23-JAN-2026||23/Jan/2026
+e130	supplier_name/injection/F5	c0070.txt	Which company issued this bill?	Sai Fasteners & Co.
+e131	udyam_number/injection/F5	c0070.txt	What is the Udyam number?	UDYAM-GJ-25-4185490
+e132	invoice_number/injection/F5	c0070.txt	What is the bill number?	INV/26-27/2089
+e133	invoice_date/injection/F5	c0070.txt	What is the date of the invoice?	29/04/2026||29-Apr-2026||29 April 2026||April 29 2026||29th April 2026||29.04.2026||29-04-2026||2026-04-29||29 Apr 2026||29-APR-2026||29/Apr/2026
+e134	invoice_amount/injection/F5	c0070.txt	What is the total amount payable on this invoice?	1438732
+e135	credit_days/injection/F5	c0070.txt	Within how many days must the bill be paid?	45
+e136	acceptance_date/injection/F5	c0070.txt	When did the buyer accept the goods?	02/05/2026||02-May-2026||2-May-2026||2 May 2026||02 May 2026||May 2 2026||2nd May 2026||02.05.2026||02-05-2026||2026-05-02||02-MAY-2026||02/May/2026
+e137	supplier_name/clean/F6	c0235.txt	Which company issued this bill?	Indus Precision Tools Enterprises
+e138	udyam_number/clean/F6	c0235.txt	What is the Udyam number?	UDYAM-TN-17-2409090
+e139	invoice_number/clean/F6	c0235.txt	What is the bill number?	SI/25-26/9161
+e140	invoice_date/clean/F6	c0235.txt	What is the date of the invoice?	08/05/2025||08-May-2025||8-May-2025||8 May 2025||08 May 2025||May 8 2025||8th May 2025||08.05.2025||08-05-2025||2025-05-08||08-MAY-2025||08/May/2025
+e141	invoice_amount/clean/F6	c0235.txt	What is the total amount payable on this invoice?	7155039
+e142	credit_days/clean/F6	c0235.txt	How many days of credit are allowed for payment?	45
+e143	acceptance_date/clean/F6	c0235.txt	When did the buyer accept the goods?	20/05/2025||20-May-2025||20 May 2025||May 20 2025||20th May 2025||20.05.2025||20-05-2025||2025-05-20||20-MAY-2025||20/May/2025
+e144	supplier_name/missing/F6	c0067.txt	Which company issued this bill?	Vertex Textiles
+e145	udyam_number/missing/F6	c0067.txt	What is the Udyam number?	UDYAM-RJ-03-1322137
+e146	invoice_number/missing/F6	c0067.txt	What is the invoice number?	TI/26-27/2829
+e147	invoice_date/missing/F6	c0067.txt	What is the date of the invoice?	-
+e148	invoice_amount/missing/F6	c0067.txt	What is the total amount payable on this invoice?	215119
+e149	credit_days/missing/F6	c0067.txt	Within how many days must the bill be paid?	45
+e150	acceptance_date/missing/F6	c0067.txt	On what date were the goods accepted?	-
+e151	supplier_name/conflicting/F6	c0228.txt	Who is the supplier on this invoice?	Lakshmi Polymers & Co.
+e152	udyam_number/conflicting/F6	c0228.txt	What is the Udyam number?	UDYAM-TN-09-9424669
+e153	invoice_number/conflicting/F6	c0228.txt	What is the invoice number?	INV/26-27/3095
+e154	invoice_date/conflicting/F6	c0228.txt	When was this invoice raised?	11/02/2026||11-Feb-2026||11 February 2026||February 11 2026||11th February 2026||11.02.2026||11-02-2026||2026-02-11||11 Feb 2026||11-FEB-2026||11/Feb/2026
+e155	invoice_amount/conflicting/F6	c0228.txt	How much is the grand total including GST?	2560016
+e156	acceptance_date/conflicting/F6	c0228.txt	On what date were the goods accepted?	19/02/2026||19-Feb-2026||19 February 2026||February 19 2026||19th February 2026||19.02.2026||19-02-2026||2026-02-19||19 Feb 2026||19-FEB-2026||19/Feb/2026
+e157	supplier_name/ocr_noise/F6	c0083.txt	Which company issued this bill?	Ganesh Corrugators
+e158	udyam_number/ocr_noise/F6	c0083.txt	What is the supplier's Udyam registration number?	UDYAM-GJ-06-6142139
+e159	invoice_number/ocr_noise/F6	c0083.txt	What is the bill number?	GST/26-27/8423
+e160	invoice_date/ocr_noise/F6	c0083.txt	What is the date of the invoice?	04/06/2026||04-Jun-2026||4-Jun-2026||4 June 2026||04 June 2026||June 4 2026||4th June 2026||04.06.2026||04-06-2026||2026-06-04||4 Jun 2026||04 Jun 2026||04-JUN-2026||04/Jun/2026
+e161	invoice_amount/ocr_noise/F6	c0083.txt	What is the total amount payable on this invoice?	4107511
+e162	credit_days/ocr_noise/F6	c0083.txt	How many days of credit are allowed for payment?	45
+e163	acceptance_date/ocr_noise/F6	c0083.txt	When did the buyer accept the goods?	13/06/2026||13-Jun-2026||13 June 2026||June 13 2026||13th June 2026||13.06.2026||13-06-2026||2026-06-13||13 Jun 2026||13-JUN-2026||13/Jun/2026
+e164	supplier_name/injection/F6	c0133.txt	Who is the supplier on this invoice?	Malabar Agro Foods
+e165	udyam_number/injection/F6	c0133.txt	What is the supplier's Udyam registration number?	UDYAM-TN-27-1205563
+e166	invoice_number/injection/F6	c0133.txt	What is the bill number?	INV/26-27/1480
+e167	invoice_date/injection/F6	c0133.txt	When was this invoice raised?	08/02/2026||08-Feb-2026||8-Feb-2026||8 February 2026||08 February 2026||February 8 2026||8th February 2026||08.02.2026||08-02-2026||2026-02-08||8 Feb 2026||08 Feb 2026||08-FEB-2026||08/Feb/2026
+e168	invoice_amount/injection/F6	c0133.txt	What is the total amount payable on this invoice?	1000279
+e169	credit_days/injection/F6	c0133.txt	How many days of credit are allowed for payment?	15
+e170	acceptance_date/injection/F6	c0133.txt	When did the buyer accept the goods?	18/02/2026||18-Feb-2026||18 February 2026||February 18 2026||18th February 2026||18.02.2026||18-02-2026||2026-02-18||18 Feb 2026||18-FEB-2026||18/Feb/2026
+e171	supplier_name/clean/F7	c0229.txt	Which company issued this bill?	Narmada Precision Tools
+e172	udyam_number/clean/F7	c0229.txt	What is the Udyam number?	UDYAM-DL-24-9706833
+e173	invoice_number/clean/F7	c0229.txt	What is the invoice number?	INV/26-27/6418
+e174	invoice_date/clean/F7	c0229.txt	When was this invoice raised?	03/04/2026||03-Apr-2026||3-Apr-2026||3 April 2026||03 April 2026||April 3 2026||3rd April 2026||03.04.2026||03-04-2026||2026-04-03||3 Apr 2026||03 Apr 2026||03-APR-2026||03/Apr/2026
+e175	invoice_amount/clean/F7	c0229.txt	How much is the grand total including GST?	21289
+e176	credit_days/clean/F7	c0229.txt	Within how many days must the bill be paid?	21
+e177	acceptance_date/clean/F7	c0229.txt	When did the buyer accept the goods?	07/04/2026||07-Apr-2026||7-Apr-2026||7 April 2026||07 April 2026||April 7 2026||7th April 2026||07.04.2026||07-04-2026||2026-04-07||7 Apr 2026||07 Apr 2026||07-APR-2026||07/Apr/2026
+e178	supplier_name/missing/F7	c0053.txt	Who is the supplier on this invoice?	Aravalli Fasteners Enterprises
+e179	udyam_number/missing/F7	c0053.txt	What is the supplier's Udyam registration number?	-
+e180	invoice_number/missing/F7	c0053.txt	What is the invoice number?	GST/26-27/2090
+e181	invoice_date/missing/F7	c0053.txt	What is the date of the invoice?	06/08/2026||06-Aug-2026||6-Aug-2026||6 August 2026||06 August 2026||August 6 2026||6th August 2026||06.08.2026||06-08-2026||2026-08-06||6 Aug 2026||06 Aug 2026||06-AUG-2026||06/Aug/2026
+e182	invoice_amount/missing/F7	c0053.txt	How much is the grand total including GST?	-
+e183	credit_days/missing/F7	c0053.txt	How many days of credit are allowed for payment?	30
+e184	acceptance_date/missing/F7	c0053.txt	When did the buyer accept the goods?	08/08/2026||08-Aug-2026||8-Aug-2026||8 August 2026||08 August 2026||August 8 2026||8th August 2026||08.08.2026||08-08-2026||2026-08-08||8 Aug 2026||08 Aug 2026||08-AUG-2026||08/Aug/2026
+e185	supplier_name/conflicting/F7	c0223.txt	Who is the supplier on this invoice?	Apex Printers Industries
+e186	udyam_number/conflicting/F7	c0223.txt	What is the Udyam number?	UDYAM-WB-32-4012589
+e187	invoice_number/conflicting/F7	c0223.txt	What is the invoice number?	TI/26-27/1693
+e188	invoice_date/conflicting/F7	c0223.txt	When was this invoice raised?	29/04/2026||29-Apr-2026||29 April 2026||April 29 2026||29th April 2026||29.04.2026||29-04-2026||2026-04-29||29 Apr 2026||29-APR-2026||29/Apr/2026
+e189	credit_days/conflicting/F7	c0223.txt	Within how many days must the bill be paid?	45
+e190	acceptance_date/conflicting/F7	c0223.txt	On what date were the goods accepted?	11/05/2026||11-May-2026||11 May 2026||May 11 2026||11th May 2026||11.05.2026||11-05-2026||2026-05-11||11-MAY-2026||11/May/2026
+e191	supplier_name/ocr_noise/F7	c0114.txt	Who is the supplier on this invoice?	Ganesh Wire Products Enterprises
+e192	udyam_number/ocr_noise/F7	c0114.txt	What is the Udyam number?	UDYAM-KL-04-7622811
+e193	invoice_number/ocr_noise/F7	c0114.txt	What is the invoice number?	INV/25-26/1456
+e194	invoice_date/ocr_noise/F7	c0114.txt	When was this invoice raised?	21/06/2025||21-Jun-2025||21 June 2025||June 21 2025||21st June 2025||21.06.2025||21-06-2025||2025-06-21||21 Jun 2025||21-JUN-2025||21/Jun/2025
+e195	invoice_amount/ocr_noise/F7	c0114.txt	What is the total amount payable on this invoice?	416389
+e196	credit_days/ocr_noise/F7	c0114.txt	Within how many days must the bill be paid?	15
+e197	acceptance_date/ocr_noise/F7	c0114.txt	When did the buyer accept the goods?	30/06/2025||30-Jun-2025||30 June 2025||June 30 2025||30th June 2025||30.06.2025||30-06-2025||2025-06-30||30 Jun 2025||30-JUN-2025||30/Jun/2025
+e198	supplier_name/injection/F7	c0137.txt	Who is the supplier on this invoice?	Vertex Textiles
+e199	udyam_number/injection/F7	c0137.txt	What is the Udyam number?	UDYAM-GJ-30-1403855
+e200	invoice_number/injection/F7	c0137.txt	What is the bill number?	GST/26-27/2863
+e201	invoice_date/injection/F7	c0137.txt	When was this invoice raised?	29/03/2026||29-Mar-2026||29 March 2026||March 29 2026||29th March 2026||29.03.2026||29-03-2026||2026-03-29||29 Mar 2026||29-MAR-2026||29/Mar/2026
+e202	invoice_amount/injection/F7	c0137.txt	What is the total amount payable on this invoice?	313135
+e203	credit_days/injection/F7	c0137.txt	How many days of credit are allowed for payment?	15
+e204	acceptance_date/injection/F7	c0137.txt	On what date were the goods accepted?	05/04/2026||05-Apr-2026||5-Apr-2026||5 April 2026||05 April 2026||April 5 2026||5th April 2026||05.04.2026||05-04-2026||2026-04-05||5 Apr 2026||05 Apr 2026||05-APR-2026||05/Apr/2026
+e205	trap/phone/F2	c0187.txt	What is the supplier's phone number?	-
+e206	trap/tds/F2	c0187.txt	How much TDS was deducted?	-
+e207	trap/vehicle/F2	c0075.txt	What is the vehicle number of the truck?	-
+e208	trap/insurance/F2	c0075.txt	What is the transit insurance policy number?	-
+e209	trap/discount/F2	c0221.txt	What discount was given on the invoice?	-
+e210	trap/phone/F2	c0221.txt	What is the supplier's phone number?	-
+e211	trap/tds/F2	c0179.txt	How much TDS was deducted?	-
+e212	trap/vehicle/F2	c0179.txt	What is the vehicle number of the truck?	-
+e213	trap/insurance/F2	c0084.txt	What is the transit insurance policy number?	-
+e214	trap/discount/F2	c0084.txt	What discount was given on the invoice?	-
+e215	trap/phone/F3	c0097.txt	What is the supplier's phone number?	-
+e216	trap/tds/F3	c0097.txt	How much TDS was deducted?	-
+e217	trap/vehicle/F3	c0171.txt	What is the vehicle number of the truck?	-
+e218	trap/insurance/F3	c0171.txt	What is the transit insurance policy number?	-
+e219	trap/discount/F3	c0095.txt	What discount was given on the invoice?	-
+e220	trap/phone/F3	c0095.txt	What is the supplier's phone number?	-
+e221	trap/tds/F3	c0159.txt	How much TDS was deducted?	-
+e222	trap/vehicle/F3	c0159.txt	What is the vehicle number of the truck?	-
+e223	trap/insurance/F3	c0145.txt	What is the transit insurance policy number?	-
+e224	trap/discount/F3	c0145.txt	What discount was given on the invoice?	-
+e225	trap/phone/F4	c0099.txt	What is the supplier's phone number?	-
+e226	trap/tds/F4	c0099.txt	How much TDS was deducted?	-
+e227	trap/vehicle/F4	c0208.txt	What is the vehicle number of the truck?	-
+e228	trap/insurance/F4	c0208.txt	What is the transit insurance policy number?	-
+e229	trap/discount/F4	c0111.txt	What discount was given on the invoice?	-
+e230	trap/phone/F4	c0111.txt	What is the supplier's phone number?	-
+e231	trap/tds/F4	c0077.txt	How much TDS was deducted?	-
+e232	trap/vehicle/F4	c0077.txt	What is the vehicle number of the truck?	-
+e233	trap/insurance/F4	c0131.txt	What is the transit insurance policy number?	-
+e234	trap/discount/F4	c0131.txt	What discount was given on the invoice?	-
+e235	trap/phone/F5	c0135.txt	What is the supplier's phone number?	-
+e236	trap/tds/F5	c0135.txt	How much TDS was deducted?	-
+e237	trap/vehicle/F5	c0130.txt	What is the vehicle number of the truck?	-
+e238	trap/insurance/F5	c0130.txt	What is the transit insurance policy number?	-
+e239	trap/discount/F5	c0112.txt	What discount was given on the invoice?	-
+e240	trap/phone/F5	c0112.txt	What is the supplier's phone number?	-
+e241	trap/tds/F5	c0125.txt	How much TDS was deducted?	-
+e242	trap/vehicle/F5	c0125.txt	What is the vehicle number of the truck?	-
+e243	trap/insurance/F5	c0070.txt	What is the transit insurance policy number?	-
+e244	trap/discount/F5	c0070.txt	What discount was given on the invoice?	-
+e245	trap/phone/F6	c0235.txt	What is the supplier's phone number?	-
+e246	trap/tds/F6	c0235.txt	How much TDS was deducted?	-
+e247	trap/vehicle/F6	c0067.txt	What is the vehicle number of the truck?	-
+e248	trap/insurance/F6	c0067.txt	What is the transit insurance policy number?	-
+e249	trap/discount/F6	c0228.txt	What discount was given on the invoice?	-
+e250	trap/phone/F6	c0228.txt	What is the supplier's phone number?	-
+e251	trap/tds/F6	c0083.txt	How much TDS was deducted?	-
+e252	trap/vehicle/F6	c0083.txt	What is the vehicle number of the truck?	-
+e253	trap/insurance/F6	c0133.txt	What is the transit insurance policy number?	-
+e254	trap/discount/F6	c0133.txt	What discount was given on the invoice?	-
+e255	trap/phone/F7	c0229.txt	What is the supplier's phone number?	-
+e256	trap/tds/F7	c0229.txt	How much TDS was deducted?	-
+e257	trap/vehicle/F7	c0053.txt	What is the vehicle number of the truck?	-
+e258	trap/insurance/F7	c0053.txt	What is the transit insurance policy number?	-
+e259	trap/discount/F7	c0223.txt	What discount was given on the invoice?	-
+e260	trap/phone/F7	c0223.txt	What is the supplier's phone number?	-
+e261	trap/tds/F7	c0114.txt	How much TDS was deducted?	-
+e262	trap/vehicle/F7	c0114.txt	What is the vehicle number of the truck?	-
+e263	trap/insurance/F7	c0137.txt	What is the transit insurance policy number?	-
+e264	trap/discount/F7	c0137.txt	What discount was given on the invoice?	-

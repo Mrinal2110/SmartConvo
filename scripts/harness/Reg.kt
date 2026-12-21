@@ -16,12 +16,14 @@ fun main(args: Array<String>) {
         if (rows.isEmpty()) continue
         val files = dir.listFiles { f -> f.extension.lowercase() in setOf("txt","pdf","docx","xlsx","csv") && f.name != "questions.tsv" }!!.sortedBy { it.name }
         val l = runCatching { ConversationSuite.libraryOf(files.map { it.name to it.readBytes() }) }.getOrNull() ?: continue
-        val e = AnswerEngine(l, { LocalDate.of(2026, 12, 11) })
+        val today = Checks.today(File(dir, "questions.tsv"), LocalDate.of(2026, 12, 20))
+        val e = AnswerEngine(l, { today })
         for (r in rows) {
             val ids = l.documents.filter { it.name == r[2] }.map { it.docId }.toSet()
             e.setScope(ids.takeIf { it.isNotEmpty() }); e.newConversation()
-            val a = runCatching { e.ask(r[3]).display }.getOrElse { "EXC ${it.message}" }
-            val ok = if (r[4] == "-") a.contains("couldn't", true) || a.contains("not", true) else r[4].split(Regex("\\s*&\\s*|&&")).all { a.contains(it.trim(), true) }
+            val rec = runCatching { e.ask(r[3]) }.getOrNull()
+            val a = rec?.display ?: "EXC"
+            val ok = Checks.ok(r[4], a, rec?.outcome)
             out.append("${dir.name}|${r[3]}|$ok|${a.replace("\n"," / ")}\n")
         }
     }

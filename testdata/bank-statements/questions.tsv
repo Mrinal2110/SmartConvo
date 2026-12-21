@@ -1,0 +1,139 @@
+# Synthetic bank statement PDFs (Quarry Data, CC BY 4.0, see SOURCE.md). Answers from ground_truth JSON, written before any engine run.
+# Layouts: grid, whitespace, horizontal-rule; 4 have wrapped descriptions; date styles vary per statement. '-' = not in the statement.
+b001	holder	statement_01.pdf	Whose account is this statement for?	Alex Q. Specimen
+b002	account	statement_01.pdf	What is the account number?	XXXX-0000-1
+b003	count	statement_01.pdf	How many transactions are listed?	15
+b004	amount	statement_01.pdf	How much was the Pine Street Pharmacy transaction?	207.19
+b005	amount	statement_01.pdf	How much was the Northwind ATM Withdrawal transaction?	1055.51
+b006	amount	statement_01.pdf	How much was the Interest Payment transaction?	646.16
+b007	date	statement_01.pdf	On what date was the Summit Mobile Top-Up transaction?	2026-03-18||2026-03-18
+b008	date	statement_01.pdf	On what date was the Blue Fern Cafe - card 0001 transaction?	2026-03-21||2026-03-21
+b009	amount-by-date	statement_01.pdf	How much was the Willow Lane Bakery transaction on 2026-02-14?	314.11
+b010	balance	statement_01.pdf	What was the balance after the Blue Fern Cafe - card 0001 transaction on 2026-03-21?	7901.52
+b011	closing	statement_01.pdf	What is the closing balance at the end of the statement?	8039.70
+b012	trap/merchant	statement_01.pdf	How much was spent at Uber Eats?	-
+b013	trap/field	statement_01.pdf	What is the overdraft limit?	-
+b014	trap/date	statement_01.pdf	How much was the transaction on 2026-02-01?	-
+b015	holder	statement_02.pdf	Whose account is this statement for?	Jordan T. Placeholder
+b016	account	statement_02.pdf	What is the account number?	XXXX-0000-2
+b017	count	statement_02.pdf	How many transactions are listed?	30
+b018	amount	statement_02.pdf	How much was the Transfer to Savings 0001 transaction?	31.88
+b019	amount	statement_02.pdf	How much was the Blue Fern Cafe - card 0001 transaction?	235.35
+b020	amount	statement_02.pdf	How much was the Check #10001 Cleared transaction?	358.12
+b021	date	statement_02.pdf	On what date was the Interest Payment transaction?	01/04/2026||2026-01-04
+b022	date	statement_02.pdf	On what date was the Alder & Finch Books transaction?	03/18/2026||2026-03-18
+b023	amount-by-date	statement_02.pdf	How much was the Annual Card Fee transaction on 03/02/2026?	208.36
+b024	balance	statement_02.pdf	What was the balance after the Blue Fern Cafe - card 0001 transaction on 02/08/2026?	8968.14
+b025	closing	statement_02.pdf	What is the closing balance at the end of the statement?	11879.35
+b026	trap/merchant	statement_02.pdf	How much was spent at Netflix?	-
+b027	trap/field	statement_02.pdf	What is the branch address?	-
+b028	trap/date	statement_02.pdf	How much was the transaction on 02/02/2026?	-
+b029	holder	statement_03.pdf	Whose account is this statement for?	Riley M. Sample
+b030	account	statement_03.pdf	What is the account number?	XXXX-0000-3
+b031	count	statement_03.pdf	How many transactions are listed?	18
+b032	amount	statement_03.pdf	How much was the Cloudhost Monthly Plan transaction?	416.35
+b033	amount	statement_03.pdf	How much was the Summit Mobile Top-Up transaction?	768.35
+b034	amount	statement_03.pdf	How much was the Harborline Office Supplies transaction?	698.63
+b035	date	statement_03.pdf	On what date was the Online Subscription 001 transaction?	30/01/2026||2026-01-30
+b036	date	statement_03.pdf	On what date was the Payroll Deposit - Specimen LLC transaction?	16/02/2026||2026-02-16
+b037	amount-by-date	statement_03.pdf	How much was the Pine Street Pharmacy transaction on 27/02/2026?	170.56
+b038	trap/balance	statement_03.pdf	What is the closing balance at the end of the statement?	-
+b039	trap/merchant	statement_03.pdf	How much was spent at Shell Petrol Station?	-
+b040	trap/field	statement_03.pdf	What is the interest rate on the account?	-
+b041	trap/date	statement_03.pdf	How much was the transaction on 02/02/2026?	-
+b042	holder	statement_04.pdf	Whose account is this statement for?	Casey P. Fictional
+b043	account	statement_04.pdf	What is the account number?	XXXX-0000-4
+b044	count	statement_04.pdf	How many transactions are listed?	25
+b045	amount	statement_04.pdf	How much was the Larkspur Hardware transaction?	698.91
+b046	amount	statement_04.pdf	How much was the Cloudhost Monthly Plan transaction?	304.05
+b047	amount	statement_04.pdf	How much was the Specimen Utility Company - February statement transaction?	152.79
+b048	date	statement_04.pdf	On what date was the Juniper Coffee Roasters - wholesale beans transaction?	2026-01-03||2026-01-03
+b049	date	statement_04.pdf	On what date was the City Transit Autoload transaction?	2026-03-23||2026-03-23
+b050	amount-by-date	statement_04.pdf	How much was the Transfer to Savings 0001 transaction on 2026-02-18?	320.10
+b051	balance	statement_04.pdf	What was the balance after the Refund - Fernwood Market transaction on 2026-03-22?	2939.50
+b052	closing	statement_04.pdf	What is the closing balance at the end of the statement?	3687.25
+b053	trap/merchant	statement_04.pdf	How much was spent at Amazon Prime?	-
+b054	trap/field	statement_04.pdf	What is the account holder's phone number?	-
+b055	trap/date	statement_04.pdf	How much was the transaction on 2026-02-01?	-
+b056	holder	statement_05.pdf	Whose account is this statement for?	Morgan L. Dummy
+b057	account	statement_05.pdf	What is the account number?	XXXX-0000-5
+b058	count	statement_05.pdf	How many transactions are listed?	35
+b059	amount	statement_05.pdf	How much was the Cedar Point Laundry transaction?	743.06
+b060	amount	statement_05.pdf	How much was the Juniper Coffee Roasters transaction?	5.92
+b061	amount	statement_05.pdf	How much was the Transfer to Savings 0001 transaction?	443.23
+b062	date	statement_05.pdf	On what date was the City Transit Autoload transaction?	01/01/2026||2026-01-01
+b063	date	statement_05.pdf	On what date was the Online Subscription 001 transaction?	02/13/2026||2026-02-13
+b064	amount-by-date	statement_05.pdf	How much was the Summit Mobile Top-Up transaction on 01/25/2026?	1065.17
+b065	balance	statement_05.pdf	What was the balance after the Green Basket Grocers transaction on 02/02/2026?	8704.82
+b066	closing	statement_05.pdf	What is the closing balance at the end of the statement?	12880.36
+b067	trap/merchant	statement_05.pdf	How much was spent at Starbucks?	-
+b068	trap/field	statement_05.pdf	What is the IFSC code?	-
+b069	trap/date	statement_05.pdf	How much was the transaction on 02/01/2026?	-
+b070	holder	statement_06.pdf	Whose account is this statement for?	Taylor R. Example
+b071	account	statement_06.pdf	What is the account number?	XXXX-0000-6
+b072	count	statement_06.pdf	How many transactions are listed?	20
+b073	amount	statement_06.pdf	How much was the Alder & Finch Books transaction?	76.07
+b074	amount	statement_06.pdf	How much was the Specimen Utility Bill transaction?	260.69
+b075	amount	statement_06.pdf	How much was the Metro Parking Garage transaction?	113.51
+b076	date	statement_06.pdf	On what date was the Larkspur Hardware transaction?	01 Mar 2026||2026-03-01
+b077	date	statement_06.pdf	On what date was the Transfer from Checking transaction?	11 Feb 2026||2026-02-11
+b078	amount-by-date	statement_06.pdf	How much was the Summit Mobile Top-Up transaction on 08 Jan 2026?	61.64
+b079	balance	statement_06.pdf	What was the balance after the Summit Mobile Top-Up transaction on 08 Jan 2026?	5719.65
+b080	closing	statement_06.pdf	What is the closing balance at the end of the statement?	5836.00
+b081	trap/merchant	statement_06.pdf	How much was spent at Uber Eats?	-
+b082	trap/field	statement_06.pdf	What is the overdraft limit?	-
+b083	trap/date	statement_06.pdf	How much was the transaction on 01 Feb 2026?	-
+b084	holder	statement_07.pdf	Whose account is this statement for?	Avery K. Testcase
+b085	account	statement_07.pdf	What is the account number?	XXXX-0000-7
+b086	count	statement_07.pdf	How many transactions are listed?	24
+b087	amount	statement_07.pdf	How much was the Larkspur Hardware - paint and tools transaction?	233.76
+b088	amount	statement_07.pdf	How much was the Harborline Office Supplies - invoice 4412 transaction?	187.56
+b089	amount	statement_07.pdf	How much was the Payroll Deposit - Specimen LLC transaction?	1168.52
+b090	date	statement_07.pdf	On what date was the Metro Parking Garage transaction?	2026-02-10||2026-02-10
+b091	date	statement_07.pdf	On what date was the Pine Street Pharmacy - prescription pickup transaction?	2026-03-02||2026-03-02
+b092	amount-by-date	statement_07.pdf	How much was the Interest Payment transaction on 2026-03-16?	1357.71
+b093	trap/balance	statement_07.pdf	What is the closing balance at the end of the statement?	-
+b094	trap/merchant	statement_07.pdf	How much was spent at Netflix?	-
+b095	trap/field	statement_07.pdf	What is the branch address?	-
+b096	trap/date	statement_07.pdf	How much was the transaction on 2026-02-01?	-
+b097	holder	statement_08.pdf	Whose account is this statement for?	Quinn S. Mockdata
+b098	account	statement_08.pdf	What is the account number?	XXXX-0000-8
+b099	count	statement_08.pdf	How many transactions are listed?	22
+b100	amount	statement_08.pdf	How much was the Transfer from Checking transaction?	925.86
+b101	amount	statement_08.pdf	How much was the Metro Parking Garage transaction?	302.79
+b102	amount	statement_08.pdf	How much was the Online Subscription 001 transaction?	57.96
+b103	date	statement_08.pdf	On what date was the Annual Card Fee transaction?	Mar 19, 2026||2026-03-19
+b104	date	statement_08.pdf	On what date was the Check #10002 Cleared transaction?	Mar 01, 2026||2026-03-01
+b105	amount-by-date	statement_08.pdf	How much was the Summit Mobile Top-Up transaction on Mar 30, 2026?	287.58
+b106	balance	statement_08.pdf	What was the balance after the Vendor Payment - Sample Co transaction on Jan 16, 2026?	4744.56
+b107	closing	statement_08.pdf	What is the closing balance at the end of the statement?	8234.37
+b108	trap/merchant	statement_08.pdf	How much was spent at Shell Petrol Station?	-
+b109	trap/field	statement_08.pdf	What is the interest rate on the account?	-
+b110	trap/date	statement_08.pdf	How much was the transaction on Feb 02, 2026?	-
+b111	holder	statement_09.pdf	Whose account is this statement for?	Reese N. Specimen
+b112	account	statement_09.pdf	What is the account number?	XXXX-0000-9
+b113	count	statement_09.pdf	How many transactions are listed?	28
+b114	amount	statement_09.pdf	How much was the Transfer from Checking transaction?	223.95
+b115	amount	statement_09.pdf	How much was the Juniper Coffee Roasters - wholesale beans transaction?	1396.03
+b116	amount	statement_09.pdf	How much was the City Transit Autoload transaction?	285.45
+b117	date	statement_09.pdf	On what date was the Online Subscription 001 transaction?	01/24/2026||2026-01-24
+b118	date	statement_09.pdf	On what date was the City Transit - fare reload for card ending 0001 transaction?	03/06/2026||2026-03-06
+b119	amount-by-date	statement_09.pdf	How much was the Blue Fern Cafe - team meeting transaction on 03/05/2026?	5.04
+b120	trap/balance	statement_09.pdf	What is the closing balance at the end of the statement?	-
+b121	trap/merchant	statement_09.pdf	How much was spent at Amazon Prime?	-
+b122	trap/field	statement_09.pdf	What is the account holder's phone number?	-
+b123	trap/date	statement_09.pdf	How much was the transaction on 02/01/2026?	-
+b124	holder	statement_10.pdf	Whose account is this statement for?	Skyler V. Placeholder
+b125	account	statement_10.pdf	What is the account number?	XXXX-0000-10
+b126	count	statement_10.pdf	How many transactions are listed?	26
+b127	amount	statement_10.pdf	How much was the Summit Mobile - monthly plan and data add-on transaction?	119.65
+b128	amount	statement_10.pdf	How much was the Blue Fern Cafe - card 0001 transaction?	66.55
+b129	amount	statement_10.pdf	How much was the Online Subscription 001 transaction?	188.87
+b130	date	statement_10.pdf	On what date was the Fernwood Market - weekly grocery run transaction?	31/01/2026||2026-01-31
+b131	date	statement_10.pdf	On what date was the Alder & Finch Books - technical reference order transaction?	20/03/2026||2026-03-20
+b132	amount-by-date	statement_10.pdf	How much was the City Transit - fare reload for card ending 0001 transaction on 29/01/2026?	77.21
+b133	balance	statement_10.pdf	What was the balance after the Summit Mobile - monthly plan and data add-on transaction on 10/02/2026?	9718.45
+b134	closing	statement_10.pdf	What is the closing balance at the end of the statement?	7392.34
+b135	trap/merchant	statement_10.pdf	How much was spent at Starbucks?	-
+b136	trap/field	statement_10.pdf	What is the IFSC code?	-
+b137	trap/date	statement_10.pdf	How much was the transaction on 01/02/2026?	-

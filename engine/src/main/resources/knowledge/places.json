@@ -999,5 +999,192 @@
  },
  "alias_states": {
   "Navi Mumbai": "Maharashtra"
+ },
+ "short_forms_note": "Short forms a document may use for a place: ISO 3166-2:IN state/UT codes (older vehicle-style codes too) and ISO 3166-1 country codes. Added by hand.",
+ "short_forms": {
+  "Andaman and Nicobar Islands": [
+   "AN"
+  ],
+  "Andhra Pradesh": [
+   "AP"
+  ],
+  "Arunachal Pradesh": [
+   "AR"
+  ],
+  "Assam": [
+   "AS"
+  ],
+  "Bihar": [
+   "BR"
+  ],
+  "Chandigarh": [
+   "CH"
+  ],
+  "Chhattisgarh": [
+   "CT",
+   "CG"
+  ],
+  "Dadra and Nagar Haveli and Daman and Diu": [
+   "DH",
+   "DN",
+   "DD"
+  ],
+  "Delhi": [
+   "DL",
+   "NCT"
+  ],
+  "Goa": [
+   "GA"
+  ],
+  "Gujarat": [
+   "GJ"
+  ],
+  "Haryana": [
+   "HR"
+  ],
+  "Himachal Pradesh": [
+   "HP"
+  ],
+  "Jammu and Kashmir": [
+   "JK",
+   "J&K"
+  ],
+  "Jharkhand": [
+   "JH",
+   "JD"
+  ],
+  "Karnataka": [
+   "KA"
+  ],
+  "Kerala": [
+   "KL"
+  ],
+  "Ladakh": [
+   "LA"
+  ],
+  "Lakshadweep": [
+   "LD"
+  ],
+  "Madhya Pradesh": [
+   "MP"
+  ],
+  "Maharashtra": [
+   "MH"
+  ],
+  "Manipur": [
+   "MN"
+  ],
+  "Meghalaya": [
+   "ML"
+  ],
+  "Mizoram": [
+   "MZ"
+  ],
+  "Nagaland": [
+   "NL"
+  ],
+  "Odisha": [
+   "OD",
+   "OR",
+   "Orissa"
+  ],
+  "Puducherry": [
+   "PY",
+   "Pondicherry"
+  ],
+  "Punjab": [
+   "PB"
+  ],
+  "Rajasthan": [
+   "RJ"
+  ],
+  "Sikkim": [
+   "SK"
+  ],
+  "Tamil Nadu": [
+   "TN"
+  ],
+  "Telangana": [
+   "TG",
+   "TS"
+  ],
+  "Tripura": [
+   "TR"
+  ],
+  "Uttar Pradesh": [
+   "UP"
+  ],
+  "Uttarakhand": [
+   "UT",
+   "UK",
+   "Uttaranchal"
+  ],
+  "West Bengal": [
+   "WB"
+  ],
+  "India": [
+   "IN",
+   "IND",
+   "Bharat"
+  ],
+  "United States": [
+   "US",
+   "USA",
+   "U.S."
+  ],
+  "United Kingdom": [
+   "UK",
+   "GB",
+   "Britain"
+  ],
+  "United Arab Emirates": [
+   "AE",
+   "UAE"
+  ],
+  "Singapore": [
+   "SG"
+  ],
+  "Australia": [
+   "AU"
+  ],
+  "Canada": [
+   "CA"
+  ],
+  "Germany": [
+   "DE"
+  ],
+  "France": [
+   "FR"
+  ],
+  "Japan": [
+   "JP"
+  ],
+  "China": [
+   "CN",
+   "PRC",
+   "mainland"
+  ],
+  "Nepal": [
+   "NP"
+  ],
+  "Sri Lanka": [
+   "LK"
+  ],
+  "Bangladesh": [
+   "BD"
+  ],
+  "Pakistan": [
+   "PK"
+  ],
+  "Saudi Arabia": [
+   "SA",
+   "KSA"
+  ],
+  "Qatar": [
+   "QA"
+  ],
+  "Malaysia": [
+   "MY"
+  ]
  }
 }

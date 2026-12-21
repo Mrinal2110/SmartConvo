@@ -1,0 +1,31 @@
+=== Document 1: invoice.txt ===
+INVOICE
+M/s Lakshmi Polymers & Co.
+Plot 3, MIDC Phase 3, Pune - 411026
+Udyam Regn: UDYAM-TN-09-9424669
+GSTIN: 16AABCD9809H1Z5  PAN: AABCD9809H
+Ship to / Bill to: Tessaline Foods Pvt. Ltd.
+Inv #: INV/26-27/3095
+Dt.: 11th February 2026
+Ord. Ref.: PO/2505/2173 / 6th January 2026
+| Item | HSN | Qty | Rate |
+|---|---|---|---|
+| M8 hex bolts | 7318 | 2545 Nos | 958.00 |
+Basic Amt: INR 2,438,110.00
+CGST @ 2.5%: INR 60,952.75
+SGST @ 2.5%: INR 60,952.75
+Round off: +0.50
+Total Amt Due: INR 2,560,016.00
+Cr. period: 45 days
+Disp. dt: 11th February 2026  Trpt: Ganga Carriers
+Quote validity: 14 days.
+Delivery: within 14 days.
+
+=== Document 2: goods_receipt.eml ===
+From: receiving@tessaline.example.in
+Date: 21/02/2026
+Subject: Re: material M8 hex bolts
+QC OK, accepted 19/02/2026. Inv INV/26-27/3095.
+FYI we pay at 15 days
+Regards,
+Tessaline Foods Pvt. Ltd.

@@ -1,0 +1,34 @@
+=== Document 1: invoice.txt ===
+Tax Invoice (Original for Recipient)
+Supplier: Lakshmi Fasteners Industries
+Plot 98, MIDC Phase 2, Coimbatore - 641021
+MSME/Udyam Reg.: UDYAM-GJ-27-2354863
+GSTIN: 10AABPF9588H1Z4  PAN: AABPF9588H
+Buyer: Ridgeway Appliances Pvt. Ltd.
+Bill No.: INV/26-27/5947
+Bill Date: 14th September 2026
+Buyer's Order No.: PO/2570/9521  Order Date: 9th August 2026
+| Item | HSN | Qty | Rate |
+|---|---|---|---|
+| corrugated boxes 5-ply | 4819 | 3117 Nos | 1,233.00 |
+Sub-total: ₹ 38,43,261.00
+CGST @ 2.5%: ₹ 96,081.52
+SGST @ 2.5%: ₹ 96,081.53
+Round off: -0.05
+Amount Chargeable: ₹ 40,35,424.00
+Amount in words: Rupees Forty Lakh Thirty-Five Thousand Four Hundred Twenty-Four Only
+Mode/Terms of Payment: within 21 days of invoice
+Due Date: 5th October 2026
+Despatch Date: 15th September 2026  Despatched through: Sahara Freight
+Supply must be completed within 10 days of order.
+Subject to Coimbatore jurisdiction.
+Bank: Fictional Co-operative Bank, A/c No. 72713217546118, IFSC XFCB0008969
+
+=== Document 2: goods_receipt.eml ===
+From: grn@ridgeway.example.in
+Date: 23/09/2026
+Subject: GRN posted - corrugated boxes 5-ply
+Inward entry made on 20/09/2026. Acceptance recorded on 21/09/2026 after QC against invoice INV/26-27/5947.
+In our system the bill is from 05-Sep-2026.
+Regards,
+Ridgeway Appliances Pvt. Ltd.
