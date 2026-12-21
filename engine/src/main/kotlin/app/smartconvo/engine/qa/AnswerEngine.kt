@@ -218,6 +218,8 @@ class AnswerEngine(
         answer = AnswerChecks.apply(q, answer, idx)
         // Shape: a money question with no amount, an ID question with no code, becomes "not found".
         answer = ShapeGate.check(rawQuestion, lastPlan, answer, idx.words)
+        // "What is the date of the invoice?" answered from the goods-receipt mail bundled after it ("Date: 13th January 2026").
+        billDateFromOtherPaper(rawQuestion, answer, idx)?.let { answer = it }
         // Never guess between look-alikes: "What is Rao's extension?" with Anil Rao and Kavya Rao on file.
         if (answer.outcome == Outcome.ANSWERED && (lastRoute == "field-or-prose" || lastRoute.startsWith("recovered"))) lookAlikes(q, answer, idx)?.let { answer = it }
         // "How many days until the insurance renews?": the cited date, counted from today. "When does it end?"
@@ -839,6 +841,30 @@ class AnswerEngine(
      * policies that each "renew". dore shows each one as written, with where it is, and asks which is meant.
      * Only when a different sentence matches exactly as well; a word that picks one ("Kavya", "car") wins outright.
      */
+    private val BILL_DATE_Q = Regex("(?i)\\b(date of (the |this |my )?(invoice|bill)|(invoice|bill)(['’]s)? date|(invoice|bill) (was )?dated|when was (this |the |my )?(invoice|bill) (raised|issued|dated|made|generated|prepared|created))\\b")
+    private val OTHER_PAPER = Regex("(?i)\\b(receipt|grn|inward|delivery|challan|acceptance|accepted|accptd|rcvd|received|inspection|qc|mail|email|e-mail|eml|reply|re:|note)\\b")
+    private fun billDateFromOtherPaper(q: String, a: AnswerRecord, idx: LibraryIndex): AnswerRecord? {
+        if (a.outcome != Outcome.ANSWERED || !(BILL_DATE_Q.containsMatchIn(q) || (Regex("(?i)\\b(invoice|bill)\\b").containsMatchIn(q) && Regex("(?i)\\b(when|date|dated|day)\\b").containsMatchIn(q))) || Regex("(?i)\\b(due|receiv|accept|deliver|despatch|dispatch|order|po|pay|paid|payment|ship|shipped|supply|inspect)").containsMatchIn(q)) return null
+        val c = a.citations.firstOrNull() ?: return null
+        val doc = idx.docById[c.docId] ?: return null
+        val own = doc.blocks.getOrNull(c.blockOrdinal)?.text ?: return null
+        // The date's own label names the bill ("Bill Date", "Invoice Dt.", "Dated"): it is the bill's date.
+        // But "E-Way Bill: … Valid upto: 06-Aug-2026" and "acceptance_date=04-Jun-2026" are other dates on the same paper.
+        val otherDate = Regex("(?i)valid|validity|upto|expir|e-?way|accept|receiv|rcvd|deliver|despatch|dispatch|due|order|po date|inspection").containsMatchIn(own)
+        if (otherDate) return AnswerRecord(Outcome.MISSING, "I couldn't find the bill's own date in your documents.", "I couldn't find the bill's own date in your documents.", checks = a.checks + app.smartconvo.engine.AnswerCheck("type", false, "blocked: another date on the bill"))
+        if (Regex("(?i)\\b((invoice|inv|bill)\\.?\\s*(date|dt)|dated|dt\\.?|date of issue|issued on)\\b").containsMatchIn(own.substringBefore(":", own))) return null
+        // Otherwise look at the paper it sits in: the nearest "=== Document N: name ===" heading and the lines just above it.
+        val before = (maxOf(0, c.blockOrdinal - 40) until c.blockOrdinal).map { doc.blocks[it].text }
+        val heading = before.lastOrNull { it.trimStart().startsWith("===") }
+        val near = before.takeLast(3) + own
+        val mailHeader = near.any { Regex("(?i)^\\s*(from|to|subject|sent|cc):").containsMatchIn(it) }
+        if ((heading != null && OTHER_PAPER.containsMatchIn(heading)) || mailHeader || near.any { OTHER_PAPER.containsMatchIn(it.substringBefore(":", "")) }) {
+            val msg = "I couldn't find the bill's own date in your documents."
+            return AnswerRecord(Outcome.MISSING, msg, msg, checks = a.checks + app.smartconvo.engine.AnswerCheck("type", false, "blocked: date from another paper"))
+        }
+        return null
+    }
+
     private fun lookAlikes(q: String, a: AnswerRecord, idx: LibraryIndex): AnswerRecord? {
         val cite = a.citations.singleOrNull() ?: return null
         val asked = Text.contentTokens(q).filter { it !in INTENT_WORDS && it !in LOOK_ALIKE_IGNORE }.map { Text.stem(it) }.distinct()

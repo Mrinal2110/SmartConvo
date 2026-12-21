@@ -171,6 +171,8 @@ object ShapeGate {
         // "What discount was given?" / "Within how many days must it be paid?" answered "The INVOICE NO is INV/26-27/4353": an ID for a question that asks no ID.
         if (Regex("(?i)^(the )?(invoice|bill|inv)\\.? ?(no\\.?|number|#)( is|:)").containsMatchIn(line) && '\n' !in text.trim() && !ANY_ID.containsMatchIn(q) &&
             !((plan.op == QuestionPlan.Op.WHEN || plan.kind == QuestionPlan.Kind.DATE) && Regex("(?i)\\bdate\\b\\s*:?\\s*").containsMatchIn(line) && DATE.containsMatchIn(line.substringAfter(" is ")))) return "a document number for a question that asks no number"
+        // "The INVOICE NO is SI/26-27/9507 DATE: -." for a date question: the date is printed blank.
+        if ((plan.op == QuestionPlan.Op.WHEN || plan.kind == QuestionPlan.Kind.DATE || Regex("(?i)\\bdate\\b").containsMatchIn(q)) && Regex("(?i)\\bdate\\s*:\\s*[-–—]+\\s*\\.?\\s*$").containsMatchIn(line)) return "the date is blank"
         // "Total Amt Due: INR 4,107,S11.00": a letter read into the digits makes the amount unreadable.
         if (plan.kind == QuestionPlan.Kind.MONEY && Regex("\\d,(?=[0-9]*[A-Za-z])[0-9A-Za-z]{3}(?![0-9A-Za-z])").containsMatchIn(value)) return "a misread amount"
         // "What is the bill number?" answered "Invoice: Issued by Apex Wire…" (digits only in later lines) or "Document 1: invoice.txt".
