@@ -85,7 +85,7 @@ function Who({ a }: { a: Audience }) {
         <Bars rows={q.buckets.map((b) => ({ name: b.label, value: b.people, text: people(b.people, a.small) }))} empty={`Shown once ${a.small} people have asked something.`} /></div>
       <div><h2 style={{ marginBottom: 8 }}>Countries</h2>
         {g.connected ? <><Bars rows={g.countries.map((c) => ({ name: c.country, value: c.people }))} />
-          {g.minutes_per_person !== null && <p className="meta" style={{ marginTop: 8 }}>{g.minutes_per_person} minutes a person.</p>}</> : <p className="meta">Google Analytics isn’t connected yet. Cities are on the QR codes page.</p>}</div>
+          {g.minutes_per_person !== null && <p className="meta" style={{ marginTop: 8 }}>{g.minutes_per_person} minutes a person.</p>}</> : <p className="meta">Google Analytics isn’t connected yet. Cities are on the QR code page.</p>}</div>
     </>
   );
 }

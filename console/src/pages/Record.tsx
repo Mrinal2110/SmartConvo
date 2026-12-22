@@ -78,7 +78,7 @@ export function changes(e: Pick<AuditEntry, "action" | "target_id" | "before" | 
   if (e.action === "staff.grant") return e.after === "admin" ? "Admin" : "Moderator";
   return "";
 }
-const SWITCH: Record<string, string> = { premium_gate: "Lock", publishing_paused: "Pause posting", usage_paused: "Pause usage counts", community: "Community", ai: "AI button", code_on: "Community QR code" };
+const SWITCH: Record<string, string> = { premium_gate: "Lock", publishing_paused: "Pause posting", usage_paused: "Pause usage counts", community: "Community", ai: "AI button" };
 const say = (key: string, v: unknown) => (Array.isArray(v) ? `${v.length} names` : value(key, v as Value).toLowerCase() || "nothing");
 
 function save(rows: AuditEntry[]) {

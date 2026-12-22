@@ -32,7 +32,7 @@ type PageId = "waiting" | "reports" | "people" | "codes" | "communities" | "post
 type Entry = { id: PageId; name: string; icon: LucideIcon; admin?: true };
 const NAV: { name: string; pages: Entry[] }[] = [
   { name: "", pages: [{ id: "waiting", name: "Waiting", icon: Inbox }, { id: "reports", name: "Reports", icon: Flag },
-    { id: "people", name: "People", icon: Users, admin: true }, { id: "codes", name: "QR codes", icon: QrCode, admin: true }] },
+    { id: "people", name: "People", icon: Users, admin: true }, { id: "codes", name: "QR code", icon: QrCode, admin: true }] },
   { name: "Content", pages: [{ id: "communities", name: "Communities", icon: Building }, { id: "posts", name: "Posts", icon: FileText },
     { id: "hashtags", name: "Hashtags", icon: Hash }, { id: "own", name: "From dore", icon: BookOpen }] },
   { name: "App", pages: [{ id: "controls", name: "App controls", icon: SlidersHorizontal, admin: true }, { id: "switches", name: "Switches", icon: Power, admin: true },
