@@ -255,7 +255,7 @@ object Regions {
             fun flushSingles() { if (singles.isNotEmpty()) { out += Region.Text(singles); singles = mutableListOf() } }
             for (r in grid) {
                 // "Contents: Bags    Declared value: Rs. 4,500": two labelled values, not a label and its value.
-                if (r[0] != null && r[1] != null && (r.all { OWN_VALUE.containsMatchIn(it!!.joinToString(" ") { w -> w.text }) } ||
+                if (r[0] != null && r[1] != null && (OWN_VALUE.containsMatchIn(r[1]!!.joinToString(" ") { w -> w.text }) && !r[0]!!.last().text.endsWith(":") ||
                         // Two addresses side by side ("From" and "To").
                         r.all { it!!.joinToString(" ") { w -> w.text }.let { t -> Regex("[a-z], [A-Z]").containsMatchIn(t) && t.length < 60 } })) {
                     flushPairs(); flushSingles()
@@ -396,6 +396,8 @@ object Regions {
             if (values.isEmpty()) continue
             pairs += Cell(label) to Cell(values)
         }
+        // "PAWN TICKET" over "Loan Date: 03 Sep 2026": what stands under it has a label of its own.
+        if (pairs.any { OWN_VALUE.containsMatchIn(it.second.text.lines().first()) }) return null
         return if (pairs.size >= 2) Region.Grid(pairs) else null
     }
 

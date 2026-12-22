@@ -243,7 +243,8 @@ object ShapeGate {
         if (plan.kind == QuestionPlan.Kind.PERSON && Regex("(?i)\\bname\\b").containsMatchIn(q) && value.split(Regex("\\s+")).size > 8) return "a sentence, not a name"
         val numeric = plan.kind == QuestionPlan.Kind.MONEY || plan.kind == QuestionPlan.Kind.PERCENT ||
             (plan.kind == QuestionPlan.Kind.QUANTITY && plan.op == QuestionPlan.Op.COUNT)
-        if (numeric && !DIGIT.containsMatchIn(value) && !NUMBER_WORD.containsMatchIn(value)) return "no number for a ${plan.kind.name.lowercase()} question"
+        // "How was it paid?" asks for the way, not the sum.
+        if (numeric && !Regex("(?i)^\\W*how (was|is|were|did)\\b").containsMatchIn(q) && !DIGIT.containsMatchIn(value) && !NUMBER_WORD.containsMatchIn(value)) return "no number for a ${plan.kind.name.lowercase()} question"
         if (plan.kind == QuestionPlan.Kind.DATE && LONG_NUMBER.containsMatchIn(value) && !DATE.containsMatchIn(value)) return "an ID number but no date for a date question"
         // "What is the maximum the Carrier will pay?" answered with "within thirty 30 days", "How many securities?" with
         // "Section 3": every number is a period or a clause reference, not an amount. A count of days asked in days passes.

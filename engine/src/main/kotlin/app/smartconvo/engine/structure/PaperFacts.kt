@@ -257,7 +257,7 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
         private val RANGE = Regex("(?i)^(-|–|—|to|till|until|upto|up to|and)\\W*(midnight of|the)?$|\\bto\\b[^\\d]{0,20}$")
         private val DATE_NAME = Regex("(?i)\\b(date|dt|due|dated|issued|valid|from|to|till|until|on|by|do[bij])\\b")
         private val FILLED = Regex("(?i)(mon|tue|wed|thu|fri|sat|sun)[a-z]*,?|(rs\\.?|inr|₹)\\s*[\\d,.]+(/-)?\\s*(on|dated|paid on)?")
-        private val REFERENCE = Regex("(?i)^\\W*(our |your )?(ref|reference|letter no|file no)\\b.*\\d")
+        private val REFERENCE = Regex("(?i)^\\W*(our |your )?(ref|reference|letter no|file no|no\\b\\.?(?= ?:? ?\\S*/\\S*\\d)).*\\d")
         private val DATE_WORD = Regex("(?i)\\b(date|dated|dt)\\b\\W*$")
         private val NUMBERED = Regex("^\\s*([A-Z][A-Za-z./]*(?:\\s[A-Z][A-Za-z./]*){0,2}\\s(?:No\\.?|NO\\.?|Number|NUMBER))\\s+((?:[A-Z0-9/-]*\\d[A-Z0-9/-]*\\s?){1,4})(?=\\s|$)")
         private val CODED = Regex("\\b((?:[A-Z][A-Za-z/]*\\s){0,2}[A-Z][A-Za-z/.]*\\s(?:No\\.?|Number))\\s*:?\\s+((?=[A-Z0-9/-]*\\d{3})[A-Z0-9][A-Z0-9/-]{4,})(?![\\w])")

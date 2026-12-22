@@ -270,7 +270,7 @@ class AnswerEngine(
         if (answer.outcome == Outcome.MISSING && lastRoute !in DECLINES || answer.outcome == Outcome.CONFLICTING || answer.outcome == Outcome.CLARIFICATION && lastRoute in setOf("tenure", "which-entity") ||
             answer.outcome != Outcome.MISSING && lastRoute in LOOSE) {
             // An answer from loose matching stands unless a label says exactly what was asked and gives another value.
-            val loose = answer.outcome != Outcome.MISSING && lastRoute in LOOSE
+            val loose = answer.outcome != Outcome.MISSING && answer.outcome != Outcome.CONFLICTING && lastRoute in LOOSE
             app.smartconvo.engine.structure.Papers.labelledAnswer(rawQuestion.ifEmpty { q }, idx.docs, exact = loose)?.takeIf { f -> !loose || f.rawValue?.let { v -> !answer.display.filter(Char::isLetterOrDigit).contains(v.filter(Char::isLetterOrDigit), true) } ?: true }?.let { found ->
                 val checked = ShapeGate.check(rawQuestion, lastPlan, AnswerChecks.apply(q, Evidence.check(found, idx), idx), idx.words, read = q)
                 if (checked.outcome == Outcome.ANSWERED) { answer = checked; lastRoute = "paper"; state.pending = null }
@@ -279,6 +279,8 @@ class AnswerEngine(
         // How long an agreement lasts, its parties, its law: a clause that only shares a word with the question is no answer.
         if (answer.outcome == Outcome.ANSWERED && (lastRoute == "field-or-prose" || lastRoute == "structure" || lastRoute.startsWith("recovered")))
             app.smartconvo.engine.structure.Papers.unstated(rawQuestion.ifEmpty { q }, idx.docs, answer.display)?.let { answer = it }
+        if (answer.outcome == Outcome.ANSWERED && (lastRoute == "field-or-prose" || lastRoute.startsWith("recovered")) && app.smartconvo.engine.structure.Papers.offPoint(rawQuestion.ifEmpty { q }, idx.docs, answer.display))
+            answer = Templates.missing(null, null, idx.docs)
         // "What is the date of the invoice?" answered from the goods-receipt mail bundled after it ("Date: 13th January 2026").
         // The invoice reader took it from the bill's own label already.
         // So did the paper reader, when the label it read names the bill.

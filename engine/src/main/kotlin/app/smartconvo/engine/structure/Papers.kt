@@ -46,12 +46,26 @@ object Papers {
         val q = question.trim().trimEnd('?', '.', ' ').replace('’', '\'')
         if (q.isEmpty() || !fits(q, doc)) return null
         val p = PaperFacts.of(doc)
-        return if (WHERE_Q.containsMatchIn(q)) where(q, p) else if (DATE_Q.containsMatchIn(q) && !HOW_MUCH.containsMatchIn(q) || TIME_Q.containsMatchIn(q)) null else if (exact) labelled(q, p, exact = true) else putIn(q, p) ?: labelled(q, p) ?: stated(q, p)
+        return if (WHERE_Q.containsMatchIn(q)) where(q, p) else if (DATE_Q.containsMatchIn(q) && !HOW_MUCH.containsMatchIn(q) || TIME_Q.containsMatchIn(q)) null else if (exact) named(q, p) ?: labelled(q, p, exact = true) else named(q, p) ?: putIn(q, p) ?: labelled(q, p) ?: stated(q, p)
     }
 
     /** "I couldn't find …" for a question about an agreement's terms that no clause answers. */
     fun unstated(question: String, docs: List<DocumentRevision>, given: String): AnswerRecord? =
         if (Deeds.asksLength(question) && Deeds.tellsLength(given)) null else docs.singleOrNull()?.takeIf { it.blocks.size <= MAX_BLOCKS }?.let { Deeds.answer(question.trim().trimEnd('?', '.', ' '), it) }?.takeIf { it.outcome == Outcome.MISSING }
+
+    /** A clause that shares words with the question but holds no person for "who", no day for "by when", no cause for "why". */
+    fun offPoint(question: String, docs: List<DocumentRevision>, given: String): Boolean {
+        val doc = docs.singleOrNull() ?: return false
+        val q = question.trim().trimEnd('?', '.', ' ').replace('’', '\'')
+        if (!fits(q, doc)) return false
+        val value = Regex("(?i)^the [a-z .]{2,40}? (?:is|are|was):? (.+)$").find(given.trim())?.groupValues?.get(1)
+        val figure = value != null && value.count(Char::isLetter) <= 3
+        return when {
+            Regex("(?i)^(who|whom|why)\\b").containsMatchIn(q) -> figure
+            Regex("(?i)^(by when|when (was|were|did|is|will))\\b").containsMatchIn(q) -> given.none(Char::isDigit) && !WHEN_WORD.containsMatchIn(given)
+            else -> HOW_PAID_Q.containsMatchIn(q) && !METHOD.containsMatchIn(given)
+        }
+    }
 
     private fun fits(q: String, doc: DocumentRevision) = doc.format !in setOf(DocFormat.XLSX, DocFormat.XLS, DocFormat.ODS) && doc.blocks.size in 1..MAX_BLOCKS &&
         !NOT_HERE.containsMatchIn(q) && !ONE_RECORD.containsMatchIn(q) && !Resume.of(doc).isResume()
@@ -63,6 +77,8 @@ object Papers {
         "born" to "date of birth|birth ?date|d\\.?\\s?o\\.?\\s?b\\b\\.?|born|birthday",
         "join" to "employed (?:with (?:us|the company) )?(?:from|since)|(?:working|worked) (?:with us )?(?:from|since)|date of joining|d\\.?\\s?o\\.?\\s?j\\b\\.?|joining date|joining|joined|join",
         "issue" to "date of issue|issue date|dt\\.?|d\\.?\\s?o\\.?\\s?i\\b\\.?|issued on|issued?|dated|generated|printed|raised|prepared|drawn up|made out",
+        "by" to "by when(?!.*\\bpa(?:y|id)\\b)|by (?:what|which) date",
+        "redeem" to "redeem\\w*|redemption", "file" to "filed|filing",
         "due" to "by when(?=.*\\bpa(?:y|id)\\b)|due date|date due|due on|due by|last date(?! of (?:birth|purchase))(?: (?:to|for|of) (?:pay|payment|paying))?|pay(?:able|ment)?(?: it| this| the bill)? (?:by|before|on or before|within)|(?:pay|settle|clear)\\b(?=.*\\bby\\b)|deadline|due|overdue",
         "start" to "with effect from|w\\.?\\s?e\\.?\\s?f\\b\\.?|effective(?: from| as of| date)?|valid from|commenc\\w*|start(?:s|ed|ing)?|beg[iu]ns?|beginning|inception|in force from",
         "end" to "valid(?:ity)? ?(?:till|until|up ?to|thru|through|to)|validity|valid|expir\\w*|matur\\w*|ends?|ending|lapses?|run out|runs out|renew\\w*|till|until",
@@ -76,7 +92,7 @@ object Papers {
         "sanction" to "sanctioned|sanction|approved|approval",
         "apply" to "applied|apply|application",
         "admit" to "admitted|admission", "discharge" to "discharged?",
-        "register" to "registered|registration|regn", "deliver" to "deliver\\w*|dispatch\\w*|despatch\\w*|shipped",
+        "register" to "registered|registration|regn", "deliver" to "deliver\\w*|ready|dispatch\\w*|despatch\\w*|shipped",
         "order" to "ordered|order", "declare" to "declared?|results?|announced|come out",
         "hold" to "held|scheduled|take place|takes place",
         "exam" to "exam\\w*",
@@ -131,7 +147,7 @@ object Papers {
         val own = ideas - setOf("previous", "present")
         val ownDate = (rest.isEmpty() || own.isNotEmpty() && rest.all { about(it, p) }) && (own.isEmpty() || own.all { it in WRITTEN } || (receipt && own.all { it in WRITTEN || it == "buy" || it == "paid" })) && "previous" !in ideas
         val best = if (ownDate && own.none { it == "paid" || it == "sanction" }) null else named(q, ideas, rest, papers, p)
-        val at = best ?: when {
+        val at = best ?: (if (own.all { it in WEAK || it == "arrive" }) invited(rest, p) else null) ?: when {
             ownDate || (own == setOf("start") && rest.isEmpty() && isDeed(p)) || (own == setOf("paid") && rest.all { it in THINGS } && receipt) || (own == setOf("sanction") && rest.all { it in THINGS } && p.lines.any { Regex("(?i)\\bsanction(ed)?\\b").containsMatchIn(it.text) }) -> paperDate(papers, p, buying = "buy" in own || "paid" in own)
             else -> null
         } ?: if ("end" in own && rest.all { r -> !inPaper(r, p) || r in PAPER_WORDS || r in THINGS || p.lines.any { l -> sentenceOf(l).let { s -> RUNS_FROM.containsMatchIn(s) && s.contains(r.take(5), true) } } }) return endFromTerm(p, rest) else return null
@@ -160,6 +176,9 @@ object Papers {
             val around = said(d.sentence)
             val have = label.ideas.toMutableSet()
             leadIdea(d)?.let { have += it }
+            if ("by" in ideas && ("due" in have || "end" in have)) have += "by"
+            // "Loan Date", "Policy Date": the day the thing named began.
+            if (d.near != null && rest.isNotEmpty() && ideas.isNotEmpty() && ideas.all { it in BEGAN || it in WEAK } && label.ideas.isEmpty() && Regex("(?i)^\\W*[a-z]+ date$").matches(d.label.trim()) && label.words.isNotEmpty() && label.words.all { l -> rest.any { alike(l, it) } }) have += ideas
             if (d.rangeEnd) { have -= "start"; have -= "join"; have += "end" } else if ("start" !in have && opensRange(d, p)) { have += "start"; have -= "end" }
             var score = 0.0
             // "your application dated 21.08.2026 … a loan is sanctioned": the date belongs to the application.
@@ -171,6 +190,8 @@ object Papers {
             for (i in ideas) score += when {
                 i == "end" && "due" in have && "end" !in have && rest.isNotEmpty() && rest.any { w -> around.words.any { alike(it, w) } } -> 1.6
                 i in have -> 3.0
+                // "Annual Examination Date Sheet" over a list of subjects and dates.
+                d.line.listed && rest.isNotEmpty() && i == "exam" && p.lines.take(12).any { l -> l.block.locator.table == null && i in said(l.text).ideas } -> 1.0
                 i in around.ideas && (i in WEAK || !d.line.listed && otherDates(d, p) == 0) -> if (i in WEAK) .5 else 1.6
                 i in WEAK || i == "buy" && d.line.listed -> -.4
                 else -> return@mapNotNull null
@@ -190,8 +211,10 @@ object Papers {
             }
             if (papers.isNotEmpty() && label.words.any { it in papers }) score += .4
             // "Date" beats "Cheque date" when nobody said cheque; another purpose altogether is another date.
-            if (!lastDay) score -= .35 * label.words.count { l -> l !in PAPER_WORDS && l !in THINGS && l.none(Char::isDigit) && rest.none { alike(it, l) } }.coerceAtMost(3)
-            if (!lastDay) score -= (if (ideas.isEmpty()) .3 else .8) * (have - ideas - WEAK).count { !("due" in ideas && it == "paid") && !(it == "sign" || it == "hold" || it == "report") }.coerceAtMost(2)
+            // The words right before a date in a sentence belong to it; they are no label of some other date.
+            val prose = d.near == Near.INLINE && d.line.block.kind == BlockKind.PARAGRAPH && d.label.split(' ').size > 5
+            if (!lastDay && !(prose && ideas.isEmpty())) score -= .35 * label.words.count { l -> l !in PAPER_WORDS && l !in THINGS && l.none(Char::isDigit) && rest.none { alike(it, l) } }.coerceAtMost(3)
+            if (!lastDay) score -= (if (ideas.isEmpty()) .3 else .8) * (have - ideas - WEAK).count { !("due" in have && "by" in ideas && it == "due") && !("due" in ideas && it == "paid") && !(it == "sign" || it == "hold" || it == "report") }.coerceAtMost(2)
             if ("previous" in have && "previous" !in ideas) score -= 1.5
             if ("next" in have && "next" !in ideas) score -= 1.5
             if ("previous" in ideas && "previous" !in have) score -= .8
@@ -206,6 +229,15 @@ object Papers {
     private fun elsewhere(w: String, d: DateAt, dates: List<DateAt>, p: PaperFacts) =
         dates.any { o -> o.date != d.date && (said(o.label).words + said(o.sentence).words).any { alike(it, w) } } ||
             p.pairs.filter { f -> Text.contentTokens(f.value).any { alike(it, w) } }.any { f -> f.value.length < 60 && app.smartconvo.engine.math.DateFinder.all(f.value).isEmpty() && p.pairs.any { it.label == f.label && it.value != f.value } }
+
+    /** "on Friday, 12th February 2027" on a line of its own closes a sentence begun above it: "… on the wedding of their daughter". */
+    private fun invited(rest: Set<String>, p: PaperFacts): DateAt? {
+        if (rest.isEmpty()) return null
+        return p.dates.filter { d -> !d.line.listed && Regex("(?i)^\\W*on\\b").containsMatchIn(d.line.text) && (d.line.text.trim().length < d.text.length + 22 || Regex("(?i)^,?\\s*at\\b").containsMatchIn(d.line.text.substringAfter(d.text)) && d.line.text.length < 110) }.singleOrNull()?.takeIf { d ->
+            val before = p.lines.take(d.line.index).takeLast(10).takeLastWhile { !it.text.trim().endsWith(".") || HONORIFIC.containsMatchIn(it.text.trim()) }
+            rest.all { w -> before.any { l -> said(l.text).words.any { alike(it, w) } } || about(w, p) }
+        }
+    }
 
     private fun otherDates(d: DateAt, p: PaperFacts) = p.dates.count { it !== d && it.line.block === d.line.block && it.sentence == d.sentence && it.date != d.date }
 
@@ -239,6 +271,8 @@ object Papers {
         one(bare.filter { it.timed })?.let { return it }
         one(bare)?.let { return it }
         bare.firstOrNull { it.line.index < 15 && it.near == null && it.line.text.trim().length < it.text.length + 22 }?.let { return it }
+        // A letter's date stands above "Dear Sir" or the subject, whatever is printed beside it.
+        p.lines.firstOrNull { GREETING.containsMatchIn(it.text) }?.let { g -> one(p.dates.filter { d -> d.line.index < g.index && !d.rangeEnd && said(d.label).ideas.all { it in WRITTEN || it == "register" } && leadIdea(d) !in setOf("due", "end", "start") }) }?.let { return it }
         // The only date on the paper, when its label doesn't say it is some other date.
         return one(p.dates)?.takeIf { d -> val s = said(d.label + " " + d.lead); !d.line.listed && s.ideas.none { it in OTHER_DATE } && leadIdea(d) !in setOf("due", "end") }
     }
@@ -386,10 +420,11 @@ object Papers {
             if (HOW_MUCH.containsMatchIn(q) && !wantsNumber && MONEY.find(f.value)?.takeIf { it.range.first <= 6 } == null) return@mapNotNull null
             if (wantsNumber && f.value.none(Char::isDigit) || wantsMoney && !wantsNumber && f.value.none(Char::isDigit)) return@mapNotNull null
             if (wantsMoney && !wantsNumber && Regex("^\\W*\\d{9,}|^[A-Z]{2,}[-/]?\\d").containsMatchIn(f.value)) return@mapNotNull null
+            if (wantsMoney && !wantsNumber && Regex("(?i)\\b(no|number|code|id)\\b\\W*$").containsMatchIn(f.label)) return@mapNotNull null
             if (LIST_ITEM.containsMatchIn(f.value)) return@mapNotNull null
             if (f.value.none(Char::isDigit) && LABEL_TAIL.containsMatchIn(f.value.trim())) return@mapNotNull null
             if (PaperFacts.labelish(f.value) && f.value.trim().endsWith(":")) return@mapNotNull null
-            Fit(f, 2.0 - missing.size * .5 - extra.count { it !in PLAIN_EXTRA } * .6 - (if (Regex("(?i)\\btotal\\b").containsMatchIn(f.label) && !Regex("(?i)\\btotal\\b").containsMatchIn(q)) .4 else .0) - f.near.ordinal * .1)
+            Fit(f, 2.0 - missing.count { it != "amount" } * .5 - extra.count { it !in PLAIN_EXTRA } * .6 - (if (Regex("(?i)\\btotal\\b").containsMatchIn(f.label) && !Regex("(?i)\\btotal\\b").containsMatchIn(q)) .4 else .0) - f.near.ordinal * .1)
         }.sortedByDescending { it.score }
         val top = fits.firstOrNull() ?: return null
         if (fits.any { it.score > top.score - .05 && norm(it.f.value) != norm(top.f.value) }) return null
@@ -403,7 +438,14 @@ object Papers {
     private fun inItems(f: Labelled, p: PaperFacts): Boolean {
         val c = f.line.block.locator
         if (c.table == null || f.near == Near.INLINE) return false
-        return p.lines.count { val o = it.block.locator; it.page == f.line.page && o.table == c.table && o.row == c.row && it !== f.line && it.block !== f.line.block && PaperFacts.VALUE_ONLY.matches(it.text.trim()) } > 0
+        return p.lines.count { val o = it.block.locator; it.page == f.line.page && o.table == c.table && o.row == c.row && it !== f.line && it.block !== f.line.block && PaperFacts.VALUE_ONLY.matches(it.text.trim()) && norm(it.text) != norm(f.value) } > 0
+    }
+
+    /** "How was it paid?" and "Why was it returned?": the one value printed as the mode of payment, or as the reason. */
+    private fun named(q: String, p: PaperFacts): AnswerRecord? {
+        val want = if (HOW_PAID_Q.containsMatchIn(q)) PAID_BY else if (WHY_Q.containsMatchIn(q)) REASON else return null
+        val hits = p.pairs.filter { f -> !f.line.listed && want.matches(f.label.trim()) && f.value.count(Char::isLetter) >= 2 && f.value.length < 120 }
+        return hits.firstOrNull()?.takeIf { f -> hits.all { norm(it.value) == norm(f.value) } }?.let { pair(it, p) }
     }
 
     /** "How much was invested?", "how much was deposited?": the sum the paper calls the principal, or plainly the amount. */
@@ -457,10 +499,12 @@ object Papers {
     /** "Where is the exam centre?", "Where will the meeting be held?": a labelled place, or the sentence that says where. */
     private fun where(q: String, p: PaperFacts): AnswerRecord? {
         val asked = ideaWords(q.replace(WHERE_Q, " ").replace(Regex("(?i)\\bborn\\b"), "birth"))
-        val held = Regex("(?i)\\b(held|take place|meeting|event|function|ceremony|venue)\\b").containsMatchIn(q)
+        val held = Regex("(?i)\\b(happen(ed)?|occur(red)?|took place|wedding|marriage|offence|accident|interview|exam|held|take place|meeting|event|function|ceremony|venue)\\b").containsMatchIn(q)
         val at = p.pairs.filter { f -> !f.line.listed && f.value.count(Char::isLetter) >= 4 && f.value.length <= 100 && ideaWords(f.label).let { l -> l.isNotEmpty() && (l - PLACE_TOKENS).let { w -> w.all { o -> asked.any { same(it, o) } } && (w.isNotEmpty() || l.all { it in asked }) } && PLACE_LABEL.containsMatchIn(f.label) || held && Regex("(?i)^(venue|place|location)$").matches(f.label.trim()) } }
         at.firstOrNull()?.takeIf { f -> at.all { norm(it.value) == norm(f.value) || it.near.ordinal > f.near.ordinal } }?.let { return pair(it, p) }
         if (!held) return null
+        // An invitation gives the place on a line of its own: "at Raj Mahal Gardens, Civil Lines, Jabalpur".
+        p.lines.filter { INVITED_AT.containsMatchIn(it.text.trim()) && it.text.length < 120 }.singleOrNull()?.takeIf { l -> p.lines.take(l.index).takeLast(12).any { x -> Text.contentTokens(x.text).any { w -> asked.any { same(it, w) } } } }?.let { return answered("${INVITED_AT.find(it.text.trim())!!.groupValues[1]}.", listOf(cite(p.doc, it.block))) }
         val said = p.dates.filter { Regex("(?i)\\b(held|take place|takes place|scheduled)\\b.*\\b(at|in)\\b(?!\\s*\\d)").containsMatchIn(it.sentence) }.map { it.sentence.trim() to it }.distinctBy { it.first }
         val (s, d) = said.firstOrNull()?.takeIf { said.size == 1 || "previous" !in said(it.first).ideas } ?: return null
         return answered(s, listOf(cite(p.doc, d.line.block)))
@@ -510,6 +554,8 @@ object Papers {
 
     private fun person(q: String, p: PaperFacts): AnswerRecord? {
         SIGNED_Q.find(q)?.let { return signer(p) }
+        // "Who took the loan?" is the borrower, "who booked it?" the customer.
+        Regex("(?i)^who (?:has )?(?:took|taken|borrowed|availed)\\b.*\\bloan$").find(q)?.let { return person("who is the borrower", p) }
         // "From: Meera Handicrafts" on a parcel or a money slip.
         if (SENT_Q.containsMatchIn(q)) p.pairs.filter { f -> SENDER.matches(f.label.trim()) && f.value.count(Char::isLetter) >= 4 && !SENDER.matches(f.value.trim()) && !f.value.trim().equals("to", true) && app.smartconvo.engine.math.DateFinder.all(f.value).isEmpty() }
             .let { fs -> fs.firstOrNull()?.takeIf { f -> fs.all { norm(it.value) == norm(f.value) } }?.let { return pair(it, p) } }
@@ -522,10 +568,15 @@ object Papers {
                 .firstNotNullOfOrNull { t -> p.lines.getOrNull(t.index - 1)?.takeIf { isPerson(it.text) } }?.let { return answered("${it.text.trim()}.", listOf(cite(p.doc, it.block))) }
             Deeds.role(role, p)?.let { return it }
             if (role == "doctor") p.pairs.filter { f -> DOCTOR_LABEL.matches(f.label.trim()) && isPerson(f.value) }.let { ds -> ds.firstOrNull()?.takeIf { f -> ds.all { norm(it.value) == norm(f.value) } }?.let { return pair(it, p) } }
-            val label = p.pairs.filter { f -> !f.line.listed && isPerson(f.value) && ideaWords(f.label).let { l -> l == setOf(Text.stem(role)) || l == setOf(Text.stem(role), "name") } }
-            label.firstOrNull()?.takeIf { f -> label.all { norm(it.value) == norm(f.value) || it.near.ordinal > f.near.ordinal } }?.let { f ->
+            val label = p.pairs.filter { f -> !f.line.listed && isPerson(f.value) && ideaWords(f.label).let { l -> l == setOf(Text.stem(role)) || l == setOf(Text.stem(role), "name") } }.sortedBy { if (it.near == Near.INLINE) 0 else if (it.near == Near.LEFT) 1 else 2 }
+            label.firstOrNull()?.takeIf { f -> label.all { norm(it.value) == norm(f.value) || it.near != f.near } }?.let { f ->
                 val name = f.label.let { l -> if (l.length > 4 && l == l.uppercase()) l.lowercase().replaceFirstChar(Char::uppercase) else l }
                 return pair(f, p).let { a -> a.copy(display = "$name: ${a.rawValue}.", speech = "$name: ${a.rawValue}.") }
+            }
+            // "my client Mr. Ajit Deshpande, …"
+            Regex("\\b(?:[Mm]y|[Oo]ur|[Yy]our|[Tt]he|[Tt]he said) " + Regex.escape(role) + ",? ((?:Mr|Mrs|Ms|Miss|Smt|Shri|Sri|Dr|Kum)\\.? [A-Z][\\w.]*(?: [A-Z][\\w.]*){0,3})").let { re ->
+                val hits = p.doc.blocks.mapNotNull { b -> re.find(b.text.replace('\n', ' '))?.let { b to it.groupValues[1].trimEnd('.') } }
+                hits.firstOrNull()?.takeIf { h -> hits.all { it.second == h.second } }?.let { (b, n) -> return answered("$n.", listOf(cite(p.doc, b))) }
             }
             if (role !in HOLDERS) return null
         }
@@ -601,6 +652,15 @@ object Papers {
     private val PRINCIPAL = Regex("(?i)(principal|deposit(ed)?|amount|principal amount|deposit(ed)? amount|amount (deposited|invested)|invest(ed|ment)( amount)?)\\W*(\\(?(rs|inr|₹)\\.?\\)?)?\\W*")
     private val MARKS_Q = Regex("(?i)^(?:how many|what(?: are| is| were)?(?: the| my| his| her)?) (?:marks?|score) .*?\\b(?:in|for) (.+)$")
     private val OBTAINED = Regex("(?i)\\b(obtained|obtd|scored?|secured|marks)\\b")
+    private val BEGAN = setOf("avail", "start", "issue", "sign", "print", "hold", "buy")
+    private val GREETING = Regex("(?i)^\\W*(dear\\b|sub(ject)?\\s*[:.-]|respected\\b|sir\\b|madam\\b|re\\s*:)")
+    private val HOW_PAID_Q = Regex("(?i)^how (?:was|did|is|has) (?:it|this|the \\w+|i|we|he|she|they)(?: been)? (?:paid|pay)(?: for| it)?$|^what (?:is|was) the (?:mode of payment|payment (?:mode|method))$")
+    private val PAID_BY = Regex("(?i)(mode|payment (mode|method|type|by|via)|mode of payment|paid (by|via|through|using)|pay mode|method)")
+    private val WHY_Q = Regex("(?i)^why (?:was|is|were|has|did)\\b")
+    private val REASON = Regex("(?i)(reason|cause|reasons?( for| of)?( \\w+){0,2}|remarks?|return reason)")
+    private val INVITED_AT = Regex("^(?:on\\b.{8,50}?\\d{4},? )?(?:at|At|AT|Venue)\\W+([A-Z][A-Za-z]+ .*[A-Za-z])")
+    private val WHEN_WORD = Regex("(?i)\\b(jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)[a-z]*\\b|\\b(mon|tues|wednes|thurs|fri|satur|sun)days?\\b|\\b(one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|thirty|sixty|ninety|first|second|third|last|annual(ly)?|month(ly|s)?|week(ly|s)?|dai?ly|days?|years?|yearly|quarter(ly)?|hours?|immediate(ly)?|now|today|tomorrow|noon|midnight|morning|evening|afternoon|once|when|after|before|upon|until|till|during)\\b")
+    private val METHOD = Regex("(?i)\\b(cash|upi|card|cheque|check|neft|rtgs|imps|transfer|online|net ?banking|wallet|draft|dd|visa|master ?card|rupay|gpay|google pay|phonepe|paytm|paypal|ach|wire|debit|credit|bank|instal+ments?|emi)\\b")
     private const val MAX_BLOCKS = 1500
     private val NOT_HERE = Regex("(?i)\\b(how many (days|weeks|months|years|dates|times|transactions)|how (old|often|long)|compare|difference|summar\\w*|explain|average|list all|what does .* mean|what happens)\\b|^(is|are|was|were|did|do|does|can|could|should|has|have|will) ")
     private val TIME_Q = Regex("(?i)\\b(what time|at what time|timings?|reporting time)\\b")
@@ -619,12 +679,12 @@ object Papers {
 
     private val WRITTEN = setOf("issue", "sign", "print")
     /** Ideas that only narrow another one. */
-    private val WEAK = setOf("previous", "present", "next", "hold", "issue", "read")
+    private val WEAK = setOf("by", "previous", "present", "next", "hold", "issue", "read")
     private val OTHER_DATE = setOf("due", "end", "born", "join", "apply", "next", "previous", "travel", "arrive", "deliver", "order")
     private fun stems(s: String) = s.split(' ').map { Text.stem(it) }.toSet()
     private val PAPER_WORDS = stems("bill bills invoice receipt letter statement agreement contract document paper notice ticket slip certificate licence license card policy report form voucher memo lease deed offer order circular payslip challan quotation estimate tax cash this") + setOf("inv", "doc", "document")
     /** What papers are about: the question may name it though the paper doesn't. */
-    private val THINGS = stems("car bike vehicle scooter payment money house flat home loan insurance policy train flight bus trip customer person he she him employee student candidate fee fees premium salary fd deposit account phone mobile connection meter electricity water gas school shop store rent tenancy item goods paid pay sum total amount licence card ticket offer company bank test emi new room service vehicle cover coverage plan parcel package courier shipment consignment")
+    private val THINGS = stems("cheque car bike vehicle scooter payment money house flat home loan insurance policy train flight bus trip customer person he she him employee student candidate fee fees premium salary fd deposit account phone mobile connection meter electricity water gas school shop store rent tenancy item goods paid pay sum total amount licence card ticket offer company bank test emi new room service vehicle cover coverage plan parcel package courier shipment consignment")
     private val FILLER = stems("date dates day days month year when what which time by on of last was were has been does do did will should must can i my me we our us they he she his her it its the a an be get got please tell show give happen happens on or before go come going printed mentioned exactly") + setOf("no", "rs")
     private val LABEL_FILLER = stems("details detail total rs inr rm of the is are used use was were many much there sanctioned approved offered deducted charged")
 
@@ -650,7 +710,7 @@ object Papers {
     /** A word that makes a label another thing altogether: "Total Deductions" is not "Deductions of tax". */
     private val TURNS = stems("previous minimum maximum available late first second mother father nominee agent spouse branch net gross sub max min opening closing taxable next")
     private val ONE_NAME = listOf(
-        "contents?|inside|contains?" to "contents",
+        "contents?|inside|contains?" to "contents", "kilomet(?:re|er)s?|kms?|odometer" to "km",
         "vehicle registration|registration no\\.?|registration number|regn\\.? no\\.?|(?:car|vehicle|bike) (?:number|no\\.?)|reg\\.? no\\.?" to "registration number",
         "designation|position|job title|job role|post held" to "designation", "tenure|loan term|loan period|repayment period" to "tenure",
         "rate of interest|interest rate|roi|rate % ?(?:p\\.?a\\.?)?" to "interest rate", "d\\.?l\\.? no\\.?|licen[cs]e (?:number|no\\.?)" to "licencenumber",
@@ -668,7 +728,7 @@ object Papers {
     private val TITLES = Regex("(?i)^(tax |cash |simplified |retail |final |provisional |postpaid |prepaid |electricity |water |gas |telephone |credit card |fee |money |payment |official |sales? )*(invoice|bill|receipt|statement|memo|voucher|agreement|certificate|notice|ticket|admit card|payslip|salary slip|letter|quotation|slip|copy|table|cash|sales|reservation slip.*)$|^(rental|lease|sale|service) (agreement|deed)$")
 
     private val SIGNED_Q = Regex("(?i)^who (has )?(signed|wrote)\\b|\\bsigned by whom\\b")
-    private val ROLE_Q = Regex("(?i)^(?:who(?:'s| is| are| was)|what is) (?:the )?(?:name of (?:the )?)?(?:licen[cs]e |policy |account |card |passport |certificate )?((?:hon\\.? |general )?[a-z]+?)(?:'s)?(?: name)?(?: here| on (?:this|the) \\w+| of (?:this|the) \\w+)?$")
+    private val ROLE_Q = Regex("(?i)^(?:who(?:'s| is| are| was)|what is) (?:the )?(?:name of (?:the )?)?(?:licen[cs]e |policy |account |card |passport |certificate )?(?:service |branch |sales )?((?:hon\\.? |general )?[a-z]+?)(?:'s)?(?: name)?(?: here| on (?:this|the) \\w+| of (?:this|the) \\w+)?$")
     private val WHOSE_Q = Regex("(?i)^whose\\b|\\bwho (does|is) (this|it|the \\w+) (belong to|for|addressed to|to|issued to|in the name of)\\b|\\bin whose name\\b|\\bissued to whom\\b")
     private val HOLDERS = setOf("customer", "holder", "consumer", "employee", "student", "candidate", "insured", "borrower", "subscriber", "member", "applicant", "recipient", "passenger", "addressee", "depositor", "cardholder", "owner", "patient", "policyholder", "child", "baby", "guest")
     private val HOLDER_LABEL = Regex("(?i)(customer|consumer|employee|emp\\.?|student|candidate|subscriber|member|account holder|policy ?holder|card ?holder|applicant|passenger|borrower|patient|insured|holder)?('s)?\\s*(full )?name|name of (the )?(customer|consumer|employee|student|candidate|insured|holder|applicant|account holder|depositor|policy ?holder)|insured|depositor|account holder|policy ?holder|customer|consumer|issued to|life assured|proposer|passenger|guest|patient|owner|(bill(ed)?|sold|issued) to|name of (the )?(owner|passenger|patient|child|guest)|owner name")
