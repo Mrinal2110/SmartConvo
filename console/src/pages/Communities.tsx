@@ -3,7 +3,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Drawer, Empty, Find, Head, KV, Loaded, Seg, useSettled } from "../components/ui";
 import { get, qs } from "../lib/api";
-import { useModeration, useRoom } from "../lib/desk";
+import { reasonText, useModeration, useRoom } from "../lib/desk";
 import { num, when } from "../lib/format";
 import { COMMUNITY_KINDS, type Community, type CommunityKind, type Page } from "../lib/types";
 
@@ -69,7 +69,7 @@ export function CommunityDrawer({ c, onClose }: { c: Community; onClose: () => v
         ["Followers", num(c.followers)],
         ["Posts", <a className="link" href={`#posts?q=${encodeURIComponent(c.name)}`} onClick={onClose}>{num(c.publications)}</a>],
         ["Made", when(c.created_at)],
-        !!c.removed_at && ["Removed", `${when(c.removed_at)}. ${c.removed_reason ?? ""}`],
+        c.status === "removed" && ["Removed", `${when(c.removed_at)}. ${reasonText(c.removed_reason)}`],
       ]} />
       <div className="acts2">
         {c.status === "removed" ? <button className="b k" onClick={() => m.putBack("community", c.id, c.name)}>Put back</button> : <>

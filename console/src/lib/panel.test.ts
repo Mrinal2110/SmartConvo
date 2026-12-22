@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { changes, reason } from "../pages/Record";
+import { changes } from "../pages/Record";
+import { reasonText } from "./desk";
 import { BY_KEY, GROUPS, range, read, sections, show } from "./controls";
 import { demoFetch } from "./demo";
 import { actionLabel, change, day, hashtag, people } from "./format";
@@ -63,8 +64,11 @@ describe("record", () => {
   it("says what changed in plain words", () => {
     expect(changes({ action: "settings.update", target_id: "home", before: s.home, after: { ...s.home, headline_sp: 24 } })).toBe("Headline size 21 sp to 24 sp");
     expect(changes({ action: "settings.update", target_id: "switches", before: { premium_gate: false }, after: { premium_gate: true } })).toBe("Lock off to on");
+    expect(changes({ action: "access.apply", target_id: "", before: null, after: { what: "community", on: true, people: 19 } })).toBe("Gave Community to 19 people");
+    expect(changes({ action: "access.group", target_id: "g", before: { community: true, ai: false }, after: { community: true, ai: false }, extra: { removed: ["a"] } })).toBe("Took 1 person out");
+    expect(changes({ action: "access.group", target_id: "g", before: { code_on: true }, after: { code_on: false } })).toBe("Community QR code on to off");
     expect(actionLabel("moderation.remove", "publication")).toBe("Removed a post");
-    expect(reason("copyright: a scan")).toBe("Copyright. a scan");
-    expect(reason("Asked by email: a takedown")).toBe("Asked by email: a takedown");
+    expect(reasonText("copyright: a scan")).toBe("Copyright. a scan");
+    expect(reasonText("Asked by email: a takedown")).toBe("Asked by email: a takedown");
   });
 });
