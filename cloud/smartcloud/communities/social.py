@@ -217,52 +217,98 @@ def _open_to_all(db, pid: str, c: Caller) -> tuple[dict, dict]:
     return d, p
 
 
-@router.put("/publications/{pid}/save")
-def save(pid: str, c: Caller = Depends(caller)) -> dict:
-    """A bookmark (Profile > Saved). Keeping a copy offline is the phone's choice, and only when the publisher allowed it."""
+def _file_of(p: dict, file: int) -> int:
+    if not 0 <= file <= len(p.get("files") or []):
+        raise HTTPException(404, "file not found")
+    return file
+
+
+def saved_files(save_row: dict, p: dict) -> list[int]:
+    """Which of the post's files are saved. A save made before files could be saved one by one covers all of them."""
+    every = list(range(1 + len(p.get("files") or [])))
+    return every if save_row.get("files") is None else [i for i in save_row["files"] if i in every]
+
+
+def _set_save(pid: str, file: int | None, on: bool, c: Caller) -> dict:
+    """Saves or lets go of one file, or the whole post when no file is named (the app up to 0.9.91). The post's
+    "saves" counts people, so it moves only with a person's first file in and last file out."""
     db = backend.get().db
     fs = _fs()
-    _, p = _open_to_all(db, pid, c)
+    if on:
+        p = _open_to_all(db, pid, c)[1]
+    else:  # a reader can always let go of a save, even when the post is no longer up
+        snap = db.collection("publications").document(pid).get()
+        p = snap.to_dict() if snap.exists else {}
+    every = list(range(1 + len(p.get("files") or [])))
+    change = set(every if file is None else [_file_of(p, file)])
     sref = db.collection("saves").document(f"{c.uid}_{pid}")
     pref = db.collection("publications").document(pid)
 
     @fs.transactional
     def run(txn):
-        if not sref.get(transaction=txn).exists:
-            txn.set(sref, {"uid": c.uid, "publication_id": pid, "community_id": p["community_id"], "created_at": _now()})
-            txn.update(pref, {"saves": fs.Increment(1)})
-        return {"saved": True}
+        snap = sref.get(transaction=txn)
+        had = set(saved_files(snap.to_dict(), p)) if snap.exists else set()
+        now = sorted(had | change if on else had - change)
+        if now and not snap.exists:
+            txn.set(sref, {"uid": c.uid, "publication_id": pid, "community_id": p["community_id"], "files": now,
+                           "created_at": _now()})
+        elif now:
+            txn.update(sref, {"files": now})
+        elif snap.exists:
+            txn.delete(sref)
+        if p and bool(now) != snap.exists:
+            txn.update(pref, {"saves": fs.Increment(1 if now else -1)})
+        return {"saved": bool(now), "files": now}
 
     return run(db.transaction())
 
 
+@router.put("/publications/{pid}/save")
+def save(pid: str, file: int | None = None, c: Caller = Depends(caller)) -> dict:
+    """Puts one file of a post in My Space (Bru, 21 Dec: files are saved, not posts). Keeping a copy offline is the
+    phone's choice, and only when the publisher allowed it."""
+    return _set_save(pid, file, True, c)
+
+
 @router.delete("/publications/{pid}/save")
-def unsave(pid: str, c: Caller = Depends(caller)) -> dict:
+def unsave(pid: str, file: int | None = None, c: Caller = Depends(caller)) -> dict:
+    return _set_save(pid, file, False, c)
+
+
+@router.put("/publications/{pid}/view")
+def view(pid: str, file: int = 0, c: Caller = Depends(caller)) -> dict:
+    """The reader opened a file. Each person counts once for a file, and the publisher's own opens don't count.
+    Only the number is ever shown, never who."""
     db = backend.get().db
     fs = _fs()
-    sref = db.collection("saves").document(f"{c.uid}_{pid}")
+    d, p = _open_to_all(db, pid, c)
+    key = f"f{_file_of(p, file)}"
     pref = db.collection("publications").document(pid)
+    vref = db.collection("file_views").document(f"{c.uid}_{pid}_{key}")
 
     @fs.transactional
     def run(txn):
-        if sref.get(transaction=txn).exists:
-            txn.delete(sref)
-            txn.update(pref, {"saves": fs.Increment(-1)})
-        return {"saved": False}
+        n = ((pref.get(transaction=txn).to_dict() or {}).get("file_views") or {}).get(key, 0)
+        if _is_admin(d, c.uid) or vref.get(transaction=txn).exists:
+            return {"views": n}
+        txn.set(vref, {"uid": c.uid, "publication_id": pid, "file": key, "created_at": _now()})
+        txn.update(pref, {f"file_views.{key}": fs.Increment(1)})
+        return {"views": n + 1}
 
     return run(db.transaction())
 
 
 @router.get("/me/saves")
 def my_saves(c: Caller = Depends(caller)) -> dict:
-    """Profile > Saved: the uploads I saved, newest save first (still ready ones only)."""
+    """Profile > Saved: the uploads I saved from, newest first (still ready ones only). saved_files: which files."""
     db = backend.get().db
     fs = _fs()
     rows = [s.to_dict() for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(300).stream()]
     rows.sort(key=lambda r: _iso(r.get("created_at")) or "", reverse=True)
     refs = [db.collection("publications").document(r["publication_id"]) for r in rows[:100]]
     got = {s.id: s.to_dict() for s in (db.get_all(refs) if refs else []) if s.exists}
-    items = [publication_out(r["publication_id"], got[r["publication_id"]]) for r in rows[:100]
+    items = [{**publication_out(r["publication_id"], got[r["publication_id"]]),
+              "saved_files": saved_files(r, got[r["publication_id"]])} for r in rows[:100]
              if r["publication_id"] in got and got[r["publication_id"]].get("status") == "ready"]
     return {"items": items}
 
@@ -325,13 +371,16 @@ def my_marks(c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     fs = _fs()
     out: dict[str, list[str]] = {"useful": [], "repost": [], "saved": []}
+    files: dict[str, list[int] | None] = {}
     for s in db.collection("marks").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(1000).stream():
         m = s.to_dict()
         if m.get("kind") in MARKS:
             out[m["kind"]].append(m["publication_id"])
-    out["saved"] = [s.to_dict()["publication_id"] for s in
-                    db.collection("saves").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(1000).stream()]
-    return out
+    for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(1000).stream():
+        r = s.to_dict()
+        out["saved"].append(r["publication_id"])
+        files[r["publication_id"]] = r.get("files")  # null: every file (saved before files had their own bookmark)
+    return {**out, "saved_files": files}
 
 
 # ---------------------------------------------------------------- passages: discussions and reactions
@@ -517,7 +566,7 @@ def activity(c: Caller = Depends(caller)) -> dict:
 # ---------------------------------------------------------------- erase (delete account)
 
 def erase(db, uid: str) -> None:
-    """Called by DELETE /me: this person's saves, marks, reactions and discussions (removed, counters kept honest)."""
+    """Called by DELETE /me: this person's saves, views, marks, reactions and discussions (removed, counters kept honest)."""
     fs = _fs()
     def bump(ref, patch):  # the publication may already be gone (owner deleting their own communities)
         try:
@@ -527,6 +576,10 @@ def erase(db, uid: str) -> None:
 
     for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", uid)).limit(1000).stream():
         bump(db.collection("publications").document(s.to_dict()["publication_id"]), {"saves": fs.Increment(-1)})
+        s.reference.delete()
+    for s in db.collection("file_views").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
+        v = s.to_dict()
+        bump(db.collection("publications").document(v["publication_id"]), {f"file_views.{v['file']}": fs.Increment(-1)})
         s.reference.delete()
     for s in db.collection("reactions").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
         r = s.to_dict()

@@ -186,9 +186,12 @@ def files_out(d: dict) -> list[dict]:
     """The post's files in order. File 0 is the main file (its name is the title); 1-4 are the extra files."""
     if d.get("kind") != "file":
         return []
-    first = {"index": 0, "name": d.get("title", ""), "mime": d.get("mime"), "size": d.get("size"), "pages": d.get("pages")}
-    return [first] + [{"index": i + 1, "name": f.get("name", ""), "mime": f.get("mime"), "size": f.get("size"),
-                       "pages": f.get("pages")} for i, f in enumerate(d.get("files") or [])]
+    views, words = d.get("file_views") or {}, d.get("file_keywords") or {}
+    rows = [{"name": d.get("title", ""), "mime": d.get("mime"), "size": d.get("size"), "pages": d.get("pages")}]
+    rows += [{k: f.get(k, "" if k == "name" else None) for k in ("name", "mime", "size", "pages")} for f in d.get("files") or []]
+    # views: how many people opened the file. keywords: that file's own, best first (empty for a scan).
+    return [{"index": i, **f, "views": max(0, views.get(f"f{i}", 0)), "keywords": words.get(f"f{i}") or []}
+            for i, f in enumerate(rows)]
 
 
 def publication_out(pid: str, d: dict) -> dict:
@@ -777,6 +780,7 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     if p["status"] != "draft":
         raise HTTPException(409, "this publication can't be published")
     extra_blocks: list = []
+    per_file: dict[str, tuple[str, list]] = {}
     if p["kind"] == "file":
         data = be.read_blob(p["storage_path"], rules.MAX_FILE)
         if data is None:
@@ -790,6 +794,7 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
             blocks = rules.extract_blocks(data, p["mime"])
         except Exception:
             blocks = []  # unreadable text (scan): notes still work, the check is just less sure
+        per_file["f0"] = (p.get("title", ""), blocks)
         # Extra files of a multi-file post: each is checked the same way; their words feed hashtags and search
         # (the reader's blocks.json stays the main file's, so passage ids don't change).
         for i, f in enumerate(p.get("files") or []):
@@ -803,9 +808,11 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
                 pref.update({"status": "failed"})
                 raise HTTPException(422, f"file {i + 2} doesn't match what was declared")
             try:
-                extra_blocks += rules.extract_blocks(fdata, f["mime"])
+                found = rules.extract_blocks(fdata, f["mime"])
             except Exception:  # noqa: BLE001 - a scan: no words from it
-                pass
+                found = []
+            extra_blocks += found
+            per_file[f"f{i + 1}"] = (f.get("name", ""), found)
     else:
         blocks = rules.extract_blocks(p["text"].encode(), "text/plain")
     be.write_blob(f"communities/{p['community_id']}/publications/{pid}/blocks.json",
@@ -817,6 +824,8 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     tags = tagrules.merge(tagrules.own(p.get("own_hashtags") or [], hidden), tagrules.pick(p.get("title", ""), p.get("description", ""), words, hidden=hidden))
     # Hashtags join the search keywords, so a reader's picked hashtags find the upload through /posts.
     keywords = list(dict.fromkeys(rules.post_keywords(p.get("title", ""), p.get("description", ""), words) + tags))
+    # Each file's own keywords, for its details on Home.
+    file_keywords = {k: tagrules.pick(name, "", found, hidden=hidden) if found else [] for k, (name, found) in per_file.items()}
     cref = db.collection("communities").document(p["community_id"])
     outbox = db.collection("outbox").document(f"pub_{pid}")
 
@@ -827,14 +836,14 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
             return cur
         now = _now()
         txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified")),
-                          "keywords": keywords, "hashtags": tags})
+                          "keywords": keywords, "hashtags": tags, "file_keywords": file_keywords})
         tagstore.count(db, tags, d.get("kind", "other"), +1, batch=txn)
         txn.update(cref, {"publications": fs.Increment(1), "last_published_at": now})
         if cur.get("notify", True):
             txn.set(outbox, {"kind": "topic", "topic": f"c_{p['community_id']}", "status": "pending", "attempts": 0,
                              "title": d["name"], "body": cur["title"], "created_at": now,
                              "data": {"type": "publication", "community_id": p["community_id"], "publication_id": pid}})
-        cur.update(status="ready", published_at=now, keywords=keywords, hashtags=tags)
+        cur.update(status="ready", published_at=now, keywords=keywords, hashtags=tags, file_keywords=file_keywords)
         return cur
 
     out = run(db.transaction())
