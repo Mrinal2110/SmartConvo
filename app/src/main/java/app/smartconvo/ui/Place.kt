@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -127,12 +128,13 @@ private fun TagFiles(vm: AppViewModel, ids: List<String>) {
         ) {
             items(ids.size, key = { ids[it] }) { i ->
                 val doc = vm.document(ids[i])
-                Column(
-                    Modifier.width(each).height(86.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(12.dp)
+                Row(
+                    Modifier.width(each).heightIn(min = 58.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(10.dp)
                         .semantics(mergeDescendants = true) {},
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(doc?.let { formatTag(it.format) }.orEmpty(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Muted)
-                    Text(vm.titleOf(ids[i]), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    TypeSquare(doc?.let { formatTag(it.format) }.orEmpty(), 30.dp, 36.dp)
+                    Text(vm.titleOf(ids[i]), fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
                 }
             }
         }

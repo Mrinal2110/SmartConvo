@@ -299,10 +299,14 @@ fun SmartConvoTheme(dark: Boolean = false, content: @Composable () -> Unit) {
 /** Fade-and-rise entrance, staggered by [index] (40 ms apart, 320 ms each). Skipped when motion is reduced. */
 @Composable
 fun Modifier.riseIn(index: Int): Modifier {
+    // Only the first time a row or page shows: scrolling back to it, or coming back to the page, finds it in place.
+    var done by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val p = remember { Animatable(if (done) 1f else 0f) }
     if (LocalReduceMotion.current || index > 10) return this
-    val p = remember { Animatable(0f) }
     val lift = with(LocalDensity.current) { 18.dp.toPx() }
     LaunchedEffect(Unit) {
+        if (done) return@LaunchedEffect
+        done = true
         delay(40L + index * 40L)
         p.animateTo(1f, tween(320, easing = Smooth))
     }

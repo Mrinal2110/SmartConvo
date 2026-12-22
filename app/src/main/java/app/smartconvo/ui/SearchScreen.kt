@@ -114,7 +114,7 @@ fun SearchScreen(vm: AppViewModel, host: CommunitiesHost, scope: String = "all",
 }
 
 @Composable
-private fun ResultRow(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
+internal fun ResultRow(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).pressable(label = title, onClick = onClick).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -38,7 +38,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -567,7 +566,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     }
 
     detail?.let { h ->
-        ModalBottomSheet(
+        app.smartconvo.ui.Panel(
             onDismissRequest = { detail = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
@@ -580,7 +579,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
         }
     }
 
-    if (picking) ModalBottomSheet(
+    if (picking) app.smartconvo.ui.Panel(
         onDismissRequest = { picking = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
     ) { KeywordPicker(vm.keywords, Modifier.padding(horizontal = 20.dp), onDone = { vm.updateKeywords(it); picking = false }) }
@@ -674,34 +673,26 @@ private fun FeedCard(
             .combinedClickable(onClick = onOpen, onClickLabel = "Open the post")
             .padding(look.cardPadDp.dp),
     ) {
-        if (look.showSource || look.showDate || look.showVerified || look.showPinned) Row(verticalAlignment = Alignment.CenterVertically) {
-            if (look.showSource) Box(if (onSource == null) Modifier else Modifier.pressable(label = "Open ${p.communityName}", onClick = onSource)) { Monogram(p.communityName, 30) }
-            Column(Modifier.padding(start = if (look.showSource) 10.dp else 0.dp).weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (look.showSource) Text(p.communityName, fontSize = 15.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    // The app's verified mark after the name, the same one Community shows.
-                    if (look.showVerified) Verified(p.verified)
-                }
-                // No hashtags on the post (Master, 20 Dec): they show only in the post sheet.
-                // When it was posted, then the community's username (Master, 20 Dec).
-                val under = listOfNotNull(if (look.showDate) ago(p.publishedAt) else null, p.communityHandle.takeIf { it.isNotBlank() }?.let { "@$it" })
-                if (under.isNotEmpty()) Text(under.joinToString(" · "), fontSize = 11.sp, letterSpacing = 0.2.sp, color = ink.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Who posted it on the left, when on the right (Bru, 22 Dec). No small pictures.
+        if (look.showSource || look.showDate || look.showVerified || look.showPinned) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).then(if (onSource == null) Modifier else Modifier.pressable(label = "Open ${p.communityName}", onClick = onSource)).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (look.showSource) Text(p.communityName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink.text, modifier = Modifier.weight(1f, fill = false))
+                if (look.showVerified) Verified(p.verified)
             }
-            if (look.showPinned && p.pinnedUntil != null) Text("Pinned", fontSize = 12.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text, modifier = Modifier.padding(start = 8.dp))
+            if (look.showPinned && p.pinnedUntil != null) Text("Pinned", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ink.text, modifier = Modifier.padding(start = 10.dp))
+            if (look.showDate) Text(ago(p.publishedAt), fontSize = 12.5.sp, color = ink.muted, maxLines = 1, modifier = Modifier.padding(start = 12.dp))
         }
         if (look.showReason) Text(h.reason, fontSize = 11.sp, color = ink.muted, modifier = Modifier.padding(top = 6.dp))
         // The headline (22 Dec design): what the person wrote about the post, or its name when they wrote nothing. The
         // files' own names are under it, so nothing is said twice.
         Text(if (p.description.isBlank() || look.descLines == 0) androidx.compose.ui.text.AnnotatedString(p.title) else marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.text),
             fontFamily = app.smartconvo.ui.Headline, fontSize = look.headlineSp.sp, lineHeight = (look.headlineSp * 1.12f).sp, fontWeight = FontWeight.Bold, color = ink.text,
-            maxLines = look.descLines.coerceAtLeast(2), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            maxLines = look.descLines.coerceAtLeast(2), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
         // The files: no grey box (round 1). A dotted line between the post's text and its first file and between files
         // (Master, 20 Dec: it didn't show before), in a grey dark enough to see; the solid light line stays between posts.
         Column(Modifier.padding(top = 8.dp)) {
             val files = filesOf(p)
             val f = files.first()
-            if (look.fileDots) DottedLine(ink.strong)
             // Several files show as one big number (Bru, 22 Dec): a tap opens them all from the bottom, and the post
             // never changes size. One file shows its name, type, pages and a bookmark.
             if (files.size > 1) Row(
@@ -720,6 +711,8 @@ private fun FeedCard(
                 }
             }
         }
+        // The one line left on a post: between its files and its buttons.
+        if (look.fileDots) DottedLine(ink.strong)
         // No hashtag chips on the post (Master, 20 Dec); the post sheet shows them.
         if (look.showCharCount) Text("${p.title.length + p.description.length}/300", fontSize = 11.sp, color = ink.muted, modifier = Modifier.padding(top = 8.dp))
         // Only Useful and Repost (Master, 20 Dec): the heart (it did the same as Useful), the comment icon and
@@ -733,20 +726,14 @@ private fun FeedCard(
     }
 }
 
-/** One file of a post: its type tag, name and size. */
+/** One file of a post: its name, then its type, pages and comments. */
 @Composable
 private fun FileRow(kind: String, f: PostFile, look: HomeLook, ink: FeedInk, trailing: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (look.showTypeTag) {
-            val ext = extOf(kind, f.mime)
-            Box(Modifier.size(width = 40.dp, height = 22.dp).clip(RoundedCornerShape(6.dp)).background(typeColor(ext)), contentAlignment = Alignment.Center) {
-                Text(ext, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
-            }
-            Spacer(Modifier.width(10.dp))
-        }
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(f.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (f.gone) Text(GONE, fontSize = 11.sp, color = ink.muted) else if (look.showFileSize) Text(fileMeta(f), fontSize = 11.sp, color = ink.muted, maxLines = 1)
+            Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 20.sp, color = ink.text)
+            val facts = if (f.gone) GONE else listOfNotNull(if (look.showTypeTag) extOf(kind, f.mime) else null, f.pages?.let { if (it == 1) "1 page" else "$it pages" }, if (f.comments > 0) count(f.comments, "comment") else null).joinToString(" · ")
+            if (f.gone || look.showFileSize) Text(facts, fontSize = 13.sp, color = ink.muted, modifier = Modifier.padding(top = 2.dp))
         }
         trailing()
     }

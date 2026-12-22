@@ -31,7 +31,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -364,7 +363,7 @@ internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int
         }
     }
     open?.let { b ->
-        ModalBottomSheet({ open = null; reload++ }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
+        app.smartconvo.ui.Panel({ open = null; reload++ }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
             PassageSheet(p, passageId(file, b.ordinal), b, stats[passageId(file, b.ordinal)]) { open = null; reload++ }
         }
     }

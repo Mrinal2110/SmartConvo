@@ -75,15 +75,15 @@ internal fun UndoBar() {
 @Composable
 internal fun SavedFileRow(f: SavedFile, at: String, modifier: Modifier = Modifier, onRemove: () -> Unit, onClick: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(18.dp)).pressable(label = "Open ${f.name}", onClick = onClick).padding(start = 10.dp),
+        modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(18.dp)).pressable(label = "Open ${f.name}", onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+        TypeSquare(f.type)
+        Column(Modifier.weight(1f).padding(start = 11.dp, top = 8.dp, bottom = 8.dp)) {
             Text(f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(listOf(f.community, at).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp))
         }
-        Text(f.type, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = Muted, modifier = Modifier.padding(horizontal = 8.dp))
         KitIconButton(R.drawable.nk_save_on, "Remove the bookmark on ${f.name}", size = 18, onClick = onRemove)
     }
 }

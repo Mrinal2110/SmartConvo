@@ -25,7 +25,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -157,6 +156,7 @@ fun MainScreen(vm: AppViewModel) {
     ) {
         NavDisplay(
             backStack = backStack,
+            modifier = Modifier.behindPanel(),
             onBack = { pop() },
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
             // 300 ms slides instead of the library's 700 ms cross-fade: forward comes in from the right, back goes out
@@ -258,7 +258,7 @@ fun MainScreen(vm: AppViewModel) {
     }
     UndoBar()
     source?.let { a ->
-        ModalBottomSheet(
+        Panel(
             onDismissRequest = { source = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
@@ -271,7 +271,7 @@ fun MainScreen(vm: AppViewModel) {
         }
     }
     if (adding) {
-        ModalBottomSheet(
+        Panel(
             onDismissRequest = { adding = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
@@ -288,7 +288,7 @@ fun MainScreen(vm: AppViewModel) {
         }
     }
     LaunchedEffect(PlanGate.ask) { if (PlanGate.ask) { feedSheet = true; PlanGate.ask = false } }
-    if (feedSheet) ModalBottomSheet(
+    if (feedSheet) Panel(
         onDismissRequest = { feedSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
     ) { FeedSheet(onClose = { feedSheet = false }) { feedSheet = false; backStack.retainAll { it == Dest.Tabs }; go(TAB_DORE) } }

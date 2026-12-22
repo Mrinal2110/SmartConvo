@@ -67,7 +67,8 @@ jobs:
           # Sideloaded tester builds skip Play Integrity (it only vouches for Google Play installs): -Pdore.appCheck=off.
           props=(--console=plain -Pdore.communities=true -Pdore.appCheck=off -Pdore.buildNumber="$GITHUB_RUN_NUMBER" -Pdore.webClientId="${{ vars.DORE_WEB_CLIENT_ID || '27191889478-69nan5dml1kd8jk319s31nvoqj79bt7k.apps.googleusercontent.com' }}" -Pdore.apiUrl="${{ inputs.api_url || vars.DORE_API_URL || 'https://dore-api-27191889478.us-central1.run.app' }}")
           printf '%s\n' "${props[@]}" > "$RUNNER_TEMP/props.txt"
-          ./gradlew ":app:$task" "${props[@]}"
+          # Which QR code the app came from. This is the normal one: it says "plain", which opens nothing.
+          ./gradlew ":app:$task" "${props[@]}" -Pdore.installCode=plain
           apk=$(ls app/build/outputs/apk/$BUILD_TYPE/*.apk | head -1)
           [ -f app/build/outputs/mapping/release/mapping.txt ] && cp app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/mapping.txt"
           # A release build must not be debuggable (that is what made the old tester builds slow).
@@ -80,6 +81,25 @@ jobs:
           # Which key signed it (public fingerprint), to compare with Firebase's app settings.
           "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs "$apk" | grep -i "SHA-256" || true
           mkdir -p out && cp "$apk" out/dore-communities-test.apk
+      # The second QR code (Bru, 22 Dec): the same app with a secret code in it. The server knows only the code's fingerprint
+      # and lets the account into Community; nobody becomes an admin by it. The code comes from the signing key file, so it
+      # stays the same from build to build and is never written down. This APK and the code never go to the release, the
+      # artifacts, the logs or the summary: only to the private bucket.
+      - name: The app for the Community QR code
+        env:
+          KEYSTORE_B64: ${{ secrets.DORE_KEYSTORE_B64 }}
+          DORE_KEYSTORE_PASSWORD: ${{ secrets.DORE_KEYSTORE_PASSWORD }}
+          DORE_KEY_ALIAS: ${{ secrets.DORE_KEY_ALIAS }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dore.jks"; export DORE_KEYSTORE_FILE="$RUNNER_TEMP/dore.jks"
+          code=$({ cat "$RUNNER_TEMP/dore.jks"; printf 'dore community install 1'; } | sha256sum | cut -c1-40)
+          echo "::add-mask::$code"
+          task=assembleRelease; [ "$BUILD_TYPE" = debug ] && task=assembleDebug
+          mapfile -t props < "$RUNNER_TEMP/props.txt"
+          DORE_INSTALL_CODE="$code" ./gradlew ":app:$task" "${props[@]}"
+          cp "$(ls app/build/outputs/apk/$BUILD_TYPE/*.apk | head -1)" "$RUNNER_TEMP/dore-community.apk"
+          if cmp -s "$RUNNER_TEMP/dore-community.apk" out/dore-communities-test.apk; then echo "::error::the two apps are the same"; exit 1; fi
+          printf '%s' "$code" | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/community-code.sha256"
       - name: Enable KVM (smoke test)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -94,7 +114,7 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dore.jks"; export DORE_KEYSTORE_FILE="$RUNNER_TEMP/dore.jks"
           task=assembleRelease; [ "$BUILD_TYPE" = debug ] && task=assembleDebug
           mapfile -t props < "$RUNNER_TEMP/props.txt"
-          ./gradlew ":app:$task" "${props[@]}" -Psmartconvo.abis=x86_64
+          ./gradlew ":app:$task" "${props[@]}" -Pdore.installCode=plain -Psmartconvo.abis=x86_64
           cp "$(ls app/build/outputs/apk/$BUILD_TYPE/*.apk | head -1)" smoke.apk
       - name: Smoke test on an emulator (opens, survives 30 s, no crash) before anyone is offered the build
         uses: reactivecircus/android-emulator-runner@v2
@@ -164,13 +184,18 @@ jobs:
           path="app/dore-${ver}-${GITHUB_RUN_NUMBER}.apk"
           apk=out/dore-communities-test.apk
           gcloud storage cp "$apk" "gs://${BUCKET}/${path}" --content-type=application/vnd.android.package-archive
-          python3 - "$apk" "$path" "$ver" > latest.json <<'PY'
+          # The random part keeps the file from being found by guessing its name.
+          fp=$(cat "$RUNNER_TEMP/community-code.sha256")
+          community="app/dore-${ver}-${GITHUB_RUN_NUMBER}-$(python3 -c 'import secrets;print(secrets.token_hex(12))').apk"
+          gcloud storage cp "$RUNNER_TEMP/dore-community.apk" "gs://${BUCKET}/${community}" --content-type=application/vnd.android.package-archive
+          python3 - "$apk" "$path" "$ver" "$community" "$fp" > latest.json <<'PY'
           import hashlib, json, os, sys
-          apk, path, ver = sys.argv[1:]
+          apk, path, ver, community, fp = sys.argv[1:]
           print(json.dumps({"build": int(os.environ["GITHUB_RUN_NUMBER"]), "version_name": ver, "commit": os.environ["GITHUB_SHA"],
-                            "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest(), "size": os.path.getsize(apk), "path": path}))
+                            "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest(), "size": os.path.getsize(apk), "path": path,
+                            "community_path": community, "community_code": fp}))
           PY
-          cat latest.json
+          # Not printed: it says where the Community app is.
           # Written last, so testers are only offered a build whose APK is already there.
           gcloud storage cp latest.json "gs://${BUCKET}/app/latest.json" --content-type=application/json --cache-control=no-store
           echo "Testers can now update to build ${GITHUB_RUN_NUMBER} from Settings." >> "$GITHUB_STEP_SUMMARY"
