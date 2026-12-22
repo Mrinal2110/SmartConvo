@@ -186,6 +186,11 @@ def library_communities(status: str | None = Query(default=None, pattern="^(acti
         d = snap.to_dict() or {}
         items.append({"id": snap.id, **{k: _iso(d.get(k)) for k in _COMMUNITY_FIELDS},
                       "owner": _short(d.get("owner_uid")), "admins": len(d.get("admins") or [])})
+    # What the owner said about themselves when making it, to check before giving the verified mark.
+    refs = [db.collection("community_checks").document(i["id"]) for i in items]
+    checks = {x.id: x.to_dict() for x in (db.get_all(refs) if refs else []) if x.exists}
+    for i in items:
+        i["check"] = {k: checks[i["id"]].get(k, "") for k in ("role", "proof")} if i["id"] in checks else None
     return {"items": items, "next": items[-1]["id"] if len(items) == PAGE else None}
 
 

@@ -1,0 +1,253 @@
+"""Round 3 (Bru, 21 Dec): posts made of a description and files, posters, header numbers, doubts, questions about a
+community, own analytics, and who follows whom. Same Firebase emulators as test_communities.py; skipped without them.
+"""
+
+import hashlib
+import os
+
+import pytest
+
+from test_communities import Account, env  # noqa: F401 - env is the shared fixture
+
+pytestmark = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), reason="Firebase emulators not running")
+
+SCIENCE = ("Photosynthesis for class 9\n\nPhotosynthesis happens in the chloroplast. Chlorophyll absorbs sunlight.\n\n"
+           "Photosynthesis needs carbon dioxide and water. The chloroplast makes glucose, and chlorophyll is green.\n\n"
+           "Without chlorophyll there is no photosynthesis.")
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (1600).to_bytes(4, "big") + (900).to_bytes(4, "big") + b"0" * 40
+
+
+def _publish(w, who, cid, text=SCIENCE, **body):
+    data = text.encode()
+    r = who.post(f"/communities/{cid}/publications",
+                 {"kind": "file", "mime": "text/plain", "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), **body})
+    assert r.status_code == 201, r.text
+    pid = r.json()["publication"]["id"]
+    w["be"].write_blob(f"communities/{cid}/publications/{pid}/original", data, "text/plain")
+    r = who.post(f"/publications/{pid}/publish")
+    assert r.status_code == 200, r.text
+    return r.json()["publication"]
+
+
+@pytest.fixture(scope="module")
+def school(env):  # noqa: F811
+    """A teacher with a science and a maths community; one student follows science, another follows the teacher."""
+    client, be, _ = env
+    w = {n: Account(client, n, old=True) for n in ("teacher", "sci_student", "fan", "visitor")}
+    w["be"], w["client"] = be, client
+    assert w["teacher"].put("/me/profile", {"name": "Meera Teacher", "username": "meera_teaches"}).status_code == 200
+    for key, name in (("science", "Science with Meera"), ("maths", "Maths with Meera")):
+        r = w["teacher"].post("/communities", {"name": name, "kind": "school", "role": "Class 9 teacher",
+                                               "proof": "https://school.example.org/staff", "rights_confirmed": True})
+        assert r.status_code == 201, r.text
+        w[key] = r.json()["community"]["id"]
+    assert w["sci_student"].put(f"/communities/{w['science']}/follow").status_code == 200
+    assert w["fan"].put("/people/meera_teaches/follow").status_code == 200
+    w["sci"] = _publish(w, w["teacher"], w["science"], file_name="photosynthesis_notes.pdf", description="Notes for class 9.")
+    w["mat"] = _publish(w, w["teacher"], w["maths"], text="Fractions\n\nA fraction is part of a whole.", file_name="Fractions.txt")
+    return w
+
+
+def test_a_post_needs_only_a_description_and_a_file(school):
+    p = school["sci"]
+    assert p["title"] == "photosynthesis notes" and p["description"] == "Notes for class 9."
+    assert p["allow_ask"] is True and p["allow_saving"] is False
+
+
+def test_publishing_answers_with_the_words_it_found(school):
+    assert "photosynthesis" in " ".join(school["sci"]["hashtags"])
+    assert school["sci"]["keywords"]
+    found = school["visitor"].get("/posts", params={"keywords": "chlorophyll"}).json()["items"]
+    assert school["sci"]["id"] in [i["id"] for i in found]
+
+
+def test_a_text_update_is_titled_by_its_first_words(school):
+    r = school["teacher"].post(f"/communities/{school['maths']}/publications", {"kind": "text", "text": "No class on Friday."})
+    assert r.status_code == 201 and r.json()["publication"]["title"] == "No class on Friday."
+    no_name = {"kind": "file", "mime": "text/plain", "size": 3, "sha256": "0" * 64}
+    assert school["teacher"].post(f"/communities/{school['maths']}/publications", no_name).status_code == 422
+
+
+def test_without_the_promise_each_post_still_has_to_confirm(school):
+    r = school["visitor"].post("/communities", {"name": "Visitors Reading Room"})
+    cid = r.json()["community"]["id"]
+    assert r.json()["community"]["rights_confirmed"] is False
+    post = {"kind": "text", "text": "Hello everyone"}
+    assert school["visitor"].post(f"/communities/{cid}/publications", post).status_code == 422
+    r = school["visitor"].post(f"/communities/{cid}/settings", {"rights_confirmed": True, "allow_saving": True, "allow_ask": False})
+    assert r.json()["community"]["rights_confirmed"] is True
+    p = school["visitor"].post(f"/communities/{cid}/publications", post).json()["publication"]
+    assert p["allow_saving"] is True and p["allow_ask"] is False  # taken from the community
+    p = school["visitor"].post(f"/communities/{cid}/publications", post | {"allow_saving": False}).json()["publication"]
+    assert p["allow_saving"] is False
+    assert school["fan"].post(f"/communities/{cid}/settings", {"allow_saving": False}).status_code == 403
+
+
+def test_the_proof_is_never_shown_to_readers(school):
+    raw = school["be"].db.collection("communities").document(school["science"]).get().to_dict()
+    assert "proof" not in raw and "role" not in raw  # phones may read this record directly
+    assert "example.org" not in school["visitor"].get(f"/communities/{school['science']}").text
+    kept = school["be"].db.collection("community_checks").document(school["science"]).get().to_dict()
+    assert kept["role"] == "Class 9 teacher" and "example.org" in kept["proof"]
+
+
+def test_following_a_community_or_the_person(school):
+    """Following science brings science only; following the teacher brings every community of theirs."""
+    science_only = {i["community_id"] for i in school["sci_student"].get("/feed").json()["items"]}
+    everything = {i["community_id"] for i in school["fan"].get("/feed").json()["items"]}
+    assert science_only == {school["science"]}
+    assert everything == {school["science"], school["maths"]}
+
+
+def test_poster(school):
+    cid, t, url = school["science"], school["teacher"], "/v1/c/communities/{}/poster"
+    assert t.get(f"/communities/{cid}").json()["poster_at"] is None
+    assert t.get(f"/communities/{cid}/poster").status_code == 404
+
+    def send(who, data, mime="image/png"):
+        return school["client"].put(url.format(cid), headers={**who.h(), "Content-Type": mime}, content=data)
+
+    assert send(school["fan"], PNG).status_code == 403
+    assert send(t, b"not an image").status_code == 422
+    assert send(t, PNG, "application/pdf").status_code == 422
+    assert send(t, PNG).status_code == 200
+    seen = school["fan"].get(f"/communities/{cid}").json()
+    assert seen["poster_at"] and seen["poster_ratio"] == 1.778  # wide: it goes across the top
+    assert school["fan"].get(f"/communities/{cid}/poster").json()["mime"] == "image/png"
+    assert t.delete(f"/communities/{cid}/poster").status_code == 200
+    assert school["fan"].get(f"/communities/{cid}/poster").status_code == 404
+
+
+def test_the_size_of_every_picture_kind_is_read():
+    import io
+
+    from PIL import Image
+
+    from smartcloud.communities.pages import image_size
+    for size in ((640, 360), (300, 450), (200, 200)):
+        for kind, how in (("PNG", {}), ("JPEG", {}), ("JPEG", {"progressive": True}), ("WEBP", {}), ("WEBP", {"lossless": True})):
+            out = io.BytesIO()
+            Image.new("RGB", size, "teal").save(out, kind, **how)
+            assert image_size(out.getvalue()) == size, (kind, how, size)
+    for broken in (b"", b"hello", b"\xff\xd8\xff", b"\xff\xd8" + b"\xff" * 30, b"RIFF0000WEBPVP8X", b"\x89PNG\r\n\x1a\n"):
+        assert image_size(broken) is None
+
+
+def test_header_numbers_doubts_and_analytics(school):
+    cid, pid, t, s = school["science"], school["sci"]["id"], school["teacher"], school["sci_student"]
+    assert s.put(f"/publications/{pid}/useful").status_code == 200
+    r = s.post(f"/publications/{pid}/discussions", {"passage": "b1", "label": "Page 1", "text": "Why is it green?"})
+    first = r.json()["discussion"]["id"]
+    assert s.post(f"/publications/{pid}/discussions", {"passage": "b2", "text": "Does it work at night?"}).status_code == 201
+    assert t.post(f"/publications/{pid}/discussions",
+                  {"passage": "b1", "text": "It reflects green light.", "reply_to": first}).status_code == 201
+    assert s.get(f"/communities/{cid}/stats").json() == {"documents": 1, "followers": 1, "useful": 1, "doubts": 2}
+    d = school["fan"].get(f"/communities/{cid}/doubts").json()
+    assert d["total"] == 2 and d["answered"] == 1
+    assert [x["answer"] for x in d["items"]] == [None, "It reflects green light."]
+    assert d["items"][0]["title"] == "photosynthesis notes" and d["items"][0]["mine"] is False
+    # Each community has its own numbers.
+    assert s.get(f"/communities/{school['maths']}/stats").json()["doubts"] == 0
+    a = t.get("/me/analytics").json()
+    assert a["followers"] == {"total": 1, "this_week": 1, "last_week": 0}
+    assert a["community_followers"]["total"] == 1 and a["useful"]["total"] == 1
+    assert a["doubts"]["total"] == 2 and a["doubts"]["answered"] == 1
+    assert a["top_documents"][0] == {"id": pid, "title": "photosynthesis notes", "useful": 1, "saves": 0, "doubts": 2}
+    assert {c["name"] for c in a["communities"]} == {"Science with Meera", "Maths with Meera"}
+    assert s.uid not in t.get("/me/analytics").text
+    empty = school["fan"].get("/me/analytics").json()
+    assert empty["documents"] == 0 and empty["communities"] == []
+
+
+def test_questions_about_the_community(school):
+    cid, t, v = school["maths"], school["teacher"], school["visitor"]
+    r = v.post(f"/communities/{cid}/questions", {"text": "Is this for class 10 too? Call me on 9876543210"})
+    assert r.status_code == 201 and "9876543210" not in r.text
+    qid = r.json()["question"]["id"]
+    assert v.post(f"/questions/{qid}/answer", {"text": "yes"}).status_code == 403
+    assert t.get(f"/communities/{cid}/questions").json()["waiting"] == 1
+    assert t.post(f"/questions/{qid}/answer", {"text": "Yes, from January."}).status_code == 200
+    out = school["fan"].get(f"/communities/{cid}/questions").json()
+    assert out["waiting"] == 0 and out["items"][0]["answer"] == "Yes, from January."
+    assert school["fan"].delete(f"/questions/{qid}").status_code == 404
+    assert v.delete(f"/questions/{qid}").status_code == 200
+    assert t.get(f"/communities/{cid}/questions").json()["total"] == 0
+
+
+def test_files_are_saved_and_counted_one_by_one(school):
+    a, b = SCIENCE.encode(), b"Fractions\n\nA numerator sits above a denominator. The denominator names the parts. A numerator counts them."
+    extra = {"name": "Fractions.txt", "mime": "text/plain", "size": len(b), "sha256": hashlib.sha256(b).hexdigest()}
+    t, fan, cid = school["teacher"], school["fan"], school["science"]
+    r = t.post(f"/communities/{cid}/publications", {"kind": "file", "mime": "text/plain", "size": len(a), "file_name": "Leaves.txt",
+                                                    "sha256": hashlib.sha256(a).hexdigest(), "files": [extra]})
+    assert r.status_code == 201, r.text
+    pid = r.json()["publication"]["id"]
+    school["be"].write_blob(f"communities/{cid}/publications/{pid}/original", a, "text/plain")
+    school["be"].write_blob(f"communities/{cid}/publications/{pid}/files/1", b, "text/plain")
+    files = t.post(f"/publications/{pid}/publish").json()["publication"]["files"]
+    assert [f["name"] for f in files] == ["Leaves", "Fractions.txt"]
+    assert "photosynthesis" in " ".join(files[0]["keywords"]) and "photosynthesis" not in " ".join(files[1]["keywords"])
+    assert "denominator" in " ".join(files[1]["keywords"])
+
+    def saves():
+        return fan.get(f"/publications/{pid}").json()["publication"]["saves"]
+
+    def mine():
+        return next((i["saved_files"] for i in fan.get("/me/saves").json()["items"] if i["id"] == pid), None)
+
+    # One file goes to My Space, not the post's other files.
+    assert fan.put(f"/publications/{pid}/save?file=1").json() == {"saved": True, "files": [1]}
+    assert mine() == [1] and saves() == 1
+    assert fan.get("/me/marks").json()["saved_files"][pid] == [1]
+    assert fan.put(f"/publications/{pid}/save?file=0").json()["files"] == [0, 1] and saves() == 1  # still one person
+    assert fan.delete(f"/publications/{pid}/save?file=1").json() == {"saved": True, "files": [0]}
+    assert fan.delete(f"/publications/{pid}/save?file=0").json() == {"saved": False, "files": []}
+    assert mine() is None and saves() == 0
+    assert fan.put(f"/publications/{pid}/save?file=2").status_code == 404
+    # Today's app names no file: the whole post, as before. So does a save made before this change.
+    assert fan.put(f"/publications/{pid}/save").json()["files"] == [0, 1]
+    school["be"].db.collection("saves").document(f"{fan.uid}_{pid}").update({"files": None})
+    assert mine() == [0, 1]
+    assert fan.delete(f"/publications/{pid}/save").json()["saved"] is False and saves() == 0
+
+    # Each person counts once for a file; the publisher doesn't count.
+    assert fan.put(f"/publications/{pid}/view?file=1").json()["views"] == 1
+    assert fan.put(f"/publications/{pid}/view?file=1").json()["views"] == 1
+    assert t.put(f"/publications/{pid}/view?file=1").json()["views"] == 1
+    assert school["visitor"].put(f"/publications/{pid}/view?file=1").json()["views"] == 2
+    assert [f["views"] for f in fan.get(f"/publications/{pid}").json()["publication"]["files"]] == [0, 2]
+    assert fan.put(f"/publications/{pid}/view?file=5").status_code == 404
+    from smartcloud.communities import social
+    social.erase(school["be"].db, school["visitor"].uid)
+    assert [f["views"] for f in fan.get(f"/publications/{pid}").json()["publication"]["files"]] == [0, 1]
+
+
+def test_the_picker_shows_the_150_most_used_hashtags_in_groups(school):
+    from smartcloud.communities import tagstore
+    db, fan = school["be"].db, school["fan"]
+    batch = db.batch()
+    for i in range(170):
+        kind = "books" if i % 3 else "government"
+        batch.set(db.collection("hashtags").document(f"picker-{i:03}"), {"tag": f"picker {i:03}", "uses": 1000 - i, "kinds": {kind: 1000 - i}})
+    batch.set(db.collection("hashtags").document("picker-pin"), {"tag": "picker pin", "uses": 0, "kinds": {"school": 1}, "pinned": True})
+    batch.set(db.collection("hashtags").document("picker-hid"), {"tag": "picker hid", "uses": 9999, "kinds": {"books": 1}, "hidden": True})
+    batch.commit()
+    groups = {g["kind"]: [t["tag"] for t in g["tags"]] for g in fan.get("/hashtags").json()["groups"]}
+    shown = [t for tags in groups.values() for t in tags]
+    assert len(shown) == len(set(shown)) == tagstore.TOTAL == 150
+    assert "picker pin" in shown and "picker hid" not in shown
+    assert "picker 000" in shown and "picker 169" not in shown  # the least used are the ones left out
+    assert list(groups)[0] == "books" and groups["books"][:2] == ["picker 001", "picker 002"]  # busiest group, most used first
+    assert "uses" not in str(fan.get("/hashtags").json())  # the numbers stay in the console
+    for s in db.collection("hashtags").where("tag", ">=", "picker").where("tag", "<", "pickes").stream():
+        s.reference.delete()
+
+
+def test_deleting_the_account_removes_all_of_it(school):
+    cid, t, db = school["science"], school["teacher"], school["be"].db
+    school["client"].put(f"/v1/c/communities/{cid}/poster", headers={**t.h(), "Content-Type": "image/png"}, content=PNG)
+    assert school["fan"].post(f"/communities/{cid}/questions", {"text": "Any holiday work?"}).status_code == 201
+    assert t.delete("/me").status_code == 200
+    assert not db.collection("community_checks").document(cid).get().exists
+    assert not list(db.collection("community_questions").where("community_id", "==", cid).stream())
+    assert school["be"].read_blob(f"communities/{cid}/poster", 10_000) is None

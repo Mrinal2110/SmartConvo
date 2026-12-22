@@ -290,10 +290,10 @@ fun MainScreen(vm: AppViewModel) {
                         testing = vm.showWhatDoreRead,
                     ) { pop() }
                 }
-                entry<Dest.Settings> { SettingsScreen(vm, onBack = { pop() }) }
+                entry<Dest.Settings> { FullScreen { SettingsScreen(vm, onBack = { pop() }) } }
                 entry<Dest.DoreChat> { FullScreen { AskScreen(vm, docId = null, onOpenSource = { source = it }, active = top == Dest.DoreChat, onBack = { pop() }) } }
-                entry<Dest.Search> { d -> SearchScreen(vm, host, d.scope, onBack = { pop() }) }
-                entry<Dest.Talk> { d -> if (d.docId != null) FilePlace(vm, d.docId, null, startTalk = true, onOpenSource = { source = it }, active = top == d) else TalkScreen(vm, null, onEnd = { pop() }) }
+                entry<Dest.Search> { d -> FullScreen { SearchScreen(vm, host, d.scope, onBack = { pop() }) } }
+                entry<Dest.Talk> { d -> if (d.docId != null) FilePlace(vm, d.docId, null, startTalk = true, onOpenSource = { source = it }, active = top == d) else FullScreen { TalkScreen(vm, null, onEnd = { pop() }) } }
                 // Community pages (publication, profile, publish, …) open full screen over the places.
                 entry<Dest.Extra> { d -> FullScreen { Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Route(host, d.route, d.arg) } } }
             },
@@ -438,7 +438,11 @@ private fun spaceFlight(vm: AppViewModel, gone: String, close: (String) -> Unit,
     )
 }
 
-/** Page-to-page motion for the back stack: one duration and one curve everywhere. */
+/**
+ * Page-to-page motion for the back stack: one duration and one curve everywhere. The page on top never fades: a
+ * see-through chat let its Spotlight page show over My Space on the way back. So every page pushed on top must paint
+ * its own background (FullScreen does it for those that don't).
+ */
 internal object PageMotion {
     const val MS = 300
     private fun <T> spec() = androidx.compose.animation.core.tween<T>(MS, easing = Motion.Move)
@@ -447,7 +451,7 @@ internal object PageMotion {
     fun forward(reduce: Boolean): androidx.compose.animation.ContentTransform =
         if (reduce) androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None)
         else androidx.compose.animation.ContentTransform(
-            androidx.compose.animation.slideInHorizontally(spec()) { it } + androidx.compose.animation.fadeIn(fade()),
+            androidx.compose.animation.slideInHorizontally(spec()) { it },
             androidx.compose.animation.slideOutHorizontally(spec()) { -it / 4 } + androidx.compose.animation.fadeOut(fade()),
         )
 
@@ -455,7 +459,7 @@ internal object PageMotion {
         if (reduce) androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None)
         else androidx.compose.animation.ContentTransform(
             androidx.compose.animation.slideInHorizontally(spec()) { -it / 4 } + androidx.compose.animation.fadeIn(fade()),
-            androidx.compose.animation.slideOutHorizontally(spec()) { it } + androidx.compose.animation.fadeOut(fade()),
+            androidx.compose.animation.slideOutHorizontally(spec()) { it },
             targetContentZIndex = -1f,
         )
 }
