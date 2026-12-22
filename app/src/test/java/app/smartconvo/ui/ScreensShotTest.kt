@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -87,9 +88,29 @@ class ScreensShotTest {
             AddButton(true, {}, listOf(AddAction(app.smartconvo.R.drawable.nk_up, "Upload a file") {}, AddAction(app.smartconvo.R.drawable.nk_people, "Create a community") {}))
         }
     }
+    /** Search opens in My Space's own bar and narrows the list under it. */
     @Test fun r44SearchSpace() {
         val v = vm()
-        shot("r44-search-my-space", dark = false, then = { rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction())[0].performTextInput("state") }) { SearchScreen(v, CommunitiesHost(v, {}, {}, {}), scope = "space", onBack = {}) }
+        shot("r44-search-my-space", dark = false, then = {
+            rule.onNodeWithContentDescription("Search").performClick(); rule.mainClock.advanceTimeBy(800)
+            rule.onNodeWithContentDescription("Search My Space").performTextInput("state")
+        }) { SpaceScreen(v) {} }
+        rule.onNodeWithText("Statement Nov 23").assertExists(); rule.onNodeWithText("Offer letter ScaleTech").assertDoesNotExist()
+    }
+    /** A deleted file and a cleared chat both come back with Undo. */
+    @Test fun undoBringsBack() {
+        val v = vm()
+        fun settle(done: () -> Boolean) = repeat(100) { if (!done()) { ShadowLooper.idleMainLooper(); Thread.sleep(30) } }
+        val id = v.documents.first { it.name.startsWith("Statement") }.docId
+        val back = v.hide(id)
+        org.junit.Assert.assertEquals(1, v.documents.size)
+        back(); org.junit.Assert.assertEquals(2, v.documents.size)
+        v.chooseScope(Scope.OneDocument(id)); v.ask("What is the closing balance?"); settle { v.chat.isNotEmpty() && !v.busy }
+        val asked = v.chat.size
+        v.clearChatWithUndo(); settle { v.chat.isEmpty() }
+        org.junit.Assert.assertEquals(0, v.chat.size)
+        UndoNote.now!!.undo!!(); settle { v.chat.size == asked }
+        org.junit.Assert.assertEquals(asked, v.chat.size)
     }
     @Test fun r45Settings() { val v = vm(); shot("r45-settings", dark = false) { SettingsScreen(v) {} } }
     @Test fun r46Welcome() { val v = vm(); shot("r46-welcome", dark = false) { WelcomeGuide(v) } }

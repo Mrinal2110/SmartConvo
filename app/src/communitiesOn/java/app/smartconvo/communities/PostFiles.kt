@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +50,7 @@ import app.smartconvo.ui.Keywords
 import app.smartconvo.ui.KitIconButton
 import app.smartconvo.ui.KitTop
 import app.smartconvo.ui.Muted
+import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Pill
 import app.smartconvo.ui.PillButton
 import app.smartconvo.ui.Serif
@@ -129,6 +131,7 @@ private fun DeleteFile(p: Publication, f: PostFile) {
  * A post's files. Each has its own bookmark, and the one picked shows its details: how many people opened it, comments,
  * words, reading time and keywords, then Read, Save, and Download only when the owner allows it. [start] is picked first.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier = Modifier, start: Int = 0, onRead: (Int) -> Unit) {
     @Suppress("NAME_SHADOWING") val p = Seen.publications[p.id] ?: p // the newest known, so a file deleted here shows as gone at once
@@ -136,48 +139,52 @@ internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier
     var at by remember(p.id, start) { mutableIntStateOf(start) }
     val f = files.firstOrNull { it.index == at } ?: files.first()
     Column(modifier.fillMaxWidth()) {
-        // Several files: one strip to swipe through, the picked one with an ink edge. One file: its name, large.
-        if (files.size > 1) androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Several files: one strip to swipe through, the picked one filled. Under it, the picked file's own card.
+        if (files.size > 1) androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(files.size, key = { files[it].index }) { i ->
                 val x = files[i]
                 val on = x.index == f.index
                 Column(
-                    Modifier.width(196.dp).heightIn(min = 118.dp).clip(RoundedCornerShape(18.dp)).background(Card2)
-                        .border(1.5.dp, if (on) TextHi else Color.Transparent, RoundedCornerShape(18.dp))
-                        .pressable(label = "Details of ${x.name}") { at = x.index }.semantics { selected = on }.padding(start = 14.dp, end = 4.dp, bottom = 12.dp),
+                    Modifier.width(150.dp).heightIn(min = 72.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Pill else Card2)
+                        .pressable(label = "Details of ${x.name}") { at = x.index }.semantics { selected = on }.padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(extOf(p.kind, x.mime), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.weight(1f))
-                        val saved = Saves.has(p.id, x.index)
-                        if (x.gone) Box(Modifier.height(48.dp))
-                        else KitIconButton(if (saved) R.drawable.nk_save_on else R.drawable.nk_save, (if (saved) "Remove the bookmark on " else "Bookmark ") + x.name, size = 18) { Saves.toggle(p, x) }
-                    }
-                    Text(x.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp, color = TextHi, modifier = Modifier.padding(end = 10.dp))
-                    Text(if (x.gone) GONE else fileMeta(x), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 3.dp, end = 10.dp))
+                    Text(extOf(p.kind, x.mime), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (on) OnPill.copy(alpha = 0.7f) else Muted)
+                    Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp, color = if (on) OnPill else TextHi, modifier = Modifier.padding(top = 3.dp))
                 }
             }
         }
-        else {
-            Text(f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextHi)
-            Text("${extOf(p.kind, f.mime)} · ${if (f.gone) GONE else fileMeta(f)}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            app.smartconvo.ui.TypeSquare(extOf(p.kind, f.mime), 40.dp, 46.dp)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, color = TextHi)
+                Text(if (f.gone) GONE else homeSize(f.size), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
+            }
         }
         val admin = Seen.communities[p.communityId]?.isAdmin == true
         if (f.gone) {
             Text("The person who posted this file deleted it. The post and its comments stay.", fontSize = 14.sp, lineHeight = 20.sp, color = Muted, modifier = Modifier.padding(top = 14.dp))
             return@Column
         }
-        Column(Modifier.padding(top = 10.dp)) {
-            val look = HomeCache.look ?: HomeLook()
-            if (look.showOpened) Fact("Opened by", if (f.views == 1) "1 person" else "${f.views} people")
-            Fact("Comments", "${f.comments}")
-            f.words?.let { w ->
-                Fact("Words", "%,d".format(w))
-                Fact("Reading time", "${((w + WORDS_A_MINUTE - 1) / WORDS_A_MINUTE).coerceAtLeast(1)} min")
+        val look = HomeCache.look ?: HomeLook()
+        ThreeNumbers(listOfNotNull(
+            f.pages?.let { Triple(number(it.toLong()), if (it == 1) "page" else "pages", null) },
+            if (look.showOpened) Triple(number(f.views.toLong()), if (f.views == 1) "person opened it" else "people opened it", null) else null,
+            Triple(number(f.comments.toLong()), if (f.comments == 1) "comment" else "comments", null),
+        ), Modifier.padding(top = 16.dp))
+        val small = listOfNotNull(
+            f.words?.let { "Words" to number(it.toLong()) },
+            f.words?.let { "To read" to "${((it + WORDS_A_MINUTE - 1) / WORDS_A_MINUTE).coerceAtLeast(1)} min" },
+            f.tables?.let { "Tables" to if (it == 0) "None" else "$it" }, f.pictures?.let { "Pictures" to if (it == 0) "None" else "$it" },
+            if (admin) "Saved by" to if (f.saves == 1) "1 person" else "${f.saves} people" else null, // only on your own files
+        )
+        small.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (label, value) -> Column(Modifier.weight(1f)) { Text(label, fontSize = 12.sp, color = Muted); Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi) } }
+                repeat(4 - row.size) { Box(Modifier.weight(1f)) }
             }
-            f.tables?.takeIf { it > 0 }?.let { Fact("Tables", "$it") }
-            f.pictures?.takeIf { it > 0 }?.let { Fact("Pictures", "$it") }
-            if (admin) Fact("Saved by", if (f.saves == 1) "1 person" else "${f.saves} people") // only on your own files
-            if (look.showFileKeywords && f.keywords.isNotEmpty()) Fact("Keywords", f.keywords.take(5).joinToString("  ") { Keywords.tag(it) })
+        }
+        if (look.showFileKeywords && f.keywords.isNotEmpty()) FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            f.keywords.take(5).forEach { Text(it, fontSize = 13.sp, color = TextHi, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Card2).padding(horizontal = 10.dp, vertical = 6.dp)) }
         }
         val key = "${p.id}|${f.index}"
         val running = key in Downloads.running
@@ -186,22 +193,14 @@ internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier
         if (running) LinearProgressIndicator(Modifier.padding(top = 12.dp).fillMaxWidth().height(3.dp).clip(CircleShape), color = Pill, trackColor = Card2)
         Downloads.problems[key]?.let { Text(it, fontSize = 13.sp, color = Danger, modifier = Modifier.padding(top = 8.dp)) }
         Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SheetButton("Read", primary = true, modifier = Modifier.weight(1f)) { onRead(f.index) }
-            SheetButton(if (saved) "Saved" else "Save", primary = false, modifier = Modifier.weight(1f)) { Saves.toggle(p, f) }
+            SheetButton("Read", primary = false, modifier = Modifier.weight(1f)) { onRead(f.index) }
+            SheetButton(if (saved) "Saved" else "Save", primary = !saved, modifier = Modifier.weight(1f)) { Saves.toggle(p, f) }
             // Not there at all when the owner keeps the file online only.
             if (p.allowSaving) SheetButton(if (onPhone) "On phone" else if (running) "Getting it" else "Download", primary = false, modifier = Modifier.weight(1f)) {
                 if (!onPhone) Downloads.start(host.vm, p, f)
             }
         }
         if (admin) DeleteFile(p, f)
-    }
-}
-
-@Composable
-private fun Fact(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(label, fontSize = 14.sp, color = Muted, modifier = Modifier.width(112.dp))
-        Text(value, fontSize = 14.sp, color = TextHi, modifier = Modifier.weight(1f))
     }
 }
 

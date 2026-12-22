@@ -104,8 +104,8 @@ internal fun SignInScreen() {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
             val line = app.smartconvo.ui.Line
             Row(
-                Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(Color.White)
-                    .then(if (dark) Modifier else Modifier.border(1.dp, line, CircleShape))
+                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(14.dp)).background(Color.White)
+                    .then(if (dark) Modifier else Modifier.border(1.dp, line, RoundedCornerShape(14.dp)))
                     .pressable(enabled = !busy, label = "Continue with Google") {
                         scope.work({ busy = it }, { error = it }) {
                             Dore.signInWithGoogle(context)

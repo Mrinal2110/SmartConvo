@@ -193,9 +193,9 @@ private fun GeneratedArt(category: String, modifier: Modifier) {
 internal fun Verified(on: Boolean) {
     if (!on) return
     Box(
-        Modifier.padding(start = 4.dp).size(15.dp).clip(CircleShape).background(GoldText).semantics { contentDescription = "Verified" },
+        Modifier.padding(start = 4.dp).size(15.dp).clip(RoundedCornerShape(5.dp)).background(app.smartconvo.ui.Gold).semantics { contentDescription = "Verified" },
         contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(R.drawable.nk_check), null, Modifier.size(10.dp), tint = Card) }
+    ) { Icon(painterResource(R.drawable.nk_check), null, Modifier.size(10.dp), tint = if (app.smartconvo.ui.Colors.p.dark) app.smartconvo.ui.Bg else Color.White) }
 }
 
 /** Initials for an avatar (round 1, Master 20 Dec): the first letter of each word, up to 3 ("Pune City Library" = PCL). */
@@ -215,7 +215,7 @@ internal fun Monogram(name: String, size: Int = 44) {
 @Composable
 internal fun CommunityRow(c: Community, note: String? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().pressable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Monogram(c.name)
+        CommunityMark(c)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -223,6 +223,34 @@ internal fun CommunityRow(c: Community, note: String? = null, onClick: () -> Uni
                 Verified(c.verified)
             }
             Text(note ?: count(c.followers, "follower"), fontSize = 14.sp, color = Muted, maxLines = 1)
+        }
+    }
+}
+
+/** A community's photo, small and tall, or the people icon while it has none. Never initials (Bru, 21 Dec). */
+@Composable
+internal fun CommunityMark(c: Community, width: Int = 42) {
+    val at = c.posterAt
+    if (at != null) Poster(c.id, at, Modifier.size(width.dp, (width * 5 / 4).dp), 10)
+    else Box(Modifier.size(width.dp, (width * 5 / 4).dp).clip(RoundedCornerShape(10.dp)).background(Card2), contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.nk_people), null, Modifier.size((width / 2).dp), tint = Muted)
+    }
+}
+
+/** One file of a post in a list: its type, name and a line of facts, and its bookmark. A tap opens the post. */
+@Composable
+internal fun FileLine(p: Publication, f: PostFile, note: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).pressable(label = "Open ${f.name}", onClick = onClick).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            app.smartconvo.ui.TypeSquare(extOf(p.kind, f.mime))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(f.name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, color = TextHi)
+                Text(if (f.gone) GONE else note, fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 1.dp))
+            }
+        }
+        if (!f.gone) {
+            val saved = Saves.has(p.id, f.index)
+            app.smartconvo.ui.KitIconButton(if (saved) R.drawable.nk_save_on else R.drawable.nk_save, (if (saved) "Remove the bookmark on " else "Bookmark ") + f.name, size = 18) { Saves.toggle(p, f) }
         }
     }
 }

@@ -333,21 +333,22 @@ internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int
     val ordinal = shown.getOrNull(at)?.key ?: 0
     val heading = remember(ordinal, blocks) { blocks.lastOrNull { it.ordinal <= ordinal && it.kind == BlockKind.HEADING }?.text }
     val page = remember(ordinal, doc) { doc.blocks.firstOrNull { it.ordinal == ordinal }?.locator?.page }
+    val paper = app.smartconvo.ui.ReaderPaper; val words = app.smartconvo.ui.ReaderText
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         Column(Modifier.padding(horizontal = 12.dp)) { KitTop(filesOf(p).getOrNull(file)?.name ?: p.title, back, edge = 12.dp, subtitle = heading ?: p.communityName) }
         Hairline()
-        LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(start = 22.dp, end = 10.dp, top = 16.dp, bottom = 24.dp)) {
+        LazyColumn(Modifier.weight(1f).background(paper), state = list, contentPadding = PaddingValues(start = 22.dp, end = 10.dp, top = 16.dp, bottom = 24.dp)) {
             items(shown, key = { it.key }) { piece ->
                 if (piece is Piece.Table) { TableView(piece); return@items }
                 val b = (piece as Piece.Passage).block
                 val s = stats[passageId(file, b.ordinal)]
                 val talk = (s?.discussions ?: 0)
                 Row(Modifier.fillMaxWidth().pressable(label = "Discuss this passage") { open = b }.padding(vertical = 8.dp)) {
-                    if (b.kind == BlockKind.HEADING) Text(b.text, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, modifier = Modifier.weight(1f).padding(top = 8.dp))
-                    else Text(b.text, fontFamily = BookSerif, fontSize = 19.sp, lineHeight = 29.sp, modifier = Modifier.weight(1f))
+                    if (b.kind == BlockKind.HEADING) Text(b.text, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, color = words, modifier = Modifier.weight(1f).padding(top = 8.dp))
+                    else Text(b.text, fontFamily = BookSerif, fontSize = 19.sp, lineHeight = 29.sp, color = words, modifier = Modifier.weight(1f))
                     if (p.allowDiscussions && b.kind != BlockKind.HEADING) Column(Modifier.width(34.dp).padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(16.dp), tint = if (talk > 0) GoldText else Muted.copy(alpha = 0.6f))
-                        if (talk > 0) Text("$talk", fontSize = 11.sp, color = GoldText)
+                        Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(16.dp), tint = if (talk > 0) app.smartconvo.ui.Gold else Muted.copy(alpha = 0.6f))
+                        if (talk > 0) Text("$talk", fontSize = 11.sp, color = app.smartconvo.ui.Gold)
                     }
                 }
             }
@@ -364,18 +365,16 @@ internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int
     }
     open?.let { b ->
         app.smartconvo.ui.Panel({ open = null; reload++ }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
-            PassageSheet(p, passageId(file, b.ordinal), b, stats[passageId(file, b.ordinal)]) { open = null; reload++ }
+            PassageSheet(p, passageId(file, b.ordinal), b) { open = null; reload++ }
         }
     }
 }
 
-/** Kit 17 reactions and kit 13 discussion for one passage. */
+/** The comments on one passage. */
 @Composable
-private fun PassageSheet(p: Publication, passage: String, b: app.smartconvo.engine.Block, initial: PassageStats?, close: () -> Unit) {
+private fun PassageSheet(p: Publication, passage: String, b: app.smartconvo.engine.Block, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val label = b.text.trim().take(40) + if (b.text.trim().length > 40) "…" else ""
-    var mine by remember { mutableStateOf(initial?.mine ?: emptySet()) }
-    var counts by remember { mutableStateOf(mapOf("understood" to (initial?.understood ?: 0), "loved" to (initial?.loved ?: 0), "doubt" to (initial?.doubt ?: 0))) }
     var items by remember { mutableStateOf<List<Discussion>>(emptyList()) }
     var text by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<Discussion?>(null) }
@@ -383,54 +382,26 @@ private fun PassageSheet(p: Publication, passage: String, b: app.smartconvo.engi
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(passage) { if (p.allowDiscussions) scope.work({ busy = it }, { error = it }) { items = Api.discussions(p.id, passage) } }
     Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+        // The count, or an invitation; then the passage, quiet; then the comments (design of 22 Dec).
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Discussion", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-            if (items.isNotEmpty()) Box(Modifier.padding(start = 10.dp).clip(CircleShape).background(Tint).padding(horizontal = 9.dp, vertical = 2.dp)) {
-                Text("${items.size}", color = GoldText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
-            Spacer(Modifier.weight(1f))
+            Text(if (items.isNotEmpty()) count(items.size, "comment") else if (busy) "Comments" else "Be the first to comment", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
             KitIconButton(R.drawable.nk_close, "Close", onClick = close)
         }
-        Row(Modifier.padding(top = 10.dp).heightIn(min = 20.dp)) {
-            Box(Modifier.width(3.dp).height(54.dp).background(GoldText))
-            Text(b.text.trim(), fontFamily = BookSerif, fontSize = 17.sp, lineHeight = 24.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp))
-        }
-        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Loved only (Bru, 18 Dec: Understood and Doubt are dropped; the cloud keeps their old counts).
-            listOf(Triple("loved", "Loved", R.drawable.nk_heart)).forEach { (k, name, icon) ->
-                val on = k in mine
-                Row(
-                    Modifier.height(40.dp).clip(CircleShape).background(if (on) Tint else Card2)
-                        .pressable(label = name) {
-                            val now = !on
-                            mine = if (now) mine + k else mine - k
-                            counts = counts + (k to ((counts[k] ?: 0) + if (now) 1 else -1).coerceAtLeast(0))
-                            scope.work({}, { error = it; mine = if (now) mine - k else mine + k }) { Api.react(p.id, passage, k, now, label) }
-                        }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(painterResource(icon), null, Modifier.size(17.dp), tint = if (on) GoldText else TextHi)
-                    Spacer(Modifier.width(6.dp))
-                    Text("$name ${counts[k] ?: 0}", fontSize = 14.sp, color = if (on) GoldText else TextHi, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
+        Text(b.text.trim(), fontSize = 14.sp, lineHeight = 20.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (!p.allowDiscussions) {
             Status("${p.communityName} turned discussions off for this upload.")
             return@Column
         }
-        // As tall as its comments, up to under half the screen; after that only the comments scroll (Bru, 22 Dec).
+        // As tall as its comments, up to 58% of the screen with the box under them; after that only the comments scroll (Bru, 22 Dec).
         val most = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp
         LazyColumn(Modifier.fillMaxWidth().animateContentSize().heightIn(max = most).padding(top = 12.dp)) {
             if (busy && items.isEmpty()) item { Spinner() }
-            if (!busy && items.isEmpty()) item { Status("No comments yet.") }
             items(items.filter { it.replyTo == null }, key = { it.id }) { d ->
-                DiscussionItem(d, indent = false, onReply = { replyTo = d }, onDelete = {
+                DiscussionItem(p, d, indent = false, onReply = { replyTo = d }, onDelete = {
                     scope.work({}, { error = it }) { Api.deleteDiscussion(d.id); items = items.filterNot { it.id == d.id || it.replyTo == d.id } }
                 })
                 items.filter { it.replyTo == d.id }.forEach { r ->
-                    DiscussionItem(r, indent = true, onReply = { replyTo = d }, onDelete = {
+                    DiscussionItem(p, r, indent = true, onReply = { replyTo = d }, onDelete = {
                         scope.work({}, { error = it }) { Api.deleteDiscussion(r.id); items = items.filterNot { it.id == r.id } }
                     })
                 }
@@ -444,10 +415,10 @@ private fun PassageSheet(p: Publication, passage: String, b: app.smartconvo.engi
             }
         }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            KitField(text, { text = it.take(1000) }, "Add to the discussion", Modifier.weight(1f), enabled = Dore.verified.value)
+            KitField(text, { text = it.take(1000) }, "Add a comment", Modifier.weight(1f), enabled = Dore.verified.value)
             Spacer(Modifier.width(8.dp))
             Box(
-                Modifier.size(46.dp).clip(CircleShape).background(if (text.isNotBlank()) Pill else Card2)
+                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(if (text.isNotBlank()) Pill else Card2)
                     .pressable(enabled = text.isNotBlank() && !busy, label = "Send") {
                         val body = text.trim()
                         scope.work({ busy = it }, { error = it }) {
@@ -462,23 +433,21 @@ private fun PassageSheet(p: Publication, passage: String, b: app.smartconvo.engi
     }
 }
 
+/** One comment: the name on the left (the community's, with its mark, when it answers itself), the time on the right. No small pictures. */
 @Composable
-private fun DiscussionItem(d: Discussion, indent: Boolean, onReply: () -> Unit, onDelete: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = if (indent) 40.dp else 0.dp, top = 10.dp, bottom = 4.dp)) {
-        Monogram(d.name, if (indent) 30 else 34)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(d.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                if (d.publisher) Text(" · publisher", fontSize = 13.sp, color = GoldText)
-                Text(" · ${ago(d.createdAt)}", fontSize = 13.sp, color = Muted)
+private fun DiscussionItem(p: Publication, d: Discussion, indent: Boolean, onReply: () -> Unit, onDelete: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = if (indent) 20.dp else 0.dp, top = 10.dp, bottom = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (d.publisher) p.communityName else d.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f, fill = false))
+                if (d.publisher) Verified(p.verified)
             }
-            Text(d.text, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 2.dp))
-            Row {
-                if (!indent) Text("Reply", fontSize = 13.sp, color = Muted, modifier = Modifier.pressable(onClick = onReply).padding(vertical = 6.dp, horizontal = 2.dp))
-                if (d.mine) Text("Delete", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(start = 12.dp).pressable(onClick = onDelete).padding(vertical = 6.dp, horizontal = 2.dp))
-            }
+            Text(ago(d.createdAt), fontSize = 12.5.sp, color = Muted, modifier = Modifier.padding(start = 10.dp))
+        }
+        Text(d.text, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 2.dp))
+        Row {
+            if (!indent) Text("Reply", fontSize = 13.sp, color = Muted, modifier = Modifier.pressable(onClick = onReply).padding(vertical = 6.dp).padding(end = 14.dp))
+            if (d.mine) Text("Delete", fontSize = 13.sp, color = Muted, modifier = Modifier.pressable(onClick = onDelete).padding(vertical = 6.dp))
         }
     }
 }
-
