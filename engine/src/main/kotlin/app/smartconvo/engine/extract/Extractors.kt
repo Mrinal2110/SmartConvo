@@ -387,30 +387,35 @@ object PdfPages {
             if (usable < MIN_PAGE_CHARS) { skipped += pageNo; return@forEachIndexed }
             var heading: String? = null
             var paraIdx = 0
+            // Printed lines on the page, blank ones not counted, for "page 2, line 7" in a source.
+            var lineNo = 0
+            var bufStart = 0
             raw.replace("\r\n", "\n").split(Regex("\n\\s*\n")).forEach { chunk ->
                 // Keep "Label: value" lines separate inside a chunk so they cite cleanly.
                 val lines = chunk.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
                 val buf = mutableListOf<String>()
                 fun flush() {
                     if (buf.isNotEmpty()) {
-                        blocks += Block(blocks.size, BlockKind.PARAGRAPH, buf.joinToString(" "), SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++))
+                        blocks += Block(blocks.size, BlockKind.PARAGRAPH, buf.joinToString(" "), SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++, lineStart = bufStart, lineEnd = bufStart + buf.size - 1))
                         buf.clear()
                     }
                 }
                 for (l in lines) {
+                    lineNo++
                     // Label lines, dated entries ("Analyst | Acme [Jan 2020 – Present]") and SECTION TITLES
                     // stand alone so they cite cleanly instead of merging a whole page into one paragraph.
                     if (FieldPatterns.LABEL_VALUE.containsMatchIn(l) || Timeline.isEntryLine(l) || FOOTER.containsMatchIn(l) || (buf.isNotEmpty() && Text.isSectionTitle(l))) {
                         flush()
-                        blocks += Block(blocks.size, BlockKind.PARAGRAPH, l, SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++))
+                        blocks += Block(blocks.size, BlockKind.PARAGRAPH, l, SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++, lineStart = lineNo, lineEnd = lineNo))
                     } else if (lines.size > 1 && l.length in 2..60 && !l.endsWith('.') && l.first().isUpperCase() && buf.isEmpty() && l.split(' ').size <= 6) {
                         flush()
                         heading = l
-                        blocks += Block(blocks.size, BlockKind.HEADING, l, SourceLocator(page = pageNo, heading = l, paragraph = paraIdx++))
+                        blocks += Block(blocks.size, BlockKind.HEADING, l, SourceLocator(page = pageNo, heading = l, paragraph = paraIdx++, lineStart = lineNo, lineEnd = lineNo))
                     } else {
                         // A bullet or a table row ("Co-working day pass ₹500 Seat, Wi-Fi…") starts a new paragraph;
                         // wrapped continuation lines join it.
                         if (BULLET.containsMatchIn(l) || (buf.isNotEmpty() && isTableRow(buf.last()) && isTableRow(l))) flush()
+                        if (buf.isEmpty()) bufStart = lineNo
                         buf += l
                     }
                 }

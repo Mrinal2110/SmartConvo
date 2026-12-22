@@ -265,7 +265,11 @@ object Regions {
                 (numericCols >= 1 && multiCellLines >= 2) ||
                 (n >= 3 && avgWords <= 3.5 && multiCellLines * 3 >= band.size)
             ) && !looksLikeProse(cellTexts)
-        if (table) return splitSideBySide(tableOf(band, grid, cuts))
+        if (table) {
+            val end = tableEnd(band, grid)
+            if (end < band.size) return splitSideBySide(tableOf(band.take(end), grid.take(end), cuts)) + bands(band.drop(end), depth)
+            return splitSideBySide(tableOf(band, grid, cuts))
+        }
 
         // Dates set flush right on the same line as a title ("Data Analyst | Orbit   [Mar 2020 – Jul 2023]") belong
         // to that line, not to a column of their own read after everything else.
@@ -279,6 +283,22 @@ object Regions {
             }
             if (depth >= 2) listOf(Region.Text(colLines)) else of(colLines, depth + 1)
         }
+    }
+
+    /**
+     * Where the table stops and the lines under it begin ("Net pay: Rs 50,660", "Delivery: within 10 days"). Short lines
+     * under a table's first column leave its gutters open, so they would be read as more of the last row's first cell.
+     * They are text of their own when the last row is the total, or when they stand further off than a wrapped line does
+     * and no row above wraps in that column.
+     */
+    private fun tableEnd(band: List<Line>, grid: List<List<MutableList<Word>?>>): Int {
+        fun lone(i: Int) = grid[i][0] != null && grid[i].count { it != null } == 1
+        val last = grid.indices.lastOrNull { !lone(it) } ?: return band.size
+        if (last == band.size - 1 || last == 0) return band.size
+        val total = Values.TOTAL_ROW.containsMatchIn(grid[last][0]?.joinToString(" ") { it.text }.orEmpty())
+        val apart = band[last + 1].y - band[last].y > 1.5f * band[last].size
+        val wraps = (1 until last).any { lone(it) }
+        return if (apart && (total || !wraps)) last + 1 else band.size
     }
 
     private val SIDE_DATE = Regex("(?i)\\b(?:19|20)\\d{2}\\b|\\b(?:present|current|now|till date|to date)\\b")

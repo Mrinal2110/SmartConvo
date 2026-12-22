@@ -206,7 +206,7 @@ class FolderHops {
     private fun cite(f: Found) = Citation(f.doc.docId, f.doc.revision, f.doc.name, f.block.ordinal, f.block.locator, f.range.first, f.range.last + 1, f.block.text)
 
     companion object {
-        private val COMPARE = Regex("^which (\\w+(?: \\w+)?)\\s+(?:\\w+\\s+)?(?:the )?(cheaper|cheapest|costlier|lower|lowest|higher|highest|faster|fastest|quicker|quickest|sooner|slower|slowest|longer|longest|shorter|shortest|bigger|biggest|larger|largest|smaller|smallest|more|less|fewer)\\b(.*)$")
+        private val COMPARE = Regex("^(?:which (\\w+(?: \\w+)?)|who)\\s+(?:\\w+\\s+)?(?:the )?(cheaper|cheapest|costlier|lower|lowest|higher|highest|faster|fastest|quicker|quickest|sooner|slower|slowest|longer|longest|shorter|shortest|bigger|biggest|larger|largest|smaller|smallest|more|less|fewer)\\b(.*)$")
         private val SMALLER = setOf("cheaper", "cheapest", "lower", "lowest", "faster", "fastest", "quicker", "quickest", "sooner", "shorter", "shortest", "smaller", "smallest", "less", "fewer")
         private val MONEY_ADJ = setOf("cheaper", "cheapest", "costlier")
         private val TIME_ADJ = setOf("faster", "fastest", "quicker", "quickest", "sooner", "slower", "slowest")

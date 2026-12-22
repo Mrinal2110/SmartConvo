@@ -342,8 +342,8 @@ object Agreements {
     private val RENT_DEED = Regex("(?i)\\b(?:rent(?:al)?|lease|tenancy|leave and licen[cs]e|house rent)\\s+(?:agreement|deed|contract)\\b")
     private const val PERSON = "((?:(?:Mr|Mrs|Ms|Dr|Shri|Smt|Sri)\\.?\\s+)?[A-Z][\\w.'-]*(?:\\s+[A-Z][\\w.'-]*){1,4})"
     private const val CALLED = "(?:(?!\\b(?:and|AND)\\b)[^.;]){0,160}?\\(?\\s*(?:here(?:in)?after\\s+)?(?:called|referred to as|known as)?\\s*[\"“']?the [\"“']?"
-    private val PARTY_OWNER = Regex("(?:between|BETWEEN|and|AND)\\s+$PERSON(?:$CALLED|\\s*,?\\s*\\(?the )(?:[Oo]wner|[Ll]andlord|[Ll]andlady|[Ll]essor|[Ll]icensor|OWNER|LANDLORD|LESSOR|LICENSOR)\\b")
-    private val PARTY_TENANT = Regex("(?:between|BETWEEN|and|AND)\\s+$PERSON(?:$CALLED|\\s*,?\\s*\\(?the )(?:[Tt]enant|[Ll]essee|[Ll]icensee|TENANT|LESSEE|LICENSEE)\\b")
+    private val PARTY_OWNER = Regex("(?:between|BETWEEN|and|AND)\\s+$PERSON(?:$CALLED|\\s*,?\\s*(?:\\((?:the )?|the )[\"“']?)(?:[Oo]wner|[Ll]andlord|[Ll]andlady|[Ll]essor|[Ll]icensor|OWNER|LANDLORD|LESSOR|LICENSOR)\\b")
+    private val PARTY_TENANT = Regex("(?:between|BETWEEN|and|AND)\\s+$PERSON(?:$CALLED|\\s*,?\\s*(?:\\((?:the )?|the )[\"“']?)(?:[Tt]enant|[Ll]essee|[Ll]icensee|TENANT|LESSEE|LICENSEE)\\b")
     private const val CASH = "(?:Rs\\.?|INR|₹|\\$)\\s*\\d+(?:,\\d+)*(?:\\.\\d{1,2})?"
     private val MONEY = Regex("(?i)$CASH")
     private val RENT_IS = Regex("(?i)\\b(?:rent|licen[cs]e fee)\\b[^.;]{0,70}?($CASH)")
