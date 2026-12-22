@@ -16,6 +16,8 @@ object CommunitiesEntry {
     /** Nothing can be bookmarked without Community. */
     fun savedFiles(onPhone: Set<String>): List<app.smartconvo.ui.SavedFile> = emptyList()
     fun unsave(id: String) {}
+    fun dropBookmark(docId: String): (() -> Unit)? = null
+    val canPost: Boolean get() = false
     fun sourceOf(docId: String): String? = null
     @Composable fun Screen(host: CommunitiesHost) {}
     /** No Home deck without Community: the offline build keeps the dore chat in the middle. */
