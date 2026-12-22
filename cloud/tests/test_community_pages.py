@@ -222,6 +222,27 @@ def test_files_are_saved_and_counted_one_by_one(school):
     assert [f["views"] for f in fan.get(f"/publications/{pid}").json()["publication"]["files"]] == [0, 1]
 
 
+def test_the_picker_shows_the_150_most_used_hashtags_in_groups(school):
+    from smartcloud.communities import tagstore
+    db, fan = school["be"].db, school["fan"]
+    batch = db.batch()
+    for i in range(170):
+        kind = "books" if i % 3 else "government"
+        batch.set(db.collection("hashtags").document(f"picker-{i:03}"), {"tag": f"picker {i:03}", "uses": 1000 - i, "kinds": {kind: 1000 - i}})
+    batch.set(db.collection("hashtags").document("picker-pin"), {"tag": "picker pin", "uses": 0, "kinds": {"school": 1}, "pinned": True})
+    batch.set(db.collection("hashtags").document("picker-hid"), {"tag": "picker hid", "uses": 9999, "kinds": {"books": 1}, "hidden": True})
+    batch.commit()
+    groups = {g["kind"]: [t["tag"] for t in g["tags"]] for g in fan.get("/hashtags").json()["groups"]}
+    shown = [t for tags in groups.values() for t in tags]
+    assert len(shown) == len(set(shown)) == tagstore.TOTAL == 150
+    assert "picker pin" in shown and "picker hid" not in shown
+    assert "picker 000" in shown and "picker 169" not in shown  # the least used are the ones left out
+    assert list(groups)[0] == "books" and groups["books"][:2] == ["picker 001", "picker 002"]  # busiest group, most used first
+    assert "uses" not in str(fan.get("/hashtags").json())  # the numbers stay in the console
+    for s in db.collection("hashtags").where("tag", ">=", "picker").where("tag", "<", "pickes").stream():
+        s.reference.delete()
+
+
 def test_deleting_the_account_removes_all_of_it(school):
     cid, t, db = school["science"], school["teacher"], school["be"].db
     school["client"].put(f"/v1/c/communities/{cid}/poster", headers={**t.h(), "Content-Type": "image/png"}, content=PNG)
