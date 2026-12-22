@@ -26,13 +26,26 @@ export function when(iso: string | null | undefined): string {
   if (mins < 0) return t.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   if (mins < 1) return "just now";
   if (mins < 60) return `${Math.round(mins)} min ago`;
-  if (mins < 60 * 24) return `${Math.round(mins / 60)} h ago`;
-  if (mins < 60 * 24 * 7) return `${Math.round(mins / 1440)} d ago`;
+  if (mins < 90) return "1 hour ago";
+  if (mins < 60 * 24) return `${Math.round(mins / 60)} hours ago`;
+  if (mins < 60 * 36) return "1 day ago";
+  if (mins < 60 * 24 * 7) return `${Math.round(mins / 1440)} days ago`;
   return t.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
 export const bytes = (n: number | null) =>
   n === null ? "–" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+
+const TYPES: Record<string, string> = {
+  "application/pdf": "PDF", "text/plain": "Text", "image/jpeg": "Picture", "image/png": "Picture",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel",
+};
+export const fileType = (kind: string | null, mime: string | null | undefined) => (kind === "text" ? "Text" : TYPES[mime ?? ""] ?? "File");
+/** "1 report", "2 reports". */
+export const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
+/** How the phone writes a hashtag: "central limit theorem" -> #CentralLimitTheorem. */
+export const hashtag = (t: string) => "#" + t.split(" ").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("");
 
 const EVENT_LABELS: Record<string, string> = {
   beta_open: "App opened", beta_opt_in: "Turned sharing on", import_success: "Document added",
@@ -46,16 +59,23 @@ const EVENT_LABELS: Record<string, string> = {
 export const eventLabel = (n: string) => EVENT_LABELS[n] ?? n;
 
 const ACTION_LABELS: Record<string, string> = {
-  "moderation.remove": "Removed", "moderation.restore": "Restored", "moderation.dismiss": "Dismissed reports",
-  "moderation.verify": "Verified", "moderation.unverify": "Removed verified badge", "publication.preview": "Previewed file",
-  "user.reveal_email": "Revealed email", "user.disable": "Disabled account", "user.enable": "Enabled account",
-  "user.strikes_reset": "Reset strikes", "user.delete": "Deleted account", "staff.grant": "Granted role",
-  "staff.revoke": "Revoked role", "settings.update": "Changed settings", "demo.load": "Loaded demo data", "demo.remove": "Removed demo data", "job.rollup": "Analytics rollup",
-  "job.purge": "Purged removed files", "official.community_create": "Created official community",
-  "official.publication_create": "Started official post", "official.publish": "Published official post",
-  "hashtag.pin": "Pinned hashtag", "hashtag.unpin": "Unpinned hashtag", "hashtag.hide": "Hid hashtag", "hashtag.unhide": "Showed hashtag",
+  "moderation.remove": "Removed", "moderation.restore": "Put back", "moderation.dismiss": "Kept",
+  "moderation.verify": "Gave the tick to", "moderation.unverify": "Took the tick from", "publication.preview": "Opened a file",
+  "user.reveal_email": "Saw an email", "user.reveal_mobile": "Saw a mobile number", "user.access": "Changed Community access",
+  "user.disable": "Disabled an account", "user.enable": "Enabled an account", "user.strikes_reset": "Cleared strikes",
+  "user.delete": "Erased an account", "staff.grant": "Gave a staff role", "staff.revoke": "Took away a staff role",
+  "settings.update": "Changed the app", "demo.link": "Loaded demo data", "demo.people": "Loaded demo data", "demo.load": "Loaded demo data", "demo.remove": "Removed demo data",
+  "job.rollup": "Nightly count", "job.purge": "Deleted removed files", "official.community_create": "Created a dore community",
+  "official.publication_create": "Started a dore post", "official.publish": "Posted from dore",
+  "access.apply": "Gave or took away access", "access.undo": "Undid an access change", "access.group": "Changed a group",
+  "access.group_delete": "Deleted a group", "library.tick_later": "Left a community without the tick",
+  "hashtag.pin": "Pinned a hashtag", "hashtag.unpin": "Unpinned a hashtag", "hashtag.hide": "Hid a hashtag", "hashtag.unhide": "Showed a hashtag",
 };
-export const actionLabel = (a: string) => ACTION_LABELS[a] ?? a;
-export const ACTIONS = Object.keys(ACTION_LABELS);
+/** Moderation actions are about something, so say what: "Removed a post". */
+const TARGET: Record<string, string> = { publication: "a post", community: "a community", photo: "a profile photo" };
+export function actionLabel(action: string, target = ""): string {
+  const label = ACTION_LABELS[action] ?? action.replaceAll(".", " ").replaceAll("_", " ");
+  return action.startsWith("moderation.") && TARGET[target] ? `${label} ${TARGET[target]}` : label;
+}
 
 export const PLATFORM_LABEL = { android: "Android", ios: "iOS", windows: "Windows" } as const;

@@ -5,6 +5,7 @@ anything a reader writes, and every record is deleted with the account (api.dele
 """
 
 import hashlib
+import re
 import uuid
 from datetime import timedelta
 
@@ -13,8 +14,9 @@ from pydantic import BaseModel, Field
 
 from ..auth import require_app
 from . import backend, rules
-from .api import (Caller, _community, _follows, _fs, _iso, _is_admin, _now, _readable, caller, community_out,
-                  full_account, publication_out)
+from .api import (_community, _counter_ref, _follows, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
+                  _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, KIND_PATTERN, publication_out,
+                  shown_name, still_there)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
@@ -29,10 +31,21 @@ COVER_MIME = {"image/jpeg", "image/png", "image/webp"}
 POPULAR_DAYS = 7
 
 
+def file_no(passage: str) -> int:
+    """Which file of a post a passage is in: "b4" is in the main file, "f2-b4" in the second extra one."""
+    m = re.match(r"f([1-9])-", passage)
+    return int(m.group(1)) if m else 0
+
+
+def _talk(passage: str, step: int) -> dict:
+    """The post's counter changes for one comment more or less, with the extra file's own count."""
+    fs, n = _fs(), file_no(passage)
+    return {"discussions": fs.Increment(step), **({f"file_comments.f{n}": fs.Increment(step)} if n else {})}
+
+
 def _person(db, uid: str) -> dict:
     d = db.collection("users").document(uid).get().to_dict() or {}
-    name = (d.get("name") or "").strip()
-    return {"name": name.split(" ")[0] if name else "Reader", "username": d.get("username")}
+    return {"name": shown_name(d), "username": d.get("username")}
 
 
 # ---------------------------------------------------------------- profile
@@ -47,7 +60,9 @@ def my_profile(c: Caller = Depends(caller)) -> dict:
              db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(50).stream()
              if s.to_dict().get("status") == "active"]
     following = sum(1 for _ in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream())
-    return {"name": d.get("name"), "username": d.get("username"), "bio": d.get("bio", ""),
+    from .pages import profile_numbers
+    return {"name": d.get("name"), "username": d.get("username"), "bio": d.get("bio", ""), "place": d.get("place", ""),
+            **profile_numbers(db, c, [o["id"] for o in owned]),
             "keep_files": d.get("keep_files"), "setup_done": bool(d.get("username")),
             "followers": sum(o["followers"] for o in owned), "following": following, "communities": owned,
             "followers_people": int(d.get("followers_people", 0)), "following_people": int(d.get("following_people", 0))}
@@ -55,16 +70,19 @@ def my_profile(c: Caller = Depends(caller)) -> dict:
 
 class BioIn(BaseModel):
     bio: str = Field(default="", max_length=160)
+    place: str | None = Field(default=None, max_length=40)  # where they are, in their own words; empty takes it off
     keep_files: str | None = Field(default=None, pattern="^(phone|cloud)$")
 
 
 @router.patch("/me/profile")
 @router.post("/me/profile")  # Android's HttpURLConnection has no PATCH
 def edit_profile(body: BioIn, c: Caller = Depends(caller)) -> dict:
-    if rules.abusive(body.bio):
+    if rules.abusive(body.bio) or rules.abusive(body.place or ""):
         raise HTTPException(422, "choose different words")
     db = backend.get().db
     patch = {"bio": " ".join(body.bio.split())}
+    if body.place is not None:
+        patch["place"] = " ".join(body.place.split())
     if body.keep_files:
         patch["keep_files"] = body.keep_files
     db.collection("users").document(c.uid).set(patch, merge=True)
@@ -86,7 +104,7 @@ def username_available(username: str, c: Caller = Depends(caller)) -> dict:
 # ---------------------------------------------------------------- discover
 
 @router.get("/discover")
-def discover(kind: str = Query(default="all", pattern="^(all|school|books|society|coaching|other)$"),
+def discover(kind: str = Query(default="all", pattern=KIND_PATTERN.replace("^(", "^(all|")),
              c: Caller = Depends(caller)) -> dict:
     """Popular this week (saves, discussions and reactions in the last 7 days), new from verified
     communities, and communities to follow. Readable by any signed-in person, like search."""
@@ -151,9 +169,8 @@ def _people_to_follow(db, me: str, limit: int = 12) -> list[dict]:
     for uid, d in cands:
         if f"{me}_{uid}" in edges:
             continue
-        name = (d.get("name") or "").strip()
         follows_you = f"{uid}_{me}" in edges
-        out.append({"username": d.get("username"), "name": name.split(" ")[0] if name else "Reader", "bio": d.get("bio", ""),
+        out.append({"username": d.get("username"), "name": shown_name(d), "bio": d.get("bio", ""),
                     "followers": int(d.get("followers_people", 0)), "following": int(d.get("following_people", 0)),
                     "you_follow": False, "follows_you": follows_you, "friend": False, "me": False, "demo": bool(d.get("demo"))})
         if len(out) >= limit:
@@ -199,72 +216,118 @@ def get_cover(pid: str, c: Caller = Depends(caller)) -> dict:
 
 # ---------------------------------------------------------------- saves
 
-def _reader_of(db, pid: str, c: Caller) -> tuple[dict, dict]:
-    d, p = _readable(db, pid, c)
-    if p["status"] != "ready":
-        raise HTTPException(404, "publication not found")
-    if not (_is_admin(d, c.uid) or c.moderator or _follows(db, c.uid, p["community_id"])):
-        raise HTTPException(403, "follow this community first")
-    return d, p
-
-
 def _open_to_all(db, pid: str, c: Caller) -> tuple[dict, dict]:
     """Any signed-in reader may open, like and bookmark a ready upload (Bru, 19 Dec: Home shows uploads by hashtag,
-    mostly from communities the reader doesn't follow). Writing in discussions stays for followers."""
+    mostly from communities the reader doesn't follow), and comment on it (22 Dec)."""
     d, p = _readable(db, pid, c)
     if p["status"] != "ready":
         raise HTTPException(404, "publication not found")
     return d, p
 
 
-@router.put("/publications/{pid}/save")
-def save(pid: str, c: Caller = Depends(caller)) -> dict:
-    """A bookmark (Profile > Saved). Keeping a copy offline is the phone's choice, and only when the publisher allowed it."""
+def _file_of(p: dict, file: int) -> int:
+    if not 0 <= file <= len(p.get("files") or []):
+        raise HTTPException(404, "file not found")
+    return file
+
+
+def saved_files(save_row: dict, p: dict) -> list[int]:
+    """Which of the post's files are saved. A save made before files could be saved one by one covers all of them. A file
+    the publisher deleted is in nobody's My Space."""
+    every = [i for i in range(1 + len(p.get("files") or [])) if f"f{i}" not in (p.get("files_gone") or {})]
+    return every if save_row.get("files") is None else [i for i in save_row["files"] if i in every]
+
+
+def _set_save(pid: str, file: int | None, on: bool, c: Caller) -> dict:
+    """Saves or lets go of one file, or the whole post when no file is named (the app up to 0.9.91). The post's
+    "saves" counts people, so it moves only with a person's first file in and last file out."""
     db = backend.get().db
     fs = _fs()
-    _, p = _open_to_all(db, pid, c)
+    if on:
+        p = _open_to_all(db, pid, c)[1]
+    else:  # a reader can always let go of a save, even when the post is no longer up
+        snap = db.collection("publications").document(pid).get()
+        p = snap.to_dict() if snap.exists else {}
+    every = list(range(1 + len(p.get("files") or [])))
+    change = set([i for i in every if f"f{i}" not in (p.get("files_gone") or {})] if file is None else [_file_of(p, file)])
     sref = db.collection("saves").document(f"{c.uid}_{pid}")
     pref = db.collection("publications").document(pid)
 
     @fs.transactional
     def run(txn):
-        if not sref.get(transaction=txn).exists:
-            txn.set(sref, {"uid": c.uid, "publication_id": pid, "community_id": p["community_id"], "created_at": _now()})
-            txn.update(pref, {"saves": fs.Increment(1)})
-        return {"saved": True}
+        snap = sref.get(transaction=txn)
+        post = (pref.get(transaction=txn).to_dict() or {}) if p else {}
+        had = set(saved_files(snap.to_dict(), p)) if snap.exists else set()
+        now = sorted(had | change if on else had - change)
+        if now and not snap.exists:
+            txn.set(sref, {"uid": c.uid, "publication_id": pid, "community_id": p["community_id"], "files": now,
+                           "created_at": _now()})
+        elif now:
+            txn.update(sref, {"files": now})
+        elif snap.exists:
+            txn.delete(sref)
+        if p and set(now) != had:
+            # Every save made before files were counted one by one was of the whole post.
+            each = post.get("file_saves") or {f"f{i}": max(0, post.get("saves", 0)) for i in every}
+            step = {i: (i in now) - (i in had) for i in every}
+            txn.update(pref, {"file_saves": {f"f{i}": max(0, each.get(f"f{i}", 0) + step[i]) for i in every},
+                              "saves": fs.Increment(bool(now) - snap.exists)})
+        return {"saved": bool(now), "files": now}
 
     return run(db.transaction())
 
 
+@router.put("/publications/{pid}/save")
+def save(pid: str, file: int | None = None, c: Caller = Depends(caller)) -> dict:
+    """Puts one file of a post in My Space (Bru, 21 Dec: files are saved, not posts). Keeping a copy offline is the
+    phone's choice, and only when the publisher allowed it."""
+    if file is not None:
+        still_there(_open_to_all(backend.get().db, pid, c)[1], file)
+    return _set_save(pid, file, True, c)
+
+
 @router.delete("/publications/{pid}/save")
-def unsave(pid: str, c: Caller = Depends(caller)) -> dict:
+def unsave(pid: str, file: int | None = None, c: Caller = Depends(caller)) -> dict:
+    return _set_save(pid, file, False, c)
+
+
+@router.put("/publications/{pid}/view")
+def view(pid: str, file: int = 0, c: Caller = Depends(caller)) -> dict:
+    """The reader opened a file. Each person counts once for a file, and the publisher's own opens don't count.
+    Only the number is ever shown, never who."""
     db = backend.get().db
     fs = _fs()
-    sref = db.collection("saves").document(f"{c.uid}_{pid}")
+    d, p = _open_to_all(db, pid, c)
+    still_there(p, file)
+    key = f"f{_file_of(p, file)}"
     pref = db.collection("publications").document(pid)
+    vref = db.collection("file_views").document(f"{c.uid}_{pid}_{key}")
 
     @fs.transactional
     def run(txn):
-        if sref.get(transaction=txn).exists:
-            txn.delete(sref)
-            txn.update(pref, {"saves": fs.Increment(-1)})
-        return {"saved": False}
+        n = ((pref.get(transaction=txn).to_dict() or {}).get("file_views") or {}).get(key, 0)
+        if _is_admin(d, c.uid) or vref.get(transaction=txn).exists:
+            return {"views": n}
+        txn.set(vref, {"uid": c.uid, "publication_id": pid, "file": key, "created_at": _now()})
+        txn.update(pref, {f"file_views.{key}": fs.Increment(1)})
+        return {"views": n + 1}
 
     return run(db.transaction())
 
 
 @router.get("/me/saves")
 def my_saves(c: Caller = Depends(caller)) -> dict:
-    """Profile > Saved: the uploads I saved, newest save first (still ready ones only)."""
+    """Profile > Saved: the uploads I saved from, newest first (still ready ones only). saved_files: which files."""
     db = backend.get().db
     fs = _fs()
     rows = [s.to_dict() for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(300).stream()]
     rows.sort(key=lambda r: _iso(r.get("created_at")) or "", reverse=True)
-    refs = [db.collection("publications").document(r["publication_id"]) for r in rows[:100]]
+    refs = [db.collection("publications").document(r["publication_id"]) for r in rows]
     got = {s.id: s.to_dict() for s in (db.get_all(refs) if refs else []) if s.exists}
-    items = [publication_out(r["publication_id"], got[r["publication_id"]]) for r in rows[:100]
+    items = [{**publication_out(r["publication_id"], got[r["publication_id"]]),
+              "saved_files": saved_files(r, got[r["publication_id"]]), "saved_at": _iso(r.get("created_at"))} for r in rows
              if r["publication_id"] in got and got[r["publication_id"]].get("status") == "ready"]
-    return {"items": items}
+    return {"items": [i for i in items if i["saved_files"]]}
 
 
 # ---------------------------------------------------------------- marks: Useful (bulb) and Repost
@@ -273,7 +336,7 @@ def _set_mark(pid: str, kind: str, on: bool, c: Caller) -> dict:
     """Adds or takes back one mark; the upload's counter changes in the same transaction, never below zero."""
     db = backend.get().db
     fs = _fs()
-    _, p = _open_to_all(db, pid, c)
+    d, p = _open_to_all(db, pid, c)
     mref = db.collection("marks").document(f"{c.uid}_{pid}_{kind}")
     pref = db.collection("publications").document(pid)
     field = MARKS[kind]
@@ -292,9 +355,13 @@ def _set_mark(pid: str, kind: str, on: bool, c: Caller) -> dict:
             if cur > 0:
                 txn.update(pref, {field: fs.Increment(-1)})
                 cur -= 1
-        return {"kind": kind, "on": on, "count": max(0, cur)}
+        return {"kind": kind, "on": on, "count": max(0, cur)}, on and not had
 
-    return run(db.transaction())
+    out, new = run(db.transaction())
+    if new and kind == "useful":
+        tally(db, list(dict.fromkeys([d["owner_uid"], *(d.get("admins") or [])]))[:20], f"u_{pid}", "useful", c.uid, p["community_id"], p.get("title", ""),
+              publication_id=pid)
+    return out
 
 
 @router.put("/publications/{pid}/useful")
@@ -325,13 +392,16 @@ def my_marks(c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     fs = _fs()
     out: dict[str, list[str]] = {"useful": [], "repost": [], "saved": []}
+    files: dict[str, list[int] | None] = {}
     for s in db.collection("marks").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(1000).stream():
         m = s.to_dict()
         if m.get("kind") in MARKS:
             out[m["kind"]].append(m["publication_id"])
-    out["saved"] = [s.to_dict()["publication_id"] for s in
-                    db.collection("saves").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(1000).stream()]
-    return out
+    for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(1000).stream():
+        r = s.to_dict()
+        out["saved"].append(r["publication_id"])
+        files[r["publication_id"]] = r.get("files")  # null: every file (saved before files had their own bookmark)
+    return {**out, "saved_files": files}
 
 
 # ---------------------------------------------------------------- passages: discussions and reactions
@@ -352,9 +422,10 @@ class DiscussionIn(BaseModel):
 def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_account)) -> dict:
     db = backend.get().db
     fs = _fs()
-    d, p = _reader_of(db, pid, c)
+    d, p = _open_to_all(db, pid, c)  # anyone whose Home is open (Bru, 22 Dec); it was followers only
     if not p.get("allow_discussions", True):
         raise HTTPException(403, "discussions are off for this publication")
+    _file_of(p, file_no(body.passage))
     if rules.abusive(body.text):
         raise HTTPException(422, "please keep it kind")
     text = rules.redact(" ".join(body.text.split()))
@@ -370,19 +441,44 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
     sref = _passage_ref(db, pid, body.passage)
     who = _person(db, c.uid)
     now = _now()
+    runs_it = _is_admin(d, c.uid)  # publishers answer as often as they need
+    counter, limit = _counter_ref(db, c.uid, "comment"), _limit_for(_profile(db, c.uid), "comment")
     data = {"publication_id": pid, "community_id": p["community_id"], "passage": body.passage,
             "quote": body.quote.strip()[:QUOTE_MAX], "label": body.label.strip(), "text": text, "uid": c.uid,
             "name": who["name"], "reply_to": body.reply_to, "reply_to_uid": parent_uid,
-            "publisher": _is_admin(d, c.uid), "status": "visible", "created_at": now}
+            "publisher": runs_it, "status": "visible", "created_at": now}
+    # Who hears about it: the person replied to, and whoever runs the community when a reader wrote. Several comments on
+    # one post are one line with a number, and one push until it is read.
+    n = file_no(body.passage)
+    name = p.get("title", "") if n == 0 else (p.get("files") or [])[n - 1].get("name", "")
+    runners = [] if runs_it else [u for u in dict.fromkeys([d["owner_uid"], *(d.get("admins") or [])]) if u not in (c.uid, parent_uid)][:20]
+    lines = {u: db.collection("users").document(u).collection("inbox").document(f"c_{pid}") for u in runners}
 
     @fs.transactional
     def run(txn):
+        if not runs_it:
+            took = counter.get(transaction=txn)
+        before = {u: ref.get(transaction=txn).to_dict() or {} for u, ref in lines.items()}  # reads come before writes
+        if not runs_it:
+            _take(txn, counter, took, limit)
         txn.set(dref, data)
-        txn.update(pref, {"discussions": fs.Increment(1), "last_activity_at": now})
+        waiting = {u: x.get("count", 0) if not x.get("read", True) else 0 for u, x in before.items()}
+        for u, k in waiting.items():
+            txn.set(lines[u], {"kind": "new_comment", "community_id": p["community_id"], "publication_id": pid, "passage": body.passage,
+                               "title": name, "count": k + 1, "created_at": now, "read": False})
+        fresh = [u for u, k in waiting.items() if k == 0]
+        if fresh:
+            txn.set(db.collection("outbox").document(f"c_{did}"),
+                    {"kind": "users", "uids": fresh, "status": "pending", "attempts": 0, "created_at": now,
+                     "data": {"type": "new_comment", "inbox_id": f"c_{pid}", "community_id": p["community_id"], "publication_id": pid}})
+        if parent_uid and parent_uid != c.uid:
+            alert(txn, db, [parent_uid], f"cr_{did}", "comment_reply", p["community_id"], name, publication_id=pid, passage=body.passage)
+        txn.update(pref, {**_talk(body.passage, 1), "last_activity_at": now})
         txn.set(sref, {"publication_id": pid, "passage": body.passage, "discussions": fs.Increment(1), "updated_at": now,
                        **({"label": data["label"]} if data["label"] else {})}, merge=True)
 
     run(db.transaction())
+    drain_outbox(limit=5)
     return {"discussion": _discussion_out(did, data, c.uid)}
 
 
@@ -417,7 +513,7 @@ def delete_discussion(did: str, c: Caller = Depends(caller)) -> dict:
         raise HTTPException(404, "message not found")
     if d.get("status") == "visible":
         snap.reference.update({"status": "removed"})
-        db.collection("publications").document(d["publication_id"]).update({"discussions": fs.Increment(-1)})
+        db.collection("publications").document(d["publication_id"]).update(_talk(d["passage"], -1))
         _passage_ref(db, d["publication_id"], d["passage"]).set({"discussions": fs.Increment(-1)}, merge=True)
     return {"ok": True}
 
@@ -517,7 +613,7 @@ def activity(c: Caller = Depends(caller)) -> dict:
 # ---------------------------------------------------------------- erase (delete account)
 
 def erase(db, uid: str) -> None:
-    """Called by DELETE /me: this person's saves, marks, reactions and discussions (removed, counters kept honest)."""
+    """Called by DELETE /me: this person's saves, views, marks, reactions and discussions (removed, counters kept honest)."""
     fs = _fs()
     def bump(ref, patch):  # the publication may already be gone (owner deleting their own communities)
         try:
@@ -525,8 +621,17 @@ def erase(db, uid: str) -> None:
         except Exception:  # noqa: BLE001
             pass
 
+    db.collection("previews").document(uid).delete()
     for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", uid)).limit(1000).stream():
-        bump(db.collection("publications").document(s.to_dict()["publication_id"]), {"saves": fs.Increment(-1)})
+        r = s.to_dict()
+        pref = db.collection("publications").document(r["publication_id"])
+        post = pref.get().to_dict() or {}
+        each = {f"file_saves.f{i}": fs.Increment(-1) for i in saved_files(r, post)} if post.get("file_saves") else {}
+        bump(pref, {"saves": fs.Increment(-1), **each})
+        s.reference.delete()
+    for s in db.collection("file_views").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
+        v = s.to_dict()
+        bump(db.collection("publications").document(v["publication_id"]), {f"file_views.{v['file']}": fs.Increment(-1)})
         s.reference.delete()
     for s in db.collection("reactions").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
         r = s.to_dict()
@@ -541,6 +646,6 @@ def erase(db, uid: str) -> None:
     for s in db.collection("discussions").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
         d = s.to_dict()
         if d.get("status") == "visible":
-            bump(db.collection("publications").document(d["publication_id"]), {"discussions": fs.Increment(-1)})
+            bump(db.collection("publications").document(d["publication_id"]), _talk(d["passage"], -1))
             _passage_ref(db, d["publication_id"], d["passage"]).set({"discussions": fs.Increment(-1)}, merge=True)
         s.reference.delete()

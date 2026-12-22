@@ -106,6 +106,18 @@ object Dore {
         return auth().currentUser!!.getIdToken(false).await().token ?: error("no token")
     }
 
+    /**
+     * The server refused the sign-in. Asks Google for a fresh one: true when there is one now, so the call can go again.
+     * When the account itself is gone, closed or its sign-in was taken back, this phone signs out, so nobody is left on
+     * pages that no longer load. No network leaves everything as it is.
+     */
+    suspend fun renew(): Boolean {
+        val user = auth().currentUser ?: return false
+        return try { user.getIdToken(true).await(); true } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: com.google.firebase.auth.FirebaseAuthInvalidUserException) { app?.let { signOut(it.applicationContext) }; false }
+        catch (_: Exception) { false }
+    }
+
     /** "admin" or "moderator" for DoRe staff (a custom claim set from DoRe Console), else null. */
     suspend fun staffRole(): String? = runCatching {
         val user = auth().currentUser ?: return null
@@ -148,6 +160,7 @@ object Dore {
                 .clearCredentialState(androidx.credentials.ClearCredentialStateRequest())
         }
         FirebaseAuth.getInstance(fb).signOut()
+        HomeCache.clear(context)
         syncState()
     }
 

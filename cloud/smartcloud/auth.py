@@ -1,6 +1,7 @@
 """Who may call: only the real app (Firebase App Check token, when configured), within rate limits,
 and only for what the user agreed to (consent scopes sent by the app)."""
 
+import ipaddress
 import logging
 import os
 import threading
@@ -78,9 +79,27 @@ class RateLimiter:
             return True
 
 
+def address(request: Request) -> str:
+    """Where a call comes from. Cloud Run puts the real address last in X-Forwarded-For; what stands before it is only
+    what the caller wrote. A home's IPv6 addresses count as one (/64)."""
+    last = request.headers.get("x-forwarded-for", "").rsplit(",", 1)[-1].strip()
+    host = last or (request.client.host if request.client else "unknown")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return host[:64]
+    return str(ipaddress.ip_network(f"{ip}/64", strict=False)) if ip.version == 6 else str(ip)
+
+
+SHARED = 10  # many phones of one mobile network share an address, so an address gets this many times one phone's room
+
+
 def limiter(bucket: RateLimiter):
+    by_address = RateLimiter(per_minute=bucket.rate * 60 * SHARED, burst=bucket.burst * SHARED)
+
     async def dep(request: Request, x_sc_install: str | None = Header(default=None)) -> None:
-        key = x_sc_install or (request.client.host if request.client else "unknown")
-        if not bucket.allow(key):
+        where = address(request)
+        # The address first: a new install id for each call must not get around it.
+        if not by_address.allow(where) or not bucket.allow(f"{where}|{(x_sc_install or '')[:64]}"):
             raise HTTPException(429, "too many requests, try again later")
     return dep

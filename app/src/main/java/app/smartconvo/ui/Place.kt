@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -67,26 +68,18 @@ internal fun FilePlace(
     }
     val pager = rememberPagerState(initialPage = if (startTalk) 0 else 1) { 2 }
     val scope = rememberCoroutineScope()
-    var focus by rememberSaveable { mutableStateOf<String?>(null) }
     val stack = stackId?.let { id -> vm.folders.firstOrNull { it.id == id } }
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
         Box(Modifier.padding(horizontal = 12.dp)) {
             if (docId != null) DocHeader(vm, docId) else StackHeader(vm, stack)
         }
         if (stack != null) {
-            // The reference strip: the tag's files (round 1: no "All files" chip). With none picked, questions go to
-            // every file in the tag; tap a file to focus the next question on it, tap it again to go back to all.
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                stack.docIds.forEach { id -> if (vm.document(id) != null) RefChip(R.drawable.nk_file, vm.titleOf(id), focus == id) { focus = if (focus == id) null else id } }
-            }
+            TagFiles(vm, stack.docIds.filter { vm.document(it) != null })
         }
         // Talk is hidden for now (TALK_ENABLED): the place is its chat alone, with no tabs.
         if (!TALK_ENABLED) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
-                AskScreen(vm, docId, onOpenSource, active = active, stackId = stackId, focusDoc = focus, embedded = true)
+                AskScreen(vm, docId, onOpenSource, active = active, stackId = stackId, embedded = true)
             }
             return@Column
         }
@@ -107,24 +100,44 @@ internal fun FilePlace(
             }
         }
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1) { page ->
-            if (page == 0) TalkScreen(vm, focus ?: docId, onEnd = {}, stackId = stackId.takeIf { focus == null }, embedded = true)
+            if (page == 0) TalkScreen(vm, docId, onEnd = {}, stackId = stackId, embedded = true)
             else Box(Modifier.fillMaxSize().padding(top = 8.dp)) {
-                AskScreen(vm, docId, onOpenSource, active = active, stackId = stackId, focusDoc = focus, embedded = true)
+                AskScreen(vm, docId, onOpenSource, active = active, stackId = stackId, embedded = true)
             }
         }
     }
 }
 
+/**
+ * The files a tag's questions go to (Bru, 22 Dec): blocks with only the type and the name. One fills the row, two share
+ * it, three or more swipe sideways with the next one showing at the edge. They can't be tapped: to chat with one file,
+ * open it from My Space.
+ */
 @Composable
-private fun RefChip(icon: Int?, label: String, on: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.height(36.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Tint else Card)
-            .border(1.dp, if (on) Pill else Line, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).semantics { role = Role.Tab; selected = on }.padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) { Icon(painterResource(icon), null, Modifier.size(17.dp), tint = if (on) Pill else TextHi); Spacer(Modifier.width(6.dp)) }
-        Text(label, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = if (on) Pill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+private fun TagFiles(vm: AppViewModel, ids: List<String>) {
+    if (ids.isEmpty()) return
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp)) {
+        val gap = 8.dp
+        val room = maxWidth - 40.dp
+        val each = when (ids.size) { 1 -> room; 2 -> (room - gap) / 2; else -> (room - gap * 2) / 2.3f }
+        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        androidx.compose.foundation.lazy.LazyRow(
+            Modifier.fillMaxWidth(), state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(list, androidx.compose.foundation.gestures.snapping.SnapPosition.Start),
+        ) {
+            items(ids.size, key = { ids[it] }) { i ->
+                val doc = vm.document(ids[i])
+                Row(
+                    Modifier.width(each).heightIn(min = 58.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(10.dp)
+                        .semantics(mergeDescendants = true) {},
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TypeSquare(doc?.let { formatTag(it.format) }.orEmpty(), 30.dp, 36.dp)
+                    Text(vm.titleOf(ids[i]), fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
+                }
+            }
+        }
     }
 }
 
@@ -133,8 +146,6 @@ private fun RefChip(icon: Int?, label: String, on: Boolean, onClick: () -> Unit)
 private fun StackHeader(vm: AppViewModel, stack: app.smartconvo.engine.library.Folder?) {
     val nav = LocalNav.current
     var menu by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().bleed(12.dp).padding(horizontal = BAR_INSET).padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         BackButton({ nav.pop() })
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Tint), contentAlignment = Alignment.Center) {
@@ -143,40 +154,20 @@ private fun StackHeader(vm: AppViewModel, stack: app.smartconvo.engine.library.F
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(stack?.name?.let { "#$it" } ?: "Tag", fontFamily = Serif, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Tag · " + (stack?.docIds?.size ?: 0).let { if (it == 1) "1 file" else "$it files" }, fontSize = 14.sp, color = Muted, maxLines = 1)
+            Text((stack?.docIds?.size ?: 0).let { if (it == 1) "1 file" else "$it files" }, fontSize = 14.sp, color = Muted, maxLines = 1)
         }
         if (stack != null) Box {
             Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable { menu = true }.semantics { contentDescription = "Stack menu"; role = Role.Button },
+                Modifier.size(48.dp).clip(CircleShape).clickable { menu = true }.semantics { contentDescription = "Tag menu"; role = Role.Button },
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.nk_more), null, Modifier.size(22.dp), tint = TextHi) }
             DropdownMenu(menu, { menu = false }, containerColor = Card, shape = RoundedCornerShape(22.dp)) {
                 DropdownMenuItem(
-                    text = { Text("Rename tag", fontSize = 16.sp) },
-                    leadingIcon = { Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(22.dp), tint = TextHi) },
-                    onClick = { menu = false; renaming = true },
-                )
-                DropdownMenuItem(
-                    text = { Text("Clear this chat", fontSize = 16.sp) },
+                    text = { Text("Clear chat", fontSize = 16.sp) },
                     leadingIcon = { Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(22.dp), tint = TextHi) },
-                    onClick = { menu = false; vm.clearChat() },
-                )
-                HorizontalDivider(color = Line)
-                DropdownMenuItem(
-                    text = { Text("Delete tag", fontSize = 16.sp, color = Danger) },
-                    leadingIcon = { Icon(painterResource(R.drawable.nk_trash), null, Modifier.size(22.dp), tint = Danger) },
-                    onClick = { menu = false; deleting = true },
+                    onClick = { menu = false; vm.clearChatWithUndo() },
                 )
             }
         }
     }
-    if (renaming && stack != null) TextPrompt("Rename tag", null, stack.name, "Save", onDismiss = { renaming = false }) {
-        vm.renameFolder(stack.id, it); renaming = false; null
-    }
-    if (deleting && stack != null) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { deleting = false }, containerColor = Card,
-        title = { Text("Delete the tag #${stack.name}?") }, text = { Text("Only the tag goes. Its files stay in My Space.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { deleting = false; nav.pop(); vm.deleteFolder(stack.id) }) { Text("Delete", color = Danger) } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = false }) { Text("Keep") } },
-    )
 }

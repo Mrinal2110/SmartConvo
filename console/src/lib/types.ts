@@ -24,16 +24,22 @@ export type Overview = {
 };
 
 export type ReportItem = {
-  target: "community" | "publication"; id: string; count: number; reasons: Record<string, number>;
+  target: "community" | "publication" | "photo"; id: string; count: number; reasons: Record<string, number>;
   details: string[]; first_at: string; last_at: string; title: string | null; community: string | null;
   community_id: string | null; status: string | null; verified: boolean; kind: string | null; mime: string | null;
   allow_saving: boolean; auto_hidden: boolean; owner: string | null; owner_strikes: number;
+  photo_url?: string | null;
 };
 
 export type Community = {
   id: string; handle: string; name: string; description: string; status: string; verified: boolean;
   followers: number; publications: number; reports: number; created_at: string; removed_at: string | null;
-  removed_reason: string | null; owner: string | null; admins: number; demo?: boolean;
+  removed_reason: string | null; owner: string | null; admins: number;
+  kind?: string; owner_name?: string | null;
+  /** Only sent to admins. */
+  owner_uid?: string | null;
+  /** What the person who made it said for the verified tick: their role and an official website or email. */
+  check?: { role: string; proof: string } | null;
 };
 
 export type Publication = {
@@ -41,26 +47,59 @@ export type Publication = {
   community_id: string; community_handle: string | null; community_name: string | null; verified: boolean;
   reports: number; allow_saving: boolean; created_at: string; published_at: string | null; removed_at: string | null;
   removed_reason: string | null; purge_after: string | null; purged_at: string | null; author: string | null;
-  demo?: boolean; saves?: number; discussions?: number;
+  useful?: number; reposts?: number; author_name?: string | null;
+  /** Only sent to admins. */
+  author_uid?: string | null;
 };
+
+export type Space = { files: number; pages: number; words: number; pictures: number; tables: number; topics: number };
 
 export type Content = {
   totals: { communities: number; publications: number; follows: number; saves: number; reactions: number;
-    demo_communities: number; demo_publications: number };
-  top: { id: string; name: string; handle: string; followers: number; publications: number; verified: boolean; demo: boolean }[];
+    /** Everything people keep in My Space, added up. */
+    space?: Space };
 };
 
-export type DemoStatus = {
-  counts: { communities: number; publications: number; handles: number; follows: number; users?: number; people_follows?: number };
-  plan: { communities: number; publications: number };
+/** What an admin can give a person: Community, or the AI button. */
+export type What = "community" | "ai";
+export type Person = { uid: string; name: string; username: string | null; place: string; created_at: string | null; details: boolean };
+export type AccessOptions = { places: string[]; accounts: number; in_community: number; sees_ai: number };
+export type Match = {
+  what: What; on: boolean; by: "filter" | "list" | "name";
+  place?: string; joined_days?: number | null; did?: "" | "week" | "files" | "details";
+  order?: "new" | "active" | "old" | "random"; seed?: number; limit?: number; list?: string[]; q?: string;
 };
+export type Matched = { people: Person[]; matches: number; already: number; missing: string[] };
+export type Group = { id: string; name: string; count: number; community: boolean; ai: boolean };
+/** The install QR code and how it spreads. A person counts once. */
+export type Installs = {
+  code: { url: string | null; total: number; in_range: number };
+  series: { day: string; count: number }[];
+  places: { place: string; count: number }[];
+};
+export type GroupFull = Group & { people: Person[] };
 
 export type UserRow = {
   uid: string; email_masked: string; providers: string[]; created_at: string | null; last_sign_in: string | null;
   disabled: boolean | null; strikes: number; role: Role | null; exists: boolean;
   usage: Partial<Record<Platform, { app_version: string | null; first_seen: string | null; last_seen: string | null }>>;
   communities?: { id: string; handle: string; status: string }[]; publications?: number;
+  /** 22 Dec: gave the details that open Home; an admin let them into Community (both matter while the lock is on). */
+  details_given?: boolean; community?: boolean; ai?: boolean; came_by?: "plain" | null;
+  name?: string; username?: string | null; place?: string;
+  /** What they added in My Space, as totals only. */
+  space?: Space;
+  registration?: { first_name: string; last_name: string; country: string; state: string; city: string;
+    mobile_masked: string; completed_at: string | null } | null;
+  community_access?: { on: boolean; by: string | null; at: string | null };
 };
+
+/** The kinds of community, the same list as the server's (cloud/smartcloud/communities/api.py KINDS). */
+export const COMMUNITY_KINDS = {
+  school: "School", government: "Government", company: "Company", residents: "Residents", club: "Club",
+  books: "Books", coaching: "Coaching", society: "Society", other: "Other",
+} as const;
+export type CommunityKind = keyof typeof COMMUNITY_KINDS;
 
 export type AuditEntry = {
   id: string; at: string; actor: string | null; role: string; action: string; target_kind: string; target_id: string;
@@ -77,7 +116,7 @@ export type Home = {
   page_size: number; pages: number; preload: number; pull_refresh: boolean; pull_dp: number;
   hide_head: boolean; hide_after_dp: number; show_again_dp: number;
   keyword_chips: boolean; edge_dots: boolean; lit_by: "visible" | "top"; chip_sp: number; chip_opacity: number; chip_lit_scale: number;
-  side_dp: number; gap_dp: number; card_pad_dp: number; corner_dp: number; title_sp: number; body_sp: number; desc_lines: number; card_min_dp: number;
+  side_dp: number; gap_dp: number; card_pad_dp: number; corner_dp: number; headline_sp: number; title_sp: number; body_sp: number; desc_lines: number; card_min_dp: number;
   focus_border: boolean; show_source: boolean; show_date: boolean; show_verified: boolean; show_pinned: boolean; show_type_tag: boolean;
   show_file_size: boolean; show_card_keywords: boolean; show_reason: boolean; mark_keywords: boolean; show_file: boolean;
   show_bookmark: boolean; show_loved: boolean; show_ask: boolean; show_counts: boolean; show_char_count: boolean; show_end: boolean;
@@ -103,17 +142,33 @@ export type InkButton = {
 export type Motion = {
   type_on: boolean; type_lps: number; type_max_ms: number;
   plane_ms: number; plane_close_ms: number; hide_btn_ms: number; space_lines: boolean;
+  /** 22 Dec: My Space rows, holding Delete, hashtags drifting during an upload. */
+  row_delay_ms: number; details_ms: number; delete_hold_ms: number; tag_drift_s: number;
 };
+
+/** 22 Dec: what a file's details show. */
+export type Files = {
+  expand_in_space: boolean; show_opened: boolean; show_keywords: boolean; show_top_word: boolean; show_picture_text: boolean;
+};
+
+/** 22 Dec: chat with a file. */
+export type Chat = { text_sp: number; spotlight: boolean; source_line: boolean };
 
 export type Settings = {
   moderation: {
-    auto_hide_reports: number; new_account_days: number; strict_after_strikes: number;
+    auto_hide_reports: number; new_account_days: number; strict_after_strikes: number; communities_total: number;
     limits_new: Record<string, number>; limits_old: Record<string, number>;
   };
   switches: { usage_paused: boolean; publishing_paused: boolean; premium_gate: boolean };
   home: Home;
   ink_button: InkButton;
   motion: Motion;
+  files: Files;
+  chat: Chat;
+  /** With the lock on: how many posts Home shows before the details are given. */
+  access: { preview_posts: number };
+  /** Read before signing in and in Settings. A line starting with "# " is a heading. */
+  legal: { privacy: string; terms: string };
   bounds: Record<string, [number, number]>;
   editable: boolean;
   info: {
@@ -122,7 +177,11 @@ export type Settings = {
   };
 };
 
-export type Page<T> = { items: T[]; next: string | null };
+export type Page<T> = { items: T[]; next: string | null; total?: number };
+
+export type Hashtag = {
+  id: string; tag: string; uses: number; kind: CommunityKind; pinned: boolean; hidden: boolean; last_used: string | null;
+};
 
 export type Audience = {
   days: number; small: number;

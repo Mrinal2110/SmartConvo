@@ -9,7 +9,7 @@ a user sends is stored, except scrubbed learning signals when the user has agree
 import os
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -20,7 +20,7 @@ from .signals import Signal, open_store
 
 PUBLISHED_PACK = Path(os.environ.get("SC_PUBLISHED_PACK", Path(__file__).resolve().parent.parent / "packs" / "published"))
 
-app = FastAPI(title="SmartConvo cloud helper", version="0.9.4", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="dore", version="0.9.4", docs_url=None, redoc_url=None, openapi_url=None)
 light = limiter(RateLimiter(per_minute=30, burst=10))
 _store = None
 
@@ -53,14 +53,10 @@ class SignalIn(BaseModel):
 
 
 if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off until the project exists
-    from .communities.api import router as communities_router
-    app.include_router(communities_router)
-    from .communities.social import router as social_router
-    app.include_router(social_router)
-    from .communities.people import router as people_router
-    app.include_router(people_router)
-    from .communities.tagstore import router as hashtags_router
-    app.include_router(hashtags_router)
+    from .communities import access, api, config, legal, pages, people, social, tagstore
+    app.include_router(api.jobs)
+    for part in (api, access, social, people, pages, tagstore):
+        app.include_router(part.router, dependencies=[Depends(access.check)])
     from .answer_review import router as admin_router  # kit 23: Answer review page for moderators
     app.include_router(admin_router)
 
@@ -68,6 +64,7 @@ if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off 
     # no GitHub: a redirect to a 10-minute link to the APK CI put in the Community bucket (app/latest.json).
     from fastapi.responses import RedirectResponse
 
+    # One app for everyone (Bru, 22 Dec): nothing in it opens Community, only an admin does.
     @app.api_route("/get", methods=["GET", "HEAD"], dependencies=[Depends(light)])
     def get_app() -> RedirectResponse:
         from .communities import backend as _backend
@@ -77,6 +74,22 @@ if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off 
         if latest is None:
             raise HTTPException(404, "no tester build yet")
         return RedirectResponse(be.download_url(latest["path"]), status_code=302, headers={"Cache-Control": "no-store"})
+
+
+    # Read before anyone signs in, and by app stores: no sign-in here.
+    from fastapi.responses import HTMLResponse
+
+    @app.get("/v1/legal/{name}", dependencies=[Depends(light)])
+    def legal_text(name: str) -> dict:
+        if name not in legal.TITLES:
+            raise HTTPException(404, "no such page")
+        return {"title": legal.TITLES[name], "text": config.get("legal")[name]}
+
+    @app.get("/privacy", response_class=HTMLResponse, dependencies=[Depends(light)])
+    @app.get("/terms", response_class=HTMLResponse, dependencies=[Depends(light)])
+    def legal_page(request: Request) -> str:
+        name = request.url.path.strip("/")
+        return legal.page(name, config.get("legal")[name])
 
 
 # Cloud Run's front end answers 404 for paths ending in "z", so /health is the public one.

@@ -87,7 +87,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -287,7 +286,7 @@ fun AskScreen(
         // The page is sized once from the tallest the chat area has been (keyboard closed), so it never resizes.
         var stagePx by remember(docId) { mutableIntStateOf(0) }
         val doneTurns = vm.chat.filter { it.state == TurnState.DONE && it.answer != null }
-        val shown = doneTurns.firstOrNull { it.seq == spotSeq } ?: doneTurns.lastOrNull()
+        val shown = doneTurns.firstOrNull { it.seq == spotSeq } ?: doneTurns.lastOrNull { live.containsKey(it.seq) } // opening a chat again is a new visit: the page stays blurred until the next answer
         val lit = spotOn && remember(shown?.seq, shown?.answer, vm.documents) { spotlightLit(vm, docId!!, shown?.answer) }
         val density = LocalDensity.current
         // Messages fade out completely before they reach the lit passage, and come back as you scroll down.
@@ -331,7 +330,7 @@ fun AskScreen(
                             onCheck = { checking = turn }, onReport = { reporting = turn },
                             footer = { a -> app.smartconvo.communities.CommunitiesEntry.AnswerFooter(vm, turn.question, a) },
                             bubble = single, lit = lit && turn.seq == shown?.seq, overPage = spotOn,
-                            showSource = !single || !spotOn || vm.showWherePref, whereOnly = single,
+                            showSource = !single || !spotOn || vm.showWherePref, whereOnly = single, folded = stackId != null,
                         )
                     }
                     val prev = turns.getOrNull(i - 1)
@@ -374,9 +373,10 @@ fun AskScreen(
         Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = if (imeVisible) 8.dp else (if (embedded) 14.dp else NAV_SPACE - 8.dp) + (if (home) LocalDockSpace.current else 0.dp)).navigationBarsPadding()) {
             if (token != null) MentionList(token.sigil, suggestions, type = { t -> (t as? Scope.OneDocument)?.let { d -> vm.document(d.docId)?.format?.let(::formatTag) } ?: (t as? Scope.InFolder)?.let { "STACK" } }, onPick = ::pick)
             target?.let { t -> if (token == null) ScopeChip(vm.mentionLabel(t) ?: "", t is Scope.InFolder) { target = null } }
+            val askHint = stackId?.let { id -> val n = vm.folders.firstOrNull { it.id == id }?.docIds?.size ?: 0; if (n == 2) "Ask both files" else if (n > 2) "Ask all $n files" else null } ?: "Ask this file"
             // The message bar: one slim row, like any chat app: add, the text, voice, send.
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(30.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(30.dp))
+                Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(18.dp))
                     .padding(start = 6.dp, end = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -389,7 +389,7 @@ fun AskScreen(
                 TextField(
                     value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).focusRequester(composer),
-                    placeholder = { Text(if (listening) "Listening…" else if (!home) "Ask dore…" else "Ask dore, or type / for a file", color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text(if (listening) "Listening…" else if (!home) askHint else "Ask dore, or type / for a file", color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     maxLines = 4,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
@@ -425,7 +425,7 @@ fun AskScreen(
     checking?.let { t -> AnswerCheckSheet(vm, t, onClose = { checking = null }) }
     reporting?.let { t -> AnswerCheckSheet(vm, t, onClose = { reporting = null }, reportOnly = true) }
     if (showingHistory) {
-        ModalBottomSheet(
+        Panel(
             onDismissRequest = { showingHistory = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
@@ -497,7 +497,7 @@ private fun ScopeChip(label: String, stack: Boolean, onClear: () -> Unit) {
 @Composable
 private fun RoundAction(icon: ImageVector, description: String, background: Color, tint: Color, enabled: Boolean = true, size: Dp = 48.dp, outlined: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(background).then(if (outlined) Modifier.border(1.dp, Line, CircleShape) else Modifier)
+        Modifier.size(size).clip(RoundedCornerShape(14.dp)).background(background).then(if (outlined) Modifier.border(1.dp, Line, RoundedCornerShape(14.dp)) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
@@ -527,7 +527,7 @@ private fun scopeIcon(s: Scope): ImageVector = when (s) {
     is Scope.OneDocument -> kit(app.smartconvo.R.drawable.nk_file)
 }
 
-internal fun countLabel(n: Int) = if (n == 1) "1 document" else "$n documents"
+internal fun countLabel(n: Int) = if (n == 1) "1 file" else "$n files"
 
 /**
  * One question and its answer: the question in a soft grey bubble on the right with its time, the answer
@@ -553,6 +553,8 @@ fun TurnView(
     showSource: Boolean = true,
     /** In a single file's chat the file name is the title already: show only page, paragraph and lines. */
     whereOnly: Boolean = false,
+    /** A tag's chat: one line ("2 files") that folds open to each file, where in it, and the words. */
+    folded: Boolean = false,
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -562,7 +564,7 @@ fun TurnView(
             Column(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp)).background(Card2).padding(horizontal = 16.dp, vertical = 12.dp)) {
                 // Home: the file it was asked in ("@bank"), as a small gold tag over the question.
                 turn.mention?.let { m -> Text((if (turn.target is Scope.InFolder) "#" else "/") + m, fontSize = 12.sp, color = GoldText, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 2.dp)) }
-                Text(turn.question, fontSize = 16.sp, lineHeight = 22.sp)
+                Text(turn.question, fontSize = MotionGate.chat.textSp.sp, lineHeight = (MotionGate.chat.textSp * 1.45f).sp)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -641,7 +643,8 @@ fun TurnView(
                         // again live in the long-press menu, so the chat stays clean.
                         // The source as one quiet capsule: a hairline, a small page mark and the source in gold words.
                         // Kit: the source as a card under the answer: where it is, and the words it came from on the warm tint.
-                        if (showSource && whereOnly && a.citations.isNotEmpty()) Row(
+                        if (showSource && folded && a.citations.isNotEmpty()) FoldedSources(a, onOpenSource)
+                        else if (showSource && whereOnly && a.citations.isNotEmpty()) Row(
                             Modifier.padding(top = 10.dp).clip(RoundedCornerShape(9.dp)).border(1.dp, Line, RoundedCornerShape(9.dp))
                                 .pressable(label = "Show the source") { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenSource(a) }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -671,6 +674,40 @@ fun TurnView(
                             }
                         }
                         footer(a)
+                }
+            }
+        }
+    }
+}
+
+/** The sources of an answer from several files, folded into one line (Bru, 22 Dec). A row opens its place in the file. */
+@Composable
+private fun FoldedSources(a: AnswerRecord, onOpenSource: (AnswerRecord) -> Unit) {
+    var open by remember(a) { mutableStateOf(false) }
+    val reduce = LocalReduceMotion.current
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(if (reduce) 0 else 300, easing = Motion.Sheet), label = "fold")
+    val files = a.citations.map { it.docId }.distinct().size
+    Column(Modifier.padding(top = 4.dp)) {
+        Row(
+            Modifier.clip(RoundedCornerShape(10.dp)).pressable(label = if (open) "Hide where this came from" else "Show where this came from") { open = !open }.heightIn(min = 44.dp).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (files == 1) displayTitle(a.citations.first().docName) else "$files files", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Muted, modifier = Modifier.weight(1f, fill = false))
+            Icon(painterResource(app.smartconvo.R.drawable.nk_down), null, Modifier.padding(start = 5.dp).size(15.dp).graphicsLayer { rotationZ = turn }, tint = Muted)
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            open,
+            enter = androidx.compose.animation.expandVertically(tween(if (reduce) 0 else 300, easing = Motion.Sheet), expandFrom = Alignment.Top) + fadeIn(tween(if (reduce) 0 else 180, 80)),
+            exit = androidx.compose.animation.shrinkVertically(tween(if (reduce) 0 else 220, easing = Motion.Sheet), shrinkTowards = Alignment.Top) + fadeOut(tween(if (reduce) 0 else 90)),
+        ) {
+            Column {
+                a.citations.distinctBy { it.docId to it.blockOrdinal }.forEach { c ->
+                    HorizontalDivider(color = Line)
+                    Column(Modifier.fillMaxWidth().pressable(label = "Open ${displayTitle(c.docName)}") { onOpenSource(a.copy(citations = listOf(c) + (a.citations - c))) }.padding(vertical = 8.dp)) {
+                        Text(displayTitle(c.docName), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
+                        c.locator.describe().takeIf { it.isNotBlank() }?.let { Text(it.split(", ").joinToString(" · ").replaceFirstChar { x -> x.uppercase() }, fontSize = 13.sp, color = Muted) }
+                        c.spanText.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = TextHi, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(4.dp)).background(Gold.copy(alpha = 0.22f)).padding(horizontal = 4.dp, vertical = 1.dp)) }
+                    }
                 }
             }
         }
@@ -798,6 +835,7 @@ internal fun sourceHint(a: AnswerRecord): String =
 @Composable
 internal fun RevealText(text: String, animate: Boolean) {
     val reduce = LocalReduceMotion.current
+    val size = MotionGate.chat.textSp.sp
     val end = text.length.toFloat()
     // Decided once per answer: whether this answer plays the reveal. The caller's flag may flip to false a moment
     // after the answer arrives; that must never stop the reveal half-way (it used to leave the words invisible).
@@ -818,14 +856,14 @@ internal fun RevealText(text: String, animate: Boolean) {
         }
     }
     val done = finished || progress.value >= end
-    if (done) { Text(text, fontSize = 17.sp, lineHeight = 26.sp, modifier = Modifier.testTag("answer-shown")); return }
+    if (done) { Text(text, fontSize = size, lineHeight = size * 1.5f, modifier = Modifier.testTag("answer-shown")); return }
     val shown = buildAnnotatedString {
         append(text)
         // Letters not yet typed are transparent, so spaces and line breaks stay exactly as final.
         val typed = progress.value.toInt().coerceIn(0, text.length)
         if (typed < text.length) addStyle(SpanStyle(color = Color.Transparent), typed, text.length)
     }
-    Text(shown, fontSize = 17.sp, lineHeight = 26.sp, color = TextHi, modifier = Modifier.testTag("answer-revealing").clearAndSetSemantics { this.text = AnnotatedString(text) })
+    Text(shown, fontSize = size, lineHeight = size * 1.5f, color = TextHi, modifier = Modifier.testTag("answer-revealing").clearAndSetSemantics { this.text = AnnotatedString(text) })
 }
 
 /** Five thin bars that follow the microphone's loudness while listening (static bars when motion is reduced). */

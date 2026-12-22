@@ -35,8 +35,12 @@ def mask(email: str | None) -> str:
     return f"{name[:1]}•••@{domain}"
 
 
-def row(record, profile: dict, staff_doc: dict | None) -> dict:
-    """One account as the console lists it. record: firebase_admin.auth.UserRecord (or None)."""
+def row(record, profile: dict, staff_doc: dict | None, known: dict | None = None) -> dict:
+    """One account as the console lists it. record: firebase_admin.auth.UserRecord (or None); known: the saved groups."""
+    from ..communities import access
+    from . import grants
+    known = access.groups(backend.get().db) if known is None else known
+    admin = bool((staff_doc or {}).get("active")) and (staff_doc or {}).get("role") == "admin"
     usage = profile.get("usage") or {}
     return {
         "uid": record.uid if record else profile.get("_uid"),
@@ -51,7 +55,29 @@ def row(record, profile: dict, staff_doc: dict | None) -> dict:
         "usage": {p: {"app_version": u.get("app_version"), "first_seen": _iso(u.get("first_seen")),
                       "last_seen": _iso(u.get("last_seen"))} for p, u in usage.items() if isinstance(u, dict)},
         "exists": record is not None,
+        # Whether they gave the details that open Home, and whether an admin let them into Community.
+        "details_given": bool((profile.get("registration") or {}).get("completed_at")),
+        "community": admin or access.allowed(profile, "community", known),
+        "ai": admin or access.allowed(profile, "ai", known),
+        "came_by": profile.get("came_by"),
+        **{k: v for k, v in grants.person("", profile).items() if k in ("name", "username", "place")},
+        # My Space, as totals only: the app never sends file names or text.
+        "space": {k: sum(int(d.get(k) or 0) for d in (profile.get("space") or {}).values())
+                  for k in ("files", "pages", "words", "pictures", "tables", "topics")},
     }
+
+
+def mask_mobile(number: str | None) -> str:
+    return f"{number[:3]}•••••{number[-3:]}" if number else ""
+
+
+def registration(profile: dict) -> dict | None:
+    """What the person registered with, the number masked; revealing it is logged like the email."""
+    d = profile.get("registration")
+    if not d:
+        return None
+    return {**{k: d.get(k) or "" for k in ("first_name", "last_name", "country", "state", "city")},
+            "mobile_masked": mask_mobile(d.get("mobile")), "completed_at": _iso(d.get("completed_at"))}
 
 
 def records(uids: list[str]) -> dict:
@@ -95,6 +121,7 @@ def erase(uid: str) -> dict:
     the person's own notes and reports, push tokens, and the communities they own with all their
     publications and files. Communities they help run as an admin lose them as an admin. Counters and
     replay records expire by TTL within a week. The audit log keeps the uid only."""
+    from ..communities import pages, people, social
     be = backend.get()
     db = be.db
     fs = _fs()
@@ -126,9 +153,16 @@ def erase(uid: str) -> dict:
         handle = (c.to_dict() or {}).get("handle")
         if handle:
             db.collection("handles").document(handle).delete()
+        pages.erase_community(be, c.id)
         c.reference.delete()
     counts["communities"], counts["publications"] = len(owned), pubs
+    people.erase(db, uid)
+    social.erase(db, uid)
+    pages.erase(be, uid)  # the questions they asked communities, and their photo
     user = db.collection("users").document(uid)
+    username = (user.get().to_dict() or {}).get("username")
+    if username:
+        db.collection("handles").document(username).delete()
     counts["inbox"] = _delete_query(db, user.collection("inbox"))
     user.delete()
     from firebase_admin import auth

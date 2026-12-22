@@ -3,7 +3,7 @@ unfollow, remove a follower, and a person's profile. Following a person brings t
 your Home feed (api.feed adds the communities they own).
 
 One record per follow in people_follows/{follower}_{followee}. Counters on users/{uid} (followers_people,
-following_people) change in the same transaction. Only first names and @usernames are shown, as elsewhere.
+following_people) change in the same transaction. Names and @usernames are shown, as elsewhere.
 Everything is erased with the account (api.delete_me calls erase()).
 """
 
@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import require_app
 from . import backend, rules
-from .api import Caller, _fs, _now, caller, community_out, publication_out
+from .api import Caller, _fs, _iso, _now, caller, community_out, publication_out, shown_name, tally
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 LIST_MAX = 500
@@ -32,11 +32,10 @@ def _edge(db, a: str, b: str) -> bool:
 
 def person_out(db, uid: str, me: str, d: dict | None = None) -> dict:
     d = d if d is not None else (db.collection("users").document(uid).get().to_dict() or {})
-    name = (d.get("name") or "").strip()
     you_follow = _edge(db, me, uid) if uid != me else False
     follows_you = _edge(db, uid, me) if uid != me else False
-    return {"username": d.get("username"), "name": name.split(" ")[0] if name else "Reader", "bio": d.get("bio", ""),
-            "followers": int(d.get("followers_people", 0)), "following": int(d.get("following_people", 0)),
+    return {"username": d.get("username"), "name": shown_name(d), "bio": d.get("bio", ""),
+            "place": d.get("place", ""), "since": _iso(d.get("created_at")), "followers": int(d.get("followers_people", 0)), "following": int(d.get("following_people", 0)),
             "you_follow": you_follow, "follows_you": follows_you, "friend": you_follow and follows_you,
             "me": uid == me, "demo": bool(d.get("demo"))}
 
@@ -72,7 +71,11 @@ def follow_person(username: str, c: Caller = Depends(caller)) -> dict:
     uid = _uid_for(db, username)
     if uid == c.uid:
         raise HTTPException(422, "you can't follow yourself")
-    _set(db, c.uid, uid, True)
+    if _set(db, c.uid, uid, True):  # a new follow brings all their communities, also any stopped before
+        for s in db.collection("follow_skips").where(filter=_fs().FieldFilter("uid", "==", c.uid)).limit(500).stream():
+            if s.to_dict().get("owner_uid") == uid:
+                s.reference.delete()
+        tally(db, [uid], "followers", "new_follower", c.uid, "", "")
     return person_out(db, uid, c.uid)
 
 
@@ -122,8 +125,7 @@ def my_people(c: Caller = Depends(caller)) -> dict:
 
     def row(uid: str) -> dict:
         d = users.get(uid, {})
-        name = (d.get("name") or "").strip()
-        return {"username": d.get("username"), "name": name.split(" ")[0] if name else "Reader", "bio": d.get("bio", ""),
+        return {"username": d.get("username"), "name": shown_name(d), "bio": d.get("bio", ""),
                 "you_follow": uid in ing_ids, "follows_you": uid in ers_ids, "friend": uid in ing_ids and uid in ers_ids,
                 "demo": bool(d.get("demo"))}
 
@@ -150,6 +152,9 @@ def person_profile(username: str, c: Caller = Depends(caller)) -> dict:
              .where(filter=fs.FieldFilter("status", "==", "ready"))
              .order_by("published_at", direction=fs.Query.DESCENDING).limit(20))
         posts += [(s.id, s.to_dict()) for s in q.stream()]
+    from .pages import _documents, community_totals
+    out["totals"] = community_totals(_documents(db, ids))  # counts of what they shared in communities, never My Space
+    out["files"] = out["totals"]["files"]
     posts.sort(key=lambda x: x[1].get("published_at") or 0, reverse=True)
     out["posts"] = [publication_out(pid, d) for pid, d in posts[:20]]
     return out
@@ -168,21 +173,38 @@ def search_people(q: str = Query(min_length=1, max_length=40), c: Caller = Depen
     return {"people": [person_out(db, s.id, c.uid, s.to_dict()) for s in snaps if s.id != c.uid]}
 
 
+def follows_through_owner(db, uid: str, owner: str, cid: str) -> bool:
+    return (db.collection("people_follows").document(f"{uid}_{owner}").get().exists
+            and not db.collection("follow_skips").document(f"{uid}_{cid}").get().exists)
+
+
+def skip_community(db, uid: str, cid: str) -> None:
+    """[uid] follows this community's owner but not this community."""
+    owner = (db.collection("communities").document(cid).get().to_dict() or {}).get("owner_uid")
+    if owner and db.collection("people_follows").document(f"{uid}_{owner}").get().exists:
+        db.collection("follow_skips").document(f"{uid}_{cid}").set(
+            {"uid": uid, "community_id": cid, "owner_uid": owner, "created_at": _now()})
+
+
 def followed_people_communities(db, uid: str) -> list[str]:
-    """Communities owned by the people [uid] follows (their posts come into Home)."""
+    """Communities owned by the people [uid] follows, without the ones [uid] stopped."""
     fs = _fs()
+    skips = {s.to_dict()["community_id"] for s in
+             db.collection("follow_skips").where(filter=fs.FieldFilter("uid", "==", uid)).limit(500).stream()}
     people = [s.to_dict()["followee"] for s in
               db.collection("people_follows").where(filter=fs.FieldFilter("follower", "==", uid)).limit(LIST_MAX).stream()]
     out = []
     for i in range(0, len(people), 30):
         out += [s.id for s in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "in", people[i:i + 30]))
-                .limit(200).stream() if (s.to_dict() or {}).get("status") == "active"]
+                .limit(200).stream() if (s.to_dict() or {}).get("status") == "active" and s.id not in skips]
     return out
 
 
 def erase(db, uid: str) -> None:
     """Called by DELETE /me: every follow to or from this person, counters kept honest."""
     fs = _fs()
+    for s in db.collection("follow_skips").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
+        s.reference.delete()
     col = db.collection("people_follows")
     for s in col.where(filter=fs.FieldFilter("follower", "==", uid)).limit(2000).stream():
         db.collection("users").document(s.to_dict()["followee"]).set({"followers_people": fs.Increment(-1)}, merge=True)

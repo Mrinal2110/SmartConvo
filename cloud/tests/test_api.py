@@ -41,6 +41,39 @@ def test_rate_limit():
     assert 429 in codes
 
 
+def test_a_new_install_id_does_not_reset_the_limit():
+    """The address the platform adds last counts, not what the caller writes before it."""
+    def call(i, last):
+        return client.post("/v1/interpret", json={"schema_version": 1, "app_version": "0.9.3", "question": "rent"},
+                           headers={**DOC, "X-SC-Install": f"new-{i}", "X-Forwarded-For": f"10.0.0.{i % 250}, {last}"}).status_code
+    codes = [call(i, "203.0.113.7") for i in range(140)]
+    assert codes[0] != 429 and codes[-1] == 429
+    assert call(1, "203.0.113.8") != 429
+
+
+def test_word_text_is_read_in_one_pass():
+    import io
+    import time
+    import zipfile
+
+    from smartcloud.communities import rules
+    word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+    def docx(xml):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("word/document.xml", xml)
+        return out.getvalue()
+    good = docx('<w:p><w:pPr/><w:r><w:t xml:space="preserve">Late fee </w:t></w:r><w:r><w:t>is ten.</w:t></w:r></w:p><w:p w:x="1"><w:r><w:t>Pay by Friday.</w:t></w:r></w:p>')
+    assert "Late fee is ten." in " ".join(b["text"] for b in rules.extract_blocks(good, word))
+    began = time.monotonic()
+    for xml in ("<w:p>" * 400_000, "<w:t " * 400_000, "<w:tbl" * 400_000):
+        rules.extract_blocks(docx(xml), word)
+        rules.file_facts(docx(xml), word)
+    assert time.monotonic() - began < 5
+    assert rules._word_xml(docx("a" * (rules.WORD_XML_MAX + 10))) == "a" * rules.WORD_XML_MAX
+
+
 def test_app_check_token():
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 

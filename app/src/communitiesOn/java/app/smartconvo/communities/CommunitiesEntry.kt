@@ -22,6 +22,7 @@ import app.smartconvo.engine.Outcome
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Blue
 import app.smartconvo.ui.CommunitiesHost
+import app.smartconvo.ui.PlanGate
 import app.smartconvo.ui.Scope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -63,6 +64,7 @@ object CommunitiesEntry {
     fun init(app: Application) {
         context = app
         Links.init(app)
+        Saves.init(app)
         PushTokens.init(app)
         Dore.init(app)
         Usage.init(app)
@@ -74,6 +76,21 @@ object CommunitiesEntry {
         PushTokens.register()
     }
 
+    /** The bookmarked files My Space lists: those whose copy isn't on this phone already (a copy has its own row). */
+    fun savedFiles(onPhone: Set<String>): List<app.smartconvo.ui.SavedFile> =
+        Saves.rows.filter { r -> Links.forFile(r.pid, r.file)?.docId !in onPhone }.map(SavedRow::asSavedFile)
+
+    fun unsave(id: String) = Saves.remove(id)
+
+    /** The file is leaving My Space: its bookmark goes with it. Returns what brings the bookmark back, null when it had none. */
+    fun dropBookmark(docId: String): (() -> Unit)? = Links.byDoc[docId]?.let { Saves.drop(it.publicationId, it.file) }
+
+    /** Whether this person may post in Community at all (it is hidden from everyone else). */
+    val canPost: Boolean get() = Dore.configured && Dore.signedIn.value && !PlanGate.communityLocked
+
+    /** The community a My Space file came from; null for the person's own files. */
+    fun sourceOf(docId: String): String? = Links.byDoc[docId]?.communityName?.takeIf { it.isNotBlank() }
+
     @Composable
     fun Screen(host: CommunitiesHost) = CommunityHome(host)
 
@@ -84,16 +101,25 @@ object CommunitiesEntry {
     /** Communities in the app's one Search page. */
     @Composable
     fun SearchResults(host: CommunitiesHost, query: String, withPeople: Boolean = false) {
-        if (Dore.configured && Dore.signedIn.value) CommunitySearchResults(host, query, withPeople)
+        if (Dore.configured && Dore.signedIn.value && !PlanGate.communityLocked) CommunitySearchResults(host, query, withPeople)
     }
+
+    private val COMMUNITY_PAGES = setOf("community", "publish", "create", "notes", "person")
+    private val FEED_PAGES = setOf("publication", "read", "activity")
 
     /** Community pages opened full screen over the places, by route. */
     @Composable
     fun Route(host: CommunitiesHost, route: String, arg: String) {
+        // A page the lock covers never opens, whichever button or alert led here (the server refuses it too).
+        val closed = PlanGate.communityLocked && route in COMMUNITY_PAGES
+        if (closed || (PlanGate.homeLocked && route in FEED_PAGES)) {
+            androidx.compose.runtime.LaunchedEffect(route) { if (PlanGate.homeLocked) PlanGate.ask = true; host.back() }
+            return
+        }
         when (route) {
             "publication" -> PublicationPage(host, arg)
-            "community" -> CommunityPage(host, arg)
-            "publish" -> PublishPage(host, arg)
+            "community" -> CommunityPage(host, arg.substringBefore('|'), if (arg.endsWith("|questions")) 2 else 0)
+            "publish" -> NewPostPage(host, arg)
             "create" -> CreatePage(host)
             "notes" -> {
                 val c = Seen.communities[arg]
@@ -105,8 +131,11 @@ object CommunitiesEntry {
             "people" -> PeoplePage(host, arg.toIntOrNull() ?: 0)
             "person" -> PersonPage(host, arg)
             "search" -> androidx.compose.runtime.LaunchedEffect(route) { host.back(); host.openSearch() }
-            "inbox" -> InboxPage(host)
+            "inbox" -> ActivityPage(host)
+            "legal" -> LegalPage(arg, host.back)
             "saved" -> SavedPage(host)
+            "read" -> ReadPage(host, arg)
+            "saved-file" -> SavedFilePage(host, arg)
             else -> androidx.compose.runtime.LaunchedEffect(route) { host.back() }
         }
     }
@@ -122,11 +151,21 @@ object CommunitiesEntry {
         val signed = Dore.signedIn.value
         val uid = if (signed) Dore.uid else null
         var restoring by remember(uid) { mutableStateOf(uid != null && !Dore.setupDone.value) }
+        // What is open for this account decides the first place and the dock, so it is known before they show: the last
+        // answer kept on the phone (dore still opens offline), or the server's the first time.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        var asking by remember(uid) { mutableStateOf(!HomeCache.use(context, uid) && uid != null) }
+        androidx.compose.runtime.LaunchedEffect(uid) {
+            Saves.hideCopy = vm::hide
+            if (asking) { kotlinx.coroutines.withTimeoutOrNull(8_000) { HomeCache.refreshLook(context) }; asking = false }
+            if (uid != null) InstallCode.send(context, uid) // counted after the first page is up; it opens nothing
+        }
         // The welcome guide is for a new account or a first sign-in on this phone: someone who opened the app
         // already signed in and set up (an existing tester after an update) doesn't see it.
         val fresh = remember { !signed || !Dore.setupDone.value }
         androidx.compose.runtime.LaunchedEffect(uid) {
             vm.useAccount(uid)
+            Saves.use(uid)
             if (uid != null && !Dore.setupDone.value) {
                 val p = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { Api.myProfile() }.getOrNull() }
                 if (p != null && p.setupDone) {
@@ -140,10 +179,17 @@ object CommunitiesEntry {
         when {
             !Dore.configured -> SignInMissingScreen()
             !signed -> SignInScreen()
-            restoring -> app.smartconvo.ui.LaunchHold()
+            restoring || (asking && Dore.setupDone.value) -> app.smartconvo.ui.LaunchHold()
             !Dore.setupDone.value -> SetupScreen(vm)
             (fresh || vm.welcomeReplay) && !vm.welcomed -> app.smartconvo.ui.WelcomeGuide(vm, slides = vm.welcomeReplay)
-            else -> content()
+            else -> {
+                // My Space in numbers for the profile: counted here, only the totals are sent.
+                androidx.compose.runtime.LaunchedEffect(uid, vm.documents) {
+                    kotlinx.coroutines.delay(3_000) // several files added together are counted once
+                    if (uid != null) runCatching { SpaceTotals.update(context, uid, vm.documents, vm.originals) }
+                }
+                content()
+            }
         }
     }
 
@@ -165,13 +211,17 @@ object CommunitiesEntry {
         runCatching { Api.reportAnswers(queue) }.onSuccess { prefs.edit().putString("answer_reports", "[]").apply() }
     }
 
+    /** Settings > Notifications, for this phone. */
+    val notifications: Boolean get() = PushTokens.enabled
+    fun setNotifications(on: Boolean) = PushTokens.set(on)
+
     val accountName: String? get() = if (Dore.configured) Dore.displayName else null
     val accountEmail: String? get() = if (Dore.configured) Dore.email else null
     val accountKind: String get() = if (Dore.isGoogle) "Google account" else "Email account"
     val usageShared: Boolean get() = analytics
     suspend fun signOut(context: android.content.Context) = Dore.signOut(context)
     /** Deletes the account on the server, then [wipe] clears this account's data on the phone, then signs out. */
-    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Dore.deleteAccount(context, wipe)
+    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Dore.deleteAccount(context) { Saves.erase(); wipe() }
 
     /**
      * Settings row for DoRe staff only: opens DoRe Console in the browser, where the person signs in with

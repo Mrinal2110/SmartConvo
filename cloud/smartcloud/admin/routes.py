@@ -11,16 +11,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..auth import RateLimiter, limiter, require_app
-from ..communities import audit, backend, config
-from ..communities.api import ModerateIn, apply_moderation, blob_paths
+from ..communities import access, audit, backend, config
+from ..communities.api import KIND_PATTERN, ModerateIn, apply_moderation, blob_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
-from . import analytics, audience, demo, official, users
+from . import analytics, audience, demo, grants, official, users
 from .auth import Staff, admin_fresh, admin_only, any_staff, scheduler_job
 
 LIMIT = RateLimiter(per_minute=120, burst=40)  # per client address; staff are few, this only stops runaway loops
 router = APIRouter(prefix="/v1/admin", dependencies=[Depends(require_app), Depends(limiter(LIMIT))])
 router.include_router(official.router)
 router.include_router(demo.router)
+router.include_router(grants.router)
 PAGE = 50
 
 
@@ -93,6 +94,8 @@ def content(s: Staff = Depends(any_staff)) -> dict:
         "demo_communities": count(coms.where(filter=fs.FieldFilter("demo", "==", True))),
         "demo_publications": count(pubs.where(filter=fs.FieldFilter("demo", "==", True))),
     }
+    space = [x for _, d in grants.everyone(db) for x in (d.get("space") or {}).values()]
+    totals["space"] = {k: sum(int(x.get(k) or 0) for x in space) for k in ("files", "pages", "words", "pictures", "tables", "topics")}
     top = []
     for snap in coms.order_by("followers", direction=fs.Query.DESCENDING).limit(8).stream():
         d = snap.to_dict() or {}
@@ -126,6 +129,20 @@ def moderate(body: ConsoleModerateIn, s: Staff = Depends(any_staff)) -> dict:
                             via="console")
 
 
+def _reported_photo(db, uid: str) -> dict:
+    """What staff need to judge a reported profile photo: the photo itself and whose it is."""
+    from ..communities.pages import _photo
+    d = db.collection("users").document(uid).get().to_dict() or {}
+    try:
+        url = _photo(backend.get(), uid, uid)["url"]
+    except HTTPException:
+        url = None
+    return {"title": d.get("name") or d.get("username"), "community": None, "community_id": None,
+            "status": "hidden" if d.get("photo_hidden") else "shown", "verified": False, "kind": None, "mime": None,
+            "allow_saving": False, "auto_hidden": d.get("photo_hidden") == "reports", "owner": _short(uid),
+            "owner_strikes": int(d.get("strikes", 0)), "photo_url": url}
+
+
 @router.get("/reports")
 def reports(s: Staff = Depends(any_staff)) -> dict:
     """Open reports grouped by item, oldest first. Reporter identity never leaves the server."""
@@ -143,6 +160,9 @@ def reports(s: Staff = Depends(any_staff)) -> dict:
         g["first_at"], g["last_at"] = min(g["first_at"], r["created_at"]), max(g["last_at"], r["created_at"])
     out = []
     for g in groups.values():
+        if g["target"] == "photo":
+            out.append({**{k: _iso(v) for k, v in g.items()}, **_reported_photo(db, g["id"])})
+            continue
         col = "communities" if g["target"] == "community" else "publications"
         snap = db.collection(col).document(g["id"]).get()
         d = snap.to_dict() if snap.exists else {}
@@ -173,41 +193,94 @@ _PUBLICATION_FIELDS = ("title", "kind", "mime", "size", "status", "community_id"
 
 @router.get("/library/communities")
 def library_communities(status: str | None = Query(default=None, pattern="^(active|hidden|removed)$"),
+                        q: str | None = Query(default=None, max_length=60),
+                        tick: str | None = Query(default=None, pattern="^(asked|verified)$"),
                         cursor: str | None = Query(default=None, max_length=40),
                         s: Staff = Depends(any_staff)) -> dict:
+    """tick=asked: the owner said who they are and nobody has decided yet. q: the start of any word of the name, or the handle."""
     db = backend.get().db
     fs = _fs()
-    q = db.collection("communities")
+    query = db.collection("communities")
     if status:
-        q = q.where(filter=fs.FieldFilter("status", "==", status))
-    q = _cursor(q.order_by("created_at", direction=fs.Query.DESCENDING), "communities", cursor).limit(PAGE)
-    items = []
-    for snap in q.stream():
-        d = snap.to_dict() or {}
-        items.append({"id": snap.id, **{k: _iso(d.get(k)) for k in _COMMUNITY_FIELDS},
-                      "owner": _short(d.get("owner_uid")), "admins": len(d.get("admins") or [])})
-    return {"items": items, "next": items[-1]["id"] if len(items) == PAGE else None}
+        query = query.where(filter=fs.FieldFilter("status", "==", status))
+    query = query.order_by("created_at", direction=fs.Query.DESCENDING)
+    asked = {}
+    if tick == "asked":
+        asked = {x.id for x in db.collection("community_checks").stream() if not (x.to_dict() or {}).get("later_at")}
+
+    def fits(i: str, d: dict) -> bool:
+        return (tick != "asked" or (i in asked and not d.get("verified"))) and (tick != "verified" or bool(d.get("verified"))) \
+            and (not q or _starts(q, d.get("name"), d.get("handle")))
+    rows, more = _page(query, "communities", cursor, fits if tick or q else None)
+    owners = _names(db, [d.get("owner_uid") for _, d in rows])
+    items = [{"id": i, **{k: _iso(d.get(k)) for k in _COMMUNITY_FIELDS}, "kind": d.get("kind", "other"),
+              "owner": _short(d.get("owner_uid")), "owner_name": owners.get(d.get("owner_uid"), ""),
+              **({"owner_uid": d.get("owner_uid")} if s.admin else {}), "admins": len(d.get("admins") or [])} for i, d in rows]
+    # What the owner said about themselves when making it, to check before giving the verified mark.
+    refs = [db.collection("community_checks").document(i["id"]) for i in items]
+    checks = {x.id: x.to_dict() for x in (db.get_all(refs) if refs else []) if x.exists}
+    for i in items:
+        i["check"] = {k: checks[i["id"]].get(k, "") for k in ("role", "proof")} if i["id"] in checks else None
+    return {"items": items, "next": items[-1]["id"] if more else None}
+
+
+def _starts(q: str, *texts) -> bool:
+    want = " ".join(q.casefold().split()).lstrip("@")
+    return any(f" {want}" in f" {(t or '').casefold()}" for t in texts)
+
+
+def _page(query, col: str, cursor: str | None, fits=None) -> tuple[list[tuple[str, dict]], bool]:
+    """One page, newest first. A search reads on until the page is full or SCAN items were looked at."""
+    query = _cursor(query, col, cursor)
+    if fits is None:
+        rows = [(x.id, x.to_dict() or {}) for x in query.limit(PAGE + 1).stream()]
+    else:
+        rows = []
+        for x in query.limit(grants.SCAN).stream():
+            if fits(x.id, d := x.to_dict() or {}):
+                rows.append((x.id, d))
+                if len(rows) > PAGE:
+                    break
+    return rows[:PAGE], len(rows) > PAGE
+
+
+def _names(db, uids: list) -> dict[str, str]:
+    refs = [db.collection("users").document(u) for u in {u for u in uids if u}]
+    return {x.id: (x.to_dict() or {}).get("name") or "" for x in (db.get_all(refs) if refs else []) if x.exists}
+
+
+@router.post("/library/communities/{cid}/tick-later")
+def tick_later(cid: str, s: Staff = Depends(any_staff)) -> dict:
+    """"Not now" on a verified mark: it leaves the waiting list. The mark can still be given from the library."""
+    db = backend.get().db
+    ref = db.collection("community_checks").document(cid)
+    if not ref.get().exists:
+        raise HTTPException(404, "nobody asked for this one")
+    ref.update({"later_at": datetime.now(timezone.utc), "later_by": s.uid})
+    audit.write(db, s.uid, s.role, "library.tick_later", "community", cid)
+    return {"ok": True}
 
 
 @router.get("/library/publications")
 def library_publications(status: str | None = Query(default=None, pattern="^(draft|ready|hidden|removed|withdrawn|failed)$"),
+                         q: str | None = Query(default=None, max_length=60),
                          community_id: str | None = Query(default=None, max_length=40),
                          cursor: str | None = Query(default=None, max_length=40),
                          s: Staff = Depends(any_staff)) -> dict:
     db = backend.get().db
     fs = _fs()
-    q = db.collection("publications")
+    query = db.collection("publications")
     if community_id:
-        q = q.where(filter=fs.FieldFilter("community_id", "==", community_id))
+        query = query.where(filter=fs.FieldFilter("community_id", "==", community_id))
     if status:
-        q = q.where(filter=fs.FieldFilter("status", "==", status))
-    q = _cursor(q.order_by("created_at", direction=fs.Query.DESCENDING), "publications", cursor).limit(PAGE)
-    items = []
-    for snap in q.stream():
-        d = snap.to_dict() or {}
-        items.append({"id": snap.id, **{k: _iso(d.get(k)) for k in _PUBLICATION_FIELDS},
-                      "author": _short(d.get("author_uid"))})
-    return {"items": items, "next": items[-1]["id"] if len(items) == PAGE else None}
+        query = query.where(filter=fs.FieldFilter("status", "==", status))
+    rows, more = _page(query.order_by("created_at", direction=fs.Query.DESCENDING), "publications", cursor,
+                       (lambda _, d: _starts(q, d.get("title"), d.get("community_name"))) if q else None)
+    authors = _names(db, [d.get("author_uid") for _, d in rows])
+    items = [{"id": i, **{k: _iso(d.get(k)) for k in _PUBLICATION_FIELDS}, "author": _short(d.get("author_uid")),
+              "author_name": authors.get(d.get("author_uid"), ""), **({"author_uid": d.get("author_uid")} if s.admin else {})}
+             for i, d in rows]
+    return {"items": items, "next": items[-1]["id"] if more else None}
 
 
 @router.get("/publications/{pid}/preview")
@@ -221,7 +294,7 @@ def preview(pid: str, s: Staff = Depends(any_staff)) -> dict:
     audit.write(be.db, s.uid, s.role, "publication.preview", "publication", pid)
     if d.get("kind") == "text":
         return {"kind": "text", "title": d.get("title"), "text": d.get("text", "")}
-    if not d.get("storage_path") or d.get("purged_at"):
+    if not d.get("storage_path") or d.get("purged_at") or "f0" in (d.get("files_gone") or {}):
         raise HTTPException(404, "the file is no longer stored")
     return {"kind": "file", "title": d.get("title"), "mime": d.get("mime"), "size": d.get("size"),
             "url": be.download_url(d["storage_path"]), "expires_in": backend.SIGNED_URL_MINUTES * 60}
@@ -230,26 +303,34 @@ def preview(pid: str, s: Staff = Depends(any_staff)) -> dict:
 # ------------------------------------------------------------------ users (admins)
 
 @router.get("/users")
-def list_users(q: str | None = Query(default=None, min_length=3, max_length=200),
+def list_users(q: str | None = Query(default=None, min_length=1, max_length=200),
+               show: str = Query(default="all", pattern="^(all|community|none|nodetails|off)$"),
                cursor: str | None = Query(default=None, max_length=128),
                s: Staff = Depends(admin_only)) -> dict:
+    """Newest first. q: the start of a name or username, or an exact email or account id (never part of an email).
+    show: with Community, without it, details not given, or switched off."""
     db = backend.get().db
-    fs = _fs()
+    known, staff = access.groups(db, fresh=True), grants.admins(db)
+    rows = grants.everyone(db)
     if q:
-        rec = users.find(q.strip())
-        if not rec:
-            return {"items": [], "next": None}
-        prof = db.collection("users").document(rec.uid).get()
-        st = db.collection("staff").document(rec.uid).get()
-        return {"items": [users.row(rec, prof.to_dict() if prof.exists else {}, st.to_dict() if st.exists else None)],
-                "next": None}
-    query = _cursor(db.collection("users").order_by("created_at", direction=fs.Query.DESCENDING), "users", cursor)
-    snaps = list(query.limit(PAGE).stream())
-    recs = users.records([s_.id for s_ in snaps])
-    staff_docs = {d.id: d.to_dict() for d in db.get_all([db.collection("staff").document(s_.id) for s_ in snaps])
-                  if d.exists} if snaps else {}
-    items = [users.row(recs.get(s_.id), {**(s_.to_dict() or {}), "_uid": s_.id}, staff_docs.get(s_.id)) for s_ in snaps]
-    return {"items": items, "next": snaps[-1].id if len(snaps) == PAGE else None}
+        rec = users.find(q.strip()) if "@" in q.strip()[1:] or len(q.strip()) > 20 else None
+        rows = [(rec.uid, dict(rows).get(rec.uid, {}))] if rec else [r for r in rows if grants.named(r[1], q)]
+    if show in ("community", "none"):
+        rows = [(u, d) for u, d in rows if (u in staff or access.allowed(d, "community", known)) == (show == "community")]
+    elif show == "nodetails":
+        rows = [(u, d) for u, d in rows if not (d.get("registration") or {}).get("completed_at")]
+    elif show == "off":
+        recs = users.records([u for u, _ in rows])
+        rows = [(u, d) for u, d in rows if u in recs and recs[u].disabled]
+    first = datetime.min.replace(tzinfo=timezone.utc)
+    rows.sort(key=lambda r: (r[1].get("created_at") or first, r[0]), reverse=True)
+    at = next((i + 1 for i, r in enumerate(rows) if r[0] == cursor), 0) if cursor else 0
+    page = rows[at:at + PAGE]
+    recs = users.records([u for u, _ in page])
+    full = {x.id: x.to_dict() or {} for x in db.get_all([db.collection("users").document(u) for u, _ in page])} if page else {}
+    staff_docs = {d.id: d.to_dict() for d in db.get_all([db.collection("staff").document(u) for u, _ in page]) if d.exists} if page else {}
+    return {"items": [users.row(recs.get(u), {**full.get(u, {}), "_uid": u}, staff_docs.get(u), known) for u, _ in page],
+            "total": len(rows), "next": page[-1][0] if at + PAGE < len(rows) else None}
 
 
 def _user_or_404(uid: str):
@@ -270,6 +351,9 @@ def get_user(uid: str, s: Staff = Depends(admin_only)) -> dict:
     out["communities"] = [{"id": c.id, "handle": (c.to_dict() or {}).get("handle"), "status": (c.to_dict() or {}).get("status")}
                           for c in db.collection("communities").where(
                               filter=fs.FieldFilter("owner_uid", "==", uid)).limit(50).stream()]
+    out["registration"] = users.registration(prof.to_dict() or {})
+    given = (prof.to_dict() or {}).get("community_access") or {}
+    out["community_access"] = {"on": bool(given.get("on")), "by": _short(given.get("by")), "at": _iso(given.get("at"))}
     out["publications"] = sum(1 for _ in db.collection("publications").where(
         filter=fs.FieldFilter("author_uid", "==", uid)).select([]).limit(1000).stream())
     return out
@@ -286,6 +370,34 @@ def reveal_email(uid: str, body: ReasonIn, s: Staff = Depends(admin_only)) -> di
     rec = _user_or_404(uid)
     audit.write(backend.get().db, s.uid, s.role, "user.reveal_email", "user", uid, body.reason)
     return {"email": rec.email}
+
+
+@router.post("/users/{uid}/reveal-mobile")
+def reveal_mobile(uid: str, body: ReasonIn, s: Staff = Depends(admin_only)) -> dict:
+    if not body.reason.strip():
+        raise HTTPException(422, "say why you need the number")
+    db = backend.get().db
+    d = db.collection("users").document(uid).get().to_dict() or {}
+    audit.write(db, s.uid, s.role, "user.reveal_mobile", "user", uid, body.reason)
+    return {"mobile": (d.get("registration") or {}).get("mobile") or None}
+
+
+class AccessIn(BaseModel):
+    community: bool
+    reason: str = Field(default="", max_length=300)
+
+
+@router.post("/users/{uid}/access")
+def set_access(uid: str, body: AccessIn, s: Staff = Depends(admin_only)) -> dict:
+    """Lets a person into Community, or takes it away. It matters while the lock is on."""
+    if not body.reason.strip():
+        raise HTTPException(422, "say why")
+    _user_or_404(uid)
+    db = backend.get().db
+    before = bool(((db.collection("users").document(uid).get().to_dict() or {}).get("community_access") or {}).get("on"))
+    access.set_community(db, uid, body.community, s.uid)
+    audit.write(db, s.uid, s.role, "user.access", "user", uid, body.reason, before=before, after=body.community)
+    return {"ok": True, "community": body.community}
 
 
 @router.post("/users/{uid}/disable")
@@ -438,7 +550,8 @@ def get_settings(s: Staff = Depends(any_staff)) -> dict:
     config.invalidate()
     return {"moderation": config.get("moderation"), "switches": config.get("switches"), "home": config.get("home"),
             "ink_button": config.get("ink_button"),
-            "motion": config.get("motion"),
+            "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat"),
+            "access": config.get("access"), "legal": config.get("legal"),
             "bounds": config.BOUNDS, "editable": s.admin,
             "info": {"usage_retention_days": RETENTION_DAYS, "audit_retention_days": audit.RETENTION_DAYS,
                      "removed_hold_days": 30, "ga4_forwarding": bool(GA4_ID and GA4_SECRET),
@@ -453,6 +566,10 @@ class SettingsIn(BaseModel):
     home: dict | None = None
     ink_button: dict | None = None
     motion: dict | None = None
+    files: dict | None = None
+    chat: dict | None = None
+    access: dict | None = None
+    legal: dict | None = None
     reason: str = Field(default="", max_length=300)
 
 
@@ -460,7 +577,7 @@ class SettingsIn(BaseModel):
 def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
     changed = {}
-    for name in ("moderation", "switches", "home", "ink_button", "motion"):
+    for name in ("moderation", "switches", "home", "ink_button", "motion", "files", "chat", "access", "legal"):
         value = getattr(body, name)
         if value is None:
             continue
@@ -481,7 +598,7 @@ def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
 # ------------------------------------------------------------------ hashtags
 
 @router.get("/hashtags")
-def admin_hashtags(kind: str = Query(default="all", pattern="^(all|school|books|society|coaching|other)$"),
+def admin_hashtags(kind: str = Query(default="all", pattern=KIND_PATTERN.replace("^(", "^(all|")),
                    q: str = Query(default="", max_length=60), show: str = Query(default="all", pattern="^(all|pinned|hidden)$"),
                    s: Staff = Depends(any_staff)) -> dict:
     """Every hashtag with its use count (most used first), the kind of community using it most, and its pin and
@@ -543,6 +660,7 @@ def admin_hashtag(tag_id: str, body: HashtagIn, s: Staff = Depends(admin_only)) 
 
 @router.get("/audit")
 def audit_log(action: str | None = Query(default=None, max_length=40),
+              group: str | None = Query(default=None, pattern="^(app|content|people|staff)$"),
               actor: str | None = Query(default=None, max_length=128),
               cursor: str | None = Query(default=None, max_length=40),
               s: Staff = Depends(any_staff)) -> dict:
@@ -558,6 +676,8 @@ def audit_log(action: str | None = Query(default=None, max_length=40),
         if action not in audit.ACTIONS:
             raise HTTPException(422, "unknown action")
         q = q.where(filter=fs.FieldFilter("action", "==", action))
+    elif group:
+        q = q.where(filter=fs.FieldFilter("action", "in", list(audit.GROUPS[group])))
     q = _cursor(q.order_by("at", direction=fs.Query.DESCENDING), "admin_audit", cursor).limit(100)
     items = [{"id": snap.id, **_clean(snap.to_dict() or {}, drop=("expire_at",))} for snap in q.stream()]
     for it in items:

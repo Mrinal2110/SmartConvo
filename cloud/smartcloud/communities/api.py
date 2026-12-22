@@ -17,12 +17,13 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from ..auth import require_app
+from ..auth import RateLimiter, require_app
 from . import audit, backend, config, rules
 from . import hashtags as tagrules
 
 log = logging.getLogger("dore.communities")
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
+jobs = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])  # called by Google's scheduler, not by a person
 
 # Daily limits, the new-account window, strikes and the auto-hide threshold live in config.py (defaults there),
 # so staff can change them from DoRe Console without a deploy.
@@ -49,12 +50,18 @@ def _fs():
 
 class Caller:
     def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False,
-                 email: str = "", role: str = ""):
+                 email: str = "", role: str = "", name: str = "", provider: str = ""):
         self.uid, self.anonymous, self.moderator, self.unverified = uid, anonymous, moderator, unverified
         # Verified email and staff role claim, only used to recognise DoRe admins for admin-only app features.
         self.email, self.role = email, role
+        # What the sign-in itself says: the account's name, and google.com or password.
+        self.name, self.provider = name, provider
         # Set only by the DoRe Console API (admin/official.py) for dore's own content: no daily limits.
         self.official = official
+
+
+# Far above what a person does in the app; it only stops a script.
+_per_account = RateLimiter(per_minute=float(os.environ.get("SC_ACCOUNT_PER_MINUTE", "300")), burst=int(os.environ.get("SC_ACCOUNT_BURST", "150")))
 
 
 def caller(authorization: str | None = Header(default=None)) -> Caller:
@@ -67,6 +74,8 @@ def caller(authorization: str | None = Header(default=None)) -> Caller:
         raise HTTPException(403, "this account is blocked")
     except Exception:
         raise HTTPException(401, "sign-in expired, sign in again")
+    if not _per_account.allow(claims["uid"]):
+        raise HTTPException(429, "too many requests, try again in a minute")
     provider = (claims.get("firebase") or {}).get("sign_in_provider", "")
     # Google, or email and password (0.9.0); no guests. SC_SIGN_IN_PROVIDERS can narrow it.
     allowed = {p.strip() for p in os.environ.get("SC_SIGN_IN_PROVIDERS", "google.com,password").split(",") if p.strip()}
@@ -75,7 +84,7 @@ def caller(authorization: str | None = Header(default=None)) -> Caller:
     unverified = provider == "password" and not claims.get("email_verified", False)
     email = str(claims.get("email") or "").lower() if claims.get("email_verified") else ""
     return Caller(claims["uid"], provider == "anonymous", bool(claims.get("moderator")), unverified,
-                  email=email, role=str(claims.get("role") or ""))
+                  email=email, role=str(claims.get("role") or ""), name=str(claims.get("name") or ""), provider=provider)
 
 
 def full_account(c: Caller = Depends(caller)) -> Caller:
@@ -104,8 +113,9 @@ def _profile(db, uid: str) -> dict:
     """users/{uid}: account age (from Firebase Auth, read once) and strikes from upheld reports."""
     ref = db.collection("users").document(uid)
     snap = ref.get()
-    if snap.exists:
-        return snap.to_dict()
+    have = snap.to_dict() or {}
+    if have.get("created_at"):
+        return have
     from firebase_admin import auth
     created = _now()
     try:
@@ -114,12 +124,17 @@ def _profile(db, uid: str) -> dict:
             created = datetime.fromtimestamp(ms / 1000, timezone.utc)
     except Exception:
         pass
-    data = {"created_at": created, "strikes": 0}
+    data = {"created_at": created, "strikes": have.get("strikes", 0)}
     ref.set(data, merge=True)
-    return data
+    return {**have, **data}
 
 
 OFFICIAL_LIMIT = 500  # dore's own content, posted by staff from the Console
+
+
+def shown_name(d: dict) -> str:
+    """The name others see on a profile, comments and questions: the full one (Bru, 22 Dec; it was the first name)."""
+    return " ".join((d.get("name") or "").split()) or "Reader"
 
 
 def _limit_for(profile: dict, kind: str) -> int:
@@ -163,12 +178,20 @@ def community_out(cid: str, d: dict, following: bool | None = None) -> dict:
     out = {"id": cid, "handle": d["handle"], "name": d["name"], "description": d.get("description", ""),
            "kind": d.get("kind", "other"),
            "verified": bool(d.get("verified")), "followers": d.get("followers", 0),
-           "publications": d.get("publications", 0), "created_at": _iso(d.get("created_at"))}
+           "publications": d.get("publications", 0), "created_at": _iso(d.get("created_at")),
+           # The poster's upload time (None: no poster); GET /communities/{cid}/poster gives the picture.
+           "poster_at": _iso(d.get("poster_at")), "poster_ratio": d.get("poster_ratio"),
+           # What readers may do with new posts here, and whether the owner has promised the right to share.
+           "allow_ask": d.get("allow_ask", True), "allow_saving": bool(d.get("allow_saving")),
+           "rights_confirmed": bool(d.get("rights_confirmed_at"))}
     if following is not None:
         out["following"] = following
     return out
 
 
+# The kinds of community (Bru, 22 Dec: today's list and the new design's together).
+KINDS = ("school", "government", "company", "residents", "club", "books", "coaching", "society", "other")
+KIND_PATTERN = "^(" + "|".join(KINDS) + ")$"
 MAX_FILES = 5  # files in one post (Master, 20 Dec): the main file plus up to 4 more
 
 
@@ -181,9 +204,28 @@ def files_out(d: dict) -> list[dict]:
     """The post's files in order. File 0 is the main file (its name is the title); 1-4 are the extra files."""
     if d.get("kind") != "file":
         return []
-    first = {"index": 0, "name": d.get("title", ""), "mime": d.get("mime"), "size": d.get("size"), "pages": d.get("pages")}
-    return [first] + [{"index": i + 1, "name": f.get("name", ""), "mime": f.get("mime"), "size": f.get("size"),
-                       "pages": f.get("pages")} for i, f in enumerate(d.get("files") or [])]
+    views, words = d.get("file_views") or {}, d.get("file_keywords") or {}
+    rows = [{"name": d.get("title", ""), "mime": d.get("mime"), "size": d.get("size"), "pages": d.get("pages")}]
+    rows += [{k: f.get(k, "" if k == "name" else None) for k in ("name", "mime", "size", "pages")} for f in d.get("files") or []]
+    counted, talk = d.get("file_words") or {}, d.get("file_comments") or {}
+    others = sum(max(0, n) for n in talk.values())  # the main file has the rest of the post's comments
+    facts, kept = d.get("file_facts") or {}, d.get("file_saves")
+    # views: how many people opened the file. keywords: that file's own, best first (empty for a scan).
+    # words: how long it is (null: a scan, or a post from before they were counted). tables, pictures: null when not
+    # known. saves: how many people have the file in My Space (every file of a post, for saves before 22 Dec).
+    return [{"index": i, **f, "views": max(0, views.get(f"f{i}", 0)), "keywords": words.get(f"f{i}") or [],
+             "words": counted.get(f"f{i}") or None,
+             **{k: (facts.get(f"f{i}") or {}).get(k) for k in ("tables", "pictures")},
+             "saves": max(0, d.get("saves", 0) if kept is None else kept.get(f"f{i}", 0)),
+             "gone": f"f{i}" in (d.get("files_gone") or {}),  # the publisher deleted it; the post stays
+             "comments": max(0, talk.get(f"f{i}", 0) if i else d.get("discussions", 0) - others)}
+            for i, f in enumerate(rows)]
+
+
+def still_there(p: dict, file: int) -> None:
+    """A file its publisher deleted can't be opened, downloaded or saved any more, while the post stays (Bru, 22 Dec)."""
+    if f"f{file}" in (p.get("files_gone") or {}):
+        raise HTTPException(410, "this file is no longer available")
 
 
 def publication_out(pid: str, d: dict) -> dict:
@@ -194,6 +236,8 @@ def publication_out(pid: str, d: dict) -> dict:
             "document_date": d.get("document_date"),
             # The publisher's choice: readers may keep a copy in their own library (offline). Off unless chosen.
             "allow_saving": bool(d.get("allow_saving")),
+            # Readers may chat with it. On unless the publisher turned it off.
+            "allow_ask": d.get("allow_ask", True),
             "category": d.get("category", "other"), "description": d.get("description", ""),
             "pages": d.get("pages"), "contents": d.get("contents") or [],
             "has_cover": bool(d.get("cover_path")), "allow_discussions": d.get("allow_discussions", True),
@@ -223,6 +267,24 @@ def _is_admin(d: dict, uid: str) -> bool:
     return uid == d.get("owner_uid") or uid in (d.get("admins") or [])
 
 
+def _name_ref(db, name: str):
+    """Where a community's name is held, so two can't have the same one. Capitals, spaces and punctuation don't make a
+    name different."""
+    plain = "".join(ch for ch in name.casefold() if ch.isalnum()) or name.casefold()
+    return db.collection("community_names").document(hashlib.sha256(plain.encode()).hexdigest()[:32])
+
+
+def _name_taken(db, name: str, holder: dict | None) -> bool:
+    """[holder]: what [_name_ref] holds. A community that was removed gives its name back. Communities made before
+    names were held are found by their name."""
+    if holder:
+        d = db.collection("communities").document(holder["community_id"]).get().to_dict() or {}
+        if d.get("status") in ("active", "hidden"):
+            return True
+    same = db.collection("communities").where(filter=_fs().FieldFilter("name_lc", "==", name.lower())).limit(20).stream()
+    return any((s.to_dict() or {}).get("status") in ("active", "hidden") for s in same)
+
+
 def _follows(db, uid: str, cid: str) -> bool:
     return db.collection("follows").document(f"{uid}_{cid}").get().exists
 
@@ -233,7 +295,13 @@ class CommunityIn(BaseModel):
     handle: str = Field(default="", max_length=31)  # empty: made from the name (communities show only a name)
     name: str = Field(min_length=2, max_length=80)
     description: str = Field(default="", max_length=500)
-    kind: str = Field(default="other", pattern="^(school|books|society|coaching|other)$")
+    kind: str = Field(default="other", pattern=KIND_PATTERN)
+    # Asked once when the community is made (round 3, 21 Dec), so a post needs only a description and files.
+    role: str = Field(default="", max_length=80)    # who this person is in the group, e.g. "teacher"
+    proof: str = Field(default="", max_length=200)  # official website or email, for staff to check
+    allow_ask: bool = True
+    allow_saving: bool = False
+    rights_confirmed: bool = False                  # "I'll post only documents this group wrote or may share"
     request_id: str | None = Field(default=None, max_length=64)
 
 
@@ -254,18 +322,20 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
     if problem:
         raise HTTPException(422, problem)
     name = " ".join(body.name.split())
-    if rules.abusive(name) or rules.abusive(body.description):
+    if rules.abusive(name) or rules.abusive(body.description) or rules.abusive(body.role):
         raise HTTPException(422, "choose a different name")
+    if body.proof.strip() and not rules.official_link(body.proof):
+        raise HTTPException(422, "the official link is a website or an email address")
     if not c.moderator:
         copied = (not named_only and rules.imitates(handle, _verified_names(db))) or rules.imitates(name, _verified_names(db))
         if copied:
             raise HTTPException(409, "too close to a verified community's name")
-    profile = _profile(db, c.uid)
-    limit = OFFICIAL_LIMIT if c.official else _limit_for(profile, "community")
+    _profile(db, c.uid)
+    limit = OFFICIAL_LIMIT if c.official else config.get("moderation")["communities_total"]
     cid = uuid.uuid4().hex[:20]
     handle_ref = db.collection("handles").document(handle)
+    name_ref = _name_ref(db, name)
     community_ref = db.collection("communities").document(cid)
-    counter = _counter_ref(db, c.uid, "community")
     req = _request_ref(db, c.uid, body.request_id)
     fs = _fs()
 
@@ -276,15 +346,26 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
             return done
         if handle_ref.get(transaction=txn).exists:  # handles are never reused, even after deletion
             raise HTTPException(409, "this handle is taken")
-        count_snap = counter.get(transaction=txn)
-        _take(txn, counter, count_snap, limit)
+        if _name_taken(db, name, name_ref.get(transaction=txn).to_dict()):
+            raise HTTPException(409, "another community has this name, choose a different one")
+        # Also the ones that were taken down, so removing one doesn't give a new try.
+        made = db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(limit + 1)
+        if sum(1 for _ in made.stream(transaction=txn)) >= limit:
+            raise HTTPException(429, f"you can make {limit} communities for now")
         now = _now()
         data = {"handle": handle, "name": name, "name_lc": name.lower(), "description": body.description.strip(),
                 "search_words": rules.search_words(name, handle), "owner_uid": c.uid, "admins": [], "kind": body.kind,
                 "verified": False, "followers": 0, "publications": 0, "reports": 0, "status": "active",
-                "created_at": now}
+                "created_at": now, "allow_ask": body.allow_ask, "allow_saving": body.allow_saving}
+        if body.rights_confirmed:
+            data.update(rights_confirmed_at=now, rights_confirmed_by=c.uid)
         txn.set(handle_ref, {"community_id": cid, "created_at": now})
+        txn.set(name_ref, {"community_id": cid, "created_at": now})
         txn.set(community_ref, data)
+        if body.role.strip() or body.proof.strip():
+            # Kept apart from the community's own record, which phones may read directly: only staff see these.
+            txn.set(db.collection("community_checks").document(cid),
+                    {"role": " ".join(body.role.split()), "proof": body.proof.strip(), "by": c.uid, "created_at": now})
         return _remember(txn, req, {"community": community_out(cid, data), "topic": f"c_{cid}"})
 
     return run(db.transaction())
@@ -295,7 +376,13 @@ def get_community(cid: str, c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     d = _community(db, cid)
     out = community_out(cid, d, _follows(db, c.uid, cid))
+    if _is_admin(d, c.uid):  # "You: Staff", only for the people who run it
+        check = db.collection("community_checks").document(cid).get().to_dict() or {}
+        out["your_role"] = check.get("role", "") if check.get("by") == c.uid else ""
     out["role"] = "owner" if c.uid == d["owner_uid"] else "admin" if c.uid in d.get("admins", []) else "reader"
+    # Its posts come to me because I follow the person who owns it (and I haven't stopped this one).
+    from .people import follows_through_owner
+    out["through_person"] = follows_through_owner(db, c.uid, d["owner_uid"], cid)
     return out
 
 
@@ -379,6 +466,7 @@ def follow(cid: str, body: FollowIn | None = None, c: Caller = Depends(caller)) 
         if not csnap.exists or csnap.to_dict().get("status") != "active":
             raise HTTPException(404, "community not found")
         fsnap = fref.get(transaction=txn)
+        txn.delete(db.collection("follow_skips").document(f"{c.uid}_{cid}"))
         if fsnap.exists:
             txn.update(fref, {"muted": muted})
         else:
@@ -391,7 +479,11 @@ def follow(cid: str, body: FollowIn | None = None, c: Caller = Depends(caller)) 
 
 @router.delete("/communities/{cid}/follow")
 def unfollow(cid: str, c: Caller = Depends(caller)) -> dict:
+    """Stops this community's posts, also when they come because I follow its owner: I keep following the person and
+    their other communities."""
     db = backend.get().db
+    from .people import skip_community
+    skip_community(db, c.uid, cid)
     fs = _fs()
     cref = db.collection("communities").document(cid)
     fref = db.collection("follows").document(f"{c.uid}_{cid}")
@@ -423,9 +515,11 @@ def following(c: Caller = Depends(caller)) -> dict:
             item = community_out(snap.id, snap.to_dict(), True)
             item["muted"] = f.get("muted", False)
             out.append(item)
-    owned = db.collection("communities").where(filter=_fs().FieldFilter("owner_uid", "==", c.uid)).limit(50).stream()
+    owned = list(db.collection("communities").where(filter=_fs().FieldFilter("owner_uid", "==", c.uid)).limit(50).stream())
     return {"following": out, "owned": [community_out(s.id, s.to_dict()) for s in owned
-                                        if s.to_dict().get("status") == "active"]}
+                                        if s.to_dict().get("status") == "active"],
+            # "2 of 3": every community this account made counts, also ones that were taken down.
+            "made": len(owned), "communities_total": config.get("moderation")["communities_total"]}
 
 
 # ---------------------------------------------------------------- feed
@@ -489,20 +583,27 @@ def _ensure_keywords(db) -> None:
 
 
 @router.get("/posts")
-def posts_by_keyword(keywords: str = Query(min_length=1, max_length=900),
+def posts_by_keyword(keywords: str = Query(default="", max_length=900),
                      before: str | None = Query(default=None, max_length=40),
                      limit: int = Query(default=60, ge=1, le=60), c: Caller = Depends(caller)) -> dict:
     """Keyword (hashtag) search over every published post, not only popular or verified ones: newest first, each
     with the keywords it matched, a page at a time ([before]: the previous page's next_before). The keywords come
-    from the person's own picks on the phone and are not stored."""
+    from the person's own picks on the phone and are not stored. With no keywords sent: every post, newest first."""
     wanted = rules.keyword_list(keywords)
-    if not wanted:
+    if keywords.strip() and not wanted:
         return {"items": [], "next_before": None}
     db = backend.get().db
     fs = _fs()
-    _ensure_keywords(db)
-    q = (db.collection("publications").where(filter=fs.FieldFilter("status", "==", "ready"))
-         .where(filter=fs.FieldFilter("keywords", "array_contains_any", wanted)))
+    from . import access
+    free = access.preview_limit(db, c)
+    if free is not None:
+        if before:
+            return {"items": [], "next_before": None, "locked": True}
+        limit = free
+    q = db.collection("publications").where(filter=fs.FieldFilter("status", "==", "ready"))
+    if wanted:
+        _ensure_keywords(db)
+        q = q.where(filter=fs.FieldFilter("keywords", "array_contains_any", wanted))
     if before:
         try:
             q = q.where(filter=fs.FieldFilter("published_at", "<", datetime.fromisoformat(before.replace("Z", "+00:00"))))
@@ -522,7 +623,21 @@ def posts_by_keyword(keywords: str = Query(min_length=1, max_length=900),
             continue  # hidden or removed community
         have = set(d.get("keywords") or [])
         items.append(publication_out(s.id, d) | {"matched": [k for k in wanted if k in have]})
-    return {"items": items, "next_before": nxt}
+    if free is not None:  # "locked": there is more, and it opens with the details
+        seen = access.take_preview(db, c.uid, [i["id"] for i in items], free)
+        shown = [i for i in items if i["id"] in seen]
+        cut = len(shown) < len(items) or nxt is not None
+        # Newer posts may have pushed the ones they were already shown out of the page above: those stay.
+        for pid in seen - {i["id"] for i in shown}:
+            d = db.collection("publications").document(pid).get().to_dict() or {}
+            have = set(d.get("keywords") or [])
+            if d.get("status") != "ready" or (wanted and not have & set(wanted)):
+                continue
+            if (db.collection("communities").document(d["community_id"]).get().to_dict() or {}).get("status") == "active":
+                shown.append(publication_out(pid, d) | {"matched": [k for k in wanted if k in have]})
+        shown.sort(key=lambda i: i["published_at"] or "", reverse=True)
+        return {"items": shown, "next_before": None, "locked": cut}
+    return {"items": items, "next_before": nxt, "locked": False}
 
 
 @router.get("/communities/{cid}/publications")
@@ -566,15 +681,19 @@ class FileIn(BaseModel):
 
 
 class PublicationIn(BaseModel):
-    title: str = Field(min_length=2, max_length=140)
+    # Empty: the title comes from the file's name, or a text update's first words (round 3: a post asks only for a
+    # description and files).
+    title: str = Field(default="", max_length=140)
+    file_name: str = Field(default="", max_length=200)
     kind: str = Field(pattern="^(file|text)$")
     text: str | None = Field(default=None, max_length=rules.MAX_TEXT_UPDATE)
     mime: str | None = Field(default=None, max_length=100)
     size: int | None = Field(default=None, ge=1)
     sha256: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     document_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    rights_confirmed: bool = False
-    allow_saving: bool = False
+    rights_confirmed: bool = False      # not needed when the community's owner has already promised it
+    allow_saving: bool | None = None    # None: the community's own choice
+    allow_ask: bool | None = None
     category: str = Field(default="other", pattern="^(book|notes|notice|form|other)$")
     description: str = Field(default="", max_length=600)
     pages: int | None = Field(default=None, ge=1, le=5000)
@@ -589,11 +708,26 @@ class PublicationIn(BaseModel):
     files: list[FileIn] = Field(default_factory=list, max_length=MAX_FILES - 1)
 
 
+def _title_for(body: PublicationIn) -> str:
+    """The title sent, or the file's name without its ending ("term_2-timetable.pdf" -> "term 2-timetable"), or a
+    text update's first words."""
+    given = " ".join(body.title.split())
+    if given:
+        return given
+    if body.kind == "text":
+        text = " ".join((body.text or "").split())
+        return text if len(text) <= 80 else text[:80].rsplit(" ", 1)[0]
+    name = body.file_name.strip()
+    stem, dot, ending = name.rpartition(".")
+    return " ".join((stem if dot and stem and len(ending) <= 5 else name).replace("_", " ").split())[:140].strip()
+
+
 @router.post("/communities/{cid}/publications", status_code=201, dependencies=[Depends(publishing_open)])
 def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_account)) -> dict:
     """A draft. For a file, the reply carries a 10-minute signed upload link for exactly that file."""
-    if not body.rights_confirmed:
-        raise HTTPException(422, "confirm that you own this or have the right to share it")
+    title = _title_for(body)
+    if len(title) < 2:
+        raise HTTPException(422, "send a title or the file's name")
     if body.kind == "file":
         if body.mime not in rules.MIME or not body.size or not body.sha256:
             raise HTTPException(422, "send mime (PDF, TXT, DOCX, JPEG or PNG), size and sha256")
@@ -608,7 +742,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         raise HTTPException(422, "a text update needs text")
     elif body.files:
         raise HTTPException(422, "a text update can't carry files")
-    if rules.abusive(body.title) or rules.abusive(body.description):
+    if rules.abusive(title) or rules.abusive(body.description):
         raise HTTPException(422, "choose a different title")
     pin_until = None
     if body.pin_until:
@@ -621,6 +755,10 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
     d = _community(db, cid)
     if not _is_admin(d, c.uid):
         raise HTTPException(403, "only this community's owner or admins can publish")
+    if not (body.rights_confirmed or d.get("rights_confirmed_at")):
+        raise HTTPException(422, "confirm that you own this or have the right to share it")
+    allow_saving = bool(d.get("allow_saving")) if body.allow_saving is None else body.allow_saving
+    allow_ask = d.get("allow_ask", True) if body.allow_ask is None else body.allow_ask
     limit = OFFICIAL_LIMIT if c.official else _limit_for(_profile(db, c.uid), "publication")
     pid = uuid.uuid4().hex[:20]
     pref = db.collection("publications").document(pid)
@@ -636,12 +774,12 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         _take(txn, counter, counter.get(transaction=txn), limit)
         now = _now()
         data = {"community_id": cid, "community_handle": d["handle"], "community_name": d["name"],
-                "verified": bool(d.get("verified")), "title": " ".join(body.title.split()), "kind": body.kind,
+                "verified": bool(d.get("verified")), "title": title, "kind": body.kind,
                 "mime": body.mime if body.kind == "file" else "text/plain", "size": body.size, "sha256": body.sha256,
                 "storage_path": path if body.kind == "file" else None, "status": "draft",
-                "document_date": body.document_date, "rights_confirmed": True, "rights_confirmed_by": c.uid,
-                "rights_confirmed_at": now, "author_uid": c.uid, "created_at": now, "published_at": None,
-                "reports": 0, "allow_saving": body.allow_saving, "category": body.category,
+                "document_date": body.document_date, "rights_confirmed": True, "rights_confirmed_by": c.uid if body.rights_confirmed else d.get("rights_confirmed_by"),
+                "rights_confirmed_at": now if body.rights_confirmed else d.get("rights_confirmed_at"), "author_uid": c.uid, "created_at": now, "published_at": None,
+                "reports": 0, "allow_saving": allow_saving, "allow_ask": allow_ask, "category": body.category,
                 "description": " ".join(body.description.split()), "pages": body.pages,
                 "contents": [x.model_dump() for x in body.contents], "allow_discussions": body.allow_discussions,
                 "notify": body.notify, "pinned_until": pin_until, "discussions": 0, "saves": 0, "reactions": {},
@@ -735,6 +873,15 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     if p["status"] != "draft":
         raise HTTPException(409, "this publication can't be published")
     extra_blocks: list = []
+    file_facts: dict[str, dict] = {}
+
+    def look_at(key: str, content: bytes, mime: str) -> None:
+        try:
+            file_facts[key] = rules.file_facts(content, mime)
+        except Exception:  # noqa: BLE001 - a file it can't look into: its details leave these out
+            log.info("no facts pid=%s %s", pid, key)
+
+    per_file: dict[str, tuple[str, list]] = {}
     if p["kind"] == "file":
         data = be.read_blob(p["storage_path"], rules.MAX_FILE)
         if data is None:
@@ -748,6 +895,8 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
             blocks = rules.extract_blocks(data, p["mime"])
         except Exception:
             blocks = []  # unreadable text (scan): notes still work, the check is just less sure
+        per_file["f0"] = (p.get("title", ""), blocks)
+        look_at("f0", data, p["mime"])
         # Extra files of a multi-file post: each is checked the same way; their words feed hashtags and search
         # (the reader's blocks.json stays the main file's, so passage ids don't change).
         for i, f in enumerate(p.get("files") or []):
@@ -761,9 +910,12 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
                 pref.update({"status": "failed"})
                 raise HTTPException(422, f"file {i + 2} doesn't match what was declared")
             try:
-                extra_blocks += rules.extract_blocks(fdata, f["mime"])
+                found = rules.extract_blocks(fdata, f["mime"])
             except Exception:  # noqa: BLE001 - a scan: no words from it
-                pass
+                found = []
+            extra_blocks += found
+            per_file[f"f{i + 1}"] = (f.get("name", ""), found)
+            look_at(f"f{i + 1}", fdata, f["mime"])
     else:
         blocks = rules.extract_blocks(p["text"].encode(), "text/plain")
     be.write_blob(f"communities/{p['community_id']}/publications/{pid}/blocks.json",
@@ -775,6 +927,9 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     tags = tagrules.merge(tagrules.own(p.get("own_hashtags") or [], hidden), tagrules.pick(p.get("title", ""), p.get("description", ""), words, hidden=hidden))
     # Hashtags join the search keywords, so a reader's picked hashtags find the upload through /posts.
     keywords = list(dict.fromkeys(rules.post_keywords(p.get("title", ""), p.get("description", ""), words) + tags))
+    # Each file's own keywords, for its details on Home.
+    file_keywords = {k: tagrules.pick(name, "", found, hidden=hidden) if found else [] for k, (name, found) in per_file.items()}
+    file_words = {k: sum(len(b["text"].split()) for b in found) for k, (_, found) in per_file.items()}
     cref = db.collection("communities").document(p["community_id"])
     outbox = db.collection("outbox").document(f"pub_{pid}")
 
@@ -785,14 +940,16 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
             return cur
         now = _now()
         txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified")),
-                          "keywords": keywords, "hashtags": tags})
+                          "keywords": keywords, "hashtags": tags, "file_keywords": file_keywords,
+                          "file_words": file_words, "file_facts": file_facts})
         tagstore.count(db, tags, d.get("kind", "other"), +1, batch=txn)
         txn.update(cref, {"publications": fs.Increment(1), "last_published_at": now})
         if cur.get("notify", True):
             txn.set(outbox, {"kind": "topic", "topic": f"c_{p['community_id']}", "status": "pending", "attempts": 0,
                              "title": d["name"], "body": cur["title"], "created_at": now,
                              "data": {"type": "publication", "community_id": p["community_id"], "publication_id": pid}})
-        cur.update(status="ready", published_at=now)
+        cur.update(status="ready", published_at=now, keywords=keywords, hashtags=tags, file_keywords=file_keywords,
+                   file_words=file_words, file_facts=file_facts)
         return cur
 
     out = run(db.transaction())
@@ -805,6 +962,40 @@ def get_publication(pid: str, c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     p = _readable(db, pid, c)[1]
     return {"publication": publication_out(pid, p)}
+
+
+def alert(txn, db, uids: list[str], item_id: str, kind: str, community_id: str, title: str, **more) -> None:
+    """One line in each person's Activity and a push that wakes their phone. Neither carries what was written.
+    [more]: what the line opens (publication_id, passage)."""
+    now = _now()
+    for uid in uids:
+        txn.set(db.collection("users").document(uid).collection("inbox").document(item_id),
+                {"kind": kind, "community_id": community_id, "title": title, "created_at": now, "read": False, **more})
+    txn.set(db.collection("outbox").document(item_id),
+            {"kind": "users", "uids": uids, "status": "pending", "attempts": 0, "created_at": now,
+             "data": {"type": kind, "inbox_id": item_id, "community_id": community_id, **more}})
+
+
+def tally(db, uids: list[str], item_id: str, kind: str, who: str, community_id: str, title: str, **more) -> None:
+    """One quiet line in Activity that counts people until it is read ("5 people found Tides useful"); no push. Each person
+    counts once, so tapping on and off adds nothing. Who they are is kept only to count them and is never sent out."""
+    fs = _fs()
+    for uid in uids:
+        if uid == who:
+            continue
+        ref = db.collection("users").document(uid).collection("inbox").document(item_id)
+
+        @fs.transactional
+        def run(txn, ref=ref):
+            old = ref.get(transaction=txn).to_dict() or {}
+            seen = old.get("by") or []
+            if who in seen:
+                return
+            waiting = [] if old.get("read", True) else seen
+            txn.set(ref, {"kind": kind, "community_id": community_id, "title": title, "created_at": _now(), "read": False,
+                          "count": (old.get("count", 0) if waiting else 0) + 1, "by": [*seen, who][-500:], **more})
+
+        run(db.transaction())
 
 
 def _readable(db, pid: str, c: Caller) -> tuple[dict, dict]:
@@ -829,6 +1020,7 @@ def download(pid: str, file: int = Query(default=0, ge=0, le=MAX_FILES - 1), c: 
     d, p = _readable(db, pid, c)  # any signed-in reader may open a ready upload (Bru, 19 Dec)
     if p["kind"] == "text":
         return {"kind": "text", "text": p["text"], "sha256": p["sha256"], "title": p["title"]}
+    still_there(p, file)
     if file:
         extra = p.get("files") or []
         if file > len(extra):
@@ -862,6 +1054,37 @@ def withdraw(pid: str, c: Caller = Depends(full_account)) -> dict:
     for path in blob_paths(p):
         be.delete_blob(path)
     return {"ok": True}
+
+
+@router.delete("/publications/{pid}/files/{file}")
+def delete_file(pid: str, file: int, c: Caller = Depends(full_account)) -> dict:
+    """The publisher deletes one file. The post, its comments and its other files stay (Bru, 22 Dec); the file and its text
+    go, it leaves the My Space of everyone who saved it, and opening or downloading it answers 410."""
+    be = backend.get()
+    db = be.db
+    fs = _fs()
+    ref = db.collection("publications").document(pid)
+    p = ref.get().to_dict()
+    if p is None or not _is_admin(_community(db, p["community_id"], include_hidden=True), c.uid):
+        raise HTTPException(404, "publication not found")
+    if p["kind"] == "text":
+        raise HTTPException(422, "a text post has no file; delete the post instead")
+    extra = p.get("files") or []
+    if not 0 <= file <= len(extra):
+        raise HTTPException(404, "this post has no such file")
+    base = f"communities/{p['community_id']}/publications/{pid}"
+    ref.update({f"files_gone.f{file}": _now()})  # first: nothing hands out a link to a file that is going
+    be.delete_blob(p["storage_path"] if file == 0 else extra[file - 1]["storage_path"])
+    change = {f"{k}.f{file}": fs.DELETE_FIELD for k in ("file_words", "file_facts", "file_keywords", "file_saves")
+              if f"f{file}" in (p.get(k) or {})}
+    if file == 0:  # its stored text and the picture of its first page go too
+        be.delete_blob(f"{base}/blocks.json")
+        if p.get("cover_path"):
+            be.delete_blob(p["cover_path"])
+        change |= {"cover_path": None, "contents": []}
+    if change:
+        ref.update(change)
+    return {"publication": publication_out(pid, ref.get().to_dict())}
 
 
 # ---------------------------------------------------------------- private notes
@@ -1018,13 +1241,21 @@ def my_questions(c: Caller = Depends(caller)) -> dict:
     return {"questions": [note_out(s.id, s.to_dict(), False) for s in q.stream()]}
 
 
+OLD_ALERTS = ("new_note", "note_reply")
+
+
 @router.get("/me/inbox")
-def inbox(c: Caller = Depends(caller)) -> dict:
+def inbox(every: bool = False, c: Caller = Depends(caller)) -> dict:
+    """Activity. [every]: also the kinds added on 22 Dec (questions, answers, comments and replies), which apps before
+    it show wrongly. "show": whether this person has an Activity at all: something happened to them, or they run a
+    community where something can (Bru, 22 Dec: not everybody needs one)."""
     db = backend.get().db
     q = (db.collection("users").document(c.uid).collection("inbox")
          .order_by("created_at", direction=_fs().Query.DESCENDING).limit(100))
-    return {"items": [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items()}}
-                      for s in q.stream()]}
+    items = [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items() if k != "by"}}
+             for s in q.stream() if every or s.to_dict().get("kind") in OLD_ALERTS]
+    from .pages import _run_by
+    return {"items": items, "show": bool(items) or bool(_run_by(db, c.uid))}
 
 
 @router.post("/me/inbox/{item_id}/read")
@@ -1062,36 +1293,50 @@ def drop_push_token(body: TokenIn, c: Caller = Depends(caller)) -> dict:
 # ---------------------------------------------------------------- reports and moderation
 
 class ReportIn(BaseModel):
-    target: str = Field(pattern="^(community|publication)$")
+    target: str = Field(pattern="^(community|publication|photo)$")  # photo: a person's profile photo, id = username
     id: str = Field(max_length=40)
     reason: str = Field(pattern="^(copyright|impersonation|spam|abuse|privacy|other)$")
     detail: str = Field(default="", max_length=500)
 
 
 @router.post("/reports", status_code=201)
-def report(body: ReportIn, c: Caller = Depends(caller)) -> dict:
+def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
     """One report per person per item. Enough distinct reporters hide the item until a moderator looks."""
     db = backend.get().db
     fs = _fs()
-    col = "communities" if body.target == "community" else "publications"
-    tref = db.collection(col).document(body.id)
-    snap = tref.get()
-    if not snap.exists or snap.to_dict().get("status") not in ("active", "ready"):
-        raise HTTPException(404, "not found")
+    photo = body.target == "photo"
+    if photo:
+        from .people import _uid_for
+        target_id = _uid_for(db, body.id)
+        tref = db.collection("users").document(target_id)
+        person = tref.get().to_dict() or {}
+        if not person.get("photo_at") or person.get("photo_hidden"):
+            raise HTTPException(404, "not found")
+    else:
+        target_id = body.id
+        tref = db.collection("communities" if body.target == "community" else "publications").document(target_id)
+        snap = tref.get()
+        if not snap.exists or snap.to_dict().get("status") not in ("active", "ready"):
+            raise HTTPException(404, "not found")
     limit = _limit_for(_profile(db, c.uid), "report")
     counter = _counter_ref(db, c.uid, "report")
-    rref = db.collection("reports").document(hashlib.sha256(f"{c.uid}:{body.target}:{body.id}".encode()).hexdigest()[:40])
+    rref = db.collection("reports").document(hashlib.sha256(f"{c.uid}:{body.target}:{target_id}".encode()).hexdigest()[:40])
 
     @fs.transactional
     def run(txn):
         if rref.get(transaction=txn).exists:
             return {"ok": True, "duplicate": True}
-        cur = tref.get(transaction=txn).to_dict()
+        cur = tref.get(transaction=txn).to_dict() or {}
         _take(txn, counter, counter.get(transaction=txn), limit)
-        txn.set(rref, {"reporter_uid": c.uid, "target": body.target, "target_id": body.id, "reason": body.reason,
+        txn.set(rref, {"reporter_uid": c.uid, "target": body.target, "target_id": target_id, "reason": body.reason,
                        "detail": body.detail, "status": "open", "created_at": _now()})
+        enough = config.get("moderation")["auto_hide_reports"]
+        if photo:
+            hide = cur.get("photo_reports", 0) + 1 >= enough
+            txn.set(tref, {"photo_reports": fs.Increment(1), **({"photo_hidden": "reports"} if hide else {})}, merge=True)
+            return {"ok": True}
         update = {"reports": fs.Increment(1)}
-        if cur.get("reports", 0) + 1 >= config.get("moderation")["auto_hide_reports"] and not cur.get("verified"):
+        if cur.get("reports", 0) + 1 >= enough and not cur.get("verified"):
             update["status"] = "hidden"
         txn.update(tref, update)
         return {"ok": True}
@@ -1100,11 +1345,31 @@ def report(body: ReportIn, c: Caller = Depends(caller)) -> dict:
 
 
 class ModerateIn(BaseModel):
-    target: str = Field(pattern="^(community|publication)$")
+    target: str = Field(pattern="^(community|publication|photo)$")  # photo: id = the person's uid
     id: str = Field(max_length=40)
     action: str = Field(pattern="^(remove|restore|dismiss|verify|unverify)$")
     strike: bool = False  # count against the owner: new-account limits come back
     reason: str = Field(default="", max_length=300)
+
+
+def _moderate_photo(be, actor_uid: str, body: ModerateIn) -> tuple[str, str]:
+    """remove: the photo is deleted; the person may put up a new one. dismiss and restore: shown again."""
+    ref = be.db.collection("users").document(body.id)
+    cur = ref.get().to_dict()
+    if cur is None:
+        raise HTTPException(404, "not found")
+    if body.action in ("verify", "unverify"):
+        raise HTTPException(422, "only communities carry the badge")
+    before = "hidden" if cur.get("photo_hidden") else "shown"
+    if body.action != "remove":
+        ref.update({"photo_hidden": None, "photo_reports": 0})
+        return before, "shown"
+    from .pages import photo_path
+    ref.update({"photo_hidden": "staff", "photo_reports": 0, "photo_at": None, "photo_removed_by": actor_uid})
+    be.delete_blob(photo_path(body.id))
+    if body.strike:
+        ref.update({"strikes": _fs().Increment(1)})
+    return before, "removed"
 
 
 def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> dict:
@@ -1116,6 +1381,9 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
     written to the audit log."""
     be = backend.get()
     db = be.db
+    if body.target == "photo":
+        before, after = _moderate_photo(be, actor_uid, body)
+        return _close_reports(db, actor_uid, role, body, before, after, via)
     fs = _fs()
     col = "communities" if body.target == "community" else "publications"
     ref = db.collection(col).document(body.id)
@@ -1132,7 +1400,7 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
         ref.update({"verified": body.action == "verify"})
     elif body.action == "remove":
         update = {"status": "removed", "removed_at": _now(), "removed_by": actor_uid, "removed_reason": body.reason,
-                  "status_before_removal": before}
+                  "status_before_removal": before, "removal_strike": body.strike}
         if body.target == "publication" and cur.get("storage_path"):
             update["purge_after"] = _now() + timedelta(days=REMOVED_HOLD_DAYS)
         ref.update(update)
@@ -1143,7 +1411,11 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
         after = cur.get("status_before_removal") or live
         if after in ("removed", "hidden"):
             after = live
-        ref.update({"status": after, "purge_after": fs.DELETE_FIELD, "reports": 0})
+        ref.update({"status": after, "purge_after": fs.DELETE_FIELD, "removal_strike": fs.DELETE_FIELD, "reports": 0})
+        owner = cur.get("owner_uid") or cur.get("author_uid")
+        if before == "removed" and cur.get("removal_strike") and owner:  # taken down by mistake: the strike goes too
+            oref = db.collection("users").document(owner)
+            oref.set({"strikes": max(0, int((oref.get().to_dict() or {}).get("strikes") or 0) - 1)}, merge=True)
     else:  # dismiss
         if before == "hidden":
             after = live
@@ -1157,8 +1429,13 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
         owner = cur.get("owner_uid") or cur.get("author_uid")
         if owner:
             db.collection("users").document(owner).set({"strikes": fs.Increment(1)}, merge=True)
+    return _close_reports(db, actor_uid, role, body, before, after, via)
+
+
+def _close_reports(db, actor_uid: str, role: str, body: ModerateIn, before: str, after: str, via: str) -> dict:
+    """Closes the item's open reports and writes the action to the audit log."""
     closed = 0
-    for r in db.collection("reports").where(filter=fs.FieldFilter("target_id", "==", body.id)).limit(200).stream():
+    for r in db.collection("reports").where(filter=_fs().FieldFilter("target_id", "==", body.id)).limit(200).stream():
         if (r.to_dict() or {}).get("status") == "open":
             r.reference.update({"status": "closed", "closed_by": actor_uid, "closed_at": _now(),
                                 "outcome": body.action})
@@ -1304,8 +1581,10 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
     fs = _fs()
     for f in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream():
         f.reference.delete()
+    from . import pages
     from .people import erase as erase_people
     erase_people(db, c.uid)
+    pages.erase(be, c.uid)
     for t in db.collection("push_tokens").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(50).stream():
         t.reference.delete()
     user = db.collection("users").document(c.uid)
@@ -1325,6 +1604,7 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
             p.reference.delete()
         if d.get("handle"):
             db.collection("handles").document(d["handle"]).delete()
+        pages.erase_community(be, com.id)
         com.reference.delete()
     for r in db.collection("answer_reports").where(filter=fs.FieldFilter("reporter_uid", "==", c.uid)).limit(500).stream():
         r.reference.update({"reporter_uid": None})
@@ -1394,7 +1674,7 @@ SCHEDULER_AUDIENCE = os.environ.get("SC_SCHEDULER_AUDIENCE", "")
 SCHEDULER_EMAIL = os.environ.get("SC_SCHEDULER_EMAIL", "")
 
 
-@router.post("/internal/outbox")
+@jobs.post("/internal/outbox")
 def outbox_job(authorization: str | None = Header(default=None)) -> dict:
     """Retry job for Cloud Scheduler (every few minutes), authenticated with a Google OIDC token."""
     if not SCHEDULER_AUDIENCE or not authorization or not authorization.startswith("Bearer "):
@@ -1432,22 +1712,27 @@ def parse_latest(raw: bytes | None) -> dict | None:
 
 @router.get("/app/look")
 def app_look(c: Caller = Depends(caller)) -> dict:
-    """Home's look, set by admins in DoRe Console (config/home), and the Free/Premium gate (config/switches),
-    with whether this person finished the dore sign-up (which opens Community while the gate is on)."""
+    """Home's look, set by admins in DoRe Console (config/home), and what is open for this person: "home" and
+    "community" in plan (see access.py). The app asks for this before its first page."""
+    from . import access
     db = backend.get().db
     me = db.collection("users").document(c.uid).get().to_dict() or {}
-    signed_up = bool((me.get("premium") or {}).get("signed_up_at"))
-    return {"home": config.get("home"), "plan": {"premium_gate": config.get("switches")["premium_gate"], "signed_up": signed_up},
-            "ink": _ink_for(db, c, me), "motion": config.get("motion")}
+    access.register(db, c, me)
+    admin = _dore_admin(db, c)
+    return {"home": config.get("home"), "plan": access.plan(me, admin, db),
+            "ink": _ink_for(db, me, admin), "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat")}
 
 
-def _ink_for(db, c: Caller, me: dict) -> dict | None:
-    """The AI ink button's settings, only for DoRe admins and the usernames Console lists; None hides the button."""
+def _ink_for(db, me: dict, admin: bool) -> dict | None:
+    """The AI ink button's settings, for DoRe admins and the people Console allows (one by one, in a group, or on the
+    older list of usernames); None hides the button."""
+    from . import access
     ink = config.get("ink_button")
-    if not ink["enabled"] or c.anonymous:
+    if not ink["enabled"]:
         return None
-    allowed = (me.get("username") or "").lower() in ink["allow_usernames"] or _dore_admin(db, c)
-    return {k: v for k, v in ink.items() if k != "allow_usernames"} if allowed else None
+    listed = (me.get("username") or "").lower() in ink["allow_usernames"] and (me.get("ai_access") or {}).get("on") is not False
+    return {k: v for k, v in ink.items() if k != "allow_usernames"} \
+        if admin or listed or access.allowed(me, "ai", access.groups(db)) else None
 
 
 def _dore_admin(db, c: Caller) -> bool:

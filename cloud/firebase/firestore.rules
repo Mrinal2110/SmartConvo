@@ -1,51 +1,8 @@
 rules_version = '2';
-// DoRe Communities. Every write goes through the Cloud Run service (Admin SDK, which these rules don't
-// limit). A phone may only read: public community and publication details, its own follows, its own
-// questions, its own inbox. Notes are readable by the asker and by that community's owner and admins.
+// Every read and write goes through the Cloud Run service (Admin SDK, which these rules don't limit). It decides what
+// each person may see, and leaves out who asked a private question. No phone and no page reads the database directly.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Google, or email and password once the address is confirmed (0.9.0); no guests. Discussions, reactions,
-    // saves and passages (0.9.1) have no rules of their own: only the service reads and writes them.
-    function signedIn() {
-      return request.auth != null && (request.auth.token.firebase.sign_in_provider == 'google.com'
-        || (request.auth.token.firebase.sign_in_provider == 'password' && request.auth.token.email_verified == true));
-    }
-    function community(cid) { return get(/databases/$(database)/documents/communities/$(cid)).data; }
-    function isAdminOf(cid) {
-      let c = community(cid);
-      return request.auth.uid == c.owner_uid || request.auth.uid in c.admins;
-    }
-
-    match /communities/{cid} {
-      allow get: if signedIn() && resource.data.status == 'active';
-      allow list: if signedIn() && resource.data.status == 'active' && request.query.limit <= 50;
-      allow write: if false;
-    }
-    match /publications/{pid} {
-      // Metadata only (the file itself needs a signed link). Text updates carry their text: they are
-      // public posts. Drafts are visible to the people who can finish them.
-      allow get: if signedIn() && (resource.data.status == 'ready' || isAdminOf(resource.data.community_id));
-      allow list: if signedIn() && resource.data.status == 'ready' && request.query.limit <= 50;
-      allow write: if false;
-    }
-    match /follows/{fid} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
-      allow write: if false;
-    }
-    match /notes/{nid} {
-      allow read: if signedIn() && (resource.data.requester_uid == request.auth.uid
-                                    || isAdminOf(resource.data.community_id));
-      allow write: if false;
-    }
-    match /users/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
-      allow write: if false;
-      match /inbox/{item} {
-        allow read: if signedIn() && request.auth.uid == uid;
-        allow write: if false;
-      }
-    }
-    // handles, counters, requests, push_tokens, reports, outbox: server only.
     match /{document=**} {
       allow read, write: if false;
     }

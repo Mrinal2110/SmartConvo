@@ -1,0 +1,15 @@
+# file	question	expected (&& = all, ! = must not appear)	page (- = none)	picture or typed
+Pottery-Notice.docx	who is the teacher	Leela Bose	-	picture
+Pottery-Notice.docx	what is the class fee	1,800	-	picture
+Pottery-Notice.docx	what is the batch size	8 people	-	picture
+Pottery-Notice.docx	what is the price of white clay	310&&!240	-	picture
+Pottery-Notice.docx	when does the studio reopen	12 January 2027	-	typed
+Pottery-Notice.docx	until when is the front desk open	6 pm	-	typed
+Parking-Pass.docx	what is the pass number	PK-3318	-	picture
+Parking-Pass.docx	until when is it valid	30 June 2027	-	picture
+Tree-Drive.pptx	how many trees were planted at Hilltop	95	1	picture
+Tree-Drive.pptx	who is the coordinator	Arif Khan	2	picture
+Tree-Drive.pptx	what is the meeting point	Gate 4	2	picture
+Tree-Drive.pptx	how much is the water tanker	7,500	3	picture
+Tree-Drive.pptx	who is the sponsor	Greenleaf Trust&&!Bluebird	3	picture
+Tree-Drive.pptx	where did volunteers plant trees	three parks	1	typed

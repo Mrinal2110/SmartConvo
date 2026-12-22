@@ -44,6 +44,8 @@ class AnswerEngine(
     private val recovery = Recovery()
     private val followUps = FollowUps()
     private val folderHops = FolderHops()
+    /** In a chat with a tag, every file is asked on its own too. */
+    private val tag = TagAnswers { id -> AnswerEngine(library, today, reader, corrections).also { it.setScope(setOf(id)) } }
     private val stemCache = java.util.WeakHashMap<LibraryIndex, Set<String>>()
 
     /** The documents' words as stems, for choosing synonyms they actually use. */
@@ -57,13 +59,17 @@ class AnswerEngine(
     /** This conversation as role + typed-part messages (oldest first), for history, voice and the device. */
     @Synchronized fun messages(): List<ChatMessage> = state.turns.flatMap { (q, a) -> ChatMessages.turn(q, a) }
 
-    @Synchronized fun newConversation() { state.reset(); tableQuestions.reset(); structure.reset() }
+    /** The labelled values of the files in scope. */
+    @Synchronized internal fun fieldsInScope(): List<Field> = scopeIndex().fields
+
+    @Synchronized fun newConversation() { state.reset(); tableQuestions.reset(); structure.reset(); tag.reset() }
 
     /** Limits answers to [docIds] (null = all documents). A different scope starts a new conversation. */
     @Synchronized fun setScope(docIds: Set<String>?) {
         if (docIds == scope) return
         scope = docIds
         state.reset()
+        tag.reset()
         tableQuestions.reset()
         structure.reset()
     }
@@ -173,6 +179,25 @@ class AnswerEngine(
             // Not both found: answer the question as one, as before.
             state.restore(saved)
         }
+        if ((scope?.size ?: 0) < 2) return askWhole(question)
+        // A chat with a tag: the files read as one, then each file on its own, so that none is left out.
+        if (state.libraryGeneration != library.generation) tag.reset()
+        val before = state.snapshot()
+        val chosen = state.pending != null
+        val whole = askWhole(question)
+        // "The controller" answers dore's own question back; it is not a new question for every file.
+        if (chosen && state.pending == null && resolvedQuestion != null) return whole
+        val every = tag.answer(rawQuestion, scopeIndex(), whole, lastRoute) ?: return whole
+        state.restore(before)
+        state.lastField = null; state.pending = null
+        state.turns.removeLastOrNull()
+        state.remember(question, every)
+        lastRoute = "every-file"
+        return every
+    }
+
+    /** One question answered from everything in scope, read as one. */
+    private fun askWhole(question: String): AnswerRecord {
         val listedLast = lastRoute == "table"
         lastRoute = ""
         // "Quote the bill date" is an instruction: "quote" is not a price, nor the "Quote validity" line.
@@ -205,7 +230,7 @@ class AnswerEngine(
         }
         // Nothing found: maybe a typing slip. Try once more with words fixed against the documents' own words.
         if (answer.outcome == Outcome.MISSING && idx.docs.isNotEmpty()) {
-            val fixed = Typos.fix(q, idx.words)
+            val fixed = LabelAsks.plain(q, idx.fields.flatMap { it.labelTokens }.toSet(), idx.words.keys) ?: Typos.fix(q, idx.words)
             if (fixed != q) {
                 val route = lastRoute
                 val saved = state.snapshot()
@@ -426,6 +451,8 @@ class AnswerEngine(
         // 0.9.3: arithmetic and comparisons over values stated in prose (computed, never copied from text).
         if (forced == null && Claims.statement(q) == null) app.smartconvo.engine.plan.PlanExecutor.answer(q, idx.docs)?.let { return routed("plan", it) }
 
+        // "What is the receipt number?", "who is the contact person": the words are a label of the document, letter for letter.
+        if (forced == null) namedLabel(rawQuestion.ifEmpty { q }, idx)?.let { return routed("label", it) }
         // Structure: numbered sections, definitions, letter sender/recipient, contacts, limits, lists under a label.
         if (forced == null) structure.answer(q, idx.docs)?.let { a ->
             // An answer about one dated entry (a job) keeps the conversation's place for "before that?" and "there".
@@ -693,8 +720,19 @@ class AnswerEngine(
         return names.size in 2..MAX_CHOICES && names.all { n -> n.count { it.isLetter() } >= 2 }
     }
 
+    /** The one value printed under exactly the label asked for (two words or more); null when none or several differ. */
+    private fun namedLabel(q: String, idx: LibraryIndex): AnswerRecord? {
+        val asked = LABEL_ASKED.find(q)?.groupValues?.get(1)?.let { Text.normalize(it).trim() }?.takeIf { ' ' in it && it.substringAfterLast(' ') !in setOf("to", "by", "on", "from", "for", "of") } ?: return null
+        val f = idx.fields.filter { it.value.length <= 60 && realValue(it.value) && Text.normalize(it.label).trim() == asked }.distinctBy { it.value }.singleOrNull() ?: return null
+        state.lastField = f
+        state.lastQuestion = q
+        return Templates.fact(null, null, f)
+    }
+
     private fun fieldOrProse(c: Ctx): AnswerRecord {
-        val matches = bestFields(c.idx, c.entity, c.fieldTokens, impliedLabelWords(c.q)).takeUnless { m -> m.isNotEmpty() && proseSaysMore(c, m.first().first) }
+        val matches = bestFields(c.idx, c.entity, c.fieldTokens, impliedLabelWords(c.q))
+            // "How much was paid?", "who paid?": "Paid on: 3 June 2026" is neither an amount nor a person.
+            .let { m -> if (NOT_A_DATE_ASKED.containsMatchIn(c.q)) m.filter { !BARE_DATE.matches(it.first.value.trim()) } else m }.takeUnless { m -> m.isNotEmpty() && proseSaysMore(c, m.first().first) }
             ?: emptyList()
         if (matches.isNotEmpty()) {
             val bySubject = matches.groupBy { m -> c.idx.subject(m.first.subjectKey)?.let { Text.normalize(it.name).trim() } }
@@ -835,6 +873,7 @@ class AnswerEngine(
      * a figure for "how much", a time for "when" ("Open in about 28 weeks" over "₹2 Cr opens the first site").
      */
     private fun readPreferring(q: String, asked: List<String>, passages: List<Passage>, idx: LibraryIndex): ReaderSpan? {
+        statedFigure(q, passages)?.let { return it }
         val who = WHO_ASKED.containsMatchIn(q)
         val wants: ((String) -> Boolean)? = when {
             AMOUNT.containsMatchIn(q) -> { s -> FIGURE.containsMatchIn(s) }
@@ -850,6 +889,22 @@ class AnswerEngine(
         }
         return reader.read(asked, passages, idx)?.takeIf { validSpan(it, idx) }
             ?: (if (WHEN_ASKED.containsMatchIn(q)) timeLine(asked, idx) else null)
+    }
+
+    /**
+     * The one sentence that states the figure asked for, by how such figures are written: "interest will be charged at
+     * 11.5%" for the interest rate, "a loan of Rs 5,00,000" for the loan amount (not a fee "taken from the loan amount"),
+     * "48 monthly instalments" for how many (not "free after 12 instalments"). Null unless exactly one sentence does.
+     */
+    private fun statedFigure(q: String, passages: List<Passage>): ReaderSpan? {
+        fun esc(w: String) = Regex.escape(w.lowercase().removeSuffix("s")) + "s?"
+        val shape = RATE_Q.find(q)?.let { m -> Regex("(?i)(?=.*\\b${esc(m.groupValues[1].ifEmpty { m.groupValues[2] })}\\b).*\\d\\s*(?:%|per ?cent)", RegexOption.DOT_MATCHES_ALL) }
+            ?: SUM_Q.find(q)?.let { m -> Regex("(?i)\\b${esc(m.groupValues.drop(1).first { it.isNotEmpty() })}\\s+(?:amount\\s+)?of\\s+(?:Rs\\.?|INR|₹|\\$|€|£)\\s*\\d") }
+            ?: COUNT_Q.find(q)?.let { m -> Regex("(?i)(?<!\\b(?:after|before|within|every|first|last|than|each)\\s)\\b\\d+\\s+(?:[a-z]+\\s+)?${esc(m.groupValues[1])}\\b") }
+            ?: return null
+        val hits = passages.distinctBy { it.doc.docId to it.block.ordinal }.flatMap { p -> Text.sentences(p.block.text).filter { r -> shape.containsMatchIn(p.block.text.substring(r.first, r.last + 1)) }.map { p to it } }
+        val (p, r) = hits.singleOrNull() ?: return null
+        return ReaderSpan(Citation(p.doc.docId, p.doc.revision, p.doc.name, p.block.ordinal, p.block.locator, r.first, r.last + 1, p.block.text), 1.0)
     }
 
     /**
@@ -966,14 +1021,15 @@ class AnswerEngine(
             val blocks = doc.blocks
             // Only short section names ("Risks", "Pricing", "CORE SKILLS"); a longer slide heading such as
             // "Open in about 28 weeks" is itself an answer sentence, which the reader finds.
-            val i = blocks.indexOfFirst { b ->
+            val named = blocks.indices.filter { n -> val b = blocks[n]
                 (Text.isSectionTitle(b.text) || (b.kind == app.smartconvo.engine.BlockKind.HEADING && b.text.trim().split(' ').size <= 3)) && Text.tokens(b.text).let { tt ->
                     // Most of what was asked must be in the title: "encash leave" is not the "LEAVE POLICY" section.
                     val specific = asked.filter { it !in GENERIC_SECTION_WORDS }
                     specific.count { t -> Synonyms.expand(t).any { it in tt } } * 2 > specific.size
                 }
             }
-            if (i < 0) continue
+            // "How long is parental leave?": of "Sick leave" and "Parental leave", the title with more of the question's words.
+            val i = named.maxByOrNull { n -> val tt = Text.tokens(blocks[n].text); Text.contentTokens(c.q).count { it in tt } } ?: continue
             // Short headings inside a section (degree lines under EDUCATION, a slide subtitle) belong to it;
             // the section ends at the next SECTION TITLE, a dated entry, or a heading after some body text.
             val body = mutableListOf<app.smartconvo.engine.Block>()
@@ -1596,7 +1652,13 @@ class AnswerEngine(
         private val OTHER = Regex("\\b(the other|other one|other model|the second one)\\b", RegexOption.IGNORE_CASE)
         private val ORDINALS = linkedMapOf("first" to 0, "1st" to 0, "second" to 1, "2nd" to 1, "third" to 2, "3rd" to 2, "fourth" to 3, "last" to -1)
         private val IDENT = Regex("(?<![\\p{L}\\p{N}])[\\p{L}\\p{N}]+(?:[-–/_.][\\p{L}\\p{N}]+)+(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}])(?=[\\p{L}]*\\p{N})(?=\\p{N}*\\p{L})[\\p{L}\\p{N}]{3,}(?![\\p{L}\\p{N}])")
-        private val AGE = Regex("\\b(how old|what age|his age|her age|their age|age of|current age|years old)\\b", RegexOption.IGNORE_CASE)
+        private val RATE_Q = Regex("(?i)\\b([a-z]{4,}) rate\\b|\\brate of ([a-z]{4,})\\b")
+        private val SUM_Q = Regex("(?i)\\bwhat(?:'s| is| was) the ([a-z]{4,}) amount\\s*\\??$|\\bamount of (?:the )?([a-z]{4,})\\s*\\??$|\\bhow much ([a-z]{5,}) (?:do|should|must|will|to|is|did)\\b")
+        private val COUNT_Q = Regex("(?i)^\\s*how many ([a-z]{4,})\\b")
+        private val LABEL_ASKED = Regex("(?i)^\\s*(?:(?:what|who)(?:'s| is| was| are)\\s+)?(?:the\\s+)?([\\p{L}][\\p{L} ]{4,40}?)\\s*[?.]*\\s*$")
+        private val NOT_A_DATE_ASKED = Regex("(?i)^\\s*(?:how much|who)\\b")
+        private val BARE_DATE = Regex("(?i)\\d{1,2}(?:st|nd|rd|th)?[ ./-](?:\\d{1,2}|[a-z]{3,9})\\.?,?[ ./-]\\d{2,4}|[a-z]{3,9}\\.? \\d{1,2},? \\d{4}")
+        private val AGE = Regex("\\b(how old|what age(?!.*\\b(?:can|may|must|should|limit|maximum|minimum|allowed|join|apply|eligible|enter)\\b)|his age|her age|their age|age of|current age|years old)\\b", RegexOption.IGNORE_CASE)
         private val TENURE = Regex("\\b(how long has .* (worked|been (here|with|employed))|years of service|tenure|length of service)\\b", RegexOption.IGNORE_CASE)
         private val PERCENT_OF = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:%|percent)\\s+of\\b", RegexOption.IGNORE_CASE)
         private val PER_PERIOD = Regex("\\b(per (month|week|day|quarter|year)|a (month|week|day)(?!\\s+\\p{L})|(?:monthly|weekly|quarterly|daily)(?!\\s+\\p{L})|each (month|week|day))\\b", RegexOption.IGNORE_CASE)

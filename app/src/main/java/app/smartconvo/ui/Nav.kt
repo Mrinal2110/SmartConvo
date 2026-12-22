@@ -25,7 +25,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -100,14 +99,17 @@ internal val DOCK_SPACE = 76.dp
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(vm: AppViewModel) {
-    val places = if (app.smartconvo.communities.CommunitiesEntry.ENABLED) listOf("My Space", "dore", "Community") else listOf("My Space", "dore")
-    // A cold start always opens on dore with nothing stacked on top. Rotating, folding, a dark-mode switch or Android
+    // Community is there only for people who may open it (Console's lock).
+    val places = if (app.smartconvo.communities.CommunitiesEntry.ENABLED && !PlanGate.communityLocked) listOf("My Space", "dore", "Community") else listOf("My Space", "dore")
+    // The place dore opens on: Home, or My Space until the person has given their details (Bru, 22 Dec).
+    val first = if (PlanGate.homeLocked) TAB_SPACE else TAB_DORE
+    // A cold start always opens there with nothing stacked on top. Rotating, folding, a dark-mode switch or Android
     // closing the app in the background keep the tab and every page you opened, so back still knows where to go.
-    val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = TAB_DORE) { places.size }
+    val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = first) { places.size }
     val backStack = androidx.compose.runtime.saveable.rememberSaveable(saver = DestStackSaver) { mutableStateListOf<Dest>(Dest.Tabs) }
     val scope = rememberCoroutineScope()
     val reduce = LocalReduceMotion.current
-    fun go(page: Int) { scope.launch { if (reduce) pager.scrollToPage(page) else pager.animateScrollToPage(page) } }
+    fun go(page: Int) { scope.launch { if (reduce) pager.scrollToPage(page) else pager.animateScrollToPage(page, animationSpec = DropFlow) } }
     // Opening a page that is already open further down goes back to it instead of stacking a copy (no loops such as
     // Profile > Settings > Profile > Settings, where back would walk through every repeat).
     fun push(d: Dest) {
@@ -117,55 +119,14 @@ fun MainScreen(vm: AppViewModel) {
     fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
 
     var source by remember { mutableStateOf<AnswerRecord?>(null) }
-    // Free/Premium (round 1): the Premium sheet, and which page is Community (-1 in the offline build).
-    var premiumSheet by remember { mutableStateOf(false) }
+    // "Open your feed", and which page is Community (-1 when it isn't there).
+    var feedSheet by remember { mutableStateOf(false) }
     var goneBatch by remember { mutableStateOf("") }
     val communityTab = if (places.size > TAB_COMMUNITY) TAB_COMMUNITY else -1
     val navContext = androidx.compose.ui.platform.LocalContext.current
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.importShared(uris) }
-    // Camera: the phone's own camera app takes each page at full size into a file of ours; dore cleans it up and reads it.
-    // Kept across Android closing dore in the background while the camera app is open (common on budget phones).
-    var shooting by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    var askMorePages by remember { mutableStateOf(false) }
-    var cameraMissing by remember { mutableStateOf(false) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
-        shooting?.let { vm.addScanPage(java.io.File(it), saved) }
-        shooting = null
-        if (vm.scanPages.isNotEmpty()) askMorePages = true
-    }
-    // Google's document scanner first; a phone that can't run it (no Play services, under 1.7 GB of memory) uses the camera app.
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val docScanner = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult.fromActivityResultIntent(result.data)?.pdf?.uri?.let { vm.importScannedPdf(it); go(TAB_SPACE) }
-        }
-    }
-    fun scanPages(fallback: () -> Unit) {
-        var c = context
-        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
-        val activity = c as? android.app.Activity ?: return fallback()
-        val options = com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.Builder()
-            .setGalleryImportAllowed(false) // paper pages only: image files aren't imported (Bru, 18 Dec)
-            .setPageLimit(30) // the most scanned pages dore reads from one file
-            .setResultFormats(com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
-            .setScannerMode(com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-            .build()
-        runCatching {
-            com.google.mlkit.vision.documentscanner.GmsDocumentScanning.getClient(options).getStartScanIntent(activity)
-                .addOnSuccessListener { sender -> runCatching { docScanner.launch(androidx.activity.result.IntentSenderRequest.Builder(sender).build()) }.onFailure { fallback() } }
-                .addOnFailureListener { fallback() }
-        }.onFailure { fallback() }
-    }
-    fun shootPage() {
-        val (file, uri) = vm.nextScanPage()
-        shooting = file.path
-        try { camera.launch(uri) } catch (e: android.content.ActivityNotFoundException) {
-            vm.addScanPage(file, false); shooting = null; cameraMissing = true
-            if (vm.scanPages.isNotEmpty()) askMorePages = true
-        }
-    }
     LaunchedEffect(source) { if (source != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.SOURCE_OPEN) }
     val top = backStack.lastOrNull()
     LaunchedEffect(top) {
@@ -195,6 +156,7 @@ fun MainScreen(vm: AppViewModel) {
     ) {
         NavDisplay(
             backStack = backStack,
+            modifier = Modifier.behindPanel(),
             onBack = { pop() },
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
             // 300 ms slides instead of the library's 700 ms cross-fade: forward comes in from the right, back goes out
@@ -204,12 +166,10 @@ fun MainScreen(vm: AppViewModel) {
             predictivePopTransitionSpec = { PageMotion.back(reduce) },
             entryProvider = entryProvider {
                 entry<Dest.Tabs> {
-                    // Back from My Space or Community returns to dore; from dore it leaves the app.
-                    BackHandler(pager.currentPage != TAB_DORE) { go(TAB_DORE) }
-                    // Premium gate on (Console): a swipe to Community bounces back to Home and shows the Premium sheet.
-                    LaunchedEffect(pager.settledPage, PlanGate.locked) {
-                        if (PlanGate.locked && pager.settledPage == communityTab) { go(TAB_DORE); premiumSheet = true }
-                    }
+                    // Back from the other places returns to the first one; from there it leaves the app.
+                    BackHandler(pager.currentPage != first) { go(first) }
+                    // An admin took Community away while the person stood in it.
+                    LaunchedEffect(places.size) { if (pager.currentPage > places.lastIndex) pager.scrollToPage(first) }
                     val typing = WindowInsets.isImeVisible
                     // Kit Dock: three full-screen pages that swipe, with a floating pill dock and page dots over them.
                     CompositionLocalProvider(LocalDockSpace provides if (typing) 0.dp else DOCK_SPACE, LocalComposerFocus provides composerFocus) {
@@ -234,18 +194,16 @@ fun MainScreen(vm: AppViewModel) {
                                     places, pager,
                                     onSelect = { i ->
                                         when {
-                                            i == communityTab && PlanGate.locked -> premiumSheet = true
                                             i == TAB_DORE && pager.currentPage == TAB_DORE -> composerFocus.intValue++
                                             else -> go(i)
                                         }
                                     },
-                                    locked = if (PlanGate.locked) communityTab else -1,
                                     filterAt = if (HOME_DECK) TAB_DORE else -1,
                                 )
                             }
-                            // My Space imports fly in the paper-plane drawer (round 1): Add file, Paste, Camera, followed
+                            // My Space imports fly in the paper-plane drawer (round 1): Add file, Paste, followed
                             // folders (start-up rescans too) and Share into dore. One drawer per batch, closed once seen.
-                            UploadDrawer(spaceFlight(vm, goneBatch, { goneBatch = it }, { picker.launch(PICK_MIMES) }, { scanPages { shootPage() } }), Modifier.align(Alignment.TopCenter)) {
+                            UploadDrawer(spaceFlight(vm, goneBatch, { goneBatch = it }, { picker.launch(PICK_MIMES) }), Modifier.align(Alignment.TopCenter)) {
                                 goneBatch = batchKey(vm)
                             }
                             // The AI ink button (Master, 20 Dec): bottom left on the dock row, only for admins and the
@@ -257,13 +215,12 @@ fun MainScreen(vm: AppViewModel) {
                             LaunchedEffect(place) { plusOpen = false }
                             if (!typing && !vm.busy && vm.loadError == null && place != TAB_DORE) AddButton(
                                 plusOpen, { plusOpen = it },
-                                if (place == TAB_COMMUNITY) listOf(
-                                    AddAction(app.smartconvo.R.drawable.nk_up, "Upload a file") { host.open("publish", "") },
-                                    AddAction(app.smartconvo.R.drawable.nk_people, "Create a community") { host.open("create", "") },
+                                if (place == communityTab) listOf(
+                                    AddAction(app.smartconvo.R.drawable.nk_up, "New post") { host.open("publish", "") },
+                                    AddAction(app.smartconvo.R.drawable.nk_people, "New community") { host.open("create", "") },
                                 ) else listOf(
                                     AddAction(app.smartconvo.R.drawable.nk_file, "Add a file") { picker.launch(PICK_MIMES) },
                                     AddAction(app.smartconvo.R.drawable.nk_paste, "Paste text") { pasting = true },
-                                    AddAction(app.smartconvo.R.drawable.nk_camera, "Camera") { scanPages { shootPage() } },
                                     AddAction(app.smartconvo.R.drawable.nk_folder, "Follow a folder") { folderPicker.launch(null) },
                                 ),
                             )
@@ -290,17 +247,18 @@ fun MainScreen(vm: AppViewModel) {
                         testing = vm.showWhatDoreRead,
                     ) { pop() }
                 }
-                entry<Dest.Settings> { SettingsScreen(vm, onBack = { pop() }) }
+                entry<Dest.Settings> { FullScreen { SettingsScreen(vm, onBack = { pop() }, onLegal = { push(Dest.Extra("legal", it)) }) } }
                 entry<Dest.DoreChat> { FullScreen { AskScreen(vm, docId = null, onOpenSource = { source = it }, active = top == Dest.DoreChat, onBack = { pop() }) } }
-                entry<Dest.Search> { d -> SearchScreen(vm, host, d.scope, onBack = { pop() }) }
-                entry<Dest.Talk> { d -> if (d.docId != null) FilePlace(vm, d.docId, null, startTalk = true, onOpenSource = { source = it }, active = top == d) else TalkScreen(vm, null, onEnd = { pop() }) }
+                entry<Dest.Search> { d -> FullScreen { SearchScreen(vm, host, d.scope, onBack = { pop() }) } }
+                entry<Dest.Talk> { d -> if (d.docId != null) FilePlace(vm, d.docId, null, startTalk = true, onOpenSource = { source = it }, active = top == d) else FullScreen { TalkScreen(vm, null, onEnd = { pop() }) } }
                 // Community pages (publication, profile, publish, …) open full screen over the places.
                 entry<Dest.Extra> { d -> FullScreen { Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Route(host, d.route, d.arg) } } }
             },
         )
     }
+    UndoBar()
     source?.let { a ->
-        ModalBottomSheet(
+        Panel(
             onDismissRequest = { source = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
@@ -313,7 +271,7 @@ fun MainScreen(vm: AppViewModel) {
         }
     }
     if (adding) {
-        ModalBottomSheet(
+        Panel(
             onDismissRequest = { adding = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
@@ -325,82 +283,16 @@ fun MainScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(6.dp))
                 AddChoice(app.smartconvo.R.drawable.nk_file, "Add a file", "PDF, Word, Excel, CSV, slides or EPUB") { adding = false; picker.launch(PICK_MIMES) }
                 AddChoice(app.smartconvo.R.drawable.nk_paste, "Paste text", "Turn copied text into a file") { adding = false; pasting = true }
-                AddChoice(app.smartconvo.R.drawable.nk_camera, "Camera", "Scan paper pages with your camera") { adding = false; scanPages { shootPage() } }
                 AddChoice(app.smartconvo.R.drawable.nk_folder, "Follow a folder", "Downloads, Documents or WhatsApp: new files come in by themselves") { adding = false; folderPicker.launch(null) }
             }
         }
     }
-    LaunchedEffect(PlanGate.ask) { if (PlanGate.ask) { premiumSheet = true; PlanGate.ask = false } }
-    if (premiumSheet) ModalBottomSheet(
-        onDismissRequest = { premiumSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    LaunchedEffect(PlanGate.ask) { if (PlanGate.ask) { feedSheet = true; PlanGate.ask = false } }
+    if (feedSheet) Panel(
+        onDismissRequest = { feedSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-    ) { PremiumSheet { premiumSheet = false } }
-    if (askMorePages) {
-        val n = vm.scanPages.size
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = {}, containerColor = Card,
-            title = { Text(if (n == 1) "1 page scanned" else "$n pages scanned") },
-            text = { Text("Add the next page of the same document, or finish and dore reads it.", color = Muted) },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { askMorePages = false; vm.finishScan(); go(TAB_SPACE) }) { Text("Done", color = Pill) } },
-            dismissButton = {
-                Row {
-                    androidx.compose.material3.TextButton(onClick = { askMorePages = false; vm.cancelScan() }) { Text("Discard", color = Danger) }
-                    androidx.compose.material3.TextButton(onClick = { askMorePages = false; shootPage() }) { Text("Add another page", color = Pill) }
-                }
-            },
-        )
-    }
-    if (cameraMissing) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { cameraMissing = false }, containerColor = Card,
-        title = { Text("No camera app") }, text = { Text("This phone has no camera app that dore can open.", color = Muted) },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { cameraMissing = false }) { Text("OK", color = Pill) } },
-    )
+    ) { FeedSheet(onClose = { feedSheet = false }) { feedSheet = false; backStack.retainAll { it == Dest.Tabs }; go(TAB_DORE) } }
     if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; go(TAB_SPACE) }
-}
-
-/**
- * Free/Premium (round 1 design, Master 20 Dec): "Sign up with dore" with name, mobile and city. No OTP, no email
- * check, no billing. Once sent, the cloud remembers it, so posts and Community open on every phone.
- */
-@Composable
-private fun PremiumSheet(onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf("") }
-    var mobile by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    val digits = mobile.count(Char::isDigit)
-    val ready = name.trim().length >= 2 && digits in 7..15 && city.trim().length >= 2 && !busy
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Card2), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_lock), null, Modifier.size(26.dp), tint = TextHi)
-        }
-        Text("Sign up with dore", fontFamily = Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 20.sp,
-            modifier = Modifier.padding(top = 14.dp))
-        Text("Open posts, save them, mark them Useful or Repost, and follow communities. Home and My Space stay free.",
-            color = Muted, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-        Spacer(Modifier.height(14.dp))
-        androidx.compose.material3.OutlinedTextField(name, { name = it.take(80); problem = null }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("Name") })
-        androidx.compose.material3.OutlinedTextField(mobile, { v -> mobile = v.filter { it.isDigit() || it in "+ -" }.take(20); problem = null },
-            Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, label = { Text("Mobile") },
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone))
-        androidx.compose.material3.OutlinedTextField(city, { city = it.take(60); problem = null }, Modifier.fillMaxWidth().padding(top = 8.dp),
-            singleLine = true, label = { Text("City") })
-        problem?.let { Text(it, color = Danger, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
-        Spacer(Modifier.height(16.dp))
-        PillButton("Sign up", enabled = ready, busy = busy) {
-            val send = PlanGate.signUp ?: return@PillButton onClose()
-            busy = true
-            scope.launch {
-                runCatching { send(name.trim(), mobile.trim(), city.trim()) }
-                    .onSuccess { PlanGate.signedUp = true; onClose() }
-                    .onFailure { problem = "Couldn't sign you up. Check the details and try again." }
-                busy = false
-            }
-        }
-    }
 }
 
 /** Names one My Space import batch, so a drawer that was closed stays closed until the next batch. */
@@ -413,7 +305,7 @@ private fun batchKey(vm: AppViewModel): String {
  * The drawer for the current My Space batch, or null. Step text only ("Copying in": files never leave the phone),
  * "N of M" for several files, and the person's own hashtags drifting past (never words from the file).
  */
-private fun spaceFlight(vm: AppViewModel, gone: String, close: (String) -> Unit, chooseFile: () -> Unit, camera: () -> Unit): Flight? {
+private fun spaceFlight(vm: AppViewModel, gone: String, close: (String) -> Unit, chooseFile: () -> Unit): Flight? {
     // Followed-folder rescans run quietly (Master, 20 Dec: the drawer showed with no upload of theirs).
     val batch = vm.imports.drop(vm.batchStart).filterNot { it.auto }
     if (batch.isEmpty()) return null
@@ -423,7 +315,6 @@ private fun spaceFlight(vm: AppViewModel, gone: String, close: (String) -> Unit,
     val failed = batch.filter { it.ok == false }
     val stages = ImportStage.entries.size
     val progress = batch.sumOf { s -> (if (s.ok != null) 1f else (s.stage.ordinal + s.step) / stages).toDouble() }.toFloat() / batch.size
-    val photo = failed.any { it.detail == PHOTO_NOT_TAKEN }
     return Flight(
         title = if (batch.size > 1) "Adding ${batch.size} files" else batch.first().name,
         step = left?.let { if (it.stage == ImportStage.UPLOAD) "Copying in" else it.stage.working } ?: "",
@@ -433,12 +324,16 @@ private fun spaceFlight(vm: AppViewModel, gone: String, close: (String) -> Unit,
             else if (failed.size == 1) "${failed[0].name} wasn't added. ${failed[0].detail.orEmpty()}".trim()
             else "${failed.size} of ${batch.size} files weren't added. ${failed[0].name}: ${failed[0].detail.orEmpty()}".trim(),
         finished = left == null && failed.isEmpty(),
-        primary = if (photo) "Use Camera" to { close(key); camera() } else "Choose another file" to { close(key); chooseFile() },
+        primary = "Choose another file" to { close(key); chooseFile() },
         secondary = "Close" to { close(key) },
     )
 }
 
-/** Page-to-page motion for the back stack: one duration and one curve everywhere. */
+/**
+ * Page-to-page motion for the back stack: one duration and one curve everywhere. The page on top never fades: a
+ * see-through chat let its Spotlight page show over My Space on the way back. So every page pushed on top must paint
+ * its own background (FullScreen does it for those that don't).
+ */
 internal object PageMotion {
     const val MS = 300
     private fun <T> spec() = androidx.compose.animation.core.tween<T>(MS, easing = Motion.Move)
@@ -447,7 +342,7 @@ internal object PageMotion {
     fun forward(reduce: Boolean): androidx.compose.animation.ContentTransform =
         if (reduce) androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None)
         else androidx.compose.animation.ContentTransform(
-            androidx.compose.animation.slideInHorizontally(spec()) { it } + androidx.compose.animation.fadeIn(fade()),
+            androidx.compose.animation.slideInHorizontally(spec()) { it },
             androidx.compose.animation.slideOutHorizontally(spec()) { -it / 4 } + androidx.compose.animation.fadeOut(fade()),
         )
 
@@ -455,7 +350,7 @@ internal object PageMotion {
         if (reduce) androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None)
         else androidx.compose.animation.ContentTransform(
             androidx.compose.animation.slideInHorizontally(spec()) { -it / 4 } + androidx.compose.animation.fadeIn(fade()),
-            androidx.compose.animation.slideOutHorizontally(spec()) { it } + androidx.compose.animation.fadeOut(fade()),
+            androidx.compose.animation.slideOutHorizontally(spec()) { it },
             targetContentZIndex = -1f,
         )
 }

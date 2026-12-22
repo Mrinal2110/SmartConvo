@@ -78,6 +78,8 @@ data class ExtractionNotes(
     val skippedPages: List<Int> = emptyList(),
     val uncertainOrderPages: List<Int> = emptyList(),
     val warnings: List<String> = emptyList(),
+    /** Pages with pictures whose words haven't been read yet (page 1 for a file without page numbers). Known only during import; not stored. */
+    val picturePages: List<Int> = emptyList(),
 )
 
 /** Output of an extractor, before it is committed to a library. */

@@ -171,7 +171,7 @@ object Standardize {
             when {
                 p in doc.notes.skippedPages || bs.isEmpty() -> PageInfo(p, PageSource.SKIPPED)
                 bs.any { it.origin == Origin.CLOUD } -> PageInfo(p, PageSource.CLOUD, bs.mapNotNull { it.confidence }.minOrNull())
-                bs.any { it.origin == Origin.OCR } || p in legacyOcr -> PageInfo(p, PageSource.OCR, bs.mapNotNull { it.confidence }.maxOrNull())
+                bs.all { it.origin == Origin.OCR } || p in legacyOcr -> PageInfo(p, PageSource.OCR, bs.mapNotNull { it.confidence }.maxOrNull())
                 else -> PageInfo(p, PageSource.TYPED)
             }
         }

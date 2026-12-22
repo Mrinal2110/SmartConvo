@@ -181,10 +181,10 @@ def test_lookalike_of_verified_blocked(world):
     assert s.post("/communities", {"handle": "gvs_parents", "name": "GVS Parents Forum"}).status_code == 201
 
 
-def test_new_account_limit_one_community_a_day(world):
+def test_an_account_makes_three_communities_in_all(world):
     n = world["newbie"]
-    assert n.post("/communities", {"handle": "newbie_one", "name": "Newbie One"}).status_code == 201
-    assert n.post("/communities", {"handle": "newbie_two", "name": "Newbie Two"}).status_code == 429
+    made = [n.post("/communities", {"handle": f"newbie_{i}", "name": f"Newbie {i}"}).status_code for i in ("one", "two", "three", "four")]
+    assert made == [201, 201, 201, 429]
 
 
 # ------------------------------------------------------------------ search, follow, feed
@@ -254,15 +254,18 @@ def test_feed_paging_over_many_communities(world, env):
     reader = Account(client, "bigreader", old=True)
     pub = Account(client, "bigpub", old=True)
     made = []
+    from smartcloud.communities import config
+    rules_doc = world["be"].db.collection("config").document("moderation")
+    had = rules_doc.get().to_dict()
+    rules_doc.set({"communities_total": 40}, merge=True)  # Console can raise the limit
+    config.invalidate()
     for i in range(32):
         r = pub.client.post("/v1/c/communities", headers=pub.h(), json={"handle": f"club_{i:02d}", "name": f"Club {i:02d}"})
-        if r.status_code == 429:  # daily limit for this account: reset its counter (test only)
-            world["be"].db.collection("counters").document(
-                f"{pub.uid}_community_{datetime.now(timezone.utc):%Y%m%d}").delete()
-            r = pub.client.post("/v1/c/communities", headers=pub.h(), json={"handle": f"club_{i:02d}", "name": f"Club {i:02d}"})
         assert r.status_code == 201, r.text
         made.append(r.json()["community"]["id"])
         reader.put(f"/communities/{made[-1]}/follow")
+    rules_doc.set(had) if had else rules_doc.delete()
+    config.invalidate()
     for cid in (made[0], made[31]):
         world["be"].db.collection("counters").document(
             f"{pub.uid}_publication_{datetime.now(timezone.utc):%Y%m%d}").delete()
@@ -444,6 +447,12 @@ def test_reports_dedupe_and_auto_hide(world, env):
     assert reporters[0].get(f"/publications/{pid}/download").status_code == 404
 
 
+def test_reporting_needs_a_confirmed_email(world, env, monkeypatch):
+    monkeypatch.delenv("SC_ALLOW_UNVERIFIED")
+    a = Account(env[0], "unconfirmed", old=True)
+    assert a.post("/reports", {"target": "publication", "id": "any", "reason": "spam"}).status_code == 403
+
+
 def test_withdrawn_publication_stops_new_notes(world):
     w = world
     r = w["owner"].post(f"/communities/{w['cid']}/publications",
@@ -570,7 +579,9 @@ def test_discussions_reactions_saves_and_activity(world):
     o, f, s = world["owner"], world["follower"], world["stranger"]
     pid = world["pid"]
     body = {"passage": "p1-b2", "quote": "Fees are due by 10 June.", "label": "Page 1", "text": "Is it 10 June for all classes? Call 9876543210"}
-    assert s.post(f"/publications/{pid}/discussions", body).status_code == 403  # not following
+    r = s.post(f"/publications/{pid}/discussions", {**body, "passage": "p1-b9"})
+    assert r.status_code == 201, r.text  # anyone whose Home is open may comment, following or not
+    assert s.delete(f"/discussions/{r.json()['discussion']['id']}").status_code == 200
     r = f.post(f"/publications/{pid}/discussions", body)
     assert r.status_code == 201, r.text
     d = r.json()["discussion"]
@@ -611,6 +622,8 @@ def test_answer_review_page_and_verdict_counts(world):
     f, m = world["follower"], world["mod"]
     page = f.client.get("/admin")
     assert page.status_code == 200 and "Answer review" in page.text and "no-store" in page.headers["cache-control"]
+    # Anyone can open the page itself, so it names nothing about how dore is built.
+    assert not any(w in page.text.lower() for w in ("github", "make-moderator", "web_api_key", "cloud/deploy", "smartconvo"))
     report = {"question": "account holder name", "answer": "0903", "outcome": "FOUND", "confidence": "SURE", "expected": "NAME",
               "reason": "Wrong number or name", "checks": [{"name": "type", "passed": False, "note": "a number"}], "app_version": "0.9.1"}
     assert f.post("/answer-reports", {"reports": [report]}).status_code == 202
@@ -721,7 +734,8 @@ def test_bad_extra_file_fails_the_whole_post(world):
 
 def test_premium_sign_up_is_kept_and_reported_with_the_look(world):
     s = world["stranger"]
-    assert s.get("/app/look").json()["plan"] == {"premium_gate": False, "signed_up": False}
+    assert s.get("/app/look").json()["plan"] == {"premium_gate": False, "signed_up": False, "details": False,
+                                                "home": True, "community": True, "preview_posts": None}
     assert s.put("/me/premium", {"name": "Asha Rao", "mobile": "abc", "city": "Pune"}).status_code == 422
     r = s.put("/me/premium", {"name": "  Asha   Rao ", "mobile": "+91 98765 43210", "city": "Pune"})
     assert r.status_code == 200 and r.json() == {"signed_up": True}

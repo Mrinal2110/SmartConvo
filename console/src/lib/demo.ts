@@ -1,4 +1,7 @@
-// Made-up data for working on the console's look without a server (npm run dev with VITE_DEMO=1).
+import type { AuditEntry, Community, Group, Installs, Match, Person, Publication, ReportItem, Settings, UserRow, What } from "./types";
+
+// A made-up server in the browser, for working on the panel without a real one (npm run dev with VITE_DEMO=1).
+// It remembers changes until the page is reloaded. ?as=moderator shows what a moderator sees.
 // Development only: production builds never include it. No real person, community or document.
 const days = (n: number) => {
   const out: string[] = [];
@@ -74,137 +77,264 @@ function overview(q: URLSearchParams) {
   };
 }
 
-const reports = {
-  items: [
-    { target: "publication", id: "p1a2b3c4d5", count: 5, reasons: { copyright: 4, spam: 1 }, details: ["This is a scan of a paid textbook", "Copied from the publisher's site"], first_at: iso(2), last_at: iso(0.2), title: "Class 10 maths guide, all chapters", community: "Bright Minds Tuition", community_id: "c9", status: "hidden", verified: false, kind: "file", mime: "application/pdf", allow_saving: true, auto_hidden: true, owner: "a81f02c3", owner_strikes: 1 },
-    { target: "community", id: "c7x", count: 2, reasons: { impersonation: 2 }, details: ["Pretends to be the school's official page"], first_at: iso(1), last_at: iso(0.5), title: "Greenfield Public School Official", community: "greenfield_official", community_id: "c7x", status: "active", verified: false, kind: null, mime: null, allow_saving: false, auto_hidden: false, owner: "5be1c0d9", owner_strikes: 0 },
-    { target: "publication", id: "p9z8y7", count: 1, reasons: { privacy: 1 }, details: ["Has students' phone numbers on page 2"], first_at: iso(0.3), last_at: iso(0.3), title: "Sports day volunteer list", community: "Riverside Parents", community_id: "c3", status: "ready", verified: true, kind: "file", mime: "application/pdf", allow_saving: false, auto_hidden: false, owner: "0c44e1aa", owner_strikes: 0 },
-  ],
-};
 
-const communities = {
-  items: [
-    { id: "c3", handle: "riverside_parents", name: "Riverside Parents", description: "", status: "active", verified: true, followers: 412, publications: 38, reports: 1, created_at: iso(80), removed_at: null, removed_reason: null, owner: "0c44e1aa", admins: 2 },
-    { id: "c9", handle: "brightminds", name: "Bright Minds Tuition", description: "", status: "active", verified: false, followers: 96, publications: 12, reports: 5, created_at: iso(40), removed_at: null, removed_reason: null, owner: "a81f02c3", admins: 0 },
-    { id: "c7x", handle: "greenfield_official", name: "Greenfield Public School Official", description: "", status: "active", verified: false, followers: 23, publications: 2, reports: 2, created_at: iso(6), removed_at: null, removed_reason: null, owner: "5be1c0d9", admins: 0 },
-    { id: "c1", handle: "city_library_reads", name: "City Library Reads", description: "", status: "removed", verified: false, followers: 4, publications: 0, reports: 6, created_at: iso(30), removed_at: iso(3), removed_reason: "spam", owner: "77d0e2b1", admins: 0 },
-  ],
-  next: null,
+type U = UserRow & { day: number; seen: number; access: boolean; aiOn: boolean };
+const FIRST = "Aarav Ananya Arjun Bhavna Chirag Diya Esha Farhan Gauri Harsh Isha Jaya Karan Lakshmi Manav Neha Omkar Pooja Rahul Sana Tarun Uma Varun Zoya".split(" ");
+const LAST = "Iyer Reddy Shetty Kulkarni Menon Gupta Das Pillai Joshi Khan Mehta Bose Rao Singh Naik Fernandes Shah Hegde".split(" ");
+const CITY = [["Mysuru", "Karnataka"], ["Bengaluru", "Karnataka"], ["Pune", "Maharashtra"], ["Mumbai", "Maharashtra"], ["Kochi", "Kerala"], ["Jaipur", "Rajasthan"], ["Hyderabad", "Telangana"], ["Chennai", "Tamil Nadu"]] as const;
+let seed = 7;
+const roll = (n: number) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return Math.floor(seed / 0x80000000 * n); };
+const person = (uid: string, name: string, x: Partial<U> = {}): U => {
+  const day = x.day ?? roll(40), seen = x.seen ?? Math.min(day, roll(12)), details = x.details_given ?? true, city = CITY[roll(8)]!;
+  const files = roll(4) ? roll(40) : 0;
+  return {
+    uid, name, username: name.toLowerCase().replace(/[^a-z]+/g, "."), email_masked: `${name[0]!.toLowerCase()}•••@example.com`, providers: ["google.com"],
+    created_at: iso(day), last_sign_in: iso(seen), disabled: false, strikes: 0, role: null, exists: true, place: details ? city[0] : "", details_given: details,
+    usage: { android: { app_version: "0.9.91", first_seen: iso(day), last_seen: iso(seen) } }, access: false, aiOn: false, day, seen, publications: 0, communities: [],
+    came_by: day > 25 ? null : "plain",
+    space: { files, pages: files * 13, words: files * 3900, pictures: files * 2, tables: files, topics: files * 3 },
+    registration: details ? { first_name: name.split(" ")[0]!, last_name: name.split(" ").slice(1).join(" "), country: "India", state: city[1], city: city[0], mobile_masked: "+91•••••210", completed_at: iso(day) } : null, ...x,
+  };
 };
+let users: U[] = [
+  person("d00e5a11b2c3", "Demo Admin", { role: "admin", day: 39, came_by: null }), person("u5meera000", "Meera Nair", { day: 14, publications: 38, communities: [{ id: "c3", handle: "riverside_parents", status: "active" }] }),
+  person("u4kabir000", "Kabir Sethi", { day: 10, publications: 9, communities: [{ id: "c2", handle: "ward12_council", status: "active" }] }),
+  person("u6joseph00", "Joseph Pinto", { day: 16, strikes: 1, publications: 12, communities: [{ id: "c9", handle: "brightminds", status: "active" }] }),
+  person("9e1f22aa33", "Nikhil Verma", { day: 21, role: "moderator" }), person("u8dev00000", "Dev Patel", { day: 20, disabled: true, strikes: 3, details_given: false }),
+  ...Array.from({ length: 155 }, (_, i) => person(`x${String(i).padStart(4, "0")}abcd`, `${FIRST[(i * 7) % 24]} ${LAST[(i * 5 + Math.floor(i / 24)) % 18]}`, { day: roll(100) < 40 ? roll(8) : roll(40), details_given: roll(100) < 82 })),
+];
+type G = Group & { uids: string[] };
+let groups: G[] = [
+  { id: "g1", name: "First testers", count: 0, community: true, ai: false, uids: users.filter((u) => u.details_given && !u.role).slice(0, 24).map((u) => u.uid) },
+  { id: "g2", name: "Karnataka schools", count: 0, community: false, ai: false, uids: users.filter((u) => u.registration?.state === "Karnataka").slice(-12).map((u) => u.uid) },
+];
+const has = (u: U, w: What) => (w === "community" ? u.access : u.aiOn) || groups.some((g) => (w === "community" ? g.community : g.ai) && g.uids.includes(u.uid));
+const full = (u: U): UserRow => ({ ...u, community: has(u, "community"), ai: has(u, "ai") });
+const brief = (u: U): Person => ({ uid: u.uid, name: u.name!, username: u.username!, place: u.place!, created_at: u.created_at, details: !!u.details_given });
+const groupOut = ({ uids, ...g }: G): Group => ({ ...g, count: uids.length });
+const usable = () => users.filter((u) => !u.disabled);
 
-const publications = {
-  items: [
-    { id: "dp1", title: "Term 2 exam timetable", kind: "file", mime: "application/pdf", size: 2100, status: "ready", community_id: "d1", community_handle: "maplewood_school", community_name: "Maplewood Public School", verified: true, reports: 0, allow_saving: true, created_at: iso(0.2), published_at: iso(0.2), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: "dore-dem", demo: true, saves: 12, discussions: 3 },
-    { id: "p1", title: "Term 2 fee schedule", kind: "file", mime: "application/pdf", size: 182000, status: "ready", community_id: "c3", community_handle: "riverside_parents", community_name: "Riverside Parents", verified: true, reports: 0, allow_saving: true, created_at: iso(1), published_at: iso(1), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: "0c44e1aa" },
-    { id: "p9z8y7", title: "Sports day volunteer list", kind: "file", mime: "application/pdf", size: 64000, status: "ready", community_id: "c3", community_handle: "riverside_parents", community_name: "Riverside Parents", verified: true, reports: 1, allow_saving: false, created_at: iso(2), published_at: iso(2), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: "0c44e1aa" },
-    { id: "p1a2b3c4d5", title: "Class 10 maths guide, all chapters", kind: "file", mime: "application/pdf", size: 9400000, status: "hidden", community_id: "c9", community_handle: "brightminds", community_name: "Bright Minds Tuition", verified: false, reports: 5, allow_saving: true, created_at: iso(3), published_at: iso(3), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: "a81f02c3" },
-    { id: "p4", title: "Holiday homework", kind: "text", mime: "text/plain", size: 900, status: "removed", community_id: "c1", community_handle: "city_library_reads", community_name: "City Library Reads", verified: false, reports: 6, allow_saving: false, created_at: iso(10), published_at: iso(10), removed_at: iso(3), removed_reason: "spam", purge_after: iso(-27), purged_at: null, author: "77d0e2b1" },
-  ],
-  next: null,
+const community = (id: string, name: string, handle: string, kind: string, x: Partial<Community>): Community => ({
+  id, name, handle, kind, description: "", status: "active", verified: false, followers: 0, publications: 0, reports: 0, created_at: iso(30), removed_at: null,
+  removed_reason: null, owner: null, admins: 0, check: { role: "", proof: "" }, ...x });
+let communities: Community[] = [
+  community("c2", "Ward 12 Council", "ward12_council", "government", { description: "Public notices for residents of Ward 12.", followers: 96, publications: 9, created_at: iso(9), owner_uid: "u4kabir000", owner_name: "Kabir Sethi", check: { role: "Staff", proof: "ward12.example/contact" } }),
+  community("c3", "Riverside Parents", "riverside_parents", "school", { description: "Notices, timetables and forms for families at Riverside School.", verified: true, followers: 412, publications: 38, reports: 1, created_at: iso(13), owner_uid: "u5meera000", owner_name: "Meera Nair", check: { role: "Staff", proof: "riversideschool.example/parents" } }),
+  community("c9", "Bright Minds Coaching", "brightminds", "coaching", { description: "Class 9 to 12 practice papers.", followers: 58, publications: 12, reports: 5, created_at: iso(15), owner_uid: "u6joseph00", owner_name: "Joseph Pinto", check: { role: "Member", proof: "" } }),
+  community("c1", "City Library Reads", "city_library_reads", "books", { status: "removed", followers: 4, created_at: iso(19), removed_at: iso(3), removed_reason: "spam", owner_uid: "u8dev00000", owner_name: "Dev Patel" }),
+];
+const PDF = "application/pdf";
+const publication = (id: string, title: string, cid: string, at: number, x: Partial<Publication> = {}): Publication => {
+  const c = communities.find((y) => y.id === cid)!;
+  return { id, title, kind: "file", mime: PDF, size: 182000, status: "ready", community_id: cid, community_handle: c.handle, community_name: c.name, verified: c.verified, reports: 0, allow_saving: true,
+    created_at: iso(at), published_at: iso(at), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: null, author_uid: c.owner_uid, author_name: c.owner_name, useful: 6, reposts: 2, ...x };
 };
+let publications: Publication[] = [
+  publication("p1", "Term 2 exam timetable", "c3", 0.2, { useful: 41 }),
+  publication("p2", "Sports day volunteer list", "c3", 1, { reports: 1, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+  publication("p3", "Water supply notice for December", "c2", 1.2, { useful: 19 }),
+  publication("p4", "Class 10 maths guide, all chapters", "c9", 3, { status: "hidden", reports: 5, size: 9400000, useful: 33 }),
+  publication("p6", "Holiday homework", "c1", 11, { status: "removed", kind: "text", mime: "text/plain", size: 900, removed_at: iso(3), removed_reason: "spam", purge_after: iso(-27) }),
+];
+const report = (x: Partial<ReportItem> & Pick<ReportItem, "target" | "id" | "count" | "reasons" | "title">): ReportItem => ({
+  details: [], first_at: iso(1), last_at: iso(0.3), community: null, community_id: null, status: "ready", verified: false, kind: "file", mime: PDF, allow_saving: false, auto_hidden: false, owner: null, owner_strikes: 0, ...x });
+let reports: ReportItem[] = [
+  report({ target: "publication", id: "p4", count: 5, reasons: { copyright: 4, spam: 1 }, details: ["This is a scan of a paid textbook", "Copied from the publisher’s site"], first_at: iso(2), title: "Class 10 maths guide, all chapters", community: "Bright Minds Coaching", status: "hidden", auto_hidden: true, owner_strikes: 1 }),
+  report({ target: "photo", id: "u6joseph00", count: 2, reasons: { impersonation: 2 }, details: ["This is a photo of an actor"], title: "Joseph Pinto", owner_strikes: 1, photo_url: null }),
+  report({ target: "publication", id: "p2", count: 1, reasons: { privacy: 1 }, details: ["Has students’ phone numbers on page 2"], first_at: iso(0.3), title: "Sports day volunteer list", community: "Riverside Parents" }),
+];
 
-const users = {
-  items: [
-    { uid: "0c44e1aa91b2", email_masked: "r•••@gmail.com", providers: ["google.com"], created_at: iso(80), last_sign_in: iso(0.1), disabled: false, strikes: 0, role: null, exists: true, usage: { android: { app_version: "0.9.3", first_seen: iso(70), last_seen: iso(0.1) } } },
-    { uid: "a81f02c3e4d5", email_masked: "b•••@outlook.com", providers: ["phone"], created_at: iso(40), last_sign_in: iso(1), disabled: false, strikes: 1, role: null, exists: true, usage: {} },
-    { uid: "5be1c0d97a6f", email_masked: "", providers: ["phone"], created_at: iso(6), last_sign_in: iso(0.5), disabled: false, strikes: 0, role: null, exists: true, usage: { android: { app_version: "0.9.2", first_seen: iso(6), last_seen: iso(0.5) } } },
-    { uid: "d00e5a11b2c3", email_masked: "m•••@gmail.com", providers: ["google.com"], created_at: iso(120), last_sign_in: iso(0), disabled: false, strikes: 0, role: "admin", exists: true, usage: { android: { app_version: "0.9.3", first_seen: iso(100), last_seen: iso(0) }, windows: { app_version: "0.2.1", first_seen: iso(20), last_seen: iso(2) } } },
-  ],
-  next: null,
-};
+const later = new Set<string>();
+type Log = AuditEntry & { group: string };
+const entry = (group: string, action: string, target_kind: string, target_id: string, x: Partial<Log> = {}): Log => ({
+  id: crypto.randomUUID(), at: new Date().toISOString(), actor: "d00e5a11", role: "admin", action, target_kind, target_id, reason: "", before: null, after: null, extra: {}, via: "console", group, ...x });
+const audit: Log[] = [
+  entry("app", "settings.update", "config", "home", { at: iso(0.6), before: { headline_sp: 23 }, after: { headline_sp: 21 } }),
+  entry("content", "moderation.remove", "community", "c1", { at: iso(3), actor: "9e1f22aa", role: "moderator", reason: "spam", before: "active", after: "removed" }),
+  entry("app", "settings.update", "config", "switches", { at: iso(3.2), reason: "Testing starts", before: { premium_gate: false }, after: { premium_gate: true } }),
+  entry("staff", "staff.grant", "user", "9e1f22aa33", { at: iso(4), after: "moderator" }),
+  entry("app", "job.rollup", "usage_rollup", "20261221", { at: iso(0.3), actor: "scheduler", role: "system", via: "job" }),
+];
+const log = (...a: Parameters<typeof entry>) => audit.unshift(entry(...a));
 
-const audit = {
-  items: [
-    { id: "a1", at: iso(0.05), actor: "d00e5a11", role: "admin", action: "publication.preview", target_kind: "publication", target_id: "p1a2b3c4d5", reason: "", before: null, after: null, extra: {}, via: "console" },
-    { id: "a2", at: iso(0.9), actor: "9e1f22aa", role: "moderator", action: "moderation.remove", target_kind: "community", target_id: "c1", reason: "spam", before: "active", after: "removed", extra: { strike: true, reports_closed: 6 }, via: "console" },
-    { id: "a3", at: iso(1.2), actor: "d00e5a11", role: "admin", action: "settings.update", target_kind: "config", target_id: "switches", reason: "maintenance window", before: null, after: null, extra: {}, via: "console" },
-    { id: "a4", at: iso(2), actor: "d00e5a11", role: "admin", action: "staff.grant", target_kind: "user", target_id: "9e1f22aa33", reason: "", before: null, after: "moderator", extra: {}, via: "console" },
-    { id: "a5", at: iso(2.1), actor: "scheduler", role: "system", action: "job.rollup", target_kind: "usage_rollup", target_id: "20261212", reason: "", before: null, after: null, extra: { days: 1 }, via: "job" },
-  ],
-  next: null,
-};
-
-const settings = {
-  moderation: { auto_hide_reports: 5, new_account_days: 30, strict_after_strikes: 2,
-    limits_new: { community: 1, publication: 5, note: 10, report: 10 }, limits_old: { community: 3, publication: 30, note: 30, report: 30 } },
-  switches: { usage_paused: false, publishing_paused: false, premium_gate: false },
-  home: {page_size: 20, pages: 3, preload: 4, pull_refresh: true, pull_dp: 60, hide_head: true, hide_after_dp: 60, show_again_dp: 4, keyword_chips: true, edge_dots: false, lit_by: "visible" as const, chip_sp: 9, chip_opacity: 42, chip_lit_scale: 108, side_dp: 32, gap_dp: 14, card_pad_dp: 18, corner_dp: 22, title_sp: 17, body_sp: 13, desc_lines: 2, card_min_dp: 0, focus_border: true, show_source: true, show_date: true, show_verified: true, show_pinned: true, show_type_tag: true, show_file_size: true, show_card_keywords: false, show_reason: false, mark_keywords: false, show_file: false, show_bookmark: true, show_loved: false, show_ask: false, show_counts: true, show_char_count: false, show_end: true, double_tap_source: true, led_colours: true, panel_pad_dp: 12, tile_dp: 46, post_box: "lines" as const, show_useful: true, show_repost: true, fx_on: true, fx_particles: 14, fx_speed: 100, fx_tint: "ink" as const, fx_hex: "#F5B83D", file_dots: true},
-  ink_button: { enabled: true, allow_usernames: ["greenreader"], style: "ink" as const, lite_on_low_end: true, open_ms: 520, close_ms: 340,
+const settings: Settings = {
+  moderation: { auto_hide_reports: 5, new_account_days: 30, strict_after_strikes: 2, communities_total: 3,
+    limits_new: { publication: 5, note: 10, comment: 20, report: 10 }, limits_old: { publication: 30, note: 30, comment: 60, report: 30 } },
+  switches: { usage_paused: false, publishing_paused: false, premium_gate: true },
+  home: {page_size: 20, pages: 3, preload: 4, pull_refresh: true, pull_dp: 60, hide_head: true, hide_after_dp: 60, show_again_dp: 4, keyword_chips: true, edge_dots: false, lit_by: "visible", chip_sp: 9, chip_opacity: 42, chip_lit_scale: 108, side_dp: 32, gap_dp: 14, card_pad_dp: 18, corner_dp: 22, headline_sp: 21, title_sp: 17, body_sp: 13, desc_lines: 4, card_min_dp: 0, focus_border: true, show_source: true, show_date: true, show_verified: true, show_pinned: true, show_type_tag: true, show_file_size: true, show_card_keywords: false, show_reason: false, mark_keywords: false, show_file: false, show_bookmark: true, show_loved: false, show_ask: false, show_counts: true, show_char_count: false, show_end: true, double_tap_source: true, led_colours: true, panel_pad_dp: 12, tile_dp: 46, post_box: "lines", show_useful: true, show_repost: true, fx_on: true, fx_particles: 14, fx_speed: 100, fx_tint: "ink", fx_hex: "#F5B83D", file_dots: true},
+  ink_button: { enabled: true, allow_usernames: [], style: "ink", lite_on_low_end: true, open_ms: 520, close_ms: 340,
     easing: "0.16,1,0.3,1", lobes: 6, amp_dp: 16, rough_dp: 5, swirl_x10: 6, points: 32, size_dp: 50, margin_dp: 12, label: "AI", reveal_at: 70, fade_ms: 180, scramble_on: true, scramble_ms: 70 },
-  motion: { type_on: true, type_lps: 45, type_max_ms: 1800, plane_ms: 900, plane_close_ms: 900, hide_btn_ms: 2000, space_lines: true },
+  motion: { type_on: true, type_lps: 45, type_max_ms: 1800, plane_ms: 900, plane_close_ms: 900, hide_btn_ms: 2000, space_lines: true,
+    row_delay_ms: 55, details_ms: 380, delete_hold_ms: 2000, tag_drift_s: 14 },
+  files: { expand_in_space: true, show_opened: true, show_keywords: true, show_top_word: true, show_picture_text: true },
+  chat: { text_sp: 14, spotlight: true, source_line: true },
+  access: { preview_posts: 20 },
+  legal: { privacy: "# Your own files\nFiles you add to My Space stay on your phone.", terms: "# Using dore\nUse it lawfully and be kind to other people." },
   bounds: { auto_hide_reports: [2, 100], new_account_days: [0, 365], strict_after_strikes: [1, 50], limit: [0, 1000],
     page_size: [5, 50], pages: [1, 10], preload: [1, 15], pull_dp: [30, 150], hide_after_dp: [0, 300], show_again_dp: [0, 60],
     chip_sp: [7, 14], chip_opacity: [10, 100], chip_lit_scale: [100, 130], side_dp: [0, 48], gap_dp: [0, 40], card_pad_dp: [6, 32], panel_pad_dp: [6, 28], tile_dp: [32, 80],
     corner_dp: [0, 40], title_sp: [11, 30], body_sp: [9, 20], desc_lines: [0, 12], card_min_dp: [0, 600], fx_particles: [0, 30], fx_speed: [50, 200],
     open_ms: [200, 1200], close_ms: [150, 1000], lobes: [2, 12], amp_dp: [0, 40], rough_dp: [0, 14], swirl_x10: [0, 25], points: [16, 64],
     size_dp: [40, 60], margin_dp: [8, 24], reveal_at: [40, 100], fade_ms: [0, 400],
-    scramble_ms: [30, 200], type_lps: [10, 120], type_max_ms: [500, 5000], plane_ms: [300, 3000], plane_close_ms: [0, 3000], hide_btn_ms: [500, 10000] },
+    scramble_ms: [30, 200], type_lps: [10, 120], type_max_ms: [500, 5000], plane_ms: [300, 3000], plane_close_ms: [0, 3000], hide_btn_ms: [500, 10000],
+    row_delay_ms: [0, 120], details_ms: [150, 700], delete_hold_ms: [1000, 3000], tag_drift_s: [6, 30], text_sp: [12, 18],
+    headline_sp: [16, 28], communities_total: [1, 10], preview_posts: [10, 30] },
   editable: true,
   info: { usage_retention_days: 90, audit_retention_days: 365, removed_hold_days: 30, ga4_forwarding: true, ga4_platforms: ["windows"], platforms: ["android", "ios", "windows"], appcheck_mode: "enforce" },
 };
 
-const staff = {
-  items: [
-    { uid: "d00e5a11b2c3", email: "owner@example.com", role: "admin", active: true, granted_at: iso(30), granted_by: "cli", revoked_at: null },
-    { uid: "9e1f22aa33", email: "moderator@example.com", role: "moderator", active: true, granted_at: iso(2), granted_by: "d00e5a11", revoked_at: null },
-  ],
-};
 
-let demoCounts = { communities: 59, publications: 311, handles: 59, follows: 466 };
-
-const content = {
-  totals: { communities: 63, publications: 318, follows: 472, saves: 41, reactions: 96, demo_communities: 59, demo_publications: 311 },
-  top: [
-    { id: "d1", name: "Maplewood Public School", handle: "maplewood_school", followers: 7, publications: 4, verified: true, demo: true },
-    { id: "c3", name: "Riverside Parents", handle: "riverside_parents", followers: 6, publications: 38, verified: false, demo: false },
-    { id: "d2", name: "Kestrel Heights Residents' Society", handle: "kestrel_heights", followers: 7, publications: 10, verified: true, demo: true },
-  ],
-};
-
-const tag = (tag: string, kind: string, uses: number, extra: { pinned?: boolean; hidden?: boolean } = {}) =>
-  ({ id: tag.replaceAll(" ", "-"), tag, kind, uses, kinds: { [kind]: uses }, pinned: !!extra.pinned, hidden: !!extra.hidden, last_used: "2026-12-18T09:00:00Z" });
+let staff = [
+  { uid: "d00e5a11b2c3", email: "owner@example.com", role: "admin", active: true, granted_at: iso(30), granted_by: "cli", revoked_at: null },
+  { uid: "9e1f22aa33", email: "moderator@example.com", role: "moderator", active: true, granted_at: iso(4), granted_by: "d00e5a11", revoked_at: null },
+];
+const official = [{ community: { id: "o1", handle: "dore_guides", name: "dore guides", description: "", kind: "books", verified: true, followers: 231, publications: 2 },
+  publications: [{ id: "op1", title: "How to ask a file a question", kind: "text", status: "ready", published_at: iso(1) }, { id: "op2", title: "What dore can read", kind: "file", mime: PDF, status: "ready", published_at: iso(13) }] }];
+const tag = (name: string, kind: string, uses: number, x: { pinned?: boolean; hidden?: boolean } = {}) =>
+  ({ id: name.replaceAll(" ", "-"), tag: name, kind, uses, pinned: !!x.pinned, hidden: !!x.hidden, last_used: iso(1) });
 const hashtags = [
-  tag("scholarships", "other", 1503, { pinned: true }), tag("jee mains", "coaching", 1204), tag("neet", "coaching", 990),
-  tag("hyderabad", "other", 880), tag("admissions", "school", 842, { pinned: true }), tag("exam timetable", "school", 611),
-  tag("ncert", "books", 512), tag("monsoon advisory", "society", 305), tag("central limit theorem", "books", 96),
-  tag("oceanofpdf", "books", 44, { hidden: true }),
+  tag("scholarships", "government", 1503, { pinned: true }), tag("jee mains", "coaching", 1204), tag("neet", "coaching", 990), tag("water supply", "government", 318),
+  tag("admissions", "school", 842, { pinned: true }), tag("exam timetable", "school", 611), tag("ncert", "books", 512), tag("monsoon advisory", "society", 305),
+  tag("central limit theorem", "books", 96), tag("free pdf download", "other", 44, { hidden: true }),
 ];
 
-export async function demoFetch(method: string, path: string, _body?: unknown): Promise<Response> {
-  await new Promise((r) => setTimeout(r, 120));
-  const [p, query] = path.split("?");
-  const q = new URLSearchParams(query || "");
+function match(m: Match) {
+  const pool = usable().filter((u) => u.role !== "admin"), ok = (u: U) => has(u, m.what) !== m.on;
+  if (m.by === "name") return { people: pool.filter((u) => ok(u) && `${u.name} ${u.username}`.toLowerCase().includes(m.q!.toLowerCase())).slice(0, m.limit).map(brief), matches: 0, already: 0, missing: [] };
+  if (m.by === "list") {
+    const people: Person[] = [], missing: string[] = [];
+    let already = 0;
+    for (const x of m.list!) {
+      const u = pool.find((y) => y.username === x.toLowerCase() || `${y.username}@example.com` === x.toLowerCase());
+      if (!u) missing.push(x); else if (ok(u)) people.push(brief(u)); else already++;
+    }
+    return { people, matches: people.length, already, missing };
+  }
+  const mix = (u: U) => [...u.uid].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, (m.seed ?? 1) * 7919);
+  const by = { new: (u: U) => u.day, old: (u: U) => -u.day, active: (u: U) => u.seen, random: mix }[m.order!];
+  const L = pool.filter((u) => ok(u) && (!m.place || u.place === m.place) && (m.joined_days == null || u.day < m.joined_days)
+    && (!m.did || (m.did === "week" ? u.seen < 7 : m.did === "files" ? u.space!.files > 0 : u.details_given)));
+  return { people: L.sort((a, b) => by(a) - by(b)).slice(0, m.limit).map(brief), matches: L.length, already: 0, missing: [] };
+}
+const undos = new Map<string, () => void>();
+function undoable(run: () => void) {
+  const g = structuredClone(groups), u = users.map((x) => [x.access, x.aiOn] as const), id = crypto.randomUUID();
+  undos.set(id, () => { groups = g; users.forEach((x, i) => { [x.access, x.aiOn] = u[i]!; }); });
+  run();
+  return { undo: id };
+}
+function setOne(uids: string[], w: What, on: boolean) {
+  users.filter((u) => uids.includes(u.uid)).forEach((u) => { if (w === "community") u.access = on; else u.aiOn = on; });
+  if (!on) groups.forEach((g) => { if (w === "community" ? g.community : g.ai) g.uids = g.uids.filter((x) => !uids.includes(x)); });
+}
+function installs(n: number): Installs {
+  const by = users.filter((u) => u.came_by);
+  return {
+    code: { url: "https://example.com/get", total: by.length, in_range: by.filter((u) => u.day < n).length },
+    series: days(n).map((day, i) => ({ day, count: by.filter((u) => u.day === n - 1 - i).length })),
+    places: [...new Set(by.map((u) => u.place!))].map((place) => ({ place, count: by.filter((u) => u.place === place).length })).sort((a, b) => b.count - a.count),
+  };
+}
+function moderate(b: { target: string; id: string; action: string; reason_code: string; note: string }) {
+  const closed = reports.filter((r) => r.id === b.id).reduce((t, r) => t + r.count, 0);
+  if (b.action === "verify" || b.action === "unverify") communities = communities.map((c) => (c.id === b.id ? { ...c, verified: b.action === "verify" } : c));
+  else {
+    reports = reports.filter((r) => r.id !== b.id);
+    const gone = b.action === "remove", x = { removed_at: gone ? iso(0) : null, removed_reason: gone ? b.reason_code : null };
+    if (b.target === "publication") publications = publications.map((p) => (p.id === b.id ? { ...p, ...x, status: gone ? "removed" : "ready" } : p));
+    if (b.target === "community") communities = communities.map((c) => (c.id === b.id ? { ...c, ...x, status: gone ? "removed" : "active" } : c));
+  }
+  log("content", `moderation.${b.action}`, b.target, b.id, { reason: b.note ? `${b.reason_code}: ${b.note}` : b.reason_code });
+  return { status: "ok", reports_closed: closed };
+}
+
+export async function demoFetch(method: string, path: string, body?: unknown): Promise<Response> {
+  await new Promise((r) => setTimeout(r, 80));
+  const [p = "", query] = path.split("?");
+  const q = new URLSearchParams(query), at = p.split("/").slice(1), b = body as never;
   const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
-  if (method === "POST" && p.startsWith("/demo/account/")) return json({ done: true, result: { linked: true }, counts: demoCounts });
-  if (method === "POST" && p.startsWith("/demo/")) {
-    demoCounts = p.endsWith("/remove") ? { communities: 0, publications: 0, handles: 0, follows: 0 } : { communities: 59, publications: 311, handles: 59, follows: 466 };
-    return json({ done: true, counts: demoCounts });
+  const mod = new URLSearchParams(location.search).get("as") === "moderator";
+  const text = (q.get("q") ?? "").toLowerCase(), page = <T,>(items: T[]) => json({ items, next: null, total: items.length });
+  if (mod && ["users", "access", "installs", "staff"].includes(at[0]!)) return json({ detail: "Only admins can do this." }, 403);
+  if (method === "GET") switch (at[0]) {
+    case "me": return json(mod ? { uid: "9e1f22aa33", email: "moderator@example.com", name: "Demo Moderator", role: "moderator" } : { uid: "d00e5a11b2c3", email: "owner@example.com", name: "Demo Admin", role: "admin" });
+    case "overview": return json(overview(q));
+    case "audience": return json({ days: Number(q.get("days")), small: 5, accounts: { total: users.length, disabled: 1, new_in_range: users.filter((u) => u.day < Number(q.get("days"))).length, signups: [] },
+      questions_per_person: { people: 61, buckets: [{ label: "1 to 5", people: 31 }, { label: "6 to 20", people: 22 }, { label: "Over 20", people: 8 }], median: 5, average: 9 },
+      ga4: { connected: true, people: 140, sessions: 900, countries: [{ country: "India", people: 131 }, { country: "Other", people: 9 }], minutes_per_person: 34, minutes_per_session: 5 } });
+    case "content": return json({ totals: { communities: 3, publications: 59, follows: 566, saves: 41, reactions: 96, space: users.reduce((t, u) => { for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] += u.space![k]; return t; }, { files: 0, pages: 0, words: 0, pictures: 0, tables: 0, topics: 0 }) } });
+    case "reports": return json({ items: reports });
+    case "installs": return json(installs(Number(q.get("days"))));
+    case "settings": return json({ ...settings, editable: !mod });
+    case "staff": return json({ items: staff });
+    case "official": return json({ items: official });
+    case "publications": return json({ kind: "text", title: "Sample", text: "Read chapters 3 and 4. Solve exercise 4.2." });
+    case "audit": return page(audit.filter((e) => (!q.get("group") || e.group === q.get("group")) && (!mod || e.actor === "9e1f22aa")));
+    case "hashtags": {
+      const kind = q.get("kind"), show = q.get("show");
+      const items = hashtags.filter((t) => (kind === "all" || t.kind === kind) && (show === "all" || (show === "pinned" ? t.pinned : t.hidden)) && t.tag.replaceAll(" ", "").startsWith(text.replaceAll(" ", "")));
+      return json({ items, total: items.length, editable: !mod });
+    }
+    case "library": {
+      const status = q.get("status"), tick = q.get("tick");
+      if (at[1] === "publications") return page(publications.filter((x) => (!status || x.status === status) && `${x.title} ${x.community_name}`.toLowerCase().includes(text)));
+      return page(communities.filter((c) => (!status || c.status === status) && `${c.name} ${c.handle}`.toLowerCase().includes(text)
+        && (!tick || (tick === "verified" ? c.verified : !c.verified && c.status === "active" && !!c.check?.proof && !later.has(c.id)))));
+    }
+    case "users": {
+      if (at[1]) { const u = users.find((x) => x.uid === at[1]); return u ? json(full(u)) : json({ detail: "This account no longer exists." }, 404); }
+      const show = q.get("show"), size = 50, from = Number(q.get("cursor") ?? 0);
+      const L = users.map(full).filter((u) => `${u.name} ${u.username} ${u.username}@example.com`.toLowerCase().includes(text)
+        && (!show || (show === "community" ? u.community : show === "none" ? !u.community && !u.disabled : show === "off" ? u.disabled : !u.details_given)));
+      L.sort((x, y) => y.created_at!.localeCompare(x.created_at!));
+      return json({ items: L.slice(from, from + size), next: L.length > from + size ? String(from + size) : null, total: L.length });
+    }
+    case "access":
+      if (at[1] === "options") return json({ places: [...new Set(users.map((u) => u.place!).filter(Boolean))].sort(), accounts: usable().length, in_community: usable().filter((u) => has(u, "community")).length, sees_ai: usable().filter((u) => has(u, "ai")).length });
+      if (at[2]) { const g = groups.find((x) => x.id === at[2]); return g ? json({ ...groupOut(g), people: users.filter((u) => g.uids.includes(u.uid)).map(brief) }) : json({ detail: "This group no longer exists." }, 404); }
+      return json({ items: groups.map(groupOut) });
   }
-  if (method !== "GET") return json({ ok: true, status: "removed", reports_closed: 1, email: "person@example.com", changed: [] });
-  if (p === "/me") return json({ uid: "d00e5a11b2c3", email: "owner@example.com", name: "Demo Admin", role: "admin" });
-  if (p === "/overview") return json(overview(q));
-  if (p === "/reports") return json(reports);
-  if (p === "/library/communities") {
-    const st = q.get("status");
-    return json({ ...communities, items: communities.items.filter((c) => !st || c.status === st) });
+  if (p === "/moderation") return json(moderate(b));
+  if (at[3] === "tick-later") { later.add(at[2]!); return json({ ok: true }); }
+  if (p === "/access/match") return json(match(b));
+  if (p === "/access/undo") { undos.get((b as { undo: string }).undo)?.(); return json({ ok: true }); }
+  if (p === "/access/apply") {
+    const x = b as { what: What; on: boolean; uids: string[]; group?: string; new_group?: string };
+    log("people", "user.access", "user", x.uids[0]!, { after: x.on });
+    return json(undoable(() => {
+      if (x.new_group) groups.push({ id: crypto.randomUUID(), name: x.new_group, count: 0, community: x.what === "community", ai: x.what === "ai", uids: x.uids });
+      else if (x.group) { const g = groups.find((y) => y.id === x.group)!; if (!(x.what === "community" ? g.community : g.ai)) setOne(x.uids, x.what, true); g.uids = [...new Set([...g.uids, ...x.uids])]; }
+      else setOne(x.uids, x.what, x.on);
+    }));
   }
-  if (p === "/library/publications") {
-    const st = q.get("status");
-    return json({ ...publications, items: publications.items.filter((c) => !st || c.status === st) });
+  if (at[0] === "access" && at[1] === "groups") {
+    const g = groups.find((x) => x.id === at[2])!, x = (b ?? {}) as { community?: boolean; ai?: boolean; remove_uids?: string[] };
+    if (method === "DELETE") return json(undoable(() => { groups = groups.filter((y) => y !== g); }));
+    return json(undoable(() => {
+      if (x.remove_uids) g.uids = g.uids.filter((u) => !x.remove_uids!.includes(u));
+      for (const w of ["community", "ai"] as const) if (x[w] !== undefined) { g[w] = x[w]; if (!x[w]) users.filter((u) => g.uids.includes(u.uid)).forEach((u) => { if (w === "community") u.access = false; else u.aiOn = false; }); }
+    }));
   }
-  if (p.startsWith("/publications/")) return json({ kind: "text", title: "Holiday homework", text: "Read chapters 3 and 4. Solve exercise 4.2." });
-  if (p === "/users") return json(users);
-  if (p.startsWith("/users/")) return json({ ...users.items[0], communities: [{ id: "c3", handle: "riverside_parents", status: "active" }], publications: 38 });
-  if (p === "/audit") return json(audit);
-  if (p === "/settings") return json(settings);
-  if (p === "/content") return json(content);
-  if (p === "/demo") return json({ counts: demoCounts, plan: { communities: 59, publications: 311 } });
-  if (p === "/official") return json({ items: [] });
-  if (p === "/staff") return json(staff);
-  if (p === "/hashtags") {
-    const k = q.get("kind") || "all", show = q.get("show") || "all", f = (q.get("q") || "").toLowerCase();
-    const items = hashtags.filter((t) => (k === "all" || t.kind === k) && (show === "all" || (show === "pinned" ? t.pinned : t.hidden)) && t.tag.startsWith(f));
-    return json({ items, total: items.length, editable: true });
+  if (p === "/settings") {
+    const { reason, ...sections } = b as Partial<Settings> & { reason?: string };
+    for (const [k, v] of Object.entries(sections)) { log("app", "settings.update", "config", k, { reason, before: settings[k as "home"], after: v }); Object.assign(settings, { [k]: v }); }
+    return json({ ok: true, changed: Object.keys(sections) });
   }
-  return json({ detail: "not found" }, 404);
+  if (at[0] === "hashtags") { const t = hashtags.find((x) => x.id === decodeURIComponent(at[1]!))!; Object.assign(t, b); return json({ ok: true }); }
+  if (at[0] === "staff") {
+    if (method === "DELETE") staff = staff.filter((s) => s.uid !== at[1]);
+    else staff = [...staff, { uid: crypto.randomUUID(), active: true, granted_at: iso(0), granted_by: "d00e5a11", revoked_at: null, ...(b as { email: string; role: string }) }];
+    return json({ ok: true });
+  }
+  if (at[0] === "users") {
+    const u = users.find((x) => x.uid === at[1])!;
+    log("people", at[2] ? `user.${at.slice(2).join("_").replace("-", "_")}` : "user.delete", "user", u.uid, { reason: (b as { reason: string }).reason });
+    if (method === "DELETE") users = users.filter((x) => x !== u);
+    if (at[2] === "disable" || at[2] === "enable") u.disabled = at[2] === "disable";
+    if (at[2] === "strikes") u.strikes = 0;
+    return json({ ok: true, email: `${u.username}@example.com`, mobile: "+91 00000 00210" });
+  }
+  if (p === "/official/communities") { const c = b as { handle: string; name: string; kind: string; description: string }; official.unshift({ community: { ...c, id: c.handle, verified: true, followers: 0, publications: 0 }, publications: [] }); return json({ community: c }); }
+  if (at[0] === "official" && at[3] === "publications") { const o = official.find((x) => x.community.id === at[2])!; const publication = { id: crypto.randomUUID(), status: "ready", published_at: iso(0), ...(b as { title: string; kind: string }) }; o.publications.unshift(publication); return json({ publication }); }
+  return json({ detail: "The sample server doesn’t do this." }, 404);
 }

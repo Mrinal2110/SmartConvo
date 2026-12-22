@@ -271,6 +271,12 @@
       "indexes": []
     },
     {
+      "collectionGroup": "access_undo",
+      "fieldPath": "expire_at",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "requests",
       "fieldPath": "expire_at",
       "ttl": true,
