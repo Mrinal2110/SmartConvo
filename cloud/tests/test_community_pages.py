@@ -508,3 +508,36 @@ def test_privacy_and_terms_are_public_and_editable(club):
     finally:
         db.collection("config").document("legal").delete()
         config.invalidate()
+
+
+def test_a_deleted_file_leaves_the_post(club):
+    """Bru, 22 Dec: the post stays, the file leaves everyone's My Space, and downloading it says it is gone."""
+    owner, reader = club["owner"], club["reader"]
+    data = [b"Tides rise twice a day.", b"The map of the harbour."]
+    sums = [hashlib.sha256(x).hexdigest() for x in data]
+    r = owner.post(f"/communities/{club['cid']}/publications", {
+        "kind": "file", "file_name": "Tide table.txt", "mime": "text/plain", "size": len(data[0]), "sha256": sums[0],
+        "files": [{"name": "Harbour", "mime": "text/plain", "size": len(data[1]), "sha256": sums[1]}]})
+    pid = r.json()["publication"]["id"]
+    base = f"communities/{club['cid']}/publications/{pid}"
+    club["be"].write_blob(f"{base}/original", data[0], "text/plain")
+    club["be"].write_blob(f"{base}/files/1", data[1], "text/plain")
+    assert owner.post(f"/publications/{pid}/publish").status_code == 200
+    assert reader.put(f"/publications/{pid}/save").json()["files"] == [0, 1]
+    before = owner.get("/me/totals").json()["community"]["files"]
+
+    assert reader.delete(f"/publications/{pid}/files/0").status_code == 404
+    out = owner.delete(f"/publications/{pid}/files/0")
+    assert out.status_code == 200, out.text
+    assert [(f["name"], f["gone"]) for f in out.json()["publication"]["files"]] == [("Tide table", True), ("Harbour", False)]
+    assert club["be"].read_blob(f"{base}/original", 1000) is None and club["be"].read_blob(f"{base}/blocks.json", 1000) is None
+    saved = lambda: [i["saved_files"] for i in reader.get("/me/saves").json()["items"] if i["id"] == pid]  # noqa: E731
+    assert saved() == [[1]]
+    for gone in (reader.get(f"/publications/{pid}/download"), reader.put(f"/publications/{pid}/save?file=0"), reader.put(f"/publications/{pid}/view")):
+        assert gone.status_code == 410 and gone.json()["detail"] == "this file is no longer available"
+    assert reader.get(f"/publications/{pid}/download?file=1").status_code == 200
+    assert reader.get(f"/publications/{pid}").status_code == 200  # the post is still there
+    assert owner.get("/me/totals").json()["community"]["files"] == before - 1
+    assert owner.delete(f"/publications/{pid}/files/1").status_code == 200 and saved() == []
+    assert reader.get(f"/publications/{pid}").status_code == 200
+    assert owner.delete(f"/publications/{pid}").status_code == 200  # and the whole post can still go

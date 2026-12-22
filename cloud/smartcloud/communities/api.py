@@ -211,8 +211,15 @@ def files_out(d: dict) -> list[dict]:
              "words": counted.get(f"f{i}") or None,
              **{k: (facts.get(f"f{i}") or {}).get(k) for k in ("tables", "pictures")},
              "saves": max(0, d.get("saves", 0) if kept is None else kept.get(f"f{i}", 0)),
+             "gone": f"f{i}" in (d.get("files_gone") or {}),  # the publisher deleted it; the post stays
              "comments": max(0, talk.get(f"f{i}", 0) if i else d.get("discussions", 0) - others)}
             for i, f in enumerate(rows)]
+
+
+def still_there(p: dict, file: int) -> None:
+    """A file its publisher deleted can't be opened, downloaded or saved any more, while the post stays (Bru, 22 Dec)."""
+    if f"f{file}" in (p.get("files_gone") or {}):
+        raise HTTPException(410, "this file is no longer available")
 
 
 def publication_out(pid: str, d: dict) -> dict:
@@ -1007,6 +1014,7 @@ def download(pid: str, file: int = Query(default=0, ge=0, le=MAX_FILES - 1), c: 
     d, p = _readable(db, pid, c)  # any signed-in reader may open a ready upload (Bru, 19 Dec)
     if p["kind"] == "text":
         return {"kind": "text", "text": p["text"], "sha256": p["sha256"], "title": p["title"]}
+    still_there(p, file)
     if file:
         extra = p.get("files") or []
         if file > len(extra):
@@ -1040,6 +1048,37 @@ def withdraw(pid: str, c: Caller = Depends(full_account)) -> dict:
     for path in blob_paths(p):
         be.delete_blob(path)
     return {"ok": True}
+
+
+@router.delete("/publications/{pid}/files/{file}")
+def delete_file(pid: str, file: int, c: Caller = Depends(full_account)) -> dict:
+    """The publisher deletes one file. The post, its comments and its other files stay (Bru, 22 Dec); the file and its text
+    go, it leaves the My Space of everyone who saved it, and opening or downloading it answers 410."""
+    be = backend.get()
+    db = be.db
+    fs = _fs()
+    ref = db.collection("publications").document(pid)
+    p = ref.get().to_dict()
+    if p is None or not _is_admin(_community(db, p["community_id"], include_hidden=True), c.uid):
+        raise HTTPException(404, "publication not found")
+    if p["kind"] == "text":
+        raise HTTPException(422, "a text post has no file; delete the post instead")
+    extra = p.get("files") or []
+    if not 0 <= file <= len(extra):
+        raise HTTPException(404, "this post has no such file")
+    base = f"communities/{p['community_id']}/publications/{pid}"
+    ref.update({f"files_gone.f{file}": _now()})  # first: nothing hands out a link to a file that is going
+    be.delete_blob(p["storage_path"] if file == 0 else extra[file - 1]["storage_path"])
+    change = {f"{k}.f{file}": fs.DELETE_FIELD for k in ("file_words", "file_facts", "file_keywords", "file_saves")
+              if f"f{file}" in (p.get(k) or {})}
+    if file == 0:  # its stored text and the picture of its first page go too
+        be.delete_blob(f"{base}/blocks.json")
+        if p.get("cover_path"):
+            be.delete_blob(p["cover_path"])
+        change |= {"cover_path": None, "contents": []}
+    if change:
+        ref.update(change)
+    return {"publication": publication_out(pid, ref.get().to_dict())}
 
 
 # ---------------------------------------------------------------- private notes

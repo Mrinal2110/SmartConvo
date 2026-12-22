@@ -456,11 +456,11 @@ def community_totals(docs: dict[str, dict]) -> dict:
     tables) counts as none."""
     out, topics, types = dict.fromkeys(SPACE, 0), set(), {}
     for p in docs.values():
-        extra = p.get("files") or []
-        out["files"] += 1 + len(extra)
-        for t in [file_type(p.get("kind", ""), p.get("mime")), *(file_type("file", f.get("mime")) for f in extra)]:
+        up = [f for i, f in enumerate([{**p, "of": p.get("kind", "")}, *(p.get("files") or [])]) if f"f{i}" not in (p.get("files_gone") or {})]
+        out["files"] += len(up)
+        for t in [file_type(f.get("of", "file"), f.get("mime")) for f in up]:
             types[t] = types.get(t, 0) + 1
-        out["pages"] += sum(int(f.get("pages") or 0) for f in (p, *extra))
+        out["pages"] += sum(int(f.get("pages") or 0) for f in up)
         out["words"] += sum(int(n or 0) for n in (p.get("file_words") or {}).values())
         for f in (p.get("file_facts") or {}).values():
             out["pictures"] += int(f.get("pictures") or 0)
