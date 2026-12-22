@@ -1,0 +1,70 @@
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { changes, reason } from "../pages/Record";
+import { BY_KEY, GROUPS, range, read, sections, show } from "./controls";
+import { demoFetch } from "./demo";
+import { actionLabel, change, day, hashtag, people } from "./format";
+import type { Settings } from "./types";
+
+let s: Settings;
+beforeAll(async () => {
+  vi.stubGlobal("location", { search: "" });
+  s = await (await demoFetch("GET", "/settings")).json();
+});
+
+describe("format", () => {
+  it("hides small numbers of people", () => {
+    expect(people(-1)).toBe("fewer than 5");
+    expect(people(12)).toBe("12");
+  });
+  it("compares against the previous period", () => {
+    expect(change(110, 100)?.dir).toBe("up");
+    expect(change(100, 0)).toBeNull();
+    expect(change(100, 100)?.text).toBe("no change");
+  });
+  it("prints UTC days and hashtags", () => {
+    expect(day("20261214")).toBe("14 Dec");
+    expect(hashtag("central limit theorem")).toBe("#CentralLimitTheorem");
+  });
+});
+
+describe("app controls", () => {
+  it("cover every setting the server has, and nothing it doesn't have", () => {
+    const leaves = (v: unknown, at: string): string[] =>
+      v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).flatMap(([k, x]) => leaves(x, at ? `${at}.${k}` : k)) : [at];
+    const server = (["home", "ink_button", "motion", "files", "chat", "access", "moderation"] as const).flatMap((k) => leaves(s[k], k));
+    // Who sees the AI button is chosen under People.
+    expect(Object.keys(BY_KEY).sort()).toEqual(server.filter((k) => k !== "ink_button.allow_usernames").sort());
+  });
+  it("take every range from the server, with today's value inside it", () => {
+    for (const c of GROUPS.flatMap((g) => g.controls).filter((x) => x.kind === "number")) {
+      const name = c.key.split(".")[1]!;
+      expect(s.bounds[name], c.key).toBeDefined();
+      const [lo, hi] = range(s, c.key);
+      expect(read(s, c.key), c.key).toBeGreaterThanOrEqual(lo);
+      expect(read(s, c.key), c.key).toBeLessThanOrEqual(hi);
+    }
+  });
+  it("send whole sections and leave everything else as it was", () => {
+    const out = sections(s, { "home.headline_sp": 24, "moderation.limits_new.note": 3 });
+    expect(Object.keys(out)).toEqual(["home", "moderation"]);
+    expect(out.home).toEqual({ ...s.home, headline_sp: 24 });
+    expect(out.moderation!.limits_new).toEqual({ ...s.moderation.limits_new, note: 3 });
+    expect(out.moderation!.limits_old).toEqual(s.moderation.limits_old);
+    expect(s.home.headline_sp).toBe(21);
+  });
+  it("read as words", () => {
+    expect(show("home.headline_sp", 21)).toBe("21 sp");
+    expect(show("home.lit_by", "top")).toBe("Top post");
+    expect(show("home.show_date", false)).toBe("Off");
+  });
+});
+
+describe("record", () => {
+  it("says what changed in plain words", () => {
+    expect(changes({ action: "settings.update", target_id: "home", before: s.home, after: { ...s.home, headline_sp: 24 } })).toBe("Headline size 21 sp to 24 sp");
+    expect(changes({ action: "settings.update", target_id: "switches", before: { premium_gate: false }, after: { premium_gate: true } })).toBe("Lock off to on");
+    expect(actionLabel("moderation.remove", "publication")).toBe("Removed a post");
+    expect(reason("copyright: a scan")).toBe("Copyright. a scan");
+    expect(reason("Asked by email: a takedown")).toBe("Asked by email: a takedown");
+  });
+});
