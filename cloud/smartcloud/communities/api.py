@@ -189,8 +189,13 @@ def files_out(d: dict) -> list[dict]:
     views, words = d.get("file_views") or {}, d.get("file_keywords") or {}
     rows = [{"name": d.get("title", ""), "mime": d.get("mime"), "size": d.get("size"), "pages": d.get("pages")}]
     rows += [{k: f.get(k, "" if k == "name" else None) for k in ("name", "mime", "size", "pages")} for f in d.get("files") or []]
+    counted, talk = d.get("file_words") or {}, d.get("file_comments") or {}
+    others = sum(max(0, n) for n in talk.values())  # the main file has the rest of the post's comments
     # views: how many people opened the file. keywords: that file's own, best first (empty for a scan).
-    return [{"index": i, **f, "views": max(0, views.get(f"f{i}", 0)), "keywords": words.get(f"f{i}") or []}
+    # words: how long it is (null: a scan, or a post from before they were counted).
+    return [{"index": i, **f, "views": max(0, views.get(f"f{i}", 0)), "keywords": words.get(f"f{i}") or [],
+             "words": counted.get(f"f{i}") or None,
+             "comments": max(0, talk.get(f"f{i}", 0) if i else d.get("discussions", 0) - others)}
             for i, f in enumerate(rows)]
 
 
@@ -826,6 +831,7 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     keywords = list(dict.fromkeys(rules.post_keywords(p.get("title", ""), p.get("description", ""), words) + tags))
     # Each file's own keywords, for its details on Home.
     file_keywords = {k: tagrules.pick(name, "", found, hidden=hidden) if found else [] for k, (name, found) in per_file.items()}
+    file_words = {k: sum(len(b["text"].split()) for b in found) for k, (_, found) in per_file.items()}
     cref = db.collection("communities").document(p["community_id"])
     outbox = db.collection("outbox").document(f"pub_{pid}")
 
@@ -836,14 +842,16 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
             return cur
         now = _now()
         txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified")),
-                          "keywords": keywords, "hashtags": tags, "file_keywords": file_keywords})
+                          "keywords": keywords, "hashtags": tags, "file_keywords": file_keywords,
+                          "file_words": file_words})
         tagstore.count(db, tags, d.get("kind", "other"), +1, batch=txn)
         txn.update(cref, {"publications": fs.Increment(1), "last_published_at": now})
         if cur.get("notify", True):
             txn.set(outbox, {"kind": "topic", "topic": f"c_{p['community_id']}", "status": "pending", "attempts": 0,
                              "title": d["name"], "body": cur["title"], "created_at": now,
                              "data": {"type": "publication", "community_id": p["community_id"], "publication_id": pid}})
-        cur.update(status="ready", published_at=now, keywords=keywords, hashtags=tags, file_keywords=file_keywords)
+        cur.update(status="ready", published_at=now, keywords=keywords, hashtags=tags, file_keywords=file_keywords,
+                   file_words=file_words)
         return cur
 
     out = run(db.transaction())

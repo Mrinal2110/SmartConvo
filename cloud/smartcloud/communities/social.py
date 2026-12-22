@@ -5,6 +5,7 @@ anything a reader writes, and every record is deleted with the account (api.dele
 """
 
 import hashlib
+import re
 import uuid
 from datetime import timedelta
 
@@ -29,6 +30,18 @@ COVER_MIME = {"image/jpeg", "image/png", "image/webp"}
 POPULAR_DAYS = 7
 
 
+def file_no(passage: str) -> int:
+    """Which file of a post a passage is in: "b4" is in the main file, "f2-b4" in the second extra one."""
+    m = re.match(r"f([1-9])-", passage)
+    return int(m.group(1)) if m else 0
+
+
+def _talk(passage: str, step: int) -> dict:
+    """The post's counter changes for one comment more or less, with the extra file's own count."""
+    fs, n = _fs(), file_no(passage)
+    return {"discussions": fs.Increment(step), **({f"file_comments.f{n}": fs.Increment(step)} if n else {})}
+
+
 def _person(db, uid: str) -> dict:
     d = db.collection("users").document(uid).get().to_dict() or {}
     name = (d.get("name") or "").strip()
@@ -47,7 +60,9 @@ def my_profile(c: Caller = Depends(caller)) -> dict:
              db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(50).stream()
              if s.to_dict().get("status") == "active"]
     following = sum(1 for _ in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream())
-    return {"name": d.get("name"), "username": d.get("username"), "bio": d.get("bio", ""),
+    from .pages import profile_numbers
+    return {"name": d.get("name"), "username": d.get("username"), "bio": d.get("bio", ""), "place": d.get("place", ""),
+            **profile_numbers(db, c, [o["id"] for o in owned]),
             "keep_files": d.get("keep_files"), "setup_done": bool(d.get("username")),
             "followers": sum(o["followers"] for o in owned), "following": following, "communities": owned,
             "followers_people": int(d.get("followers_people", 0)), "following_people": int(d.get("following_people", 0))}
@@ -55,16 +70,19 @@ def my_profile(c: Caller = Depends(caller)) -> dict:
 
 class BioIn(BaseModel):
     bio: str = Field(default="", max_length=160)
+    place: str | None = Field(default=None, max_length=40)  # where they are, in their own words; empty takes it off
     keep_files: str | None = Field(default=None, pattern="^(phone|cloud)$")
 
 
 @router.patch("/me/profile")
 @router.post("/me/profile")  # Android's HttpURLConnection has no PATCH
 def edit_profile(body: BioIn, c: Caller = Depends(caller)) -> dict:
-    if rules.abusive(body.bio):
+    if rules.abusive(body.bio) or rules.abusive(body.place or ""):
         raise HTTPException(422, "choose different words")
     db = backend.get().db
     patch = {"bio": " ".join(body.bio.split())}
+    if body.place is not None:
+        patch["place"] = " ".join(body.place.split())
     if body.keep_files:
         patch["keep_files"] = body.keep_files
     db.collection("users").document(c.uid).set(patch, merge=True)
@@ -308,7 +326,7 @@ def my_saves(c: Caller = Depends(caller)) -> dict:
     refs = [db.collection("publications").document(r["publication_id"]) for r in rows[:100]]
     got = {s.id: s.to_dict() for s in (db.get_all(refs) if refs else []) if s.exists}
     items = [{**publication_out(r["publication_id"], got[r["publication_id"]]),
-              "saved_files": saved_files(r, got[r["publication_id"]])} for r in rows[:100]
+              "saved_files": saved_files(r, got[r["publication_id"]]), "saved_at": _iso(r.get("created_at"))} for r in rows[:100]
              if r["publication_id"] in got and got[r["publication_id"]].get("status") == "ready"]
     return {"items": items}
 
@@ -404,6 +422,7 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
     d, p = _reader_of(db, pid, c)
     if not p.get("allow_discussions", True):
         raise HTTPException(403, "discussions are off for this publication")
+    _file_of(p, file_no(body.passage))
     if rules.abusive(body.text):
         raise HTTPException(422, "please keep it kind")
     text = rules.redact(" ".join(body.text.split()))
@@ -427,7 +446,7 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
     @fs.transactional
     def run(txn):
         txn.set(dref, data)
-        txn.update(pref, {"discussions": fs.Increment(1), "last_activity_at": now})
+        txn.update(pref, {**_talk(body.passage, 1), "last_activity_at": now})
         txn.set(sref, {"publication_id": pid, "passage": body.passage, "discussions": fs.Increment(1), "updated_at": now,
                        **({"label": data["label"]} if data["label"] else {})}, merge=True)
 
@@ -466,7 +485,7 @@ def delete_discussion(did: str, c: Caller = Depends(caller)) -> dict:
         raise HTTPException(404, "message not found")
     if d.get("status") == "visible":
         snap.reference.update({"status": "removed"})
-        db.collection("publications").document(d["publication_id"]).update({"discussions": fs.Increment(-1)})
+        db.collection("publications").document(d["publication_id"]).update(_talk(d["passage"], -1))
         _passage_ref(db, d["publication_id"], d["passage"]).set({"discussions": fs.Increment(-1)}, merge=True)
     return {"ok": True}
 
@@ -594,6 +613,6 @@ def erase(db, uid: str) -> None:
     for s in db.collection("discussions").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
         d = s.to_dict()
         if d.get("status") == "visible":
-            bump(db.collection("publications").document(d["publication_id"]), {"discussions": fs.Increment(-1)})
+            bump(db.collection("publications").document(d["publication_id"]), _talk(d["passage"], -1))
             _passage_ref(db, d["publication_id"], d["passage"]).set({"discussions": fs.Increment(-1)}, merge=True)
         s.reference.delete()
