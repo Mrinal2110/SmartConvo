@@ -23,7 +23,7 @@ data class HomeLook(
     val hideHead: Boolean = true, val hideAfterDp: Int = 60, val showAgainDp: Int = 4,
     val keywordChips: Boolean = true, val edgeDots: Boolean = false, val litBy: String = "visible", val chipSp: Int = 9, val chipOpacity: Int = 42, val chipLitScale: Int = 108,
     val sideDp: Int = 32, val gapDp: Int = 14, val cardPadDp: Int = 18, val cornerDp: Int = 22, val titleSp: Int = 17, val bodySp: Int = 13,
-    val descLines: Int = 2, val cardMinDp: Int = 0, val focusBorder: Boolean = true,
+    val descLines: Int = 4, val cardMinDp: Int = 0, val focusBorder: Boolean = true,
     val showSource: Boolean = true, val showDate: Boolean = true, val showVerified: Boolean = true, val showPinned: Boolean = true,
     val showTypeTag: Boolean = true, val showFileSize: Boolean = true, val showCardKeywords: Boolean = false, val showReason: Boolean = false,
     val markKeywords: Boolean = false, val showFile: Boolean = false, val showBookmark: Boolean = true, val showLoved: Boolean = false,
