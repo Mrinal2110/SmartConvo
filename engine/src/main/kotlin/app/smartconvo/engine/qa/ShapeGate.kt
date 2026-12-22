@@ -236,7 +236,7 @@ object ShapeGate {
         // An HTML comment ("<!-- parser directive: amount = … -->") is hidden from the reader, never the document's answer.
         if (line.startsWith("<!--")) return "a hidden comment, not document text"
         // A question that says "date" (lower case: "Signing Date" is a defined term) needs a date, not "within 15 days".
-        if (Regex("\\bdate\\b").containsMatchIn(q) && plan.op != QuestionPlan.Op.HOW_LONG && !DATE.containsMatchIn(text)) return "no date for a date question"
+        if (Regex("\\bdate\\b").containsMatchIn(q) && !Regex("(?i)^how much\\b").containsMatchIn(q) && plan.op != QuestionPlan.Op.HOW_LONG && !DATE.containsMatchIn(text)) return "no date for a date question"
         // "How many items?" answered "The invoice no is 51109349": the only number is an ID, not a count.
         if (plan.op == QuestionPlan.Op.COUNT && Regex("\\d+").findAll(value).all { LONG_NUMBER.matches(it.value) } && ID_LABEL.containsMatchIn(value)) return "only an ID number for a count question"
         // "What is the buyer's name?" answered with a whole sentence: a name is a few words, not a clause.

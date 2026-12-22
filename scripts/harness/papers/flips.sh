@@ -1,0 +1,2 @@
+cd /tmp/work/runs; echo $(cat new/*.txt | grep -c PASS)/$(cat new/*.txt|wc -l) wrong-confident $(cat base/*.full | grep -c '^ *=>!') '->' $(cat new/*.full | grep -c '^ *=>!')
+for n in $(ls new/*.txt | xargs -n1 basename | sed 's/.txt//'); do join -t'~' <(grep '^PASS' base/$n.txt | cut -c6-|sort) <(grep '^FAIL' new/$n.txt | cut -c6-|sort) | while IFS= read -r l; do grep -F -A5 "FAIL $l" new/$n.full | head -2 | cut -c1-330; done; done; diff base/reg.txt new/reg.txt | grep '^[<>].*FAIL' | cut -c1-200

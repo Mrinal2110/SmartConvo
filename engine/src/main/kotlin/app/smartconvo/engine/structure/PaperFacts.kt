@@ -59,7 +59,7 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
             val rows = col.groupBy { it.block.locator.row }.values
             if (rows.count { r -> DateFinder.all(r.first().text).size == 1 && r.first().text.length < 24 && !named(r.first(), out) } >= 3) {
                 val t = col.first().block.locator
-                out.filter { it.page == col.first().page && it.block.locator.table == t.table && (it.block.locator.row ?: 0) >= rows.first { r -> DateFinder.all(r.first().text).isNotEmpty() }.first().block.locator.row!! }.forEach { it.listed = true }
+                out.filter { it.page == col.first().page && it.block.locator.table == t.table && (it.block.locator.row ?: 0) >= rows.first { r -> DateFinder.all(r.first().text).isNotEmpty() && !named(r.first(), out) }.first().block.locator.row!! }.forEach { it.listed = true }
             }
         }
         return out
@@ -88,6 +88,27 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
         return byPage.getValue(l.page).filter { it !== l && it.x1 <= l.x0 + 3 && kotlin.math.abs(it.y - l.y) < .6f * minOf(it.h, l.h).coerceAtLeast(6f) }.maxByOrNull { it.x1 }
     }
 
+    /** One of a row of column titles: every cell names something, and the row under it holds figures. */
+    private fun heading(l: Line): Boolean {
+        val c = l.block.locator; val row = c.row ?: return false; c.table ?: return false
+        fun cells(r: Int) = (0..12).mapNotNull { k -> byCell[listOf(l.page, c.table, r, k)]?.first()?.text }
+        val own = cells(row)
+        return own.size >= 3 && own.all { t -> labelish(t) && t.none(Char::isDigit) } && cells(row + 1).let { b -> b.size >= 2 && b.count { t -> t.any(Char::isDigit) } * 2 >= b.size - 1 }
+    }
+
+    /** A value under its own column title: no name for what stands beside it. */
+    private fun filled(l: Line): Boolean {
+        val c = l.block.locator; val row = c.row ?: return false
+        return row > 0 && byCell[listOf(l.page, c.table, row - 1, c.column)]?.first()?.let(::heading) == true
+    }
+
+    /** The title of the column a listed cell stands in. */
+    private fun title(l: Line): String? {
+        val c = l.block.locator; val row = c.row ?: return null
+        for (r in row - 1 downTo 0) { val t = byCell[listOf(l.page, c.table, r, c.column)]?.last()?.text ?: return null; if (labelish(t)) return t; if (DateFinder.all(t).isEmpty()) return null }
+        return null
+    }
+
     /** The text over a line: the line before it in its block, the cell over it, or what stands there on the page. */
     private fun above(l: Line): Line? {
         val own = byBlock.getValue(l.block.ordinal)
@@ -109,19 +130,25 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
             // "Start Date* 22-Dec-2026": the words before it on the line. Another labelled value on the same line ends them.
             var before = t.substring(from, f.range.first)
             if (rangeEnd && prev != null) before = t.substring(found.getOrNull(i - 2)?.range?.last?.plus(1) ?: 0, prev.range.first)
-            before.split(GAP).last { it.isNotBlank() || before.isBlank() }.let { before = it }
+            val parts = before.split(GAP).filter { it.isNotBlank() }
+            // "Check-in .... Fri, 25 Dec 2026", "Advance received .... Rs. 5,000 on 02 Dec 2026": the name stands before the dots.
+            before = parts.lastOrNull()?.let { l0 -> if (parts.size > 1 && FILLED.matches(l0.trim())) parts[parts.size - 2] else l0 } ?: before
             // "Ref: BPA/HR/0318 18th August 2026" says nothing about the date; "Ref No. 4471 Dt. 09.09.2026" says "Dt.".
-            if (REFERENCE.containsMatchIn(before)) before = DATE_WORD.find(before)?.value.orEmpty()
+            if (Regex("\\b\\d{6}\\W*$").containsMatchIn(before)) before = ""
+            // "Patna 800001   16.01.2027": the end of an address is no name for a date either.
+            else if (REFERENCE.containsMatchIn(before)) before = DATE_WORD.find(before)?.value.orEmpty()
             // "Blood Group: B+   DOI: 12-05-2015": the last name on the line is the date's.
             else COLON.findAll(before).lastOrNull()?.takeIf { it.range.first > 0 && it.range.last >= before.trimEnd().length - 1 && labelish(it.groupValues[1]) }?.let { before = it.groupValues[1] }
             var label = tidy(before); var near: Near? = Near.INLINE
             if (label.none(Char::isLetter)) {
                 near = null
-                val side = left(l)?.takeIf { labelish(it.text) }
+                val side = left(l)?.takeIf { labelish(it.text) && !filled(it) }
                 val over = above(l)?.takeIf { labelish(it.text) && it.block.kind != BlockKind.HEADING }
-                val over2 = above(l)?.let { h -> columns(h.text, t) }?.firstOrNull { f.range.first in it.second }
-                if (over2 != null) { label = tidy(over2.first); near = Near.ABOVE } else if (side != null) { label = tidy(side.text); near = Near.LEFT } else if (over != null) { label = tidy(over.text); near = Near.ABOVE } else label = ""
+                val over2 = generateSequence(above(l)) { above(it) }.take(2).firstNotNullOfOrNull { h -> columns(h.text.substringBefore(':'), t) }?.firstOrNull { f.range.first in it.second }
+                if (over2 != null) { label = tidy(over2.first); near = Near.ABOVE } else if (side != null && !(over != null && OCCASION.containsMatchIn(over.text) && !OCCASION.containsMatchIn(side.text))) { label = tidy(side.text); near = Near.LEFT } else if (over != null) { label = tidy(over.text); near = Near.ABOVE } else label = ""
             }
+            // "Neha Chauhan | 22-Oct-1986" under "Date of Birth": in a list the column's title says what the date is, the row whose.
+            if (l.listed && near == Near.LEFT) title(l)?.let { label = "$label ${tidy(it)}" }
             val (sentence, at) = sentence(l, f.range.first)
             val lead = sentence.substring(0, at.coerceIn(0, sentence.length)).split(Regex("[,;(]|(?<=[a-z]{3})\\.\\s")).let { ps -> ps.last().ifBlank { ps.getOrElse(ps.size - 2) { "" } } }.trim().split(WS).takeLast(6).joinToString(" ")
             val after = t.substring(f.range.last + 1).take(14)
@@ -133,7 +160,7 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
     private fun sentence(l: Line, at: Int): Pair<String, Int> {
         val b = l.block
         if (b.kind == BlockKind.CELL || b.kind == BlockKind.FIELD) return if (l.listed) lines.filter { it.block.locator.table == b.locator.table && it.page == l.page && it.block.locator.row == b.locator.row }.joinToString(" ") { it.text } to 0 else l.text to at
-        val whole = if (doc.format == app.smartconvo.engine.DocFormat.TXT) joined(l) else b.text to l.start + at
+        val whole = if (doc.format == app.smartconvo.engine.DocFormat.TXT) joined(l).let { (t, from) -> t to from + at } else b.text to l.start + at
         val all = app.smartconvo.engine.index.Text.sentences(whole.first.replace('\n', ' '))
         val i = all.indexOfFirst { whole.second in it }
         if (i < 0) return l.text to at
@@ -167,7 +194,7 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
         for (f in l.block.fields) if (f.start >= l.start && f.start < l.start + t.length && l.block.text.substring(f.start, f.end).isNotBlank()) out += Labelled(tidy(f.label), l.block.text.substring(f.start, f.end).lines().first().trim().trimStart(':', ' '), l, f.start, Near.INLINE)
         if (marks.isEmpty()) {
             // "NET PAYABLE     2,85,485.00": a wide gap or a run of dots parts the label from its value.
-            t.trim().split(GAP).filter { it.isNotBlank() }.takeIf { it.size in 2..6 && it.size % 2 == 0 }?.chunked(2)?.takeIf { ps -> ps.all { (a, v) -> labelish(a) && (v.any(Char::isDigit) || ps.size == 1) } }?.forEach { (a, v) -> out += Labelled(tidy(a), v.trim(), l, l.start + t.indexOf(v), Near.INLINE) }
+            t.trim().split(GAP).filter { it.isNotBlank() }.takeIf { it.size in 2..6 && it.size % 2 == 0 }?.chunked(2)?.takeIf { ps -> ps.all { (a, v) -> labelish(a) && ',' !in a && (v.any(Char::isDigit) || ps.size == 1) } }?.forEach { (a, v) -> out += Labelled(tidy(a), v.trim(), l, l.start + t.indexOf(v), Near.INLINE) }
             // "TOTAL RM 12.50"
             AMOUNT_END.find(t)?.let { m -> if (labelish(m.groupValues[1])) out += Labelled(tidy(m.groupValues[1]), m.groupValues[2], l, l.start + t.length - m.groupValues[2].length, Near.INLINE) }
             // "Insured  MRS. HEMA CHANDRASEKHAR", "DL No. KL07 20150012345"
@@ -177,15 +204,17 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
             val heads = above(l)
             columns(heads?.text.orEmpty(), t)?.let { cs -> return out + cs.map { (h, r) -> Labelled(tidy(h), t.substring(r), l, l.start + r.first, Near.ABOVE) } }
             // Two boxes of label-over-value side by side: what stands across is the other box's label, not a value.
-            val stacked = labelish(t) && byBlock.getValue(l.block.ordinal).size >= 3
+            val stacked = heading(l) || labelish(t) && byBlock.getValue(l.block.ordinal).size >= 3
             if (out.isEmpty() || !labelish(t)) {
                 val side = left(l).takeIf { !stacked }
                 // The cell beside it is a label unless it is a value of its own ("Aarav | 12").
-                if (side != null && labelish(side.text) && !l.listed) out += Labelled(tidy(side.text.trim().trimStart(':')), t.trim().trimStart(':', ' '), l, l.start, Near.LEFT)
-                heads?.takeIf { labelish(it.text) && it.text.trim().split(WS).size <= 5 && !l.listed }?.let { out += Labelled(tidy(it.text), t.trim().trimStart(':', ' '), l, l.start, Near.ABOVE) }
+                if (side != null && labelish(side.text) && !l.listed && !filled(side)) out += Labelled(tidy(side.text.trim().trimStart(':')), t.trim().trimStart(':', ' '), l, l.start, Near.LEFT)
+                heads?.takeIf { labelish(it.text) && it.text.trim().split(WS).size <= 5 && !l.listed && !heading(l) }?.let { out += Labelled(tidy(it.text), t.trim().trimStart(':', ' '), l, l.start, Near.ABOVE) }
             }
         }
         for (o in out.toList()) NUMBERED.find(o.value)?.takeIf { it.range.last >= o.value.length - 2 }?.let { m -> out += Labelled(tidy(m.groupValues[1]), m.groupValues[2], o.line, o.from + m.groups[2]!!.range.first, Near.INLINE) }
+        // "… for Loan A/c No. TW-5567120", inside a line.
+        CODED.findAll(t).forEach { m -> if (out.none { it.value == m.groupValues[2] }) out += Labelled(tidy(m.groupValues[1]), m.groupValues[2], l, l.start + m.groups[2]!!.range.first, Near.INLINE) }
         return out
     }
 
@@ -202,9 +231,11 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
         if (heads.length !in 8..90 || !labelish(heads.replace("(", " ")) && heads.any(Char::isDigit)) return null
         val vs = VALUE_TOKEN.findAll(values).toList()
         if (vs.size < 2 || values.length - vs.sumOf { it.value.length } > vs.size + 2) return null
-        val hs = heads.trim().split(HEAD_END).map { it.trim() }.filter { it.isNotEmpty() }
+        var hs = heads.trim().split(HEAD_END).map { it.trim() }.filter { it.isNotEmpty() }
+        // "Departs Arrives" over two dates.
+        if (hs.size != vs.size) hs = heads.trim().split(WS)
         if (hs.size != vs.size) return null
-        val fits = hs.zip(vs).all { (h, v) -> h.contains("date", true) == DateFinder.all(v.value).isNotEmpty() }
+        val fits = hs.zip(vs).all { (h, v) -> h.contains("date", true) == DateFinder.all(v.value).isNotEmpty() || DateFinder.all(v.value).isNotEmpty() && MOMENT.containsMatchIn(h) }
         return if (fits) hs.zip(vs) { h, v -> h to v.range } else null
     }
 
@@ -225,11 +256,15 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
         private val GAP = Regex("\\s{3,}|\\t|\\s*\\|\\s*|\\.{4,}|_{3,}")
         private val RANGE = Regex("(?i)^(-|–|—|to|till|until|upto|up to|and)\\W*(midnight of|the)?$|\\bto\\b[^\\d]{0,20}$")
         private val DATE_NAME = Regex("(?i)\\b(date|dt|due|dated|issued|valid|from|to|till|until|on|by|do[bij])\\b")
+        private val FILLED = Regex("(?i)(mon|tue|wed|thu|fri|sat|sun)[a-z]*,?|(rs\\.?|inr|₹)\\s*[\\d,.]+(/-)?\\s*(on|dated|paid on)?")
         private val REFERENCE = Regex("(?i)^\\W*(our |your )?(ref|reference|letter no|file no)\\b.*\\d")
         private val DATE_WORD = Regex("(?i)\\b(date|dated|dt)\\b\\W*$")
         private val NUMBERED = Regex("^\\s*([A-Z][A-Za-z./]*(?:\\s[A-Z][A-Za-z./]*){0,2}\\s(?:No\\.?|NO\\.?|Number|NUMBER))\\s+((?:[A-Z0-9/-]*\\d[A-Z0-9/-]*\\s?){1,4})(?=\\s|$)")
+        private val CODED = Regex("\\b((?:[A-Z][A-Za-z/]*\\s){0,2}[A-Z][A-Za-z/.]*\\s(?:No\\.?|Number))\\s*:?\\s+((?=[A-Z0-9/-]*\\d{3})[A-Z0-9][A-Z0-9/-]{4,})(?![\\w])")
         private val HEAD_END = Regex("(?<=\\b(?:Date|date|DATE)|\\)|%|\\bNo\\.|\\b(?:Number|Value|Amount|Period|Balance)(?!\\s+(?:Date|\\()))\\s+")
-        private val VALUE_TOKEN = Regex("\\d{1,2}([-/. ])(?:[A-Za-z]{3,9}|\\d{1,2})\\1\\d{2,4}(?!\\d)|\\d{5} \\d{5}(?!\\d)|[A-Z]{1,5}[0-9/-]*\\d{4,}|(?:Rs\\.?\\s?|₹\\s?)?\\d[\\d,.]*%?")
+        private val OCCASION = Regex("(?i)\\b(date|time|dt|day|departs?|departure|arrives?|arrival|valid\\w*|expiry|due|from|to|till|until|on|by|start|end|issued?|dob|doj|doi|period)\\b")
+        private val MOMENT = Regex("(?i)^(?:expected |scheduled )?(delivery|pick-?up|journey|return|booking|departs?|departure|arrives?|arrival|from|to|start|end|issued|expiry|validity|check-?in|check-?out|dob|due)$")
+        private val VALUE_TOKEN = Regex("\\d{1,2}([-/. ])(?:[A-Za-z]{3,9}|\\d{1,2})\\1\\d{2,4}(?!\\d)(?:,? \\d{1,2}:\\d{2}(?: ?[AaPp][Mm])?)?|\\d{5} \\d{5}(?!\\d)|[A-Z]{1,5}[0-9/-]*\\d{4,}|(?:Rs\\.?\\s?|₹\\s?)?\\d[\\d,.]*%?")
         private val CLOCK = Regex("^[\\s,]*(at\\s)?\\d{1,2}[:.]\\d{2}")
         private val COLON = Regex("([A-Za-z][A-Za-z0-9 ./&()'’#-]{0,45}?)\\s*(?:[:#]\\s*[-:]?|\\s:-)(?=\\s|[A-Z0-9₹$(+]|$)")
         private val AMOUNT_END = Regex("(?i)^(.*[A-Za-z)%:*].*?)\\s+((?:(?:rm|rs\\.?|inr|usd|₹|\\$|€|£)\\s*)?-?\\d[\\d,]*\\.\\d{2}|(?:rm|rs\\.?|inr|₹|\\$|€|£)\\s*\\d[\\d,]*)\\s*(?:/-|cr|dr|only)?$")

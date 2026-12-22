@@ -19,6 +19,10 @@ internal object Deeds {
         }
     }
 
+    /** A length of time, as an answer to "how long" must hold. */
+    fun tellsLength(text: String) = SPAN.containsMatchIn(text)
+    fun asksLength(q: String) = TERM_Q.containsMatchIn(q)
+
     private fun missing(text: String) = AnswerRecord(app.smartconvo.engine.Outcome.MISSING, text, text)
 
     /** How long the agreement itself runs, never how long one duty in it lasts. */

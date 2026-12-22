@@ -95,7 +95,7 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         val read = likely.take(MAX_FILES).map { it.first }.toSet()
         val said = from.filter { it in read }.mapNotNull { d ->
             val a = ask(d, asked.base).takeIf(::ok) ?: return@mapNotNull null
-            Said(d, a, covered(words, a))
+            Said(d, a, covered(words, a).let { n -> if (engines[d.docId]?.lastRoute == "paper") maxOf(n, (words.size + 1) / 2) else n })
         }
         // An answer that touches far less of the question than another file's is about something else.
         val top = said.maxOfOrNull { it.covered } ?: 0

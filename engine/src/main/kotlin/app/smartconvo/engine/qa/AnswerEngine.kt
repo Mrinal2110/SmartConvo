@@ -266,9 +266,24 @@ class AnswerEngine(
         val kept = resolvedQuestion
         answer = if (kept != null) ShapeGate.check(kept, app.smartconvo.engine.plan.QuestionPlan.of(kept), answer, idx.words)
             else ShapeGate.check(rawQuestion, lastPlan, answer, idx.words, read = q, bridged = lastRoute == "folder-hops")
+        // Nothing found in the usual ways: the value printed under the asked words on an everyday paper, whatever its layout.
+        if (answer.outcome == Outcome.MISSING && lastRoute !in DECLINES || answer.outcome == Outcome.CONFLICTING || answer.outcome == Outcome.CLARIFICATION && lastRoute in setOf("tenure", "which-entity") ||
+            answer.outcome != Outcome.MISSING && lastRoute in LOOSE) {
+            // An answer from loose matching stands unless a label says exactly what was asked and gives another value.
+            val loose = answer.outcome != Outcome.MISSING && lastRoute in LOOSE
+            app.smartconvo.engine.structure.Papers.labelledAnswer(rawQuestion.ifEmpty { q }, idx.docs, exact = loose)?.takeIf { f -> !loose || f.rawValue?.let { v -> !answer.display.filter(Char::isLetterOrDigit).contains(v.filter(Char::isLetterOrDigit), true) } ?: true }?.let { found ->
+                val checked = ShapeGate.check(rawQuestion, lastPlan, AnswerChecks.apply(q, Evidence.check(found, idx), idx), idx.words, read = q)
+                if (checked.outcome == Outcome.ANSWERED) { answer = checked; lastRoute = "paper"; state.pending = null }
+            }
+        }
+        // How long an agreement lasts, its parties, its law: a clause that only shares a word with the question is no answer.
+        if (answer.outcome == Outcome.ANSWERED && (lastRoute == "field-or-prose" || lastRoute == "structure" || lastRoute.startsWith("recovered")))
+            app.smartconvo.engine.structure.Papers.unstated(rawQuestion.ifEmpty { q }, idx.docs, answer.display)?.let { answer = it }
         // "What is the date of the invoice?" answered from the goods-receipt mail bundled after it ("Date: 13th January 2026").
         // The invoice reader took it from the bill's own label already.
-        if (lastRoute != "invoice") billDateFromOtherPaper(rawQuestion, answer, idx)?.let { answer = it }
+        // So did the paper reader, when the label it read names the bill.
+        val namesBill = lastRoute == "paper" && Regex("(?i)^(date of (the )?(bill|invoice)|(tax )?(bill|invoice|inv)\\.? ?(date|dt))\\b").containsMatchIn(answer.display)
+        if (lastRoute != "invoice" && !namesBill) billDateFromOtherPaper(rawQuestion, answer, idx)?.let { answer = it }
         // Never guess between look-alikes: "What is Rao's extension?" with Anil Rao and Kavya Rao on file.
         if (answer.outcome == Outcome.ANSWERED && (lastRoute == "field-or-prose" || lastRoute.startsWith("recovered"))) lookAlikes(q, answer, idx)?.let { answer = it }
         // "How many days until the insurance renews?": the cited date, counted from today. "When does it end?"
@@ -1554,6 +1569,9 @@ class AnswerEngine(
 
     companion object {
         private const val SOURCE_CHANGED = "This source changed. Please select it again."
+        /** Readers whose "not found" is final. */
+        private val LOOSE = setOf("field-or-prose", "table", "structure")
+        private val DECLINES = setOf("invoice", "medical", "percent", "per-period", "age", "range")
         private val CHECKED_ROUTES = setOf("invoice", "paper", "expiry", "percent", "per-period", "age", "tenure", "range", "medical")
         private val REUSE_AMOUNT = Regex("\\b(that|this|it)\\b", RegexOption.IGNORE_CASE)
         private val REUSE_WORDS = setOf("that", "this", "it", "amount", "figure", "number", "value")

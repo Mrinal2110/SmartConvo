@@ -336,7 +336,10 @@ object DocumentLayout {
 
     /** "Due date: …" on a line of its own; "delivered to you if: (a) …" inside a sentence is not a label. */
     private fun labelLine(text: String): Boolean =
-        FieldPatterns.LABEL_VALUE.find(text)?.groupValues?.get(1)?.firstOrNull()?.isUpperCase() == true
+        FieldPatterns.LABEL_VALUE.find(text)?.groupValues?.get(1)?.firstOrNull()?.isUpperCase() == true || LEADER_LINE.containsMatchIn(text)
+
+    /** "Check-out .................. Mon, 28 Dec 2026": dots lead from a name to its value. */
+    private val LEADER_LINE = Regex("^[A-Z][^.]{1,40}?\\s?\\.{4,}\\s?\\S")
 
     /** Address, contact or list lines are never titles: two commas, an e-mail, a long digit run, mostly figures. */
     internal fun notTitle(text: String): Boolean =

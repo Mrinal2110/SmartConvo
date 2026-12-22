@@ -203,6 +203,9 @@ object Regions {
 
     private fun columnarBand(band: List<Line>, depth: Int): List<Region> {
         val outer = depth == 0
+        // A row of column titles over a row of figures opens a table of its own, whatever stands above it.
+        val opens = titlesOver(band)
+        if (opens > 0) return bands(band.take(opens), depth) + bands(band.drop(opens), depth)
         val cuts = gutters(band, outer)
         val n = cuts.size + 1
         // Cells per line and column.
@@ -251,14 +254,27 @@ object Regions {
             fun flushPairs() { if (pairs.isNotEmpty()) { out += Region.Grid(pairs); pairs = mutableListOf() } }
             fun flushSingles() { if (singles.isNotEmpty()) { out += Region.Text(singles); singles = mutableListOf() } }
             for (r in grid) {
-                if (r[0] != null && r[1] != null) { flushSingles(); pairs += Cell(r[0]!!) to Cell(r[1]!!) }
+                // "Contents: Bags    Declared value: Rs. 4,500": two labelled values, not a label and its value.
+                if (r[0] != null && r[1] != null && (r.all { OWN_VALUE.containsMatchIn(it!!.joinToString(" ") { w -> w.text }) } ||
+                        // Two addresses side by side ("From" and "To").
+                        r.all { it!!.joinToString(" ") { w -> w.text }.let { t -> Regex("[a-z], [A-Z]").containsMatchIn(t) && t.length < 60 } })) {
+                    flushPairs(); flushSingles()
+                    for (c in r.filterNotNull()) out += Region.Text(listOf(Line(c, band.first().typed)))
+                } else if (r[0] != null && r[1] != null) { flushSingles(); pairs += Cell(r[0]!!) to Cell(r[1]!!) }
                 else { flushPairs(); singles += Line(r.filterNotNull().flatten().sortedBy { it.x0 }, band.first().typed) }
             }
             flushPairs(); flushSingles()
             return out
         }
         // A value row over (or under) a row of labels: "Rs. 12,500.00 … / OPENING BALANCE …".
-        if (band.size in 2..4 && n >= 2) gridOf(grid, n)?.let { return listOf(it) }
+        if (band.size in 2..4 && n >= 2) {
+            // "Folio No. | 9912 | Investor | Smita" over "Scheme | Index Fund | Mode | SIP": two sets of label | value side by side.
+            sideBySide(grid, n)?.let { return listOf(it) }
+            // A row of labels between other rows names the values under it, not those over it.
+            val names = grid.indexOfFirst { r -> r.count { it != null } >= 2 && r.filterNotNull().all { c -> c.joinToString(" ") { it.text }.let { Values.isLabel(it) && ',' !in it && ':' !in it } } }
+            if (names in 1 until band.size - 1) return bands(band.take(names), depth) + bands(band.drop(names), depth)
+            gridOf(grid, n)?.let { return listOf(it) }
+        }
 
         val table = n >= 2 && multiCellLines >= 1 && (
             (numericCols >= 1 && n >= 3) ||
@@ -323,11 +339,38 @@ object Regions {
         return lines > 0 && wraps * 3 >= lines
     }
 
+    /** "Bill No : 6641": a label with its value in one piece. */
+    private val OWN_VALUE = Regex("[A-Za-z.)]\\s?: ?\\S")
+
+    /** The row, after the first, whose three or more pieces are all names and stand over as many figures; -1 when none does. */
+    private fun titlesOver(band: List<Line>): Int {
+        fun text(ws: List<Word>) = ws.joinToString(" ") { it.text }
+        val rows = band.map { l -> l.chunks.map(::text) }
+        return (1 until band.size - 1).firstOrNull { i ->
+            val r = rows[i]; val under = rows[i + 1]
+            r.size >= 3 && under.size == r.size && rows[i - 1].size != r.size && r.all { t -> Values.isLabel(t) && t.none(Char::isDigit) && ':' !in t } &&
+                under.count { t -> t.any(Char::isDigit) } * 2 > under.size
+        } ?: -1
+    }
+
+    private fun sideBySide(grid: List<List<MutableList<Word>?>>, n: Int): Region.Grid? {
+        if (n < 4 || n % 2 != 0 || grid.size < 2) return null
+        fun text(ws: List<Word>) = ws.joinToString(" ") { it.text }
+        for (r in grid) for (k in 0 until n step 2) {
+            if ((r[k] == null) != (r[k + 1] == null)) return null
+            if (r[k]?.let { Values.isLabel(text(it)) } == false) return null
+        }
+        // The values must look like values somewhere in every set, or this is a row of titles.
+        if ((1 until n step 2).none { k -> grid.any { r -> r[k]?.let { text(it).any(Char::isDigit) } == true } }) return null
+        if ((0 until n step 2).any { k -> grid.any { r -> r[k]?.let { text(it).any(Char::isDigit) } == true } }) return null
+        return Region.Grid(grid.flatMap { r -> (0 until n step 2).mapNotNull { k -> r[k]?.let { Cell(it) to Cell(r[k + 1]!!) } } }.ifEmpty { return null })
+    }
+
     private fun gridOf(grid: List<List<MutableList<Word>?>>, n: Int): Region.Grid? {
         fun text(ws: List<Word>) = ws.joinToString(" ") { it.text }
         // Labels carry no commas or figures ("OPENING BALANCE", "IFSC", "Presenter"); an address line is not a label row.
         val labelRow = grid.indexOfFirst { r ->
-            r.count { it != null } >= 2 && r.filterNotNull().all { c -> Values.isLabel(text(c)) && ',' !in text(c) }
+            r.count { it != null } >= 2 && r.filterNotNull().all { c -> Values.isLabel(text(c)) && ',' !in text(c) && !OWN_VALUE.containsMatchIn(text(c)) }
         }
         if (labelRow < 0) return null
         val valueRows = grid.indices.filter { it != labelRow && grid[it].any { c -> c != null } }

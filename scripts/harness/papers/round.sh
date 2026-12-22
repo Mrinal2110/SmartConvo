@@ -1,0 +1,2 @@
+/tmp/work/bench/delta.sh /tmp/work/d.jar || exit 1
+cd /tmp/work/bench;  ./all.sh /tmp/work/d.jar new india-dev nda-dev sroie-dev india-held india-held2 |grep -E "== .*\["; for s in india-dev nda-dev sroie-dev india-held india-held2; do echo "## $s regress"; join -t$'\t' <(awk -F'\t' '$1=="RIGHT"{print $2}' $s.prev.det|sort) <(awk -F'\t' '$1!="RIGHT"{print $2"\t"$1"\t"$4"\t"$6"\t"$7}' $s.new.det|sort) | cut -c1-260; done; awk -F'\t' '$1!="RIGHT"' india-held2.new.det | cut -c1-250
