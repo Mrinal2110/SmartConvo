@@ -343,21 +343,17 @@ private fun MenuRow(icon: Int, label: String, note: String? = null, strong: Bool
     }
 }
 
-/** Profile > Saved: the uploads you bookmarked, newest first. */
+/** Profile > Saved: the files you bookmarked, newest first (the same ones My Space lists). */
 @Composable
 internal fun SavedPage(host: CommunitiesHost) {
-    val scope = rememberCoroutineScope()
-    var items by remember { mutableStateOf<List<Publication>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { scope.work({}, { error = it }) { items = Seen.keepAll(Api.saves()) } }
+    LaunchedEffect(Unit) { Saves.refresh() }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         KitTop("Saved", host.back)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + app.smartconvo.ui.LocalDockSpace.current)) {
-            val list = items
-            if (list == null && error == null) item { Spinner() }
-            if (list != null && list.isEmpty()) item { Status("Uploads you bookmark on Home or in a community show up here.") }
-            items(list.orEmpty(), key = { it.id }) { p -> PublicationRow(p, note = "${p.communityName} · ${ago(p.publishedAt)}") { host.open("publication", p.id) } }
-            item { Status(error, true) }
+            if (Saves.rows.isEmpty()) item { Status("Files you bookmark on Home or in a community show up here and in My Space.") }
+            items(Saves.rows, key = { it.id }) { r ->
+                app.smartconvo.ui.SavedFileRow(r.asSavedFile(), ago(java.time.Instant.ofEpochMilli(r.at).toString()), onRemove = { Saves.remove(r.id) }) { host.open("saved-file", r.id) }
+            }
         }
     }
 }

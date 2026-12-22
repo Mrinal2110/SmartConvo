@@ -13,6 +13,10 @@ object CommunitiesEntry {
     fun event(event: Event?, props: Map<String, String> = emptyMap()) {}
     /** No account in the offline build: the app opens straight away. */
     @Composable fun StartGate(vm: AppViewModel, content: @Composable () -> Unit) = content()
+    /** Nothing can be bookmarked without Community. */
+    fun savedFiles(onPhone: Set<String>): List<app.smartconvo.ui.SavedFile> = emptyList()
+    fun unsave(id: String) {}
+    fun sourceOf(docId: String): String? = null
     @Composable fun Screen(host: CommunitiesHost) {}
     /** No Home deck without Community: the offline build keeps the dore chat in the middle. */
     @Composable fun Home(host: CommunitiesHost, openChat: () -> Unit) {}

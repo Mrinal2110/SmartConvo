@@ -185,8 +185,11 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
         val f = (scopeOfKey(h.scopeKey) as? Scope.InFolder)?.let { s -> vm.folders.firstOrNull { it.id == s.folderId } } ?: return@mapNotNull null
         f to h
     }
-    val rows: List<Any> = if (tagChats.isEmpty()) docs else (docs.map { it to activity(it) } + tagChats.map { it to it.second.lastAtMillis })
-        .sortedByDescending { it.second }.map { it.first }
+    // Files bookmarked in Community sit in the same list, by when they were saved. They carry no tags.
+    val saved = if (stack != null) emptyList() else app.smartconvo.communities.CommunitiesEntry.savedFiles(vm.documents.map { it.docId }.toSet())
+    val rows: List<Any> = if (tagChats.isEmpty() && saved.isEmpty()) docs
+        else (docs.map { it to if (byAdded) it.importedAtMillis else activity(it) } + tagChats.map { it to it.second.lastAtMillis } + saved.map { it to it.savedAtMillis })
+            .sortedByDescending { it.second }.map { it.first }
     val haptics = LocalHapticFeedback.current
 
     Box(Modifier.fillMaxSize()) {
@@ -197,7 +200,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 PlaceTopBar(edge = 21.dp, searchScope = "space", start = { PlaceTitle("My Space") })
             }
             if (vm.imports.any { it.ok == false }) item { ImportList(vm) }
-            if (vm.documents.isEmpty()) item { EmptyLibrary { shell.onAdd() } } else {
+            if (vm.documents.isEmpty() && saved.isEmpty()) item { EmptyLibrary { shell.onAdd() } } else {
                 item {
                     // Tags (round 1, 20 Dec): no "All" chip. Tap a tag to open its chat; long-press for Open the chat,
                     // Files in this tag, Rename and Untag. Then "+ New tag". A file can carry several tags.
@@ -222,16 +225,21 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         ) { Icon(painterResource(R.drawable.nk_sort), null, Modifier.size(21.dp), tint = if (byAdded) Pill else Muted) }
                     }
                 }
-                if (docs.isEmpty()) item {
+                if (docs.isEmpty() && stack != null) item {
                     Column(Modifier.padding(vertical = 28.dp)) {
                         Text("No files with this tag yet.", color = Muted, fontSize = 15.sp)
                         Spacer(Modifier.height(14.dp))
                         PillButton("Add a file", kit(R.drawable.nk_plus), onClick = shell.onAdd)
                     }
                 }
-                itemsIndexed(rows, key = { _, r -> if (r is DocumentRevision) r.docId else "tag:" + (r as Pair<*, *>).let { (it.first as Folder).id } }) { i, r ->
+                itemsIndexed(rows, key = { _, r -> when (r) { is DocumentRevision -> r.docId; is SavedFile -> "saved:" + r.id; else -> "tag:" + (r as Pair<*, *>).let { (it.first as Folder).id } } }) { i, r ->
                     // A light hairline between rows, the same grey as the lines between Home posts (Master, 20 Dec).
                     if (i > 0 && MotionGate.settings.spaceLines) Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(Line))
+                    if (r is SavedFile) {
+                        SavedFileRow(r, whenLabel(r.savedAtMillis), Modifier.riseIn(3 + i.coerceAtMost(8)),
+                            onRemove = { app.smartconvo.communities.CommunitiesEntry.unsave(r.id) }) { nav.push(Dest.Extra("saved-file", r.id)) }
+                        return@itemsIndexed
+                    }
                     if (r !is DocumentRevision) {
                         val p = r as Pair<*, *>
                         val f = p.first as Folder
@@ -470,7 +478,7 @@ private fun TimelineEntry(
                 Column(Modifier.weight(1f)) {
                     Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (expanded) Pill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // The last question asked about this file and when, like a chat list; a file never asked shows when it came.
-                    val sub = lastChat?.let { "\u201C" + vm.parseMention(it.lastQuestion).third + "\u201D" } ?: "Added"
+                    val sub = lastChat?.let { "\u201C" + vm.parseMention(it.lastQuestion).third + "\u201D" } ?: app.smartconvo.communities.CommunitiesEntry.sourceOf(d.docId) ?: "Added"
                     val at = whenLabel(lastChat?.lastAtMillis ?: d.importedAtMillis)
                     Text("$sub · $at", fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 }

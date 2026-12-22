@@ -85,18 +85,20 @@ import app.smartconvo.ui.pressable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Paragraph-like blocks a reader reads and discusses, in order. Each is a passage "b{ordinal}". */
+/** Paragraph-like blocks a reader reads and discusses, in order. Each is a passage ([passageId]). */
 private fun readable(d: DocumentRevision) = d.blocks.filter {
     it.text.isNotBlank() && it.kind in setOf(BlockKind.PARAGRAPH, BlockKind.HEADING, BlockKind.LINE, BlockKind.FIELD)
 }
 
-private fun passageId(ordinal: Int) = "b$ordinal"
+/** A passage's id in the cloud: "b4" in the post's main file, "f2-b4" in its second extra file. */
+private fun passageId(file: Int, ordinal: Int) = if (file == 0) "b$ordinal" else "f$file-b$ordinal"
 
-/** Opens a publication in memory only: its own small library, never mixed with My Space (beta). */
-private suspend fun openInMemory(p: Publication): Pair<DocumentRevision, AnswerEngine> = withContext(Dispatchers.IO) {
-    val bytes = Api.download(p)
+/** Opens one file of a publication in memory only: its own small library, never mixed with My Space (beta). */
+internal suspend fun openInMemory(p: Publication, file: Int = 0): Pair<DocumentRevision, AnswerEngine> = withContext(Dispatchers.IO) {
+    val got = if (file == 0) null else Api.downloadFile(p, file)
+    val bytes = got?.bytes ?: Api.download(p)
     val lib = app.smartconvo.engine.library.Library("community", app.smartconvo.engine.library.InMemoryStore())
-    val name = if (p.kind == "text") "${p.title.take(80)}.txt" else fileName(p)
+    val name = if (got != null) nameWithExt(got.name, got.mime) else if (p.kind == "text") "${p.title.take(80)}.txt" else fileName(p)
     val extracted = app.smartconvo.engine.extract.Importer.extract(
         name, bytes, app.smartconvo.engine.extract.PdfTextSource { b -> app.smartconvo.data.PdfBoxTextSource().read(b) },
     )
@@ -107,9 +109,9 @@ private suspend fun openInMemory(p: Publication): Pair<DocumentRevision, AnswerE
 }
 
 /**
- * Kit 11: a publication. Cover, title, who published it, then Read, Ask, Listen and Save; the description and
- * the contents. Read opens the reader (kit 13) where each passage has its discussion and reactions (kit 17).
- * Save keeps a copy in My Space when the publisher allows it; otherwise everything happens in memory.
+ * Kit 11: a publication. Cover, title, who published it, then its files ([PostFiles]: Read, Save, and Download when the
+ * publisher allows it), the description and the contents. Reading opens the reader (kit 13), where each passage has its
+ * discussion and reactions (kit 17). Asking dore happens only in My Space.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,11 +124,9 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
     var busy by remember { mutableStateOf(false) }
     var mem by remember { mutableStateOf<Pair<DocumentRevision, AnswerEngine>?>(null) }
     var reading by remember { mutableStateOf<Int?>(null) }
-    var asking by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     var privately by remember { mutableStateOf<String?>(null) }
-    var removing by remember { mutableStateOf(false) }
     val listener = remember { Listener(context) }
     DisposableEffect(Unit) { onDispose { listener.shutdown() } }
     LaunchedEffect(id) {
@@ -139,7 +139,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) { KitTop("", host.back); if (error == null) Spinner() else Status(error, true) }
         return
     }
-    val link = Links.forPublication(pub.id)?.takeIf { it.sha256 == pub.sha256 && host.vm.document(it.docId) != null }
+    val link = Links.forFile(pub.id, 0)?.takeIf { it.sha256 == pub.sha256 && host.vm.document(it.docId) != null }
 
     /** The text, from My Space when saved there, else opened in memory once. */
     fun withDoc(then: (DocumentRevision) -> Unit) {
@@ -152,25 +152,11 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
         }
     }
 
-    fun save() {
-        if (!pub.allowSaving) { error = "${pub.communityName} keeps this online only."; return }
-        if (link != null) { removing = true; return }
-        scope.work({ busy = it }, { error = if (it.contains("can't do that", true)) "Follow ${pub.communityName} to save it." else it }) {
-            Api.save(pub.id, true)
-            val bytes = Api.download(pub)
-            val done: (String?) -> Unit = { docId ->
-                if (docId == null) error = "This upload couldn't be saved on this phone."
-                else { Links.save(Link(pub.id, docId, pub.sha256, pub.title, pub.communityName)); p = pub.copy(saves = pub.saves + 1) }
-            }
-            if (pub.kind == "text") host.vm.importText(pub.title, bytes.decodeToString(), done) else host.vm.importBytes(fileName(pub), bytes, done)
-        }
-    }
-
     val start = reading
     if (start != null) {
         BackHandler { reading = null }
         val doc = link?.let { host.vm.document(it.docId) } ?: mem?.first
-        if (doc != null) { Reader(pub, doc, start, back = { reading = null }); return }
+        if (doc != null) { Reader(pub, 0, doc, start, back = { reading = null }); return }
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
@@ -180,6 +166,10 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
                     KitIconButton(R.drawable.nk_more, "More") { menu = true }
                     DropdownMenu(menu, { menu = false }, containerColor = Card) {
                         DropdownMenuItem({ Text("Open ${pub.communityName}") }, { menu = false; host.open("community", pub.communityId) })
+                        DropdownMenuItem({ Text(if (listener.speaking) "Stop listening" else "Listen") }, {
+                            menu = false
+                            if (listener.speaking) listener.stop() else withDoc { d -> listener.play(readable(d).map { it.text }) }
+                        })
                         DropdownMenuItem({ Text("Ask ${pub.communityName} privately") }, { menu = false; privately = "" })
                         if (community?.isAdmin == true) DropdownMenuItem({ Text("Remove upload", color = Danger) }, {
                             menu = false
@@ -201,19 +191,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
             }
         }
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionTile("Read", R.drawable.nk_book, main = true, Modifier.weight(1f), enabled = !busy) { withDoc { reading = 0 } }
-                ActionTile("Ask", R.drawable.nk_spark, false, Modifier.weight(1f), enabled = !busy) {
-                    if (link != null) host.openChat(link.docId) else withDoc { asking = true }
-                }
-                ActionTile(if (listener.speaking) "Stop" else "Listen", R.drawable.nk_listen, false, Modifier.weight(1f), enabled = !busy) {
-                    if (listener.speaking) listener.stop() else withDoc { d -> listener.play(readable(d).map { it.text }) }
-                }
-                ActionTile(
-                    when { link != null -> "Saved"; pub.allowSaving -> "Save"; else -> "Online" }, R.drawable.nk_save, link != null && false,
-                    Modifier.weight(1f), enabled = !busy && pub.allowSaving, on = link != null,
-                ) { save() }
-            }
+            PostFiles(host, pub, Modifier.padding(top = 20.dp)) { file -> host.open("read", "${pub.id}|$file") }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp).height(3.dp).clip(CircleShape), color = Pill, trackColor = Card2)
             Status(error, true)
             NowReading(listener)
@@ -241,62 +219,26 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
             )
             Text(stats.joinToString(" · "), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 18.dp))
             Text(
-                if (pub.allowSaving) "Save keeps a copy in My Space, so reading, listening and questions work offline."
-                else "${pub.communityName} keeps this online only: it is read on this phone without being saved.",
+                if (pub.allowSaving) "Save puts the file in My Space without downloading it. Download keeps a copy on this phone, so it also works offline."
+                else "${pub.communityName} keeps this online only, so it can be read and saved but not downloaded.",
                 fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp),
             )
         }
     }
-    if (asking) mem?.let { (doc, engine) ->
-        ModalBottomSheet({ asking = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
-            AskInMemory(pub, doc, engine) { q -> asking = false; privately = q }
-        }
-    }
     privately?.let { q -> AskPublisherDialog(Link(pub.id, link?.docId.orEmpty(), pub.sha256, pub.title, pub.communityName), q) { privately = null } }
     if (reporting) ReportDialog("publication", pub.id) { reporting = false }
-    if (removing && link != null) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { removing = false },
-        title = { Text("Remove from My Space?") },
-        text = { Text("The copy on this phone is deleted. You can save it again later.") },
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = {
-                removing = false
-                host.vm.delete(link.docId)
-                Links.prune(host.vm.documents.map { it.docId }.toSet() - link.docId)
-                scope.work({}, {}) { Api.save(pub.id, false) }
-            }) { Text("Remove", color = Danger) }
-        },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { removing = false }) { Text("Cancel", color = TextHi) } },
-    )
-}
-
-/** One of the four square actions under the title (kit 11). The main one is amber. */
-@Composable
-private fun ActionTile(label: String, icon: Int, main: Boolean, modifier: Modifier, enabled: Boolean = true, on: Boolean = false, onClick: () -> Unit) {
-    val bg = when { main -> Pill; on -> Tint; else -> Card }
-    val fg = when { main -> OnPill; on -> GoldText; enabled -> TextHi; else -> Muted }
-    Column(
-        modifier.height(74.dp).clip(RoundedCornerShape(18.dp)).background(bg)
-            .then(if (main) Modifier else Modifier.border(0.5.dp, Line, RoundedCornerShape(18.dp)))
-            .pressable(enabled = enabled, label = label, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(painterResource(icon), null, Modifier.size(22.dp), tint = fg)
-        Spacer(Modifier.height(6.dp))
-        Text(label, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = fg)
-    }
 }
 
 /** Ask about a publication that isn't saved: dore answers from the copy in memory; else ask the publisher. */
 @Composable
-private fun AskInMemory(p: Publication, doc: DocumentRevision, engine: AnswerEngine, sendPrivately: (String) -> Unit) {
+internal fun AskInMemory(p: Publication, doc: DocumentRevision, engine: AnswerEngine, sendPrivately: (String) -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf<app.smartconvo.engine.AnswerRecord?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-        Text("Ask about ${p.title}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Text("Ask about ${doc.name.substringBeforeLast('.')}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Spacer(Modifier.height(12.dp))
         KitField(question, { question = it.take(500); answer = null }, "Your question", minLines = 2)
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -327,7 +269,7 @@ private fun AskInMemory(p: Publication, doc: DocumentRevision, engine: AnswerEng
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Reader(p: Publication, doc: DocumentRevision, start: Int, back: () -> Unit) {
+internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int, back: () -> Unit) {
     val blocks = remember(doc) { readable(doc) }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = start.coerceIn(0, (blocks.size - 1).coerceAtLeast(0)))
     var stats by remember { mutableStateOf<Map<String, PassageStats>>(emptyMap()) }
@@ -338,11 +280,11 @@ private fun Reader(p: Publication, doc: DocumentRevision, start: Int, back: () -
     val heading = remember(at, blocks) { blocks.take(at + 1).lastOrNull { it.kind == BlockKind.HEADING }?.text }
     val page = blocks.getOrNull(at)?.locator?.page
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        Column(Modifier.padding(horizontal = 12.dp)) { KitTop(p.title, back, edge = 12.dp, subtitle = heading ?: p.communityName) }
+        Column(Modifier.padding(horizontal = 12.dp)) { KitTop(filesOf(p).getOrNull(file)?.name ?: p.title, back, edge = 12.dp, subtitle = heading ?: p.communityName) }
         Hairline()
         LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(start = 22.dp, end = 10.dp, top = 16.dp, bottom = 24.dp)) {
             items(blocks, key = { it.ordinal }) { b ->
-                val s = stats[passageId(b.ordinal)]
+                val s = stats[passageId(file, b.ordinal)]
                 val talk = (s?.discussions ?: 0)
                 Row(Modifier.fillMaxWidth().pressable(label = "Discuss this passage") { open = b }.padding(vertical = 8.dp)) {
                     if (b.kind == BlockKind.HEADING) Text(b.text, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, modifier = Modifier.weight(1f).padding(top = 8.dp))
@@ -366,16 +308,15 @@ private fun Reader(p: Publication, doc: DocumentRevision, start: Int, back: () -
     }
     open?.let { b ->
         ModalBottomSheet({ open = null; reload++ }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
-            PassageSheet(p, b, stats[passageId(b.ordinal)]) { open = null; reload++ }
+            PassageSheet(p, passageId(file, b.ordinal), b, stats[passageId(file, b.ordinal)]) { open = null; reload++ }
         }
     }
 }
 
 /** Kit 17 reactions and kit 13 discussion for one passage. */
 @Composable
-private fun PassageSheet(p: Publication, b: app.smartconvo.engine.Block, initial: PassageStats?, close: () -> Unit) {
+private fun PassageSheet(p: Publication, passage: String, b: app.smartconvo.engine.Block, initial: PassageStats?, close: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val passage = passageId(b.ordinal)
     val label = b.text.trim().take(40) + if (b.text.trim().length > 40) "…" else ""
     var mine by remember { mutableStateOf(initial?.mine ?: emptySet()) }
     var counts by remember { mutableStateOf(mapOf("understood" to (initial?.understood ?: 0), "loved" to (initial?.loved ?: 0), "doubt" to (initial?.doubt ?: 0))) }

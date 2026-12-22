@@ -1,0 +1,175 @@
+package app.smartconvo.communities
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.smartconvo.ui.UndoNote
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** One bookmarked file of a post. [file] 0 is the post's main file. */
+internal data class SavedRow(
+    val pid: String, val file: Int, val name: String, val type: String, val community: String, val at: Long,
+) {
+    val id get() = "$pid|$file"
+    fun asSavedFile() = app.smartconvo.ui.SavedFile(id, name, type, community, at)
+}
+
+/**
+ * The files this person bookmarked, for the whole app: Home, a post's page, Profile > Saved and My Space all read this
+ * one list. A tap shows at once, is written on the phone, and is then sent to the cloud from here and not from the page
+ * it was made on, so leaving the page can't cancel it. A tap that can't be sent waits on the phone and is tried again,
+ * also after the app is closed. What the cloud answers never overwrites a tap that is still waiting.
+ *
+ * Everything here runs on the main thread. Each account has its own list.
+ */
+internal object Saves {
+    private const val PREFS = "dore_saves"
+    private const val FIRST_WAIT = 2_000L
+    private const val LONGEST_WAIT = 5 * 60_000L
+    /** The cloud's answers that trying again won't change. */
+    private val FINAL = setOf(400, 403, 404, 410, 422)
+
+    private var ctx: Context? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var account: String? = null
+
+    /** Newest first. */
+    var rows by mutableStateOf<List<SavedRow>>(emptyList())
+        private set
+
+    /** Taps the cloud doesn't have yet: the file's id, and whether it is now bookmarked. */
+    private val waiting = LinkedHashMap<String, Boolean>()
+    /** Goes up with every change, so an answer from the cloud that was asked for before it is dropped. */
+    private var changes = 0
+    private var sending: Job? = null
+    private var resting = false
+
+    fun init(context: Context) { ctx = context.applicationContext }
+
+    private fun prefs() = ctx?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Switches to an account's own list (null: signed out). */
+    fun use(uid: String?) {
+        if (uid == account) return
+        sending?.cancel(); sending = null; resting = false
+        account = uid
+        waiting.clear(); rows = emptyList(); changes++
+        val raw = uid?.let { prefs()?.getString(it, null) }
+        if (raw != null) runCatching {
+            val o = JSONObject(raw)
+            val list = o.getJSONArray("rows")
+            rows = (0 until list.length()).map { i ->
+                val r = list.getJSONObject(i)
+                SavedRow(r.getString("p"), r.getInt("f"), r.getString("n"), r.optString("t"), r.optString("c"), r.optLong("a"))
+            }
+            val w = o.getJSONObject("waiting")
+            w.keys().forEach { waiting[it] = w.getBoolean(it) }
+        }
+        if (uid != null) refresh()
+    }
+
+    /** The account was deleted: its list goes from the phone too. */
+    fun erase() {
+        val uid = account
+        use(null)
+        if (uid != null) prefs()?.edit()?.remove(uid)?.apply()
+    }
+
+    fun has(pid: String, file: Int): Boolean = rows.any { it.pid == pid && it.file == file }
+
+    fun toggle(p: Publication, f: PostFile) = set(rowOf(p, f), !has(p.id, f.index))
+
+    fun remove(id: String) { rows.firstOrNull { it.id == id }?.let { set(it, false) } }
+
+    private fun rowOf(p: Publication, f: PostFile, at: Long = System.currentTimeMillis()) =
+        SavedRow(p.id, f.index, f.name, extOf(p.kind, f.mime), p.communityName, at)
+
+    private fun set(row: SavedRow, on: Boolean, offerUndo: Boolean = true) {
+        rows = if (on) (rows.filterNot { it.id == row.id } + row).sortedByDescending { it.at } else rows.filterNot { it.id == row.id }
+        waiting.remove(row.id) // the latest tap goes to the end of the line
+        waiting[row.id] = on
+        changes++
+        keep()
+        if (offerUndo) UndoNote.show(if (on) "Saved to My Space" else "Taken out of My Space") { set(row, !on, offerUndo = false) }
+        send()
+    }
+
+    private fun keep() {
+        val uid = account ?: return
+        val list = JSONArray()
+        rows.forEach { list.put(JSONObject().put("p", it.pid).put("f", it.file).put("n", it.name).put("t", it.type).put("c", it.community).put("a", it.at)) }
+        val w = JSONObject()
+        waiting.forEach { (id, on) -> w.put(id, on) }
+        prefs()?.edit()?.putString(uid, JSONObject().put("rows", list).put("waiting", w).toString())?.apply()
+    }
+
+    /** Sends what is waiting, one tap at a time, resting longer after each failure. */
+    private fun send() {
+        if (sending?.isActive == true) {
+            if (!resting) return
+            sending?.cancel()
+        }
+        resting = false
+        sending = scope.launch {
+            var rest = FIRST_WAIT
+            while (waiting.isNotEmpty()) {
+                val (id, on) = waiting.entries.first().toPair()
+                val problem = try {
+                    Api.save(id.substringBefore('|'), on, id.substringAfter('|').toInt()); null
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { e }
+                val refused = problem is ApiError && problem.code in FINAL
+                if (problem == null || refused) {
+                    // A newer tap on the same file while this one was on its way still has to go.
+                    if (waiting[id] == on) {
+                        waiting.remove(id)
+                        if (refused && on) {
+                            rows = rows.filterNot { it.id == id }
+                            UndoNote.show(problem?.message ?: "This file can't be saved.")
+                        }
+                    }
+                    changes++
+                    keep()
+                    rest = FIRST_WAIT
+                } else {
+                    resting = true
+                    delay(rest)
+                    resting = false
+                    rest = (rest * 2).coerceAtMost(LONGEST_WAIT)
+                }
+            }
+        }
+    }
+
+    /** Asks the cloud for the list (another phone may have changed it) and sends what is still waiting. */
+    fun refresh() {
+        if (waiting.isNotEmpty()) send()
+        scope.launch {
+            // A tap made while the cloud was answering makes that answer old: ask again, a few times at most.
+            repeat(3) {
+                val before = changes
+                val uid = account
+                val got = try { Api.saves() } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
+                if (uid != account) return@launch
+                if (before != changes) return@repeat
+                val cloud = got.flatMap { s ->
+                    Seen.keep(s.publication)
+                    filesOf(s.publication).filter { s.files == null || it.index in s.files }.map { rowOf(s.publication, it, s.at) }
+                }
+                val mine = rows.associateBy { it.id }
+                rows = (cloud.filter { waiting[it.id] != false } + waiting.filterValues { it }.keys.mapNotNull { mine[it] })
+                    .distinctBy { it.id }.sortedByDescending { it.at }
+                keep()
+                return@launch
+            }
+        }
+    }
+}

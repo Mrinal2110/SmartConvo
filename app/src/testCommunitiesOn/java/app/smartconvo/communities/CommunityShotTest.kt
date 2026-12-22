@@ -6,6 +6,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -58,6 +62,17 @@ class CommunityShotTest {
     private val community = JSONObject().put("id", "c1").put("handle", "greenfield").put("name", "Greenfield School").put("description", "Notices, timetables and notes for parents and students.")
         .put("verified", true).put("followers", 412).put("publications", 23).put("following", true).put("role", "owner").put("kind", "school")
 
+    /** A post of three files, as the cloud sends it. */
+    private fun threeFiles(allowSaving: Boolean = true) = pub("h1", "Statistics revision guide", "book", "Stats Club", "For the class 12 board exam.")
+        .put("kind", "file").put("mime", "application/pdf").put("size", 2_400_000).put("allow_saving", allowSaving)
+        .put("hashtags", JSONArray(tagged)).put("matched", JSONArray().put("central limit theorem"))
+        .put("files", JSONArray().put(file(0, "Statistics revision guide", 2_400_000, 48, 9200)).put(file(1, "Solved papers, 2019 to 2026, with the marking scheme", 910_000, 22, 4100))
+            .put(file(2, "Formula sheet", 80_000, 2, null)))
+
+    private fun file(i: Int, name: String, size: Int, pages: Int, words: Int?) = JSONObject().put("index", i).put("name", name).put("mime", "application/pdf")
+        .put("size", size).put("pages", pages).put("views", 128 - i * 40).put("comments", 6 - i * 2).put("words", words ?: JSONObject.NULL)
+        .put("keywords", JSONArray().put("z score").put("sampling").put("null hypothesis"))
+
     private fun person(u: String, name: String, followers: Int, youFollow: Boolean = false) = JSONObject().put("username", u).put("name", name)
         .put("bio", "Notes for students.").put("followers", followers).put("following", 8).put("you_follow", youFollow)
 
@@ -84,13 +99,13 @@ class CommunityShotTest {
             .put(JSONObject().put("kind", "books").put("tags", JSONArray().put(JSONObject().put("tag", "ncert").put("uses", 512)).put(JSONObject().put("tag", "central limit theorem").put("uses", 77))))
             .put(JSONObject().put("kind", "coaching").put("tags", JSONArray().put(JSONObject().put("tag", "jee mains").put("uses", 1204)).put(JSONObject().put("tag", "neet").put("uses", 990)))))
         path.startsWith("/posts") -> JSONObject().put("items", JSONArray()
-            .put(pub("h1", "Statistics revision guide", "book", "Stats Club", "For the class 12 board exam.").put("kind", "file").put("mime", "application/pdf").put("size", 2_400_000)
-                .put("hashtags", JSONArray(tagged)).put("matched", JSONArray().put("central limit theorem")))
+            .put(threeFiles())
             .put(pub("h2", "Admissions 2027: forms and dates", "notice", "Green Valley School").put("kind", "file").put("mime", "application/pdf").put("size", 120_000)
                 .put("hashtags", JSONArray().put("admissions").put("forms")).put("matched", JSONArray().put("admissions"))))
         path.startsWith("/search") -> JSONObject().put("results", JSONArray().put(comm("c2", "Green Valley School", "school", 312)))
         path.startsWith("/people?") -> JSONObject().put("people", JSONArray().put(person("adm_office", "Admissions Desk", 40)))
-        path.startsWith("/me/saves") -> JSONObject().put("items", JSONArray().put(pub("p1", "The Little Prince", "book")).put(pub("h1", "Statistics revision guide", "book", "Stats Club")))
+        path.startsWith("/me/saves") -> JSONObject().put("items", JSONArray().put(pub("p1", "The Little Prince", "book").put("saved_at", "2026-12-20T05:00:00+00:00"))
+            .put(threeFiles().put("saved_files", JSONArray().put(1)).put("saved_at", "2026-12-19T05:00:00+00:00")))
         path.startsWith("/me/people") -> JSONObject().put("followers", JSONArray().put(person("greenreader", "Gita Rao", 210, true)))
             .put("following", JSONArray().put(person("greenreader", "Gita Rao", 210, true)).put(person("meera", "Meera S", 88, true))).put("friends", JSONArray().put(person("greenreader", "Gita Rao", 210, true)))
         path.startsWith("/people/") -> person("greenreader", "Gita Rao", 210, true).put("communities", JSONArray().put(comm("c5", "Stats Club", "society", 520, following = true)))
@@ -135,7 +150,7 @@ class CommunityShotTest {
         host = CommunitiesHost(vm, {}, {}, {})
     }
 
-    @After fun tearDown() { Api.fake = null }
+    @After fun tearDown() { Saves.use(null); app.smartconvo.ui.UndoNote.clear(); Api.fake = null }
 
     private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
         rule.setContent { SmartConvoTheme(dark) { androidx.compose.material3.Surface(color = Bg) { content() } } }
@@ -168,10 +183,8 @@ class CommunityShotTest {
     @Test fun setup() = shot("20-setup") { SetupScreen(vm) }
 
     // 19 Dec reorganisation: every Community, Profile and Home page as it is after the change.
-    private fun tap(text: String) {
-        rule.onAllNodesWithText(text).onFirst().performClick()
-        repeat(30) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(30) }
-    }
+    private fun settle() = repeat(30) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(30) }
+    private fun tap(text: String) { rule.onAllNodesWithText(text).onFirst().performClick(); settle() }
     @Test fun r01HomeHashtags() { vm.updateKeywords(listOf("central limit theorem", "admissions")); shot("r01-home-hashtags", dark = false) { HomeFeed(host) {} } }
     @Test fun r02HomeNoHashtags() { vm.updateKeywords(emptyList()); shot("r02-home-no-hashtags", dark = false) { HomeFeed(host) {} } }
     @Test fun r03HashtagPicker() {
@@ -187,7 +200,34 @@ class CommunityShotTest {
     @Test fun r15Upload() = shot("r15-upload-a-file", dark = false) { PublishPage(host, "c1") }
     @Test fun r16Upload() = shot("r16-upload-page-detail", dark = false) { PublicationPage(host, "p1") }
     @Test fun r20Profile() = shot("r20-profile", dark = false) { ProfilePage(host) }
-    @Test fun r21Saved() = shot("r21-saved", dark = false) { SavedPage(host) }
+    // Each file of a post has its own bookmark, its own details, and Download only when the owner allows it.
+    @Test fun f01HomeFileBookmarks() {
+        Saves.use("a"); vm.updateKeywords(listOf("central limit theorem", "admissions"))
+        shot("f01-home-file-bookmarks", dark = false) { HomeFeed(host) {}; app.smartconvo.ui.UndoBar() }
+        rule.onAllNodesWithContentDescription("Bookmark Formula sheet").onFirst().performClick()
+        settle(); rule.onRoot().captureRoboImage("build/screens/f01-home-file-bookmarks.png")
+        org.junit.Assert.assertTrue(Saves.has("h1", 2)); org.junit.Assert.assertFalse(Saves.has("h1", 0))
+        tap("Undo"); org.junit.Assert.assertFalse(Saves.has("h1", 2))
+    }
+    private fun files(name: String, dark: Boolean, allow: Boolean) {
+        val p = Api.postsOf(JSONObject().put("items", JSONArray().put(threeFiles(allow))).toString()).items.first().first
+        shot(name, dark) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(20.dp)) { PostFiles(host, p, start = 1) {} } }
+    }
+    @Test fun f02Files() { files("f02-files", dark = false, allow = true); rule.onNodeWithText("Download").assertExists() }
+    @Test fun f02FilesDark() = files("f02-files-dark", dark = true, allow = true)
+    @Test fun f03FilesOnlineOnly() { files("f03-files-online-only", dark = false, allow = false); rule.onNodeWithText("Download").assertDoesNotExist() }
+    @Test fun f04SavedFileChat() = shot("f04-saved-file-chat", dark = false) { SavedFilePage(host, "p1|0") }
+    @Test fun f05MySpace() { Saves.use("a"); shot("f05-my-space", dark = false) { app.smartconvo.ui.SpaceScreen(vm) {} }; rule.onNodeWithText("The Little Prince").assertExists() }
+    @Test fun f05MySpaceDark() { Saves.use("a"); shot("f05-my-space-dark", dark = true) { app.smartconvo.ui.SpaceScreen(vm) {} } }
+    @Test fun f06HashtagTick() {
+        var kept: List<String>? = null
+        app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions" to 842, "exam timetable" to 611), "coaching" to listOf("jee mains" to 1204, "neet" to 990))
+        shot("f06-hashtag-tick", dark = false) { app.smartconvo.ui.KeywordPicker(listOf("admissions"), androidx.compose.ui.Modifier.padding(20.dp), onDone = { kept = it }) }
+        tap("#Neet"); org.junit.Assert.assertNull(kept)
+        rule.onNodeWithContentDescription("Save hashtags").performClick()
+        org.junit.Assert.assertEquals(listOf("admissions", "neet"), kept)
+    }
+    @Test fun r21Saved() { Saves.use("a"); shot("r21-saved", dark = false) { SavedPage(host) } }
     @Test fun r22Inbox() = shot("r22-inbox", dark = false) { InboxPage(host) }
     @Test fun r23Activity() = shot("r23-activity", dark = false) { ActivityPage(host) }
     @Test fun r24People() = shot("r24-people", dark = false) { PeoplePage(host, 2) }
