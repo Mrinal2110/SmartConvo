@@ -38,8 +38,8 @@ class SpotlightTourTest {
         val r = runCatching(block); if (r.isFailure) failed++
         note("$name\t${if (r.isSuccess) "ok" else "FAILED"}\t${r.exceptionOrNull()?.message.orEmpty().take(300)}")
     }
-    private fun shot(name: String): Bitmap? {
-        rule.waitForIdle(); Thread.sleep(1200)
+    private fun shot(name: String, waitMs: Long = 7000): Bitmap? {
+        rule.waitForIdle(); Thread.sleep(waitMs); rule.waitForIdle()
         UiDevice.getInstance(inst).findObject(By.text("Wait"))?.click()
         val b = inst.uiAutomation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false) ?: return null
         n++; File(dir, "%02d-%s.jpg".format(n, name)).outputStream().use { Bitmap.createScaledBitmap(b, 540, 540 * b.height / b.width, true).compress(Bitmap.CompressFormat.JPEG, 80, it) }
@@ -80,16 +80,28 @@ class SpotlightTourTest {
             rule.waitUntil(180_000) { vm.backgroundReading.isEmpty() }
             rule.runOnUiThread { shown = id }
             rule.waitUntil(10_000) { vm.scope == Scope.OneDocument(id) }
+            val g = vm.document(id)!!.let { d -> app.smartconvo.data.PdfBoxTextSource.pageGlyphs(vm.originals.read(id)!!, 1)?.size to d.blocks.count { it.box != null } }
+            note("$f\tinfo\tglyphs on page 1 and blocks with a box: $g")
             for ((i, q) in qs.withIndex()) {
                 val a = ask(q); val before = state(); shot("$name-${i + 1}")
+                a.citations.take(3).forEach { c -> val b = vm.document(id)!!.blocks[c.blockOrdinal]; note("$f\tinfo\tspan ${c.start}-${c.end} of ${b.text.length} box ${b.box} lines ${b.box?.let { x -> app.smartconvo.data.PdfBoxTextSource.pageGlyphs(vm.originals.read(id)!!, c.locator.page ?: 1)?.let { gl -> app.smartconvo.engine.layout.SpanBoxes.find(gl, x, c.spanText) } }}") }
                 note("$f\tinfo\t$q -> ${a.display.take(120)} | at once: $before | after: ${state()} | cites ${a.citations.take(3).map { "p" + it.locator.page + " " + it.spanText.take(40) }}")
+            }
+            if (f == "Leave.pdf") step("new-answers-lit") {
+                var lit = 0; var all = 0; val misses = mutableListOf<String>()
+                for (k in 1..5) for (q in listOf("What is the notice period?", "How many days of annual leave?", "When do I need a doctor's note for sick leave?", "How many days can be carried over?")) {
+                    ask(q); rule.waitForIdle(); Thread.sleep(700); rule.waitForIdle(); all++
+                    val newest = rule.onAllNodesWithText(q, useUnmergedTree = true).fetchSemanticsNodes().maxOf { it.boundsInRoot.top }
+                    if (rule.onAllNodesWithText("Lit on the page behind", useUnmergedTree = true).fetchSemanticsNodes().any { it.boundsInRoot.top > newest }) lit++ else misses += "$all"
+                }
+                note("new answers lit\tinfo\t$lit of $all, missed $misses")
             }
             if (f == "Leave.pdf") {
                 step("tap-first-answer") { rule.onAllNodes(label("Show its source behind the chat")).onLast().performSemanticsAction(SemanticsActions.OnClick); shot("Leave-tapped-first"); note("tapped\tinfo\t${state()}") }
                 step("reopen") { rule.runOnUiThread { shown = null }; rule.waitForIdle(); rule.runOnUiThread { shown = id }; shot("Leave-reopened"); note("reopened\tinfo\t${state()}") }
                 step("tap-after-reopen") { rule.onAllNodes(label("Show its source behind the chat")).onLast().performSemanticsAction(SemanticsActions.OnClick); shot("Leave-reopened-tapped"); note("reopened, tapped\tinfo\t${state()}") }
             }
-            step("$name-source") { rule.onAllNodes(label("Show the source")).onFirst().performSemanticsAction(SemanticsActions.OnClick); rule.waitUntil(10_000) { shown is Dest.FileView }; shot("$name-source"); note("$f source\tinfo\t$shown") }
+            step("$name-source") { rule.onAllNodes(label("Show the source")).onFirst().performSemanticsAction(SemanticsActions.OnClick); rule.waitUntil(10_000) { shown is Dest.FileView }; shot("$name-source-1s", 1000); shot("$name-source"); note("$f source\tinfo\t$shown") }
             rule.runOnUiThread { shown = null }
         }
         assertTrue("$failed steps failed", failed == 0)
