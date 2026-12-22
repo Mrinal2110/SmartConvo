@@ -6,6 +6,12 @@ on:
   pull_request:
     types: [ labeled ]
   workflow_dispatch:
+    inputs:
+      tour:
+        description: Which tour to run
+        type: choice
+        options: [ExperimentTourTest, SpotlightTourTest]
+        default: ExperimentTourTest
 
 jobs:
   tour:
@@ -37,7 +43,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: ./.github/scripts/ui-tour.sh app.smartconvo.ExperimentTourTest
+          script: ./.github/scripts/ui-tour.sh app.smartconvo.${{ inputs.tour || 'ExperimentTourTest' }}
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true # artifact storage can be full; the tour script also prints each screenshot into the log

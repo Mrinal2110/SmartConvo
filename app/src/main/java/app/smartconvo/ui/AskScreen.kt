@@ -192,8 +192,9 @@ fun AskScreen(
     val speaker = remember { Speaker(context) { speaking = it } }
     val voice = remember { VoiceSession() }
     var listenAfterSpeech by remember { mutableStateOf(false) }
-    // Turns seen unanswered on this screen: only these reveal and are read aloud when the answer comes.
+    // Turns asked during this visit: only these light the page, reveal and are read aloud when the answer comes.
     val live = remember { mutableStateMapOf<Long, Boolean>() }
+    val openedAt = remember { System.currentTimeMillis() } // a turn's seq is the time it was asked
     DisposableEffect(Unit) { onDispose { speech.stop(); speaker.shutdown() } }
     // Chat answers read aloud use the same speed, language and voice as Talk (Settings → Answers and voice).
     LaunchedEffect(vm.speechRate) { speaker.rate = vm.speechRate }
@@ -205,8 +206,11 @@ fun AskScreen(
     val atLatest by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 48 } }
     val newest = vm.chat.lastOrNull()
 
-    // Remember which turns are being answered now.
-    LaunchedEffect(newest?.seq, newest?.state) { newest?.let { if (it.state == TurnState.THINKING) live[it.seq] = true } }
+    // Remember which turns belong to this visit. A quick answer can be done before this screen ever draws it
+    // thinking, so a turn asked since the screen opened counts too.
+    LaunchedEffect(newest?.seq, newest?.state) {
+        newest?.let { if (it.state == TurnState.THINKING || (it.seq >= openedAt && it.seq !in live)) live[it.seq] = true }
+    }
     // A question just sent (by typing or voice) always brings the conversation to the latest message.
     LaunchedEffect(vm.chat.size) { if (newest?.state == TurnState.THINKING) listState.animateScrollToItem(0) }
     // Slow answer in Speech mode: a short "Checking." so silence never feels like a dropped question.
@@ -324,7 +328,7 @@ fun AskScreen(
                         TurnView(
                             turn, onOpenSource, onSpeak = { speaker.speak(it) },
                             reveal = live[turn.seq] == true || (live.containsKey(turn.seq) && turn.state == TurnState.DONE && !speakAnswers && live[turn.seq] != false),
-                            onRetry = { vm.retry(turn.seq) }, onAskAgain = { vm.ask(turn.question, turn.target) },
+                            onRetry = { live[turn.seq] = true; vm.retry(turn.seq) }, onAskAgain = { vm.ask(turn.question, turn.target) },
                             onSpot = if (spotOn) ({ spotSeq = turn.seq; vm.track(app.smartconvo.communities.Event.SPOTLIGHT_ANSWER) }) else null,
                             onShowPage = { a -> SourceJump.open(vm, nav, context, a) },
                             onCheck = { checking = turn }, onReport = { reporting = turn },

@@ -519,9 +519,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             withContext(Dispatchers.Main) {
                 if (gen == chatGen && scopeKey(scope) == key && libraryId == lib) {
-                    // Questions asked while the history was loading stay, after the saved ones.
-                    val fresh = chat.filter { c -> turns.none { it.seq == c.seq } }
-                    chat.clear(); chat.addAll((turns + fresh).sortedBy { it.seq })
+                    // Questions asked while the history was loading stay as they are here: the saved copy may have
+                    // been read before the answer was, and would show an answered question as failed.
+                    val asked = chat.toList()
+                    val saved = turns.filter { t -> asked.none { it.seq == t.seq } }
+                    chat.clear(); chat.addAll((saved + asked).sortedBy { it.seq })
                 }
             }
         }

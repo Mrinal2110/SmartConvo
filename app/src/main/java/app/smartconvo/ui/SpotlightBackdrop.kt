@@ -44,6 +44,7 @@ import app.smartconvo.engine.Confidence
 import app.smartconvo.engine.DocFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 /**
  * Spotlight (0.9.5 experiment rules, Bru 18 Dec 2026): in a single PDF's chat, the cited page fills the chat edge to
@@ -70,9 +71,27 @@ internal fun spotlightPossible(vm: AppViewModel, docId: String): Boolean {
     return doc.format == DocFormat.PDF && vm.originals.has(docId)
 }
 
-/** Whether [answer] lights a passage: a fresh citation in [docId] with a page. */
+/** Whether [answer] lights a passage: a fresh citation in [docId] with a place on a page. Very long PDFs have pages without places. */
 internal fun spotlightLit(vm: AppViewModel, docId: String, answer: AnswerRecord?): Boolean =
-    answer != null && SourceJump.marks(vm, answer, docId).any { it.page != null }
+    answer != null && hasPlace(SourceJump.marks(vm, answer, docId))
+
+/** Whether any of [marks] has a place on a page to light. */
+internal fun hasPlace(marks: List<SourceJump.Mark>): Boolean = marks.any { it.page != null && it.box != null }
+
+/**
+ * The middle of what the sharp band shows, in page points. All of [boxes] when they fit in [band]; otherwise the first
+ * one, which the answer cites first, with the neighbours that still fit, so the band never falls between two quotes.
+ */
+internal fun spotCentre(boxes: List<PageBox>, band: Float): Float? {
+    val first = boxes.firstOrNull() ?: return null
+    var top = first.y0; var bottom = first.y1
+    for (b in boxes.drop(1).sortedBy { abs((it.y0 + it.y1) - (first.y0 + first.y1)) }) {
+        val t = minOf(top, b.y0); val e = maxOf(bottom, b.y1)
+        if (e - t > band) break
+        top = t; bottom = e
+    }
+    return (top + bottom) / 2f
+}
 
 @Composable
 internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRecord?, keyboard: Boolean, stageHeightPx: Int, visible: Boolean = true, modifier: Modifier = Modifier) {
@@ -87,11 +106,11 @@ internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRe
     val p = pages ?: return
 
     val marks = remember(answer, doc.revision) { answer?.let { SourceJump.marks(vm, it, docId) }.orEmpty() }
-    val first = marks.firstOrNull { it.page != null }
+    val first = marks.firstOrNull { it.page != null && it.box != null } ?: marks.firstOrNull { it.page != null }
     val page = first?.page
     val onPage = marks.filter { it.page == page && it.box != null }
     val unsure = answer?.confidence == Confidence.UNSURE
-    val lit = page != null && page in 1..p.count
+    val lit = page != null && page in 1..p.count && onPage.isNotEmpty()
     // The answer's own sentence, line by line, found again on the page; the whole paragraph when it can't be.
     val boxes by produceState<List<PageBox>?>(null, answer, doc.revision, page) {
         value = if (page == null || onPage.isEmpty()) null else withContext(Dispatchers.IO) {
@@ -117,7 +136,8 @@ internal fun SpotlightBackdrop(vm: AppViewModel, docId: String, answer: AnswerRe
         // Where on the page (0..1 of its height) the passage's middle is; the top of the page when nothing is lit.
         val idx = ((page ?: 1) - 1).coerceIn(0, p.count - 1)
         val pageHpx = wPx / p.ratios[idx]
-        val centre = lightBoxes.let { bs -> if (bs.isEmpty()) null else ((bs.minOf { it.y0 } + bs.maxOf { it.y1 }) / 2f) / p.heights[idx] }
+        val band = with(density) { (SPOT_HALF_BAND * 2).toPx() } * p.heights[idx] / pageHpx
+        val centre = spotCentre(lightBoxes, band)?.let { it / p.heights[idx] }
         val target = if (centre == null) 0f else stagePx * (if (keyboard) KEYBOARD_Y else RESTING_Y) - centre * pageHpx
         val y = remember(docId) { Animatable(target) }
         LaunchedEffect(target) { if (reduce) y.snapTo(target) else y.animateTo(target, tween(if (keyboard) 300 else 450, easing = FastOutSlowInEasing)) }
