@@ -186,14 +186,23 @@ def test_home_shows_a_few_posts_before_the_details(town):
         older = page["items"][-1]["published_at"]
         assert guest.get("/posts", params={"before": older}).json() == {"items": [], "next_before": None, "locked": True}
         shown = page["items"][0]["id"]
-        assert guest.get(f"/publications/{shown}").status_code == 200 and guest.put(f"/publications/{shown}/save").status_code == 200
-        assert guest.put(f"/publications/{shown}/useful").status_code == 403
+        for tap in (guest.get(f"/publications/{shown}"), guest.get(f"/publications/{shown}/download"),
+                    guest.put(f"/publications/{shown}/save"), guest.put(f"/publications/{shown}/useful")):
+            assert tap.status_code == 403 and tap.json()["detail"]["code"] == "details_needed"
+        assert guest.get(f"/publications/{shown}/cover").status_code == 404  # let through; a text post has no picture
         assert guest.post(f"/publications/{shown}/discussions", {"passage": "b0", "text": "Which side?"}).status_code == 403
-        assert guest.get(f"/publications/{town['pid']}").status_code == 403  # not one of the posts Home showed
+        assert guest.get(f"/publications/{town['pid']}/cover").status_code == 403  # not one of the posts Home showed
+        # Another hashtag gives nothing new, and a newer post doesn't push out the ones already shown.
+        assert guest.get("/posts", params={"keywords": "hyderabad"}).json()["items"] == []
+        r = owner.post(f"/communities/{cid}/publications", {"kind": "text", "text": "Parking notice number 3"})
+        assert owner.post(f"/publications/{r.json()['publication']['id']}/publish").status_code == 200
+        again = guest.get("/posts").json()
+        assert [p["id"] for p in again["items"]] == [p["id"] for p in page["items"]] and again["locked"] is True
         assert guest.put("/me/details", GIVEN).status_code == 200
         rest = guest.get("/posts", params={"before": older}).json()
         assert rest["items"] and rest["locked"] is False
-        assert guest.post(f"/publications/{shown}/discussions", {"passage": "b0", "text": "Which side?"}).status_code == 201
+        r = guest.post(f"/publications/{shown}/discussions", {"passage": "b0", "text": "Which side?"})
+        assert r.status_code == 201 and r.json()["discussion"]["name"] == f"{GIVEN['first_name']} {GIVEN['last_name']}"
     finally:
         db.collection("config").document("access").delete()
         _gate(town, False)

@@ -174,7 +174,12 @@ function CommunityDrawer({ c, onClose, toast }: { c: Community; onClose: () => v
         <dt className="muted">Owner</dt><dd className="font-mono text-xs self-center">{c.owner ?? "–"} · {c.admins} admin{c.admins === 1 ? "" : "s"}</dd>
         <dt className="muted">Created</dt><dd>{when(c.created_at)}</dd>
         {c.removed_at && <><dt className="muted">Removed</dt><dd>{when(c.removed_at)} · {c.removed_reason}</dd></>}
+        {c.check && <>
+          <dt className="muted">Their role</dt><dd>{c.check.role || "Not given"}</dd>
+          <dt className="muted">Official link</dt><dd className="break-all">{c.check.proof || "Not given"}</dd>
+        </>}
       </dl>
+      {c.check && !c.verified && <p className="text-xs muted mt-3">Given by the person who made this community. Check the link yourself before you verify.</p>}
       {c.description && <p className="text-sm mt-6 whitespace-pre-wrap">{c.description}</p>}
     </Drawer>
   );

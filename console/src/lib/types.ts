@@ -35,6 +35,8 @@ export type Community = {
   id: string; handle: string; name: string; description: string; status: string; verified: boolean;
   followers: number; publications: number; reports: number; created_at: string; removed_at: string | null;
   removed_reason: string | null; owner: string | null; admins: number; demo?: boolean;
+  /** What the person who made it said for the verified tick: their role and an official website or email. */
+  check?: { role: string; proof: string } | null;
 };
 
 export type Publication = {
@@ -61,7 +63,19 @@ export type UserRow = {
   disabled: boolean | null; strikes: number; role: Role | null; exists: boolean;
   usage: Partial<Record<Platform, { app_version: string | null; first_seen: string | null; last_seen: string | null }>>;
   communities?: { id: string; handle: string; status: string }[]; publications?: number;
+  /** 22 Dec: gave the details that open Home; an admin let them into Community (both matter while the lock is on). */
+  details_given?: boolean; community?: boolean;
+  registration?: { first_name: string; last_name: string; country: string; state: string; city: string;
+    mobile_masked: string; completed_at: string | null } | null;
+  community_access?: { on: boolean; by: string | null; at: string | null };
 };
+
+/** The kinds of community, the same list as the server's (cloud/smartcloud/communities/api.py KINDS). */
+export const COMMUNITY_KINDS = {
+  school: "School", government: "Government", company: "Company", residents: "Residents", club: "Club",
+  books: "Books", coaching: "Coaching", society: "Society", other: "Other",
+} as const;
+export type CommunityKind = keyof typeof COMMUNITY_KINDS;
 
 export type AuditEntry = {
   id: string; at: string; actor: string | null; role: string; action: string; target_kind: string; target_id: string;
@@ -78,7 +92,7 @@ export type Home = {
   page_size: number; pages: number; preload: number; pull_refresh: boolean; pull_dp: number;
   hide_head: boolean; hide_after_dp: number; show_again_dp: number;
   keyword_chips: boolean; edge_dots: boolean; lit_by: "visible" | "top"; chip_sp: number; chip_opacity: number; chip_lit_scale: number;
-  side_dp: number; gap_dp: number; card_pad_dp: number; corner_dp: number; title_sp: number; body_sp: number; desc_lines: number; card_min_dp: number;
+  side_dp: number; gap_dp: number; card_pad_dp: number; corner_dp: number; headline_sp: number; title_sp: number; body_sp: number; desc_lines: number; card_min_dp: number;
   focus_border: boolean; show_source: boolean; show_date: boolean; show_verified: boolean; show_pinned: boolean; show_type_tag: boolean;
   show_file_size: boolean; show_card_keywords: boolean; show_reason: boolean; mark_keywords: boolean; show_file: boolean;
   show_bookmark: boolean; show_loved: boolean; show_ask: boolean; show_counts: boolean; show_char_count: boolean; show_end: boolean;
@@ -104,17 +118,31 @@ export type InkButton = {
 export type Motion = {
   type_on: boolean; type_lps: number; type_max_ms: number;
   plane_ms: number; plane_close_ms: number; hide_btn_ms: number; space_lines: boolean;
+  /** 22 Dec: My Space rows, holding Delete, hashtags drifting during an upload. */
+  row_delay_ms: number; details_ms: number; delete_hold_ms: number; tag_drift_s: number;
 };
+
+/** 22 Dec: what a file's details show. */
+export type Files = {
+  expand_in_space: boolean; show_opened: boolean; show_keywords: boolean; show_top_word: boolean; show_picture_text: boolean;
+};
+
+/** 22 Dec: chat with a file. */
+export type Chat = { text_sp: number; spotlight: boolean; source_line: boolean };
 
 export type Settings = {
   moderation: {
-    auto_hide_reports: number; new_account_days: number; strict_after_strikes: number;
+    auto_hide_reports: number; new_account_days: number; strict_after_strikes: number; communities_total: number;
     limits_new: Record<string, number>; limits_old: Record<string, number>;
   };
   switches: { usage_paused: boolean; publishing_paused: boolean; premium_gate: boolean };
   home: Home;
   ink_button: InkButton;
   motion: Motion;
+  files: Files;
+  chat: Chat;
+  /** With the lock on: how many posts Home shows before the details are given. */
+  access: { preview_posts: number };
   bounds: Record<string, [number, number]>;
   editable: boolean;
   info: {

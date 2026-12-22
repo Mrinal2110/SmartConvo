@@ -19,7 +19,6 @@ from .api import Caller, _fs, _now, caller
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
-PREVIEW_KEPT = 300
 FIELDS = ("first_name", "last_name", "mobile", "country", "state", "city")
 INDIA = "India"
 STATES = (
@@ -119,7 +118,8 @@ def set_details(body: DetailsIn, c: Caller = Depends(caller)) -> dict:
     """Saves the details; Home opens when all are there. 422 names each box that needs another look, and saves nothing."""
     db = backend.get().db
     ref = db.collection("users").document(c.uid)
-    d = dict(register(db, c, ref.get().to_dict() or {}))
+    me = ref.get().to_dict() or {}
+    d = dict(register(db, c, me))
     d.update({k: " ".join(v.split()) for k, v in body.model_dump(exclude_none=True).items()})
     wrong = problems(d)
     for k in ("first_name", "last_name", "city", "state"):
@@ -131,7 +131,10 @@ def set_details(body: DetailsIn, c: Caller = Depends(caller)) -> dict:
     d.update(mobile=clean_mobile(d["mobile"], d["country"]), completed_at=d.get("completed_at") or now, updated_at=now)
     if d["country"] == INDIA:
         d["state"] = _state(d["state"])
-    ref.set({"registration": d}, merge=True)
+    patch = {"registration": d}
+    if not me.get("name"):  # the name others see, until the person writes another in their profile
+        patch["name"] = f"{d['first_name']} {d['last_name']}"
+    ref.set(patch, merge=True)
     return details_out(d)
 
 
@@ -155,18 +158,24 @@ def preview_limit(db, c: Caller) -> int | None:
     return plan(db.collection("users").document(c.uid).get().to_dict() or {})["preview_posts"]
 
 
-def remember_preview(db, uid: str, pids: list[str]) -> None:
-    """The posts Home showed before the details were given: only these can be opened."""
+def take_preview(db, uid: str, pids: list[str], limit: int) -> set[str]:
+    """Every post Home has shown this person before their details, after adding new ones from [pids] (newest first)
+    while there is room. One limit in total: picking other hashtags gives no new posts (Bru, 22 Dec)."""
     ref = db.collection("previews").document(uid)
-    had = (ref.get().to_dict() or {}).get("ids") or []
-    ids = list(dict.fromkeys(had + pids))[-PREVIEW_KEPT:]
-    if ids != had:
-        ref.set({"ids": ids, "updated_at": _now()})
+    fs = _fs()
+
+    @fs.transactional
+    def run(txn) -> set[str]:
+        had = (ref.get(transaction=txn).to_dict() or {}).get("ids") or []
+        new = [p for p in pids if p not in had][:max(0, limit - len(had))]
+        if new:
+            txn.set(ref, {"ids": had + new, "updated_at": _now()})
+        return {*had, *new}
+    return run(db.transaction())
 
 
 def _shown(db, uid: str, pid: str) -> bool:
-    return (pid in ((db.collection("previews").document(uid).get().to_dict() or {}).get("ids") or [])
-            or db.collection("saves").document(f"{uid}_{pid}").get().exists)
+    return pid in ((db.collection("previews").document(uid).get().to_dict() or {}).get("ids") or [])
 
 
 # Which lock each address is behind. A test fails when an address is in none of these lists, so a new one can't be
@@ -186,16 +195,14 @@ OPEN = {
     # Staff only, checked on their own.
     "POST /moderation", "GET /moderation/reports", "GET /answer-reports", "POST /answer-reports/{rid}/review", "GET /usage/summary",
 }
-# Before the details are given: Home's first posts (GET /posts keeps to the limit itself), and reading or saving one of
-# the posts it showed.
+# Before the details are given the person may only look at Home's first posts (Bru, 22 Dec; GET /posts keeps to the limit
+# itself) and the pictures on them. Opening a file, saving, the bulb, Repost and comments all ask for the details.
 PREVIEW = {"GET /posts", "GET /hashtags"}
-PREVIEW_POST = {
-    "GET /publications/{pid}", "GET /publications/{pid}/download", "GET /publications/{pid}/cover",
-    "PUT /publications/{pid}/save", "PUT /publications/{pid}/view", "GET /publications/{pid}/passages",
-    "GET /publications/{pid}/discussions",
-}
+PREVIEW_POST = {"GET /publications/{pid}/cover"}
 HOME = {
-    "GET /feed", "GET /me/activity", "PUT /publications/{pid}/useful", "PUT /publications/{pid}/repost",
+    "GET /feed", "GET /me/activity", "GET /publications/{pid}", "GET /publications/{pid}/download",
+    "PUT /publications/{pid}/save", "PUT /publications/{pid}/view", "GET /publications/{pid}/passages",
+    "GET /publications/{pid}/discussions", "PUT /publications/{pid}/useful", "PUT /publications/{pid}/repost",
     "PUT /publications/{pid}/reactions", "POST /publications/{pid}/discussions", "POST /publications/{pid}/notes",
 }
 COMMUNITY = {

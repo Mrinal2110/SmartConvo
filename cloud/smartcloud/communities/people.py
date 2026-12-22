@@ -3,7 +3,7 @@ unfollow, remove a follower, and a person's profile. Following a person brings t
 your Home feed (api.feed adds the communities they own).
 
 One record per follow in people_follows/{follower}_{followee}. Counters on users/{uid} (followers_people,
-following_people) change in the same transaction. Only first names and @usernames are shown, as elsewhere.
+following_people) change in the same transaction. Names and @usernames are shown, as elsewhere.
 Everything is erased with the account (api.delete_me calls erase()).
 """
 
@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import require_app
 from . import backend, rules
-from .api import Caller, _fs, _now, caller, community_out, publication_out
+from .api import Caller, _fs, _now, caller, community_out, publication_out, shown_name
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 LIST_MAX = 500
@@ -32,10 +32,9 @@ def _edge(db, a: str, b: str) -> bool:
 
 def person_out(db, uid: str, me: str, d: dict | None = None) -> dict:
     d = d if d is not None else (db.collection("users").document(uid).get().to_dict() or {})
-    name = (d.get("name") or "").strip()
     you_follow = _edge(db, me, uid) if uid != me else False
     follows_you = _edge(db, uid, me) if uid != me else False
-    return {"username": d.get("username"), "name": name.split(" ")[0] if name else "Reader", "bio": d.get("bio", ""),
+    return {"username": d.get("username"), "name": shown_name(d), "bio": d.get("bio", ""),
             "place": d.get("place", ""), "followers": int(d.get("followers_people", 0)), "following": int(d.get("following_people", 0)),
             "you_follow": you_follow, "follows_you": follows_you, "friend": you_follow and follows_you,
             "me": uid == me, "demo": bool(d.get("demo"))}
@@ -125,8 +124,7 @@ def my_people(c: Caller = Depends(caller)) -> dict:
 
     def row(uid: str) -> dict:
         d = users.get(uid, {})
-        name = (d.get("name") or "").strip()
-        return {"username": d.get("username"), "name": name.split(" ")[0] if name else "Reader", "bio": d.get("bio", ""),
+        return {"username": d.get("username"), "name": shown_name(d), "bio": d.get("bio", ""),
                 "you_follow": uid in ing_ids, "follows_you": uid in ers_ids, "friend": uid in ing_ids and uid in ers_ids,
                 "demo": bool(d.get("demo"))}
 

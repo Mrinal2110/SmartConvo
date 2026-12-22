@@ -35,7 +35,7 @@ export function Users({ toast, me }: { toast: (m: string) => void; me: string })
       {!!items.length && (
         <Card className="p-0 overflow-x-auto">
           <table className="table">
-            <thead><tr><th>Account</th><th>Sign-in</th><th>Created</th><th>Last seen in the app</th><th className="text-right">Strikes</th><th>Status</th></tr></thead>
+            <thead><tr><th>Account</th><th>Sign-in</th><th>Details</th><th>Created</th><th>Last seen in the app</th><th className="text-right">Strikes</th><th>Status</th></tr></thead>
             <tbody>{items.map((u) => {
               const seen = Object.entries(u.usage).map(([p, v]) => ({ p: p as Platform, ...v! }))
                 .sort((a, b) => (b.last_seen ?? "").localeCompare(a.last_seen ?? ""));
@@ -44,6 +44,7 @@ export function Users({ toast, me }: { toast: (m: string) => void; me: string })
                   onKeyDown={(e) => e.key === "Enter" && setOpen(u.uid)}>
                   <td><div className="font-mono text-xs">{u.uid.slice(0, 8)}</div><div className="muted text-xs">{u.email_masked || "no email"}</div></td>
                   <td>{u.providers.map((p) => PROVIDER[p] ?? p).join(", ") || "–"}</td>
+                  <td className="space-x-1 whitespace-nowrap">{u.details_given ? "Given" : <span className="muted">Not yet</span>}{u.community && <Badge>Community</Badge>}</td>
                   <td className="muted whitespace-nowrap">{when(u.created_at)}</td>
                   <td className="whitespace-nowrap">{seen.length ? `${PLATFORM_LABEL[seen[0].p]} ${seen[0].app_version ?? ""} · ${when(seen[0].last_seen)}` : <span className="muted">Not sharing usage</span>}</td>
                   <td className="text-right tabular-nums">{u.strikes}</td>
@@ -64,7 +65,8 @@ function UserDrawer({ uid, me, onClose, toast }: { uid: string; me: string; onCl
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["user", uid], queryFn: () => get<UserRow>(`/users/${uid}`) });
   const [email, setEmail] = useState<string | null>(null);
-  const [ask, setAsk] = useState<null | "reveal" | "disable" | "enable" | "strikes" | "delete">(null);
+  const [mobile, setMobile] = useState<string | null>(null);
+  const [ask, setAsk] = useState<null | "reveal" | "mobile" | "allow" | "block" | "disable" | "enable" | "strikes" | "delete">(null);
   const done = (msg: string, close = false) => {
     toast(msg);
     setAsk(null);
@@ -76,6 +78,9 @@ function UserDrawer({ uid, me, onClose, toast }: { uid: string; me: string; onCl
   const m = useMutation({
     mutationFn: async ({ kind, reason }: { kind: NonNullable<typeof ask>; reason: string }) => {
       if (kind === "reveal") return setEmail((await post<{ email: string }>(`/users/${uid}/reveal-email`, { reason })).email);
+      if (kind === "mobile") return setMobile((await post<{ mobile: string }>(`/users/${uid}/reveal-mobile`, { reason })).mobile);
+      if (kind === "allow" || kind === "block") return post(`/users/${uid}/access`, { community: kind === "allow", reason })
+        .then(() => done(kind === "allow" ? "Community allowed." : "Community taken away."));
       if (kind === "disable") return post(`/users/${uid}/disable`, { reason }).then(() => done("Account disabled and signed out everywhere."));
       if (kind === "enable") return post(`/users/${uid}/enable`, { reason }).then(() => done("Account enabled."));
       if (kind === "strikes") return post(`/users/${uid}/strikes/reset`, { reason }).then(() => done("Strikes reset."));
@@ -110,6 +115,17 @@ function UserDrawer({ uid, me, onClose, toast }: { uid: string; me: string; onCl
             <dt className="muted">Strikes</dt><dd>{u.strikes}</dd>
             <dt className="muted">Status</dt><dd>{u.disabled ? <Badge tone="danger">Disabled</Badge> : "Active"}{u.role && <span className="ml-2"><Badge tone="gold">{u.role}</Badge></span>}</dd>
           </dl>
+          <h3 className="eyebrow mt-6 mb-2">Registration</h3>
+          {u.registration ? (
+            <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
+              <dt className="muted">Name</dt><dd>{[u.registration.first_name, u.registration.last_name].filter(Boolean).join(" ") || "–"}</dd>
+              <dt className="muted">Mobile</dt>
+              <dd>{(mobile ?? u.registration.mobile_masked) || "–"} {!mobile && u.registration.mobile_masked && (
+                <button className="link link-hover text-xs ml-2" onClick={() => setAsk("mobile")}>Reveal</button>)}</dd>
+              <dt className="muted">Place</dt><dd>{[u.registration.city, u.registration.state, u.registration.country].filter(Boolean).join(", ") || "–"}</dd>
+              <dt className="muted">Completed</dt><dd>{u.registration.completed_at ? when(u.registration.completed_at) : "Not yet"}</dd>
+            </dl>
+          ) : <p className="text-sm muted">No details yet.</p>}
           <h3 className="eyebrow mt-6 mb-2">In the apps</h3>
           {Object.keys(u.usage).length ? (
             <table className="table table-sm">
@@ -120,6 +136,15 @@ function UserDrawer({ uid, me, onClose, toast }: { uid: string; me: string; onCl
             </table>
           ) : <p className="text-sm muted">This person doesn't share usage stats.</p>}
           <h3 className="eyebrow mt-6 mb-2">Community</h3>
+          <div className="flex items-start justify-between gap-4 mb-3">
+            <div className="text-sm">
+              <span className="font-medium">{u.community_access?.on ? "Allowed" : "Not allowed"}</span>
+              {u.community_access?.at && <span className="muted"> · {when(u.community_access.at)}{u.community_access.by && ` by ${u.community_access.by}`}</span>}
+              <span className="text-xs muted block">This matters only while "Lock Home and Community" is on in Settings.</span>
+            </div>
+            <button className="btn btn-sm" disabled={!u.exists} onClick={() => setAsk(u.community_access?.on ? "block" : "allow")}>
+              {u.community_access?.on ? "Take away" : "Allow"}</button>
+          </div>
           <p className="text-sm">{u.publications ?? 0} publication{u.publications === 1 ? "" : "s"} written.</p>
           {!!u.communities?.length && <ul className="text-sm mt-2 space-y-1">{u.communities.map((c) => <li key={c.id}>Owns @{c.handle} <span className="muted">({c.status})</span></li>)}</ul>}
           {self && <p className="text-xs muted mt-6">This is your own account, so changes to it are turned off here.</p>}
@@ -128,6 +153,15 @@ function UserDrawer({ uid, me, onClose, toast }: { uid: string; me: string; onCl
       <ReasonDialog open={ask === "reveal"} title="Reveal this email?" confirm="Reveal" needNote busy={m.isPending}
         body="Only do this for a support or erasure request. The reveal and your note go in the audit log."
         onCancel={() => setAsk(null)} onConfirm={({ note }) => m.mutate({ kind: "reveal", reason: note })} />
+      <ReasonDialog open={ask === "mobile"} title="Reveal this mobile number?" confirm="Reveal" needNote busy={m.isPending}
+        body="Only do this for a support or erasure request. The reveal and your note go in the audit log."
+        onCancel={() => setAsk(null)} onConfirm={({ note }) => m.mutate({ kind: "mobile", reason: note })} />
+      <ReasonDialog open={ask === "allow"} title="Allow Community?" confirm="Allow" needNote busy={m.isPending}
+        body="They can open Community, follow, make communities and publish. They also need to have given their details."
+        onCancel={() => setAsk(null)} onConfirm={({ note }) => m.mutate({ kind: "allow", reason: note })} />
+      <ReasonDialog open={ask === "block"} danger title="Take Community away?" confirm="Take away" needNote busy={m.isPending}
+        body="Community closes for them while the lock is on, including any community they run. Home is not affected."
+        onCancel={() => setAsk(null)} onConfirm={({ note }) => m.mutate({ kind: "block", reason: note })} />
       <ReasonDialog open={ask === "disable"} danger title="Disable this account?" confirm="Disable" needNote busy={m.isPending}
         body="They are signed out on every device and can't sign in until you enable the account again."
         onCancel={() => setAsk(null)} onConfirm={({ note }) => m.mutate({ kind: "disable", reason: note })} />
