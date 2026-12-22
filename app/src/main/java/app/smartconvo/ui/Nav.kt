@@ -109,7 +109,7 @@ fun MainScreen(vm: AppViewModel) {
     val backStack = androidx.compose.runtime.saveable.rememberSaveable(saver = DestStackSaver) { mutableStateListOf<Dest>(Dest.Tabs) }
     val scope = rememberCoroutineScope()
     val reduce = LocalReduceMotion.current
-    fun go(page: Int) { scope.launch { if (reduce) pager.scrollToPage(page) else pager.animateScrollToPage(page) } }
+    fun go(page: Int) { scope.launch { if (reduce) pager.scrollToPage(page) else pager.animateScrollToPage(page, animationSpec = DropFlow) } }
     // Opening a page that is already open further down goes back to it instead of stacking a copy (no loops such as
     // Profile > Settings > Profile > Settings, where back would walk through every repeat).
     fun push(d: Dest) {

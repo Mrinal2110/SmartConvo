@@ -49,3 +49,13 @@ def test_without_an_admin_it_refuses(env):  # noqa: F811
     for s in be.db.collection("staff").stream():
         s.reference.delete()
     assert "refused" in clear_accounts.clear(be, clear_accounts.plan(be)["code"])
+
+def test_the_lock_can_be_turned_on_for_a_release(env, capsys):  # noqa: F811
+    from smartcloud.communities import config
+    from tools import lock
+    db = env[1].db
+    assert lock.main(["lock", "on"]) == 0 and config.get("switches", db)["premium_gate"] is True
+    assert lock.main(["lock", "status"]) == 0 and capsys.readouterr().out.split("\n")[-2] == "lock is on"
+    assert any((a.to_dict() or {}).get("via") == "release" for a in db.collection("admin_audit").stream())
+    assert lock.main(["lock", "off"]) == 0 and config.get("switches", db)["premium_gate"] is False
+    assert lock.main(["lock", "maybe"]) == 2

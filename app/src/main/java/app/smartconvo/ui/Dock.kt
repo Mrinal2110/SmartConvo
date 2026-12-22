@@ -1,8 +1,10 @@
 package app.smartconvo.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,14 +30,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.mutableStateOf
@@ -59,9 +64,8 @@ import kotlinx.coroutines.launch
 internal object DockFilter { var tag by mutableStateOf<String?>(null) }
 
 /**
- * The dock (round 1, Master 20 Dec): icons only, compact. The current place sits in a filled drop that stretches
- * toward the next icon while you swipe (its leading edge runs ahead, the trailing edge catches up) and snaps round
- * on landing; the current icon glows. On Home a hashtag filter pops into the centre pill as "#Tag ×" (tap clears).
+ * The dock (round 1, Master 20 Dec): icons only, compact. The current place sits in a drop of water that
+ * flows to the next icon as the page moves, and wobbles softly where it lands (Bru, 22 Dec); the current icon glows. On Home a hashtag filter pops into the centre pill as "#Tag ×" (tap clears).
  * Dragging along the dock moves between places like
  * swiping the page. Tapping dore while on dore puts the cursor in the message box.
  */
@@ -69,7 +73,6 @@ internal object DockFilter { var tag by mutableStateOf<String?>(null) }
 internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Unit, filterAt: Int = -1) {
     val reduce = LocalReduceMotion.current
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
     val drag = rememberDraggableState { pager.dispatchRawDelta(-it * 2.4f) }
     val filter = DockFilter.tag
     // Each slot is 52 dp; the filtered Home slot widens to hold "#Tag ×".
@@ -92,29 +95,36 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                             v < -600f -> pager.currentPage + 1; v > 600f -> pager.currentPage - 1
                             else -> (pager.currentPage + pager.currentPageOffsetFraction).let { Math.round(it) }
                         }.coerceIn(0, places.lastIndex)
-                        if (reduce) pager.scrollToPage(target) else pager.animateScrollToPage(target)
+                        if (reduce) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = DropFlow)
                     }
                 })
                 .padding(5.dp),
         ) {
             val pill = Pill
-            // The drop: from the pager's live position. Left and right edges ease differently, so it stretches mid-swipe.
+            // The drop, from the pager's live position (DockDrop.kt), then a soft wobble where it lands.
+            val wobble = remember { Animatable(0f) }
+            // Where it has as good as landed (-1 on the way): the wobble starts as the water arrives, not after a pause.
+            val at by remember { derivedStateOf {
+                val pos = pager.currentPage + pager.currentPageOffsetFraction
+                if (abs(pos - pager.targetPage) < 0.03f) pager.targetPage else -1
+            } }
+            var landed by remember { mutableIntStateOf(pager.currentPage) }
+            LaunchedEffect(at, reduce) {
+                if (at < 0 || at == landed) return@LaunchedEffect
+                landed = at
+                if (!reduce) wobble.animateTo(0f, spring(0.28f, 320f), initialVelocity = 5.5f)
+            }
+            val path = remember { androidx.compose.ui.graphics.Path() }
             Box(Modifier.matchParentSize().drawBehind {
                 val pos = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, places.lastIndex.toFloat())
                 val i = pos.toInt().coerceAtMost(places.lastIndex - 1).coerceAtLeast(0)
-                val t = if (places.size < 2) 0f else (pos - i).coerceIn(0f, 1f)
-                val px = widths.map { with(density) { it.toPx() } }
-                fun left(k: Int) = px.take(k).sum()
-                val l0 = left(i); val l1 = left((i + 1).coerceAtMost(places.lastIndex))
-                val r0 = l0 + px[i]; val r1 = l1 + px[(i + 1).coerceAtMost(places.lastIndex)]
-                val easeIn = t * t; val easeOut = 1f - (1f - t) * (1f - t)
-                val l = l0 + (l1 - l0) * easeIn
-                val r = r0 + (r1 - r0) * easeOut
-                val h = size.height
-                // Mid-stretch the drop thins a little, like water pulled along.
-                val squeeze = 4f * t * (1f - t) * h * 0.12f
-                drawRoundRect(pill, androidx.compose.ui.geometry.Offset(l, squeeze / 2f),
-                    androidx.compose.ui.geometry.Size(r - l, h - squeeze), androidx.compose.ui.geometry.CornerRadius(h / 2f))
+                val px = widths.map { it.toPx() }
+                fun slotAt(k: Int): ClosedFloatingPointRange<Float> = px.take(k).sum().let { it..(it + px[k]) }
+                path.waterDrop(slotAt(i), slotAt((i + 1).coerceAtMost(places.lastIndex)), pos - i, size.height, wobble.value)
+                // A soft edge around the water, the water, and light falling on it from above.
+                for (w in 3 downTo 1) drawPath(path, pill.copy(alpha = 0.05f), style = androidx.compose.ui.graphics.drawscope.Stroke((w * 2.5f).dp.toPx()))
+                drawPath(path, pill)
+                drawPath(path, androidx.compose.ui.graphics.Brush.verticalGradient(0f to OnPill.copy(alpha = 0.16f), 0.55f to Color.Transparent))
             })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 places.forEachIndexed { i, name ->
@@ -139,7 +149,7 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                             if (near > 0.01f && !reduce) Box(Modifier.size(34.dp).graphicsLayer { alpha = near }.drawBehind {
                                 drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(OnPillGlow, Color.Transparent)), radius = size.minDimension / 2f)
                             })
-                            Icon(painterResource(placeIcon(name)), null, Modifier.size(20.dp), tint = fg)
+                            Icon(painterResource(placeIcon(name)), null, Modifier.size(20.dp).graphicsLayer { val k = 0.94f + 0.1f * near; scaleX = k; scaleY = k }, tint = fg)
                         }
                     }
                 }
@@ -147,6 +157,9 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
         }
     }
 }
+
+/** How a place slides in: long enough to see the drop flow, and it ends softly. */
+internal val DropFlow = tween<Float>(460, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.15f, 1f))
 
 /** The glow colour under the current dock icon: the pill's ink, faint. */
 private val OnPillGlow: Color get() = OnPill.copy(alpha = 0.35f)
