@@ -51,7 +51,11 @@ Each of these can be tried in the [clickable prototype](https://claude.ai/artifa
 
 The bulb lights up with a glow, a ring and rising embers. Repost has its half turn and rings. Both play once when turned on, and the console can change or switch them off. The logo is always the drawn dore mark, never typed in a font.
 
-The # button opens the 150 most used hashtags across all uploads, grouped by kind of community, with a search box. People pick up to 21 and tap the tick at the top. Their hashtags sit at both edges of Home and light up for the posts on screen. Tapping one shows only those posts, and the dock shows the filter so it can be cleared.
+The # button opens the 150 most used hashtags across all uploads, grouped by kind of community, with a search box. People pick up to 21 and tap the tick at the top. The new ones drop into Home, the way a bookmark drops into My Space. They sit at both edges of Home, light up for the posts on screen, and never cover each other. Tapping one drops it into the dock and shows only those posts. With none picked, Home shows every post, newest first.
+
+### Sign in and the locked Home
+
+Google is the only account, and My Space opens straight after it. Home stays faded with a small lock until the person fills in “Open your feed”: name, mobile, country, state and city, asked once. The page behind the panel goes blurry, and the keyboard stays closed until a box is tapped. Community isn’t shown until an admin allows it for that person, and then the dock stretches to make room. The [lock plan](https://claude.ai/artifact/3vWK6CLvhFGJM7fcbi1f2C) has the details.
 
 ### Chat
 
@@ -66,7 +70,7 @@ The # button opens the 150 most used hashtags across all uploads, grouped by kin
 | Area | Decision |
 | --- | --- |
 | A post | A description and its files. No separate title. Who posted it is on the left, and “2 hours ago” is on the right. The files sit in one block, with a dotted line before the bulb and Repost. Several files show as a small fan of pages. Tapping it opens them all from the bottom, in one strip to swipe through, and the post never changes size. Whatever opens this way blurs the page behind it. |
-| New post | Description, files, and an image if there is one. Nothing else is asked. |
+| New post | Description and files. Files can be added, reordered and taken out. Nothing else is asked, except which community when the person has more than one. |
 | Uploading | No paper plane. A real percentage, then the system reads the file and its keywords appear one by one. |
 | Who follows whom | Only people follow. Following a person brings posts from all their communities. Following one community brings only that community’s posts. A community can’t follow anything. |
 | Community tab | Discover, Following (people and communities), Yours (the ones you made). Content slides in the direction you move. |

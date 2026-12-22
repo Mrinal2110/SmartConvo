@@ -1,6 +1,6 @@
 # dore design: handoff note
 
-Last updated: 22 December 2026, design round 4 with the visual rules.
+Last updated: 22 December 2026, design round 4 with the visual rules, the locked Home tab and hashtags that drop into Home.
 
 Read this first if you work on dore in another project. It says what the design is now, what is built and what isn't.
 
@@ -49,6 +49,7 @@ Files are numbered from 0. Each file in a post now comes with `views` and its ow
 
 - The new screens in the prototype. The phone app doesn't call the new server addresses yet.
 - Reading text inside pictures, and dependable comparison in tag chat. `DESIGN-DECISIONS.md` has the plan and the test results.
+- Still missing in the prototype too: paste text, follow a folder, make a tag, edit a community, delete a post, report something, no internet, and a People page in the console. These wait for the next design round.
 - Alerts to the owner when someone asks a new question.
 - The console page that shows a new community's role and proof.
 
@@ -101,7 +102,37 @@ Not built: storing the photo, the one line and the place; reading how many posts
 
 Photo credits: Aabhas Lall, William Beckwith, Markus Rössel and Fernando Garcia (CC BY-SA, cropped); Element5 Digital, Nic Rosenau, Alexandre Van Thuan and Ramakant Sharda (Unsplash). They are samples for the prototype, not for the app.
 
+## Sign in, the lock and Community
+
+The plan with the server and app changes is in the doc "dore feed lock plan".
+
+| Stage | My Space | Home | Community | Pill |
+|---|---|---|---|---|
+| Not signed in | Closed | Closed | Closed | None, only Continue with Google |
+| Signed in | Open | Locked | Not shown | Two places, Home faded with a small lock |
+| Details given | Open | Open | Not shown | Two places |
+| Community given by an admin | Open | Open | Open | Stretches to three |
+
+- Google is the only account. The panel is called "Open your feed", never sign up.
+- Tapping a locked Home shakes the pill a little and brings the panel up. The page behind goes blurry. The keyboard stays closed until a box is tapped.
+- It asks for first name, last name, mobile, country, state and city. The names come from Google and India is already picked. Closing the panel keeps what was typed.
+- When the details are sent, the panel goes down, the lock opens and the page slides to Home.
+- A link or an alert that needs the feed shows the panel first, then goes on to where it was heading.
+- Without Community, the community names on Home can't be tapped. If an admin takes Community away, anyone inside it lands on Home.
+- Signing out locks Home again for the next person on the same phone.
+
 ## Rules to keep
+
+- Picked hashtags drop into Home in the pill when the tick is tapped, with the same motion as a bookmark dropping into My Space. Tapping a hashtag at the edge drops it into the pill as the filter. Names at the edges never cover each other.
+- With no hashtags picked, Home shows every post, newest first.
+- Back returns to the same page, the same tab and the same place on the page.
+- The owner of a community answers doubts and questions from the community page. Everyone else sees "Waiting for an answer".
+- A page link in a chat shows its line once. It never turns the Spotlight switch back on.
+- A typed question gets the closest line in the file, or "I can't find that in this file."
+- Two communities can't have the same name.
+- A person can follow someone and still stop following one of their communities.
+- An upload can be stopped. Every post keeps its own copy of its files.
+- In the console, the phone changes only after Publish, and Reset changes nothing until then.
 
 - Chat is only in My Space, where tapping a file opens it. Home, community pages, profiles and the reader have no chat.
 - Files are bookmarked, never posts. Only the file someone picks goes to My Space.
