@@ -66,6 +66,11 @@ data class Community(
     val role: String = "reader",
     /** school, books, society, coaching or other: Discover's chips. */
     val kind: String = "other",
+    /** When its photo was put up (null: none), and the photo's width divided by its height. */
+    val posterAt: String? = null,
+    val posterRatio: Float? = null,
+    /** Its posts reach me because I follow the person who owns it. */
+    val throughPerson: Boolean = false,
 ) {
     val isAdmin get() = role == "owner" || role == "admin"
 }
@@ -146,6 +151,18 @@ data class Discussion(
     val id: String, val passage: String, val quote: String, val label: String, val text: String, val name: String,
     val publisher: Boolean, val mine: Boolean, val replyTo: String?, val createdAt: String?, val publicationId: String? = null,
 )
+
+/** The numbers at the top of a community's page. */
+data class CommunityStats(val documents: Int, val followers: Int, val useful: Int, val doubts: Int)
+
+/** What a reader asked about one of a community's files, with the publisher's answer. */
+data class Doubt(
+    val id: String, val publicationId: String, val fileName: String, val passage: String, val text: String, val name: String,
+    val createdAt: String?, val answer: String?,
+)
+
+/** A question about the community itself, with the owner's answer. */
+data class CommunityQuestion(val id: String, val text: String, val name: String, val mine: Boolean, val createdAt: String?, val answer: String?)
 
 /** One passage's counts, and which reactions this reader gave. */
 data class PassageStats(
@@ -258,6 +275,7 @@ object Api {
         o.getString("id"), o.getString("handle"), o.getString("name"), o.str("description").orEmpty(),
         o.optBoolean("verified"), o.optInt("followers"), o.optInt("publications"), o.optBoolean("following"),
         o.optBoolean("muted"), o.optString("role", "reader"), o.optString("kind", "other"),
+        o.str("poster_at"), o.optDouble("poster_ratio").takeIf { !it.isNaN() }?.toFloat(), o.optBoolean("through_person"),
     )
 
     private fun publication(o: JSONObject) = Publication(
@@ -308,6 +326,32 @@ object Api {
             .put("request_id", UUID.randomUUID().toString())
         return community(call("POST", "/communities", body).getJSONObject("community")).copy(role = "owner")
     }
+
+    suspend fun stats(id: String): CommunityStats {
+        val o = call("GET", "/communities/$id/stats")
+        return CommunityStats(o.optInt("documents"), o.optInt("followers"), o.optInt("useful"), o.optInt("doubts"))
+    }
+
+    suspend fun doubts(id: String): List<Doubt> = call("GET", "/communities/$id/doubts").optJSONArray("items").map { o ->
+        Doubt(o.getString("id"), o.getString("publication_id"), o.str("title").orEmpty(), o.getString("passage"), o.getString("text"),
+            o.optString("name", "Reader"), o.str("created_at"), o.str("answer"))
+    }
+
+    private fun question(o: JSONObject) = CommunityQuestion(o.getString("id"), o.getString("text"), o.optString("name", "Reader"), o.optBoolean("mine"),
+        o.str("created_at"), o.str("answer"))
+
+    suspend fun questions(communityId: String) = call("GET", "/communities/$communityId/questions").optJSONArray("items").map(::question)
+    suspend fun askCommunity(communityId: String, text: String) =
+        question(call("POST", "/communities/$communityId/questions", JSONObject().put("text", text)).getJSONObject("question"))
+    /** The owner's answer; sending again replaces it. */
+    suspend fun answerQuestion(id: String, text: String) =
+        question(call("POST", "/questions/$id/answer", JSONObject().put("text", text)).getJSONObject("question"))
+    suspend fun deleteQuestion(id: String) { call("DELETE", "/questions/$id") }
+
+    /** The community's photo, or null when it has none. */
+    suspend fun poster(id: String): ByteArray? = runCatching { get(call("GET", "/communities/$id/poster").getString("url")) }.getOrNull()
+    suspend fun putPoster(id: String, jpeg: ByteArray) = putThroughApi("/communities/$id/poster", "image/jpeg", jpeg)
+    suspend fun dropPoster(id: String) { call("DELETE", "/communities/$id/poster") }
 
     /** Returns the push topic; the caller subscribes or unsubscribes the phone. */
     suspend fun follow(id: String, muted: Boolean = false): String =
@@ -521,12 +565,11 @@ object Api {
 
     /**
      * Every published post that mentions one of [keywords] (title, description or the document's own words),
-     * newest first, with the keywords each one matched. The keywords are sent for this search only; the server
+     * newest first, with the keywords each one matched; with no keywords, every post. The keywords are sent for this search only; the server
      * doesn't keep them.
      */
     suspend fun posts(keywords: Collection<String>, before: String? = null, limit: Int? = null): PostsPage {
-        if (keywords.isEmpty()) return PostsPage(emptyList(), null)
-        val q = listOfNotNull("keywords=${enc(keywords.take(30).joinToString(","))}", before?.let { "before=${enc(it)}" }, limit?.let { "limit=${it.coerceIn(1, 60)}" })
+        val q = listOfNotNull(if (keywords.isEmpty()) null else "keywords=${enc(keywords.take(30).joinToString(","))}", before?.let { "before=${enc(it)}" }, limit?.let { "limit=${it.coerceIn(1, 60)}" })
         val o = call("GET", "/posts?" + q.joinToString("&"))
         if (before == null) lastPostsRaw = o.toString()
         return postsFrom(o)

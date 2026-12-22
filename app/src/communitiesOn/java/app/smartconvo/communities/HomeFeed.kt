@@ -99,7 +99,6 @@ import app.smartconvo.ui.LocalDockSpace
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Pill
-import app.smartconvo.ui.PillButton
 import app.smartconvo.ui.PlaceAction
 import app.smartconvo.ui.SHEET_SHAPE
 import app.smartconvo.ui.TextHi
@@ -114,7 +113,7 @@ import kotlinx.coroutines.launch
  *
  * Since 19 Dec (Bru) Home shows only uploads that carry one of the reader's hashtags (cloud /posts), not uploads
  * from who they follow (those reach the Following tab and the inbox). With no hashtags picked yet it shows what is
- * popular this week and asks the reader to pick some with #.
+ * new from everyone and asks the reader to pick some with #.
  *
  * A plain scroll that stops where the finger leaves it. The top bar (# hashtags, dore., chat, bell) hides after a
  * short scroll down and slides back on a small scroll up; there is no row under it (Bru removed it). The reader's
@@ -184,7 +183,7 @@ private fun metaLine(p: Publication): String = listOfNotNull(p.category.takeIf {
 private fun tagsOf(h: HomePost): List<String> = (h.matched + h.p.hashtags.ifEmpty { h.p.keywords }).distinct().take(4)
 
 /** Why an upload is on Home: the first of the reader's hashtags it carries. */
-private fun reasonFor(matched: List<String>): String = matched.firstOrNull()?.let { Keywords.tag(it) } ?: "Popular this week"
+private fun reasonFor(matched: List<String>): String = matched.firstOrNull()?.let { Keywords.tag(it) } ?: "New"
 
 /** Home's colours: the app's own palette (Bru: one design for the whole app), light or dark with the phone. */
 private class FeedInk(val bg: Color, val text: Color, val muted: Color, val elevated: Color, val subtle: Color) {
@@ -256,8 +255,10 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
         scope.work({ busy = it }, { error = it }) {
             coroutineScope {
                 val lookJob = async { runCatching { Api.look() }.getOrNull() }
-                val first = async { if (keywords.isEmpty()) null else Api.posts(keywords, null, look.pageSize) }
-                val popular = async { if (keywords.isNotEmpty()) null else runCatching { Api.discover("all") }.getOrNull() }
+                // With no hashtags picked: every post, newest first. An older cloud refuses that, and then it is what's popular.
+                val first = async {
+                    try { Api.posts(keywords, null, look.pageSize) } catch (e: ApiError) { if (keywords.isEmpty() && e.code == 422) null else throw e }
+                }
                 val inbox = async { runCatching { Api.inbox().count { !it.read } }.getOrNull() }
                 launch { lookJob.await()?.let { l -> look = l; HomeCache.look = l; Api.lastLookRaw?.let { prefs.edit().putString("look", it).apply() } } }
                 launch { inbox.await()?.let { unread = it; HomeCache.unread = it } }
@@ -279,8 +280,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
 
                 val page = first.await()
                 if (page == null) {
-                    // No hashtags yet: what is popular this week, until the reader picks some with #.
-                    val d = popular.await()
+                    val d = runCatching { Api.discover("all") }.getOrNull()
                     more = null
                     show((d?.popular.orEmpty() + d?.verifiedNew.orEmpty()).map { HomePost(Seen.keep(it), "Popular this week") })
                     prefs.edit().remove("feed").apply()
@@ -424,7 +424,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                     !loaded && busy -> items(3, key = { "ph$it" }) { PlaceholderCard(look, ink) }
                 }
                 if (Dore.configured && keywords.isEmpty() && loaded) item(key = "pick") {
-                    EndText("Pick your hashtags", "Tap # at the top to choose what Home shows. Until then, here is what's popular this week.", ink, boxed = true) { picking = true }
+                    EndText("Pick your hashtags", "Tap # at the top to choose what Home shows. Until then, here is every post, newest first.", ink, boxed = true) { picking = true }
                 }
                 items(shown, key = { "p:" + it.p.id }) { h ->
                     FeedCard(

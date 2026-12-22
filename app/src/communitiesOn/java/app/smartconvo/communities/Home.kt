@@ -3,7 +3,6 @@ package app.smartconvo.communities
 import android.Manifest
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import androidx.compose.ui.res.vectorResource
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,9 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,12 +43,10 @@ import androidx.compose.ui.unit.sp
 import app.smartconvo.R
 import app.smartconvo.ui.Avatar
 import app.smartconvo.ui.CommunitiesHost
-import app.smartconvo.ui.Danger
 import app.smartconvo.ui.GoldText
 import app.smartconvo.ui.Hairline
 import app.smartconvo.ui.KitChips
 import app.smartconvo.ui.KitField
-import app.smartconvo.ui.KitIconButton
 import app.smartconvo.ui.KitTabs
 import app.smartconvo.ui.KitTop
 import app.smartconvo.ui.LocalDockSpace
@@ -62,7 +56,6 @@ import app.smartconvo.ui.PillButton
 import app.smartconvo.ui.QuietButton
 import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
-import app.smartconvo.ui.Type
 import app.smartconvo.ui.pressable
 
 /**
@@ -453,95 +446,6 @@ internal fun InboxPage(host: CommunitiesHost) {
         items(questions, key = { "q" + it.id }) { NoteCard(it) }
         item { Status(error, true) }
     }
-}
-
-/** One community: who it is, follow, its publications (pinned first); admins publish and answer questions. */
-@Composable
-internal fun CommunityPage(host: CommunitiesHost, id: String) {
-    val scope = rememberCoroutineScope()
-    var c by remember { mutableStateOf(Seen.communities[id]) }
-    var pubs by remember { mutableStateOf<List<Publication>>(emptyList()) }
-    var drafts by remember { mutableStateOf<List<Publication>>(emptyList()) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var reporting by remember { mutableStateOf(false) }
-    var withdrawing by remember { mutableStateOf<Publication?>(null) }
-    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    // The community and its uploads are asked at once: one wait on a slow network, not two in a row.
-    fun load() = scope.work({ busy = it }, { error = it }) {
-        kotlinx.coroutines.coroutineScope {
-            val list = async { Api.publications(id) }
-            c = Seen.keep(Api.community(id))
-            list.await().let { pubs = Seen.keepAll(it.first); drafts = Seen.keepAll(it.second) }
-        }
-    }
-    LaunchedEffect(id) { load(); CommunitiesEntry.event(Event.COMMUNITY_OPEN) }
-    val cur = c
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
-        item {
-            KitTop("", host.back) { if (cur != null && !cur.isAdmin) KitIconButton(R.drawable.nk_flag, "Report this community") { reporting = true } }
-        }
-        if (cur != null) item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Monogram(cur.name, 64)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(cur.name, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        Verified(cur.verified)
-                    }
-                }
-            }
-            if (cur.description.isNotEmpty()) Text(cur.description, fontSize = 16.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 12.dp))
-            Text("${count(cur.followers, "follower")} · ${count(cur.publications, "upload")}", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
-            Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (cur.isAdmin) {
-                    PillButton("Upload", androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.nk_plus), visual = 38.dp) { host.open("publish", cur.id) }
-                    QuietButton("Notice", icon = R.drawable.nk_bell) { host.open("publish", cur.id + "|notice") }
-                    QuietButton("Questions", icon = R.drawable.nk_inbox) { host.open("notes", cur.id) }
-                } else if (cur.following) {
-                    QuietButton("Following", icon = R.drawable.nk_check) {
-                        scope.work({ busy = it }, { error = it }) { PushTokens.subscribe(Api.unfollow(cur.id), false); load() }
-                    }
-                } else {
-                    PillButton("Follow") {
-                        if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        scope.work({ busy = it }, { error = it }) {
-                            PushTokens.subscribe(Api.follow(cur.id), true); PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_FOLLOW); load()
-                        }
-                    }
-                }
-            }
-            Hairline()
-        }
-        item { Status(error, true) }
-        if (busy && cur == null) item { Spinner() }
-        if (drafts.isNotEmpty()) {
-            item { Overline("Didn't finish uploading") }
-            items(drafts, key = { "d" + it.id }) { p ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Tap to finish it: the publish page opens with its details filled in.
-                    Box(Modifier.weight(1f)) { PublicationRow(p, note = "Tap to finish") { host.open("publish", "${p.communityId}|draft=${p.id}") } }
-                    TextButton(onClick = { withdrawing = p }) { Text("Discard", color = Danger) }
-                }
-            }
-        }
-        if (cur != null && pubs.isEmpty() && !busy) item { Status("No uploads yet.") }
-        if (pubs.isNotEmpty()) item { Overline("Uploads") }
-        items(pubs, key = { "p" + it.id }) { p -> PublicationRow(p, note = "${categoryName(p.category)} · ${ago(p.publishedAt)}") { host.open("publication", p.id) } }
-    }
-    withdrawing?.let { post ->
-        AlertDialog(
-            onDismissRequest = { withdrawing = null },
-            title = { Text("Remove “${post.title}”?") },
-            text = { Text("It leaves feeds and can't be opened again. Copies readers saved can remain.") },
-            confirmButton = {
-                TextButton(enabled = !busy, onClick = { withdrawing = null; scope.work({ busy = it }, { error = it }) { Api.withdraw(post.id); load() } }) { Text("Remove", color = Danger) }
-            },
-            dismissButton = { TextButton(onClick = { withdrawing = null }) { Text("Cancel", color = TextHi) } },
-        )
-    }
-    if (reporting && cur != null) ReportDialog("community", cur.id) { reporting = false }
 }
 
 /** Start a community: just a name (no @handle), what kind it is (Discover's rows) and a line about it. */
