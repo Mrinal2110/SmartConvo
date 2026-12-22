@@ -2,10 +2,15 @@ package app.smartconvo.ocr
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import app.smartconvo.engine.extract.ImageTextSource
+import app.smartconvo.engine.extract.ImageWords
 import app.smartconvo.engine.extract.OcrPages
 import app.smartconvo.engine.extract.OcrWord
 import app.smartconvo.engine.extract.PdfText
@@ -106,6 +111,54 @@ class PageOcr(private val context: Context, private val cleanup: Boolean = true)
         page.render(bmp, null, Matrix().apply { postTranslate(-a.box.x0, -a.box.y0); postScale(scale, scale) }, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
         // A screenshot or a poster is sharp and has colours of its own: the clean-up made for paper scans would only cost time.
         return readers.read(bmp, 1 / scale, clean = false).words.map { it.copy(left = it.left + a.box.x0, right = it.right + a.box.x0, top = it.top + a.box.y0, bottom = it.bottom + a.box.y0) }
+    }
+
+    /**
+     * Runs [block] with a reader for pictures inside Word and PowerPoint files. The text recognisers are made for the first
+     * picture and closed afterwards, so a file without pictures costs nothing.
+     */
+    fun <T> withImages(onPicture: (done: Int, total: Int) -> Unit = { _, _ -> }, block: (ImageTextSource) -> T): T {
+        val readers = lazy { Readers() }
+        try {
+            return block(object : ImageTextSource {
+                override fun read(image: ByteArray, quarterTurns: Int): ImageWords? = try {
+                    decode(image, quarterTurns)?.let { bmp -> val w = bmp.width; val h = bmp.height; ImageWords(w, h, readers.value.read(bmp, 1f, clean = false).words) }
+                } catch (e: OutOfMemoryError) { null }
+                override fun progress(done: Int, total: Int) = onPicture(done, total)
+            })
+        } finally { if (readers.isInitialized()) readers.value.close() }
+    }
+
+    /** The image as shown, on a plain background, large enough to read and no larger than a scanned page. */
+    private fun decode(image: ByteArray, quarterTurns: Int): Bitmap? {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(image, 0, image.size, size)
+        val long = maxOf(size.outWidth, size.outHeight)
+        if (long <= 0) return null
+        var sample = 1
+        while (long / (sample * 2) >= maxSide) sample *= 2
+        val raw = BitmapFactory.decodeByteArray(image, 0, image.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        try {
+            // Small print in a small image is read better enlarged, as a page at print sharpness would be.
+            val k = minOf(maxSide.toFloat() / maxOf(raw.width, raw.height), 2f)
+            val m = Matrix().apply { postScale(k, k); postRotate(90f * quarterTurns) }
+            val box = android.graphics.RectF(0f, 0f, raw.width.toFloat(), raw.height.toFloat()).also { m.mapRect(it) }
+            m.postTranslate(-box.left, -box.top)
+            val out = Bitmap.createBitmap(box.width().toInt().coerceAtLeast(1), box.height().toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            out.eraseColor(if (raw.hasAlpha() && mostlyLight(raw)) Color.BLACK else Color.WHITE)
+            Canvas(out).drawBitmap(raw, m, Paint(Paint.FILTER_BITMAP_FLAG))
+            return out
+        } finally { raw.recycle() }
+    }
+
+    /** White lettering on a see-through background would vanish on white. */
+    private fun mostlyLight(b: Bitmap): Boolean {
+        var light = 0; var solid = 0; var clear = 0
+        for (y in 0 until b.height step maxOf(1, b.height / 200)) for (x in 0 until b.width step maxOf(1, b.width / 200)) {
+            val c = b.getPixel(x, y)
+            if (Color.alpha(c) < 128) clear++ else { solid++; if (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114 > 200_000) light++ }
+        }
+        return clear > 0 && light * 2 > solid
     }
 
     private class Read(val words: List<OcrWord>, val inkShare: Double)

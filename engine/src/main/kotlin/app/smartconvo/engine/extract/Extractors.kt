@@ -200,12 +200,15 @@ object DocxExtractor {
         }
     } catch (e: Exception) { false }
 
-    fun extract(name: String, bytes: ByteArray): ExtractedDocument {
+    fun extract(name: String, bytes: ByteArray, images: ImageTextSource? = null): ExtractedDocument {
         val xml = readPart(bytes, "word/document.xml")
             ?: throw ImportException("This Word file has no document body. It may be corrupt or not a real .docx.")
-        val blocks = parse(xml)
+        val places = mutableListOf<OfficePictures.Place>()
+        val typed = parse(xml, places)
+        val rels = if (places.isEmpty()) emptyMap() else OfficeReaders.relTargets(readPart(bytes, "word/_rels/document.xml.rels"), "word/")
+        val (blocks, notes) = OfficePictures.add(bytes, typed, places.map { it.copy(part = rels[it.rel]) }, images)
         if (blocks.isEmpty()) throw ImportException("This Word document contains no readable text.")
-        return ExtractedDocument(name, DocFormat.DOCX, blocks, pageCount = blocks.mapNotNull { it.locator.page }.maxOrNull())
+        return ExtractedDocument(name, DocFormat.DOCX, blocks, notes, pageCount = blocks.mapNotNull { it.locator.page }.maxOrNull())
     }
 
     private fun readPart(bytes: ByteArray, part: String): String? {
@@ -248,7 +251,7 @@ object DocxExtractor {
      * numbers, and citations keep using the paragraph number. Pages can drift if the file was edited
      * after Word last laid it out, or opens with other fonts; it is the best the file itself says.
      */
-    internal fun parse(xml: String): List<Block> {
+    internal fun parse(xml: String, pictures: MutableList<OfficePictures.Place>? = null): List<Block> {
         val rendered = xml.contains("lastRenderedPageBreak")
         val explicit = !rendered && (xml.contains("w:type=\"page\"") || xml.contains("w:pageBreakBefore") ||
             // Every body ends with one sectPr; more than one means section breaks inside the text.
@@ -283,6 +286,14 @@ object DocxExtractor {
             if (!paraHasText) paraPage = page
         }
 
+        // A picture's words go after the paragraph or table it stands in.
+        val scanner = OfficePictures.Scanner()
+        val waiting = mutableListOf<OfficePictures.Place>()
+        fun placePictures() {
+            for (p in waiting) pictures?.add(p.copy(at = blocks.size, locator = p.locator.copy(heading = currentHeading, paragraph = (paraIndex - 1).coerceAtLeast(0))))
+            waiting.clear()
+        }
+
         fun endParagraph() {
             val t = para.toString().replace(Regex("[ \\t]+"), " ").trim()
             if (tableDepth > 0) {
@@ -304,6 +315,7 @@ object DocxExtractor {
             // A next-page section break ends this paragraph's page.
             if (explicit && paraSectBreak) page++
             paraSectBreak = false; paraBreakBefore = false
+            if (tableDepth == 0) placePictures()
         }
 
         for (m in TAG.findAll(xml)) {
@@ -316,6 +328,10 @@ object DocxExtractor {
             val tag = m.groupValues[2]
             val attrs = m.groupValues[3]
             val selfClosing = m.groupValues[4] == "/"
+            if (pictures != null && !tag.startsWith("w:")) {
+                scanner.tag(tag, attrs, closing, selfClosing)?.let { waiting += it.copy(locator = SourceLocator(page = if (paged) page else null)) }
+                continue
+            }
             when (tag) {
                 "w:p" -> if (!closing && !selfClosing) {
                     inPara = true; para.clear(); paraHasText = false; paraPage = page
@@ -337,7 +353,7 @@ object DocxExtractor {
                 }
                 "w:pStyle" -> VAL_ATTR.find(attrs)?.let { paraStyle = it.groupValues[1] }
                 "w:outlineLvl" -> outlineLevel = VAL_ATTR.find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it < 9 } ?: outlineLevel
-                "w:tbl" -> if (!closing) { tableDepth++; if (tableDepth == 1) { tableIndex++; row = -1 } } else tableDepth--
+                "w:tbl" -> if (!closing) { tableDepth++; if (tableDepth == 1) { tableIndex++; row = -1 } } else { tableDepth--; if (tableDepth == 0) placePictures() }
                 "w:tr" -> if (!closing && tableDepth == 1) { row++; col = -1 }
                 "w:tc" -> if (tableDepth == 1) {
                     if (!closing) { col++; cellText.clear(); cellPage = page } else {
@@ -351,6 +367,7 @@ object DocxExtractor {
                 }
             }
         }
+        placePictures()
         return blocks
     }
 
