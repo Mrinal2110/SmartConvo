@@ -24,6 +24,9 @@ Scores. "First run" is the honest number; "now" is after fixing what that set sh
 | `tag-compare-blind2` | 30 | 22 (3 wrong answers) | 29 |
 | `tag-compare-blind3` | 24 | 17 (2 wrong answers) | 23 |
 
+A separate check with 24 other questions (22 Dec, other made-up files) got 17 right, 1 asked back and 6 failed, none with a wrong amount.
+Five of the 6 are fixed; `tag-compare-meals` (13) keeps them, 11 pass. Not blind. Still not found: "which one delivers on Sunday", "how much do I pay".
+
 Two expected answers were changed after the first run: "which school is cheaper" (blind2) now expects a question back, because the
 files give several prices; "energy charge in July" (blind3) accepts both months, each named.
 
