@@ -138,8 +138,8 @@ data class Person(
     val place: String = "",
 )
 
-/** A profile photo: a short-lived link to it. [own]: chosen in dore; otherwise it is the Google account's. [at] names this version. */
-data class Photo(val url: String, val own: Boolean, val at: String)
+/** The photo a person added to their profile: a short-lived link to it, and when it was put up. The Google account's is never used. */
+data class Photo(val url: String, val at: String)
 
 data class People(val followers: List<Person>, val following: List<Person>, val friends: List<Person>)
 
@@ -563,18 +563,13 @@ object Api {
             if (o.has("useful")) o.optInt("useful") else null, if (o.has("posts_left")) o.optInt("posts_left") else null)
     }
 
-    private fun photo(o: JSONObject): Photo {
-        val own = o.optString("source") == "own"
-        return Photo(o.getString("url"), own, if (own) o.str("photo_at").orEmpty() else o.getString("url"))
-    }
-
     /** Someone's photo ([username] null: mine); null when there is none, or it can't be reached now. */
     suspend fun photo(username: String?): Photo? =
-        try { photo(call("GET", if (username == null) "/me/photo" else "/people/${enc(username)}/photo")) }
+        try { call("GET", if (username == null) "/me/photo" else "/people/${enc(username)}/photo").let { Photo(it.getString("url"), it.str("photo_at").orEmpty()) } }
         catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
     suspend fun picture(url: String): ByteArray = get(url)
     suspend fun putPhoto(jpeg: ByteArray) = putThroughApi("/me/photo", "image/jpeg", jpeg)
-    /** Back to the Google account's photo. */
+    /** Back to no photo. */
     suspend fun dropPhoto() { call("DELETE", "/me/photo") }
 
     suspend fun editBio(bio: String, keepFiles: String? = null, place: String? = null) {

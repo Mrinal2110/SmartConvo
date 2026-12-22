@@ -125,7 +125,7 @@ function ReportDrawer({ item, onClose, toast }: { item: ReportItem; onClose: () 
       <ReasonDialog open={ask === "remove"} danger title="Remove this item?" confirm="Remove"
         body={item.target === "publication"
           ? "It disappears for everyone now. The file is kept for 30 days so this can be undone, then deleted."
-          : item.target === "photo" ? "The photo is deleted now and can't be brought back. Nobody else sees a photo until this person puts up a new one."
+          : item.target === "photo" ? "The photo is deleted now and can't be brought back. The person can put up a new one."
           : "The community and its page disappear for everyone now. It can be restored from Library."}
         reasons={REASONS} busy={m.isPending} onCancel={() => setAsk(null)}
         onConfirm={({ reason, note }) => m.mutate({ target: item.target, id: item.id, action: "remove", reason_code: reason, note, strike: true })} />

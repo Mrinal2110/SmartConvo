@@ -10,7 +10,6 @@ Words used here:
 Everything is deleted with the account or the community (api.delete_me calls erase() and erase_community()).
 """
 
-import re
 import struct
 import uuid
 from datetime import timedelta
@@ -128,23 +127,13 @@ def photo_path(uid: str) -> str:
 
 
 def _photo(be, uid: str, viewer: str | None = None) -> dict:
-    """A person's photo: the one they chose in dore, or the one on their Google account until they choose. Changing
-    it here never changes the Google account. A photo hidden by reports or by staff is shown to its owner only."""
+    """The photo a person added in dore. Without one there is none: the Google account's photo is never used or shown
+    (Bru, 22 Dec). A photo hidden by reports or by staff is shown to its owner only."""
     d = be.db.collection("users").document(uid).get().to_dict() or {}
-    if d.get("photo_hidden") and viewer != uid:
+    if not d.get("photo_at") or (d.get("photo_hidden") and viewer != uid):
         raise HTTPException(404, "no photo")
-    if d.get("photo_at"):
-        return {"source": "own", "url": be.download_url(photo_path(uid)), "photo_at": _iso(d["photo_at"]),
-                "expires_in": backend.SIGNED_URL_MINUTES * 60}
-    from firebase_admin import auth
-    try:
-        url = auth.get_user(uid, app=be.app).photo_url
-    except auth.UserNotFoundError:
-        url = None
-    if not url:
-        raise HTTPException(404, "no photo")
-    # Google's link asks for a 96 pixel picture; the profile shows it across the page.
-    return {"source": "google", "url": re.sub(r"=s\d+(-c)?$", "=s720-c", url), "photo_at": None, "expires_in": None}
+    return {"url": be.download_url(photo_path(uid)), "photo_at": _iso(d["photo_at"]),
+            "expires_in": backend.SIGNED_URL_MINUTES * 60}
 
 
 @router.put("/me/photo")
@@ -174,7 +163,7 @@ def my_photo(c: Caller = Depends(caller)) -> dict:
 
 @router.delete("/me/photo")
 def drop_photo(c: Caller = Depends(full_account)) -> dict:
-    """Back to the Google photo."""
+    """Back to no photo."""
     be = backend.get()
     _profile(be.db, c.uid)
     be.db.collection("users").document(c.uid).set({"photo_at": None}, merge=True)

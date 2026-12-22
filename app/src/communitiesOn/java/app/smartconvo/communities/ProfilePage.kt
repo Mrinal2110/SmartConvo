@@ -124,13 +124,13 @@ internal fun ProfilePage(host: CommunitiesHost) {
         item {
             Column(Modifier.padding(top = 13.dp)) {
                 photo?.let { PersonPhoto(it, name) }
-                // Changing it here never changes the Google account.
+                // No photo until the person adds one; it is up to them (Bru, 22 Dec).
                 if (me != null) Row(Modifier.padding(bottom = 12.dp)) {
                     Text(if (photoBusy) "Changing photo" else if (photo == null) "Add photo" else "Change photo", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi,
                         modifier = Modifier.pressable(enabled = !photoBusy) {
                             pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }.padding(vertical = 14.dp))
-                    if (photo?.own == true) Text("Use Google photo", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(start = 20.dp).pressable(enabled = !photoBusy) {
+                    if (photo != null) Text("Remove photo", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(start = 20.dp).pressable(enabled = !photoBusy) {
                         scope.work({ photoBusy = it }, { error = it }) { Api.dropPhoto(); photo = Api.photo(null) }
                     }.padding(vertical = 14.dp))
                 }

@@ -88,7 +88,7 @@ class CommunityShotTest {
         .put("created_at", "2026-12-16T05:00:00+00:00").apply { reply?.let { put("reply_to", it) } }
 
     private fun answer(method: String, path: String): JSONObject = when {
-        path.endsWith("/photo") -> JSONObject().put("source", "own").put("url", "http://no.photo").put("photo_at", "2026-12-20T05:00:00+00:00")
+        path.endsWith("/photo") -> JSONObject().put("url", "http://no.photo").put("photo_at", "2026-12-20T05:00:00+00:00")
         path.startsWith("/discover") -> JSONObject()
             .put("popular", JSONArray().put(pub("p1", "The Little Prince", "book")).put(pub("p2", "Term 2 exam timetable", "notice", "Greenfield School")).put(pub("p3", "Water supply in December", "form")))
             .put("verified_new", JSONArray().put(pub("p4", "Parent–teacher meeting notes", "notes", "Greenfield School", "What was agreed on homework, fees and the January trip.")))
