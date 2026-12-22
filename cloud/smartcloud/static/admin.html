@@ -28,7 +28,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const CHECK_NAMES={type:'Type check',evidence:'Evidence check',math:'Math check',confidence:'Confidence',none:'None failed'};
 const name=k=>CHECK_NAMES[(k||'').toLowerCase()]||k||'None failed';
 const kind=k=>(k||'other').toLowerCase().replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
-if(!CONFIG||!CONFIG.apiKey){app.innerHTML='<div class="signin"><h1>Answer review</h1><p class="sub">This server has no Firebase Web API key yet. Set the DORE_WEB_API_KEY variable in GitHub (Settings › Variables) and deploy again.</p></div>';throw 0}
+if(!CONFIG||!CONFIG.apiKey){app.innerHTML='<div class="signin"><h1>Answer review</h1><p class="sub">This page isn&#39;t set up yet.</p></div>';throw 0}
 const {initializeApp}=await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
 const {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut}=await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js');
 const auth=getAuth(initializeApp(CONFIG));
@@ -56,6 +56,6 @@ function render(){
   app.querySelector('#out').onclick=()=>signOut(auth);
   app.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{b.disabled=true;for(const x of g)await api('/answer-reports/'+encodeURIComponent(x.id)+'/review',{method:'POST',body:JSON.stringify({verdict:b.dataset.v})});sel=0;load()});
 }
-async function load(){try{data=await api('/answer-reports?days='+range);render()}catch(e){app.innerHTML=`<div class="signin"><h1>Answer review</h1><p class="sub">${esc(String(e.message).includes('moderators')?'This account is not a moderator. Ask the owner to run make-moderator.sh for it.':'Could not load: '+e.message)}</p><button id="out">Sign out</button></div>`;app.querySelector('#out').onclick=()=>signOut(auth)}}
+async function load(){try{data=await api('/answer-reports?days='+range);render()}catch(e){app.innerHTML=`<div class="signin"><h1>Answer review</h1><p class="sub">${esc(String(e.message).includes('moderators')?'This account is not a moderator.':'Could not load: '+e.message)}</p><button id="out">Sign out</button></div>`;app.querySelector('#out').onclick=()=>signOut(auth)}}
 onAuthStateChanged(auth,u=>{if(u)load();else{app.innerHTML='<div class="signin"><h1>Answer review</h1><p class="sub">Moderators only. Sign in with the Google account that has moderator access.</p><button id="go">Continue with Google</button></div>';app.querySelector('#go').onclick=()=>signInWithPopup(auth,new GoogleAuthProvider())}});
 </script></body></html>
