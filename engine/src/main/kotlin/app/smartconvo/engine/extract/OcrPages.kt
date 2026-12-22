@@ -23,12 +23,16 @@ object OcrPages {
         // the p), so words whose boxes overlap mostly in height are put on the line's median baseline; otherwise a
         // header row splits and its cells come out of order.
         val lineBase = HashMap<OcrWord, Float>()
+        val rightEnd = HashMap<OcrWord, Float>()
         val sorted = words.filter { it.text.isNotBlank() && it.right > it.left && it.bottom > it.top }.sortedBy { (it.top + it.bottom) / 2 }
         var line = mutableListOf<OcrWord>()
         fun close() {
             if (line.isEmpty()) return
             val b = line.map { it.bottom - (it.bottom - it.top) * 0.2f }.sorted()[line.size / 2]
-            line.forEach { lineBase[it] = b }; line = mutableListOf()
+            line.forEach { lineBase[it] = b }
+            // A box now and then reaches into the next word, which would mix up their letters: it ends just before that word.
+            line.sortedBy { it.left }.zipWithNext { p, q -> if (p.right > q.left && q.left > p.left && q.right > p.right - (p.right - p.left) * 0.1f) rightEnd[p] = maxOf(q.left - (q.bottom - q.top) * 0.25f, p.left + (q.left - p.left) * 0.6f) }
+            line = mutableListOf()
         }
         for (w in sorted) {
             if (line.isNotEmpty()) {
@@ -44,7 +48,7 @@ object OcrPages {
             val t = w.text.trim()
             if (t.isEmpty() || w.right <= w.left || w.bottom <= w.top) continue
             val h = w.bottom - w.top
-            val cw = (w.right - w.left) / t.length
+            val cw = ((rightEnd[w] ?: w.right) - w.left) / t.length
             // Baseline: the line's shared one (a little above the box bottoms, for descenders); size from the box height.
             val base = lineBase[w] ?: (w.bottom - h * 0.2f)
             val size = (h * 0.9f).coerceAtLeast(4f)

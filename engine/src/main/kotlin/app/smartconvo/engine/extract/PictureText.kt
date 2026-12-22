@@ -80,13 +80,13 @@ object PictureText {
             val page = pages.getOrNull(p.area.page) ?: continue
             val words = OcrRepair.repair(fresh(p.words, page))
             if (!worthKeeping(words)) continue
-            unclear += words.filter { it.confidence < OcrPages.UNCLEAR && OcrPages.isKeyValue(it.text) }.map { it.text.trim() }
-            blocks = insert(blocks, p.area, blocksOf(words, page, p.area.page + 1))
+            unclear += doubtful(words)
+            blocks = insert(blocks, p.area, blocksOf(words, page.width, page.height, p.area.page + 1))
         }
         val left = areas.filter { a -> read.none { it.area == a } }.map { it.page + 1 }.distinct()
         val warnings = doc.notes.warnings + listOfNotNull(
             if (left.isNotEmpty()) "Words in pictures on page ${left.joinToString(", ")} weren't read." else null,
-            if (unclear.isNotEmpty()) "Unclear in a picture: " + unclear.distinct().take(12).joinToString(", ") else null,
+            unclearNote(unclear),
         )
         return doc.copy(blocks = blocks, notes = doc.notes.copy(warnings = warnings, skippedPages = doc.notes.skippedPages.filter { s -> blocks.none { it.locator.page == s } }))
     }
@@ -96,25 +96,32 @@ object PictureText {
         val typed = Words.lines(page).flatMap { it.words }
         return words.filter { w ->
             val cx = (w.left + w.right) / 2; val cy = (w.top + w.bottom) / 2
-            w.confidence >= JUNK && w.text.any { it.isLetterOrDigit() } && typed.none { t -> cx in t.x0..t.x1 && cy in t.top..t.bottom }
+            readable(w) && typed.none { t -> cx in t.x0..t.x1 && cy in t.top..t.bottom }
         }
     }
 
+    internal fun readable(w: OcrWord) = w.confidence >= JUNK && w.text.any { it.isLetterOrDigit() }
+
+    /** Amounts, dates and numbers the reader wasn't sure of. */
+    internal fun doubtful(words: List<OcrWord>): List<String> = words.filter { it.confidence < OcrPages.UNCLEAR && OcrPages.isKeyValue(it.text) }.map { it.text.trim() }
+
+    internal fun unclearNote(unclear: List<String>): String? = if (unclear.isEmpty()) null else "Unclear in a picture: " + unclear.distinct().take(12).joinToString(", ")
+
     /** A photo without words gives a few stray letters; real text gives words the reader is sure of. */
-    private fun worthKeeping(words: List<OcrWord>): Boolean {
+    internal fun worthKeeping(words: List<OcrWord>): Boolean {
         val real = words.count { it.confidence >= OcrPages.UNCLEAR && it.text.count(Char::isLetterOrDigit) >= 2 }
         return real >= 1 && real * 2 >= words.size
     }
 
     /** The picture's words laid out on their own, so a price list in a picture is a table like any other. */
-    private fun blocksOf(words: List<OcrWord>, page: PageGlyphs, pageNo: Int): List<Block> {
-        val glyphs = OcrPages.glyphs(words, page.width, page.height)
+    internal fun blocksOf(words: List<OcrWord>, width: Float, height: Float, pageNo: Int?): List<Block> {
+        val glyphs = OcrPages.glyphs(words, width, height)
         val read = DocumentLayout.read(listOf(glyphs)).blocks.ifEmpty {
             // Too few letters for the page reader ("SALE 20%"): one line of text each.
             Words.lines(glyphs).mapIndexed { i, l -> Block(i, BlockKind.PARAGRAPH, l.text, SourceLocator(page = 1), DocumentLayout.box(l.words)) }
         }
         val sure = words.map { it.confidence }.average().toFloat()
-        val doubtful = words.filter { it.confidence < OcrPages.UNCLEAR && OcrPages.isKeyValue(it.text) }.map { it.text.trim() }
+        val doubtful = doubtful(words)
         return read.map { b ->
             b.copy(
                 // A title inside a picture is not a heading of the document.
@@ -153,8 +160,8 @@ object PictureText {
         return out
     }
 
-    private const val MIN_SHORT = 14f
-    private const val MIN_LONG = 40f
+    internal const val MIN_SHORT = 14f
+    internal const val MIN_LONG = 40f
     private const val HIDDEN = 20
     private const val JUNK = 0.35f
     private const val MAX_STRIPS = 200

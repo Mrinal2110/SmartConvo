@@ -337,6 +337,11 @@ object Regions {
         if (n >= 3 && labelRow == 0 && valueRows.size >= 2 && valueRows.count { grid[it].count { c -> c != null } == n } >= 2 &&
             (0 until n).count { k -> valueRows.mapNotNull { grid[it][k] }.let { c -> c.size >= 2 && c.all { Values.isFigure(text(it)) } } } >= 2
         ) return null
+        // The same with two columns: things on the left, an amount against each on the right ("Charge | Amount").
+        if (n == 2 && labelRow == 0 && valueRows.size >= 2 && valueRows.all { r ->
+                val a = grid[r][0]?.let(::text); val b = grid[r][1]?.let(::text)
+                a != null && b != null && !Values.isFigure(a) && a.any(Char::isLetter) && Values.isFigure(b)
+            }) return null
         val valueCells = valueRows.flatMap { grid[it].filterNotNull() }.map { text(it) }
         val labelStyled = grid[labelRow].filterNotNull().flatten().all { w -> w.text == w.text.uppercase() || BOLD_FONT.containsMatchIn(w.font) }
         val figures = valueCells.count { v -> v.any { it.isDigit() } || '@' in v }

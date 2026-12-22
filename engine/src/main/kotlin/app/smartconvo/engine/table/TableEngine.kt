@@ -257,6 +257,14 @@ object TableEngine {
                 return AnswerRecord(Outcome.MISSING, msg, msg, citations = listOfNotNull(cite(rows.single(), label.k)))
             }
         }
+        // "How much was breakfast?": one row, and the table has one column of amounts ("Charge | Amount").
+        if (op == Op.LIST && cmp == null && rows.size == 1 && pinsOneRow(t, filters, label) && HOW_MUCH.containsMatchIn(ql)) {
+            val used = filters.flatMap { f -> f.shown.flatMap { words(it) } }.toSet()
+            val amount = cols.filter { it.numeric && !it.year }.singleOrNull()?.takeIf { c -> c.tokens.any { it in setOf("amount", "price", "cost", "fee", "charge", "total") } }
+            val value = amount?.let { rows.single().text(it.k) }?.trim()
+            if (amount != null && value != null && value.any(Char::isDigit) && qWords.all { it in used || it in ASK_WORDS || it == "much" || it.length <= 2 })
+                return rec("${name(rows.single())}: ${amount.name} $value.", listOf(cite(rows.single(), amount.k), cite(rows.single(), label.k)))
+        }
         if (rows.isEmpty()) return AnswerRecord(Outcome.MISSING, "No ${noun} in ${t.title ?: "the table"} match$where.", "No ${noun} match$where.")
         return when (op) {
             Op.LIST -> {
