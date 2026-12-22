@@ -19,6 +19,7 @@ export function Settings({ toast, me }: { toast: (m: string) => void; me: string
         <div className="grid gap-3">
           <Switches s={q.data} toast={toast} />
           <Preview s={q.data} toast={toast} />
+          <Legal s={q.data} toast={toast} />
           {q.data.editable && <Staff toast={toast} me={me} />}
           <More title="Moderation thresholds" sub="Auto-hide, new-account limits, strikes">
             <Thresholds s={q.data} toast={toast} />
@@ -35,7 +36,7 @@ export function Settings({ toast, me }: { toast: (m: string) => void; me: string
 export function useSave(toast: (m: string) => void) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: Partial<Pick<S, "moderation" | "switches" | "home" | "ink_button" | "motion" | "files" | "chat" | "access">> & { reason?: string }) => put<{ changed: string[] }>("/settings", body),
+    mutationFn: (body: Partial<Pick<S, "moderation" | "switches" | "home" | "ink_button" | "motion" | "files" | "chat" | "access" | "legal">> & { reason?: string }) => put<{ changed: string[] }>("/settings", body),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["settings"] });
       qc.invalidateQueries({ queryKey: ["audit"] });
@@ -79,7 +80,7 @@ function Preview({ s, toast }: { s: S; toast: (m: string) => void }) {
   const save = useSave(toast);
   const [n, setN] = useState(s.access.preview_posts);
   useEffect(() => setN(s.access.preview_posts), [s.access.preview_posts]);
-  const [lo, hi] = s.bounds.preview_posts ?? [0, 60];
+  const [lo, hi] = s.bounds.preview_posts ?? [10, 30];
   const ok = Number.isInteger(n) && n >= lo && n <= hi;
   return (
     <Card title="Before registration">
@@ -87,13 +88,41 @@ function Preview({ s, toast }: { s: S; toast: (m: string) => void }) {
         <span className="text-sm font-medium">Posts shown on Home</span>
         <input type="number" className="input input-sm w-full mt-1 tabular-nums" min={lo} max={hi} value={n} disabled={!s.editable}
           onChange={(e) => setN(Number(e.target.value))} />
-        <span className="text-xs muted">The newest posts for the hashtags they picked, {lo} to {hi}. 0 keeps Home closed. This matters only while the lock is on.</span>
+        <span className="text-xs muted">The newest posts for the hashtags they picked, {lo} to {hi}. This matters only while the lock is on.</span>
       </label>
       {save.error && <div className="mt-3"><ErrorBox error={save.error} /></div>}
       {s.editable && (
         <div className="flex justify-end mt-4">
           <button className="btn btn-primary btn-sm" disabled={!ok || n === s.access.preview_posts || save.isPending}
             onClick={() => save.mutate({ access: { preview_posts: n } })}>Save</button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** The Privacy policy and the Terms: public pages, read before signing in. The first text is a draft to edit. */
+function Legal({ s, toast }: { s: S; toast: (m: string) => void }) {
+  const save = useSave(toast);
+  const [t, setT] = useState(s.legal);
+  useEffect(() => setT(s.legal), [s.legal]);
+  const dirty = t.privacy !== s.legal.privacy || t.terms !== s.legal.terms;
+  const ok = !!t.privacy.trim() && !!t.terms.trim();
+  return (
+    <Card title="Privacy policy and terms">
+      <p className="text-sm muted mb-4">Shown before signing in and in the app's Settings. Start a line with # to make it a heading. The first text is a draft: have a lawyer read it before the app is public.</p>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {([["privacy", "Privacy policy"], ["terms", "Terms"]] as const).map(([k, label]) => (
+          <label key={k} className="block">
+            <span className="text-sm font-medium">{label}</span>
+            <textarea className="textarea w-full mt-1 text-sm" rows={14} maxLength={40000} value={t[k]} disabled={!s.editable} onChange={(e) => setT({ ...t, [k]: e.target.value })} />
+          </label>
+        ))}
+      </div>
+      {save.error && <div className="mt-3"><ErrorBox error={save.error} /></div>}
+      {s.editable && (
+        <div className="flex justify-end mt-4">
+          <button className="btn btn-primary btn-sm" disabled={!dirty || !ok || save.isPending} onClick={() => save.mutate({ legal: t })}>Save</button>
         </div>
       )}
     </Card>

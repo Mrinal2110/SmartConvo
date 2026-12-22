@@ -197,10 +197,6 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // Hindi (Devanagari) scans: the model is delivered by Google Play services, not built into the APK (~260 KB of code).
     implementation("com.google.android.gms:play-services-mlkit-text-recognition-devanagari:16.0.2")
-    // Camera: Google's document scanner (finds the page edges, flattens and crops, several pages to one PDF). Its screen
-    // and models run inside Google Play services, not in the APK. Phones without it fall back to the camera app.
-    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
-
 
     if (communities) {
         // BoM 34.0.0: newer Firebase libraries are built with Kotlin 2.4 metadata; this app compiles with Kotlin 2.2.

@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from ..auth import require_app
 from . import backend, rules
 from .api import (_community, _counter_ref, _follows, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
-                  _take, Caller, caller, community_out, full_account, KIND_PATTERN, publication_out,
+                  _take, alert, Caller, caller, community_out, drain_outbox, full_account, KIND_PATTERN, publication_out,
                   shown_name)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
@@ -439,17 +439,38 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
             "quote": body.quote.strip()[:QUOTE_MAX], "label": body.label.strip(), "text": text, "uid": c.uid,
             "name": who["name"], "reply_to": body.reply_to, "reply_to_uid": parent_uid,
             "publisher": runs_it, "status": "visible", "created_at": now}
+    # Who hears about it: the person replied to, and whoever runs the community when a reader wrote. Several comments on
+    # one post are one line with a number, and one push until it is read.
+    n = file_no(body.passage)
+    name = p.get("title", "") if n == 0 else (p.get("files") or [])[n - 1].get("name", "")
+    runners = [] if runs_it else [u for u in dict.fromkeys([d["owner_uid"], *(d.get("admins") or [])]) if u not in (c.uid, parent_uid)][:20]
+    lines = {u: db.collection("users").document(u).collection("inbox").document(f"c_{pid}") for u in runners}
 
     @fs.transactional
     def run(txn):
         if not runs_it:
-            _take(txn, counter, counter.get(transaction=txn), limit)
+            took = counter.get(transaction=txn)
+        before = {u: ref.get(transaction=txn).to_dict() or {} for u, ref in lines.items()}  # reads come before writes
+        if not runs_it:
+            _take(txn, counter, took, limit)
         txn.set(dref, data)
+        waiting = {u: x.get("count", 0) if not x.get("read", True) else 0 for u, x in before.items()}
+        for u, k in waiting.items():
+            txn.set(lines[u], {"kind": "new_comment", "community_id": p["community_id"], "publication_id": pid, "passage": body.passage,
+                               "title": name, "count": k + 1, "created_at": now, "read": False})
+        fresh = [u for u, k in waiting.items() if k == 0]
+        if fresh:
+            txn.set(db.collection("outbox").document(f"c_{did}"),
+                    {"kind": "users", "uids": fresh, "status": "pending", "attempts": 0, "created_at": now,
+                     "data": {"type": "new_comment", "inbox_id": f"c_{pid}", "community_id": p["community_id"], "publication_id": pid}})
+        if parent_uid and parent_uid != c.uid:
+            alert(txn, db, [parent_uid], f"cr_{did}", "comment_reply", p["community_id"], name, publication_id=pid, passage=body.passage)
         txn.update(pref, {**_talk(body.passage, 1), "last_activity_at": now})
         txn.set(sref, {"publication_id": pid, "passage": body.passage, "discussions": fs.Increment(1), "updated_at": now,
                        **({"label": data["label"]} if data["label"] else {})}, merge=True)
 
     run(db.transaction())
+    drain_outbox(limit=5)
     return {"discussion": _discussion_out(did, data, c.uid)}
 
 

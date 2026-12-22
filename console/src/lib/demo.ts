@@ -136,6 +136,7 @@ const settings = {
   files: { expand_in_space: true, show_opened: true, show_keywords: true, show_top_word: true, show_picture_text: true },
   chat: { text_sp: 14, spotlight: true, source_line: true },
   access: { preview_posts: 20 },
+  legal: { privacy: "# Your own files\nFiles you add to My Space stay on your phone.", terms: "# Using dore\nUse it lawfully and be kind to other people." },
   bounds: { auto_hide_reports: [2, 100], new_account_days: [0, 365], strict_after_strikes: [1, 50], limit: [0, 1000],
     page_size: [5, 50], pages: [1, 10], preload: [1, 15], pull_dp: [30, 150], hide_after_dp: [0, 300], show_again_dp: [0, 60],
     chip_sp: [7, 14], chip_opacity: [10, 100], chip_lit_scale: [100, 130], side_dp: [0, 48], gap_dp: [0, 40], card_pad_dp: [6, 32], panel_pad_dp: [6, 28], tile_dp: [32, 80],
@@ -144,7 +145,7 @@ const settings = {
     size_dp: [40, 60], margin_dp: [8, 24], reveal_at: [40, 100], fade_ms: [0, 400],
     scramble_ms: [30, 200], type_lps: [10, 120], type_max_ms: [500, 5000], plane_ms: [300, 3000], plane_close_ms: [0, 3000], hide_btn_ms: [500, 10000],
     row_delay_ms: [0, 120], details_ms: [150, 700], delete_hold_ms: [1000, 3000], tag_drift_s: [6, 30], text_sp: [12, 18],
-    headline_sp: [14, 32], communities_total: [0, 100], preview_posts: [0, 60] },
+    headline_sp: [16, 28], communities_total: [1, 10], preview_posts: [10, 30] },
   editable: true,
   info: { usage_retention_days: 90, audit_retention_days: 365, removed_hold_days: 30, ga4_forwarding: true, ga4_platforms: ["windows"], platforms: ["android", "ios", "windows"], appcheck_mode: "enforce" },
 };
@@ -202,6 +203,7 @@ export async function demoFetch(method: string, path: string, _body?: unknown): 
   if (p === "/users") return json(users);
   if (p.startsWith("/users/")) return json({ ...users.items[0], communities: [{ id: "c3", handle: "riverside_parents", status: "active" }], publications: 38,
     details_given: true, community: true, community_access: { on: true, by: "d00e5a11", at: iso(3) },
+    space: { files: 34, pages: 512, words: 148200, pictures: 61, tables: 18, topics: 96 },
     registration: { first_name: "Asha", last_name: "Rao", country: "India", state: "Karnataka", city: "Mysuru", mobile_masked: "+91•••••210", completed_at: iso(3) } });
   if (p === "/audit") return json(audit);
   if (p === "/settings") return json(settings);

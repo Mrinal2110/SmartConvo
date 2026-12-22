@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
+fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmClear by remember { mutableStateOf(false) }
@@ -159,6 +159,8 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                         if (BuildConfig.BUILD_NUMBER > 0) " · build ${BuildConfig.BUILD_NUMBER}" else "", chevron = false) {}
                     CommunitiesEntry.UpdateRow()
                     if (CommunitiesEntry.ENABLED) {
+                        SetRow("Privacy policy") { onLegal("privacy") }
+                        SetRow("Terms") { onLegal("terms") }
                         SetRow("Sign out", color = Danger, chevron = false) { scope.launch { CommunitiesEntry.signOut(context) } }
                         SetRow("Delete account and all data", color = Danger, chevron = false) { confirmDelete = true }
                     }

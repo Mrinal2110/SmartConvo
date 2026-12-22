@@ -58,28 +58,14 @@ import kotlinx.coroutines.launch
 internal object DockFilter { var tag by mutableStateOf<String?>(null) }
 
 /**
- * Free/Premium (Console > Settings "Premium gate", round 1). Gate off: free for all. Gate on and not signed up with
- * dore: Home's feed shows, but taps on posts and the Community place ask for the dore sign-up (Premium sheet).
- * Home (communities source set) fills [gate], [signedUp] and [signUp]; builds without communities never turn it on.
- */
-internal object PlanGate {
-    var gate by mutableStateOf(false)
-    var signedUp by mutableStateOf(false)
-    val locked: Boolean get() = gate && !signedUp
-    /** Set to show the sign-up sheet from anywhere (Nav shows it). */
-    var ask by mutableStateOf(false)
-    var signUp: (suspend (name: String, mobile: String, city: String) -> Unit)? = null
-}
-
-/**
  * The dock (round 1, Master 20 Dec): icons only, compact. The current place sits in a filled drop that stretches
  * toward the next icon while you swipe (its leading edge runs ahead, the trailing edge catches up) and snaps round
  * on landing; the current icon glows. On Home a hashtag filter pops into the centre pill as "#Tag ×" (tap clears).
- * A locked place (Premium gate) is dimmed with a small lock. Dragging along the dock moves between places like
+ * Dragging along the dock moves between places like
  * swiping the page. Tapping dore while on dore puts the cursor in the message box.
  */
 @Composable
-internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Unit, locked: Int = -1, filterAt: Int = -1) {
+internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Unit, filterAt: Int = -1) {
     val reduce = LocalReduceMotion.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -133,7 +119,6 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                 places.forEachIndexed { i, name ->
                     val pos = pager.currentPage + pager.currentPageOffsetFraction
                     val near = (1f - kotlin.math.abs(pos - i)).coerceIn(0f, 1f) // 1 = the drop is on this icon
-                    val isLocked = i == locked
                     val showFilter = i == filterAt && filter != null
                     val fg = androidx.compose.ui.graphics.lerp(Muted, OnPill, near)
                     Box(
@@ -141,7 +126,7 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                             .pressable(label = if (showFilter) "Clear the filter" else "Open $name") {
                                 if (showFilter && pager.currentPage == i) DockFilter.tag = null else onSelect(i)
                             }
-                            .semantics(mergeDescendants = true) { role = Role.Tab; selected = pager.targetPage == i; contentDescription = if (isLocked) "$name, Premium" else name },
+                            .semantics(mergeDescendants = true) { role = Role.Tab; selected = pager.targetPage == i; contentDescription = name },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (showFilter) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -153,9 +138,7 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                             if (near > 0.01f && !reduce) Box(Modifier.size(34.dp).graphicsLayer { alpha = near }.drawBehind {
                                 drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(OnPillGlow, Color.Transparent)), radius = size.minDimension / 2f)
                             })
-                            Icon(painterResource(placeIcon(name)), null, Modifier.size(20.dp).alpha(if (isLocked) 0.45f else 1f), tint = fg)
-                            if (isLocked) Icon(painterResource(app.smartconvo.R.drawable.nk_lock), null,
-                                Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 4.dp).size(11.dp), tint = fg)
+                            Icon(painterResource(placeIcon(name)), null, Modifier.size(20.dp), tint = fg)
                         }
                     }
                 }
@@ -186,7 +169,7 @@ internal class AddAction(val icon: Int, val label: String, val run: () -> Unit)
 
 /**
  * The round + at the bottom right, beside the dock (Bru, 19 Dec), on My Space and Community. Tap it and its
- * choices rise above it one after another over a soft veil (My Space: add a file, paste text, camera, follow a
+ * choices rise above it one after another over a soft veil (My Space: add a file, paste text, follow a
  * folder; Community: upload a file, create a community); tap the veil, the ✕ or Back to close. Draw it last in a
  * full-screen Box so the veil covers the page.
  */

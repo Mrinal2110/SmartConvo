@@ -84,7 +84,9 @@ internal fun SignInScreen() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var email by remember { mutableStateOf(false) }
+    var reading by remember { mutableStateOf<String?>(null) } // the Terms or the Privacy policy, open over this page
     if (email) { EmailScreen(onBack = { email = false }); return }
+    reading?.let { name -> androidx.activity.compose.BackHandler { reading = null }; Box(Modifier.fillMaxSize().background(app.smartconvo.ui.Bg).statusBarsPadding()) { LegalPage(name) { reading = null } }; return }
     // Morning Glacier 18: the page colour, the "dore." logo, the night lake fading in and out, then two buttons.
     val dark = app.smartconvo.ui.Colors.p.dark
     Column(
@@ -123,7 +125,14 @@ internal fun SignInScreen() {
             )
             error?.let { Text(it, color = app.smartconvo.ui.Danger, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
             Text(
-                "By continuing you agree to the Terms and Privacy policy.\nYou can delete your account and data at any time.",
+                androidx.compose.ui.text.buildAnnotatedString {
+                    fun link(label: String, name: String) {
+                        pushLink(androidx.compose.ui.text.LinkAnnotation.Clickable(name, androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))) { reading = name })
+                        append(label); pop()
+                    }
+                    append("By continuing you agree to the "); link("Terms", "terms"); append(" and "); link("Privacy policy", "privacy")
+                    append(".\nYou can delete your account and data at any time.")
+                },
                 color = app.smartconvo.ui.Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
             )
@@ -253,12 +262,13 @@ internal fun SetupScreen(vm: AppViewModel) {
                     Text(if (name.isBlank()) "Photo" else initials(name), color = GoldText, fontWeight = FontWeight.Bold, fontSize = if (name.isBlank()) 14.sp else 20.sp, maxLines = 1)
                 }
                 Text(
-                    if (Dore.isGoogle) "Your Google photo is used." else "Optional. Your Google photo is used if you signed in with Google.",
+                    "You can add a photo later in your profile.",
                     fontSize = 15.sp, color = Muted, modifier = Modifier.padding(start = 14.dp),
                 )
             }
             Overline("Your name")
             KitField(name, { name = it.take(60) }, "Your name")
+            Text("Others see this name.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
             Overline("Username")
             KitField(
                 username, { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' }.take(30) }, "username", prefix = "@",

@@ -1,6 +1,7 @@
 package app.smartconvo.communities
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -76,7 +77,11 @@ internal fun ProfilePage(host: CommunitiesHost) {
     var error by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
+    var week by remember { mutableStateOf<MyWeek?>(null) }
+    var doubts by remember { mutableStateOf<List<Doubt>>(emptyList()) }
     var unread by remember { mutableIntStateOf(0) }
+    var hasActivity by remember { mutableStateOf(HomeCache.hasActivity) }
+    var totals by remember { mutableStateOf<MyTotals?>(null) }
     var photo by remember { mutableStateOf<Photo?>(null) }
     var photoBusy by remember { mutableStateOf(false) }
     LaunchedEffect(refresh) { photo = Api.photo(null) }
@@ -88,12 +93,20 @@ internal fun ProfilePage(host: CommunitiesHost) {
             photo = Api.photo(null)
         }
     }
-    LaunchedEffect(refresh) { unread = runCatching { Api.inbox().count { !it.read } }.getOrDefault(unread) }
+    LaunchedEffect(refresh) { runCatching { Api.inbox() }.onSuccess { unread = it.unread; hasActivity = it.show; HomeCache.hasActivity = it.show } }
+    LaunchedEffect(refresh, host.vm.documents) {
+        Dore.uid?.let { SpaceTotals.update(context, it, host.vm.documents, host.vm.originals) } // the newest My Space counts first
+        runCatching { Api.myTotals() }.onSuccess { totals = it }
+    }
     LaunchedEffect(refresh) {
         scope.work({}, { error = it }) {
             kotlinx.coroutines.coroutineScope {
                 val act = async { runCatching { Api.activity() }.getOrNull() }
                 val me = Api.myProfile(); profile = me
+                if (me.communities.isNotEmpty()) {
+                    launch { runCatching { Api.myWeek() }.onSuccess { week = it } }
+                    launch { runCatching { Api.myDoubts() }.onSuccess { doubts = it } }
+                }
                 val d = me.communities.take(3).map { c -> async { runCatching { Seen.keepAll(Api.publications(c.id).second) }.getOrDefault(emptyList()) } }
                 activity = act.await()
                 draftList = d.flatMap { it.await() }
@@ -171,8 +184,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
                 }
                 // Instagram style: the extras live in one list here (Inbox moved from Community's top bar).
                 Column(Modifier.padding(bottom = 18.dp)) {
-                    MenuRow(R.drawable.nk_inbox, "Inbox", if (unread > 0) "$unread new" else null) { host.open("inbox", "") }
-                    MenuRow(R.drawable.nk_bell, "Activity") { host.open("activity", "") }
+                    if (hasActivity) MenuRow(R.drawable.nk_bell, "Activity", if (unread > 0) "$unread new" else null) { host.open("activity", "") }
                     MenuRow(R.drawable.nk_save, "Saved", "your bookmarks", strong = false) { host.open("saved", "") }
                     MenuRow(R.drawable.nk_gear, "Settings") { host.openSettings() }
                 }
@@ -232,9 +244,86 @@ internal fun ProfilePage(host: CommunitiesHost) {
                 if (me != null && me.communities.isEmpty()) Status("Start one from Community: the round + at the bottom right.")
             }
         }
+        totals?.let { t -> item(key = "totals") { InNumbers(t) } }
+        week?.let { w -> item(key = "week") { ThisWeek(w) { host.open("publication", it) } } }
+        if (doubts.isNotEmpty()) {
+            item(key = "doubts") { Overline("Doubts") }
+            items(doubts, key = { "d" + it.id }) { d ->
+                Asked(d.name, d.createdAt, d.text, d.answer, canAnswer = d.answer == null, about = d.fileName,
+                    onAbout = { host.open("read", "${d.publicationId}|${fileOfPassage(d.passage)}") }) { text ->
+                    Api.discuss(d.publicationId, d.passage, "", "", text, replyTo = d.id)
+                    doubts = doubts.map { if (it.id == d.id) it.copy(answer = text) else it }
+                }
+            }
+        }
     }
     if (editing) ModalBottomSheet({ editing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
         EditProfile(host, me) { editing = false; refresh++ }
+    }
+}
+
+/**
+ * Everything so far, zeros too (Bru, 22 Dec): what was added in My Space and posted to communities, and people. Counts
+ * only, never a file's name or anything in it. Only the owner of the profile sees it.
+ */
+@Composable
+private fun InNumbers(t: MyTotals) {
+    val all = t.space + t.community
+    Column {
+        Overline("Your files")
+        Grid(listOf("files" to all.files.toLong(), "pages" to all.pages.toLong(), "words" to all.words, "pictures" to all.pictures.toLong(), "tables" to all.tables.toLong(), "topics" to all.topics.toLong()))
+        Text("${number(t.space.files.toLong())} in My Space, ${number(t.community.files.toLong())} in your communities, ${number(t.saved.toLong())} saved from others.", fontSize = 14.sp, lineHeight = 20.sp, color = Muted, modifier = Modifier.padding(top = 14.dp))
+        Overline("People")
+        Grid(listOf("followers" to t.followers.toLong(), "people you follow" to t.peopleFollowing.toLong(), "communities you follow" to t.communitiesFollowing.toLong(),
+            "communities you run" to t.communitiesRun.toLong(), "comments" to t.comments.toLong(), "questions" to t.questions.toLong()))
+    }
+}
+
+private fun number(n: Long): String = java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(n)
+
+/** Numbers three to a row, each over its label. */
+@Composable
+private fun Grid(rows: List<Pair<String, Long>>) {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        rows.chunked(3).forEach { three ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                three.forEach { (label, n) ->
+                    Column(Modifier.weight(1f)) {
+                        Text(number(n), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = TextHi)
+                        Text(label, fontSize = 14.sp, lineHeight = 18.sp, color = Muted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Your own numbers this week, and the files people found most useful. Only the owner of the profile sees it. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ThisWeek(w: MyWeek, open: (String) -> Unit) {
+    Column {
+        Overline("This week")
+        Text("Only you can see this.", fontSize = 14.sp, color = Muted)
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), maxItemsInEachRow = 2, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            listOf("new followers" to w.followers, "joined your communities" to w.joined, "found useful" to w.useful, "saved" to w.saves, "doubts" to w.doubts).forEach { (label, n) ->
+                Column(Modifier.weight(1f)) {
+                    Text("${n.first}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, color = TextHi)
+                    Text(label, fontSize = 14.sp, color = TextHi)
+                    Text("${n.second} last week", fontSize = 13.sp, color = Muted)
+                }
+            }
+            Spacer(Modifier.weight(1f)) // five numbers: the last one keeps its half
+        }
+        if (w.top.isNotEmpty()) {
+            Overline("Most useful")
+            w.top.forEach { (id, title, n) ->
+                Row(Modifier.fillMaxWidth().pressable { open(id) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, fontSize = 15.sp, color = TextHi, modifier = Modifier.weight(1f))
+                    Text("$n", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextHi, modifier = Modifier.padding(start = 12.dp))
+                }
+            }
+        }
     }
 }
 
@@ -275,71 +364,6 @@ private fun EditProfile(host: CommunitiesHost, me: Profile?, done: () -> Unit) {
                 host.vm.updateDisplayName(name.trim())
                 saved = "Saved"; kotlinx.coroutines.delay(app.smartconvo.ui.DONE_MS)
                 done()
-            }
-        }
-    }
-}
-
-/** Kit 14: Activity. What is happening on your shelf, replies to you, and what's new from your communities. */
-@Composable
-internal fun ActivityPage(host: CommunitiesHost) {
-    val scope = rememberCoroutineScope()
-    var tab by remember { mutableIntStateOf(0) }
-    var a by remember { mutableStateOf<Activity?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { scope.work({}, { error = it }) { a = Api.activity().also { Seen.keepAll(it.fromCommunities + it.shelf.map { s -> s.publication }) } } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { KitTop("Activity", host.back) }
-        item { KitChips(listOf("On my shelf", "From my communities"), tab) { tab = it } }
-        val act = a
-        if (act == null) item { if (error == null) Spinner() else Status(error, true) }
-        else if (tab == 0) {
-            if (act.shelf.isEmpty() && act.replies.isEmpty()) item { Status("When readers discuss or react to what you uploaded, it shows here.") }
-            items(act.shelf, key = { "s" + it.publication.id }) { s ->
-                val p = s.publication
-                ActivityCard(p, "Your ${categoryName(p.category).lowercase()}", buildList {
-                    if (s.busiestDiscussions > 0) add(R.drawable.nk_chat to "${count(s.busiestDiscussions, "discussion")} on “${s.busiestLabel.orEmpty()}”")
-                    if (s.busiestDoubts > 0) add(R.drawable.nk_help to "${count(s.busiestDoubts, "doubt")} there. Readers may need a note.")
-                    val r = p.reactions
-                    if ((r["loved"] ?: 0) > 0) add(R.drawable.nk_heart to "${r["loved"] ?: 0} loved")
-                    if (p.saves > 0) add(R.drawable.nk_save to "${p.saves} saved it for offline")
-                }, "Open it") { host.open("publication", p.id) }
-            }
-            if (act.replies.isNotEmpty()) item { Overline("Replies to you") }
-            items(act.replies, key = { "r" + it.id }) { d ->
-                KitCard {
-                    Column(Modifier.pressable { d.publicationId?.let { host.open("publication", it) } }) {
-                        Text("${d.name} replied", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(d.text, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        Text("Open the reply ›", color = GoldText, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
-                    }
-                }
-            }
-        } else {
-            if (act.fromCommunities.isEmpty()) item { Status("New uploads from the communities you follow show here.") }
-            items(act.fromCommunities, key = { "c" + it.id }) { p ->
-                ActivityCard(p, "${p.communityName} · ${ago(p.publishedAt)}", listOf(R.drawable.nk_bell to "New publication from a community you follow"), "Read it") { host.open("publication", p.id) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ActivityCard(p: Publication, sub: String, lines: List<Pair<Int, String>>, action: String, open: () -> Unit) {
-    KitCard {
-        Row(Modifier.pressable(onClick = open)) {
-            Cover(p, Modifier.width(70.dp).height(100.dp), corner = 8)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(sub, fontSize = 13.sp, color = Muted)
-                lines.forEach { (icon, text) ->
-                    Row(Modifier.padding(top = 8.dp)) {
-                        Icon(painterResource(icon), null, Modifier.size(16.dp).padding(top = 2.dp), tint = Muted)
-                        Text(text, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
-                    }
-                }
-                Text("$action ›", color = GoldText, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
             }
         }
     }

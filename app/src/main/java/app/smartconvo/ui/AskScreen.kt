@@ -562,7 +562,7 @@ fun TurnView(
             Column(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp)).background(Card2).padding(horizontal = 16.dp, vertical = 12.dp)) {
                 // Home: the file it was asked in ("@bank"), as a small gold tag over the question.
                 turn.mention?.let { m -> Text((if (turn.target is Scope.InFolder) "#" else "/") + m, fontSize = 12.sp, color = GoldText, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 2.dp)) }
-                Text(turn.question, fontSize = 16.sp, lineHeight = 22.sp)
+                Text(turn.question, fontSize = MotionGate.chat.textSp.sp, lineHeight = (MotionGate.chat.textSp * 1.45f).sp)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -798,6 +798,7 @@ internal fun sourceHint(a: AnswerRecord): String =
 @Composable
 internal fun RevealText(text: String, animate: Boolean) {
     val reduce = LocalReduceMotion.current
+    val size = MotionGate.chat.textSp.sp
     val end = text.length.toFloat()
     // Decided once per answer: whether this answer plays the reveal. The caller's flag may flip to false a moment
     // after the answer arrives; that must never stop the reveal half-way (it used to leave the words invisible).
@@ -818,14 +819,14 @@ internal fun RevealText(text: String, animate: Boolean) {
         }
     }
     val done = finished || progress.value >= end
-    if (done) { Text(text, fontSize = 17.sp, lineHeight = 26.sp, modifier = Modifier.testTag("answer-shown")); return }
+    if (done) { Text(text, fontSize = size, lineHeight = size * 1.5f, modifier = Modifier.testTag("answer-shown")); return }
     val shown = buildAnnotatedString {
         append(text)
         // Letters not yet typed are transparent, so spaces and line breaks stay exactly as final.
         val typed = progress.value.toInt().coerceIn(0, text.length)
         if (typed < text.length) addStyle(SpanStyle(color = Color.Transparent), typed, text.length)
     }
-    Text(shown, fontSize = 17.sp, lineHeight = 26.sp, color = TextHi, modifier = Modifier.testTag("answer-revealing").clearAndSetSemantics { this.text = AnnotatedString(text) })
+    Text(shown, fontSize = size, lineHeight = size * 1.5f, color = TextHi, modifier = Modifier.testTag("answer-revealing").clearAndSetSemantics { this.text = AnnotatedString(text) })
 }
 
 /** Five thin bars that follow the microphone's loudness while listening (static bars when motion is reduced). */

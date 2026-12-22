@@ -389,6 +389,95 @@ def profile_numbers(db, c: Caller, cids: list[str]) -> dict:
             "posts_left": max(0, limit - used), "posts_limit": limit, "since": _iso(me.get("created_at"))}
 
 
+# ---------------------------------------------------------------- own totals
+
+SPACE = ("files", "pages", "words", "pictures", "tables", "topics")
+DEVICES_MAX = 10
+
+
+class SpaceIn(BaseModel):
+    """What this phone has in My Space, as totals only (Bru, 22 Dec: "Send only the totals"). There is no field for a file
+    name, a topic's word or any text, and anything else sent is refused."""
+    model_config = {"extra": "forbid"}
+    device: str = Field(pattern="^[a-f0-9]{16}$")  # made up by the app for this phone and account; says nothing about the phone
+    files: int = Field(ge=0, le=100_000)
+    pages: int = Field(ge=0, le=10_000_000)
+    words: int = Field(ge=0, le=10_000_000_000)
+    pictures: int = Field(ge=0, le=10_000_000)
+    tables: int = Field(ge=0, le=10_000_000)
+    topics: int = Field(ge=0, le=1_000_000)
+
+
+def _add(rows) -> dict:
+    rows = list(rows)
+    return {k: sum(int(r.get(k) or 0) for r in rows) for k in SPACE}
+
+
+@router.put("/me/space")
+def put_space(body: SpaceIn, c: Caller = Depends(caller)) -> dict:
+    """This phone's totals replace its last ones. Another phone keeps its own line, so a new phone doesn't start at zero."""
+    fs = _fs()
+    db = backend.get().db
+    ref = db.collection("users").document(c.uid)
+
+    @fs.transactional
+    def run(txn):
+        space = dict((ref.get(transaction=txn).to_dict() or {}).get("space") or {})
+        space[body.device] = {k: getattr(body, k) for k in SPACE} | {"at": _now()}
+        while len(space) > DEVICES_MAX:  # the two oldest phones become one line; nothing is lost from the total
+            a, b = sorted(space, key=lambda k: space[k]["at"])[:2]
+            space[b] = _add([space.pop(a), space[b]]) | {"at": space[b]["at"]}
+        if ref.get(transaction=txn).exists:
+            txn.update(ref, {"space": space})
+        else:
+            txn.set(ref, {"space": space})
+        return space
+
+    return {"space": _add(run(db.transaction()).values())}
+
+
+def community_totals(docs: dict[str, dict]) -> dict:
+    """The same six counts for files that are up in communities. A number a file doesn't have (a scan's words, a PDF's
+    tables) counts as none."""
+    out, topics = dict.fromkeys(SPACE, 0), set()
+    for p in docs.values():
+        extra = p.get("files") or []
+        out["files"] += 1 + len(extra)
+        out["pages"] += sum(int(f.get("pages") or 0) for f in (p, *extra))
+        out["words"] += sum(int(n or 0) for n in (p.get("file_words") or {}).values())
+        for f in (p.get("file_facts") or {}).values():
+            out["pictures"] += int(f.get("pictures") or 0)
+            out["tables"] += int(f.get("tables") or 0)
+        topics |= {t.lower() for t in p.get("hashtags") or []}
+    return {**out, "topics": len(topics)}
+
+
+@router.get("/me/totals")
+def my_totals(c: Caller = Depends(caller)) -> dict:
+    """The numbers on your own profile: what you added in My Space, what is up in the communities you run, what you saved
+    and asked, and who you follow. Counts only, never a name or any content. Nobody else can read it."""
+    db = backend.get().db
+    fs = _fs()
+    me = _profile(db, c.uid)
+
+    def mine(name: str, field: str = "uid"):
+        return [s.to_dict() for s in db.collection(name).where(filter=fs.FieldFilter(field, "==", c.uid)).limit(ROWS_MAX).stream()]
+
+    run = _run_by(db, c.uid)
+    docs = _documents(db, list(run))
+    from .social import saved_files
+    saved = 0
+    for s in mine("saves"):
+        files = s.get("files")
+        saved += len(files) if files is not None else len(saved_files(s, db.collection("publications").document(s["publication_id"]).get().to_dict() or {}))
+    asked = [d for d in mine("discussions") if d.get("status") == "visible" and not d.get("publisher")]
+    return {"space": _add((me.get("space") or {}).values()), "community": community_totals(docs),
+            "saved": saved, "comments": len(asked), "questions": len(mine("community_questions")),
+            "communities_run": len(run), "communities_following": len(mine("follows")),
+            "people_following": int(me.get("following_people", 0)), "followers": int(me.get("followers_people", 0)),
+            "community_followers": sum(max(0, d.get("followers", 0)) for d in run.values())}
+
+
 # ---------------------------------------------------------------- own analytics
 
 def _run_by(db, uid: str) -> dict[str, dict]:

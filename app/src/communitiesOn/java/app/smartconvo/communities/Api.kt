@@ -1,5 +1,6 @@
 package app.smartconvo.communities
 
+import app.smartconvo.ui.PlanGate
 import app.smartconvo.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,15 +36,21 @@ data class HomeLook(
     // 20 Dec (round 1): the bulb (Useful) and Repost replace the heart; their animations (Console "Bulb and Repost").
     val showUseful: Boolean = true, val showRepost: Boolean = true, val fxOn: Boolean = true, val fxParticles: Int = 14,
     val fxSpeed: Int = 100, val fxTint: String = "ink", val fxHex: String = "#F5B83D",
-    // Console > Settings "Premium gate": off = free for all (everyone gets Community). Not part of config/home.
-    val premiumGate: Boolean = false,
-    // Whether this person finished the dore sign-up (PUT /me/premium); with the gate on, that opens taps and Community.
-    val signedUp: Boolean = false,
+    // What is open for this person (Console > Settings "Lock Home and Community"). Not part of config/home.
+    val plan: Plan = Plan(),
+    // A post's headline size (22 Dec design).
+    val headlineSp: Int = 21,
     // The AI ink button's settings; null = hidden (the cloud sends them only to admins and listed usernames).
     val ink: app.smartconvo.ui.InkSettings? = null,
     val motion: app.smartconvo.ui.MotionSettings = app.smartconvo.ui.MotionSettings(),
+    val chat: app.smartconvo.ui.ChatSettings = app.smartconvo.ui.ChatSettings(),
+    // What a post's file details show (Console "Files").
+    val showOpened: Boolean = true, val showFileKeywords: Boolean = true,
     val fileDots: Boolean = true,
 )
+
+/** Off: everything is open. On: Home after the details, except the first [previewPosts]; Community by permission. */
+data class Plan(val gate: Boolean = false, val details: Boolean = false, val community: Boolean = false, val previewPosts: Int = 0)
 
 /**
  * One file of a post (a post carries 1 to 5). [index] 0 is the main file; its name is the post's title. [views]: how
@@ -52,6 +59,8 @@ data class HomeLook(
 data class PostFile(
     val index: Int, val name: String, val mime: String?, val size: Long, val pages: Int?,
     val views: Int = 0, val comments: Int = 0, val words: Int? = null, val keywords: List<String> = emptyList(),
+    /** How many tables and pictures it has (null: not known), and how many people keep it in My Space. */
+    val tables: Int? = null, val pictures: Int? = null, val saves: Int = 0,
 )
 
 /** A post I bookmarked files of. [files]: which ones; null = all of them (an older cloud saves whole posts). */
@@ -71,6 +80,11 @@ data class Community(
     val posterRatio: Float? = null,
     /** Its posts reach me because I follow the person who owns it. */
     val throughPerson: Boolean = false,
+    /** What readers may do with new posts here, chosen when it was made. */
+    val allowAsk: Boolean = true,
+    val allowSaving: Boolean = false,
+    /** The owner promised once to post only what the community may share; until then a post asks for it. */
+    val promised: Boolean = false,
 ) {
     val isAdmin get() = role == "owner" || role == "admin"
 }
@@ -112,12 +126,17 @@ data class Marks(val useful: Set<String>, val repost: Set<String>)
 data class HashtagGroup(val kind: String, val tags: List<Pair<String, Int>>)
 
 /** A page of uploads matching the reader's hashtags, each with the hashtags it matched. */
-data class PostsPage(val items: List<Pair<Publication, List<String>>>, val next: String?)
+data class PostsPage(
+    val items: List<Pair<Publication, List<String>>>, val next: String?,
+    /** There are more posts, and they open once the person gives their details. */
+    val locked: Boolean = false,
+)
 
 /** What the publisher chose on the New publication page. */
 data class PublishOptions(
     val category: String = "other", val description: String = "", val pages: Int? = null,
-    val contents: List<Pair<String, Int?>> = emptyList(), val allowSaving: Boolean = false,
+    val contents: List<Pair<String, Int?>> = emptyList(), /** null: what the community lets readers do. */
+    val allowSaving: Boolean? = false,
     val allowDiscussions: Boolean = true, val notify: Boolean = true, val pinUntil: String? = null,
     val cover: Pair<ByteArray, String>? = null,
     /** The uploader's own hashtags, as typed ("#StreetFood"); the cloud folds them and puts them before dore's. */
@@ -128,7 +147,11 @@ data class PublishOptions(
 enum class PublishStage { UPLOADING, PREPARING }
 
 /** Where a publish is, with the file being sent for a post of several files ("2 of 5"). */
-data class PublishProgress(val stage: PublishStage, val file: Int = 1, val files: Int = 1)
+data class PublishProgress(
+    val stage: PublishStage, val file: Int = 1, val files: Int = 1,
+    /** How much of all the files has left the phone, 0 to 1. */
+    val sent: Float = 0f,
+)
 
 /** A person (0.9.6): friends = you follow each other. */
 data class Person(
@@ -169,6 +192,12 @@ data class Doubt(
     val createdAt: String?, val answer: String?,
 )
 
+/** My own numbers as (this week, the week before), and my files most people found useful: id, name, how many. */
+data class MyWeek(
+    val followers: Pair<Int, Int>, val joined: Pair<Int, Int>, val useful: Pair<Int, Int>, val saves: Pair<Int, Int>, val doubts: Pair<Int, Int>,
+    val top: List<Triple<String, String, Int>>,
+)
+
 /** A question about the community itself, with the owner's answer. */
 data class CommunityQuestion(val id: String, val text: String, val name: String, val mine: Boolean, val createdAt: String?, val answer: String?)
 
@@ -188,8 +217,20 @@ data class ShelfActivity(val publication: Publication, val busiestLabel: String?
 
 data class Activity(val shelf: List<ShelfActivity>, val replies: List<Discussion>, val fromCommunities: List<Publication>)
 
-/** An inbox item: a new private question for a publisher, or a reply for the reader who asked. */
-data class Notice(val id: String, val title: String, val communityId: String, val kind: String, val read: Boolean)
+/** One line of Activity: a comment or question on what I posted, or an answer to what I asked. */
+data class Notice(
+    val id: String, val title: String, val communityId: String, val kind: String, val read: Boolean,
+    val publicationId: String? = null, val passage: String? = null, val count: Int = 1, val createdAt: String? = null,
+)
+
+/** Activity's lines, and whether this person has an Activity at all (something happened, or they run a community). */
+data class Inbox(val items: List<Notice>, val show: Boolean) { val unread get() = items.count { !it.read } }
+
+/** The numbers on my own profile: My Space, my communities' files, and people. */
+data class MyTotals(
+    val space: Totals, val community: Totals, val saved: Int, val comments: Int, val questions: Int,
+    val communitiesRun: Int, val communitiesFollowing: Int, val peopleFollowing: Int, val followers: Int,
+)
 
 data class Note(
     val id: String, val publicationId: String, val publicationTitle: String, val communityId: String,
@@ -216,6 +257,17 @@ object Api {
      * a plain "you're offline" when the phone has no connection at all.
      */
     private suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject {
+        return try { send(method, path, body) } catch (e: ApiError) {
+            // The server's lock is the real one: when it says no, the app catches up with it.
+            when (e.detail?.optString("code")) {
+                "details_needed" -> { PlanGate.gate = true; PlanGate.details = false; PlanGate.ask = true }
+                "community_closed" -> { PlanGate.gate = true; PlanGate.details = true; PlanGate.community = false }
+            }
+            throw e
+        }
+    }
+
+    private suspend fun send(method: String, path: String, body: JSONObject?): JSONObject {
         fake?.let { f -> return withContext(Dispatchers.IO) { f(method, path, body) } }
         return try {
             callOnce(method, path, body)
@@ -284,6 +336,7 @@ object Api {
         o.optBoolean("verified"), o.optInt("followers"), o.optInt("publications"), o.optBoolean("following"),
         o.optBoolean("muted"), o.optString("role", "reader"), o.optString("kind", "other"),
         o.str("poster_at"), o.optDouble("poster_ratio").takeIf { !it.isNaN() }?.toFloat(), o.optBoolean("through_person"),
+        o.optBoolean("allow_ask", true), o.optBoolean("allow_saving"), o.optBoolean("rights_confirmed"),
     )
 
     private fun publication(o: JSONObject) = Publication(
@@ -304,6 +357,7 @@ object Api {
                 f.optInt("index"), f.optString("name"), f.str("mime"), f.optLong("size"), if (!f.has("pages") || f.isNull("pages")) null else f.optInt("pages"),
                 f.optInt("views"), f.optInt("comments"), f.optInt("words").takeIf { it > 0 },
                 f.optJSONArray("keywords")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter(String::isNotBlank) } ?: emptyList(),
+                f.intOrNull("tables"), f.intOrNull("pictures"), f.optInt("saves"),
             )
         },
         o.optBoolean("allow_ask", true),
@@ -329,21 +383,41 @@ object Api {
     suspend fun search(q: String) = call("GET", "/search?q=${enc(q)}").optJSONArray("results").map(::community)
     suspend fun community(id: String) = community(call("GET", "/communities/$id"))
 
-    suspend fun create(handle: String, name: String, description: String, kind: String = "other"): Community {
-        val body = JSONObject().put("handle", handle).put("name", name).put("description", description).put("kind", kind)
-            .put("request_id", UUID.randomUUID().toString())
+    /**
+     * Makes a community. [role] and [proof] (an official website or email) are for DoRe's staff only. The access and
+     * the promise hold for every post in it, so posts don't ask again.
+     */
+    suspend fun create(
+        name: String, description: String, kind: String, role: String, proof: String, allowAsk: Boolean, allowSaving: Boolean, requestId: String,
+    ): Community {
+        val body = JSONObject().put("name", name).put("description", description).put("kind", kind).put("role", role).put("proof", proof)
+            .put("allow_ask", allowAsk).put("allow_saving", allowSaving).put("rights_confirmed", true).put("request_id", requestId)
         return community(call("POST", "/communities", body).getJSONObject("community")).copy(role = "owner")
     }
+
+    /** The owner's one promise for a community made before it was asked at the start. */
+    suspend fun promise(id: String) = community(call("POST", "/communities/$id/settings", JSONObject().put("rights_confirmed", true)).getJSONObject("community"))
 
     suspend fun stats(id: String): CommunityStats {
         val o = call("GET", "/communities/$id/stats")
         return CommunityStats(o.optInt("documents"), o.optInt("followers"), o.optInt("useful"), o.optInt("doubts"))
     }
 
-    suspend fun doubts(id: String): List<Doubt> = call("GET", "/communities/$id/doubts").optJSONArray("items").map { o ->
+    suspend fun doubts(id: String): List<Doubt> = call("GET", "/communities/$id/doubts").optJSONArray("items").map(::doubt)
+    /** What readers asked about the files of every community I run, the ones waiting for an answer first. */
+    suspend fun myDoubts(): List<Doubt> = call("GET", "/me/doubts").optJSONArray("items").map(::doubt)
+
+    /** My own numbers, this week against the week before: counts only, never who. */
+    suspend fun myWeek(): MyWeek {
+        val o = call("GET", "/me/analytics")
+        fun n(k: String) = o.optJSONObject(k)?.let { it.optInt("this_week") to it.optInt("last_week") } ?: (0 to 0)
+        return MyWeek(n("followers"), n("community_followers"), n("useful"), n("saves"), n("doubts"),
+            o.optJSONArray("top_documents").map { Triple(it.getString("id"), it.optString("title"), it.optInt("useful")) }.filter { it.third > 0 }.sortedByDescending { it.third }.take(3))
+    }
+
+    private fun doubt(o: JSONObject) =
         Doubt(o.getString("id"), o.getString("publication_id"), o.str("title").orEmpty(), o.getString("passage"), o.getString("text"),
             o.optString("name", "Reader"), o.str("created_at"), o.str("answer"))
-    }
 
     private fun question(o: JSONObject) = CommunityQuestion(o.getString("id"), o.getString("text"), o.optString("name", "Reader"), o.optBoolean("mine"),
         o.str("created_at"), o.str("answer"))
@@ -367,6 +441,9 @@ object Api {
 
     suspend fun unfollow(id: String): String = call("DELETE", "/communities/$id/follow").getString("topic")
 
+    /** How many communities this account made, and how many it may make in all; null on an older cloud. */
+    suspend fun communityCount(): Pair<Int, Int>? = call("GET", "/me/following").let { if (it.has("made")) it.getInt("made") to it.getInt("communities_total") else null }
+
     suspend fun following(): Pair<List<Community>, List<Community>> {
         val o = call("GET", "/me/following")
         return o.optJSONArray("following").map(::community) to o.optJSONArray("owned").map { community(it).copy(role = "owner") }
@@ -382,7 +459,7 @@ object Api {
     @Volatile var lastLookRaw: String? = null
 
     /** A Home look saved from [lastLookRaw]. */
-    fun lookOf(raw: String): HomeLook = runCatching { JSONObject(raw).let { lookFrom(it.optJSONObject("home"), it.optJSONObject("plan")).copy(ink = inkOf(it.optJSONObject("ink")), motion = motionOf(it.optJSONObject("motion"))) } }.getOrDefault(HomeLook())
+    fun lookOf(raw: String): HomeLook = runCatching { lookOf(JSONObject(raw)) }.getOrDefault(HomeLook())
 
     private fun inkOf(o: JSONObject?): app.smartconvo.ui.InkSettings? {
         if (o == null) return null
@@ -417,11 +494,28 @@ object Api {
     suspend fun look(): HomeLook {
         val o = call("GET", "/app/look")
         lastLookRaw = o.toString()
-        return lookFrom(o.optJSONObject("home"), o.optJSONObject("plan")).copy(ink = inkOf(o.optJSONObject("ink")), motion = motionOf(o.optJSONObject("motion")))
+        return lookOf(o)
+    }
+
+    private fun lookOf(o: JSONObject): HomeLook {
+        val files = o.optJSONObject("files"); val chat = o.optJSONObject("chat")
+        val c = app.smartconvo.ui.ChatSettings()
+        return lookFrom(o.optJSONObject("home"), o.optJSONObject("plan")).copy(
+            ink = inkOf(o.optJSONObject("ink")), motion = motionOf(o.optJSONObject("motion")),
+            chat = if (chat == null) c else app.smartconvo.ui.ChatSettings(chat.optInt("text_sp", c.textSp).coerceIn(12, 18), chat.optBoolean("spotlight", c.spotlight), chat.optBoolean("source_line", c.sourceLine)),
+            showOpened = files?.optBoolean("show_opened", true) ?: true, showFileKeywords = files?.optBoolean("show_keywords", true) ?: true,
+        )
+    }
+
+    /** An older cloud knows only "signed_up", which opened everything. */
+    private fun planOf(o: JSONObject?): Plan {
+        if (o == null) return Plan()
+        val signed = o.optBoolean("signed_up")
+        return Plan(o.optBoolean("premium_gate"), o.optBoolean("details", signed), o.optBoolean("community", signed), o.optInt("preview_posts"))
     }
 
     private fun lookFrom(d: JSONObject?, plan: JSONObject? = null): HomeLook {
-        if (d == null) return HomeLook(premiumGate = plan?.optBoolean("premium_gate") == true, signedUp = plan?.optBoolean("signed_up") == true)
+        if (d == null) return HomeLook(plan = planOf(plan))
         val x = HomeLook()
         fun i(k: String, v: Int, lo: Int, hi: Int) = d.optInt(k, v).coerceIn(lo, hi)
         fun b(k: String, v: Boolean) = d.optBoolean(k, v)
@@ -447,7 +541,7 @@ object Api {
             fxParticles = i("fx_particles", x.fxParticles, 0, 30), fxSpeed = i("fx_speed", x.fxSpeed, 50, 200),
             fxTint = if (t("fx_tint", x.fxTint) == "colour") "colour" else "ink",
             fxHex = t("fx_hex", x.fxHex).takeIf { Regex("^#[0-9A-Fa-f]{6}$").matches(it) } ?: x.fxHex,
-            premiumGate = plan?.optBoolean("premium_gate") == true, signedUp = plan?.optBoolean("signed_up") == true,
+            plan = planOf(plan), headlineSp = i("headline_sp", x.headlineSp, 16, 28),
         )
     }
 
@@ -477,32 +571,35 @@ object Api {
         if (extras.isNotEmpty()) body.put("files", JSONArray(extras.map { f ->
             JSONObject().put("name", f.name.take(140).ifBlank { "File" }).put("mime", f.mime).put("size", f.bytes.size).put("sha256", sha256(f.bytes))
         }))
+        val all = files.sumOf { it.bytes.size.toLong() }.coerceAtLeast(1)
         progress(PublishProgress(PublishStage.UPLOADING, 1, files.size))
         val draft = call("POST", "/communities/$communityId/publications", body)
         val pub = publication(draft.getJSONObject("publication"))
         val uploads = draft.optJSONArray("uploads")
         try {
             files.forEachIndexed { i, f ->
-                progress(PublishProgress(PublishStage.UPLOADING, i + 1, files.size))
+                val before = files.take(i).sumOf { it.bytes.size.toLong() }
+                val sent = { n: Int -> progress(PublishProgress(PublishStage.UPLOADING, i + 1, files.size, ((before + n).toFloat() / all).coerceAtMost(1f))) }
+                sent(0)
                 val link = if (i == 0) draft.optJSONObject("upload")
                     else uploads?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optInt("file") == i } }
                 try {
                     // No signed link (the server couldn't sign one): send the file through the API instead.
                     if (link == null) throw UploadRefused(0, "no_signed_url", "server sent no upload link")
-                    put(link.getString("url"), link.getJSONObject("headers"), f.bytes)
+                    put(link.getString("url"), link.getJSONObject("headers"), f.bytes, sent)
                 } catch (e: UploadRefused) {
                     // Storage refused the signed link: say why in the server log, then send the file through the API.
                     runCatching { call("POST", "/publications/${pub.id}/upload-error", JSONObject().put("status", e.status).put("code", e.code).put("message", e.detail.take(300))) }
                     if (f.bytes.size > API_UPLOAD_LIMIT) throw ApiError(e.status, "Upload failed (${e.code.ifEmpty { "storage ${e.status}" }}). Try a smaller file.")
-                    putThroughApi("/publications/${pub.id}/content" + (if (i > 0) "?file=$i" else ""), f.mime, f.bytes)
+                    putThroughApi("/publications/${pub.id}/content" + (if (i > 0) "?file=$i" else ""), f.mime, f.bytes, sent)
                 }
             }
             options.cover?.let { (img, type) -> putThroughApi("/publications/${pub.id}/cover", type, img) }
-            progress(PublishProgress(PublishStage.PREPARING, files.size, files.size))
+            progress(PublishProgress(PublishStage.PREPARING, files.size, files.size, 1f))
             return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication"))
         } catch (e: Exception) {
-            // Never leave a half-made draft behind.
-            runCatching { withdraw(pub.id) }
+            // Never leave a half-made draft behind, also when the person left the page.
+            withContext(kotlinx.coroutines.NonCancellable) { runCatching { withdraw(pub.id) } }
             throw e
         }
     }
@@ -526,7 +623,7 @@ object Api {
     }
 
     private fun PublishOptions.json(o: JSONObject): JSONObject = o.put("category", category).put("description", description)
-        .put("allow_saving", allowSaving).put("allow_discussions", allowDiscussions).put("notify", notify)
+        .apply { allowSaving?.let { put("allow_saving", it) } }.put("allow_discussions", allowDiscussions).put("notify", notify)
         .apply { pages?.let { put("pages", it) }; pinUntil?.let { put("pin_until", it) } }
         .put("contents", JSONArray(contents.take(200).map { (t, pg) -> JSONObject().put("title", t.take(120)).apply { pg?.let { put("page", it) } } }))
         .put("hashtags", JSONArray(hashtags.take(30)))
@@ -600,7 +697,7 @@ object Api {
     private fun postsFrom(o: JSONObject) = PostsPage(o.optJSONArray("items").map { p ->
         val m = p.optJSONArray("matched")
         publication(p) to (0 until (m?.length() ?: 0)).map { m!!.getString(it) }
-    }, o.str("next_before"))
+    }, o.str("next_before"), o.optBoolean("locked"))
 
     /** The first page of hashtag matches as the cloud sent it, so Home shows it at once on the next app open. */
     @Volatile var lastPostsRaw: String? = null
@@ -635,8 +732,22 @@ object Api {
     }
 
     /** The dore sign-up behind the Premium gate: name, mobile and city. No OTP, no email check, no payment. */
-    suspend fun premiumSignUp(name: String, mobile: String, city: String) {
-        call("PUT", "/me/premium", JSONObject().put("name", name).put("mobile", mobile).put("city", city))
+    internal suspend fun details(): app.smartconvo.ui.FeedDetails = detailsOf(call("GET", "/me/details"))
+
+    /** Saves what the person registers with. The boxes the server refuses come back as a [DetailsProblem]. */
+    internal suspend fun saveDetails(v: Map<String, String>): app.smartconvo.ui.FeedDetails = try {
+        detailsOf(call("PUT", "/me/details", JSONObject(v)))
+    } catch (e: ApiError) {
+        val f = e.detail?.optJSONObject("fields") ?: throw e
+        throw app.smartconvo.ui.DetailsProblem(f.keys().asSequence().associateWith { f.getString(it) })
+    }
+
+    private fun detailsOf(o: JSONObject): app.smartconvo.ui.FeedDetails {
+        fun list(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+        return app.smartconvo.ui.FeedDetails(
+            listOf("first_name", "last_name", "mobile", "country", "state", "city", "email").associateWith { o.str(it).orEmpty() },
+            list("missing"), list("states"), o.optBoolean("complete"),
+        )
     }
 
     /** What I marked, for the icons. */
@@ -761,9 +872,32 @@ object Api {
     suspend fun reply(noteId: String, text: String) = note(call("POST", "/notes/$noteId/reply", JSONObject().put("text", text)).getJSONObject("note"))
     suspend fun myQuestions() = call("GET", "/me/questions").optJSONArray("questions").map(::note)
 
-    suspend fun inbox() = call("GET", "/me/inbox").optJSONArray("items").map {
-        Notice(it.getString("id"), it.str("title").orEmpty(), it.getString("community_id"), it.getString("kind"), it.optBoolean("read"))
+    suspend fun inbox(): Inbox {
+        val o = call("GET", "/me/inbox?every=true")
+        val items = o.optJSONArray("items").map {
+            Notice(it.getString("id"), it.str("title").orEmpty(), it.getString("community_id"), it.getString("kind"), it.optBoolean("read"),
+                it.str("publication_id"), it.str("passage"), it.optInt("count", 1), it.str("created_at"))
+        }
+        return Inbox(items, o.optBoolean("show", true)) // an older cloud doesn't say: shown, as before
     }
+
+    private fun totals(o: JSONObject?) = if (o == null) Totals() else
+        Totals(o.optInt("files"), o.optInt("pages"), o.optLong("words"), o.optInt("pictures"), o.optInt("tables"), o.optInt("topics"))
+
+    suspend fun myTotals(): MyTotals = call("GET", "/me/totals").let { o ->
+        MyTotals(totals(o.optJSONObject("space")), totals(o.optJSONObject("community")), o.optInt("saved"), o.optInt("comments"), o.optInt("questions"),
+            o.optInt("communities_run"), o.optInt("communities_following"), o.optInt("people_following"), o.optInt("followers"))
+    }
+
+    /** My Space as six counts and nothing else; the server refuses anything more. */
+    suspend fun sendSpace(device: String, t: Totals) {
+        call("PUT", "/me/space", JSONObject().put("device", device).put("files", t.files).put("pages", t.pages).put("words", t.words)
+            .put("pictures", t.pictures).put("tables", t.tables).put("topics", t.topics))
+    }
+
+    /** The Privacy policy or the Terms. Public: no sign-in is sent. */
+    suspend fun legal(name: String): String =
+        (fake?.invoke("GET", "/legal/$name", null) ?: JSONObject(get(BuildConfig.DORE_API_URL.trimEnd('/') + "/v1/legal/" + enc(name)).decodeToString())).getString("text")
 
     suspend fun readNotice(id: String) { call("POST", "/me/inbox/${enc(id)}/read") }
 
@@ -789,7 +923,7 @@ object Api {
     class UploadRefused(val status: Int, val code: String, val detail: String) : Exception("upload refused: $status $code")
 
     /** The file through the API itself (fallback; Cloud Run takes requests up to 32 MB). */
-    private suspend fun putThroughApi(path: String, mime: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
+    private suspend fun putThroughApi(path: String, mime: String, bytes: ByteArray, sent: (Int) -> Unit = {}) = withContext(Dispatchers.IO) {
         val token = withTimeoutOrNull(45_000L) { Dore.idToken() } ?: throw ApiError(0, "Sign-in timed out, try again")
         val check = Dore.appCheckToken()
         val conn = https(base + path)
@@ -802,14 +936,23 @@ object Api {
             if (check != null) conn.setRequestProperty("X-Firebase-AppCheck", check)
             conn.setRequestProperty("Content-Type", mime)
             conn.setFixedLengthStreamingMode(bytes.size)
-            conn.outputStream.use { it.write(bytes) }
+            conn.outputStream.use { it.send(bytes, sent) }
             if (conn.responseCode >= 300) throw ApiError(conn.responseCode, "Upload failed, try again")
         } finally {
             conn.disconnect()
         }
     }
 
-    private suspend fun put(url: String, headers: JSONObject, bytes: ByteArray) = withContext(Dispatchers.IO) {
+    /** Writes in parts, so [sent] can say how far it is. */
+    private fun java.io.OutputStream.send(bytes: ByteArray, sent: (Int) -> Unit) {
+        var at = 0
+        while (at < bytes.size) {
+            val n = minOf(64 * 1024, bytes.size - at)
+            write(bytes, at, n); at += n; sent(at)
+        }
+    }
+
+    private suspend fun put(url: String, headers: JSONObject, bytes: ByteArray, sent: (Int) -> Unit = {}) = withContext(Dispatchers.IO) {
         val conn = https(url)
         try {
             conn.requestMethod = "PUT"
@@ -818,7 +961,7 @@ object Api {
             conn.readTimeout = 120_000
             headers.keys().forEach { conn.setRequestProperty(it, headers.getString(it)) }
             conn.setFixedLengthStreamingMode(bytes.size)
-            conn.outputStream.use { it.write(bytes) }
+            conn.outputStream.use { it.send(bytes, sent) }
             val code = conn.responseCode
             if (code >= 300) {
                 // Storage answers in XML: <Error><Code>SignatureDoesNotMatch</Code><Message>…</Message></Error>.
@@ -864,6 +1007,7 @@ object Api {
 
     /** A string field, or null when it is missing or JSON null (optString turns null into the word "null"). */
     fun JSONObject.str(key: String): String? = if (!has(key) || isNull(key)) null else optString(key).ifEmpty { null }
+    fun JSONObject.intOrNull(k: String): Int? = if (!has(k) || isNull(k)) null else optInt(k)
 
     fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

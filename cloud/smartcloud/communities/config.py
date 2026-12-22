@@ -10,6 +10,8 @@ import re
 import threading
 import time
 
+from .legal import PRIVACY, TERMS
+
 TTL_SECONDS = 60
 
 DEFAULTS = {
@@ -28,8 +30,9 @@ DEFAULTS = {
         # person gave their details, Community for people an admin allowed, and the cloud refuses the rest: access.py.
         "premium_gate": False,
     },
+    # Read before signing in, and in Settings (see legal.py).
+    "legal": {"privacy": PRIVACY, "terms": TERMS},
     # With the lock on: how many of the newest posts Home shows before the person gives their details (Bru, 22 Dec).
-    # 0 = none, Home stays closed until then.
     "access": {"preview_posts": 20},
     # The AI ink button (Master 20 Dec, design "Ink button studio"): bottom left on the dock row, the mirror of the +.
     # Tapping it floods the screen in ink and opens a placeholder screen. Hidden for everyone except DoRe admins and
@@ -154,8 +157,8 @@ BOUNDS = {
     "new_account_days": (0, 365),
     "strict_after_strikes": (1, 50),
     "limit": (0, 1000),
-    "communities_total": (0, 100),
-    "preview_posts": (0, 60),
+    "communities_total": (1, 10),
+    "preview_posts": (10, 30),
     "page_size": (5, 50),
     "pages": (1, 10),
     "preload": (1, 15),
@@ -172,7 +175,7 @@ BOUNDS = {
     "tile_dp": (32, 80),
     "corner_dp": (0, 40),
     "title_sp": (11, 30),
-    "headline_sp": (14, 32),
+    "headline_sp": (16, 28),
     "body_sp": (9, 20),
     "desc_lines": (0, 12),
     "card_min_dp": (0, 600),
@@ -207,7 +210,7 @@ CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes"), "fx_tin
            "style": ("ink", "drops", "circle"),
            "easing": ("0.16,1,0.3,1", "0.05,0.7,0.1,1", "0.2,0,0,1", "0.33,0,0.67,1")}
 # Free text settings and their longest length.
-FREE_TEXT = {"label": 4}
+FREE_TEXT = {"label": 4, "privacy": 40_000, "terms": 40_000}
 _USERNAME = re.compile(r"^[a-z0-9_.]{2,30}$")
 MAX_ALLOWED = 200
 

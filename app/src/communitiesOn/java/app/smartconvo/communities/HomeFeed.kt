@@ -124,19 +124,68 @@ import kotlinx.coroutines.launch
  */
 
 /** One upload on Home and why it is there ("#Water" or "Popular this week"). [matched]: the reader's hashtags it has. */
-private data class HomePost(val p: Publication, val reason: String, val matched: List<String> = emptyList())
+internal data class HomePost(val p: Publication, val reason: String, val matched: List<String> = emptyList())
 
 /**
  * Home's last posts, kept for the whole time the app runs (like [Seen]) and the newest page also on the phone, so Home
  * shows at once: on app open from the last visit, and instantly when you come back from My Space or Community. The
  * cloud's fresh posts replace them as soon as they arrive.
  */
-private object HomeCache {
+internal object HomeCache {
     var posts: List<HomePost>? = null
     var more: String? = null
     var unread = 0
+    var hasActivity = false // whether the bell shows at all
     var look: HomeLook? = null
     var keywords: List<String> = emptyList()
+    /** The posts end because the rest waits for the person's details. */
+    var locked = false
+    /** "Open your feed" came up by itself at the end of the free posts, once each time dore runs. */
+    var asked = false
+
+    fun prefs(context: android.content.Context): android.content.SharedPreferences =
+        context.getSharedPreferences("dore_home", android.content.Context.MODE_PRIVATE)
+
+    /**
+     * Home belongs to one account: what another one left on this phone is removed (Bru, 22 Dec). Returns whether this
+     * account's last answer about what is open for them is known here.
+     */
+    fun use(context: android.content.Context, uid: String?): Boolean {
+        val p = prefs(context)
+        if (uid == null || p.getString("uid", null) != uid) {
+            clear(context)
+            if (uid != null) p.edit().putString("uid", uid).apply()
+        }
+        look = look ?: p.getString("look", null)?.let(Api::lookOf)
+        look?.let(::apply)
+        PlanGate.load = Api::details
+        PlanGate.send = Api::saveDetails
+        return look != null
+    }
+
+    fun clear(context: android.content.Context) {
+        posts = null; more = null; unread = 0; hasActivity = false; look = null; keywords = emptyList(); locked = false; asked = false
+        prefs(context).edit().clear().apply()
+        DockFilter.tag = null
+        app.smartconvo.ui.InkGate.settings = null
+        PlanGate.reset()
+        Seen.clear()
+    }
+
+    /** Asks the server what is open and how Home looks, and keeps the answer for the next time dore opens. */
+    suspend fun refreshLook(context: android.content.Context): HomeLook? {
+        val l = runCatching { Api.look() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: return null
+        look = l
+        Api.lastLookRaw?.let { prefs(context).edit().putString("look", it).apply() }
+        apply(l)
+        return l
+    }
+
+    private fun apply(l: HomeLook) {
+        app.smartconvo.ui.MotionGate.settings = l.motion; app.smartconvo.ui.MotionGate.chat = l.chat
+        val p = l.plan
+        PlanGate.gate = p.gate; PlanGate.details = p.details; PlanGate.community = p.community; PlanGate.previewPosts = p.previewPosts
+    }
 }
 
 /** The file's extension tag (".PDF"), from the cloud's kind and mime. */
@@ -204,16 +253,16 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     val vm = host.vm
     val context = LocalContext.current
     val density = LocalDensity.current
-    val prefs = remember { context.getSharedPreferences("dore_home", android.content.Context.MODE_PRIVATE) }
+    val prefs = remember { HomeCache.prefs(context) }
     val scope = rememberCoroutineScope()
     val keywords = vm.keywords
     // Start from what Home showed last (this run, else saved on the phone), never from an empty screen.
     val start = remember {
         HomeCache.posts ?: prefs.getString("feed", null)?.let { raw ->
             val page = Api.postsOf(raw)
-            HomeCache.more = page.next
+            HomeCache.more = page.next; HomeCache.locked = page.locked
             page.items.map { (p, m) -> HomePost(Seen.keep(p), reasonFor(m), m) }
-        }
+        }?.takeIf { !PlanGate.homeLocked || it.size <= PlanGate.previewPosts } // saved while Home was open: not for a locked one
     }
     var posts by remember { mutableStateOf(start.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
@@ -222,6 +271,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var unread by remember { mutableIntStateOf(HomeCache.unread) }
+    var hasActivity by remember { mutableStateOf(HomeCache.hasActivity) }
     var picking by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(HomeCache.more) }
     var detail by remember { mutableStateOf<HomePost?>(null) }
@@ -234,34 +284,36 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     var reposted by remember { mutableStateOf(prefs.getStringSet("reposted", emptySet()).orEmpty()) }
     val counts = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
     var look by remember { mutableStateOf(HomeCache.look ?: prefs.getString("look", null)?.let(Api::lookOf) ?: HomeLook()) }
-    LaunchedEffect(look.premiumGate, look.signedUp) {
-        PlanGate.gate = look.premiumGate
-        if (look.signedUp) PlanGate.signedUp = true
-        PlanGate.signUp = { n, m, c -> Api.premiumSignUp(n, m, c) }
-    }
+    // Home before the details (Bru, 22 Dec): pick hashtags, look at the first posts, then "Open your feed".
+    val homeLocked = PlanGate.homeLocked
+    var ended by remember { mutableStateOf(HomeCache.locked) }
     LaunchedEffect(look.ink) { app.smartconvo.ui.InkGate.settings = look.ink }
-    LaunchedEffect(look.motion) { app.smartconvo.ui.MotionGate.settings = look.motion }
-    // Gate on and not signed up with dore (Master, 20 Dec): the feed shows and scrolls, hashtags still filter it,
-    // but opening a post, a file or a community, and Useful, Repost and Save, ask for the dore sign-up instead.
-    fun gated(go: () -> Unit) { if (PlanGate.locked) PlanGate.ask = true else go() }
+    // Before the details the posts are only to look at: opening one, a file, Useful, Repost and Save ask for them.
+    fun gated(go: () -> Unit) = PlanGate.gated(go)
     val ink = appInk()
 
     // One load on open, on pull and when the hashtags change. Everything is asked at once (look, uploads, inbox and
     // the # list); the first page shows the moment it arrives, then the next pages (Console "pages") join it.
-    LaunchedEffect(refresh, keywords) {
+    LaunchedEffect(refresh, keywords, homeLocked) {
         if (!Dore.configured) return@LaunchedEffect
-        if (refresh == 0 && keywords == HomeCache.keywords && HomeCache.posts != null) return@LaunchedEffect // fresh this run
+        if (homeLocked && keywords.isEmpty()) { // the free posts are counted, so they start after the hashtags are picked
+            posts = emptyList(); more = null; ended = false; loaded = true
+            HomeCache.refreshLook(context)?.let { look = it }
+            if (Keywords.cloud == null) loadHashtags()
+            return@LaunchedEffect
+        }
+        if (refresh == 0 && keywords == HomeCache.keywords && HomeCache.posts != null && !(HomeCache.locked && !homeLocked)) return@LaunchedEffect // fresh this run
         error = null
         scope.work({ busy = it }, { error = it }) {
             coroutineScope {
-                val lookJob = async { runCatching { Api.look() }.getOrNull() }
+                val lookJob = async { HomeCache.refreshLook(context) }
                 // With no hashtags picked: every post, newest first. An older cloud refuses that, and then it is what's popular.
                 val first = async {
                     try { Api.posts(keywords, null, look.pageSize) } catch (e: ApiError) { if (keywords.isEmpty() && e.code == 422) null else throw e }
                 }
-                val inbox = async { runCatching { Api.inbox().count { !it.read } }.getOrNull() }
-                launch { lookJob.await()?.let { l -> look = l; HomeCache.look = l; Api.lastLookRaw?.let { prefs.edit().putString("look", it).apply() } } }
-                launch { inbox.await()?.let { unread = it; HomeCache.unread = it } }
+                val inbox = async { runCatching { Api.inbox() }.getOrNull() }
+                launch { lookJob.await()?.let { look = it } }
+                launch { inbox.await()?.let { unread = it.unread; HomeCache.unread = it.unread; hasActivity = it.show; HomeCache.hasActivity = it.show } }
                 if (Keywords.cloud == null) launch { loadHashtags() }
                 Saves.refresh()
                 // What I marked, so a new phone lights the right icons (an older cloud has no /me/marks: keep the phone's).
@@ -275,20 +327,20 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 fun show(list: List<HomePost>) {
                     posts = list.distinctBy { it.p.id }.sortedByDescending { it.p.publishedAt.orEmpty() }
                     loaded = true
-                    HomeCache.posts = posts; HomeCache.more = more; HomeCache.keywords = keywords
+                    HomeCache.posts = posts; HomeCache.more = more; HomeCache.keywords = keywords; HomeCache.locked = ended
                 }
 
                 val page = first.await()
                 if (page == null) {
                     val d = runCatching { Api.discover("all") }.getOrNull()
-                    more = null
+                    more = null; ended = false
                     show((d?.popular.orEmpty() + d?.verifiedNew.orEmpty()).map { HomePost(Seen.keep(it), "Popular this week") })
                     prefs.edit().remove("feed").apply()
                     return@coroutineScope
                 }
                 Api.lastPostsRaw?.let { prefs.edit().putString("feed", it).apply() }
                 val got = page.items.map { (p, m) -> HomePost(Seen.keep(p), reasonFor(m), m) }.toMutableList()
-                more = page.next
+                more = page.next; ended = page.locked
                 show(got)
                 for (n in 1 until look.pages) {
                     val c = more ?: break
@@ -409,7 +461,8 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = with(density) { headBottomPx.toDp() }).zIndex(2f),
             )
             LazyColumn(
-                Modifier.fillMaxSize().nestedScroll(headWatch),
+                // The posts follow the finger and slide back when the new ones are in (Bru, 22 Dec: make it smooth).
+                Modifier.fillMaxSize().graphicsLayer { translationY = pullState.distanceFraction.coerceIn(0f, 1.3f) * look.pullDp.dp.toPx() }.nestedScroll(headWatch),
                 state = list,
                 contentPadding = PaddingValues(
                     // The edge hashtags live in this gutter, so it is never narrower than they are (they don't cover posts).
@@ -424,14 +477,15 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                     !loaded && busy -> items(3, key = { "ph$it" }) { PlaceholderCard(look, ink) }
                 }
                 if (Dore.configured && keywords.isEmpty() && loaded) item(key = "pick") {
-                    EndText("Pick your hashtags", "Tap # at the top to choose what Home shows. Until then, here is every post, newest first.", ink, boxed = true) { picking = true }
+                    EndText("Pick your hashtags", if (homeLocked) "Home shows the newest posts for the ones you choose."
+                        else "Tap # at the top to choose what Home shows. Until then, here is every post, newest first.", ink, boxed = true) { picking = true }
                 }
                 items(shown, key = { "p:" + it.p.id }) { h ->
                     FeedCard(
                         h, look, ink, keywords = keywords,
                         marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost")),
                         inFocus = look.focusBorder && h.p.id in onScreen, lit = h.p.id in (if (look.litBy == "top") onScreen.take(1) else onScreen),
-                        onOpen = { gated { detail = h; detailFile = 0 } }, onSource = { gated { host.open("community", h.p.communityId) } },
+                        onOpen = { gated { detail = h; detailFile = 0 } }, onSource = if (PlanGate.communityLocked && !homeLocked) null else ({ gated { host.open("community", h.p.communityId) } }),
                         onTag = { t -> filter = if (filter == t) null else t },
                         onFile = { f -> gated { detail = h; detailFile = f.index } }, onSave = { f -> gated { Saves.toggle(h.p, f) } },
                         onUseful = { gated { toggleMark(h.p, "useful") } }, onRepost = { gated { toggleMark(h.p, "repost") } },
@@ -443,6 +497,12 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 if (more != null && shown.isNotEmpty()) item(key = "more") {
                     if (more == failedAt) EndText("Couldn't load more", "Tap to try again.", ink, boxed = true) { failedAt = null }
                     else LoadingMore(ink, "Loading more documents…")
+                }
+                else if (homeLocked && ended) item(key = "open") {
+                    // The end of the free posts: the panel comes up by itself once, and this stays to bring it back.
+                    LaunchedEffect(Unit) { if (shown.isNotEmpty() && !HomeCache.asked) { HomeCache.asked = true; PlanGate.ask = true } }
+                    EndText("Open your feed", if (shown.isEmpty()) "You have seen your free posts. Give a few details to see the ones for these hashtags."
+                        else "Give a few details to see the rest.", ink, boxed = true) { PlanGate.ask = true }
                 }
                 else if (shown.isNotEmpty() && look.showEnd) item(key = "end") { EndText("You're all caught up", "Tap # to pick more hashtags and see more uploads.", ink) }
                 error?.let { e -> item(key = "err") { Status(e, true) } }
@@ -468,8 +528,9 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                     BrandMark(24f, Modifier.align(Alignment.Center))
                     // Chat with dore (all files at once) is taken out in the handoff experiment (Master, 19 Dec): top bar is # · dore. · bell.
                     Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-                        Box {
-                            PlaceAction(R.drawable.nk_bell, "Inbox") { host.open("inbox", "") }
+                        // Not everybody has an Activity (Bru, 22 Dec): people who post, and people who asked something.
+                        if (hasActivity) Box {
+                            PlaceAction(R.drawable.nk_bell, "Activity") { host.open("activity", "") }
                             if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(GoldText))
                         }
                     }
@@ -574,7 +635,7 @@ private data class CardMarks(val useful: Boolean, val usefulCount: Int, val repo
 @Composable
 private fun FeedCard(
     h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, marks: CardMarks, inFocus: Boolean, lit: Boolean,
-    onOpen: () -> Unit, onSource: () -> Unit, onTag: (String) -> Unit, onFile: (PostFile) -> Unit, onSave: (PostFile) -> Unit,
+    onOpen: () -> Unit, onSource: (() -> Unit)?, onTag: (String) -> Unit, onFile: (PostFile) -> Unit, onSave: (PostFile) -> Unit,
     onUseful: () -> Unit, onRepost: () -> Unit,
 ) {
     val p = h.p
@@ -590,7 +651,7 @@ private fun FeedCard(
             .padding(look.cardPadDp.dp),
     ) {
         if (look.showSource || look.showDate || look.showVerified || look.showPinned) Row(verticalAlignment = Alignment.CenterVertically) {
-            if (look.showSource) Box(Modifier.pressable(label = "Open ${p.communityName}", onClick = onSource)) { Monogram(p.communityName, 30) }
+            if (look.showSource) Box(if (onSource == null) Modifier else Modifier.pressable(label = "Open ${p.communityName}", onClick = onSource)) { Monogram(p.communityName, 30) }
             Column(Modifier.padding(start = if (look.showSource) 10.dp else 0.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (look.showSource) Text(p.communityName, fontSize = 15.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text,
@@ -606,12 +667,11 @@ private fun FeedCard(
             if (look.showPinned && p.pinnedUntil != null) Text("Pinned", fontSize = 12.sp, fontFamily = Serif, fontWeight = FontWeight.Bold, color = ink.text, modifier = Modifier.padding(start = 8.dp))
         }
         if (look.showReason) Text(h.reason, fontSize = 11.sp, color = ink.muted, modifier = Modifier.padding(top = 6.dp))
-        Text(p.title, fontFamily = Serif, fontSize = look.titleSp.sp, lineHeight = (look.titleSp * 1.25f).sp, fontWeight = FontWeight.Bold, color = ink.text,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-        if (look.descLines > 0 && p.description.isNotBlank()) Text(
-            marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.text), fontSize = look.bodySp.sp, lineHeight = (look.bodySp * 1.35f).sp,
-            color = ink.muted, maxLines = look.descLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
-        )
+        // The headline (22 Dec design): what the person wrote about the post, or its name when they wrote nothing. The
+        // files' own names are under it, so nothing is said twice.
+        Text(if (p.description.isBlank() || look.descLines == 0) androidx.compose.ui.text.AnnotatedString(p.title) else marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.text),
+            fontFamily = Serif, fontSize = look.headlineSp.sp, lineHeight = (look.headlineSp * 1.25f).sp, fontWeight = FontWeight.Bold, color = ink.text,
+            maxLines = look.descLines.coerceAtLeast(2), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         // The files: no grey box (round 1). A dotted line between the post's text and its first file and between files
         // (Master, 20 Dec: it didn't show before), in a grey dark enough to see; the solid light line stays between posts.
         Column(Modifier.padding(top = 8.dp)) {

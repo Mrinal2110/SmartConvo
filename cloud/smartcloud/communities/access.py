@@ -33,7 +33,7 @@ STATES = (
 
 def clean_mobile(raw: str, country: str) -> str | None:
     """The number as it is kept ("+919876543210"), or None when it can't be one. India: ten digits starting 6 to 9,
-    with or without +91 or a 0 in front, and not one digit repeated. Elsewhere: 7 to 15 digits."""
+    with or without +91 or a 0 in front, and at least three different digits. Elsewhere: 6 to 14 digits."""
     text = raw.strip()
     if not text or re.search(r"[^\d+\s().-]", text) or "+" in text[1:]:
         return None
@@ -45,10 +45,10 @@ def clean_mobile(raw: str, country: str) -> str | None:
             digits = digits[2:]
         elif len(digits) == 11 and digits.startswith("0"):
             digits = digits[1:]
-        if not re.fullmatch(r"[6-9]\d{9}", digits) or len(set(digits)) == 1:
+        if not re.fullmatch(r"[6-9]\d{9}", digits) or len(set(digits)) < 3:
             return None
         return "+91" + digits
-    return ("+" if text.startswith("+") else "") + digits if 7 <= len(digits) <= 15 else None
+    return ("+" if text.startswith("+") else "") + digits if 6 <= len(digits) <= 14 else None
 
 
 def _state(raw: str) -> str | None:
@@ -186,7 +186,7 @@ OPEN = {
     "DELETE /me", "GET /app/look", "GET /app/latest", "POST /me/push-token", "DELETE /me/push-token", "POST /me/usage",
     # What is already mine: saved files in My Space, my alerts and questions, my own numbers and people.
     "GET /me/saves", "GET /me/marks", "DELETE /publications/{pid}/save", "GET /me/inbox", "POST /me/inbox/{item_id}/read",
-    "GET /me/questions", "GET /me/analytics", "GET /me/people", "GET /me/following", "DELETE /me/followers/{username}",
+    "GET /me/questions", "GET /me/analytics", "GET /me/totals", "PUT /me/space", "GET /me/people", "GET /me/following", "DELETE /me/followers/{username}",
     # Letting go and taking down always work, also after Community was taken away.
     "DELETE /communities/{cid}/follow", "DELETE /people/{username}/follow", "DELETE /people/{username}/friend",
     "DELETE /publications/{pid}", "DELETE /questions/{qid}", "DELETE /discussions/{did}", "DELETE /publications/{pid}/useful",
