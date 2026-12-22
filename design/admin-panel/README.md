@@ -23,7 +23,7 @@ The real panel built from it is in `console/` (how to run it is in `console/READ
 Nothing is merged to main, deployed or released. This branch contains `claude/project-thread-aw10cm` up to `9bf2fae`.
 
 Next steps, in order:
-1. The server changes to one QR code (new `/installs` answer, no Community code), then the panel is tested against it.
+1. Done: the panel works against the one QR code server (`5833659`).
 2. The app build work takes this branch in.
 3. Put the server live, then the panel (workflow `deploy-console.yml`, started by hand), only with Bru's yes.
 4. Sign in once with the real Google account, then scan the QR code with a phone.
