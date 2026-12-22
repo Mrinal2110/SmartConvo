@@ -219,7 +219,7 @@ internal fun CommunityRow(c: Community, note: String? = null, onClick: () -> Uni
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f, fill = false))
                 Verified(c.verified)
             }
             Text(note ?: count(c.followers, "follower"), fontSize = 14.sp, color = Muted, maxLines = 1)

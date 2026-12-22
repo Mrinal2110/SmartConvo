@@ -874,7 +874,7 @@ private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: Fe
                     }
                     alpha = if (on) 1f else 0.75f
                 },
-                tint = if (kind == Fx.USEFUL && on && look.fxTint != "colour") app.smartconvo.ui.Lit else tint,
+                tint = if (kind == Fx.USEFUL && on && look.fxTint != "colour") app.smartconvo.ui.Lit else ink.text,
             )
         }
         if (count != null) Text("$count", fontSize = 11.sp, color = ink.muted, modifier = Modifier.padding(start = 4.dp))

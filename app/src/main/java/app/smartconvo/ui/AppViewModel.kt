@@ -735,7 +735,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // Quick first pass: typed text only, so the document can be asked about in seconds. Scanned pages
                     // are read afterwards in the background and the document is updated in place.
                     val plain = runCatching { Importer.extract(name, bytes, PdfTextSource { b -> PdfBoxTextSource().read(b) }) }.getOrNull()
-                    val scanLater = plain != null && plain.notes.skippedPages.isNotEmpty() && replaceDocId == null
+                    val scanLater = plain != null && (plain.notes.skippedPages.isNotEmpty() || plain.notes.picturePages.isNotEmpty())
                     val extracted = plain ?: run {
                         // Nothing typed to start from (a scan): read it now, page by page.
                         val source = PdfTextSource { b ->
