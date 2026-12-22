@@ -24,10 +24,11 @@ export type Overview = {
 };
 
 export type ReportItem = {
-  target: "community" | "publication"; id: string; count: number; reasons: Record<string, number>;
+  target: "community" | "publication" | "photo"; id: string; count: number; reasons: Record<string, number>;
   details: string[]; first_at: string; last_at: string; title: string | null; community: string | null;
   community_id: string | null; status: string | null; verified: boolean; kind: string | null; mime: string | null;
   allow_saving: boolean; auto_hidden: boolean; owner: string | null; owner_strikes: number;
+  photo_url?: string | null;
 };
 
 export type Community = {
