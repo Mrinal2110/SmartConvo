@@ -12,6 +12,10 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-tours'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 34]
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space (the emulator's data partition needs ~7.4 GB)
@@ -31,16 +35,16 @@ jobs:
       - name: Run screenshot tour on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: ./.github/scripts/ui-tour.sh app.smartconvo.ExperimentTourTest
+          script: ./.github/scripts/ui-tour.sh app.smartconvo.SpotlightTourTest
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true # artifact storage can be full; the tour script also prints each screenshot into the log
         with:
-          name: ui-screenshots
+          name: spotlight-${{ matrix.api }}
           path: screenshots
