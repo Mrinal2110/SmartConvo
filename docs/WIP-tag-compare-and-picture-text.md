@@ -44,9 +44,9 @@ Skipped: scans that already have hidden text, tiny icons, repeats of the same lo
 | `picture-text-blind` (background slide, turned page, bill as a picture) | 14 | - | 14 | 14 |
 | `picture-office` (Word and PowerPoint) | 11 | 0 | not blind | 11 |
 | `picture-office-blind` | 8 | - | 5 (3 wrong answers) | 7 |
-| `picture-office-blind2` | 11 | - | 11 | 11 |
+| `picture-office-blind2` | 12 | - | 12 | 12 |
 
-The Word and PowerPoint sets also ask about typed text: first run 3 of 4 and 5 of 5. Known misses, both "not found": the total of the hotel bill, who approved the claim.
+The Word and PowerPoint sets also ask about typed text: first run 3 of 4 and 4 of 4. Known misses, both "not found": the total of the hotel bill, who approved the claim.
 
 The tests use Tesseract in place of the phone's ML Kit reader, and are skipped where Tesseract isn't installed.
 
