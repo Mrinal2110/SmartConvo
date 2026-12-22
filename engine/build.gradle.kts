@@ -1,3 +1,7 @@
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import java.util.Random
+import java.util.zip.GZIPOutputStream
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -35,4 +39,23 @@ tasks.withType<Test>().configureEach {
     systemProperty("smartconvo.realdocs.dir", providers.gradleProperty("smartconvo.realdocs").getOrElse(""))
     testLogging.showStandardStreams = providers.gradleProperty("smartconvo.showTestOutput").isPresent
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
+
+// The engine's lists go into the app packed (engine/knowledge/Packed.kt reads them back and must match this). The readable
+// files stay in src/main/resources/knowledge.
+tasks.processResources {
+    doLast {
+        val from = destinationDir.resolve("knowledge")
+        val to = destinationDir.resolve("d").apply { mkdirs() }
+        from.listFiles().orEmpty().forEach { f ->
+            val hash = MessageDigest.getInstance("SHA-256").digest(f.name.toByteArray())
+            val plain = f.readBytes()
+            val bytes = if (f.name.endsWith(".gz")) plain
+                else ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(plain) } }.toByteArray()
+            val key = ByteArray(bytes.size)
+            Random(hash.drop(6).take(8).fold(0L) { a, b -> (a shl 8) or (b.toLong() and 0xff) }).nextBytes(key)
+            to.resolve(hash.take(6).joinToString("") { "%02x".format(it) }).writeBytes(ByteArray(bytes.size) { (bytes[it].toInt() xor key[it].toInt()).toByte() })
+        }
+        from.deleteRecursively()
+    }
 }

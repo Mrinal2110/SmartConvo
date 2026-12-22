@@ -16,7 +16,7 @@ object MedicineNames {
 
     private val byKey: Map<String, Brand> by lazy {
         val out = HashMap<String, Brand>(300_000)
-        MedicineNames::class.java.classLoader!!.getResourceAsStream("knowledge/medicines.tsv.gz")?.let { GZIPInputStream(it) }?.bufferedReader(Charsets.UTF_8)?.useLines { lines ->
+        app.smartconvo.engine.knowledge.Packed.open("medicines.tsv.gz")?.let { GZIPInputStream(it) }?.bufferedReader(Charsets.UTF_8)?.useLines { lines ->
             for (l in lines) {
                 if (l.startsWith("#")) continue
                 val tab = l.indexOf('\t'); if (tab <= 0) continue

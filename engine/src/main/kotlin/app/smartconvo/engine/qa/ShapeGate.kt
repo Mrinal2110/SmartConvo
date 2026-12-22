@@ -83,7 +83,7 @@ object ShapeGate {
 
     private val SHORT_FORMS: Map<String, List<String>> by lazy {
         @Suppress("UNCHECKED_CAST")
-        val d = ShapeGate::class.java.classLoader?.getResourceAsStream("knowledge/places.json")?.bufferedReader(Charsets.UTF_8)
+        val d = app.smartconvo.engine.knowledge.Packed.open("places.json")?.bufferedReader(Charsets.UTF_8)
             ?.use { app.smartconvo.engine.knowledge.Json.parse(it.readText()) as Map<String, Any?> }.orEmpty()
         val m = HashMap<String, MutableList<String>>()
         (d["short_forms"] as? Map<String, Any?>)?.forEach { (k, v) -> m.getOrPut(k.lowercase()) { mutableListOf() } += (v as? List<*>).orEmpty().map { it.toString() } }

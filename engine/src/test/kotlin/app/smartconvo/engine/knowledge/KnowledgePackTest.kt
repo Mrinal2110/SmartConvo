@@ -26,7 +26,7 @@ class KnowledgePackTest {
         assertEquals(7, m.packVersion)
         val files = assertNotNull(KnowledgePack.files(m, ::res))
         val bundled = Knowledge.bundled
-        val k = Knowledge.load { name -> files[name] ?: Knowledge::class.java.classLoader!!.getResourceAsStream("knowledge/$name")?.bufferedReader()?.readText() }
+        val k = Knowledge.load { name -> files[name] ?: Packed.open(name)?.bufferedReader()?.readText() }
         assertEquals(7, k.packVersion)
         assertTrue(k.synonyms.any { it.name == "test pack" })
         assertEquals(bundled.units.size, k.units.size)

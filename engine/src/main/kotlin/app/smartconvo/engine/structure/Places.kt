@@ -16,7 +16,7 @@ import app.smartconvo.engine.structure.StructureQuestions.Companion.cite
 object Places {
     private val raw: Map<String, Any?> by lazy {
         @Suppress("UNCHECKED_CAST")
-        Places::class.java.classLoader!!.getResourceAsStream("knowledge/places.json")?.bufferedReader(Charsets.UTF_8)?.use { Json.parse(it.readText()) as Map<String, Any?> }.orEmpty()
+        app.smartconvo.engine.knowledge.Packed.open("places.json")?.bufferedReader(Charsets.UTF_8)?.use { Json.parse(it.readText()) as Map<String, Any?> }.orEmpty()
     }
     @Suppress("UNCHECKED_CAST") private val cities: Map<String, String> by lazy { (raw["cities"] as? Map<String, String>).orEmpty() + (raw["alias_states"] as? Map<String, String>).orEmpty() }
     @Suppress("UNCHECKED_CAST") private val districts: Map<String, String> by lazy { (raw["districts"] as? Map<String, String>).orEmpty() }
