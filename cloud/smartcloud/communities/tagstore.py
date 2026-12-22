@@ -21,9 +21,9 @@ from .api import Caller, _fs, _now, caller
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
-KINDS = ("school", "books", "society", "coaching", "other")
+KINDS = ("school", "books", "society", "coaching", "government", "company", "residents", "other")
 POPULAR_SCAN = 400       # hashtags read for the picker, most used first
-PER_KIND = 40            # at most this many per kind on the phone
+TOTAL = 150              # the phone shows this many, the most used across every upload (Bru, 21 Dec: 100 to 150)
 HIDDEN_TTL = 600         # seconds the hidden list is cached
 
 
@@ -72,12 +72,13 @@ def forget_hidden() -> None:
     _hidden["at"] = 0.0
 
 
-def popular(db, scan: int = POPULAR_SCAN, per_kind: int = PER_KIND) -> dict[str, list[dict]]:
-    """Most used hashtags by kind, pinned ones first. Hidden ones and ones no live upload carries are left out."""
+def popular(db, scan: int = POPULAR_SCAN, total: int = TOTAL) -> dict[str, list[dict]]:
+    """The [total] most used hashtags, sorted into the kinds of community that use them, pinned ones first. Hidden ones and ones no live upload carries are left out."""
     fs = _fs()
     groups: dict[str, list[dict]] = {k: [] for k in KINDS}
     pinned: list[tuple[str, dict]] = []
-    seen = set()
+    seen: set[str] = set()
+    shown = 0
     for s in db.collection("hashtags").where(filter=fs.FieldFilter("pinned", "==", True)).limit(200).stream():
         pinned.append((s.id, s.to_dict() or {}))
     rest = db.collection("hashtags").order_by("uses", direction=fs.Query.DESCENDING).limit(scan).stream()
@@ -87,16 +88,18 @@ def popular(db, scan: int = POPULAR_SCAN, per_kind: int = PER_KIND) -> dict[str,
         seen.add(sid)
         if d.get("uses", 0) <= 0 and not d.get("pinned"):
             continue
-        g = groups[kind_of(d)]
-        if len(g) < per_kind:
-            g.append({"tag": d["tag"], "uses": max(0, int(d.get("uses", 0))), "pinned": bool(d.get("pinned"))})
+        if shown >= total:
+            break
+        groups[kind_of(d)].append({"tag": d["tag"], "uses": max(0, int(d.get("uses", 0))), "pinned": bool(d.get("pinned"))})
+        shown += 1
     return groups
 
 
 @router.get("/hashtags")
-def list_hashtags(c: Caller = Depends(caller), per_kind: int = Query(default=PER_KIND, ge=1, le=100)) -> dict:
-    """The # picker: popular hashtags grouped by the kind of community that uses them."""
-    groups = popular(backend.get().db, per_kind=per_kind)
+def list_hashtags(c: Caller = Depends(caller), total: int = Query(default=TOTAL, ge=1, le=TOTAL)) -> dict:
+    """The # picker: the most used hashtags, grouped by the kind of community that uses them, busiest group first."""
+    groups = popular(backend.get().db, total=total)
+    order = sorted((k for k in KINDS if groups[k]), key=lambda k: -sum(t["uses"] for t in groups[k]))
     # Use counts are for DoRe Console only (Bru, 19 Dec): phones get the order, never the numbers.
     return {"groups": [{"kind": k, "tags": [{"tag": t["tag"], "pinned": t["pinned"]} for t in groups[k]]}
-                       for k in KINDS if groups[k]]}
+                       for k in order]}
