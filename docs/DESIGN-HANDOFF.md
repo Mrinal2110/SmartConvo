@@ -36,6 +36,7 @@ Run the same two lines again to get the latest version. They replace your copies
 | Answer or remove a question | `POST /questions/{qid}/answer`, `DELETE /questions/{qid}` |
 | Own analytics | `GET /me/analytics` |
 | Save one file of a post, or take it out | `PUT`, `DELETE /publications/{pid}/save?file=N` |
+| The 150 most used hashtags, in groups | `GET /hashtags` |
 | Count a person who opened a file (once each) | `PUT /publications/{pid}/view?file=N` |
 
 `poster_ratio` is the poster's width divided by its height. Above 1.15 the poster goes across the top. Otherwise it sits on the left with the name on its right. A post needs only a description and its files.
@@ -51,12 +52,25 @@ Files are numbered from 0. Each file in a post now comes with `views` and its ow
 - Alerts to the owner when someone asks a new question.
 - The console page that shows a new community's role and proof.
 
+## Settled before this design round
+
+These were decided on 18 to 20 December and are in the app's code, mostly in the comments of `HomeFeed.kt`, `SpaceScreen.kt`, `Keywords.kt` and `Dock.kt`. Read those comments before changing a screen. A newer decision in this note wins.
+
+- The top bar on Home is #, the logo and the bell. It hides as one piece on the way down and returns on a small scroll up.
+- With a hashtag filter on, # becomes a cross and the dock shows the filter.
+- People pick up to 21 hashtags. Use counts are shown only in the console.
+- Posts carry no hashtags of their own. The lines between posts are one light grey. Double tap does nothing.
+- My Space has thin lines between rows and no Chat button, because tapping the file opens its chat.
+- Swiping a My Space row to the right shows Tag and Delete. The prototype doesn't show this swipe.
+
 ## Rules to keep
 
-- Chat is in two places only: My Space, where tapping a file opens it, and the file's details on Home, behind a button. Community pages, profiles and the reader have no chat.
+- Chat is only in My Space, where tapping a file opens it. Home, community pages, profiles and the reader have no chat.
 - Files are bookmarked, never posts. Only the file someone picks goes to My Space.
-- A post's files sit in one block. Two or more fold into one line that opens in place.
+- A post's files sit in one block. Several files show as a small fan of pages. Tapping it opens them all from the bottom, and the post never changes size.
 - The reader's hashtags sit at both edges of Home and light up for the posts on screen, as in the app.
+- A file's details have Read, Save to My Space, and Download only if the owner allows it.
+- Whatever opens from the bottom blurs the page behind it.
 - Spotlight lives only inside the chat with one file. The chat screen stays still and the page behind it moves.
 - Reopening a chat counts as a new visit: the page is blurred until the next answer.
 - Only people follow. A community can't follow anything.

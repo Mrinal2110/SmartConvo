@@ -26,8 +26,8 @@ Each of these can be tried in the [clickable prototype](https://claude.ai/artifa
 | Area | Decision |
 | --- | --- |
 | Bookmark | Belongs to a file, never to a post. If a post has three files, only the one you pick goes to My Space, marked with the community it came from. Nothing is downloaded. Undo is offered. |
-| Download | A button in the file’s details, one file at a time, shown only if the publisher allows it. There are no checkboxes on Home. |
-| Ask | Gone as a word. Chat is in two places only. In My Space, tapping a file opens its chat. On Home, Chat is a button inside the file’s details. Community pages, profiles and the reader have no chat. Read is at the top of every chat. |
+| Download | A button in the file’s details, one file at a time. If the owner doesn’t allow it, the button isn’t there and Read and Save fill the row. There are no checkboxes on Home. |
+| Ask | Gone as a word. Chat is only in My Space, where tapping a file opens it. Home, community pages, profiles and the reader have no chat. Read is at the top of every chat. |
 | Camera | Removed for this release, with no photo or image uploads. Pictures inside a document are fine. |
 | File details | In My Space, the row itself grows into the details and the others move down. Everywhere else, tapping a file brings its details up from the bottom: name, pages, how many people opened it, comments, words, reading time, tables, pictures and keywords, then Save to My Space, Read and Download. On your own files it shows how many found it useful and saved it, with no Save. Facts about the file only, never amounts, names or statements. |
 | Search | The icon unrolls into a box and pushes the title aside, then folds back. |
@@ -36,6 +36,8 @@ Each of these can be tried in the [clickable prototype](https://claude.ai/artifa
 | Dock | Raised above the page, in the same place on every page, with a solid marker that slides to the current tab. Other icon buttons get a raised square behind them. |
 
 The bulb lights up with a glow, a ring and rising embers. Repost has its half turn and rings. Both play once when turned on, and the console can change or switch them off. The logo is always the drawn dore mark, never typed in a font.
+
+The # button opens the 150 most used hashtags across all uploads, grouped by kind of community, with a search box. People pick up to 21 and tap the tick at the top. Their hashtags sit at both edges of Home and light up for the posts on screen. Tapping one shows only those posts, and the dock shows the filter so it can be cleared.
 
 ### Chat
 
@@ -49,7 +51,7 @@ The bulb lights up with a glow, a ring and rising embers. Repost has its half tu
 
 | Area | Decision |
 | --- | --- |
-| A post | A description and its files. No separate title. Who posted it is on the left, and “2 hours ago” is on the right. The files sit in one block. Two or more fold into one line, such as “5 files”, that opens in place. A dotted line separates them from the bulb and Repost. Your hashtags sit at both edges of Home, and the ones in the posts on screen light up. |
+| A post | A description and its files. No separate title. Who posted it is on the left, and “2 hours ago” is on the right. The files sit in one block, with a dotted line before the bulb and Repost. Several files show as a small fan of pages. Tapping it opens them all from the bottom, in one strip to swipe through, and the post never changes size. Whatever opens this way blurs the page behind it. |
 | New post | Description, files, and an image if there is one. Nothing else is asked. |
 | Uploading | No paper plane. A real percentage, then the system reads the file and its keywords appear one by one. |
 | Who follows whom | Only people follow. Following a person brings posts from all their communities. Following one community brings only that community’s posts. A community can’t follow anything. |
@@ -57,7 +59,7 @@ The bulb lights up with a glow, a ring and rising embers. Repost has its half tu
 | Community page | Its own poster, then documents, followers, found useful and doubts. Two layouts: a wide poster goes across the top, and a tall or square one sits on the left with the name on its right. In lists, posters sit in two columns and keep their own shape. Three tabs: Documents, Doubts, Questions. Doubts are about a document. Questions are about the community. |
 | Profile | Followers and following, where following lists people and communities together. Tabs: Communities, Activity, Analytics. |
 | Own analytics | Only the owner sees it. New followers, found useful, kept and doubts, this week against the week before, and the documents people react to most. Counts only, never who. |
-| Community and profile header | One scroll-away motion on every page. Each part at the top fades and blurs as it reaches the edge, then the name settles into the top bar. |
+| Community and profile header | One scroll-away motion on every page. Each part at the top fades and blurs as it reaches the edge, then the name settles into the top bar. On Home, My Space and Community, the whole top bar leaves together on the way down and comes back together on a small scroll up. |
 | Creating a community | Two short steps. First the poster, name, kind and what it will post. Then who you are (I work here, I’m a member, I’m in the audience), what readers can do (Read, Ask, Download) and one promise to post only documents it may share. An official website or email is optional and only needed for the verified mark. Posts never ask these again. |
 | Reader | Keeps the original’s headings, numbering, columns and tables, so everyone sees the same document. Tapping a passage opens its comments. The list scrolls, and the box to add one stays in place. |
 | Activity, Saved, uploads | No book covers or large images. Compact rows. Saved moves into My Space. |
