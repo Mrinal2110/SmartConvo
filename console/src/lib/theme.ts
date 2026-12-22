@@ -1,40 +1,18 @@
-import { useSyncExternalStore } from "react";
+/** Light, dark, or whatever the computer uses. Remembered in this browser. */
+export type Look = "" | "light" | "dark";
+const KEY = "dore-admin-look";
 
-/** The app's two looks (light, black) plus a softer charcoal dark. */
-export type Mode = "light" | "dark" | "black";
-export const MODES: { value: Mode; label: string }[] = [
-  { value: "black", label: "Black" }, { value: "dark", label: "Dark" }, { value: "light", label: "Light" },
-];
-const KEY = "dore-console-theme";
-
-function read(): Mode {
-  const t = document.documentElement.dataset.theme;
-  return t === "dore-black" ? "black" : t === "dore-dark" ? "dark" : "light";
+export function savedLook(): Look {
+  try {
+    const v = localStorage.getItem(KEY);
+    return v === "light" || v === "dark" ? v : "";
+  } catch {
+    return ""; // storage is off: follow the computer
+  }
 }
 
-function apply(mode: Mode) {
-  document.documentElement.dataset.theme = `dore-${mode}`;
-}
-
-export function initTheme() {
-  let saved: string | null = null;
-  try { saved = localStorage.getItem(KEY); } catch { /* storage off: use the system setting */ }
-  const mode: Mode = saved === "light" || saved === "dark" || saved === "black"
-    ? saved : matchMedia("(prefers-color-scheme: dark)").matches ? "black" : "light";
-  apply(mode);
-}
-
-export function setTheme(mode: Mode) {
-  try { localStorage.setItem(KEY, mode); } catch { /* not remembered, still applied */ }
-  apply(mode);
-}
-
-function subscribe(cb: () => void) {
-  const mo = new MutationObserver(cb);
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  return () => mo.disconnect();
-}
-
-export function useTheme(): Mode {
-  return useSyncExternalStore(subscribe, read, () => "light");
+export function setLook(look: Look) {
+  if (look) document.documentElement.dataset.theme = look;
+  else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem(KEY, look); } catch { /* applied, not remembered */ }
 }

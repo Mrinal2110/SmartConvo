@@ -1,0 +1,3 @@
+const P=['waiting','reports','people','codes','communities','posts','hashtags','own','controls','switches','policies','numbers','record','staff'];
+module.exports=async({mk,go,ok,errs,K})=>{const p=await mk(K.boss);for(const g of P){await go(p,g);const t=await p.innerText('#main');console.log('==',g,'|',t.replace(/\s+/g,' ').slice(0,420));if(/undefined|NaN|\[object/.test(t))console.log('BAD TEXT',g);await p.screenshot({path:'/tmp/srv/L-'+g+'.png',fullPage:true})}
+const q=await mk(K.mod);for(const g of ['waiting','reports','communities','posts','hashtags','own','numbers','record']){await go(q,g);if(/undefined|NaN/.test(await q.innerText('#main')))console.log('BAD mod',g)}};

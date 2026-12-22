@@ -1,232 +1,207 @@
-import { IconAlertTriangle, IconChevronDown, IconX } from "@tabler/icons-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { change } from "../lib/format";
+import { X } from "lucide-react";
+import {
+  createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState,
+} from "react";
+import { createPortal } from "react-dom";
 
-export function PageHeader({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
+export function Head({ title, sub, children }: { title: ReactNode; sub: ReactNode; children?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-3 mb-4">
-      <div>
-        <h1 className="title-serif">{title}</h1>
-        {sub && <p className="muted text-sm mt-1">{sub}</p>}
-      </div>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    <header className="head">
+      <div><h1>{title}</h1><p className="sub">{sub}</p></div>
+      {children && <div className="tools">{children}</div>}
     </header>
   );
 }
 
-export function Card({ title, children, className = "", action }: {
-  title?: string; children: ReactNode; className?: string; action?: ReactNode;
+export function Seg<T extends string | number>({ value, options, onChange, label }: {
+  value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string;
 }) {
   return (
-    <section className={`rounded-box bg-base-100 border hairline p-4 min-w-0 ${className}`}>
-      {title && (
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h2 className="eyebrow">{title}</h2>
-          {action}
-        </div>
-      )}
-      {children}
-    </section>
-  );
-}
-
-export function Stat({ label, value, cur, prev, hint, lead = false, children }: {
-  label: string; value: string; cur?: number | null; prev?: number | null; hint?: string; lead?: boolean; children?: ReactNode;
-}) {
-  const c = cur !== undefined && prev !== undefined ? change(cur, prev) : null;
-  return (
-    <div className="min-w-0">
-      <div className="text-xs muted truncate">{label}</div>
-      <div className={`mt-1 ${lead ? "text-[28px] leading-8" : "text-[24px] leading-7"} font-semibold tracking-tight tabular-nums`}>
-        {value}
-      </div>
-      <div className="text-xs muted mt-1 min-h-4 truncate">
-        {c ? (
-          <span>
-            <span className={`font-semibold ${c.dir === "up" ? "text-success" : c.dir === "down" ? "text-error" : ""}`}>
-              {c.dir === "up" ? "▲ " : c.dir === "down" ? "▼ " : ""}{c.text.replace(/^[+-]/, "")}
-            </span> vs previous period
-          </span>
-        ) : hint}
-      </div>
-      {children && <div className="mt-2">{children}</div>}
+    <div className="seg" role="group" aria-label={label}>
+      {options.map(([v, n]) => <button type="button" key={String(v)} aria-pressed={v === value} onClick={() => onChange(v)}>{n}</button>)}
     </div>
   );
 }
 
-/** Rarely needed detail, closed until asked for. */
-export function More({ title, sub, children, open = false }: { title: string; sub?: string; children: ReactNode; open?: boolean }) {
-  return (
-    <details className="more rounded-box bg-base-100 border hairline" open={open}>
-      <summary className="flex items-center gap-3 px-4 py-3 cursor-pointer select-none">
-        <span className="font-semibold text-[13px]">{title}</span>
-        {sub && <span className="muted text-xs truncate">{sub}</span>}
-        <IconChevronDown size={16} stroke={1.75} className="chev ml-auto muted transition-transform" />
-      </summary>
-      <div className="px-3 pb-3">{children}</div>
-    </details>
-  );
+export function Switch({ on, label, disabled, onChange }: { on: boolean; label: string; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return <input type="checkbox" role="switch" className="sw" aria-label={label} checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />;
 }
 
-export function Loading({ label = "Loading" }: { label?: string }) {
+export function Find({ value, label, onChange }: { value: string; label: string; onChange: (v: string) => void }) {
+  return <input className="f" type="search" aria-label={label} placeholder={label} value={value} style={{ width: 220 }} onChange={(e) => onChange(e.target.value)} />;
+}
+
+export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>;
+export const Wait = ({ children = "Loading" }: { children?: ReactNode }) => <p className="wait" role="status">{children}</p>;
+
+export function Problem({ error, retry }: { error: unknown; retry?: () => void }) {
   return (
-    <div className="flex items-center gap-3 muted text-sm py-10 justify-center" role="status">
-      <span className="loading loading-spinner loading-sm" /> {label}
+    <div className="err" role="alert">
+      <span>{error instanceof Error ? error.message : "That didn’t work."}</span>
+      {retry && <button className="link" onClick={retry}>Try again</button>}
     </div>
   );
 }
 
-export function ErrorBox({ error }: { error: unknown }) {
-  const msg = error instanceof Error ? error.message : "Something went wrong";
-  return (
-    <div role="alert" className="alert bg-base-200 border hairline text-sm">
-      <IconAlertTriangle size={18} stroke={1.5} className="text-error" />
-      <span>{msg}</span>
-    </div>
-  );
+/** What a query shows before it has something to list. */
+export function Loaded({ q, children }: { q: { isLoading: boolean; error: unknown; refetch: () => unknown }; children: ReactNode }) {
+  if (q.isLoading) return <Wait />;
+  if (q.error) return <Problem error={q.error} retry={() => q.refetch()} />;
+  return <>{children}</>;
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <div className="muted text-sm py-10 text-center">{children}</div>;
+export function KV({ rows }: { rows: (readonly [string, ReactNode] | false | null | undefined)[] }) {
+  return <dl className="kv">{rows.filter((r) => !!r).map(([k, v]) => <Pair key={k} k={k} v={v} />)}</dl>;
 }
+const Pair = ({ k, v }: { k: string; v: ReactNode }) => <><dt>{k}</dt><dd>{v}</dd></>;
 
-export function Badge({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "danger" | "ok" | "warn" | "gold" }) {
-  const cls = {
-    plain: "bg-base-200 text-base-content",
-    danger: "bg-error/12 text-error",
-    ok: "bg-success/50 text-base-content",
-    warn: "bg-warning/60 text-base-content",
-    gold: "border border-accent text-[var(--dore-gold-text)] bg-transparent",
-  }[tone];
-  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
-}
-
-export function statusTone(s: string | null | undefined): "plain" | "danger" | "ok" | "warn" {
-  if (s === "removed" || s === "failed") return "danger";
-  if (s === "hidden") return "warn";
-  if (s === "active" || s === "ready") return "ok";
-  return "plain";
-}
-
-export function Segmented<T extends string | number>({ value, options, onChange, label }: {
-  value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="inline-flex p-[3px] border hairline rounded-full bg-base-100">
-      {options.map((o) => (
-        <button
-          key={String(o.value)}
-          role="radio"
-          aria-checked={o.value === value}
-          onClick={() => onChange(o.value)}
-          className={`h-7 px-3 rounded-full text-xs whitespace-nowrap transition-colors ${o.value === value ? "bg-primary text-primary-content font-semibold" : "muted font-medium hover:text-base-content"}`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** A side panel for one item. Esc or the close button shuts it. */
-export function Drawer({ open, onClose, title, children, footer }: {
-  open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
+/** A value that settles before it is used, so typing doesn't ask the server on every letter. */
+export function useSettled<T>(value: T, ms = 250): T {
+  const [v, setV] = useState(value);
   useEffect(() => {
-    if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    ref.current?.focus();
-    return () => window.removeEventListener("keydown", k);
-  }, [open, onClose]);
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-40 flex justify-end">
-      <div className="absolute inset-0 bg-neutral/30" onClick={onClose} aria-hidden />
-      <aside
-        ref={ref}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="relative h-full w-full max-w-[560px] bg-base-100 border-l hairline flex flex-col outline-none"
-        style={{ animation: "drawer-in var(--dore-panel) var(--dore-ease-enter)" }}
-      >
-        <div className="flex items-start justify-between gap-4 p-6 border-b hairline">
-          <h2 className="title-serif text-[24px] leading-7">{title}</h2>
-          <button className="btn btn-ghost btn-sm btn-square" onClick={onClose} aria-label="Close">
-            <IconX size={18} stroke={1.5} />
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto p-6">{children}</div>
-        {footer && <div className="border-t hairline p-4 flex flex-wrap gap-2 justify-end">{footer}</div>}
-      </aside>
-    </div>
-  );
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
 }
 
-/** Confirmation that asks for a reason (and optionally a typed confirmation) before a change. */
-export function ReasonDialog({ open, title, body, confirm, danger, reasons, needNote, typeToConfirm, onCancel, onConfirm, busy }: {
-  open: boolean; title: string; body?: ReactNode; confirm: string; danger?: boolean;
-  reasons?: { value: string; label: string }[]; needNote?: boolean; typeToConfirm?: string;
-  onCancel: () => void; onConfirm: (v: { reason: string; note: string }) => void; busy?: boolean;
-}) {
-  const [reason, setReason] = useState(reasons?.[0]?.value ?? "");
-  const [note, setNote] = useState("");
-  const [typed, setTyped] = useState("");
+export function Drawer({ title, sub, onClose, children }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const desk = useContext(DeskContext);
+  const setHost = desk?.setHost;
   useEffect(() => {
-    if (open) { setReason(reasons?.[0]?.value ?? ""); setNote(""); setTyped(""); }
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!open) return null;
-  const ok = (!needNote || note.trim().length > 0) && (!typeToConfirm || typed === typeToConfirm);
+    const d = ref.current!;
+    if (!d.open) d.showModal();
+    setHost?.(d); // the toast has to sit inside the dialog, or it can't be tapped
+    return () => setHost?.(null);
+  }, [setHost]);
   return (
-    <dialog open className="modal modal-open" aria-label={title}>
-      <div className="modal-box bg-base-100 border hairline rounded-box">
-        <h3 className="title-serif text-[24px] leading-7">{title}</h3>
-        {body && <div className="text-sm mt-3">{body}</div>}
-        {reasons && (
-          <label className="block mt-4">
-            <span className="eyebrow">Reason</span>
-            <select className="select select-sm w-full mt-1" value={reason} onChange={(e) => setReason(e.target.value)}>
-              {reasons.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-            </select>
-          </label>
-        )}
-        <label className="block mt-4">
-          <span className="eyebrow">{needNote ? "Note (needed)" : "Note (optional)"}</span>
-          <textarea className="textarea textarea-sm w-full mt-1" rows={2} maxLength={280} value={note}
-            onChange={(e) => setNote(e.target.value)} />
-        </label>
-        {typeToConfirm && (
-          <label className="block mt-4">
-            <span className="eyebrow">Type <code className="normal-case">{typeToConfirm}</code> to confirm</span>
-            <input className="input input-sm w-full mt-1 font-mono" value={typed} onChange={(e) => setTyped(e.target.value)} />
-          </label>
-        )}
-        <div className="modal-action">
-          <button className="btn btn-ghost btn-sm" onClick={onCancel}>Cancel</button>
-          <button className={`btn btn-sm ${danger ? "btn-error" : "btn-primary"}`} disabled={!ok || busy}
-            onClick={() => onConfirm({ reason, note })}>
-            {busy && <span className="loading loading-spinner loading-xs" />}{confirm}
-          </button>
+    <dialog id="draw" ref={ref} aria-label="Details" onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClick={(e) => e.target === ref.current && onClose()}>
+      <div className="in">
+        <div className="hd">
+          <div><h2>{title}</h2>{sub && <span className="meta">{sub}</span>}</div>
+          <button className="x" aria-label="Close" onClick={onClose}><X className="i" /></button>
         </div>
+        {children}
       </div>
-      <div className="modal-backdrop bg-neutral/30" onClick={onCancel} />
     </dialog>
   );
 }
 
-export function Toast({ text, onDone }: { text: string | null; onDone: () => void }) {
+// ---------------------------------------------------------------- asking, and saying what happened
+
+export type Answer = { choice: string; note: string; fields: FormData };
+export type Question = {
+  title: string; body?: ReactNode; yes: string; stop?: boolean;
+  choices?: readonly (readonly [string, string])[];
+  /** Label of the note field. Leave out for no note. */
+  note?: string; noteNeeded?: boolean;
+  /** The person must type this exactly. */
+  type?: string;
+  extra?: ReactNode;
+  /** The dialog stays open, with the problem in it, until this finishes. */
+  run: (a: Answer) => Promise<unknown>;
+};
+type Desk = {
+  ask: (q: Question) => void;
+  /** A line at the bottom, with Undo when the step can be taken back. */
+  say: (text: string, undo?: () => Promise<unknown>) => void;
+  /** Run one step: say what happened, offer Undo, or say why it failed. */
+  act: (run: () => Promise<unknown>, done: string, undo?: () => Promise<unknown>) => Promise<boolean>;
+  setHost: (d: HTMLDialogElement | null) => void;
+};
+const DeskContext = createContext<Desk | null>(null);
+export function useDesk(): Desk {
+  const d = useContext(DeskContext);
+  if (!d) throw new Error("useDesk outside DeskProvider");
+  return d;
+}
+const message = (e: unknown) => (e instanceof Error ? e.message : "That didn’t work.");
+
+export function DeskProvider({ children, refresh }: { children: ReactNode; refresh: () => void }) {
+  const [q, setQ] = useState<Question | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo?: () => Promise<unknown> } | null>(null);
+  const [host, setHost] = useState<HTMLDialogElement | null>(null);
+  const say = useCallback<Desk["say"]>((text, undo) => setToast({ text, undo }), []);
+  const act = useCallback<Desk["act"]>(async (run, done, undo) => {
+    setToast(null); // an older step's Undo must not be there to tap while this one saves
+    try {
+      await run();
+      setToast({ text: done, undo });
+      return true;
+    } catch (e) {
+      setToast({ text: message(e) });
+      return false;
+    } finally {
+      refresh();
+    }
+  }, [refresh]);
   useEffect(() => {
-    if (!text) return;
-    const t = setTimeout(onDone, 3500);
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), toast.undo ? 9000 : 5000);
     return () => clearTimeout(t);
-  }, [text, onDone]);
-  if (!text) return null;
-  return (
-    <div className="toast toast-end z-50" role="status">
-      <div className="alert bg-neutral text-neutral-content text-sm">{text}</div>
+  }, [toast]);
+  const desk = useMemo<Desk>(() => ({ ask: setQ, say, act, setHost }), [say, act]);
+  const line = (
+    <div id="toast" role="status">
+      {toast && (
+        <div>
+          <span>{toast.text}</span>
+          {toast.undo ? <button onClick={() => { const u = toast.undo!; setToast(null); void act(u, "Undone"); }}>Undo</button> : <span />}
+        </div>
+      )}
     </div>
+  );
+  return (
+    <DeskContext value={desk}>
+      {children}
+      {q && <Ask q={q} close={() => setQ(null)} refresh={refresh} />}
+      {createPortal(line, host ?? document.body)}
+    </DeskContext>
+  );
+}
+
+function Ask({ q, close, refresh }: { q: Question; close: () => void; refresh: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  useEffect(() => { if (!ref.current!.open) ref.current!.showModal(); }, []);
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fields = new FormData(e.currentTarget);
+    setBusy(true);
+    setErr(null);
+    try {
+      await q.run({ choice: String(fields.get("choice") ?? ""), note: String(fields.get("note") ?? "").trim(), fields });
+      close();
+    } catch (x) {
+      setErr(x);
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+  return (
+    <dialog id="ask" ref={ref} aria-label={q.title} onCancel={(e) => { e.preventDefault(); if (!busy) close(); }}>
+      <form onSubmit={submit}>
+        <h2>{q.title}</h2>
+        {q.body && <p className="sub">{q.body}</p>}
+        {q.choices && (
+          <label className="lb">Why
+            <select className="f" name="choice">{q.choices.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+          </label>
+        )}
+        {q.extra}
+        {q.type && <label className="lb">Type {q.type} to confirm<input className="f" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} /></label>}
+        {q.note && <label className="lb">{q.note}<input className="f" name="note" maxLength={280} autoComplete="off" required={q.noteNeeded} /></label>}
+        {!!err && <Problem error={err} />}
+        <div className="acts">
+          <button type="button" className="b q" disabled={busy} onClick={close}>Cancel</button>
+          <button className={`b ${q.stop ? "kstop" : "k"}`} disabled={busy || (!!q.type && typed.trim() !== q.type)}>{busy ? "Working" : q.yes}</button>
+        </div>
+      </form>
+    </dialog>
   );
 }
