@@ -1554,7 +1554,7 @@ class AnswerEngine(
 
     companion object {
         private const val SOURCE_CHANGED = "This source changed. Please select it again."
-        private val CHECKED_ROUTES = setOf("invoice", "expiry", "percent", "per-period", "age", "tenure", "range", "medical")
+        private val CHECKED_ROUTES = setOf("invoice", "paper", "expiry", "percent", "per-period", "age", "tenure", "range", "medical")
         private val REUSE_AMOUNT = Regex("\\b(that|this|it)\\b", RegexOption.IGNORE_CASE)
         private val REUSE_WORDS = setOf("that", "this", "it", "amount", "figure", "number", "value")
         private val ID_LABEL = Regex("(?i)\\b(id|serial|code|sku|account|number)\\b")

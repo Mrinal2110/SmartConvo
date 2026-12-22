@@ -218,7 +218,7 @@ object ShapeGate {
         if ((plan.kind == QuestionPlan.Kind.NAME || plan.kind == QuestionPlan.Kind.PERSON) && !Regex("(?i)\\b(e-?mail|mail|website|site|url|contact|phone|mobile|address)\\b").containsMatchIn(q) &&
             Regex("^\\s*(\\S+@\\S+|https?://\\S+|www\\.\\S+|[+\\d][\\d\\s-]{7,})\\s*$").matches(value.trim().trimEnd('.'))) return "a contact, not a name"
         // "What is the total amount payable?" answered "The INVOICE NO is INV/26-27/4353 DATE: 12-May-2026": its only numbers are a date and a code.
-        if (plan.kind == QuestionPlan.Kind.MONEY) {
+        if (plan.kind == QuestionPlan.Kind.MONEY && !Regex("(?i)\\b(date|when)\\b").containsMatchIn(q)) {
             // The value, not the label: "1 date (Description: Alder & Finch Books): 07 Mar 2026" carries a "1" only as a row count.
             val rest = DATE.replace(Regex("(?i)\\b[A-Z]{1,5}[/-][\\w/.-]*\\d[\\w/.-]*").replace(value, " "), " ")
             if (DIGIT.containsMatchIn(value) && !DIGIT.containsMatchIn(rest) && !NUMBER_WORD.containsMatchIn(rest)) return "only a date or a document code for a money question"

@@ -7,7 +7,9 @@ import app.smartconvo.engine.structure.StructureQuestions.Companion.cite
 
 /** What agreements of any kind settle in sentences: who the parties are, how long it lasts and whose law governs it. */
 internal object Deeds {
-    fun answer(q: String, p: PaperFacts): AnswerRecord? {
+    fun answer(q: String, doc: app.smartconvo.engine.DocumentRevision): AnswerRecord? {
+        if (!PARTIES_Q.containsMatchIn(q) && !LAW_Q.containsMatchIn(q) && !TERM_Q.containsMatchIn(q)) return null
+        val p = PaperFacts.of(doc)
         if (!Papers.isDeed(p)) return null
         return when {
             PARTIES_Q.containsMatchIn(q) -> parties(p) ?: missing("I couldn't find the parties' names together in this agreement.")
@@ -56,8 +58,11 @@ internal object Deeds {
         for ((i, b) in blocks.withIndex()) {
             // A clause may run on into the next block.
             val t = (b.text + " " + (blocks.getOrNull(i + 1)?.text ?: "")).replace('\n', ' ').replace(Regex("\\s+"), " ")
-            val g = GOVERNED.find(t)?.takeIf { it.range.first < b.text.length } ?: continue
-            val m = PLACE.find(t, g.range.first)?.takeIf { it.range.first - g.range.last < 160 } ?: continue
+                .replace(Regex("(?i)\\b(laws? of (the )?)United States( of America)? and (the )?(?=State|Commonwealth)"), "$1")
+            val said = GOVERNED.findAll(t).filter { it.range.first < b.text.length }.toList()
+            // "governed by the laws of X", or "the laws of X shall govern".
+            val m = said.firstNotNullOfOrNull { g -> PLACE.find(t, g.range.first)?.takeIf { it.range.first - g.range.last < 160 } }
+                ?: PLACE.findAll(t).firstOrNull { x -> x.range.first < b.text.length && Regex("(?i)^.{0,40}\\b(shall|will)? ?(govern|apply|control)").containsMatchIn(t.substring(x.range.last + 1)) } ?: continue
             val place = m.groupValues[1].ifEmpty { m.groupValues[2] }.trim().trimEnd(',', '.', ' ')
             // "… patent laws of the United States" stands beside the clause that names the state.
             if (place.startsWith("United States") && blocks.any { x -> x !== b && GOVERNED.containsMatchIn(x.text.replace('\n', ' ')) }) continue
@@ -85,7 +90,7 @@ internal object Deeds {
             return answered("The agreement is between " + names.dropLast(1).joinToString(", ") + " and " + names.last() + ".", listOf(cite(p.doc, b)))
         }
         // A letter agreement: the company it is written to, and the one it calls "the Company".
-        val called = Regex("(?=\\b[A-Z])(" + ORG_NAME + ")[^.;()]{0,140}?\\(\\W*(?:together with[^)]{0,90}?|collectively[^)]{0,40}?)?(?:the|this)?\\s*[\"“”']").findAll(t).map { it.groupValues[1].trim().trimEnd(',') to it.range.first }.firstOrNull { !NOT_PARTY.containsMatchIn(it.first) }
+        val called = Regex("(?=\\b\\d?[A-Z])(" + ORG_NAME + ")[^.;()]{0,140}?\\(\\W*(?:together with[^)]{0,90}?|collectively[^)]{0,40}?)?(?:the|this)?\\s*[\"“”']").findAll(t).map { it.groupValues[1].substringAfterLast("Dear ").trim().trimEnd(',') to it.range.first }.firstOrNull { !NOT_PARTY.containsMatchIn(it.first) }
         val to = blocks.take(14).firstNotNullOfOrNull { b -> b.text.lines().take(8).firstNotNullOfOrNull { l -> Regex("(?:^|(?<=\\s))$ORG_NAME").find(l.trim())?.value?.trim()?.trimEnd(',')?.takeIf { n -> l.trim().length < 90 && !NOT_PARTY.containsMatchIn(n) && (called == null || !called.first.contains(n, true) && !n.contains(called.first, true)) } }?.let { it to b } }
         if (called != null && to != null && LETTER.containsMatchIn(t)) return answered("The agreement is between ${to.first} and ${called.first}.", listOf(cite(p.doc, to.second), cite(p.doc, at.last { it.first <= called.second }.second)))
         val one = alone ?: called ?: return null
@@ -110,14 +115,14 @@ internal object Deeds {
     private val TERM_Q = Regex("(?i)\\bhow long (does|will|is|do) (this|the) ([a-z-]+ )?(agreement|contract|deed|lease|tenancy|nda)\\b|\\b(term|duration|period|length) of (this|the) ([a-z-]+ )?(agreement|contract|deed|lease|tenancy|nda)\\b|^what is the (agreement|contract|lease|tenancy|rental) (term|period|duration)$")
     private val SPAN = Regex("(?i)\\b(?:\\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|eighteen|twenty[- ]?four|thirty[- ]?six)\\s*(?:\\([\\w -]+\\)\\s*)?-?(?:months?|years?)\\b")
     private val LETTER = Regex("(?i)\\b(dear|ladies and gentlemen|gentlemen|attention|attn)\\b")
-    private const val ORG_NAME = "[A-Z][\\w&.'’-]*(?:,?\\s+(?:[A-Z][\\w&.'’-]*|of|&)){0,5}?,?\\s+(?:Inc|LLC|Ltd|Limited|Corp|Corporation|Company|LLP|L\\.P|S\\.A|A/S|Private Limited|Pvt\\.? Ltd)\\b\\.?"
+    private const val ORG_NAME = "\\d?[A-Z][\\w&.'’-]*(?:,?\\s+(?:[A-Z][\\w&.'’-]*|of|&)){0,5}?,?\\s+(?:Inc|LLC|Ltd|Limited|Corp|Corporation|Company|LLP|L\\.P|S\\.A|A/S|Private Limited|Pvt\\.? Ltd)\\b\\.?"
     private val GOVERNED = Regex("(?i)\\b(govern(?:ed|s|ing)?|constru(?:ed|ction)|interpreted|enforced|subject to)\\b(?=.{0,200}\\blaws?\\b)")
     private val PLACE = Regex("\\b[Ll]aws? (?:and [a-z ]{3,30} )?(?:of|in|prevailing in) (?:the )?(?:(?:[Ss]tate|STATE|[Cc]ommonwealth|[Pp]rovince|[Rr]epublic) (?:of|OF) )?((?:[A-Z][A-Za-z.]+)(?:\\s+(?:of\\s+)?[A-Z][A-Za-z.]+){0,2})|\\b((?:New |North |South |West )?[A-Z][a-z]+) law\\b")
     private val BETWEEN = Regex("(?i)\\b(?:by and between|by and among|between|by and amongst|among)\\b[:\\s]*(?:the )?(?=\\W{0,3}[A-Z(])")
     private val STOP = Regex("(?i)\\b(witnesseth|whereas|recitals?|background|now,? therefore|in consideration|in connection with|with respect to|is made|the parties (?:agree|hereto)|for the purpose|each a)\\b|\\d\\.\\s+[A-Z]")
-    private const val WORD = "[A-Z][\\w&.'’/-]*"
+    private const val WORD = "\\d?[A-Z][\\w&.'’/-]*"
     private val NAME = Regex("[a-z]+[A-Z]?\\w*\\.com,?\\s+[Ii]nc\\.?|(?:(?:Mr|Mrs|Ms|Dr|Shri|Smt|Sri|M/s)\\.?\\s+)?$WORD(?:,?\\s+(?:$WORD|&|of|and(?=\\s+[A-Z][a-z]+\\s+(?:Inc|LLC|Ltd|Co)))){0,7}(?:,?\\s+(?:Inc|LLC|L\\.L\\.C|Ltd|L\\.P|Corp|LLP|N\\.A|S\\.A)\\b\\.?)?")
     private val STARTS = Regex("(?i)(?:\\band|\\bAND|;|\\)\\s*,|\\(\\d\\)|\\([a-z]\\))\\s*(?:the |\\(\\d\\)\\s*|\\d[.)]\\s*)?$")
     private val PARTY_STARTS = Regex("\\b(?:between|BETWEEN|Between|and|AND|And|by|BY)\\b[:\\s]*(?:the )?(?=(?:(?:Mr|Mrs|Ms|Dr|Shri|Smt|Sri|M/s)\\.?\\s+)?[A-Z][a-zA-Z.'’]+\\s+[A-Z])|(?=\\b(?:Mr|Mrs|Ms|Dr|Shri|Smt|Sri|M/s)\\.\\s+[A-Z])(?<!(?:[SDWC]/[Oo]\\.? ))(?<!of )")
-    private val NOT_PARTY = Regex("(?i)^(the|this|its|a|an|its|each|party|parties|agreement|company|affiliates?|subsidiaries|delaware|california|new york|nevada|texas|state|section|exhibit|collectively|employees?|executive|gentlemen|director|recipient|consultant)\\b.{0,12}$|\\b(agreement|exhibit|dated|january|february|march|april|june|july|august|september|october|november|december|undersigned)\\b|\\b(road|street|avenue|suite|floor|hereinafter)\\b")
+    private val NOT_PARTY = Regex("(?i)^(the|this|its|a|an|its|each|party|parties|agreement|company|affiliates?|subsidiaries|delaware|california|new york|nevada|texas|state|section|exhibit|collectively|employees?|executive|gentlemen|director|recipient|consultant)\\b.{0,12}$|\\b(agreement|confidential information|exhibit|dated|january|february|march|april|june|july|august|september|october|november|december|undersigned)\\b|\\b(road|street|avenue|suite|floor|hereinafter)\\b")
 }

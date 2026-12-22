@@ -134,7 +134,12 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
         val b = l.block
         if (b.kind == BlockKind.CELL || b.kind == BlockKind.FIELD) return if (l.listed) lines.filter { it.block.locator.table == b.locator.table && it.page == l.page && it.block.locator.row == b.locator.row }.joinToString(" ") { it.text } to 0 else l.text to at
         val whole = if (doc.format == app.smartconvo.engine.DocFormat.TXT) joined(l) else b.text to l.start + at
-        val r = app.smartconvo.engine.index.Text.sentences(whole.first.replace('\n', ' ')).firstOrNull { whole.second in it } ?: return l.text to at
+        val all = app.smartconvo.engine.index.Text.sentences(whole.first.replace('\n', ' '))
+        val i = all.indexOfFirst { whole.second in it }
+        if (i < 0) return l.text to at
+        var r = all[i]
+        // "… at 10.30 a.m. in the society clubhouse." is one sentence.
+        all.getOrNull(i + 1)?.takeIf { n -> Regex("(?i)\\b(a\\.m|p\\.m|rs|no|dt)\\.\\s*$").containsMatchIn(whole.first.substring(r)) && whole.first.substring(n).trimStart().firstOrNull()?.isLowerCase() == true }?.let { r = r.first..it.last }
         return whole.first.replace('\n', ' ').substring(r) to whole.second - r.first
     }
 
@@ -180,6 +185,7 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
                 heads?.takeIf { labelish(it.text) && it.text.trim().split(WS).size <= 5 && !l.listed }?.let { out += Labelled(tidy(it.text), t.trim().trimStart(':', ' '), l, l.start, Near.ABOVE) }
             }
         }
+        for (o in out.toList()) NUMBERED.find(o.value)?.takeIf { it.range.last >= o.value.length - 2 }?.let { m -> out += Labelled(tidy(m.groupValues[1]), m.groupValues[2], o.line, o.from + m.groups[2]!!.range.first, Near.INLINE) }
         return out
     }
 
@@ -222,8 +228,8 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
         private val REFERENCE = Regex("(?i)^\\W*(our |your )?(ref|reference|letter no|file no)\\b.*\\d")
         private val DATE_WORD = Regex("(?i)\\b(date|dated|dt)\\b\\W*$")
         private val NUMBERED = Regex("^\\s*([A-Z][A-Za-z./]*(?:\\s[A-Z][A-Za-z./]*){0,2}\\s(?:No\\.?|NO\\.?|Number|NUMBER))\\s+((?:[A-Z0-9/-]*\\d[A-Z0-9/-]*\\s?){1,4})(?=\\s|$)")
-        private val HEAD_END = Regex("(?<=\\b(?:Date|date|DATE)|\\)|%|\\bNo\\.|\\b(?:Value|Amount|Period|Balance)(?!\\s+(?:Date|\\()))\\s+")
-        private val VALUE_TOKEN = Regex("\\d{1,2}[-/. ](?:[A-Za-z]{3,9}|\\d{1,2})[-/. ]\\d{2,4}(?!\\d)|(?:Rs\\.?\\s?|₹\\s?)?\\d[\\d,.]*%?")
+        private val HEAD_END = Regex("(?<=\\b(?:Date|date|DATE)|\\)|%|\\bNo\\.|\\b(?:Number|Value|Amount|Period|Balance)(?!\\s+(?:Date|\\()))\\s+")
+        private val VALUE_TOKEN = Regex("\\d{1,2}([-/. ])(?:[A-Za-z]{3,9}|\\d{1,2})\\1\\d{2,4}(?!\\d)|\\d{5} \\d{5}(?!\\d)|[A-Z]{1,5}[0-9/-]*\\d{4,}|(?:Rs\\.?\\s?|₹\\s?)?\\d[\\d,.]*%?")
         private val CLOCK = Regex("^[\\s,]*(at\\s)?\\d{1,2}[:.]\\d{2}")
         private val COLON = Regex("([A-Za-z][A-Za-z0-9 ./&()'’#-]{0,45}?)\\s*(?:[:#]\\s*[-:]?|\\s:-)(?=\\s|[A-Z0-9₹$(+]|$)")
         private val AMOUNT_END = Regex("(?i)^(.*[A-Za-z)%:*].*?)\\s+((?:(?:rm|rs\\.?|inr|usd|₹|\\$|€|£)\\s*)?-?\\d[\\d,]*\\.\\d{2}|(?:rm|rs\\.?|inr|₹|\\$|€|£)\\s*\\d[\\d,]*)\\s*(?:/-|cr|dr|only)?$")

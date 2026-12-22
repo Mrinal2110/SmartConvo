@@ -2,6 +2,7 @@ package app.smartconvo.engine.structure
 
 import app.smartconvo.engine.AnswerRecord
 import app.smartconvo.engine.BlockKind
+import app.smartconvo.engine.DocFormat
 import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.Outcome
 import app.smartconvo.engine.index.Synonyms
@@ -20,16 +21,19 @@ import app.smartconvo.engine.structure.StructureQuestions.Companion.cite
 object Papers {
     fun answer(question: String, docs: List<DocumentRevision>): AnswerRecord? {
         val doc = docs.singleOrNull() ?: return null
+        // A sheet is a table of records, not one paper.
+        if (doc.format in setOf(DocFormat.XLSX, DocFormat.XLS, DocFormat.ODS)) return null
         if (doc.blocks.isEmpty() || doc.blocks.size > MAX_BLOCKS) return null
         val q = question.trim().trimEnd('?', '.', ' ').replace('’', '\'')
-        if (q.isEmpty() || NOT_HERE.containsMatchIn(q) || Resume.of(doc).isResume()) return null
+        if (q.isNotEmpty() && !Regex("(?i)^(is|are|was|were|did|do|does|can|could|should|has|have|will)\\b").containsMatchIn(q)) Deeds.answer(q, doc)?.let { return it }
+        if (q.isEmpty() || NOT_HERE.containsMatchIn(q) || ONE_RECORD.containsMatchIn(q) || Resume.of(doc).isResume()) return null
         val p = PaperFacts.of(doc)
         return when {
             TIME_Q.containsMatchIn(q) -> time(q, p)
             DATE_Q.containsMatchIn(q) -> date(q, p)
             WHERE_Q.containsMatchIn(q) -> where(q, p)
             SPENT_Q.containsMatchIn(q) -> spentAt(q, p) ?: total(q, p)
-            else -> Deeds.answer(q, p) ?: issuer(q, p) ?: person(q, p) ?: total(q, p) ?: labelled(q, p) ?: stated(q, p)
+            else -> issuer(q, p) ?: person(q, p) ?: total(q, p) ?: labelled(q, p) ?: stated(q, p)
         }
     }
 
@@ -39,7 +43,7 @@ object Papers {
     private val IDEAS: List<Pair<String, Regex>> = listOf(
         "born" to "date of birth|birth ?date|d\\.?\\s?o\\.?\\s?b\\b\\.?|born|birthday",
         "join" to "date of joining|d\\.?\\s?o\\.?\\s?j\\b\\.?|joining date|joining|joined|join",
-        "issue" to "date of issue|issue date|d\\.?\\s?o\\.?\\s?i\\b\\.?|issued on|issued?|dated|generated|printed|raised|prepared|drawn up|made out",
+        "issue" to "date of issue|issue date|dt\\.?|d\\.?\\s?o\\.?\\s?i\\b\\.?|issued on|issued?|dated|generated|printed|raised|prepared|drawn up|made out",
         "due" to "due date|date due|due on|due by|last date(?! of (?:birth|purchase))(?: (?:to|for|of) (?:pay|payment|paying))?|pay(?:able|ment)?(?: it| this| the bill)? (?:by|before|on or before|within)|(?:pay|settle|clear)\\b(?=.*\\bby\\b)|deadline|due|overdue",
         "start" to "with effect from|w\\.?\\s?e\\.?\\s?f\\b\\.?|effective(?: from| as of| date)?|valid from|commenc\\w*|start(?:s|ed|ing)?|beg[iu]ns?|beginning|inception|in force from",
         "end" to "valid(?:ity)? ?(?:till|until|up ?to|thru|through|to)|validity|valid|expir\\w*|matur\\w*|ends?|ending|lapses?|run out|runs out|renew\\w*|till|until",
@@ -90,7 +94,7 @@ object Papers {
         val ownDate = rest.isEmpty() && (own.isEmpty() || own.all { it in WRITTEN } || (receipt && own.all { it in WRITTEN || it == "buy" || it == "paid" })) && "previous" !in ideas
         val best = if (ownDate && own.none { it == "paid" || it == "sanction" }) null else named(ideas, rest, papers, p)
         val at = best ?: when {
-            ownDate || (own == setOf("start") && rest.isEmpty() && isDeed(p)) || (own == setOf("paid") && rest.isEmpty() && receipt) -> paperDate(papers, p, buying = "buy" in own || "paid" in own)
+            ownDate || (own == setOf("start") && rest.isEmpty() && isDeed(p)) || (own == setOf("paid") && rest.isEmpty() && receipt) || (own == setOf("sanction") && rest.all { it in THINGS } && p.lines.any { Regex("(?i)\\bsanction(ed)?\\b").containsMatchIn(it.text) }) -> paperDate(papers, p, buying = "buy" in own || "paid" in own)
             else -> null
         } ?: if ("end" in own && rest.all { r -> !inPaper(r, p) || r in PAPER_WORDS || r in THINGS }) return endFromTerm(p) else return null
         return say(at, ideas, p)
@@ -113,6 +117,8 @@ object Papers {
             leadIdea(d)?.let { have += it }
             if (d.rangeEnd) { have -= "start"; have += "end" } else if ("start" !in have && opensRange(d, p)) { have += "start"; have -= "end" }
             var score = 0.0
+            // "your application dated 21.08.2026 … a loan is sanctioned": the date belongs to the application.
+            if (ideas.isNotEmpty() && (have - WEAK - ideas).isNotEmpty() && ideas.none { it in have || it in WEAK }) return@mapNotNull null
             for (i in ideas) score += when {
                 i in have -> 3.0
                 i in around.ideas && (i in WEAK || !d.line.listed && otherDates(d, p) == 0) -> if (i in WEAK) .5 else 1.6
@@ -125,7 +131,8 @@ object Papers {
                 // "When was the car registered?" on a paper that never says "car": it names what the paper is about.
                 !inPaper(w, p) && ideas.any { it !in WEAK } -> if (w in THINGS || w in PAPER_WORDS) 0.0 else return@mapNotNull null
                 w in THINGS -> -.2
-                ideas.any { it !in WEAK } -> -1.0
+                // "When did Aarav pay?" on Aarav's own receipt. Any other word the paper uses elsewhere means some other date was asked for.
+                ideas.any { it !in WEAK } && p.pairs.any { f -> HOLDER_LABEL.matches(f.label.trim()) && Text.contentTokens(f.value).any { alike(it, w) } } -> -.2
                 else -> return@mapNotNull null
             }
             if (papers.isNotEmpty() && label.words.any { it in papers }) score += .4
@@ -286,7 +293,7 @@ object Papers {
         val all = ideaWords(phrase)
         val wantsNumber = NUMBER_Q.containsMatchIn(q); val wantsMoney = Regex("(?i)^how much|\\b(amount|price|cost|fee|fees|charges?|premium|salary|pay|rent|fare)\\b").containsMatchIn(q)
         val asked = all.filter { it !in PAPER_WORDS || all.size == 1 || wantsNumber }.toSet()
-        if (asked.isEmpty() || asked.size > 5) return null
+        if (asked.isEmpty() || asked.size > 5 || !wantsNumber && asked.all { it in TOTAL_WORDS }) return null
         class Fit(val f: Labelled, val score: Double)
         val fits = p.pairs.filter { !it.line.listed && it.value.length <= 160 && it.value.any(Char::isLetterOrDigit) }.mapNotNull { f ->
             val inner = BRACKETED.find(f.label)?.groupValues?.get(1)?.lowercase()
@@ -303,6 +310,7 @@ object Papers {
             if (HOW_MUCH.containsMatchIn(q) && !wantsNumber && MONEY.find(f.value)?.takeIf { it.range.first <= 6 } == null) return@mapNotNull null
             if (wantsNumber && f.value.none(Char::isDigit) || wantsMoney && !wantsNumber && f.value.none(Char::isDigit)) return@mapNotNull null
             if (wantsMoney && !wantsNumber && Regex("^\\W*\\d{9,}|^[A-Z]{2,}\\d").containsMatchIn(f.value)) return@mapNotNull null
+            if (LIST_ITEM.containsMatchIn(f.value)) return@mapNotNull null
             if (PaperFacts.labelish(f.value) && f.value.trim().endsWith(":")) return@mapNotNull null
             Fit(f, 2.0 - missing.size * .5 - extra.count { it !in PLAIN_EXTRA } * .6 - f.near.ordinal * .1)
         }.sortedByDescending { it.score }
@@ -353,7 +361,7 @@ object Papers {
     }
 
     private fun pair(f: Labelled, p: PaperFacts): AnswerRecord {
-        val v = f.value.trim().trimEnd(',', ';')
+        val v = f.value.trim().trimEnd(',', ';', ':')
         return answered("${f.label}: $v", listOf(cite(p.doc, f.line.block))).copy(field = null, rawValue = v)
     }
 
@@ -458,6 +466,9 @@ object Papers {
     private val HEADINGS = Regex("(?i)\\b(qty|quantity|description|descr?iption|u\\.?price|unit price)\\b|^\\W*(table|center|centre|counter|company no|tel|tq|thank)\\b[^A-Za-z]*(\\d|for\\b)|adjustment note")
     /** Words a label adds without changing what it names: "Maturity Value" is what comes at maturity. */
     private val PLAIN_EXTRA = setOf("value", "amount", "valu", "amt")
+    private val LIST_ITEM = Regex("^\\W*(1|a|i)[.)]\\s|^[•▪●]")
+    /** A numbered section, or one record picked by its code ("policy HP7012"): the readers for acts and tables find those. */
+    private val ONE_RECORD = Regex("(?i)\\b(section|clause|article|rule|schedule|chapter|para(graph)?)\\s+\\(?\\d|\\b(?=[\\w/().-]*\\d{3})(?=[\\w/().-]*[A-Z/])(?!\\d{1,2}/\\d)[\\w/().-]{5,}")
     private const val MAX_BLOCKS = 1500
     private val NOT_HERE = Regex("(?i)\\b(how many (days|weeks|months|years|dates|times|transactions)|how (old|often|long)|compare|difference|summar\\w*|explain|average|list all|what does .* mean|what happens)\\b|^(is|are|was|were|did|do|does|can|could|should|has|have|will) ")
     private val TIME_Q = Regex("(?i)\\b(what time|at what time|timings?|reporting time)\\b")
