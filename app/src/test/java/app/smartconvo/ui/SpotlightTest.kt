@@ -70,6 +70,27 @@ class SpotlightTest {
         assertEquals(0, lit())
     }
 
+    /** In a chat longer than the screen, each quick answer comes into view with its own light. */
+    @Test fun everyQuickAnswerInALongChatIsShownAndLit() {
+        val v = vm(); val id = leave(v)
+        rule.setContent { SmartConvoTheme(false) { FilePlace(v, id, null, startTalk = false, onOpenSource = {}, active = true) } }
+        rule.mainClock.advanceTimeBy(1500)
+        settle { v.scope == Scope.OneDocument(id) }
+        val questions = listOf("What is the notice period?", "How many days of annual leave?", "How many days can be carried over?")
+        val missed = (1..12).filter { n ->
+            val q = questions[n % questions.size]
+            rule.mainClock.autoAdvance = false
+            v.ask(q)
+            settle { v.chat.size == n && v.chat.last().state == TurnState.DONE }
+            rule.mainClock.autoAdvance = true
+            rule.mainClock.advanceTimeBy(3000)
+            fun tops(text: String) = rule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot.top }
+            val asked = tops(q).maxOrNull()
+            asked == null || tops("Lit on the page behind").none { it > asked }
+        }
+        assertEquals(emptyList<Int>(), missed)
+    }
+
     /** A page past the ones dore reads positions for has nothing to light, so the chat must not say it is lit. */
     @Test fun aPageWithoutPlacesIsNotCalledLit() {
         val v = vm(); val id = leave(v)

@@ -212,7 +212,8 @@ fun AskScreen(
         newest?.let { if (it.state == TurnState.THINKING || (it.seq >= openedAt && it.seq !in live)) live[it.seq] = true }
     }
     // A question just sent (by typing or voice) always brings the conversation to the latest message.
-    LaunchedEffect(vm.chat.size) { if (newest?.state == TurnState.THINKING) listState.animateScrollToItem(0) }
+    // The list otherwise stays on the message it was showing, so a quick answer would arrive out of sight.
+    LaunchedEffect(vm.chat.size) { if (newest != null && (newest.state == TurnState.THINKING || newest.seq >= openedAt)) listState.animateScrollToItem(0) }
     // Slow answer in Speech mode: a short "Checking." so silence never feels like a dropped question.
     LaunchedEffect(newest?.seq, newest?.state, speakAnswers) {
         if (speakAnswers && newest?.state == TurnState.THINKING) {
