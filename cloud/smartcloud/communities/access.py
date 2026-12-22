@@ -4,18 +4,25 @@
 Everything here waits behind one switch, config/switches "premium_gate". Off: nobody is refused. On:
   Home       shows the newest posts, up to config/access "preview_posts", to anyone signed in; the rest opens once
              the person's details are complete (users/{uid}.registration)
-  Community  opens for people an admin allowed (users/{uid}.community_access), who also gave their details
+  Community  opens for dore's admins, and for people an admin allowed: one by one (users/{uid}.community_access), in a
+             saved group (access_groups/{gid}), or by installing with the Community QR code. They give their details too.
+             Running a community gives no way in (Bru, 22 Dec: "locked for everyone except admin").
 My Space, the account and a person's own things always work. The server refuses, not only the app.
 """
 
+import hashlib
+import hmac
 import re
+import threading
+import time
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..auth import require_app
 from . import backend, config, rules
-from .api import Caller, _fs, _now, caller
+from .api import Caller, _dore_admin, _fs, _now, _profile, caller
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
@@ -80,6 +87,7 @@ def register(db, c: Caller, me: dict) -> dict:
     have = me.get("registration")
     if have:
         return have
+    _profile(db, c.uid)  # when the account was made; Console lists people by it
     old = me.get("premium") or {}  # the sign-up of 20 Dec: name, mobile and city
     first, _, last = " ".join((old.get("name") or c.name or me.get("name") or "").split()).partition(" ")
     data = {"first_name": first[:40], "last_name": last[:40], "email": c.email, "country": INDIA,
@@ -140,22 +148,50 @@ def set_details(body: DetailsIn, c: Caller = Depends(caller)) -> dict:
 
 # ---------------------------------------------------------------- the lock
 
-def plan(me: dict) -> dict:
+CODE_GROUP = "community-code"  # fills itself: everyone who installed with the Community QR code
+_GROUPS_TTL = 15.0
+_groups: tuple[float, dict] = (0.0, {})
+_groups_lock = threading.Lock()
+
+
+def groups(db, fresh: bool = False) -> dict[str, dict]:
+    """The saved groups by id, without their people (users/{uid}.groups says who is in which). Kept for a few seconds."""
+    global _groups
+    with _groups_lock:
+        at, kept = _groups
+    if not fresh and at and time.monotonic() - at < _GROUPS_TTL:
+        return kept
+    kept = {s.id: s.to_dict() or {} for s in db.collection("access_groups").stream()}
+    if CODE_GROUP not in kept:
+        kept[CODE_GROUP] = {"name": "Community QR code", "community": True, "ai": False, "code_on": True}
+    with _groups_lock:
+        _groups = (time.monotonic(), kept)
+    return kept
+
+
+def allowed(me: dict, what: str, known: dict[str, dict]) -> bool:
+    """Whether [me] was given [what] ("community" or "ai"): by an admin directly, or by a group they are in."""
+    return bool((me.get(f"{what}_access") or {}).get("on")) or any(known.get(g, {}).get(what) for g in me.get("groups") or [])
+
+
+def plan(me: dict, admin: bool = False, db=None) -> dict:
     """What is open for this person now."""
     gate = config.get("switches")["premium_gate"]
     given = bool((me.get("registration") or {}).get("completed_at"))
-    allowed = bool((me.get("community_access") or {}).get("on"))
+    home = not gate or given or admin
+    community = not gate or admin or (given and allowed(me, "community", groups(db or backend.get().db)))
     return {"premium_gate": gate, "signed_up": given or bool((me.get("premium") or {}).get("signed_up_at")),
-            "details": given, "home": not gate or given, "community": not gate or (given and allowed),
+            "details": given or (gate and admin), "home": home, "community": community,
             # How many posts Home shows before the details are given (None: no limit).
-            "preview_posts": None if not gate or given else config.get("access")["preview_posts"]}
+            "preview_posts": None if home else config.get("access")["preview_posts"]}
 
 
 def preview_limit(db, c: Caller) -> int | None:
     """For GET /posts: how many posts this person may see, or None for all of them."""
-    if not config.get("switches")["premium_gate"] or c.moderator:
+    if not config.get("switches")["premium_gate"]:
         return None
-    return plan(db.collection("users").document(c.uid).get().to_dict() or {})["preview_posts"]
+    limit = plan(db.collection("users").document(c.uid).get().to_dict() or {})["preview_posts"]
+    return None if limit is None or _dore_admin(db, c) else limit
 
 
 def take_preview(db, uid: str, pids: list[str], limit: int) -> set[str]:
@@ -182,7 +218,7 @@ def _shown(db, uid: str, pid: str) -> bool:
 # left open by accident.
 OPEN = {
     "GET /me/profile", "PATCH /me/profile", "POST /me/profile", "PUT /me/profile", "GET /usernames/{username}",
-    "GET /me/details", "PUT /me/details", "PUT /me/premium", "GET /me/photo", "PUT /me/photo", "DELETE /me/photo",
+    "GET /me/details", "PUT /me/details", "PUT /me/premium", "PUT /me/came-by", "GET /me/photo", "PUT /me/photo", "DELETE /me/photo",
     "DELETE /me", "GET /app/look", "GET /app/latest", "POST /me/push-token", "DELETE /me/push-token", "POST /me/usage",
     # What is already mine: saved files in My Space, my alerts and questions, my own numbers and people.
     "GET /me/saves", "GET /me/marks", "DELETE /publications/{pid}/save", "GET /me/inbox", "POST /me/inbox/{item_id}/read",
@@ -220,7 +256,7 @@ COMMUNITY = {
 
 def check(request: Request, c: Caller = Depends(caller)) -> None:
     """On every Community address (see app.py). Reads the person's record only while the switch is on."""
-    if not config.get("switches")["premium_gate"] or c.moderator:
+    if not config.get("switches")["premium_gate"]:
         return
     key = f"{request.method} {request.scope['route'].path.removeprefix('/v1/c')}"
     if key in OPEN or key in PREVIEW:
@@ -229,26 +265,77 @@ def check(request: Request, c: Caller = Depends(caller)) -> None:
     now = plan(db.collection("users").document(c.uid).get().to_dict() or {})
     if key in PREVIEW_POST and (now["details"] or _shown(db, c.uid, request.path_params["pid"])):
         return
+    if now["details"] and (key in HOME or now["community"]) or _dore_admin(db, c):
+        return
     if not now["details"]:
         raise HTTPException(403, detail={"code": "details_needed", "message": "open your feed first: a few details are missing"})
-    if key not in HOME and not now["community"]:
-        raise HTTPException(403, detail={"code": "community_closed", "message": "Community isn't open for your account"})
+    raise HTTPException(403, detail={"code": "community_closed", "message": "Community isn't open for your account"})
+
+
+def grant(me: dict, what: str, on: bool, by: str, known: dict[str, dict]) -> dict:
+    """The change to users/{uid} that gives or takes [what]. Taking it also takes the person out of every group that gives
+    it, for good: scanning the QR code again doesn't bring them back."""
+    patch = {f"{what}_access": {"on": on, "by": by, "at": _now()}}
+    if on:
+        return patch
+    mine = me.get("groups") or []
+    out = [g for g in mine if known.get(g, {}).get(what)]
+    if what == "community" and CODE_GROUP not in out:
+        out.append(CODE_GROUP)
+    return {**patch, "groups": [g for g in mine if g not in out], "groups_out": sorted({*(me.get("groups_out") or []), *out})}
 
 
 def set_community(db, uid: str, on: bool, by: str) -> None:
-    db.collection("users").document(uid).set({"community_access": {"on": on, "by": by, "at": _now()}}, merge=True)
+    ref = db.collection("users").document(uid)
+    ref.set(grant(ref.get().to_dict() or {}, "community", on, by, groups(db, fresh=True)), merge=True)
 
 
-def allow_publishers(db, by: str) -> int:
-    """Before the switch goes on: everyone who owns or runs a community is let into Community, unless an admin already
-    decided about them. Returns how many were added."""
-    people: set[str] = set()
-    for s in db.collection("communities").where(filter=_fs().FieldFilter("status", "in", ["active", "hidden"])).stream():
-        d = s.to_dict() or {}
-        people |= {d.get("owner_uid"), *(d.get("admins") or [])} - {None}
-    n = 0
-    for uid in people:
-        if "community_access" not in (db.collection("users").document(uid).get().to_dict() or {}):
-            set_community(db, uid, True, by)
-            n += 1
-    return n
+# ---------------------------------------------------------------- the two QR codes
+
+def _build(be) -> dict:
+    """What CI wrote about the newest tester build, both apps in it (app/latest.json)."""
+    import json
+    from .api import APP_LATEST
+    try:
+        return json.loads(be.read_blob(APP_LATEST, 64 * 1024) or b"{}")
+    except ValueError:
+        return {}
+
+
+def install_path(be, community: bool) -> str | None:
+    """Where the QR code leads: /get, or /get/ and the start of the Community code's fingerprint."""
+    if not community:
+        return "/get"
+    print_ = str(_build(be).get("community_code") or "")
+    return f"/get/{print_[:16]}" if len(print_) == 64 else None
+
+
+class CameIn(BaseModel):
+    code: str = Field(max_length=64)
+
+
+@router.put("/me/came-by")
+def came_by(body: CameIn, c: Caller = Depends(caller)) -> dict:
+    """Which QR code the app was installed with; the app sends it after sign-in. The Community app carries a secret code
+    and the server keeps only its fingerprint, so writing "community" here opens nothing. The first code counts once."""
+    be = backend.get()
+    db = be.db
+    code = "plain" if body.code == "plain" else None
+    if code is None:
+        want = str(_build(be).get("community_code") or "")
+        if len(want) == 64 and hmac.compare_digest(hashlib.sha256(body.code.encode()).hexdigest(), want):
+            code = "community"
+    if code is None:
+        return {"came_by": None}
+    ref = db.collection("users").document(c.uid)
+    me = _profile(db, c.uid)
+    patch = {}
+    if not me.get("came_by") and (code == "community" or _now() - me["created_at"] < timedelta(days=1)):
+        # An older account with the plain app only updated it; it didn't come in through the plain code.
+        patch = {"came_by": code, "came_at": _now()}
+    if code == "community" and CODE_GROUP not in (me.get("groups") or []) + (me.get("groups_out") or []) \
+            and groups(db, fresh=True)[CODE_GROUP].get("code_on", True):
+        patch["groups"] = _fs().ArrayUnion([CODE_GROUP])
+    if patch:
+        ref.set(patch, merge=True)
+    return {"came_by": patch.get("came_by") or me.get("came_by")}

@@ -98,8 +98,8 @@ def town(env):  # noqa: F811
 
 
 def _gate(w, on):
-    if on:
-        access.allow_publishers(w["be"].db, "staff")
+    if on:  # running a community gives no way in, so an admin allowed this owner
+        access.set_community(w["be"].db, w["owner"].uid, True, "staff")
     w["be"].db.collection("config").document("switches").set({"premium_gate": on})
     config.invalidate()
 
@@ -215,15 +215,6 @@ def test_three_communities_in_all(town):
     assert [r.status_code for r in made] == [201, 201, 201, 429]
     town["be"].db.collection("communities").document(made[0].json()["community"]["id"]).update({"status": "removed"})
     assert who.post("/communities", {"name": "Stamp Swap"}).status_code == 429
-
-
-@emulated
-def test_an_admins_no_is_kept_when_the_switch_goes_on(town):
-    db = town["be"].db
-    access.set_community(db, town["owner"].uid, False, "staff")
-    access.allow_publishers(db, "staff")
-    assert db.collection("users").document(town["owner"].uid).get().to_dict()["community_access"]["on"] is False
-    access.set_community(db, town["owner"].uid, True, "staff")
 
 
 @emulated
