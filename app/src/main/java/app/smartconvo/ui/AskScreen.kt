@@ -87,7 +87,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -287,7 +286,7 @@ fun AskScreen(
         // The page is sized once from the tallest the chat area has been (keyboard closed), so it never resizes.
         var stagePx by remember(docId) { mutableIntStateOf(0) }
         val doneTurns = vm.chat.filter { it.state == TurnState.DONE && it.answer != null }
-        val shown = doneTurns.firstOrNull { it.seq == spotSeq } ?: doneTurns.lastOrNull()
+        val shown = doneTurns.firstOrNull { it.seq == spotSeq } ?: doneTurns.lastOrNull { live.containsKey(it.seq) } // opening a chat again is a new visit: the page stays blurred until the next answer
         val lit = spotOn && remember(shown?.seq, shown?.answer, vm.documents) { spotlightLit(vm, docId!!, shown?.answer) }
         val density = LocalDensity.current
         // Messages fade out completely before they reach the lit passage, and come back as you scroll down.
@@ -425,7 +424,7 @@ fun AskScreen(
     checking?.let { t -> AnswerCheckSheet(vm, t, onClose = { checking = null }) }
     reporting?.let { t -> AnswerCheckSheet(vm, t, onClose = { reporting = null }, reportOnly = true) }
     if (showingHistory) {
-        ModalBottomSheet(
+        Panel(
             onDismissRequest = { showingHistory = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {

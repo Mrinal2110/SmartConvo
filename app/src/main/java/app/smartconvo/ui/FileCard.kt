@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -50,6 +51,9 @@ import app.smartconvo.engine.DocumentRevision
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Delete filling up while it is held: the one red in the app, as drawn in the design. */
+private val HOLD_RED = Color(0xFFB4473F)
 
 /** Counted once for each file and kept while the app runs, so a card opens with its numbers in place. */
 private val counted = java.util.concurrent.ConcurrentHashMap<String, FileNumbers>()
@@ -89,9 +93,14 @@ internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, asked: Int, onCh
             "Tables" to (f?.let { if (it.tables == 0) "None" else "${it.tables}" } ?: "\u2026"),
             "Pictures" to (f?.let { if (it.pictures == 0) "None" else "${it.pictures}" } ?: "\u2026"),
             "Topics" to num(f?.topics),
+            "Top word" to (f?.let { it.topWord?.let { w -> "\u201C$w\u201D" } ?: "None" } ?: "\u2026"),
+            "Used" to (f?.let { if (it.topWord == null) "None" else "${it.topUses} times" } ?: "\u2026"),
+            "Longest part" to (f?.let { it.longest?.let { p -> if (sheet) "sheet $p" else "page $p" } ?: "The only one" } ?: "\u2026"),
+            "Made as" to (f?.let { when { it.scanned == 0 -> "Typed"; it.scanned >= (d.pageCount ?: 1) -> "Scanned"; else -> "${it.scanned} scanned" } } ?: "\u2026"),
             "Tag" to (tag?.let { "#$it" } ?: "None"),
             "Asked" to when (asked) { 0 -> "Not yet"; 1 -> "1 time"; else -> "$asked times" },
-            "Added" to shortDate(d.importedAtMillis),
+            "Added" to sayDay(d.importedAtMillis),
+            "Type" to formatTag(d.format),
         ).chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { (label, value) ->
@@ -139,7 +148,7 @@ internal fun RowScope.HoldButton(icon: Int, label: String, onHeld: () -> Unit) {
     val act by rememberUpdatedState(onHeld)
     Box(
         Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(15.dp)).background(Card2)
-            .drawBehind { drawRect(Pill, size = Size(size.width * fill.value, size.height)) }
+            .drawBehind { drawRect(HOLD_RED, size = Size(size.width * fill.value, size.height)) }
             .semantics { role = Role.Button; contentDescription = "Hold to ${label.lowercase()}"; onClick(label) { act(); true } }
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -160,5 +169,5 @@ internal fun RowScope.HoldButton(icon: Int, label: String, onHeld: () -> Unit) {
                 }
             },
         contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (fill.value > 0.5f) OnPill else TextHi) }
+    ) { Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (fill.value > 0.5f) Color.White else TextHi) }
 }

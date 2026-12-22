@@ -261,7 +261,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
         },
         dismissButton = { TextButton(enabled = !deleting, onClick = { confirmDelete = false }) { Text("Keep account", color = TextHi) } },
     )
-    if (pickingKeywords) androidx.compose.material3.ModalBottomSheet(
+    if (pickingKeywords) app.smartconvo.ui.Panel(
         onDismissRequest = { pickingKeywords = false },
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,

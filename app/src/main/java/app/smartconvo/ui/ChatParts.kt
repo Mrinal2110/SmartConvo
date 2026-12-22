@@ -27,7 +27,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -237,7 +236,7 @@ internal fun AnswerCheckSheet(vm: AppViewModel, turn: ChatTurn, onClose: () -> U
     var reason by remember { mutableStateOf<String?>(null) }
     var sent by remember { mutableStateOf(false) }
     LaunchedEffect(turn.seq) { if (!reportOnly) { fresh = vm.recheck(turn); done = true } }
-    ModalBottomSheet(
+    Panel(
         onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
     ) {

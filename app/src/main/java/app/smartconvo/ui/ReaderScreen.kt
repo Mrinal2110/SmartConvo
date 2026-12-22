@@ -276,7 +276,7 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, highlight
         }
 
         menuFor?.let { b ->
-            androidx.compose.material3.ModalBottomSheet(onDismissRequest = { menuFor = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
+            app.smartconvo.ui.Panel(onDismissRequest = { menuFor = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
                 Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                     Text(b.text, fontSize = 14.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
                     SheetAction(app.smartconvo.R.drawable.nk_listen, "Listen from here") { menuFor = null; listen(b.ordinal) }
@@ -290,10 +290,10 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, highlight
             }
         }
         when (sheet) {
-            "look" -> androidx.compose.material3.ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
+            "look" -> app.smartconvo.ui.Panel(onDismissRequest = { sheet = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
                 LookSheet(vm)
             }
-            "marks" -> androidx.compose.material3.ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
+            "marks" -> app.smartconvo.ui.Panel(onDismissRequest = { sheet = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
                 Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                     Text("Bookmarks", style = Type.title.copy(fontSize = 20.sp))
                     val list = doc.blocks.filter { it.ordinal in marks }

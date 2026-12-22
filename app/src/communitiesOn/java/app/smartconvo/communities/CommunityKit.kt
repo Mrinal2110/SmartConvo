@@ -262,11 +262,7 @@ internal fun PublishBar(stage: PublishStage?, modifier: Modifier = Modifier) {
 /** "2h", "3 d", "12 Dec": how long ago, short. */
 internal fun ago(iso: String?): String {
     val t = iso?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() } ?: return shortDate(iso)
-    val m = java.time.Duration.between(t, java.time.Instant.now()).toMinutes()
-    return when {
-        m < 1 -> "now"; m < 60 -> "$m min"; m < 60 * 24 -> "${m / 60}h"; m < 60 * 24 * 7 -> "${m / (60 * 24)} d"
-        else -> shortDate(iso)
-    }
+    return app.smartconvo.ui.sayWhen(t.toEpochMilli())
 }
 
 internal fun count(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"

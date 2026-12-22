@@ -161,6 +161,8 @@ data class Person(
     val youFollow: Boolean = false, val followsYou: Boolean = false, val friend: Boolean = false, val me: Boolean = false,
     /** Where they are, in their own words. */
     val place: String = "",
+    /** When they joined. */
+    val since: String? = null,
 )
 
 /** The photo a person added to their profile: a short-lived link to it, and when it was put up. The Google account's is never used. */
@@ -178,6 +180,8 @@ data class Profile(
     val place: String = "",
     /** How many times readers found my files useful, and how many posts I may still make today (null: an older cloud). */
     val useful: Int? = null, val postsLeft: Int? = null,
+    /** When they joined. */
+    val since: String? = null,
 )
 
 data class Discussion(
@@ -272,7 +276,10 @@ object Api {
     private suspend fun send(method: String, path: String, body: JSONObject?): JSONObject {
         fake?.let { f -> return withContext(Dispatchers.IO) { f(method, path, body) } }
         return try {
-            callOnce(method, path, body)
+            try { callOnce(method, path, body) } catch (e: ApiError) {
+                if (e.code != 401 || path.startsWith("/me/push-token") || !Dore.renew()) throw e
+                callOnce(method, path, body)
+            }
         } catch (e: java.net.UnknownHostException) {
             throw ApiError(0, OFFLINE)
         } catch (e: java.io.IOException) {
@@ -636,7 +643,7 @@ object Api {
     private fun person(o: JSONObject) = Person(
         o.optString("username"), o.optString("name", "Reader"), o.optString("bio"), o.optInt("followers"), o.optInt("following"),
         o.optBoolean("you_follow"), o.optBoolean("follows_you"), o.optBoolean("friend"), o.optBoolean("me"),
-        o.str("place").orEmpty(),
+        o.str("place").orEmpty(), o.str("since"),
     )
 
     suspend fun myPeople(): People {
@@ -660,7 +667,7 @@ object Api {
         return Profile(o.str("name"), o.str("username"), o.str("bio").orEmpty(), o.str("keep_files"), o.optBoolean("setup_done"),
             o.optInt("followers"), o.optInt("following"), o.optJSONArray("communities").map { community(it).copy(role = "owner") },
             o.optInt("followers_people"), o.optInt("following_people"), o.str("place").orEmpty(),
-            if (o.has("useful")) o.optInt("useful") else null, if (o.has("posts_left")) o.optInt("posts_left") else null)
+            if (o.has("useful")) o.optInt("useful") else null, if (o.has("posts_left")) o.optInt("posts_left") else null, o.str("since"))
     }
 
     /** Someone's photo ([username] null: mine); null when there is none, or it can't be reached now. */

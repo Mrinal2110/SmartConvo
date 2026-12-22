@@ -144,55 +144,45 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
     LaunchedEffect(username) { photo = Api.photo(username) }
     LaunchedEffect(username, reload) { scope.work({}, { error = it }) { page = Api.personPage(username).also { Seen.keepAll(it.posts) } } }
     fun act(block: suspend () -> Unit) = scope.work({}, { error = it }) { block(); reload++ }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp + app.smartconvo.ui.LocalDockSpace.current)) {
-        item {
-            KitTop("@$username", host.back) {
-                if (photo != null && page?.person?.me == false) app.smartconvo.ui.KitIconButton(app.smartconvo.R.drawable.nk_flag, "Report this photo") { reporting = true }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val portrait = rememberPortrait(photo)
+    val x = page?.person
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            ProfileBar(x?.name ?: "@$username", list, photo != null, host.back) {
+                if (photo != null && x?.me == false) app.smartconvo.ui.KitIconButton(app.smartconvo.R.drawable.nk_flag, "Report this photo") { reporting = true }
             }
-        }
-        error?.let { e -> item { Status(e, true) } }
-        val v = page
-        if (v == null) { if (error == null) item { Spinner() }; return@LazyColumn }
-        val x = v.person
-        item {
-            Column(Modifier.padding(top = 8.dp, bottom = 16.dp)) {
-                photo?.let { PersonPhoto(it, x.name, Modifier.padding(bottom = 14.dp)) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (photo == null) { Initials(x.name, 52); Spacer(Modifier.width(14.dp)) }
-                    Column(Modifier.weight(1f)) {
-                        Text(x.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = TextHi)
-                        Text("@${x.username}" + if (x.friend) " · Friend" else if (x.followsYou) " · Follows you" else "", fontSize = 14.sp, color = Muted)
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 128.dp + app.smartconvo.ui.LocalDockSpace.current)) {
+                error?.let { e -> item { Status(e, true) } }
+                val v = page
+                if (v == null || x == null) { if (error == null) item { Spinner() }; return@LazyColumn }
+                item(key = "top") {
+                    Column {
+                        ProfileTop(x.name, x.username, portrait, photo != null, list)
+                        ProfileLines(x.bio, x.place, x.since)
+                        if (!x.me && (x.friend || x.followsYou)) Text(if (x.friend) "You follow each other" else "Follows you", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                        ThreeNumbers(listOf(
+                            Triple(number(x.followers.toLong()), if (x.followers == 1) "follower" else "followers", null),
+                            Triple(number(v.communities.size.toLong()), if (v.communities.size == 1) "community" else "communities", null),
+                            Triple(number((v.totals?.files ?: v.posts.sumOf { filesOf(it).size }).toLong()), if (v.totals?.files == 1) "file" else "files", null),
+                        ), Modifier.padding(top = 20.dp))
                     }
                 }
-                if (x.bio.isNotBlank()) Text(x.bio, fontSize = 15.sp, color = TextHi, modifier = Modifier.padding(top = 10.dp))
-                if (x.place.isNotBlank()) Text(x.place, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
-                Row(Modifier.padding(top = 10.dp)) {
-                    Text("${x.followers}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextHi)
-                    Text(if (x.followers == 1) " follower" else " followers", fontSize = 14.sp, color = Muted)
-                    Spacer(Modifier.width(16.dp))
-                    Text("${x.following}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextHi)
-                    Text(" following", fontSize = 14.sp, color = Muted)
+                v.totals?.let { t -> item(key = "totals") { SharedSoFar(t) } }
+                if (v.communities.isNotEmpty()) {
+                    item { Head("Communities") }
+                    items(v.communities, key = { "c" + it.id }) { c -> CommunityRow(c) { host.open("community", c.id) } }
                 }
-                if (!x.me) Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    when {
-                        x.friend -> {
-                            SmallButton("Unfriend", primary = false) { act { Api.unfriend(x.username) } }
-                            SmallButton("Unfollow", primary = false) { act { Api.unfollowPerson(x.username) } }
-                        }
-                        x.youFollow -> SmallButton("Following · Unfollow", primary = false) { act { Api.unfollowPerson(x.username) } }
-                        else -> SmallButton(if (x.followsYou) "Follow back" else "Follow", primary = true) { act { Api.followPerson(x.username) } }
-                    }
+                if (v.posts.isNotEmpty()) {
+                    item { Head("Latest") }
+                    items(v.posts, key = { "p" + it.id }) { pub -> PublicationRow(pub) { host.open("publication", pub.id) } }
                 }
             }
         }
-        v.totals?.let { t -> item(key = "totals") { FileNumbers("Shared files", t) } }
-        if (v.communities.isNotEmpty()) {
-            item { app.smartconvo.ui.Overline("Communities") }
-            items(v.communities, key = { "c" + it.id }) { c -> CommunityRow(c) { host.open("community", c.id) } }
-        }
-        if (v.posts.isNotEmpty()) {
-            item { app.smartconvo.ui.Overline("Uploads", Modifier.padding(top = 12.dp)) }
-            items(v.posts, key = { "p" + it.id }) { pub -> PublicationRow(pub) { host.open("publication", pub.id) } }
+        if (x != null && !x.me) {
+            val last = page?.posts?.mapNotNull { it.publishedAt }?.maxOrNull()
+            ProfileStrip(last?.let { "Last post\n" + ago(it) } ?: "No posts yet", if (x.youFollow) "Following" else if (x.followsYou) "Follow back" else "Follow",
+                portrait.tint, Modifier.align(Alignment.BottomCenter), quiet = x.youFollow) { act { if (x.youFollow) Api.unfollowPerson(x.username) else Api.followPerson(x.username) } }
         }
     }
     if (reporting) ReportDialog("photo", username) { reporting = false }
