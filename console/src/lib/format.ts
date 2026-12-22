@@ -64,9 +64,11 @@ const ACTION_LABELS: Record<string, string> = {
   "user.reveal_email": "Saw an email", "user.reveal_mobile": "Saw a mobile number", "user.access": "Changed Community access",
   "user.disable": "Disabled an account", "user.enable": "Enabled an account", "user.strikes_reset": "Cleared strikes",
   "user.delete": "Erased an account", "staff.grant": "Gave a staff role", "staff.revoke": "Took away a staff role",
-  "settings.update": "Changed the app", "demo.load": "Loaded demo data", "demo.remove": "Removed demo data",
+  "settings.update": "Changed the app", "demo.link": "Loaded demo data", "demo.people": "Loaded demo data", "demo.load": "Loaded demo data", "demo.remove": "Removed demo data",
   "job.rollup": "Nightly count", "job.purge": "Deleted removed files", "official.community_create": "Created a dore community",
   "official.publication_create": "Started a dore post", "official.publish": "Posted from dore",
+  "access.apply": "Gave or took away access", "access.undo": "Undid an access change", "access.group": "Changed a group",
+  "access.group_delete": "Deleted a group", "library.tick_later": "Left a community without the tick",
   "hashtag.pin": "Pinned a hashtag", "hashtag.unpin": "Unpinned a hashtag", "hashtag.hide": "Hid a hashtag", "hashtag.unhide": "Showed a hashtag",
 };
 /** Moderation actions are about something, so say what: "Removed a post". */

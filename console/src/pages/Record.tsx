@@ -1,21 +1,24 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Empty, Head, Loaded, Seg } from "../components/ui";
 import { get, qs } from "../lib/api";
 import { BY_KEY, show as value, type Value } from "../lib/controls";
-import { reasonLabel, REASONS, useRoom } from "../lib/desk";
-import { actionLabel, when } from "../lib/format";
-import type { AuditEntry, Page } from "../lib/types";
+import { reasonText, useRoom, WHAT } from "../lib/desk";
+import { actionLabel, plural, when } from "../lib/format";
+import type { AuditEntry, Page, StaffRow, What } from "../lib/types";
 
 type Which = "" | "app" | "content" | "people" | "staff";
 
 export function Record() {
-  const { admin } = useRoom();
+  const { me, admin } = useRoom();
   const [group, setGroup] = useState<Which>("");
   const q = useInfiniteQuery({
     queryKey: ["audit", group], queryFn: ({ pageParam }) => get<Page<AuditEntry>>(`/audit${qs({ group, cursor: pageParam })}`),
     initialPageParam: "", getNextPageParam: (p) => p.next ?? undefined,
   });
+  // The server sends only the start of an account's id. Admins may see staff emails, so put those there.
+  const staff = useQuery({ queryKey: ["staff"], queryFn: () => get<{ items: StaffRow[] }>("/staff"), enabled: admin });
+  const who = (id: string | null) => !id ? "dore" : me.uid.startsWith(id) ? "You" : staff.data?.items.find((s) => s.uid.startsWith(id))?.email ?? id;
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <>
@@ -24,35 +27,40 @@ export function Record() {
         <button className="b" disabled={!items.length} onClick={() => save(items)}>Save as a sheet</button>
       </Head>
       <Loaded q={q}>
-        {items.length ? <ul className="reg">{items.map((e) => <Line key={e.id} e={e} />)}</ul> : <Empty>Nothing here yet.</Empty>}
+        {items.length ? <ul className="reg">{items.map((e) => <Line key={e.id} e={e} who={who(e.actor)} />)}</ul> : <Empty>Nothing here yet.</Empty>}
         {q.hasNextPage && <div className="more"><button className="b" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>Show older</button></div>}
       </Loaded>
     </>
   );
 }
 
-function Line({ e }: { e: AuditEntry }) {
-  const detail = [reason(e.reason), changes(e)].filter(Boolean).join(". ");
+function Line({ e, who }: { e: AuditEntry; who: string }) {
+  const detail = [why(e), changes(e)].filter(Boolean).join(". ");
   const about = String(e.extra?.label ?? "");
   return (
     <li>
       <div className="t"><b>{actionLabel(e.action, e.target_kind)}{about && `: ${about}`}</b>{detail && <span className="sub">{detail}</span>}</div>
-      <span className="meta by">{e.actor ?? "dore"}{e.role && e.role !== "system" ? `, ${e.role}` : ""}<b className="dot"> · </b><br /><span style={{ whiteSpace: "nowrap" }} title={new Date(e.at).toLocaleString("en-GB")}>{when(e.at)}</span></span>
+      <span className="meta by">{who}{e.role && e.role !== "system" ? `, ${e.role}` : ""}<b className="dot"> · </b><br /><span style={{ whiteSpace: "nowrap" }} title={new Date(e.at).toLocaleString("en-GB")}>{when(e.at)}</span></span>
     </li>
   );
 }
 
-/** The server keeps a removal's reason as "copyright: note". */
-export function reason(text: string | null | undefined): string {
-  if (!text) return "";
-  const [code, ...rest] = text.split(":");
-  if (!REASONS.some(([k]) => k === code)) return text === "not_upheld" ? "" : text;
-  return [reasonLabel(code!), rest.join(":").trim()].filter(Boolean).join(". ");
-}
+/** Only a removal asks for one of the listed reasons, so elsewhere "other" says nothing. */
+const why = (e: AuditEntry) =>
+  e.reason === "not_upheld" ? "" : reasonText(e.action === "moderation.remove" ? e.reason : e.reason?.replace(/^other(: *|$)/, ""));
 
 /** What changed, in the words the panel uses: "Headline size 23 sp to 21 sp". */
-export function changes(e: Pick<AuditEntry, "action" | "target_id" | "before" | "after">): string {
+export function changes(e: Pick<AuditEntry, "action" | "target_id" | "before" | "after"> & { extra?: Record<string, unknown> }): string {
   const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  if (e.action === "access.apply" && obj(e.after)) {
+    const a = e.after as { what: What; on: boolean; people: number };
+    return `${a.on ? "Gave" : "Took"} ${WHAT[a.what]} ${a.on ? "to" : "from"} ${plural(a.people, "person", "people")}`;
+  }
+  if (e.action === "access.group_delete" && obj(e.before)) return String(e.before.name ?? "");
+  if (e.action === "access.group") {
+    const n = Array.isArray(e.extra?.removed) ? e.extra.removed.length : 0;
+    if (n) return `Took ${plural(n, "person", "people")} out`;
+  }
   if (obj(e.before) && obj(e.after)) {
     if (e.target_id === "legal") return Object.entries({ privacy: "Privacy policy", terms: "Terms" }).filter(([k]) => (e.before as Record<string, unknown>)[k] !== (e.after as Record<string, unknown>)[k]).map(([, n]) => `New text: ${n}`).join(", ");
     const out: string[] = [];
@@ -70,7 +78,7 @@ export function changes(e: Pick<AuditEntry, "action" | "target_id" | "before" | 
   if (e.action === "staff.grant") return e.after === "admin" ? "Admin" : "Moderator";
   return "";
 }
-const SWITCH: Record<string, string> = { premium_gate: "Lock", publishing_paused: "Pause posting", usage_paused: "Pause usage counts" };
+const SWITCH: Record<string, string> = { premium_gate: "Lock", publishing_paused: "Pause posting", usage_paused: "Pause usage counts", community: "Community", ai: "AI button", code_on: "Community QR code" };
 const say = (key: string, v: unknown) => (Array.isArray(v) ? `${v.length} names` : value(key, v as Value).toLowerCase() || "nothing");
 
 function save(rows: AuditEntry[]) {

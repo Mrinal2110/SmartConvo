@@ -3,7 +3,7 @@ import { useState } from "react";
 import { File } from "../components/File";
 import { Drawer, Empty, Find, Head, KV, Loaded, Seg, useSettled } from "../components/ui";
 import { get, qs } from "../lib/api";
-import { useModeration, useRoom } from "../lib/desk";
+import { reasonText, useModeration, useRoom } from "../lib/desk";
 import { bytes, fileType, num, when } from "../lib/format";
 import type { Page, Publication } from "../lib/types";
 import { stateName } from "./Communities";
@@ -60,8 +60,8 @@ export function PostDrawer({ p, onClose }: { p: Publication; onClose: () => void
         ["Posted", when(p.published_at ?? p.created_at)],
         ["Useful", num(p.useful ?? 0)], ["Reposted", num(p.reposts ?? 0)], ["Reports", num(p.reports)],
         ["Saving", p.allow_saving ? "Readers may keep a copy" : "Off"],
-        !!p.removed_at && ["Removed", `${when(p.removed_at)}. ${p.removed_reason ?? ""}`],
-        !gone && !!p.purge_after && ["Deleted for good", `${when(p.purge_after)}, unless you put it back`],
+        p.status === "removed" && ["Removed", `${when(p.removed_at)}. ${reasonText(p.removed_reason)}`],
+        !gone && p.status === "removed" && !!p.purge_after && ["Deleted for good", `${when(p.purge_after)}, unless you put it back`],
       ]} />
       <div className="acts2">
         {p.status === "removed" ? <button className="b k" disabled={gone} onClick={() => m.putBack("publication", p.id, p.title)}>Put back</button>

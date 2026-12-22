@@ -23,6 +23,12 @@ export const REASONS = [
 ] as const;
 const REASON = Object.fromEntries(REASONS) as Record<string, string>;
 export const reasonLabel = (code: string) => REASON[code] ?? code;
+/** The server keeps a removal's reason as "copyright: note". */
+export function reasonText(text: string | null | undefined): string {
+  if (!text) return "";
+  const [code, ...rest] = text.split(":");
+  return REASON[code!] ? [REASON[code!], rest.join(":").trim()].filter(Boolean).join(". ") : text;
+}
 export const reasonsLine = (r: Record<string, number>) =>
   Object.entries(r).map(([k, n], i) => `${i ? reasonLabel(k).toLowerCase() : reasonLabel(k)} ${n}`).join(", ");
 

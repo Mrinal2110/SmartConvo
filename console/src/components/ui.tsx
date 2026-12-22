@@ -125,6 +125,7 @@ export function DeskProvider({ children, refresh }: { children: ReactNode; refre
   const [host, setHost] = useState<HTMLDialogElement | null>(null);
   const say = useCallback<Desk["say"]>((text, undo) => setToast({ text, undo }), []);
   const act = useCallback<Desk["act"]>(async (run, done, undo) => {
+    setToast(null); // an older step's Undo must not be there to tap while this one saves
     try {
       await run();
       setToast({ text: done, undo });
