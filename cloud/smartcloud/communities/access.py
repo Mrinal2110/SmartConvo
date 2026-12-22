@@ -225,7 +225,7 @@ OPEN = {
     "GET /me/questions", "GET /me/analytics", "GET /me/totals", "PUT /me/space", "GET /me/people", "GET /me/following", "DELETE /me/followers/{username}",
     # Letting go and taking down always work, also after Community was taken away.
     "DELETE /communities/{cid}/follow", "DELETE /people/{username}/follow", "DELETE /people/{username}/friend",
-    "DELETE /publications/{pid}", "DELETE /questions/{qid}", "DELETE /discussions/{did}", "DELETE /publications/{pid}/useful",
+    "DELETE /publications/{pid}", "DELETE /publications/{pid}/files/{file}", "DELETE /questions/{qid}", "DELETE /discussions/{did}", "DELETE /publications/{pid}/useful",
     "DELETE /publications/{pid}/repost", "DELETE /communities/{cid}/poster",
     "POST /reports", "POST /answer-reports",
     # Staff only, checked on their own.

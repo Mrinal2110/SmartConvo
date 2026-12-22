@@ -3,6 +3,8 @@ package app.smartconvo.communities
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -84,8 +87,59 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Paragraph-like blocks a reader reads and discusses, in order. Each is a passage ([passageId]). */
-private fun readable(d: DocumentRevision) = d.blocks.filter {
-    it.text.isNotBlank() && it.kind in setOf(BlockKind.PARAGRAPH, BlockKind.HEADING, BlockKind.LINE, BlockKind.FIELD)
+private fun readable(d: DocumentRevision) = d.blocks.filter { it.text.isNotBlank() && it.kind in READ_KINDS }
+
+/** What the reader shows in the file's own order: a passage, or a whole table where it stands. */
+internal sealed interface Piece {
+    val key: Int
+    data class Passage(val block: app.smartconvo.engine.Block) : Piece { override val key get() = block.ordinal }
+    /** [rows] hold every column, empty where the file has nothing. [head]: how many of the first rows are headings. */
+    data class Table(override val key: Int, val rows: List<List<String>>, val head: Int) : Piece
+}
+
+/** The file as it was laid out: passages and tables in order. Empty rows and columns are left out. */
+internal fun pieces(d: DocumentRevision): List<Piece> {
+    val out = mutableListOf<Piece>()
+    var i = 0
+    while (i < d.blocks.size) {
+        val b = d.blocks[i]
+        if (b.kind == BlockKind.CELL && b.locator.table != null) {
+            val cells = d.blocks.drop(i).takeWhile { it.kind == BlockKind.CELL && it.locator.table == b.locator.table && it.locator.page == b.locator.page }
+            val filled = cells.filter { it.text.isNotBlank() }
+            val cols = filled.mapNotNull { it.locator.column }.distinct().sorted()
+            val rows = filled.groupBy { it.locator.row ?: 0 }.toSortedMap()
+            if (rows.isNotEmpty() && cols.isNotEmpty()) out += Piece.Table(
+                b.ordinal, rows.values.map { row -> cols.map { c -> row.filter { it.locator.column == c }.joinToString(" ") { it.text.trim() } } },
+                rows.values.takeWhile { row -> row.any { it.role == "HEADER" } }.size,
+            )
+            i += cells.size
+            continue
+        }
+        if (b.text.isNotBlank() && b.kind in READ_KINDS) out += Piece.Passage(b)
+        i++
+    }
+    return out
+}
+
+private val READ_KINDS = setOf(BlockKind.PARAGRAPH, BlockKind.HEADING, BlockKind.LINE, BlockKind.FIELD)
+
+/** A table as wide as its columns need; wider than the page, it slides sideways by itself. */
+@Composable
+private fun TableView(t: Piece.Table) {
+    val line = app.smartconvo.ui.Line
+    val widths = remember(t) { t.rows[0].indices.map { c -> (t.rows.maxOf { it[c].length }.coerceIn(4, 24) * 8 + 24).dp } }
+    Column(
+        Modifier.padding(vertical = 10.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()).clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp)),
+    ) {
+        t.rows.forEachIndexed { i, row ->
+            if (i > 0) Box(Modifier.width(widths.fold(0.dp) { a, b -> a + b }).height(1.dp).background(line))
+            Row(Modifier.background(if (i < t.head) Card2 else Color.Transparent)) {
+                row.forEachIndexed { c, cell ->
+                    Text(cell, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (i < t.head) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.width(widths[c]).padding(horizontal = 12.dp, vertical = 9.dp))
+                }
+            }
+        }
+    }
 }
 
 /** A passage's id in the cloud: "b4" in the post's main file, "f2-b4" in its second extra file. */
@@ -270,19 +324,23 @@ internal fun AskInMemory(p: Publication, doc: DocumentRevision, engine: AnswerEn
 internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int, back: () -> Unit, passage: String? = null) {
     val blocks = remember(doc) { readable(doc) }
     val asked = remember(doc) { blocks.indexOfFirst { passageId(file, it.ordinal) == passage } }
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = (if (asked >= 0) asked else start).coerceIn(0, (blocks.size - 1).coerceAtLeast(0)))
+    val shown = remember(doc) { pieces(doc) }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = blocks.getOrNull(if (asked >= 0) asked else start)?.let { b -> shown.indexOfFirst { it.key == b.ordinal } }?.coerceAtLeast(0) ?: 0)
     var stats by remember { mutableStateOf<Map<String, PassageStats>>(emptyMap()) }
     var open by remember { mutableStateOf(blocks.getOrNull(asked)) }
     var reload by remember { mutableStateOf(0) }
     LaunchedEffect(p.id, reload) { runCatching { stats = Api.passages(p.id) } }
     val at by remember { derivedStateOf { list.firstVisibleItemIndex } }
-    val heading = remember(at, blocks) { blocks.take(at + 1).lastOrNull { it.kind == BlockKind.HEADING }?.text }
-    val page = blocks.getOrNull(at)?.locator?.page
+    val ordinal = shown.getOrNull(at)?.key ?: 0
+    val heading = remember(ordinal, blocks) { blocks.lastOrNull { it.ordinal <= ordinal && it.kind == BlockKind.HEADING }?.text }
+    val page = remember(ordinal, doc) { doc.blocks.firstOrNull { it.ordinal == ordinal }?.locator?.page }
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         Column(Modifier.padding(horizontal = 12.dp)) { KitTop(filesOf(p).getOrNull(file)?.name ?: p.title, back, edge = 12.dp, subtitle = heading ?: p.communityName) }
         Hairline()
         LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(start = 22.dp, end = 10.dp, top = 16.dp, bottom = 24.dp)) {
-            items(blocks, key = { it.ordinal }) { b ->
+            items(shown, key = { it.key }) { piece ->
+                if (piece is Piece.Table) { TableView(piece); return@items }
+                val b = (piece as Piece.Passage).block
                 val s = stats[passageId(file, b.ordinal)]
                 val talk = (s?.discussions ?: 0)
                 Row(Modifier.fillMaxWidth().pressable(label = "Discuss this passage") { open = b }.padding(vertical = 8.dp)) {
@@ -296,7 +354,7 @@ internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            val total = doc.pageCount ?: blocks.size
+            val total = doc.pageCount ?: shown.size
             val now = page ?: (at + 1)
             LinearProgressIndicator(
                 progress = { now.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.weight(1f).height(3.dp).clip(CircleShape),

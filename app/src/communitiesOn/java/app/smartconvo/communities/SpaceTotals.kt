@@ -4,9 +4,7 @@ import android.content.Context
 import app.smartconvo.engine.DocFormat
 import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.security.Originals
-import com.tom_roush.pdfbox.pdmodel.PDDocument
-import com.tom_roush.pdfbox.pdmodel.PDResources
-import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
+import app.smartconvo.ui.CountFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -30,8 +28,6 @@ data class Totals(val files: Int = 0, val pages: Int = 0, val words: Long = 0, v
  */
 internal object SpaceTotals {
     private val one = Mutex()
-    private const val TOPICS_A_FILE = 5
-    private const val PAGES_LOOKED_AT = 400
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("dore_space_totals", Context.MODE_PRIVATE)
 
@@ -71,9 +67,9 @@ internal object SpaceTotals {
     private fun facts(d: DocumentRevision, originals: Originals): JSONObject = JSONObject()
         .put("p", d.pageCount ?: 0)
         .put("f", typeOf(d.format))
-        .put("w", d.blocks.sumOf { b -> WORD.findAll(b.text).count().toLong() })
-        .put("t", d.blocks.mapNotNullTo(HashSet()) { it.locator.table }.size)
-        .put("i", if (d.format == DocFormat.PDF || d.format == DocFormat.DOCX) pictures(d, originals) else 0)
+        .put("w", d.blocks.sumOf { b -> CountFile.words(b.text).toLong() })
+        .put("t", CountFile.tables(d))
+        .put("i", CountFile.pictures(d, originals))
         .put("k", JSONArray(topicsOf(d.blocks.asSequence().map { it.text }).map(String::hashCode)))
 
     /** The same names the server uses for community files. */
@@ -86,32 +82,6 @@ internal object SpaceTotals {
         DocFormat.TXT -> "text"
     }
 
-    private val WORD = Regex("[\\p{L}\\p{N}]+(?:['’.-][\\p{L}\\p{N}]+)*")
-    private val STOP = ("about above after again also because been before being below between both could does doing down during each else even every " +
-        "from further have having here hers just like made make many more most much must only other ours over please same shall should since some such than that " +
-        "their them then there these they this those through under until upon very want were what when where which while whom whose will with within without would your yours page pages").split(' ').toHashSet()
-
     /** The words a file uses most, at least twice each: its topics. Only how many there are ever leaves this file. */
-    internal fun topicsOf(texts: Sequence<String>): List<String> {
-        val n = HashMap<String, Int>()
-        for (t in texts) for (m in WORD.findAll(t.lowercase())) {
-            val w = m.value
-            if (w.length >= 4 && w !in STOP && w.none(Char::isDigit)) n[w] = (n[w] ?: 0) + 1
-        }
-        return n.entries.filter { it.value >= 2 }.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).take(TOPICS_A_FILE).map { it.key }
-    }
-
-    /** How many pictures the original file has; 0 when it wasn't kept or can't be read. */
-    private fun pictures(d: DocumentRevision, originals: Originals): Int = try {
-        val bytes = originals.read(d.docId)
-        when {
-            bytes == null -> 0
-            d.format == DocFormat.PDF -> PDDocument.load(bytes).use { pdf -> pdf.pages.asSequence().take(PAGES_LOOKED_AT).sumOf { images(it.resources, 0) } }
-            else -> java.util.zip.ZipInputStream(bytes.inputStream()).use { zip -> generateSequence { zip.nextEntry }.count { it.name.startsWith("word/media/") } }
-        }
-    } catch (_: Exception) { 0 } catch (_: OutOfMemoryError) { 0 }
-
-    private fun images(r: PDResources?, depth: Int): Int = if (r == null || depth > 3) 0 else r.xObjectNames.sumOf { name ->
-        if (r.isImageXObject(name)) 1 else (runCatching { r.getXObject(name) }.getOrNull() as? PDFormXObject)?.let { images(it.resources, depth + 1) } ?: 0
-    }
+    internal fun topicsOf(texts: Sequence<String>): List<String> = CountFile.topics(texts).map { it.first }
 }

@@ -82,6 +82,12 @@ object CommunitiesEntry {
 
     fun unsave(id: String) = Saves.remove(id)
 
+    /** The file is leaving My Space: its bookmark goes with it. Returns what brings the bookmark back, null when it had none. */
+    fun dropBookmark(docId: String): (() -> Unit)? = Links.byDoc[docId]?.let { Saves.drop(it.publicationId, it.file) }
+
+    /** Whether this person may post in Community at all (it is hidden from everyone else). */
+    val canPost: Boolean get() = Dore.configured && Dore.signedIn.value && !PlanGate.communityLocked
+
     /** The community a My Space file came from; null for the person's own files. */
     fun sourceOf(docId: String): String? = Links.byDoc[docId]?.communityName?.takeIf { it.isNotBlank() }
 
@@ -150,6 +156,9 @@ object CommunitiesEntry {
         val context = androidx.compose.ui.platform.LocalContext.current
         var asking by remember(uid) { mutableStateOf(!HomeCache.use(context, uid) && uid != null) }
         androidx.compose.runtime.LaunchedEffect(uid) {
+            Saves.hideCopy = vm::hide
+            // Before anything else: the Community QR code decides what this person may see.
+            if (uid != null) kotlinx.coroutines.withTimeoutOrNull(5_000) { InstallCode.send(context, uid) }?.let { new -> if (new) HomeCache.refreshLook(context) }
             if (asking) { kotlinx.coroutines.withTimeoutOrNull(8_000) { HomeCache.refreshLook(context) }; asking = false }
         }
         // The welcome guide is for a new account or a first sign-in on this phone: someone who opened the app
