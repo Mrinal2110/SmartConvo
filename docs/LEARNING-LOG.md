@@ -434,3 +434,5 @@ Unseen picture questions, first run: 14 / 14 in PDFs; in Word and PowerPoint fil
 | Pictures in Word and PowerPoint files were never read | Each image file is read on its own; its words go in where it stands (`OfficePictures`) |
 | A two-column bill ("Charge", "Amount") was read as two labels with all rows under each | Names on the left with an amount against each are a table (`Regions.gridOf`) |
 | "Coach: B2" came out as "Coach B : 2" when two word boxes overlapped | A word's box ends before the next word starts (`OcrPages.glyphs`) |
+| "How much deposit do I pay?" looked for a salary | A printed label with the asked word wins over "pay" (`LabelAsks`) |
+| "The total for both together" was called a disagreement | Each file's total is added, only when every file has one (`TagAnswers`) |

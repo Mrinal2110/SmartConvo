@@ -47,6 +47,11 @@ class TagCompareTest {
         "cv" to listOf("CV-Neel.txt", "CV-Pia.txt"),
     ))
 
+    @Test fun `meal plans and repair bills`() = run("tag-compare-meals", mapOf(
+        "meals" to listOf("Annapurna-Meals.docx", "Tiffin-Tree.docx"),
+        "repair" to listOf("Repair-March.docx", "Repair-August.docx"),
+    ))
+
     private fun run(set: String, tags: Map<String, List<String>>) {
         val dir = dir(set)
         val failed = mutableListOf<String>()
