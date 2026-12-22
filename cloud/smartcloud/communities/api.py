@@ -163,7 +163,12 @@ def community_out(cid: str, d: dict, following: bool | None = None) -> dict:
     out = {"id": cid, "handle": d["handle"], "name": d["name"], "description": d.get("description", ""),
            "kind": d.get("kind", "other"),
            "verified": bool(d.get("verified")), "followers": d.get("followers", 0),
-           "publications": d.get("publications", 0), "created_at": _iso(d.get("created_at"))}
+           "publications": d.get("publications", 0), "created_at": _iso(d.get("created_at")),
+           # The poster's upload time (None: no poster); GET /communities/{cid}/poster gives the picture.
+           "poster_at": _iso(d.get("poster_at")),
+           # What readers may do with new posts here, and whether the owner has promised the right to share.
+           "allow_ask": d.get("allow_ask", True), "allow_saving": bool(d.get("allow_saving")),
+           "rights_confirmed": bool(d.get("rights_confirmed_at"))}
     if following is not None:
         out["following"] = following
     return out
@@ -194,6 +199,8 @@ def publication_out(pid: str, d: dict) -> dict:
             "document_date": d.get("document_date"),
             # The publisher's choice: readers may keep a copy in their own library (offline). Off unless chosen.
             "allow_saving": bool(d.get("allow_saving")),
+            # Readers may chat with it. On unless the publisher turned it off.
+            "allow_ask": d.get("allow_ask", True),
             "category": d.get("category", "other"), "description": d.get("description", ""),
             "pages": d.get("pages"), "contents": d.get("contents") or [],
             "has_cover": bool(d.get("cover_path")), "allow_discussions": d.get("allow_discussions", True),
@@ -233,7 +240,13 @@ class CommunityIn(BaseModel):
     handle: str = Field(default="", max_length=31)  # empty: made from the name (communities show only a name)
     name: str = Field(min_length=2, max_length=80)
     description: str = Field(default="", max_length=500)
-    kind: str = Field(default="other", pattern="^(school|books|society|coaching|other)$")
+    kind: str = Field(default="other", pattern="^(school|books|society|coaching|government|company|residents|other)$")
+    # Asked once when the community is made (round 3, 21 Dec), so a post needs only a description and files.
+    role: str = Field(default="", max_length=80)    # who this person is in the group, e.g. "teacher"
+    proof: str = Field(default="", max_length=200)  # official website or email, for staff to check
+    allow_ask: bool = True
+    allow_saving: bool = False
+    rights_confirmed: bool = False                  # "I'll post only documents this group wrote or may share"
     request_id: str | None = Field(default=None, max_length=64)
 
 
@@ -254,7 +267,7 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
     if problem:
         raise HTTPException(422, problem)
     name = " ".join(body.name.split())
-    if rules.abusive(name) or rules.abusive(body.description):
+    if rules.abusive(name) or rules.abusive(body.description) or rules.abusive(body.role):
         raise HTTPException(422, "choose a different name")
     if not c.moderator:
         copied = (not named_only and rules.imitates(handle, _verified_names(db))) or rules.imitates(name, _verified_names(db))
@@ -282,9 +295,15 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
         data = {"handle": handle, "name": name, "name_lc": name.lower(), "description": body.description.strip(),
                 "search_words": rules.search_words(name, handle), "owner_uid": c.uid, "admins": [], "kind": body.kind,
                 "verified": False, "followers": 0, "publications": 0, "reports": 0, "status": "active",
-                "created_at": now}
+                "created_at": now, "allow_ask": body.allow_ask, "allow_saving": body.allow_saving}
+        if body.rights_confirmed:
+            data.update(rights_confirmed_at=now, rights_confirmed_by=c.uid)
         txn.set(handle_ref, {"community_id": cid, "created_at": now})
         txn.set(community_ref, data)
+        if body.role.strip() or body.proof.strip():
+            # Kept apart from the community's own record, which phones may read directly: only staff see these.
+            txn.set(db.collection("community_checks").document(cid),
+                    {"role": " ".join(body.role.split()), "proof": body.proof.strip(), "by": c.uid, "created_at": now})
         return _remember(txn, req, {"community": community_out(cid, data), "topic": f"c_{cid}"})
 
     return run(db.transaction())
@@ -566,15 +585,19 @@ class FileIn(BaseModel):
 
 
 class PublicationIn(BaseModel):
-    title: str = Field(min_length=2, max_length=140)
+    # Empty: the title comes from the file's name, or a text update's first words (round 3: a post asks only for a
+    # description and files).
+    title: str = Field(default="", max_length=140)
+    file_name: str = Field(default="", max_length=200)
     kind: str = Field(pattern="^(file|text)$")
     text: str | None = Field(default=None, max_length=rules.MAX_TEXT_UPDATE)
     mime: str | None = Field(default=None, max_length=100)
     size: int | None = Field(default=None, ge=1)
     sha256: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     document_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    rights_confirmed: bool = False
-    allow_saving: bool = False
+    rights_confirmed: bool = False      # not needed when the community's owner has already promised it
+    allow_saving: bool | None = None    # None: the community's own choice
+    allow_ask: bool | None = None
     category: str = Field(default="other", pattern="^(book|notes|notice|form|other)$")
     description: str = Field(default="", max_length=600)
     pages: int | None = Field(default=None, ge=1, le=5000)
@@ -589,11 +612,26 @@ class PublicationIn(BaseModel):
     files: list[FileIn] = Field(default_factory=list, max_length=MAX_FILES - 1)
 
 
+def _title_for(body: PublicationIn) -> str:
+    """The title sent, or the file's name without its ending ("term_2-timetable.pdf" -> "term 2-timetable"), or a
+    text update's first words."""
+    given = " ".join(body.title.split())
+    if given:
+        return given
+    if body.kind == "text":
+        text = " ".join((body.text or "").split())
+        return text if len(text) <= 80 else text[:80].rsplit(" ", 1)[0]
+    name = body.file_name.strip()
+    stem, dot, ending = name.rpartition(".")
+    return " ".join((stem if dot and stem and len(ending) <= 5 else name).replace("_", " ").split())[:140].strip()
+
+
 @router.post("/communities/{cid}/publications", status_code=201, dependencies=[Depends(publishing_open)])
 def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_account)) -> dict:
     """A draft. For a file, the reply carries a 10-minute signed upload link for exactly that file."""
-    if not body.rights_confirmed:
-        raise HTTPException(422, "confirm that you own this or have the right to share it")
+    title = _title_for(body)
+    if len(title) < 2:
+        raise HTTPException(422, "send a title or the file's name")
     if body.kind == "file":
         if body.mime not in rules.MIME or not body.size or not body.sha256:
             raise HTTPException(422, "send mime (PDF, TXT, DOCX, JPEG or PNG), size and sha256")
@@ -608,7 +646,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         raise HTTPException(422, "a text update needs text")
     elif body.files:
         raise HTTPException(422, "a text update can't carry files")
-    if rules.abusive(body.title) or rules.abusive(body.description):
+    if rules.abusive(title) or rules.abusive(body.description):
         raise HTTPException(422, "choose a different title")
     pin_until = None
     if body.pin_until:
@@ -621,6 +659,10 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
     d = _community(db, cid)
     if not _is_admin(d, c.uid):
         raise HTTPException(403, "only this community's owner or admins can publish")
+    if not (body.rights_confirmed or d.get("rights_confirmed_at")):
+        raise HTTPException(422, "confirm that you own this or have the right to share it")
+    allow_saving = bool(d.get("allow_saving")) if body.allow_saving is None else body.allow_saving
+    allow_ask = d.get("allow_ask", True) if body.allow_ask is None else body.allow_ask
     limit = OFFICIAL_LIMIT if c.official else _limit_for(_profile(db, c.uid), "publication")
     pid = uuid.uuid4().hex[:20]
     pref = db.collection("publications").document(pid)
@@ -636,12 +678,12 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         _take(txn, counter, counter.get(transaction=txn), limit)
         now = _now()
         data = {"community_id": cid, "community_handle": d["handle"], "community_name": d["name"],
-                "verified": bool(d.get("verified")), "title": " ".join(body.title.split()), "kind": body.kind,
+                "verified": bool(d.get("verified")), "title": title, "kind": body.kind,
                 "mime": body.mime if body.kind == "file" else "text/plain", "size": body.size, "sha256": body.sha256,
                 "storage_path": path if body.kind == "file" else None, "status": "draft",
-                "document_date": body.document_date, "rights_confirmed": True, "rights_confirmed_by": c.uid,
-                "rights_confirmed_at": now, "author_uid": c.uid, "created_at": now, "published_at": None,
-                "reports": 0, "allow_saving": body.allow_saving, "category": body.category,
+                "document_date": body.document_date, "rights_confirmed": True, "rights_confirmed_by": c.uid if body.rights_confirmed else d.get("rights_confirmed_by"),
+                "rights_confirmed_at": now if body.rights_confirmed else d.get("rights_confirmed_at"), "author_uid": c.uid, "created_at": now, "published_at": None,
+                "reports": 0, "allow_saving": allow_saving, "allow_ask": allow_ask, "category": body.category,
                 "description": " ".join(body.description.split()), "pages": body.pages,
                 "contents": [x.model_dump() for x in body.contents], "allow_discussions": body.allow_discussions,
                 "notify": body.notify, "pinned_until": pin_until, "discussions": 0, "saves": 0, "reactions": {},
@@ -792,7 +834,7 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
             txn.set(outbox, {"kind": "topic", "topic": f"c_{p['community_id']}", "status": "pending", "attempts": 0,
                              "title": d["name"], "body": cur["title"], "created_at": now,
                              "data": {"type": "publication", "community_id": p["community_id"], "publication_id": pid}})
-        cur.update(status="ready", published_at=now)
+        cur.update(status="ready", published_at=now, keywords=keywords, hashtags=tags)
         return cur
 
     out = run(db.transaction())
@@ -1304,8 +1346,10 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
     fs = _fs()
     for f in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream():
         f.reference.delete()
+    from . import pages
     from .people import erase as erase_people
     erase_people(db, c.uid)
+    pages.erase(db, c.uid)
     for t in db.collection("push_tokens").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(50).stream():
         t.reference.delete()
     user = db.collection("users").document(c.uid)
@@ -1325,6 +1369,7 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
             p.reference.delete()
         if d.get("handle"):
             db.collection("handles").document(d["handle"]).delete()
+        pages.erase_community(be, com.id)
         com.reference.delete()
     for r in db.collection("answer_reports").where(filter=fs.FieldFilter("reporter_uid", "==", c.uid)).limit(500).stream():
         r.reference.update({"reporter_uid": None})

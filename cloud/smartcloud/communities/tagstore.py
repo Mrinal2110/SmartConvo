@@ -21,7 +21,7 @@ from .api import Caller, _fs, _now, caller
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
-KINDS = ("school", "books", "society", "coaching", "other")
+KINDS = ("school", "books", "society", "coaching", "government", "company", "residents", "other")
 POPULAR_SCAN = 400       # hashtags read for the picker, most used first
 PER_KIND = 40            # at most this many per kind on the phone
 HIDDEN_TTL = 600         # seconds the hidden list is cached

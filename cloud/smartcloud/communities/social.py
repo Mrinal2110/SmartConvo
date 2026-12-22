@@ -86,7 +86,7 @@ def username_available(username: str, c: Caller = Depends(caller)) -> dict:
 # ---------------------------------------------------------------- discover
 
 @router.get("/discover")
-def discover(kind: str = Query(default="all", pattern="^(all|school|books|society|coaching|other)$"),
+def discover(kind: str = Query(default="all", pattern="^(all|school|books|society|coaching|government|company|residents|other)$"),
              c: Caller = Depends(caller)) -> dict:
     """Popular this week (saves, discussions and reactions in the last 7 days), new from verified
     communities, and communities to follow. Readable by any signed-in person, like search."""
