@@ -1,0 +1,14 @@
+FitZone Gym Membership Receipt
+Member: Rohit Sharma
+Membership ID: FZ-10442
+Plan: Annual Gold
+Start Date: 1 March 2026
+End Date: 28 February 2027
+Membership Fee: Rs. 18,000
+Registration Fee: Rs. 1,000
+Personal Training (per session): Rs. 600
+Locker Rent (per month): Rs. 250
+Freeze option: The membership can be paused for up to 30 days in a year.
+Guest passes: 4 free guest passes per year, except on weekends.
+Refunds: Fees are not refundable after 7 days from the start date.
+Timings: 5 am to 11 pm on weekdays, 6 am to 9 pm on Sundays.

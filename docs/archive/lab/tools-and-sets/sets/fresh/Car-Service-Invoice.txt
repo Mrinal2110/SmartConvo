@@ -1,0 +1,18 @@
+Speedway Motors - Service Invoice
+Invoice Number: SM-SRV-33071
+Date: 9 December 2026
+Customer: Deepak Joshi
+Vehicle: Maruti Swift, KA 03 HJ 7712
+Odometer: 40,215 km
+Service Type: Paid service, 40,000 km
+Engine Oil: Rs. 2,450
+Oil Filter: Rs. 380
+Air Filter: Rs. 520
+Brake Pads (front): Rs. 2,900
+Labour: Rs. 1,800
+Wheel Alignment: Rs. 600
+Subtotal: Rs. 8,650
+GST: Rs. 1,557
+Total: Rs. 10,207
+Next service due: 50,000 km or 9 June 2027, whichever is earlier.
+Warranty on brake pads: 6 months or 10,000 km.

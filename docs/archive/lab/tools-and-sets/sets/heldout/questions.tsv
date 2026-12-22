@@ -1,0 +1,109 @@
+# id	category	doc	turns (>> separates turns)	expected (| = any of; - = should say not found)
+h001	field	Greenfield-School-Fees.txt	What is the annual tuition fee?	84000
+h002	similar-field	Greenfield-School-Fees.txt	how much is the admission fee	15000
+h003	similar-field	Greenfield-School-Fees.txt	What is my annual tuition fee? I mean the yearly fee for teaching, not admission	84000
+h004	period	Greenfield-School-Fees.txt	how much is transport per month	2200
+h005	period	Greenfield-School-Fees.txt	What is each quarterly instalment?	21000
+h006	small-number	Greenfield-School-Fees.txt	What is the late fee per week?	500
+h007	date	Greenfield-School-Fees.txt	When is the first instalment due?	10 april 2026
+h008	exception	Greenfield-School-Fees.txt	Does the sibling concession apply to transport fees?	not applicable|no
+h009	negation	Greenfield-School-Fees.txt	Is the admission fee refundable?	not refundable|no
+h010	missing	Greenfield-School-Fees.txt	What is the uniform fee?	-
+h011	missing	Greenfield-School-Fees.txt	What is the hostel fee per month?	-
+h012	paraphrase	Greenfield-School-Fees.txt	how much do I pay for the science lab	1500
+h013	paraphrase	Greenfield-School-Fees.txt	which class is the kid in	grade 6
+h014	field	Greenfield-School-Fees.txt	what's the accounts office email	accounts@greenfieldps.example
+h015	person	Payslips-Rajan-Family.txt	What is Suresh Rajan's net pay?	92360
+h016	person	Payslips-Rajan-Family.txt	What is Kiran Suresh's net pay?	41440
+h017	context	Payslips-Rajan-Family.txt	What is Suresh Rajan's basic salary? >> and Kiran's?	28000
+h018	context	Payslips-Rajan-Family.txt	Who is the operations manager? >> what is his annual CTC?	1260000
+h019	period	Payslips-Rajan-Family.txt	What is Kiran Suresh's annual CTC?	540000
+h020	period	Payslips-Rajan-Family.txt	What is Kiran Suresh's gross monthly salary?	45000
+h021	person	Payslips-Rajan-Family.txt	Where does Kiran Suresh work?	brightpath
+h022	person	Payslips-Rajan-Family.txt	What is Suresh Rajan's HRA?	24800
+h023	missing	Payslips-Rajan-Family.txt	What is Suresh Rajan's bonus?	-
+h024	missing	Payslips-Rajan-Family.txt	What is Kiran Suresh's bank account number?	-
+h025	similar-value	Payslips-Rajan-Family.txt	How much provident fund is deducted from Kiran Suresh?	3360
+h026	field	Payslips-Rajan-Family.txt	What is the employee ID of Suresh Rajan?	cl-2291
+h027	context	Payslips-Rajan-Family.txt	What is Kiran Suresh's designation? >> and his father's?	operations manager
+h028	field	Shield-Health-Policy.txt	What is the sum insured?	500000
+h029	field	Shield-Health-Policy.txt	How much is the annual premium?	18450
+h030	exception	Shield-Health-Policy.txt	Is cosmetic surgery covered?	except|accident
+h031	negation	Shield-Health-Policy.txt	Is treatment abroad covered?	not covered|no
+h032	waiting	Shield-Health-Policy.txt	When are pre-existing conditions covered?	36 months
+h033	waiting	Shield-Health-Policy.txt	What is the waiting period for maternity?	24 months
+h034	small-number	Shield-Health-Policy.txt	What is the maternity limit?	40000
+h035	exception	Shield-Health-Policy.txt	Is an illness in the first month covered?	accident|not covered
+h036	field	Shield-Health-Policy.txt	How much ambulance cost is covered?	2000
+h037	field	Shield-Health-Policy.txt	How early should I tell them about a planned admission?	48 hours
+h038	paraphrase	Shield-Health-Policy.txt	who are the people covered under this policy	venkat
+h039	missing	Shield-Health-Policy.txt	What is the co-payment percentage?	-
+h040	missing	Shield-Health-Policy.txt	Is there a no-claim bonus?	-
+h041	date	Shield-Health-Policy.txt	When does the policy end?	28 february 2027
+h042	field	Maple-Rental-Agreement.txt	What is the monthly rent?	32000
+h043	similar-value	Maple-Rental-Agreement.txt	How much is the security deposit?	160000
+h044	person	Maple-Rental-Agreement.txt	Who is the landlord?	farida
+h045	person	Maple-Rental-Agreement.txt	Who is the tenant?	joseph
+h046	field	Maple-Rental-Agreement.txt	What is the notice period?	two months
+h047	exception	Maple-Rental-Agreement.txt	Are pets allowed?	except|common areas
+h048	field	Maple-Rental-Agreement.txt	How much is maintenance?	3500
+h049	paraphrase	Maple-Rental-Agreement.txt	by how much will rent go up on renewal	5%
+h050	small-number	Maple-Rental-Agreement.txt	Who pays for repairs under 1000 rupees?	tenant
+h051	date	Maple-Rental-Agreement.txt	When does the lease start?	1 february 2026
+h052	missing	Maple-Rental-Agreement.txt	What is the parking fee?	-
+h053	missing	Maple-Rental-Agreement.txt	Who is the witness to this agreement?	-
+h054	paraphrase	Maple-Rental-Agreement.txt	how long until I get my deposit back after moving out	15 days
+h055	negation	Maple-Rental-Agreement.txt	Can the tenant sublet the flat?	not|written permission
+h056	field	Electricity-Bill-Nov-2026.txt	What is the total amount due?	2287
+h057	similar-value	Electricity-Bill-Nov-2026.txt	What was the previous balance?	500
+h058	field	Electricity-Bill-Nov-2026.txt	How many units were consumed?	372
+h059	date	Electricity-Bill-Nov-2026.txt	When is the bill due?	20 november 2026
+h060	date	Electricity-Bill-Nov-2026.txt	When will the power be cut if I don't pay?	5 december 2026
+h061	similar-value	Electricity-Bill-Nov-2026.txt	What are the energy charges?	1488
+h062	small-number	Electricity-Bill-Nov-2026.txt	What is the fixed charge?	150
+h063	small-number	Electricity-Bill-Nov-2026.txt	How much rebate for paying online?	15
+h064	missing	Electricity-Bill-Nov-2026.txt	What is the meter serial number?	-
+h065	missing	Electricity-Bill-Nov-2026.txt	What is the late payment surcharge?	-
+h066	field	Electricity-Bill-Nov-2026.txt	What is the consumer number?	0148 2210 5567|014822105567
+h067	field	Electricity-Bill-Nov-2026.txt	What is the current meter reading?	15612
+h068	field	Kochi-Trip-Itinerary.txt	What is the outbound flight number?	ai 512
+h069	field	Kochi-Trip-Itinerary.txt	What is the return flight number?	6e 2174
+h070	date	Kochi-Trip-Itinerary.txt	When do I check out of Harbour View Residency?	17 december 2026
+h071	field	Kochi-Trip-Itinerary.txt	What time does the return flight leave?	18:40
+h072	field	Kochi-Trip-Itinerary.txt	How much check-in baggage is allowed?	15 kg
+h073	small-number	Kochi-Trip-Itinerary.txt	How much cabin baggage can I carry?	7 kg
+h074	paraphrase	Kochi-Trip-Itinerary.txt	where am I staying in Alleppey	lakeside retreat
+h075	exception	Kochi-Trip-Itinerary.txt	Can I get a refund on the flights?	non-refundable|taxes
+h076	missing	Kochi-Trip-Itinerary.txt	What is the seat number on the outbound flight?	-
+h077	missing	Kochi-Trip-Itinerary.txt	How much did the hotel cost?	-
+h078	field	Kochi-Trip-Itinerary.txt	What is the booking reference?	trv8q2
+h079	context	Kochi-Trip-Itinerary.txt	What is the hotel in Fort Kochi? >> is breakfast included there?	breakfast included|yes
+h080	field	Loan-Sanction-Letter.txt	What is the sanctioned loan amount?	4500000
+h081	field	Loan-Sanction-Letter.txt	What is the interest rate?	8.6%
+h082	field	Loan-Sanction-Letter.txt	What is the monthly EMI?	39338
+h083	similar-value	Loan-Sanction-Letter.txt	What is the property value?	6200000
+h084	period	Loan-Sanction-Letter.txt	How long is the loan tenure?	240 months
+h085	field	Loan-Sanction-Letter.txt	What is the processing fee?	10000
+h086	person	Loan-Sanction-Letter.txt	Who is the co-applicant?	divya
+h087	field	Loan-Sanction-Letter.txt	How long is the sanction valid?	90 days
+h088	negation	Loan-Sanction-Letter.txt	Is there a prepayment charge?	without any charge|no
+h089	small-number	Loan-Sanction-Letter.txt	What is the penalty for late EMI?	2%
+h090	missing	Loan-Sanction-Letter.txt	What is the bank's IFSC code?	-
+h091	missing	Loan-Sanction-Letter.txt	What is the foreclosure charge for fixed-rate loans?	-
+h092	field	Society-Notice.txt	When is the annual general meeting?	21 december 2026
+h093	similar-value	Society-Notice.txt	What will the new maintenance charge be?	2900
+h094	exception	Society-Notice.txt	How much will senior citizens pay?	2500
+h095	small-number	Society-Notice.txt	What is the parking charge per car?	300
+h096	date	Society-Notice.txt	When will the pool be closed?	5 january
+h097	person	Society-Notice.txt	Who is the secretary?	ramesh babu
+h098	missing	Society-Notice.txt	What is the gym timing?	-
+h099	missing	Society-Notice.txt	Who is the president of the society?	-
+h100	field	Society-Notice.txt	Where is the meeting held?	clubhouse
+h101	cross-doc	*	What is Joseph Mathew's monthly rent?	32000
+h102	cross-doc	*	What is Meena Pillai's total amount due?	2287
+h103	cross-doc	*	What is the sum insured on Lakshmi Iyer's policy?	500000
+h104	cross-doc	*	What is Arjun Nair's monthly EMI?	39338
+h105	cross-doc	*	What is the late fee per week at Greenfield?	500
+h106	cross-doc	*	What is Kiran Suresh's net pay?	41440
+h107	missing	*	What is Neha Varghese's passport number?	-
+h108	missing	*	What is the water bill amount?	-

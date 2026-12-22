@@ -1,0 +1,500 @@
+{"id":"Q377","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Library label printer.txt","block":2,"text":"A short tap on Feed advances one label."}],"latency_us":79831}
+{"id":"Q084","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Notes on bus stop seating.txt","block":2,"text":"The team cautioned against applying these preferences to suburban routes."}],"latency_us":12175}
+{"id":"Q100","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":9301}
+{"id":"Q327","outcome":"MISSING","answer":"I couldn't find anything about duty in your documents.","citations":[],"latency_us":6375}
+{"id":"Q223","import_failure":"Gallery movement.xlsx: This file contains no readable text."}
+{"id":"Q231","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Shuttle log.csv","block":16,"text":"A03"}],"latency_us":14225}
+{"id":"Q460","outcome":"MISSING","answer":"I couldn't find anything about price in your documents.","citations":[],"latency_us":7531}
+{"id":"Q328","outcome":"ANSWERED","answer":"Both teams record damaged books in the red ledger.","citations":[{"doc":"Volunteer library rota.txt","block":2,"text":"Both teams record damaged books in the red ledger."}],"latency_us":4036}
+{"id":"Q277","outcome":"ANSWERED","answer":"Remaining spending room ₹8,100.","citations":[{"doc":"Lantern cooperative card statement.txt","block":1,"text":"Remaining spending room ₹8,100."}],"latency_us":10235}
+{"id":"Q134","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Craft stall interruption.txt","block":2,"text":"Submit the certificate within five days of reopening."}],"latency_us":8219}
+{"id":"Q189","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":8696}
+{"id":"Q132","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Craft stall interruption.txt","block":1,"text":"A power cut must last at least 90 continuous minutes."}],"latency_us":7166}
+{"id":"Q102","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":7857}
+{"id":"Q292","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Illustration rights grant.txt","block":1,"text":"Blue Kite may reproduce the maps in the first printed edition only."}],"latency_us":7536}
+{"id":"Q256","outcome":"ANSWERED","answer":"Receipt R-042 covers 650 copies on cream paper.","citations":[{"doc":"Hillview printing receipt.txt","block":1,"text":"Receipt R-042 covers 650 copies on cream paper."}],"latency_us":8728}
+{"id":"Q347","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Newsroom corrections.txt","block":1,"text":"A clarification explains an accurate sentence that readers misunderstood."}],"latency_us":7335}
+{"id":"Q057","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":6046}
+{"id":"Q446","outcome":"ANSWERED","answer":"Credits go into a shared ledger maintained by Omi.","citations":[{"doc":"A neighbourhood time bank.txt","block":1,"text":"Credits go into a shared ledger maintained by Omi."}],"latency_us":5223}
+{"id":"Q195","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reading circle.csv","block":15,"text":"5"},{"doc":"Reading circle.csv","block":13,"text":"Noor"}],"latency_us":8083}
+{"id":"Q276","outcome":"MISSING","answer":"I couldn't find anything about salary in your documents.","citations":[],"latency_us":4318}
+{"id":"Q309","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":7049}
+{"id":"Q412","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Public art call.txt","block":1,"text":"A concept entry consists of a sketch, a location note and a maintenance outline."}],"latency_us":6834}
+{"id":"Q335","outcome":"ANSWERED","answer":"Uniform issue guide","citations":[{"doc":"Uniform issue guide.txt","block":0,"text":"Uniform issue guide"}],"latency_us":3114}
+{"id":"Q197","import_failure":"Module credits.xlsx: This file contains no readable text."}
+{"id":"Q034","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":5530}
+{"id":"Q370","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Gallery audio guide.txt","block":1,"text":"For an individual tour, tap Solo and enter the exhibit number."}],"latency_us":6274}
+{"id":"Q257","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3966}
+{"id":"Q046","outcome":"ANSWERED","answer":"An interview transcript is a written record of speech.","citations":[{"doc":"Saving an oral history.txt","block":1,"text":"An interview transcript is a written record of speech."}],"latency_us":1834}
+{"id":"Q159","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":6090}
+{"id":"Q127","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Lost key benefit.txt","block":2,"text":"Unit 8 has an active addendum through August of the same year."}],"latency_us":5560}
+{"id":"Q041","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Field notes on shadows.txt","block":1,"text":"Its base stays on the same chalk cross so the class can compare shadow lengths."}],"latency_us":4857}
+{"id":"Q307","outcome":"ANSWERED","answer":"Amendment K replaces that period with 8 working days for loads accepted from 1 August onward.","citations":[{"doc":"Freight service amendment.txt","block":1,"text":"Amendment K replaces that period with 8 working days for loads accepted from 1 August onward."}],"latency_us":4189}
+{"id":"Q240","outcome":"CLARIFICATION","answer":"Do you mean the batch for the Rust, the Blue or the Green?","citations":[],"latency_us":5175}
+{"id":"Q030","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":5557}
+{"id":"Q350","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Newsroom corrections.txt","block":1,"text":"A correction changes a factual error."}],"latency_us":4295}
+{"id":"Q027","outcome":"ANSWERED","answer":"The chair has no extra vote.","citations":[{"doc":"Town council simulation.txt","block":1,"text":"The chair has no extra vote."}],"latency_us":2957}
+{"id":"Q001","outcome":"ANSWERED","answer":"At Corin Bay the class marks the last high water as hour zero.","citations":[{"doc":"Reading a tide clock.txt","block":1,"text":"At Corin Bay the class marks the last high water as hour zero."}],"latency_us":1843}
+{"id":"Q061","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":4406}
+{"id":"Q311","outcome":"MISSING","answer":"I couldn't find when that happens in your documents.","citations":[],"latency_us":5121}
+{"id":"Q315","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3726}
+{"id":"Q450","outcome":"MISSING","answer":"I couldn't find an amount for that.","citations":[],"latency_us":3095}
+{"id":"Q047","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Saving an oral history.txt","block":1,"text":"In this archive square brackets mark sounds added by the transcriber, while round brackets show uncertain words."}],"latency_us":5746}
+{"id":"Q071","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Testing a museum caption.txt","block":1,"text":"Visitors drew either a plain or illustrated card at random."}],"latency_us":1972}
+{"id":"Q072","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3897}
+{"id":"Q014","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Designing a fair paper bridge test.txt","block":2,"text":"One washer is added at a time until the deck touches the desk."},{"doc":"Designing a fair paper bridge test.txt","block":2,"text":"The last washer is excluded from the load score."}],"latency_us":23955}
+{"id":"Q410","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3657}
+{"id":"Q329","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2962}
+{"id":"Q147","outcome":"ANSWERED","answer":"The note uses a hollow circle to mark a symptom the patient denies.","citations":[{"doc":"Community clinic intake M47.txt","block":1,"text":"The note uses a hollow circle to mark a symptom the patient denies."}],"latency_us":2825}
+{"id":"Q199","import_failure":"Module credits.xlsx: This file contains no readable text."}
+{"id":"Q236","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Loom output.csv","block":5,"text":"K1"},{"doc":"Loom output.csv","block":6,"text":"Rust"},{"doc":"Loom output.csv","block":13,"text":"K3"},{"doc":"Loom output.csv","block":14,"text":"Rust"}],"latency_us":6833}
+{"id":"Q371","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":4408}
+{"id":"Q232","outcome":"CLARIFICATION","answer":"Do you mean the run for the East or the West?","citations":[],"latency_us":2628}
+{"id":"Q469","outcome":"MISSING","answer":"I couldn't find a date for that.","citations":[],"latency_us":3149}
+{"id":"Q005","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reading a tide clock.txt","block":2,"text":"The class omits days when the gauge jams."}],"latency_us":3261}
+{"id":"Q125","outcome":"MISSING","answer":"I couldn't find anything about capacity in your documents.","citations":[],"latency_us":4016}
+{"id":"Q380","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Library label printer.txt","block":2,"text":"A blue lamp means the printer is waiting for a job."}],"latency_us":3549}
+{"id":"Q038","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Two ways to save a tune.txt","block":1,"text":"A rhythm grid records when to clap and leaves pitch out."}],"latency_us":3949}
+{"id":"Q385","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Seed catalogue editor.txt","block":1,"text":"The ID locks after the first save to keep citations stable."}],"latency_us":5354}
+{"id":"Q345","outcome":"MISSING","answer":"I couldn't find anything about department in your documents.","citations":[],"latency_us":3209}
+{"id":"Q375","outcome":"MISSING","answer":"I couldn't find anything about capacity in your documents.","citations":[],"latency_us":2498}
+{"id":"Q337","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Internal training credits.txt","block":1,"text":"A course hour earns credit only when the attendance register and reflection note are both complete."}],"latency_us":3424}
+{"id":"Q391","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Public library notice 27.txt","block":1,"text":"The Koru mobile library stops at Juniper Square on Wednesdays and at Wharf Road on Fridays."}],"latency_us":3341}
+{"id":"Q101","outcome":"MISSING","answer":"I couldn't find anything about late in your documents.","citations":[],"latency_us":4622}
+{"id":"Q176","import_failure":"Seed desk.xlsx: This file contains no readable text."}
+{"id":"Q073","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3407}
+{"id":"Q387","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Folding display manual.txt","block":2,"text":"The stand ships separately."}],"latency_us":3994}
+{"id":"Q185","import_failure":"Seed desk.xlsx: This file contains no readable text."}
+{"id":"Q184","import_failure":"Seed desk.xlsx: This file contains no readable text."}
+{"id":"Q265","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2872}
+{"id":"Q365","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3586}
+{"id":"Q379","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Library label printer.txt","block":1,"text":"3. Hold Feed until two labels emerge."}],"latency_us":2954}
+{"id":"Q409","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Town hall access notice.txt","block":2,"text":"A temporary help counter sits beside the garden gate."}],"latency_us":2952}
+{"id":"Q430","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Portrait of an island radio.txt","block":1,"text":"Residents call the island broadcast a sound letter."}],"latency_us":3051}
+{"id":"Q413","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2537}
+{"id":"Q175","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Ward archive note A05.txt","block":2,"text":"The chart marks the first discharge sheet withdrawn."}],"latency_us":3196}
+{"id":"Q065","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":15173}
+{"id":"Q389","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3106}
+{"id":"Q226","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Shuttle log.csv","block":6,"text":"A01"},{"doc":"Shuttle log.csv","block":7,"text":"East"},{"doc":"Shuttle log.csv","block":10,"text":"Early"},{"doc":"Shuttle log.csv","block":26,"text":"A05"},{"doc":"Shuttle log.csv","block":27,"text":"East"},{"doc":"Shuttle log.csv","block":30,"text":"Early"}],"latency_us":3514}
+{"id":"Q035","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"A pantry of colours.txt","block":1,"text":"The class calls a pigment fugitive when it fades in light."}],"latency_us":3730}
+{"id":"Q006","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2966}
+{"id":"Q129","outcome":"MISSING","answer":"I couldn't find anything about expiry in your documents.","citations":[],"latency_us":3556}
+{"id":"Q417","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"The last ferry, an oral history.txt","block":1,"text":"Captain Leela kept a brass token from her final trip. It had once been exchanged for a crossing, but on that last day passengers rode free."}],"latency_us":3332}
+{"id":"Q306","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Freight service amendment.txt","block":1,"text":"Clause 7 originally allowed 14 calendar days for objections."}],"latency_us":4215}
+{"id":"Q103","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Festival rain guarantee.txt","block":2,"text":"For a request, send the closure notice, attach the stamped running order, then supply the ticket ledger."}],"latency_us":3250}
+{"id":"Q116","outcome":"ANSWERED","answer":"Books are covered for loss in the carrier's custody, from acceptance scan to delivery scan. “Porch theft after delivery is excluded.”","citations":[{"doc":"Book club parcel protection.txt","block":1,"text":"Books are covered for loss in the carrier's custody, from acceptance scan to delivery scan."},{"doc":"Book club parcel protection.txt","block":1,"text":"Porch theft after delivery is excluded."}],"latency_us":3763}
+{"id":"Q011","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3239}
+{"id":"Q395","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Public library notice 27.txt","block":1,"text":"The Koru mobile library stops at Juniper Square on Wednesdays and at Wharf Road on Fridays."}],"latency_us":3119}
+{"id":"Q372","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Weather station export.txt","block":1,"text":"The default file is CSV."}],"latency_us":3178}
+{"id":"Q126","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Lost key benefit.txt","block":1,"text":"A named resident may request reimbursement for cutting a replacement key."}],"latency_us":2905}
+{"id":"Q362","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3228}
+{"id":"Q211","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Workshop jobs.csv","block":6,"text":"W09"},{"doc":"Workshop jobs.csv","block":11,"text":"W11"},{"doc":"Workshop jobs.csv","block":16,"text":"W14"},{"doc":"Workshop jobs.csv","block":21,"text":"W17"},{"doc":"Workshop jobs.csv","block":26,"text":"W18"},{"doc":"Workshop jobs.csv","block":31,"text":"W19"}],"latency_us":3050}
+{"id":"Q105","outcome":"ANSWERED","answer":"You have 1 document: Festival rain guarantee.","citations":[],"latency_us":724}
+{"id":"Q243","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":4244}
+{"id":"Q099","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Potters Guild kiln cover.txt","block":2,"text":"For a weekend failure the clock starts on Monday."}],"latency_us":3821}
+{"id":"Q303","outcome":"MISSING","answer":"I couldn't find anything about landlord in your documents.","citations":[],"latency_us":3177}
+{"id":"Q094","outcome":"ANSWERED","answer":"Evaluation clips came from station platforms.","citations":[{"doc":"Audio annotation study.txt","block":1,"text":"Evaluation clips came from station platforms."}],"latency_us":1287}
+{"id":"Q230","outcome":"CLARIFICATION","answer":"Do you mean the route for the East or the West?","citations":[],"latency_us":2073}
+{"id":"Q155","outcome":"ANSWERED","answer":"The right eye image was marked complete.","citations":[{"doc":"Eye clinic imaging note V12.txt","block":1,"text":"The right eye image was marked complete."}],"latency_us":1735}
+{"id":"Q012","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":4190}
+{"id":"Q369","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2650}
+{"id":"Q266","outcome":"MISSING","answer":"I couldn't find anything about date of joining in your documents.","citations":[],"latency_us":3219}
+{"id":"Q465","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2976}
+{"id":"Q342","outcome":"ANSWERED","answer":"A ride receipt can replace the ticket if it shows the date.","citations":[{"doc":"Transit expense guide.txt","block":1,"text":"A ride receipt can replace the ticket if it shows the date."}],"latency_us":2026}
+{"id":"Q367","outcome":"ANSWERED","answer":"Group tours instead require a host code entered after tapping Join.","citations":[{"doc":"Gallery audio guide.txt","block":1,"text":"Group tours instead require a host code entered after tapping Join."}],"latency_us":1276}
+{"id":"Q433","outcome":"ANSWERED","answer":"The revised jacket gives the publication year as 2024 for both.","citations":[{"doc":"Two editions of the Valley Guide.txt","block":2,"text":"The revised jacket gives the publication year as 2024 for both."}],"latency_us":3441}
+{"id":"Q172","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Ward archive note A05.txt","block":2,"text":"A corrected copy dated 9 October changes the contact person from Dev to Salma."}],"latency_us":3234}
+{"id":"Q031","outcome":"MISSING","answer":"I couldn't find anything about warranty in your documents.","citations":[],"latency_us":2302}
+{"id":"Q019","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reading the narrator.txt","block":2,"text":"The editor keeps both versions because the dates disagree."}],"latency_us":3103}
+{"id":"Q207","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Workshop jobs.csv","block":8,"text":"3"},{"doc":"Workshop jobs.csv","block":13,"text":"5"},{"doc":"Workshop jobs.csv","block":18,"text":"4"},{"doc":"Workshop jobs.csv","block":23,"text":"8"},{"doc":"Workshop jobs.csv","block":28,"text":"2"},{"doc":"Workshop jobs.csv","block":33,"text":"1"}],"latency_us":4577}
+{"id":"Q443","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Dictionary of a puppet troupe.txt","block":2,"text":"The troupe calls its smallest stage a suitcase theatre because the whole set folds into one case."}],"latency_us":2889}
+{"id":"Q234","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Shuttle log.csv","block":6,"text":"A01"},{"doc":"Shuttle log.csv","block":7,"text":"East"},{"doc":"Shuttle log.csv","block":16,"text":"A03"},{"doc":"Shuttle log.csv","block":17,"text":"East"},{"doc":"Shuttle log.csv","block":26,"text":"A05"},{"doc":"Shuttle log.csv","block":27,"text":"East"}],"latency_us":1791}
+{"id":"Q222","import_failure":"Gallery movement.xlsx: This file contains no readable text."}
+{"id":"Q198","import_failure":"Module credits.xlsx: This file contains no readable text."}
+{"id":"Q423","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2686}
+{"id":"Q399","outcome":"ANSWERED","answer":"Applications close on 17 May.","citations":[{"doc":"Drainage grant circular.txt","block":2,"text":"Applications close on 17 May."}],"latency_us":2286}
+{"id":"Q400","outcome":"ANSWERED","answer":"Results follow on 7 July.","citations":[{"doc":"Drainage grant circular.txt","block":2,"text":"Results follow on 7 July."}],"latency_us":3469}
+{"id":"Q123","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Glass studio rider.txt","block":1,"text":"The display rider adds removable panels but excludes loose samples."}],"latency_us":6290}
+{"id":"Q128","outcome":"ANSWERED","answer":"Reprogramming a fob is excluded unless the access addendum is active.","citations":[{"doc":"Lost key benefit.txt","block":1,"text":"Reprogramming a fob is excluded unless the access addendum is active."}],"latency_us":2303}
+{"id":"Q273","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2875}
+{"id":"Q494","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3715}
+{"id":"Q453","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Rain on the archive roof.txt","block":2,"text":"Two weeks later a conservator returned the albums to their shelves."}],"latency_us":2681}
+{"id":"Q338","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1958}
+{"id":"Q059","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2713}
+{"id":"Q208","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Workshop jobs.csv","block":16,"text":"W14"},{"doc":"Workshop jobs.csv","block":17,"text":"Iris"},{"doc":"Workshop jobs.csv","block":21,"text":"W17"},{"doc":"Workshop jobs.csv","block":22,"text":"Iris"},{"doc":"Workshop jobs.csv","block":26,"text":"W18"},{"doc":"Workshop jobs.csv","block":27,"text":"Iris"}],"latency_us":2212}
+{"id":"Q278","outcome":"ANSWERED","answer":"A pending cheque does not count until posted.","citations":[{"doc":"Lantern cooperative card statement.txt","block":2,"text":"A pending cheque does not count until posted."}],"latency_us":4125}
+{"id":"Q144","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":19997}
+{"id":"Q239","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Loom output.csv","block":18,"text":"Green"}],"latency_us":1977}
+{"id":"Q090","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reuse of theatre fabric.txt","block":1,"text":"Fabric sent for recycling is counted separately."}],"latency_us":3053}
+{"id":"Q471","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Film festival - Ticket terms.txt","block":1,"text":"An exchange is a move to another screening of the same film."}],"latency_us":4394}
+{"id":"Q472","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Film festival - Ticket terms.txt","block":1,"text":"It is allowed once, up to two hours before the original start. Refunds are separate."}],"latency_us":2248}
+{"id":"Q473","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2242}
+{"id":"Q179","import_failure":"Seed desk.xlsx: This file contains no readable text."}
+{"id":"Q174","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Ward archive note A05.txt","block":2,"text":"A corrected copy dated 9 October changes the contact person from Dev to Salma."}],"latency_us":3366}
+{"id":"Q008","outcome":"MISSING","answer":"I couldn't find anything about date of joining in your documents.","citations":[],"latency_us":3475}
+{"id":"Q060","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1682}
+{"id":"Q108","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Transit of instruments.txt","block":1,"text":"Both require a numbered baggage tag."},{"doc":"Transit of instruments.txt","block":2,"text":"Only Ensemble reimburses hire of a substitute instrument."}],"latency_us":3054}
+{"id":"Q258","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Hillview printing receipt.txt","block":2,"text":"The school archive needs the receipt number and paper colour. It rejects the quote as proof because the final quantity changed."}],"latency_us":2738}
+{"id":"Q429","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Portrait of an island radio.txt","block":1,"text":"Each family contributes a spoken message for relatives at sea."}],"latency_us":4988}
+{"id":"Q421","outcome":"MISSING","answer":"I couldn't find anything about weight in your documents.","citations":[],"latency_us":2587}
+{"id":"Q018","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3012}
+{"id":"Q033","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"A pantry of colours.txt","block":2,"text":"At week four, mulberry showed a strong change."}],"latency_us":4100}
+{"id":"Q204","import_failure":"Module credits.xlsx: This file contains no readable text."}
+{"id":"Q451","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2387}
+{"id":"Q171","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Ward archive note A05.txt","block":1,"text":"Clinical record A05 lists the admission ward as Lotus and the discharge ward as Cedar."}],"latency_us":3536}
+{"id":"Q251","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3406}
+{"id":"Q464","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Design bursary - Funding terms.txt","block":1,"text":"A provisional offer is insufficient."}],"latency_us":3583}
+{"id":"Q192","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reading circle.csv","block":5,"text":"Amal"},{"doc":"Reading circle.csv","block":13,"text":"Noor"},{"doc":"Reading circle.csv","block":21,"text":"Lily"}],"latency_us":3656}
+{"id":"Q170","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3435}
+{"id":"Q360","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3490}
+{"id":"Q432","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Two editions of the Valley Guide.txt","block":2,"text":"Editor Len chose sketches to keep the pocket book light."}],"latency_us":3732}
+{"id":"Q173","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Ward archive note A05.txt","block":1,"text":"Transfer occurred for space reasons."}],"latency_us":2314}
+{"id":"Q316","outcome":"ANSWERED","answer":"A disputed delivery means the recipient denies receipt despite a completed scan.","citations":[{"doc":"Courier dispute procedure.txt","block":1,"text":"A disputed delivery means the recipient denies receipt despite a completed scan."}],"latency_us":3255}
+{"id":"Q188","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reading circle.csv","block":9,"text":"Jin"},{"doc":"Reading circle.csv","block":10,"text":"Lake"},{"doc":"Reading circle.csv","block":17,"text":"Amal"},{"doc":"Reading circle.csv","block":18,"text":"Lake"},{"doc":"Reading circle.csv","block":25,"text":"Kim"},{"doc":"Reading circle.csv","block":26,"text":"Lake"}],"latency_us":1964}
+{"id":"Q386","outcome":"MISSING","answer":"I couldn't find case's include in your documents.","citations":[],"latency_us":3061}
+{"id":"Q241","outcome":"ANSWERED","answer":"A pending debit of ₹900 is excluded from the posted closing balance of ₹22,800.","citations":[{"doc":"Kaveri Arts account summary.txt","block":2,"text":"A pending debit of ₹900 is excluded from the posted closing balance of ₹22,800."}],"latency_us":1971}
+{"id":"Q242","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Kaveri Arts account summary.txt","block":2,"text":"A pending debit of ₹900 is excluded from the posted closing balance of ₹22,800."}],"latency_us":3414}
+{"id":"Q028","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Town council simulation.txt","block":2,"text":"A motion may be introduced only after roll call."}],"latency_us":4526}
+{"id":"Q422","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2449}
+{"id":"Q333","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Uniform issue guide.txt","block":2,"text":"For a change of size, bring the clean garment and the original issue slip to Stores."}],"latency_us":2881}
+{"id":"Q287","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Rehearsal room licence.txt","block":1,"text":"Neither allocation includes the roof."}],"latency_us":4445}
+{"id":"Q124","outcome":"MISSING","answer":"I couldn't find anything about warranty in your documents.","citations":[],"latency_us":4001}
+{"id":"Q444","outcome":"MISSING","answer":"I couldn't find anything about include in your documents.","citations":[],"latency_us":3481}
+{"id":"Q121","outcome":"ANSWERED","answer":"Cleaning is limited to Rs. 750 per incident.","citations":[{"doc":"Glass studio rider.txt","block":2,"text":"Cleaning is limited to Rs. 750 per incident."}],"latency_us":1879}
+{"id":"Q122","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1823}
+{"id":"Q213","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Workshop jobs.csv","block":25,"text":"Open"}],"latency_us":1895}
+{"id":"Q214","outcome":"CLARIFICATION","answer":"Do you mean the team for the Orchid or the Iris?","citations":[],"latency_us":1844}
+{"id":"Q160","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Riverside sleep diary abstract.txt","block":2,"text":"The unit recording included a power interruption."}],"latency_us":2256}
+{"id":"Q364","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Shade loom threading.txt","block":2,"text":"To thread, pass the cord through the low guide, around the shuttle and back through the high guide."}],"latency_us":3798}
+{"id":"Q312","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Gallery consignment.txt","block":1,"text":"A reservation slip merely holds the work for inspection."}],"latency_us":4383}
+{"id":"Q279","outcome":"MISSING","answer":"I couldn't find an amount for that.","citations":[],"latency_us":3935}
+{"id":"Q431","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Two editions of the Valley Guide.txt","block":1,"text":"The pocket edition fits in a jacket and uses sketches."}],"latency_us":2513}
+{"id":"Q191","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reading circle.csv","block":10,"text":"Lake"}],"latency_us":1224}
+{"id":"Q075","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3418}
+{"id":"Q237","outcome":"CLARIFICATION","answer":"Do you mean the batch for the Rust, the Blue or the Green?","citations":[],"latency_us":2087}
+{"id":"Q495","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Costume orders - Wardrobe order.txt","block":1,"text":"Delivery is scheduled for 14 March."}],"latency_us":3569}
+{"id":"Q363","outcome":"MISSING","answer":"I couldn't find anything about leave in your documents.","citations":[],"latency_us":2366}
+{"id":"Q165","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Therapy attendance summary T8.txt","block":2,"text":"In March the patient booked five visits, attended three and cancelled two."}],"latency_us":3214}
+{"id":"Q074","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2284}
+{"id":"Q002","outcome":"UNSUPPORTED","answer":"I can look up amounts in your files. Financial forecasts, advice and general-knowledge questions are outside this assistant's scope.","citations":[],"latency_us":1040}
+{"id":"Q420","outcome":"CLARIFICATION","answer":"Whose age do you mean? Please include a name.","citations":[],"latency_us":1512}
+{"id":"Q161","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Therapy attendance summary T8.txt","block":1,"text":"The file distinguishes booked visits from completed visits."}],"latency_us":2532}
+{"id":"Q042","outcome":"ANSWERED","answer":"On Friday the 9 am shadow was 42 cm and the noon shadow was 18 cm.","citations":[{"doc":"Field notes on shadows.txt","block":2,"text":"On Friday the 9 am shadow was 42 cm and the noon shadow was 18 cm."}],"latency_us":2497}
+{"id":"Q355","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2746}
+{"id":"Q078","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Canal temperature pilot.txt","block":1,"text":"The exposed sensor logged 25°C at 12:04 pm."}],"latency_us":3401}
+{"id":"Q339","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3226}
+{"id":"Q378","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":5040}
+{"id":"Q036","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3833}
+{"id":"Q359","outcome":"ANSWERED","answer":"2. Choose Field mode.","citations":[{"doc":"Pocket recorder instructions.txt","block":1,"text":"2. Choose Field mode."}],"latency_us":2743}
+{"id":"Q407","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":4043}
+{"id":"Q135","outcome":"MISSING","answer":"I couldn't find anything about notice in your documents.","citations":[],"latency_us":4374}
+{"id":"Q253","outcome":"MISSING","answer":"I couldn't find an amount for that.","citations":[],"latency_us":3611}
+{"id":"Q310","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Freight service amendment.txt","block":2,"text":"The notice address stays unchanged at Bay 16."}],"latency_us":27196}
+{"id":"Q148","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Community clinic intake M47.txt","block":2,"text":"At the afternoon call the cough was unchanged and appetite had improved."}],"latency_us":3632}
+{"id":"Q139","outcome":"ANSWERED","answer":"For partial damage a conservator must sign the condition sheet.","citations":[{"doc":"Touring exhibit insurance.txt","block":2,"text":"For partial damage a conservator must sign the condition sheet."}],"latency_us":2094}
+{"id":"Q168","outcome":"ANSWERED","answer":"The receiving office accepted the referral on 11 February.","citations":[{"doc":"Referral packet K23.txt","block":2,"text":"The receiving office accepted the referral on 11 February."}],"latency_us":1569}
+{"id":"Q169","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3199}
+{"id":"Q499","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3280}
+{"id":"Q281","outcome":"MISSING","answer":"I couldn't find anything about charging in your documents.","citations":[],"latency_us":3313}
+{"id":"Q447","outcome":"MISSING","answer":"I couldn't find anything about tenant in your documents.","citations":[],"latency_us":2429}
+{"id":"Q283","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Freight credit note.txt","block":2,"text":"Accounts must enter the note against invoice FR8, attach the inspection photo and notify the depot, in that order."}],"latency_us":3136}
+{"id":"Q152","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2367}
+{"id":"Q151","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1249}
+{"id":"Q249","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3246}
+{"id":"Q089","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3780}
+{"id":"Q020","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2865}
+{"id":"Q245","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Kaveri Arts account summary.txt","block":1,"text":"A cheque for ₹1,850 cleared as a debit on 6 July."},{"doc":"Kaveri Arts account summary.txt","block":2,"text":"A pending debit of ₹900 is excluded from the posted closing balance of ₹22,800."}],"latency_us":4049}
+{"id":"Q177","import_failure":"Seed desk.xlsx: This file contains no readable text."}
+{"id":"Q109","outcome":"MISSING","answer":"I couldn't find anything about salary in your documents.","citations":[],"latency_us":2851}
+{"id":"Q110","outcome":"MISSING","answer":"I couldn't find anything about salary in your documents.","citations":[],"latency_us":2082}
+{"id":"Q481","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Sound archive - Access note.txt","block":1,"text":"Researchers can see the catalogue entry during closure."}],"latency_us":3365}
+{"id":"Q482","outcome":"MISSING","answer":"I couldn't find anything about education in your documents.","citations":[],"latency_us":1522}
+{"id":"Q483","outcome":"MISSING","answer":"I couldn't find Access' notice in your documents.","citations":[],"latency_us":2696}
+{"id":"Q154","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Eye clinic imaging note V12.txt","block":2,"text":"Only the right image was released to the portal."}],"latency_us":2822}
+{"id":"Q356","outcome":"ANSWERED","answer":"1. Insert the memory card.","citations":[{"doc":"Pocket recorder instructions.txt","block":1,"text":"1. Insert the memory card."}],"latency_us":3767}
+{"id":"Q062","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Quiet corners in reading rooms.txt","block":1,"text":"Observers timed voluntary reading until the first interruption."}],"latency_us":2364}
+{"id":"Q361","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2961}
+{"id":"Q053","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2875}
+{"id":"Q476","outcome":"MISSING","answer":"I couldn't find anything about warranty in your documents.","citations":[],"latency_us":4376}
+{"id":"Q477","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3457}
+{"id":"Q478","outcome":"MISSING","answer":"I couldn't find a date for that.","citations":[],"latency_us":3391}
+{"id":"Q434","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Two editions of the Valley Guide.txt","block":1,"text":"The desk edition uses colour photographs and includes an index of village names."}],"latency_us":5533}
+{"id":"Q193","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reading circle.csv","block":5,"text":"Amal"},{"doc":"Reading circle.csv","block":17,"text":"Amal"}],"latency_us":3128}
+{"id":"Q025","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Classifying an invented language.txt","block":2,"text":"In songs a repeated root indicates an echo rather than a number."}],"latency_us":4565}
+{"id":"Q475","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Film festival - Venue note.txt","block":1,"text":"Only the foyer desk can move a booking."}],"latency_us":4311}
+{"id":"Q319","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3722}
+{"id":"Q325","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Remote work handbook.txt","block":1,"text":"The core window allows teams in both regions to meet."}],"latency_us":3548}
+{"id":"Q390","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3361}
+{"id":"Q004","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":4166}
+{"id":"Q219","import_failure":"Gallery movement.xlsx: This file contains no readable text."}
+{"id":"Q392","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Public library notice 27.txt","block":1,"text":"During market week the Wharf stop shifts to the old post office."}],"latency_us":3960}
+{"id":"Q314","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":4782}
+{"id":"Q313","outcome":"ANSWERED","answer":"The artist receives a statement each quarter, unless the parties agree in writing to extend display. “Unsold work is collected by the artist after the show unless the parties agree in writing to extend display.”","citations":[{"doc":"Gallery consignment.txt","block":2,"text":"The artist receives a statement each quarter."},{"doc":"Gallery consignment.txt","block":2,"text":"Unsold work is collected by the artist after the show unless the parties agree in writing to extend display."}],"latency_us":3112}
+{"id":"Q336","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":4464}
+{"id":"Q187","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reading circle.csv","block":8,"text":"100"},{"doc":"Reading circle.csv","block":16,"text":"125"},{"doc":"Reading circle.csv","block":24,"text":"105"}],"latency_us":2818}
+{"id":"Q136","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Touring exhibit insurance.txt","block":1,"text":"The annual premium is ₹6,400."}],"latency_us":2439}
+{"id":"Q317","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3048}
+{"id":"Q419","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"The last ferry, an oral history.txt","block":2,"text":"She gave the token to a school rather than a collector because she wanted children to hold a piece of the river's history."}],"latency_us":5397}
+{"id":"Q120","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3306}
+{"id":"Q459","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3350}
+{"id":"Q076","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Canal temperature pilot.txt","block":1,"text":"A paired reading means the shaded and exposed sensors were read in the same minute."}],"latency_us":3637}
+{"id":"Q037","outcome":"MISSING","answer":"I couldn't find anything about net pay in your documents.","citations":[],"latency_us":3737}
+{"id":"Q209","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Workshop jobs.csv","block":6,"text":"W09"},{"doc":"Workshop jobs.csv","block":11,"text":"W11"},{"doc":"Workshop jobs.csv","block":16,"text":"W14"},{"doc":"Workshop jobs.csv","block":21,"text":"W17"},{"doc":"Workshop jobs.csv","block":26,"text":"W18"},{"doc":"Workshop jobs.csv","block":31,"text":"W19"}],"latency_us":3030}
+{"id":"Q216","import_failure":"Gallery movement.xlsx: This file contains no readable text."}
+{"id":"Q455","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Rain on the archive roof.txt","block":2,"text":"Two weeks later a conservator returned the albums to their shelves."}],"latency_us":3597}
+{"id":"Q271","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Metalworks remittance slip.txt","block":1,"text":"Payment reference 004812."}],"latency_us":3316}
+{"id":"Q272","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Metalworks remittance slip.txt","block":1,"text":"The bank reference is 04812."}],"latency_us":2359}
+{"id":"Q086","outcome":"ANSWERED","answer":"This audit defines recovery as cloth reused in another production.","citations":[{"doc":"Reuse of theatre fabric.txt","block":1,"text":"This audit defines recovery as cloth reused in another production."}],"latency_us":1491}
+{"id":"Q396","outcome":"ANSWERED","answer":"For the rain garden grant, a matching contribution means money supplied by the applicant.","citations":[{"doc":"Drainage grant circular.txt","block":1,"text":"For the rain garden grant, a matching contribution means money supplied by the applicant."}],"latency_us":3149}
+{"id":"Q358","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Pocket recorder instructions.txt","block":2,"text":"Holding the square opens the archive."}],"latency_us":2953}
+{"id":"Q015","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3536}
+{"id":"Q130","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Lost key benefit.txt","block":1,"text":"A named resident may request reimbursement for cutting a replacement key."}],"latency_us":2744}
+{"id":"Q054","outcome":"ANSWERED","answer":"A notebook costs 5 tokens and a pencil costs 2.","citations":[{"doc":"A miniature economy.txt","block":2,"text":"A notebook costs 5 tokens and a pencil costs 2."}],"latency_us":3079}
+{"id":"Q066","outcome":"ANSWERED","answer":"Pairs independently coded footage from Pier 3.","citations":[{"doc":"Harbour count methods.txt","block":2,"text":"Pairs independently coded footage from Pier 3."}],"latency_us":3394}
+{"id":"Q050","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Saving an oral history.txt","block":2,"text":"To deposit a recording, obtain permission first."}],"latency_us":4257}
+{"id":"Q282","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Freight credit note.txt","block":2,"text":"Accounts must enter the note against invoice FR8, attach the inspection photo and notify the depot, in that order."}],"latency_us":2911}
+{"id":"Q032","outcome":"ANSWERED","answer":"The class calls a pigment fugitive when it fades in light.","citations":[{"doc":"A pantry of colours.txt","block":1,"text":"The class calls a pigment fugitive when it fades in light."}],"latency_us":18972}
+{"id":"Q145","outcome":"MISSING","answer":"I couldn't find when that happens in your documents.","citations":[],"latency_us":2793}
+{"id":"Q404","outcome":"MISSING","answer":"I couldn't find an email address for that.","citations":[],"latency_us":2784}
+{"id":"Q441","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3138}
+{"id":"Q235","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Shuttle log.csv","block":11,"text":"A02"},{"doc":"Shuttle log.csv","block":12,"text":"West"},{"doc":"Shuttle log.csv","block":21,"text":"A04"},{"doc":"Shuttle log.csv","block":22,"text":"West"}],"latency_us":2124}
+{"id":"Q366","outcome":"ANSWERED","answer":"Group tours instead require a host code entered after tapping Join.","citations":[{"doc":"Gallery audio guide.txt","block":1,"text":"Group tours instead require a host code entered after tapping Join."}],"latency_us":2331}
+{"id":"Q408","outcome":"ANSWERED","answer":"A temporary help counter sits beside the garden gate.","citations":[{"doc":"Town hall access notice.txt","block":2,"text":"A temporary help counter sits beside the garden gate."}],"latency_us":1610}
+{"id":"Q293","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3317}
+{"id":"Q383","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Seed catalogue editor.txt","block":1,"text":"The ID locks after the first save to keep citations stable."}],"latency_us":3605}
+{"id":"Q051","outcome":"ANSWERED","answer":"Each pupil gets 12 tokens.","citations":[{"doc":"A miniature economy.txt","block":2,"text":"Each pupil gets 12 tokens."}],"latency_us":3543}
+{"id":"Q052","outcome":"ANSWERED","answer":"A notebook costs 5 tokens and a pencil costs 2.","citations":[{"doc":"A miniature economy.txt","block":2,"text":"A notebook costs 5 tokens and a pencil costs 2."}],"latency_us":2709}
+{"id":"Q461","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3570}
+{"id":"Q462","outcome":"CLARIFICATION","answer":"Which part should I explain? Ask about a word or a section of the document.","citations":[],"latency_us":459}
+{"id":"Q463","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2812}
+{"id":"Q397","outcome":"ANSWERED","answer":"The council pays half of eligible cost up to ₹18,000.","citations":[{"doc":"Drainage grant circular.txt","block":2,"text":"The council pays half of eligible cost up to ₹18,000."}],"latency_us":3271}
+{"id":"Q376","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Library label printer.txt","block":0,"text":"Library label printer"}],"latency_us":3829}
+{"id":"Q449","outcome":"MISSING","answer":"I couldn't find anything about phone number in your documents.","citations":[],"latency_us":5304}
+{"id":"Q009","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3500}
+{"id":"Q080","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2906}
+{"id":"Q349","outcome":"MISSING","answer":"I couldn't find a date for that.","citations":[],"latency_us":4249}
+{"id":"Q403","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2170}
+{"id":"Q448","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2651}
+{"id":"Q405","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2771}
+{"id":"Q164","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Therapy attendance summary T8.txt","block":2,"text":"In March the patient booked five visits, attended three and cancelled two."}],"latency_us":3461}
+{"id":"Q474","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":4660}
+{"id":"Q466","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Garden rotation - Plot schedule.txt","block":1,"text":"Bed M rests in May."}],"latency_us":4685}
+{"id":"Q467","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1962}
+{"id":"Q468","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1913}
+{"id":"Q107","outcome":"MISSING","answer":"I couldn't find anything about capacity in your documents.","citations":[],"latency_us":4012}
+{"id":"Q406","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3018}
+{"id":"Q291","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2659}
+{"id":"Q484","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":4084}
+{"id":"Q374","outcome":"ANSWERED","answer":"Selecting All includes retired sensors only when Show archive is active.","citations":[{"doc":"Weather station export.txt","block":2,"text":"Selecting All includes retired sensors only when Show archive is active."}],"latency_us":2706}
+{"id":"Q261","outcome":"MISSING","answer":"I couldn't find anything about date of joining in your documents.","citations":[],"latency_us":3546}
+{"id":"Q262","outcome":"MISSING","answer":"I couldn't find anything about expiry in your documents.","citations":[],"latency_us":1993}
+{"id":"Q485","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3071}
+{"id":"Q267","outcome":"ANSWERED","answer":"The optional instrument hire costs ₹900 extra.","citations":[{"doc":"Music workshop fee note.txt","block":1,"text":"The optional instrument hire costs ₹900 extra."}],"latency_us":3975}
+{"id":"Q351","outcome":"ANSWERED","answer":"A sponsor introduces staff to project leads.","citations":[{"doc":"Mentoring guide.txt","block":1,"text":"A sponsor introduces staff to project leads."}],"latency_us":1617}
+{"id":"Q352","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Mentoring guide.txt","block":1,"text":"Either role can be declined without affecting appraisal."}],"latency_us":2120}
+{"id":"Q133","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Craft stall interruption.txt","block":1,"text":"The venue manager certifies start and end times."}],"latency_us":3483}
+{"id":"Q411","outcome":"MISSING","answer":"I couldn't find when that happens in your documents.","citations":[],"latency_us":3169}
+{"id":"Q067","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2953}
+{"id":"Q228","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Shuttle log.csv","block":16,"text":"A03"},{"doc":"Shuttle log.csv","block":20,"text":"Late"},{"doc":"Shuttle log.csv","block":21,"text":"A04"},{"doc":"Shuttle log.csv","block":25,"text":"Late"}],"latency_us":2963}
+{"id":"Q085","outcome":"MISSING","answer":"I couldn't find anything about tenant in your documents.","citations":[],"latency_us":3135}
+{"id":"Q456","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3861}
+{"id":"Q457","outcome":"CLARIFICATION","answer":"Which part should I explain? Ask about a word or a section of the document.","citations":[],"latency_us":557}
+{"id":"Q458","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2036}
+{"id":"Q318","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Courier dispute procedure.txt","block":1,"text":"A late parcel with acknowledged receipt is handled separately."}],"latency_us":2807}
+{"id":"Q452","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3053}
+{"id":"Q021","outcome":"ANSWERED","answer":"The prefix lu means two.","citations":[{"doc":"Classifying an invented language.txt","block":1,"text":"The prefix lu means two."}],"latency_us":4036}
+{"id":"Q294","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Illustration rights grant.txt","block":1,"text":"Blue Kite may reproduce the maps in the first printed edition only."}],"latency_us":3177}
+{"id":"Q029","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3028}
+{"id":"Q111","outcome":"ANSWERED","answer":"The assessor uses the orchard diary to establish timing.","citations":[{"doc":"Orchard storm schedule.txt","block":1,"text":"The assessor uses the orchard diary to establish timing."}],"latency_us":3791}
+{"id":"Q138","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Touring exhibit insurance.txt","block":2,"text":"For partial damage a conservator must sign the condition sheet."}],"latency_us":3860}
+{"id":"Q087","outcome":"ANSWERED","answer":"The spring run recovered 36 metres out of 60.","citations":[{"doc":"Reuse of theatre fabric.txt","block":2,"text":"The spring run recovered 36 metres out of 60."}],"latency_us":2494}
+{"id":"Q045","outcome":"ANSWERED","answer":"On Friday the 9 am shadow was 42 cm and the noon shadow was 18 cm.","citations":[{"doc":"Field notes on shadows.txt","block":2,"text":"On Friday the 9 am shadow was 42 cm and the noon shadow was 18 cm."}],"latency_us":1430}
+{"id":"Q439","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"The borrowed bell.txt","block":2,"text":"In an afterword the writer calls the bell a sign of secrecy, explaining that giving up the letter breaks its hold."}],"latency_us":3447}
+{"id":"Q384","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Seed catalogue editor.txt","block":1,"text":"The ID locks after the first save to keep citations stable."}],"latency_us":2674}
+{"id":"Q334","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Uniform issue guide.txt","block":2,"text":"Normal wear qualifies for free exchange."}],"latency_us":3429}
+{"id":"Q137","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Touring exhibit insurance.txt","block":1,"text":"The policy pays at most the declared value for a total loss."}],"latency_us":3990}
+{"id":"Q486","outcome":"ANSWERED","answer":"Tej Sen won the mapping prize for a study of abandoned wells.","citations":[{"doc":"Fieldwork award - Round two minutes.txt","block":1,"text":"Tej Sen won the mapping prize for a study of abandoned wells."}],"latency_us":3502}
+{"id":"Q487","outcome":"MISSING","answer":"I couldn't find anything about education in your documents.","citations":[],"latency_us":1871}
+{"id":"Q488","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2034}
+{"id":"Q118","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3557}
+{"id":"Q330","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3756}
+{"id":"Q049","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Saving an oral history.txt","block":2,"text":"Copy the audio to the class drive, label the file with the interview code and submit the consent slip last."}],"latency_us":3635}
+{"id":"Q007","outcome":"ANSWERED","answer":"On the Luma map each interval represents 15 metres.","citations":[{"doc":"A map in relief.txt","block":1,"text":"On the Luma map each interval represents 15 metres."}],"latency_us":3942}
+{"id":"Q068","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Harbour count methods.txt","block":1,"text":"Boats leaving were excluded to avoid counting a round trip twice."}],"latency_us":22858}
+{"id":"Q308","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Freight service amendment.txt","block":2,"text":"An objection must state the load number, arrival date and disputed charge."}],"latency_us":2987}
+{"id":"Q044","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":5520}
+{"id":"Q437","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":5011}
+{"id":"Q246","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Northline glass invoice.txt","block":1,"text":"Invoice GL-0194 dated 3 September covers two panes at Rs. 2,300 each."}],"latency_us":4946}
+{"id":"Q095","outcome":"MISSING","answer":"I couldn't find anything about model in your documents.","citations":[],"latency_us":5087}
+{"id":"Q227","outcome":"CLARIFICATION","answer":"Do you mean the run for the East or the West?","citations":[],"latency_us":5224}
+{"id":"Q040","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":4577}
+{"id":"Q348","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3964}
+{"id":"Q489","outcome":"ANSWERED","answer":"Priyanka Rao chaired the round two panel.","citations":[{"doc":"Fieldwork award - Round two minutes.txt","block":1,"text":"Priyanka Rao chaired the round two panel."}],"latency_us":3292}
+{"id":"Q436","outcome":"ANSWERED","answer":"By the final scene she hands the unopened letter to Ishan and the bell falls silent.","citations":[{"doc":"The borrowed bell.txt","block":1,"text":"By the final scene she hands the unopened letter to Ishan and the bell falls silent."}],"latency_us":2758}
+{"id":"Q368","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3699}
+{"id":"Q097","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Potters Guild kiln cover.txt","block":1,"text":"Schedule S insures a shared kiln for sudden electrical failure."}],"latency_us":3998}
+{"id":"Q081","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2895}
+{"id":"Q284","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3001}
+{"id":"Q150","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Community clinic intake M47.txt","block":1,"text":"Intake recorded fatigue, reduced appetite and an intermittent cough."}],"latency_us":3829}
+{"id":"Q479","outcome":"CLARIFICATION","answer":"Do you mean the Commuter card or the Visitor card?","citations":[],"latency_us":3437}
+{"id":"Q224","import_failure":"Gallery movement.xlsx: This file contains no readable text."}
+{"id":"Q048","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3420}
+{"id":"Q146","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Community clinic intake M47.txt","block":1,"text":"The note uses a hollow circle to mark a symptom the patient denies."}],"latency_us":3909}
+{"id":"Q480","outcome":"CLARIFICATION","answer":"Do you mean the Commuter card or the Visitor card?","citations":[],"latency_us":1038}
+{"id":"Q079","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Canal temperature pilot.txt","block":1,"text":"22°C"}],"latency_us":3587}
+{"id":"Q322","outcome":"ANSWERED","answer":"Staff must be reachable from 11 am to 2 pm.","citations":[{"doc":"Remote work handbook.txt","block":1,"text":"Staff must be reachable from 11 am to 2 pm."}],"latency_us":1920}
+{"id":"Q024","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3108}
+{"id":"Q435","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3141}
+{"id":"Q156","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Riverside sleep diary abstract.txt","block":1,"text":"Night C was recorded in the unit."}],"latency_us":2399}
+{"id":"Q157","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Riverside sleep diary abstract.txt","block":2,"text":"The reviewer marked that duration provisional and did not assign a diagnosis."}],"latency_us":2464}
+{"id":"Q268","outcome":"MISSING","answer":"I couldn't find an amount for that.","citations":[],"latency_us":5071}
+{"id":"Q250","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Northline glass invoice.txt","block":1,"text":"The installation estimate of Rs. 1,900 is outside this bill."}],"latency_us":4146}
+{"id":"Q203","import_failure":"Module credits.xlsx: This file contains no readable text."}
+{"id":"Q181","import_failure":"Seed desk.xlsx: This file contains no readable text."}
+{"id":"Q153","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Eye clinic imaging note V12.txt","block":1,"text":"The left eye image was marked partial because the lower edge was cropped."}],"latency_us":4280}
+{"id":"Q288","outcome":"ANSWERED","answer":"A room swap requires written consent from both the caretaker and booking officer.","citations":[{"doc":"Rehearsal room licence.txt","block":2,"text":"A room swap requires written consent from both the caretaker and booking officer."}],"latency_us":3777}
+{"id":"Q382","outcome":"ANSWERED","answer":"Draft a listing by entering the accession ID, selecting a crop, adding a photo and saving the draft.","citations":[{"doc":"Seed catalogue editor.txt","block":1,"text":"Draft a listing by entering the accession ID, selecting a crop, adding a photo and saving the draft."}],"latency_us":2546}
+{"id":"Q083","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Notes on bus stop seating.txt","block":1,"text":"The interview team recruited by invitation at two central stops."}],"latency_us":2422}
+{"id":"Q263","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Two pockets statement.txt","block":2,"text":"The meals pocket opened at ₹2,000 and closed at ₹1,500 after a transfer to travel."}],"latency_us":3827}
+{"id":"Q426","outcome":"ANSWERED","answer":"Residents call the island broadcast a sound letter.","citations":[{"doc":"Portrait of an island radio.txt","block":1,"text":"Residents call the island broadcast a sound letter."}],"latency_us":3632}
+{"id":"Q340","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3055}
+{"id":"Q082","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2223}
+{"id":"Q215","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2853}
+{"id":"Q112","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3289}
+{"id":"Q225","import_failure":"Gallery movement.xlsx: This file contains no readable text."}
+{"id":"Q206","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Workshop jobs.csv","block":11,"text":"W11"},{"doc":"Workshop jobs.csv","block":15,"text":"Open"},{"doc":"Workshop jobs.csv","block":21,"text":"W17"},{"doc":"Workshop jobs.csv","block":25,"text":"Open"}],"latency_us":2258}
+{"id":"Q167","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3212}
+{"id":"Q201","import_failure":"Module credits.xlsx: This file contains no readable text."}
+{"id":"Q202","import_failure":"session import failed"}
+{"id":"Q394","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3113}
+{"id":"Q274","outcome":"MISSING","answer":"I couldn't find an amount for that.","citations":[],"latency_us":3893}
+{"id":"Q229","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Shuttle log.csv","block":8,"text":"40"}],"latency_us":1165}
+{"id":"Q297","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Dockside studio lease.txt","block":1,"text":"New signs require the owner's written consent."}],"latency_us":4196}
+{"id":"Q023","outcome":"ANSWERED","answer":"The root sav means boat.","citations":[{"doc":"Classifying an invented language.txt","block":2,"text":"The root sav means boat."}],"latency_us":1964}
+{"id":"Q255","outcome":"MISSING","answer":"I couldn't find an amount for that.","citations":[],"latency_us":3512}
+{"id":"Q323","outcome":"ANSWERED","answer":"To request a home day, check the calendar, choose a backup colleague, then file the request with the team lead.","citations":[{"doc":"Remote work handbook.txt","block":2,"text":"To request a home day, check the calendar, choose a backup colleague, then file the request with the team lead."}],"latency_us":2589}
+{"id":"Q163","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Therapy attendance summary T8.txt","block":1,"text":"Rescheduling keeps the same booking ID to avoid counting a slot twice."}],"latency_us":3710}
+{"id":"Q064","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2449}
+{"id":"Q275","outcome":"MISSING","answer":"I couldn't find an amount for that.","citations":[],"latency_us":2218}
+{"id":"Q233","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Shuttle log.csv","block":16,"text":"A03"},{"doc":"Shuttle log.csv","block":20,"text":"Late"},{"doc":"Shuttle log.csv","block":21,"text":"A04"},{"doc":"Shuttle log.csv","block":25,"text":"Late"}],"latency_us":2315}
+{"id":"Q438","outcome":"MISSING","answer":"I couldn't find anything about expiry in your documents.","citations":[],"latency_us":3192}
+{"id":"Q190","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reading circle.csv","block":7,"text":"4"},{"doc":"Reading circle.csv","block":11,"text":"2"},{"doc":"Reading circle.csv","block":15,"text":"5"},{"doc":"Reading circle.csv","block":19,"text":"1"},{"doc":"Reading circle.csv","block":23,"text":"3"},{"doc":"Reading circle.csv","block":27,"text":"0"}],"latency_us":2944}
+{"id":"Q088","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reuse of theatre fabric.txt","block":2,"text":"The spring run recovered 36 metres out of 60."}],"latency_us":4418}
+{"id":"Q178","import_failure":"Seed desk.xlsx: This file contains no readable text."}
+{"id":"Q098","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2836}
+{"id":"Q324","outcome":"MISSING","answer":"I couldn't find anything about net pay in your documents.","citations":[],"latency_us":3285}
+{"id":"Q424","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"A bakery before dawn.txt","block":2,"text":"The buns disappear first because a cycling club buys them on its way out."}],"latency_us":3708}
+{"id":"Q183","import_failure":"Seed desk.xlsx: This file contains no readable text."}
+{"id":"Q166","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Referral packet K23.txt","block":1,"text":"The referring clinician sent a history, a mobility assessment and a consent form."}],"latency_us":3229}
+{"id":"Q158","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Riverside sleep diary abstract.txt","block":1,"text":"Total sleep times were 6 h, 7 h and 5 h respectively."}],"latency_us":2456}
+{"id":"Q200","import_failure":"Module credits.xlsx: This file contains no readable text."}
+{"id":"Q414","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3290}
+{"id":"Q357","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Pocket recorder instructions.txt","block":1,"text":"4. Wait for the green dot before speaking."}],"latency_us":3322}
+{"id":"Q013","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Designing a fair paper bridge test.txt","block":1,"text":"The independent variable is the feature deliberately changed."}],"latency_us":3291}
+{"id":"Q205","import_failure":"Module credits.xlsx: This file contains no readable text."}
+{"id":"Q022","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2145}
+{"id":"Q418","outcome":"MISSING","answer":"I couldn't find anything about education in your documents.","citations":[],"latency_us":2689}
+{"id":"Q077","outcome":"ANSWERED","answer":"The afternoon set contained 18 valid pairs.","citations":[{"doc":"Canal temperature pilot.txt","block":2,"text":"The afternoon set contained 18 valid pairs."}],"latency_us":1455}
+{"id":"Q296","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Dockside studio lease.txt","block":1,"text":"The owner pays for structural roof repairs."}],"latency_us":2266}
+{"id":"Q270","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2204}
+{"id":"Q070","outcome":"MISSING","answer":"I couldn't find anything about warranty in your documents.","citations":[],"latency_us":3056}
+{"id":"Q010","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":19853}
+{"id":"Q416","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3336}
+{"id":"Q212","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Workshop jobs.csv","block":11,"text":"W11"},{"doc":"Workshop jobs.csv","block":15,"text":"Open"},{"doc":"Workshop jobs.csv","block":21,"text":"W17"},{"doc":"Workshop jobs.csv","block":25,"text":"Open"}],"latency_us":2731}
+{"id":"Q331","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Uniform issue guide.txt","block":1,"text":"Permanent staff receive two navy shirts and a name badge."}],"latency_us":3295}
+{"id":"Q221","import_failure":"Gallery movement.xlsx: This file contains no readable text."}
+{"id":"Q301","outcome":"MISSING","answer":"I couldn't find anything about education in your documents.","citations":[],"latency_us":2713}
+{"id":"Q353","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Mentoring guide.txt","block":2,"text":"New mentors attend orientation, shadow a review and submit a practice note."}],"latency_us":2531}
+{"id":"Q454","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2181}
+{"id":"Q260","outcome":"MISSING","answer":"I couldn't find anything about price in your documents.","citations":[],"latency_us":2307}
+{"id":"Q182","import_failure":"Seed desk.xlsx: This file contains no readable text."}
+{"id":"Q254","outcome":"MISSING","answer":"I couldn't find anything about salary in your documents.","citations":[],"latency_us":1930}
+{"id":"Q218","import_failure":"Gallery movement.xlsx: This file contains no readable text."}
+{"id":"Q063","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1699}
+{"id":"Q280","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3071}
+{"id":"Q401","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Records desk bulletin.txt","block":1,"text":"A copy request supplies an image of a known entry."}],"latency_us":3482}
+{"id":"Q196","import_failure":"Module credits.xlsx: This file contains no readable text."}
+{"id":"Q290","outcome":"MISSING","answer":"I couldn't find when that happens in your documents.","citations":[],"latency_us":3029}
+{"id":"Q180","import_failure":"Seed desk.xlsx: This file contains no readable text."}
+{"id":"Q398","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2557}
+{"id":"Q321","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2510}
+{"id":"Q344","outcome":"MISSING","answer":"I couldn't find anything about salary in your documents.","citations":[],"latency_us":2263}
+{"id":"Q096","outcome":"ANSWERED","answer":"Schedule S insures a shared kiln for sudden electrical failure.","citations":[{"doc":"Potters Guild kiln cover.txt","block":1,"text":"Schedule S insures a shared kiln for sudden electrical failure."}],"latency_us":2258}
+{"id":"Q248","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2165}
+{"id":"Q114","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Orchard storm schedule.txt","block":2,"text":"The grower must retain tagged photographs and a signed estimate."}],"latency_us":2412}
+{"id":"Q326","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Volunteer library rota.txt","block":1,"text":"Closing stewards lock the returns cart before handing the key to security."}],"latency_us":3241}
+{"id":"Q305","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1562}
+{"id":"Q285","outcome":"ANSWERED","answer":"A credit note reverses ₹600 for damaged packaging. This note does not acknowledge a cash payment.","citations":[{"doc":"Freight credit note.txt","block":1,"text":"A credit note reverses ₹600 for damaged packaging. This note does not acknowledge a cash payment."}],"latency_us":2547}
+{"id":"Q056","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Editing an atlas.txt","block":2,"text":"Reed Hill appears in C7, Reed Mill in G7 and Red Hill in C1."}],"latency_us":1909}
+{"id":"Q354","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Mentoring guide.txt","block":2,"text":"New mentors attend orientation, shadow a review and submit a practice note."}],"latency_us":1570}
+{"id":"Q269","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1631}
+{"id":"Q210","outcome":"CLARIFICATION","answer":"Do you mean the job for the Orchid or the Iris?","citations":[],"latency_us":2378}
+{"id":"Q402","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Records desk bulletin.txt","block":1,"text":"A search request locates an entry."}],"latency_us":2001}
+{"id":"Q298","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Dockside studio lease.txt","block":2,"text":"The tenant must give 45 days' notice to leave."}],"latency_us":2420}
+{"id":"Q343","outcome":"ANSWERED","answer":"A supervisor checks the route.","citations":[{"doc":"Transit expense guide.txt","block":2,"text":"A supervisor checks the route."}],"latency_us":913}
+{"id":"Q117","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Book club parcel protection.txt","block":1,"text":"Porch theft after delivery is excluded."}],"latency_us":2958}
+{"id":"Q302","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1593}
+{"id":"Q415","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2597}
+{"id":"Q194","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reading circle.csv","block":5,"text":"Amal"},{"doc":"Reading circle.csv","block":7,"text":"4"},{"doc":"Reading circle.csv","block":9,"text":"Jin"},{"doc":"Reading circle.csv","block":11,"text":"2"},{"doc":"Reading circle.csv","block":13,"text":"Noor"},{"doc":"Reading circle.csv","block":15,"text":"5"},{"doc":"Reading circle.csv","block":17,"text":"Amal"},{"doc":"Reading circle.csv","block":19,"text":"1"},{"doc":"Reading circle.csv","block":21,"text":"Lily"},{"doc":"Reading circle.csv","block":23,"text":"3"},{"doc":"Reading circle.csv","block":25,"text":"Kim"},{"doc":"Reading circle.csv","block":27,"text":"0"}],"latency_us":3083}
+{"id":"Q186","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reading circle.csv","block":7,"text":"4"}],"latency_us":726}
+{"id":"Q247","outcome":"MISSING","answer":"I couldn't find anything about notice in your documents.","citations":[],"latency_us":2074}
+{"id":"Q141","outcome":"ANSWERED","answer":"The patient reported a ringing sound in the left ear after rehearsals.","citations":[{"doc":"Audiology visit HX31.txt","block":1,"text":"The patient reported a ringing sound in the left ear after rehearsals."}],"latency_us":1101}
+{"id":"Q142","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Audiology visit HX31.txt","block":1,"text":"The right ear was described as quiet."}],"latency_us":1961}
+{"id":"Q299","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Dockside studio lease.txt","block":2,"text":"The tenant must give 45 days' notice to leave."}],"latency_us":1617}
+{"id":"Q300","outcome":"ANSWERED","answer":"The owner must give 75 days for ordinary non-renewal.","citations":[{"doc":"Dockside studio lease.txt","block":2,"text":"The owner must give 75 days for ordinary non-renewal."}],"latency_us":1121}
+{"id":"Q264","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2650}
+{"id":"Q491","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3131}
+{"id":"Q492","outcome":"MISSING","answer":"I couldn't find anything about designation in your documents.","citations":[],"latency_us":1491}
+{"id":"Q493","outcome":"MISSING","answer":"I couldn't find anything about notice in your documents.","citations":[],"latency_us":1236}
+{"id":"Q289","outcome":"MISSING","answer":"I couldn't find anything about phone number in your documents.","citations":[],"latency_us":2480}
+{"id":"Q373","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Weather station export.txt","block":2,"text":"A grey Create button means no channel is selected."}],"latency_us":2294}
+{"id":"Q003","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Reading a tide clock.txt","block":2,"text":"Wind can delay the peak, so students use the white pin to start the clock."}],"latency_us":2579}
+{"id":"Q119","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Book club parcel protection.txt","block":2,"text":"For parcels sent abroad, include a customs slip with the claim."}],"latency_us":1909}
+{"id":"Q490","outcome":"ANSWERED","answer":"Tej Sen won the mapping prize for a study of abandoned wells.","citations":[{"doc":"Fieldwork award - Round two minutes.txt","block":1,"text":"Tej Sen won the mapping prize for a study of abandoned wells."}],"latency_us":2174}
+{"id":"Q016","outcome":"ANSWERED","answer":"Nuri places the rescue on Tuesday.","citations":[{"doc":"Reading the narrator.txt","block":2,"text":"Nuri places the rescue on Tuesday."}],"latency_us":1097}
+{"id":"Q017","outcome":"ANSWERED","answer":"Nuri places the rescue on Tuesday.","citations":[{"doc":"Reading the narrator.txt","block":2,"text":"Nuri places the rescue on Tuesday."}],"latency_us":683}
+{"id":"Q026","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2265}
+{"id":"Q149","outcome":"ANSWERED","answer":"Fatigue was not discussed in the call.","citations":[{"doc":"Community clinic intake M47.txt","block":2,"text":"Fatigue was not discussed in the call."}],"latency_us":2326}
+{"id":"Q286","outcome":"ANSWERED","answer":"Room 4 is reserved for Saturday workshops.","citations":[{"doc":"Rehearsal room licence.txt","block":1,"text":"Room 4 is reserved for Saturday workshops."}],"latency_us":1048}
+{"id":"Q259","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1549}
+{"id":"Q043","outcome":"ANSWERED","answer":"On Friday the 9 am shadow was 42 cm and the noon shadow was 18 cm.","citations":[{"doc":"Field notes on shadows.txt","block":2,"text":"On Friday the 9 am shadow was 42 cm and the noon shadow was 18 cm."}],"latency_us":3156}
+{"id":"Q092","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Audio annotation study.txt","block":2,"text":"The authors attribute some missed words to the overlap."}],"latency_us":2678}
+{"id":"Q388","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2211}
+{"id":"Q093","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2093}
+{"id":"Q220","import_failure":"Gallery movement.xlsx: This file contains no readable text."}
+{"id":"Q238","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Loom output.csv","block":7,"text":"72"},{"doc":"Loom output.csv","block":11,"text":"88"},{"doc":"Loom output.csv","block":15,"text":"90"},{"doc":"Loom output.csv","block":19,"text":"50"}],"latency_us":2408}
+{"id":"Q140","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2342}
+{"id":"Q113","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Orchard storm schedule.txt","block":1,"text":"Windfall cover starts at fruit set."},{"doc":"Orchard storm schedule.txt","block":1,"text":"Fruit already on the ground before the storm is excluded."}],"latency_us":2500}
+{"id":"Q162","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3253}
+{"id":"Q252","outcome":"ANSWERED","answer":"Maturity proceeds INR 1,91,700.","citations":[{"doc":"Port trust fixed deposit advice.txt","block":1,"text":"Maturity proceeds INR 1,91,700."}],"latency_us":1829}
+{"id":"Q069","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2163}
+{"id":"Q440","outcome":"ANSWERED","answer":"In chapter six a bell sounds whenever the narrator hides a letter.","citations":[{"doc":"The borrowed bell.txt","block":1,"text":"In chapter six a bell sounds whenever the narrator hides a letter."}],"latency_us":984}
+{"id":"Q131","outcome":"MISSING","answer":"I couldn't find 50-minute in your documents.","citations":[],"latency_us":6072}
+{"id":"Q346","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Newsroom corrections.txt","block":1,"text":"A clarification explains an accurate sentence that readers misunderstood."}],"latency_us":1818}
+{"id":"Q445","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2024}
+{"id":"Q442","outcome":"MISSING","answer":"I couldn't find anything about designation in your documents.","citations":[],"latency_us":2234}
+{"id":"Q341","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Transit expense guide.txt","block":1,"text":"For local travel keep a dated ticket, a route description and the project code."}],"latency_us":1866}
+{"id":"Q039","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Two ways to save a tune.txt","block":2,"text":"For the class recital, Mira uses the grid for the opening and the staff for the solo."}],"latency_us":2366}
+{"id":"Q091","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1679}
+{"id":"Q500","outcome":"CLARIFICATION","answer":"Do you mean the Original circular or the Replacement circular?","citations":[],"latency_us":1324}
+{"id":"Q055","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1860}
+{"id":"Q381","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":23704}
+{"id":"Q427","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Portrait of an island radio.txt","block":2,"text":"On festival nights the station carries a live concert instead."}],"latency_us":3726}
+{"id":"Q428","outcome":"MISSING","answer":"I couldn't find a date for that.","citations":[],"latency_us":2961}
+{"id":"Q425","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":3735}
+{"id":"Q332","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Uniform issue guide.txt","block":1,"text":"Trainees receive one grey shirt and a temporary pass."}],"latency_us":3466}
+{"id":"Q496","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Museum bus changes - Original circular.txt","block":1,"text":"Packed lunches were to be collected from the canteen."}],"latency_us":3855}
+{"id":"Q497","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":1870}
+{"id":"Q498","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2158}
+{"id":"Q304","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Archive loan conditions.txt","block":2,"text":"No catalogue rights transfer."}],"latency_us":3880}
+{"id":"Q058","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Editing an atlas.txt","block":2,"text":"The editor added a pronunciation key after readers confused the two hills."}],"latency_us":3108}
+{"id":"Q106","outcome":"MISSING","answer":"I couldn't find anything about capacity in your documents.","citations":[],"latency_us":3483}
+{"id":"Q393","outcome":"MISSING","answer":"I couldn't find that in your documents.","citations":[],"latency_us":2089}
+{"id":"Q143","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Audiology visit HX31.txt","block":2,"text":"Dr. Lal requested a repeat recording because the room fan masked the final tone."}],"latency_us":1711}
+{"id":"Q217","import_failure":"Gallery movement.xlsx: This file contains no readable text."}
+{"id":"Q244","outcome":"MISSING","answer":"I couldn't find anything about net pay in your documents.","citations":[],"latency_us":3537}
+{"id":"Q104","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Festival rain guarantee.txt","block":2,"text":"The insurer needs the running order to confirm show time."}],"latency_us":3358}
+{"id":"Q115","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Orchard storm schedule.txt","block":2,"text":"The grower must retain tagged photographs and a signed estimate."}],"latency_us":3582}
+{"id":"Q470","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Garden rotation - Gate notice.txt","block":1,"text":"Samples go in paper bags labelled with the bed letter."}],"latency_us":2776}
+{"id":"Q320","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Courier dispute procedure.txt","block":2,"text":"The sender first requests the scan log, then files a discrepancy form."}],"latency_us":4635}
+{"id":"Q295","outcome":"MISSING","answer":"I couldn't confirm that in the document, so I won't guess.","citations":[{"doc":"Illustration rights grant.txt","block":1,"text":"An audiobook licence is held by a different publisher."}],"latency_us":2404}

@@ -1,0 +1,66 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-15T05:40:00Z"
+ },
+ "title": "dore wordmark and icon concepts",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1200,
+   "h": 1280,
+   "title": "Overview and pick"
+  },
+  "Concept-thread.dc.html": {
+   "x": 1280,
+   "y": 0,
+   "w": 1200,
+   "h": 1060,
+   "title": "1. Red thread"
+  },
+  "Concept-knot.dc.html": {
+   "x": 2560,
+   "y": 0,
+   "w": 1200,
+   "h": 1060,
+   "title": "2. Knot"
+  },
+  "Concept-under.dc.html": {
+   "x": 1280,
+   "y": 1180,
+   "w": 1200,
+   "h": 1060,
+   "title": "3. Signature"
+  },
+  "Concept-nib.dc.html": {
+   "x": 2560,
+   "y": 1180,
+   "w": 1200,
+   "h": 1060,
+   "title": "4. Nib"
+  },
+  "Word-tile.dc.html": {
+   "x": 0,
+   "y": 1400,
+   "w": 1200,
+   "h": 520,
+   "title": "Word on a tile"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Concept-thread.dc.html",
+  "Concept-knot.dc.html",
+  "Concept-under.dc.html",
+  "Concept-nib.dc.html",
+  "Word-tile.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}

@@ -1,0 +1,30 @@
+Chapter 2: Motion
+
+2.1 Distance and displacement
+Distance is the total length of the path travelled by an object. Displacement is the shortest straight-line distance from the starting point to the final point, in a given direction. Distance is a scalar quantity, while displacement is a vector quantity. If a runner completes one full lap of a 400 m track, the distance covered is 400 m but the displacement is zero.
+
+2.2 Speed and velocity
+Speed is the distance travelled per unit time. Its SI unit is metre per second (m/s). Velocity is speed in a given direction. An object moving in a circle at constant speed has a changing velocity, because its direction keeps changing.
+
+2.3 Acceleration
+Acceleration is the rate of change of velocity. It is measured in metres per second squared (m/s²). When a car slows down, its acceleration is negative; this is called retardation or deceleration.
+
+2.4 Equations of motion
+For an object moving with uniform acceleration:
+1. v = u + at
+2. s = ut + ½at²
+3. v² = u² + 2as
+Here u is the initial velocity, v the final velocity, a the acceleration, t the time and s the displacement.
+
+2.5 Uniform circular motion
+When an object moves in a circular path at constant speed, its motion is called uniform circular motion. Examples include the motion of the Moon around the Earth and a stone tied to a string and whirled in a circle.
+
+Activity 2.1: Measuring average speed
+1. Mark a straight track of 50 m on the school ground.
+2. Ask a friend to walk from one end to the other.
+3. Measure the time taken using a stopwatch.
+4. Divide the distance by the time to find the average speed.
+
+Exercises
+Q1. A car travels 120 km in 2 hours. What is its average speed?
+Q2. Give two examples of uniform circular motion.

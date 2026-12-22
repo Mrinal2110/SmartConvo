@@ -1,0 +1,27 @@
+# comprehension set 3: written once, run once, no tuning (validation for slice 2)
+m001	fact	School-Circular-Annual-Day.txt	When is the Annual Day?	19 december & 5:00 pm
+m002	list	School-Circular-Annual-Day.txt	What must students bring?	white t-shirt & shoes & water bottle
+m003	list	School-Circular-Annual-Day.txt	What are the important instructions?	3:30 & 4:30 & photography & guardians
+m004	list	School-Circular-Annual-Day.txt	What events are planned?	dance & skit & report & prize
+m005	fact	School-Circular-Annual-Day.txt	By what time should students report?	3:30
+m006	conditional	School-Circular-Annual-Day.txt	Can parents take photos during the performances?	not allowed
+m007	fact	School-Circular-Annual-Day.txt	What is the school office phone number?	040-2345 6789
+m008	missing	School-Circular-Annual-Day.txt	Is there a dress code for parents?	-
+m009	list	Recipe-Vegetable-Pulao.txt	What are the ingredients?	basmati rice & onion & ghee & salt
+m010	procedure	Recipe-Vegetable-Pulao.txt	How do I make vegetable pulao?	soak & ghee & onion & whistles
+m011	fact	Recipe-Vegetable-Pulao.txt	How long should the rice be soaked?	20 minutes
+m012	fact	Recipe-Vegetable-Pulao.txt	How many people does it serve?	4
+m013	explanation	Recipe-Vegetable-Pulao.txt	Why soak the rice?	long and separate
+m014	conditional	Recipe-Vegetable-Pulao.txt	How much extra water for brown rice?	half a cup
+m015	fact	Recipe-Vegetable-Pulao.txt	What is the cooking time?	25 minutes
+m016	missing	Recipe-Vegetable-Pulao.txt	How many calories are in it?	-
+m017	table-sum	Trip-Expenses.csv	What was the total spent on travel?	7100
+m018	table-max	Trip-Expenses.csv	What was the most expensive item?	hotel
+m019	table-filter	Trip-Expenses.csv	What did Chetan pay for?	lunch & fort
+m020	table-sum	Trip-Expenses.csv	How much did Bhavna pay in total?	9750
+m021	table-count	Trip-Expenses.csv	How many food expenses were there?	2
+m022	table-group	Trip-Expenses.csv	Total amount by category	travel & 7,100|7100 & stay & food & 3,100|3100
+m023	table-lookup	Trip-Expenses.csv	How much was the scooter rent?	900
+m024	table-filter	Trip-Expenses.csv	Which expenses were above 1500?	train & hotel & dinner
+m025	table-min	Trip-Expenses.csv	What was the cheapest expense?	fort
+m026	table-sum	Trip-Expenses.csv	What was the total cost of the trip?	17000

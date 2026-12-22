@@ -1,0 +1,15 @@
+Fixed Deposit Receipt
+Bank: Unity Cooperative Bank, MG Road Branch
+Depositor: Savitri Menon
+Joint Holder: Hari Menon
+FD Number: FD-0091-55620
+Deposit Amount: Rs. 2,00,000
+Deposit Date: 1 August 2026
+Tenure: 18 months
+Interest Rate: 7.25% per annum
+Senior citizen extra rate: 0.5% per annum
+Maturity Date: 1 February 2028
+Maturity Amount: Rs. 2,22,350
+Interest payout: on maturity
+Premature withdrawal is allowed with a penalty of 1% on the interest rate.
+Nominee: Hari Menon

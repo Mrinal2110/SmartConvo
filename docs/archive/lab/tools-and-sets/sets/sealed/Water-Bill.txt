@@ -1,0 +1,15 @@
+City Water Supply and Sewerage Board
+Water Bill - Bimonthly
+Consumer: Kavita Joshi
+Connection Number: WS-8834-221
+Billing Period: 1 September 2026 to 31 October 2026
+Previous Reading: 1,204 kL
+Present Reading: 1,246 kL
+Consumption: 42 kL
+Water Charges: Rs. 630
+Sewerage Charges: Rs. 189
+Meter Rent: Rs. 50
+Arrears: Rs. 120
+Amount Payable: Rs. 989
+Due Date: 25 November 2026
+A penalty of 2% per month applies on unpaid amounts after the due date.

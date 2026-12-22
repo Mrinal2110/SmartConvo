@@ -1,0 +1,14 @@
+Tax Invoice
+Seller: Hindustan Office Supplies, GSTIN 29ABCDE1234F1Z5
+Buyer: Brightline Tutorials
+Invoice Number: HOS/2026/1187
+Invoice Date: 2 December 2026
+Item 1: Whiteboard 4x3 ft, quantity 6, rate Rs. 2,150, amount Rs. 12,900
+Item 2: Office chairs, quantity 10, rate Rs. 3,400, amount Rs. 34,000
+Item 3: Projector, quantity 1, rate Rs. 38,500, amount Rs. 38,500
+Taxable Value: Rs. 85,400
+CGST at 9%: Rs. 7,686
+SGST at 9%: Rs. 7,686
+Invoice Total: Rs. 1,00,772
+Payment Terms: 30 days from invoice date
+Warranty: Projector carries 2 years warranty; chairs carry 1 year; whiteboards have no warranty.

@@ -1,0 +1,501 @@
+id,family,type,expected,verdict_A,verdict_B,verdict_D,answer_B,latency_ms_B
+Q001,Education,Direct,answer,correct,correct,correct,At Corin Bay the class marks the last high water as hour zero.,1.2
+Q002,Education,Paraphrase,answer,missed,missed,missed,"I can look up amounts in your files. Financial forecasts, advice and general-knowledge questions are outside this assistant's scope.",0.8
+Q003,Education,Explanation,answer,correct,correct,missed,"Wind can delay the peak, so students use the white pin to start the clock.",2.5
+Q004,Education,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,2.9
+Q005,Education,Conditional,answer,correct,correct,missed,The class omits days when the gauge jams.,3.1
+Q006,Education,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,3.0
+Q007,Education,Numerical or table,answer,wrong,wrong,wrong,On the Luma map each interval represents 15 metres.,3.3
+Q008,Education,List or procedure,answer,missed,missed,missed,I couldn't find anything about date of joining in your documents.,4.0
+Q009,Education,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.6
+Q010,Education,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,3.3
+Q011,Education,Direct,answer,missed,missed,missed,I couldn't find that in your documents.,3.8
+Q012,Education,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,4.5
+Q013,Education,Explanation,answer,wrong,wrong,missed,The independent variable is the feature deliberately changed.,3.4
+Q014,Education,Conditional,answer,correct,correct,missed,One washer is added at a time until the deck touches the desk. “The last washer is excluded from the load score.”,6.0
+Q015,Education,Multi-passage,answer,missed,missed,missed,I couldn't find that in your documents.,2.7
+Q016,Education,Direct,answer,wrong,wrong,wrong,Nuri places the rescue on Tuesday.,0.9
+Q017,Education,Follow-up,answer,correct,correct,correct,Nuri places the rescue on Tuesday.,0.7
+Q018,Education,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,2.3
+Q019,Education,Explanation,answer,correct,correct,missed,The editor keeps both versions because the dates disagree.,3.5
+Q020,Education,Ambiguous,clarify,wrong,wrong,wrong,I couldn't find that in your documents.,2.6
+Q021,Education,Explanation,answer,wrong,wrong,wrong,The prefix lu means two.,2.8
+Q022,Education,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.4
+Q023,Education,Direct,answer,correct,correct,correct,The root sav means boat.,2.0
+Q024,Education,Multi-passage,answer,missed,missed,missed,I couldn't find that in your documents.,2.3
+Q025,Education,Conditional,answer,correct,correct,missed,In songs a repeated root indicates an echo rather than a number.,2.9
+Q026,Education,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,2.0
+Q027,Education,Conditional,answer,wrong,wrong,wrong,The chair has no extra vote.,3.3
+Q028,Education,List or procedure,answer,wrong,wrong,missed,A motion may be introduced only after roll call.,8.0
+Q029,Education,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.1
+Q030,Education,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,5.5
+Q031,Education,Explanation,answer,missed,missed,missed,I couldn't find anything about warranty in your documents.,2.4
+Q032,Education,Explanation,answer,correct,correct,correct,The class calls a pigment fugitive when it fades in light.,1.0
+Q033,Education,Comparison,answer,wrong,wrong,missed,"At week four, mulberry showed a strong change.",3.2
+Q034,Education,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,6.0
+Q035,Education,Multi-passage,answer,wrong,wrong,missed,The class calls a pigment fugitive when it fades in light.,3.8
+Q036,Education,Direct,answer,missed,missed,missed,I couldn't find that in your documents.,2.6
+Q037,Education,Paraphrase,answer,missed,missed,missed,I couldn't find anything about net pay in your documents.,2.8
+Q038,Education,Comparison,answer,correct,correct,missed,A rhythm grid records when to clap and leaves pitch out.,3.4
+Q039,Education,Multi-passage,answer,wrong,wrong,missed,"For the class recital, Mira uses the grid for the opening and the staff for the solo.",2.3
+Q040,Education,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,3.7
+Q041,Education,Explanation,answer,correct,correct,missed,Its base stays on the same chalk cross so the class can compare shadow lengths.,4.8
+Q042,Education,Direct,answer,correct,correct,correct,On Friday the 9 am shadow was 42 cm and the noon shadow was 18 cm.,1.5
+Q043,Education,Numerical or table,answer,wrong,wrong,wrong,On Friday the 9 am shadow was 42 cm and the noon shadow was 18 cm.,3.0
+Q044,Education,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,10.4
+Q045,Education,Ambiguous,clarify,wrong,wrong,wrong,On Friday the 9 am shadow was 42 cm and the noon shadow was 18 cm.,1.0
+Q046,Education,Explanation,answer,correct,correct,correct,An interview transcript is a written record of speech.,1.8
+Q047,Education,Comparison,answer,correct,correct,missed,"In this archive square brackets mark sounds added by the transcriber, while round brackets show uncertain words.",6.2
+Q048,Education,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,2.9
+Q049,Education,Paraphrase,answer,correct,correct,missed,"Copy the audio to the class drive, label the file with the interview code and submit the consent slip last.",2.0
+Q050,Education,Conditional,answer,correct,correct,missed,"To deposit a recording, obtain permission first.",21.0
+Q051,Education,Direct,answer,correct,correct,correct,Each pupil gets 12 tokens.,2.5
+Q052,Education,Follow-up,answer,wrong,wrong,wrong,A notebook costs 5 tokens and a pencil costs 2.,2.2
+Q053,Education,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,2.8
+Q054,Education,Multi-passage,answer,wrong,wrong,wrong,A notebook costs 5 tokens and a pencil costs 2.,1.8
+Q055,Education,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,1.8
+Q056,Education,Direct,answer,correct,correct,missed,"Reed Hill appears in C7, Reed Mill in G7 and Red Hill in C1.",1.6
+Q057,Education,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,5.4
+Q058,Education,Paraphrase,answer,correct,correct,missed,The editor added a pronunciation key after readers confused the two hills.,1.7
+Q059,Education,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,2.9
+Q060,Education,Ambiguous,clarify,wrong,wrong,wrong,I couldn't find that in your documents.,1.7
+Q061,Research,Direct,answer,missed,missed,missed,I couldn't find that in your documents.,5.0
+Q062,Research,Paraphrase,answer,correct,correct,missed,Observers timed voluntary reading until the first interruption.,2.9
+Q063,Research,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,2.4
+Q064,Research,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,3.6
+Q065,Research,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,20.9
+Q066,Research,Direct,answer,correct,correct,correct,Pairs independently coded footage from Pier 3.,2.4
+Q067,Research,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.5
+Q068,Research,Explanation,answer,correct,correct,missed,Boats leaving were excluded to avoid counting a round trip twice.,27.9
+Q069,Research,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,2.1
+Q070,Research,Multi-passage,answer,missed,missed,missed,I couldn't find anything about warranty in your documents.,4.4
+Q071,Research,Direct,answer,wrong,wrong,missed,Visitors drew either a plain or illustrated card at random.,2.0
+Q072,Research,Follow-up,answer,missed,missed,missed,I couldn't find that in your documents.,4.2
+Q073,Research,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,3.3
+Q074,Research,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,1.9
+Q075,Research,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,2.8
+Q076,Research,Explanation,answer,correct,correct,missed,A paired reading means the shaded and exposed sensors were read in the same minute.,2.7
+Q077,Research,Direct,answer,correct,correct,correct,The afternoon set contained 18 valid pairs.,1.6
+Q078,Research,Multi-passage,answer,wrong,wrong,missed,The exposed sensor logged 25°C at 12:04 pm.,2.7
+Q079,Research,Ambiguous,clarify,wrong,wrong,wrong,Temperature: 22°C.,2.7
+Q080,Research,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.4
+Q081,Research,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,2.0
+Q082,Research,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,1.9
+Q083,Research,Explanation,answer,correct,correct,missed,The interview team recruited by invitation at two central stops.,6.0
+Q084,Research,Multi-passage,answer,wrong,wrong,missed,The team cautioned against applying these preferences to suburban routes.,8.7
+Q085,Research,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find anything about tenant in your documents.,1.8
+Q086,Research,Explanation,answer,correct,correct,correct,This audit defines recovery as cloth reused in another production.,0.9
+Q087,Research,Numerical or table,answer,wrong,wrong,wrong,The spring run recovered 36 metres out of 60.,1.8
+Q088,Research,Comparison,answer,wrong,wrong,missed,The spring run recovered 36 metres out of 60.,4.6
+Q089,Research,Conditional,answer,missed,missed,missed,I couldn't find that in your documents.,3.5
+Q090,Research,Conditional,answer,correct,correct,missed,Fabric sent for recycling is counted separately.,2.7
+Q091,Research,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,1.7
+Q092,Research,Explanation,answer,wrong,wrong,missed,The authors attribute some missed words to the overlap.,2.3
+Q093,Research,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.2
+Q094,Research,Direct,answer,correct,correct,correct,Evaluation clips came from station platforms.,2.1
+Q095,Research,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find anything about model in your documents.,3.8
+Q096,Insurance,Direct,answer,correct,correct,correct,Schedule S insures a shared kiln for sudden electrical failure.,1.7
+Q097,Insurance,Conditional,answer,wrong,wrong,missed,Schedule S insures a shared kiln for sudden electrical failure.,4.8
+Q098,Insurance,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,3.2
+Q099,Insurance,Conditional,answer,correct,correct,missed,For a weekend failure the clock starts on Monday.,4.4
+Q100,Insurance,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,9.3
+Q101,Insurance,Conditional,answer,missed,missed,missed,I couldn't find anything about late in your documents.,4.1
+Q102,Insurance,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,5.7
+Q103,Insurance,List or procedure,answer,correct,correct,missed,"For a request, send the closure notice, attach the stamped running order, then supply the ticket ledger.",4.0
+Q104,Insurance,Explanation,answer,correct,correct,missed,The insurer needs the running order to confirm show time.,3.7
+Q105,Insurance,Multi-passage,answer,wrong,wrong,wrong,You have 1 document: Festival rain guarantee.,0.7
+Q106,Insurance,Comparison,answer,missed,missed,missed,I couldn't find anything about capacity in your documents.,18.3
+Q107,Insurance,Ambiguous,clarify,wrong,wrong,wrong,I couldn't find anything about capacity in your documents.,3.1
+Q108,Insurance,Direct,answer,correct,correct,missed,Both require a numbered baggage tag. “Only Ensemble reimburses hire of a substitute instrument.”,3.1
+Q109,Insurance,Paraphrase,answer,missed,missed,missed,I couldn't find anything about salary in your documents.,2.8
+Q110,Insurance,Follow-up,answer,missed,missed,missed,I couldn't find anything about salary in your documents.,2.2
+Q111,Insurance,Paraphrase,answer,correct,correct,correct,The assessor uses the orchard diary to establish timing.,2.3
+Q112,Insurance,Conditional,answer,missed,missed,missed,I couldn't find that in your documents.,2.6
+Q113,Insurance,Direct,answer,correct,correct,missed,Windfall cover starts at fruit set. “Fruit already on the ground before the storm is excluded.”,2.7
+Q114,Insurance,List or procedure,answer,correct,correct,missed,The grower must retain tagged photographs and a signed estimate.,3.0
+Q115,Insurance,Conditional,answer,wrong,wrong,missed,The grower must retain tagged photographs and a signed estimate.,2.2
+Q116,Insurance,Explanation,answer,correct,correct,correct,"Books are covered for loss in the carrier's custody, from acceptance scan to delivery scan. “Porch theft after delivery is excluded.”",4.0
+Q117,Insurance,Conditional,answer,correct,correct,missed,Porch theft after delivery is excluded.,2.8
+Q118,Insurance,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.3
+Q119,Insurance,Comparison,answer,wrong,wrong,missed,"For parcels sent abroad, include a customs slip with the claim.",1.9
+Q120,Insurance,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,2.6
+Q121,Insurance,Direct,answer,wrong,correct,correct,Cleaning is limited to Rs. 750 per incident.,2.3
+Q122,Insurance,Follow-up,answer,missed,missed,missed,I couldn't find that in your documents.,2.4
+Q123,Insurance,Conditional,answer,correct,correct,missed,The display rider adds removable panels but excludes loose samples.,2.8
+Q124,Insurance,Multi-passage,answer,missed,missed,missed,I couldn't find anything about warranty in your documents.,5.4
+Q125,Insurance,Ambiguous,clarify,wrong,wrong,wrong,I couldn't find anything about capacity in your documents.,4.0
+Q126,Insurance,Paraphrase,answer,wrong,wrong,missed,"A named resident may request reimbursement for cutting a replacement key, unless the access addendum is active.",2.7
+Q127,Insurance,Multi-passage,answer,correct,correct,missed,Unit 8 has an active addendum through August of the same year.,6.3
+Q128,Insurance,Conditional,answer,correct,correct,correct,Reprogramming a fob is excluded unless the access addendum is active.,2.1
+Q129,Insurance,Comparison,answer,missed,missed,missed,I couldn't find anything about expiry in your documents.,3.9
+Q130,Insurance,Unanswerable,decline,wrong,wrong,correct_decline,"A named resident may request reimbursement for cutting a replacement key, unless the access addendum is active.",2.0
+Q131,Insurance,Conditional,answer,missed,missed,missed,I couldn't find 50-minute in your documents.,4.1
+Q132,Insurance,Conditional,answer,wrong,wrong,missed,A power cut must last at least 90 continuous minutes.,7.0
+Q133,Insurance,Direct,answer,correct,correct,missed,The venue manager certifies start and end times.,1.8
+Q134,Insurance,Paraphrase,answer,correct,correct,missed,Submit the certificate within five days of reopening.,7.9
+Q135,Insurance,Explanation,answer,missed,missed,missed,I couldn't find anything about notice in your documents.,2.8
+Q136,Insurance,Direct,answer,correct,correct,missed,"The annual premium is ₹6,400.",1.4
+Q137,Insurance,Paraphrase,answer,wrong,wrong,missed,The policy pays at most the declared value for a total loss.,2.5
+Q138,Insurance,Conditional,answer,correct,correct,missed,For partial damage a conservator must sign the condition sheet.,2.4
+Q139,Insurance,Direct,answer,correct,correct,correct,For partial damage a conservator must sign the condition sheet.,1.7
+Q140,Insurance,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,2.2
+Q141,Medical records,Direct,answer,correct,correct,correct,The patient reported a ringing sound in the left ear after rehearsals.,0.9
+Q142,Medical records,Follow-up,answer,correct,correct,missed,The right ear was described as quiet.,1.5
+Q143,Medical records,Explanation,answer,correct,correct,missed,Dr. Lal requested a repeat recording because the room fan masked the final tone.,2.3
+Q144,Medical records,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,3.1
+Q145,Medical records,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find when that happens in your documents.,2.3
+Q146,Medical records,List or procedure,answer,wrong,wrong,missed,The note uses a hollow circle to mark a symptom the patient denies.,2.9
+Q147,Medical records,Explanation,answer,correct,correct,correct,The note uses a hollow circle to mark a symptom the patient denies.,3.1
+Q148,Medical records,Comparison,answer,correct,correct,missed,At the afternoon call the cough was unchanged and appetite had improved.,2.8
+Q149,Medical records,Unanswerable,decline,wrong,wrong,wrong,Fatigue was not discussed in the call.,2.3
+Q150,Medical records,Multi-passage,answer,wrong,wrong,missed,"Intake recorded fatigue, reduced appetite and an intermittent cough.",2.8
+Q151,Medical records,Direct,answer,missed,missed,missed,I couldn't find that in your documents.,0.9
+Q152,Medical records,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.3
+Q153,Medical records,Explanation,answer,correct,correct,missed,The left eye image was marked partial because the lower edge was cropped.,3.0
+Q154,Medical records,Multi-passage,answer,wrong,wrong,missed,Only the right image was released to the portal.,2.0
+Q155,Medical records,Ambiguous,clarify,wrong,wrong,wrong,The right eye image was marked complete.,1.8
+Q156,Medical records,Direct,answer,correct,correct,missed,Night C was recorded in the unit.,1.6
+Q157,Medical records,Follow-up,answer,wrong,wrong,missed,The reviewer marked that duration provisional and did not assign a diagnosis.,1.3
+Q158,Medical records,Numerical or table,answer,wrong,wrong,missed,"Total sleep times were 6 h, 7 h and 5 h respectively.",2.6
+Q159,Medical records,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,7.0
+Q160,Medical records,Paraphrase,answer,correct,correct,missed,The unit recording included a power interruption.,2.9
+Q161,Medical records,Numerical or table,answer,wrong,wrong,missed,The file distinguishes booked visits from completed visits.,2.1
+Q162,Medical records,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,3.8
+Q163,Medical records,Explanation,answer,correct,correct,missed,Rescheduling keeps the same booking ID to avoid counting a slot twice.,4.0
+Q164,Medical records,Direct,answer,correct,correct,missed,"In March the patient booked five visits, attended three and cancelled two.",2.5
+Q165,Medical records,Ambiguous,clarify,wrong,wrong,wrong,"In March the patient booked five visits, attended three and cancelled two.",2.7
+Q166,Medical records,List or procedure,answer,correct,correct,missed,"The referring clinician sent a history, a mobility assessment and a consent form.",3.6
+Q167,Medical records,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,6.6
+Q168,Medical records,Direct,answer,correct,correct,correct,The receiving office accepted the referral on 11 February.,1.2
+Q169,Medical records,Follow-up,answer,missed,missed,missed,I couldn't find that in your documents.,2.9
+Q170,Medical records,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,3.9
+Q171,Medical records,Direct,answer,correct,correct,missed,Clinical record A05 lists the admission ward as Lotus and the discharge ward as Cedar.,1.9
+Q172,Medical records,Paraphrase,answer,correct,correct,missed,A corrected copy dated 9 October changes the contact person from Dev to Salma.,3.4
+Q173,Medical records,Explanation,answer,correct,correct,missed,Transfer occurred for space reasons.,2.3
+Q174,Medical records,Multi-passage,answer,wrong,wrong,missed,A corrected copy dated 9 October changes the contact person from Dev to Salma.,3.5
+Q175,Medical records,Conditional,answer,correct,correct,missed,The chart marks the first discharge sheet withdrawn.,3.1
+Q176,Spreadsheets,Numerical or table,answer,error,error,error,Seed desk.xlsx: This file contains no readable text.,0.0
+Q177,Spreadsheets,Numerical or table,answer,error,error,error,Seed desk.xlsx: This file contains no readable text.,0.0
+Q178,Spreadsheets,Numerical or table,answer,error,error,error,Seed desk.xlsx: This file contains no readable text.,0.0
+Q179,Spreadsheets,Numerical or table,answer,error,error,error,Seed desk.xlsx: This file contains no readable text.,0.0
+Q180,Spreadsheets,Numerical or table,answer,error,error,error,Seed desk.xlsx: This file contains no readable text.,0.0
+Q181,Spreadsheets,Direct,answer,error,error,error,Seed desk.xlsx: This file contains no readable text.,0.0
+Q182,Spreadsheets,Paraphrase,answer,error,error,error,Seed desk.xlsx: This file contains no readable text.,0.0
+Q183,Spreadsheets,Numerical or table,answer,error,error,error,Seed desk.xlsx: This file contains no readable text.,0.0
+Q184,Spreadsheets,Comparison,answer,error,error,error,Seed desk.xlsx: This file contains no readable text.,0.0
+Q185,Spreadsheets,Unanswerable,decline,error,error,error,Seed desk.xlsx: This file contains no readable text.,0.0
+Q186,Spreadsheets,Ambiguous,clarify,wrong,wrong,wrong,The amal of the Books is 4.,0.7
+Q187,Spreadsheets,Numerical or table,answer,wrong,correct,missed,"Average Minutes (Branch: Hill): 110 (from 3 members: Amal 100, Noor 125, Lily 105).",1.7
+Q188,Spreadsheets,Numerical or table,answer,wrong,wrong,missed,"3 members (Branch: Lake): Jin, Amal, Kim.",1.6
+Q189,Spreadsheets,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,8.5
+Q190,Spreadsheets,Numerical or table,answer,wrong,correct,missed,"Total Books: 15 (from 6 members: Amal 4, Jin 2, Noor 5, Amal 1, Lily 3, Kim 0).",3.5
+Q191,Spreadsheets,Direct,answer,wrong,correct,missed,The jin of the Branch is Lake.,0.8
+Q192,Spreadsheets,Numerical or table,answer,wrong,correct,missed,"3 members (with Minutes at least 100): Amal, Noor, Lily.",3.2
+Q193,Spreadsheets,Comparison,answer,missed,wrong,missed,"2 members (Member: Amal): Amal, Amal.",2.0
+Q194,Spreadsheets,Numerical or table,answer,missed,wrong,missed,"6 members (with Books under 110): Amal — 4, Jin — 2, Noor — 5, Amal — 1, Lily — 3, Kim — 0.",2.6
+Q195,Spreadsheets,Unanswerable,decline,wrong,wrong,correct_decline,Noor has the highest Books: 5.,8.9
+Q196,Spreadsheets,Numerical or table,answer,error,error,error,Module credits.xlsx: This file contains no readable text.,0.0
+Q197,Spreadsheets,Numerical or table,answer,error,error,error,Module credits.xlsx: This file contains no readable text.,0.0
+Q198,Spreadsheets,Numerical or table,answer,error,error,error,Module credits.xlsx: This file contains no readable text.,0.0
+Q199,Spreadsheets,Numerical or table,answer,error,error,error,Module credits.xlsx: This file contains no readable text.,0.0
+Q200,Spreadsheets,Numerical or table,answer,error,error,error,Module credits.xlsx: This file contains no readable text.,0.0
+Q201,Spreadsheets,Direct,answer,error,error,error,Module credits.xlsx: This file contains no readable text.,0.0
+Q202,Spreadsheets,Follow-up,answer,error,error,error,session import failed,0.0
+Q203,Spreadsheets,List or procedure,answer,error,error,error,Module credits.xlsx: This file contains no readable text.,0.0
+Q204,Spreadsheets,Comparison,answer,error,error,error,Module credits.xlsx: This file contains no readable text.,0.0
+Q205,Spreadsheets,Numerical or table,answer,error,error,error,Module credits.xlsx: This file contains no readable text.,0.0
+Q206,Spreadsheets,Numerical or table,answer,wrong,wrong,missed,"2 jobs (Stage: Open): W11, W17.",1.6
+Q207,Spreadsheets,Numerical or table,answer,wrong,wrong,missed,"Average Hours: 3.83 (from 6 jobs: W09 3, W11 5, W14 4, W17 8, W18 2, W19 1).",5.2
+Q208,Spreadsheets,Numerical or table,answer,wrong,wrong,missed,"3 jobs (Team: Iris): W14, W17, W18.",2.0
+Q209,Spreadsheets,Numerical or table,answer,wrong,wrong,missed,"6 jobs: W09, W11, W14, W17, W18, W19.",2.0
+Q210,Spreadsheets,Paraphrase,answer,missed,missed,missed,Do you mean the job for the Orchid or the Iris?,2.6
+Q211,Spreadsheets,Numerical or table,answer,wrong,wrong,missed,"6 jobs: W09, W11, W14, W17, W18, W19.",2.6
+Q212,Spreadsheets,Comparison,answer,wrong,wrong,missed,"2 jobs (Stage: Open): W11 (Orchid), W17 (Iris).",3.0
+Q213,Spreadsheets,Direct,answer,wrong,correct,missed,The w17 of the Stage is Open.,1.1
+Q214,Spreadsheets,Follow-up,answer,missed,missed,missed,Do you mean the team for the Orchid or the Iris?,2.4
+Q215,Spreadsheets,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,2.2
+Q216,Spreadsheets,Numerical or table,answer,error,error,error,Gallery movement.xlsx: This file contains no readable text.,0.0
+Q217,Spreadsheets,Numerical or table,answer,error,error,error,Gallery movement.xlsx: This file contains no readable text.,0.0
+Q218,Spreadsheets,Paraphrase,answer,error,error,error,Gallery movement.xlsx: This file contains no readable text.,0.0
+Q219,Spreadsheets,Numerical or table,answer,error,error,error,Gallery movement.xlsx: This file contains no readable text.,0.0
+Q220,Spreadsheets,Direct,answer,error,error,error,Gallery movement.xlsx: This file contains no readable text.,0.0
+Q221,Spreadsheets,Numerical or table,answer,error,error,error,Gallery movement.xlsx: This file contains no readable text.,0.0
+Q222,Spreadsheets,Comparison,answer,error,error,error,Gallery movement.xlsx: This file contains no readable text.,0.0
+Q223,Spreadsheets,Numerical or table,answer,error,error,error,Gallery movement.xlsx: This file contains no readable text.,0.0
+Q224,Spreadsheets,List or procedure,answer,error,error,error,Gallery movement.xlsx: This file contains no readable text.,0.0
+Q225,Spreadsheets,Ambiguous,clarify,error,error,error,Gallery movement.xlsx: This file contains no readable text.,0.0
+Q226,Spreadsheets,Numerical or table,answer,wrong,wrong,missed,"2 runs (Route: East, Shift: Early): A01, A05.",3.2
+Q227,Spreadsheets,Numerical or table,answer,wrong,missed,missed,Do you mean the run for the East or the West?,3.2
+Q228,Spreadsheets,Numerical or table,answer,wrong,wrong,missed,"2 runs (Shift: Late): A03, A04.",2.1
+Q229,Spreadsheets,Numerical or table,answer,wrong,wrong,missed,The a01 of the Seats is 40.,1.4
+Q230,Spreadsheets,Numerical or table,answer,missed,missed,missed,Do you mean the route for the East or the West?,2.7
+Q231,Spreadsheets,Direct,answer,wrong,wrong,missed,A03 is the run of East.,14.0
+Q232,Spreadsheets,Paraphrase,answer,missed,missed,missed,Do you mean the run for the East or the West?,3.0
+Q233,Spreadsheets,Numerical or table,answer,missed,wrong,missed,"2 runs (Shift: Late): A03, A04.",2.0
+Q234,Spreadsheets,Ambiguous,clarify,wrong,wrong,wrong,"3 runs (Route: East): A01, A03, A05.",1.6
+Q235,Spreadsheets,Unanswerable,decline,wrong,wrong,correct_decline,"2 runs (Route: West): A02, A04.",1.3
+Q236,Spreadsheets,Numerical or table,answer,missed,wrong,missed,"2 batchs (Colour: Rust): K1, K3.",7.5
+Q237,Spreadsheets,Numerical or table,answer,missed,missed,missed,"Do you mean the batch for the Rust, the Blue or the Green?",2.2
+Q238,Spreadsheets,Numerical or table,answer,wrong,wrong,missed,"Total Metres: 300 (from 4 batchs: K1 72, K2 88, K3 90, K4 50).",2.0
+Q239,Spreadsheets,Direct,answer,wrong,correct,missed,The k4 of the Colour is Green.,1.6
+Q240,Spreadsheets,Numerical or table,answer,missed,missed,missed,"Do you mean the batch for the Rust, the Blue or the Green?",5.5
+Q241,Finance,Direct,answer,correct,correct,correct,"A pending debit of ₹900 is excluded from the posted closing balance of ₹22,800.",3.8
+Q242,Finance,Follow-up,answer,correct,correct,missed,"A pending debit of ₹900 is excluded from the posted closing balance of ₹22,800.",2.6
+Q243,Finance,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,3.7
+Q244,Finance,Numerical or table,answer,missed,missed,missed,I couldn't find anything about net pay in your documents.,2.5
+Q245,Finance,Unanswerable,decline,wrong,wrong,correct_decline,"A cheque for ₹1,850 cleared as a debit on 6 July. “A pending debit of ₹900 is excluded from the posted closing balance of ₹22,800.”",3.2
+Q246,Finance,Direct,answer,wrong,correct,missed,"Invoice GL-0194 dated 3 September covers two panes at Rs. 2,300 each.",3.9
+Q247,Finance,Numerical or table,answer,missed,missed,missed,I couldn't find anything about notice in your documents.,2.1
+Q248,Finance,Conditional,answer,missed,missed,missed,I couldn't find that in your documents.,2.4
+Q249,Finance,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.4
+Q250,Finance,List or procedure,answer,missed,wrong,missed,"The installation estimate of Rs. 1,900 is outside this bill.",2.8
+Q251,Finance,Direct,answer,missed,missed,missed,I couldn't find that in your documents.,2.9
+Q252,Finance,Numerical or table,answer,wrong,wrong,wrong,"Maturity proceeds INR 1,91,700.",1.7
+Q253,Finance,Conditional,answer,missed,missed,missed,I couldn't find an amount for that.,4.0
+Q254,Finance,Paraphrase,answer,missed,missed,missed,I couldn't find anything about salary in your documents.,2.1
+Q255,Finance,Ambiguous,clarify,wrong,wrong,wrong,I couldn't find an amount for that.,4.0
+Q256,Finance,Direct,answer,correct,correct,correct,Receipt R-042 covers 650 copies on cream paper.,7.8
+Q257,Finance,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,4.0
+Q258,Finance,Explanation,answer,correct,correct,missed,The school archive needs the receipt number and paper colour. It rejects the quote as proof because the final quantity changed.,3.4
+Q259,Finance,Multi-passage,answer,missed,missed,missed,I couldn't find that in your documents.,1.6
+Q260,Finance,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find anything about price in your documents.,2.1
+Q261,Finance,Direct,answer,missed,missed,missed,I couldn't find anything about date of joining in your documents.,2.3
+Q262,Finance,Follow-up,answer,missed,missed,missed,I couldn't find anything about expiry in your documents.,1.4
+Q263,Finance,Numerical or table,answer,wrong,wrong,missed,"The meals pocket opened at ₹2,000 and closed at ₹1,500 after a transfer to travel.",2.6
+Q264,Finance,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,2.6
+Q265,Finance,Ambiguous,clarify,wrong,wrong,wrong,I couldn't find that in your documents.,2.9
+Q266,Finance,Numerical or table,answer,missed,missed,missed,I couldn't find anything about date of joining in your documents.,3.3
+Q267,Finance,Paraphrase,answer,correct,correct,correct,The optional instrument hire costs ₹900 extra.,2.6
+Q268,Finance,Conditional,answer,missed,missed,missed,I couldn't find an amount for that.,3.5
+Q269,Finance,Direct,answer,missed,missed,missed,I couldn't find that in your documents.,1.6
+Q270,Finance,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,2.7
+Q271,Finance,Direct,answer,correct,correct,missed,Payment reference 004812.,2.4
+Q272,Finance,Follow-up,answer,correct,correct,missed,The bank reference is 04812.,1.6
+Q273,Finance,Numerical or table,answer,missed,missed,missed,I couldn't find that in your documents.,3.2
+Q274,Finance,Paraphrase,answer,missed,missed,missed,I couldn't find an amount for that.,4.4
+Q275,Finance,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find an amount for that.,2.6
+Q276,Finance,Paraphrase,answer,missed,missed,missed,I couldn't find anything about salary in your documents.,4.8
+Q277,Finance,Direct,answer,correct,correct,correct,"Remaining spending room ₹8,100.",9.5
+Q278,Finance,Conditional,answer,correct,correct,correct,A pending cheque does not count until posted.,4.0
+Q279,Finance,Multi-passage,answer,missed,missed,missed,I couldn't find an amount for that.,2.9
+Q280,Finance,Ambiguous,clarify,wrong,wrong,wrong,I couldn't find that in your documents.,2.8
+Q281,Finance,Numerical or table,answer,missed,missed,missed,I couldn't find anything about charging in your documents.,2.9
+Q282,Finance,Direct,answer,correct,correct,missed,"Accounts must enter the note against invoice FR8, attach the inspection photo and notify the depot, in that order.",2.7
+Q283,Finance,List or procedure,answer,correct,correct,missed,"Accounts must enter the note against invoice FR8, attach the inspection photo and notify the depot, in that order.",2.0
+Q284,Finance,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,3.2
+Q285,Finance,Conditional,answer,correct,correct,correct,A credit note reverses ₹600 for damaged packaging. This note does not acknowledge a cash payment.,2.6
+Q286,Agreements,Direct,answer,correct,correct,correct,Room 4 is reserved for Saturday workshops.,0.9
+Q287,Agreements,Conditional,answer,correct,correct,missed,Neither allocation includes the roof.,4.4
+Q288,Agreements,List or procedure,answer,correct,correct,correct,A room swap requires written consent from both the caretaker and booking officer.,2.6
+Q289,Agreements,Paraphrase,answer,missed,missed,missed,I couldn't find anything about phone number in your documents.,2.5
+Q290,Agreements,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find when that happens in your documents.,1.6
+Q291,Agreements,Direct,answer,missed,missed,missed,I couldn't find that in your documents.,1.8
+Q292,Agreements,Conditional,answer,correct,correct,missed,Blue Kite may reproduce the maps in the first printed edition only.,6.1
+Q293,Agreements,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,2.5
+Q294,Agreements,Multi-passage,answer,wrong,wrong,missed,Blue Kite may reproduce the maps in the first printed edition only.,2.1
+Q295,Agreements,Unanswerable,decline,wrong,wrong,correct_decline,An audiobook licence is held by a different publisher.,2.3
+Q296,Agreements,Comparison,answer,wrong,wrong,missed,The owner pays for structural roof repairs.,2.6
+Q297,Agreements,Paraphrase,answer,correct,correct,missed,New signs require the owner's written consent.,4.7
+Q298,Agreements,Ambiguous,clarify,wrong,wrong,wrong,The tenant must give 45 days' notice to leave.,2.2
+Q299,Agreements,Direct,answer,correct,correct,missed,The tenant must give 45 days' notice to leave.,1.6
+Q300,Agreements,Follow-up,answer,correct,correct,correct,The owner must give 75 days for ordinary non-renewal.,0.7
+Q301,Agreements,Conditional,answer,missed,missed,missed,I couldn't find anything about education in your documents.,4.1
+Q302,Agreements,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,1.6
+Q303,Agreements,List or procedure,answer,missed,missed,missed,I couldn't find anything about landlord in your documents.,4.2
+Q304,Agreements,Multi-passage,answer,wrong,wrong,missed,No catalogue rights transfer.,1.9
+Q305,Agreements,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,2.1
+Q306,Agreements,Comparison,answer,wrong,wrong,missed,Clause 7 originally allowed 14 calendar days for objections.,4.8
+Q307,Agreements,Conditional,answer,correct,correct,correct,Amendment K replaces that period with 8 working days for loads accepted from 1 August onward.,3.9
+Q308,Agreements,Direct,answer,wrong,wrong,missed,"An objection must state the load number, arrival date and disputed charge.",8.3
+Q309,Agreements,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,7.1
+Q310,Agreements,Multi-passage,answer,wrong,wrong,missed,The notice address stays unchanged at Bay 16.,2.8
+Q311,Agreements,Explanation,answer,missed,missed,missed,I couldn't find when that happens in your documents.,5.4
+Q312,Agreements,Paraphrase,answer,correct,correct,missed,A reservation slip merely holds the work for inspection.,2.7
+Q313,Agreements,Direct,answer,wrong,wrong,wrong,"The artist receives a statement each quarter, unless the parties agree in writing to extend display. “Unsold work is collected by the artist after the show unless the parties agree in writing to extend display.”",1.9
+Q314,Agreements,Conditional,answer,missed,missed,missed,I couldn't find that in your documents.,3.3
+Q315,Agreements,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,3.8
+Q316,Agreements,Explanation,answer,correct,correct,correct,A disputed delivery means the recipient denies receipt despite a completed scan.,2.9
+Q317,Agreements,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,2.2
+Q318,Agreements,Conditional,answer,correct,correct,missed,A late parcel with acknowledged receipt is handled separately.,1.7
+Q319,Agreements,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.9
+Q320,Agreements,Multi-passage,answer,wrong,wrong,missed,"The sender first requests the scan log, then files a discrepancy form.",3.3
+Q321,Handbooks,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,2.1
+Q322,Handbooks,Direct,answer,correct,correct,correct,Staff must be reachable from 11 am to 2 pm.,1.2
+Q323,Handbooks,List or procedure,answer,correct,correct,correct,"To request a home day, check the calendar, choose a backup colleague, then file the request with the team lead.",2.8
+Q324,Handbooks,Paraphrase,answer,missed,missed,missed,I couldn't find anything about net pay in your documents.,3.8
+Q325,Handbooks,Unanswerable,decline,wrong,wrong,correct_decline,The core window allows teams in both regions to meet.,2.5
+Q326,Handbooks,Comparison,answer,wrong,wrong,missed,Closing stewards lock the returns cart before handing the key to security.,3.2
+Q327,Handbooks,List or procedure,answer,missed,missed,missed,I couldn't find anything about duty in your documents.,6.6
+Q328,Handbooks,Direct,answer,wrong,wrong,wrong,Both teams record damaged books in the red ledger.,4.0
+Q329,Handbooks,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,3.5
+Q330,Handbooks,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.7
+Q331,Handbooks,List or procedure,answer,correct,correct,missed,Permanent staff receive two navy shirts and a name badge.,3.4
+Q332,Handbooks,Direct,answer,correct,correct,missed,Trainees receive one grey shirt and a temporary pass.,2.2
+Q333,Handbooks,List or procedure,answer,correct,correct,missed,"For a change of size, bring the clean garment and the original issue slip to Stores.",3.5
+Q334,Handbooks,Conditional,answer,correct,correct,missed,Normal wear qualifies for free exchange.,2.2
+Q335,Handbooks,Ambiguous,clarify,wrong,wrong,wrong,Uniform issue guide,3.0
+Q336,Handbooks,Conditional,answer,missed,missed,missed,I couldn't find that in your documents.,2.9
+Q337,Handbooks,List or procedure,answer,correct,correct,missed,A course hour earns credit only when the attendance register and reflection note are both complete.,3.1
+Q338,Handbooks,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,1.9
+Q339,Handbooks,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,4.2
+Q340,Handbooks,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,2.3
+Q341,Handbooks,List or procedure,answer,correct,correct,missed,"For local travel keep a dated ticket, a route description and the project code.",1.8
+Q342,Handbooks,Conditional,answer,correct,correct,correct,A ride receipt can replace the ticket if it shows the date.,2.0
+Q343,Handbooks,Direct,answer,correct,correct,correct,A supervisor checks the route.,1.1
+Q344,Handbooks,Paraphrase,answer,missed,missed,missed,I couldn't find anything about salary in your documents.,2.2
+Q345,Handbooks,Multi-passage,answer,missed,missed,missed,I couldn't find anything about department in your documents.,3.4
+Q346,Handbooks,Explanation,answer,correct,correct,missed,A clarification explains an accurate sentence that readers misunderstood.,1.8
+Q347,Handbooks,Comparison,answer,wrong,wrong,missed,A clarification explains an accurate sentence that readers misunderstood.,6.2
+Q348,Handbooks,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,4.3
+Q349,Handbooks,Paraphrase,answer,missed,missed,missed,I couldn't find a date for that.,3.3
+Q350,Handbooks,Direct,answer,wrong,wrong,missed,A correction changes a factual error.,4.4
+Q351,Handbooks,Direct,answer,correct,correct,correct,A sponsor introduces staff to project leads.,1.0
+Q352,Handbooks,Follow-up,answer,wrong,wrong,missed,Either role can be declined without affecting appraisal.,1.9
+Q353,Handbooks,List or procedure,answer,correct,correct,missed,"New mentors attend orientation, shadow a review and submit a practice note.",3.8
+Q354,Handbooks,Explanation,answer,wrong,wrong,missed,"New mentors attend orientation, shadow a review and submit a practice note.",2.1
+Q355,Handbooks,Conditional,answer,missed,missed,missed,I couldn't find that in your documents.,2.5
+Q356,Manuals,List or procedure,answer,wrong,wrong,wrong,1. Insert the memory card.,2.5
+Q357,Manuals,Explanation,answer,wrong,wrong,missed,4. Wait for the green dot before speaking.,3.4
+Q358,Manuals,Comparison,answer,wrong,wrong,missed,Holding the square opens the archive.,2.0
+Q359,Manuals,Direct,answer,correct,correct,correct,2. Choose Field mode.,1.9
+Q360,Manuals,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,3.1
+Q361,Manuals,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,2.3
+Q362,Manuals,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,3.0
+Q363,Manuals,Explanation,answer,missed,missed,missed,I couldn't find anything about leave in your documents.,1.6
+Q364,Manuals,Paraphrase,answer,correct,correct,missed,"To thread, pass the cord through the low guide, around the shuttle and back through the high guide.",4.0
+Q365,Manuals,Direct,answer,missed,missed,missed,I couldn't find that in your documents.,3.9
+Q366,Manuals,List or procedure,answer,correct,correct,correct,Group tours instead require a host code entered after tapping Join.,1.6
+Q367,Manuals,Ambiguous,clarify,wrong,wrong,wrong,Group tours instead require a host code entered after tapping Join.,1.2
+Q368,Manuals,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,4.6
+Q369,Manuals,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,2.9
+Q370,Manuals,Direct,answer,correct,correct,missed,"For an individual tour, tap Solo and enter the exhibit number.",6.4
+Q371,Manuals,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,5.6
+Q372,Manuals,Direct,answer,correct,correct,missed,The default file is CSV.,3.1
+Q373,Manuals,Explanation,answer,correct,correct,missed,A grey Create button means no channel is selected.,2.2
+Q374,Manuals,Conditional,answer,correct,correct,correct,Selecting All includes retired sensors only when Show archive is active.,1.7
+Q375,Manuals,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find anything about capacity in your documents.,2.5
+Q376,Manuals,List or procedure,answer,wrong,wrong,missed,Library label printer,2.9
+Q377,Manuals,Paraphrase,answer,correct,correct,missed,A short tap on Feed advances one label.,97.0
+Q378,Manuals,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,2.8
+Q379,Manuals,Direct,answer,correct,correct,missed,3. Hold Feed until two labels emerge.,3.1
+Q380,Manuals,Ambiguous,clarify,wrong,wrong,wrong,A blue lamp means the printer is waiting for a job.,3.0
+Q381,Manuals,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,2.3
+Q382,Manuals,List or procedure,answer,wrong,wrong,wrong,"Draft a listing by entering the accession ID, selecting a crop, adding a photo and saving the draft.",3.2
+Q383,Manuals,Explanation,answer,correct,correct,missed,The ID locks after the first save to keep citations stable.,2.5
+Q384,Manuals,Direct,answer,wrong,wrong,missed,The ID locks after the first save to keep citations stable.,1.7
+Q385,Manuals,Multi-passage,answer,wrong,wrong,missed,The ID locks after the first save to keep citations stable.,5.0
+Q386,Manuals,List or procedure,answer,missed,missed,missed,I couldn't find case's include in your documents.,3.0
+Q387,Manuals,Explanation,answer,wrong,wrong,missed,The stand ships separately.,3.9
+Q388,Manuals,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,5.3
+Q389,Manuals,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,3.2
+Q390,Manuals,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,2.4
+Q391,Public notices,Direct,answer,correct,correct,missed,The Koru mobile library stops at Juniper Square on Wednesdays and at Wharf Road on Fridays.,3.1
+Q392,Public notices,Conditional,answer,correct,correct,missed,During market week the Wharf stop shifts to the old post office.,2.6
+Q393,Public notices,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,2.3
+Q394,Public notices,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,9.8
+Q395,Public notices,Unanswerable,decline,wrong,wrong,correct_decline,The Koru mobile library stops at Juniper Square on Wednesdays and at Wharf Road on Fridays.,3.2
+Q396,Public notices,Explanation,answer,correct,correct,correct,"For the rain garden grant, a matching contribution means money supplied by the applicant.",2.2
+Q397,Public notices,Numerical or table,answer,wrong,wrong,wrong,"The council pays half of eligible cost up to ₹18,000.",2.5
+Q398,Public notices,Conditional,answer,missed,missed,missed,I couldn't find that in your documents.,2.2
+Q399,Public notices,Direct,answer,correct,correct,correct,Applications close on 17 May.,2.1
+Q400,Public notices,Follow-up,answer,correct,correct,correct,Results follow on 7 July.,2.7
+Q401,Public notices,Comparison,answer,wrong,wrong,missed,A copy request supplies an image of a known entry.,2.3
+Q402,Public notices,Direct,answer,wrong,wrong,missed,A search request locates an entry.,2.1
+Q403,Public notices,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,1.6
+Q404,Public notices,Conditional,answer,missed,missed,missed,I couldn't find an email address for that.,1.7
+Q405,Public notices,Ambiguous,clarify,wrong,wrong,wrong,I couldn't find that in your documents.,2.1
+Q406,Public notices,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,1.5
+Q407,Public notices,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,29.0
+Q408,Public notices,Direct,answer,correct,correct,correct,A temporary help counter sits beside the garden gate.,0.9
+Q409,Public notices,List or procedure,answer,wrong,wrong,missed,A temporary help counter sits beside the garden gate.,2.7
+Q410,Public notices,Multi-passage,answer,missed,missed,missed,I couldn't find that in your documents.,17.5
+Q411,Public notices,Ambiguous,clarify,wrong,wrong,wrong,I couldn't find when that happens in your documents.,2.2
+Q412,Public notices,List or procedure,answer,correct,correct,missed,"A concept entry consists of a sketch, a location note and a maintenance outline.",6.4
+Q413,Public notices,Explanation,answer,missed,missed,missed,I couldn't find that in your documents.,2.7
+Q414,Public notices,Conditional,answer,missed,missed,missed,I couldn't find that in your documents.,3.4
+Q415,Public notices,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,2.5
+Q416,General prose,Direct,answer,missed,missed,missed,I couldn't find that in your documents.,2.2
+Q417,General prose,Paraphrase,answer,correct,correct,missed,"Captain Leela kept a brass token from her final trip. It had once been exchanged for a crossing, but on that last day passengers rode free.",3.7
+Q418,General prose,Explanation,answer,missed,missed,missed,I couldn't find anything about education in your documents.,3.1
+Q419,General prose,Multi-passage,answer,wrong,wrong,missed,She gave the token to a school rather than a collector because she wanted children to hold a piece of the river's history.,3.5
+Q420,General prose,Unanswerable,decline,wrong,wrong,wrong,Whose age do you mean? Please include a name.,1.3
+Q421,General prose,Direct,answer,missed,missed,missed,I couldn't find anything about weight in your documents.,2.3
+Q422,General prose,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,3.6
+Q423,General prose,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,2.6
+Q424,General prose,Explanation,answer,correct,correct,missed,The buns disappear first because a cycling club buys them on its way out.,3.8
+Q425,General prose,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.6
+Q426,General prose,Explanation,answer,wrong,wrong,wrong,Residents call the island broadcast a sound letter.,2.4
+Q427,General prose,Direct,answer,correct,correct,missed,On festival nights the station carries a live concert instead.,2.2
+Q428,General prose,Follow-up,answer,missed,missed,missed,I couldn't find a date for that.,1.8
+Q429,General prose,Paraphrase,answer,correct,correct,missed,Each family contributes a spoken message for relatives at sea.,3.5
+Q430,General prose,Unanswerable,decline,wrong,wrong,correct_decline,Residents call the island broadcast a sound letter.,2.9
+Q431,General prose,Comparison,answer,wrong,wrong,missed,The pocket edition fits in a jacket and uses sketches.,2.2
+Q432,General prose,Explanation,answer,correct,correct,missed,Editor Len chose sketches to keep the pocket book light.,3.3
+Q433,General prose,Direct,answer,correct,correct,correct,The revised jacket gives the publication year as 2024 for both.,3.5
+Q434,General prose,Paraphrase,answer,correct,correct,missed,The desk edition uses colour photographs and includes an index of village names.,3.5
+Q435,General prose,Ambiguous,clarify,wrong,wrong,wrong,I couldn't find that in your documents.,2.2
+Q436,General prose,Direct,answer,correct,correct,correct,By the final scene she hands the unopened letter to Ishan and the bell falls silent.,2.5
+Q437,General prose,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,3.6
+Q438,General prose,Multi-passage,answer,missed,missed,missed,I couldn't find anything about expiry in your documents.,3.3
+Q439,General prose,Direct,answer,correct,correct,missed,"In an afterword the writer calls the bell a sign of secrecy, explaining that giving up the letter breaks its hold.",2.3
+Q440,General prose,Unanswerable,decline,wrong,wrong,wrong,In chapter six a bell sounds whenever the narrator hides a letter.,1.0
+Q441,General prose,Direct,answer,missed,missed,missed,I couldn't find that in your documents.,2.2
+Q442,General prose,List or procedure,answer,missed,missed,missed,I couldn't find anything about designation in your documents.,2.4
+Q443,General prose,Explanation,answer,correct,correct,missed,The troupe calls its smallest stage a suitcase theatre because the whole set folds into one case.,2.9
+Q444,General prose,Paraphrase,answer,missed,missed,missed,I couldn't find anything about include in your documents.,4.6
+Q445,General prose,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,2.2
+Q446,General prose,Direct,answer,correct,correct,correct,Credits go into a shared ledger maintained by Omi.,4.7
+Q447,General prose,Paraphrase,answer,missed,missed,missed,I couldn't find anything about tenant in your documents.,2.3
+Q448,General prose,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,2.0
+Q449,General prose,Multi-passage,answer,missed,missed,missed,I couldn't find anything about phone number in your documents.,4.0
+Q450,General prose,Ambiguous,clarify,wrong,wrong,wrong,I couldn't find an amount for that.,3.5
+Q451,General prose,Direct,answer,missed,missed,missed,I couldn't find that in your documents.,2.8
+Q452,General prose,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.1
+Q453,General prose,Direct,answer,correct,correct,missed,Two weeks later a conservator returned the albums to their shelves.,2.9
+Q454,General prose,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,23.3
+Q455,General prose,Direct,answer,correct,correct,missed,Two weeks later a conservator returned the albums to their shelves.,2.6
+Q456,Multiple documents,Multi-passage,answer,missed,missed,missed,I couldn't find that in your documents.,2.3
+Q457,Multiple documents,Follow-up,answer,missed,missed,missed,Which part should I explain? Ask about a word or a section of the document.,0.3
+Q458,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find that in your documents.,1.4
+Q459,Multiple documents,Direct,answer,missed,missed,missed,I couldn't find that in your documents.,2.7
+Q460,Multiple documents,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find anything about price in your documents.,7.5
+Q461,Multiple documents,Multi-passage,answer,missed,missed,missed,I couldn't find that in your documents.,2.8
+Q462,Multiple documents,Follow-up,answer,missed,missed,missed,Which part should I explain? Ask about a word or a section of the document.,0.4
+Q463,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find that in your documents.,1.9
+Q464,Multiple documents,Conditional,answer,correct,correct,missed,A provisional offer is insufficient.,3.7
+Q465,Multiple documents,List or procedure,answer,missed,missed,missed,I couldn't find that in your documents.,3.2
+Q466,Multiple documents,Multi-passage,answer,wrong,wrong,missed,Bed M rests in May.,3.2
+Q467,Multiple documents,Follow-up,answer,wrong,wrong,missed,Bed N rests in June.,1.5
+Q468,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find that in your documents.,1.6
+Q469,Multiple documents,Ambiguous,clarify,wrong,wrong,wrong,I couldn't find a date for that.,3.2
+Q470,Multiple documents,Direct,answer,correct,correct,missed,Samples go in paper bags labelled with the bed letter.,2.9
+Q471,Multiple documents,Multi-passage,answer,wrong,wrong,missed,An exchange is a move to another screening of the same film.,30.5
+Q472,Multiple documents,Follow-up,answer,wrong,wrong,missed,"It is allowed once, up to two hours before the original start. Refunds are separate.",4.3
+Q473,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find that in your documents.,3.6
+Q474,Multiple documents,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,3.2
+Q475,Multiple documents,Direct,answer,wrong,wrong,missed,Only the foyer desk can move a booking.,2.9
+Q476,Multiple documents,Multi-passage,answer,missed,missed,missed,I couldn't find anything about warranty in your documents.,3.1
+Q477,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find that in your documents.,1.6
+Q478,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find a date for that.,1.9
+Q479,Multiple documents,Comparison,answer,missed,missed,missed,Do you mean the Commuter card or the Visitor card?,2.6
+Q480,Multiple documents,Ambiguous,clarify,correct_clarify,correct_clarify,correct_clarify,Do you mean the Commuter card or the Visitor card?,0.6
+Q481,Multiple documents,Multi-passage,answer,wrong,wrong,missed,Researchers can see the catalogue entry during closure.,2.8
+Q482,Multiple documents,Follow-up,answer,wrong,wrong,missed,Researchers can see the catalogue entry during closure.,1.6
+Q483,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find Access' notice in your documents.,2.3
+Q484,Multiple documents,Paraphrase,answer,missed,missed,missed,I couldn't find that in your documents.,2.8
+Q485,Multiple documents,Unanswerable,decline,correct_decline,correct_decline,correct_decline,I couldn't find that in your documents.,2.1
+Q486,Multiple documents,Multi-passage,answer,wrong,wrong,wrong,Tej Sen won the mapping prize for a study of abandoned wells.,2.4
+Q487,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find anything about education in your documents.,1.4
+Q488,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find that in your documents.,1.5
+Q489,Multiple documents,Direct,answer,correct,correct,correct,Priyanka Rao chaired the round two panel.,3.4
+Q490,Multiple documents,Ambiguous,clarify,wrong,wrong,wrong,Tej Sen won the mapping prize for a study of abandoned wells.,2.1
+Q491,Multiple documents,Multi-passage,answer,missed,missed,missed,I couldn't find that in your documents.,3.0
+Q492,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find anything about designation in your documents.,1.5
+Q493,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find anything about notice in your documents.,1.2
+Q494,Multiple documents,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,3.9
+Q495,Multiple documents,Direct,answer,wrong,wrong,missed,Delivery is scheduled for 14 March.,2.9
+Q496,Multiple documents,Multi-passage,answer,wrong,wrong,missed,Packed lunches were to be collected from the canteen.,1.9
+Q497,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find that in your documents.,1.3
+Q498,Multiple documents,Follow-up,answer,missed,missed,missed,I couldn't find that in your documents.,1.4
+Q499,Multiple documents,Comparison,answer,missed,missed,missed,I couldn't find that in your documents.,2.7
+Q500,Multiple documents,Direct,answer,missed,missed,missed,Do you mean the Original circular or the Replacement circular?,1.5

@@ -1,0 +1,115 @@
+# Second unseen set (written after the fixes, not used to build them).
+== h1 @ Health-Cover.txt
+health	can I claim in the first month	30 days||not covered
+== h2 @ Health-Cover.txt
+health	max room charges per day	5,000
+== h3 @ Health-Cover.txt
+health	pregnancy cover	24 months
+== h4 @ Health-Cover.txt
+health	what if I have an accident in the first week	accident
+== h5 @ Health-Cover.txt
+health	what's the name of this policy	Sunrise
+== h6 @ Health-Cover.txt
+health	waiting period	30 days
+== n1 @ Invoice-Plain.txt
+invoice	how much do I owe	4,925.76
+== n2 @ Invoice-Plain.txt
+invoice	tax amount	527.76
+== n3 @ Invoice-Plain.txt
+invoice	gst rate	12%
+== n4 @ Invoice-Plain.txt
+invoice	shop name	Marigold
+== n5 @ Invoice-Plain.txt
+invoice	how many bottles did I buy	3
+== n6 @ Invoice-Plain.txt
+invoice	most expensive item	1,798||bedsheet||1,250||lamp
+== n7 @ Invoice-Plain.txt
+invoice	can I return the lamp	7 days||exchange
+== n8 @ Invoice-Plain.txt
+invoice	upi id	marigold@upi
+== n9 @ Invoice-Plain.txt
+invoice	pay before	28/03/2026
+== n10 @ Invoice-Plain.txt
+invoice	customer address	Palm Residency
+== c1 @ Lease-Clauses.txt
+lease	how do I end the lease	two months
+== c2 @ Lease-Clauses.txt
+lease	when will I get my deposit back	30 days
+== c3 @ Lease-Clauses.txt
+lease	who fixes a leaking pipe	48 hours||reported
+== c4 @ Lease-Clauses.txt
+lease	who pays for small repairs	tenant
+== c5 @ Lease-Clauses.txt
+lease	structural damage who pays	owner
+== c6 @ Lease-Clauses.txt
+lease	can I take the garden chairs	owner||stays
+== c7 @ Lease-Clauses.txt
+lease	do I pay rent during notice	payable
+== v1 @ Resume-Plain.txt
+resume	where does he live	Chennai
+== v2 @ Resume-Plain.txt
+resume	his email	rohan.iyer@mail.example
+== v3 @ Resume-Plain.txt
+resume	team size he manages	7
+== v4 @ Resume-Plain.txt
+resume	first job	Bytefield
+== v5 @ Resume-Plain.txt
+resume	is he aws certified	AWS
+== v6 @ Resume-Plain.txt
+resume	which languages does he code in	Java&&Go
+== v7 @ Resume-Plain.txt
+resume	what degree	B.E.||Computer Science
+== t1 @ Team-Notes.txt
+notes	who is Ananya's boss	CTO
+== t2 @ Team-Notes.txt
+notes	which city is the company in	Kochi
+== t3 @ Team-Notes.txt
+notes	company size	140
+== t4 @ Team-Notes.txt
+notes	who approves big purchases	Ravi
+== t5 @ Team-Notes.txt
+notes	when did the billing dashboard launch	March 2024
+== t6 @ Team-Notes.txt
+notes	what does Ravi do	finance lead
+== g1 @ Gadget-Specs.txt
+gadget	battery size	10,000 mAh
+== g2 @ Gadget-Specs.txt
+gadget	charging time	3 hours
+== g3 @ Gadget-Specs.txt
+gadget	dimensions	92 x 64 x 26
+== g4 @ Gadget-Specs.txt
+gadget	does it have usb a	USB-A
+== g5 @ Gadget-Specs.txt
+gadget	wattage	22.5 W
+== x1 @ Property-Tax-Bill.pdf
+taxbill	how much tax do I have to pay	7,140||7140
+== x2 @ Property-Tax-Bill.pdf
+taxbill	if I pay in May how much	6720||6,720
+== x3 @ Property-Tax-Bill.pdf
+taxbill	rebate for early payment	5%
+== x4 @ Property-Tax-Bill.pdf
+taxbill	owner name	KOTHARI
+== x5 @ Property-Tax-Bill.pdf
+taxbill	arrears	3120||3,120
+== x6 @ Property-Tax-Bill.pdf
+taxbill	penalty for late payment	2%
+== x7 @ Property-Tax-Bill.pdf
+taxbill	bill number	418260
+== k1 @ Card-Terms.txt
+card	interest rate on purchases	36%
+== k2 @ Card-Terms.txt
+card	what is MAD	Minimum Amount Due
+== k3 @ Card-Terms.txt
+card	add-on card fee	499
+== k4 @ Card-Terms.txt
+card	when does the late fee start	1 April 2026
+== chain health @ Health-Cover.txt
+followup	room rent limit	5,000
+followup	what if the hospital is outside the network	network
+== chain invoice2 @ Invoice-Plain.txt
+followup	grand total	4,925.76
+followup	and before tax?	4,398
+== chain team @ Team-Notes.txt
+followup	who is Ananya	data engineer
+followup	when did she join	2021
+followup	how many people report to her	8

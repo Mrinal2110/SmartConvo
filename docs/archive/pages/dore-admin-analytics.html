@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DoRe admin dashboards</title>
+<meta name="claude:search" content="A plan and clickable design for an editable admin dashboard builder for an app's analytics, filled with marked sample data. Staff pick any data feed, choose a number, group and filter it, and show it as a line, area, bar, stacked bar, ranked bar, donut, funnel, heatmap, single number or table, then place it on a page and save the layout. Ink on ivory styling with a pivot table explorer, similar to a self-serve BI tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Carlito&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#FAF8F3,#141414);--card:light-dark(#F3F0E8,#1E1E1D);--card2:light-dark(#ECE8DD,#2A2A28);--bar:light-dark(#FFFDF8,#1A1A19);
+ --ink:light-dark(#1C1A17,#F2F0EA);--muted:light-dark(#5E5D59,#9A978F);--line:light-dark(rgba(28,26,23,.10),rgba(242,240,234,.12));
+ --gold:light-dark(#A8843A,#CDAE6E);--goldt:light-dark(#8A6A2B,#D8BC80);--danger:light-dark(#A8423D,#E08A84);
+ --s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);
+ --s5:light-dark(#ee7fac,#e24d8b);--s6:light-dark(#008a17,#0aac23);--s7:light-dark(#6a4ce2,#9887ef);--s8:light-dark(#ec4647,#eb6263);
+ --android:light-dark(#2E6FCC,#4F8BE6);--ios:light-dark(#B07D1E,#C2912F);--windows:light-dark(#B4477A,#D0629A);
+ --other:light-dark(#9A978F,#6E6C66);--grid:light-dark(rgba(28,26,23,.08),rgba(242,240,234,.09))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.scroll{overflow-x:auto}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:12px;padding:12px max(16px,3vw);flex-wrap:wrap}
+.mark{font-family:Carlito,Calibri,sans-serif;font-size:28px;line-height:1;letter-spacing:.2px}
+.mark small{font-family:Inter,sans-serif;font-size:12px;color:var(--goldt);margin-left:6px;letter-spacing:.06em}
+.grow{flex:1}
+.btn{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--card2)}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.on{background:var(--ink);color:var(--bg)}
+.btn:disabled{opacity:.45;cursor:default}
+.tabs{display:flex;gap:4px;padding:0 max(16px,3vw);overflow-x:auto}
+.tab{flex:none;border:0;background:none;padding:10px 12px 12px;color:var(--muted);border-bottom:2px solid transparent;min-height:44px}
+.tab.on{color:var(--ink);border-color:var(--gold);font-weight:600}
+.tab.add{color:var(--goldt)}
+main{padding:18px max(16px,3vw) 60px;max-width:1500px;margin:0 auto}
+.note{font-size:13px;color:var(--muted);margin:0 0 14px}
+.pagebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.pagebar h1{font-size:30px;line-height:1.1;margin:0 8px 0 0;font-weight:700;letter-spacing:-.01em}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.w{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px 12px;display:flex;flex-direction:column;gap:6px;position:relative}
+.w.s{grid-column:span 1}.w.m{grid-column:span 2}.w.l{grid-column:span 4}
+@media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.w.l{grid-column:span 2}}
+@media(max-width:620px){.grid{grid-template-columns:minmax(0,1fr)}.w.s,.w.m,.w.l{grid-column:span 1}}
+.wh{display:flex;align-items:flex-start;gap:8px}
+.wh h3{margin:0;font-size:15px;font-weight:600;flex:1}
+.sub{font-size:12.5px;color:var(--muted);margin-top:-4px}
+.ib{width:34px;height:34px;border-radius:10px;border:1px solid transparent;background:none;display:inline-grid;place-items:center;color:var(--muted)}
+.ib:hover{background:var(--card2);color:var(--ink)}
+.ib svg{width:18px;height:18px}
+.edit .w{outline:1px dashed var(--gold);outline-offset:-1px}
+.chart{position:relative;min-height:60px}
+.chart svg{display:block;width:100%;overflow:visible}
+.big{font-size:40px;font-weight:700;line-height:1.05;letter-spacing:-.02em}
+.delta{font-size:13px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-weight:600;color:var(--muted);font-size:12.5px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.tot td{font-weight:600;border-top:1px solid var(--muted)}
+.tip{position:fixed;pointer-events:none;z-index:50;background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:10px;font-size:12.5px;line-height:1.4;max-width:260px;opacity:0;transition:opacity .08s}
+.tip b{font-weight:600}
+.empty{color:var(--muted);font-size:13.5px;padding:18px 0;text-align:center}
+.hbar{display:grid;grid-template-columns:minmax(80px,38%) minmax(0,1fr) auto;gap:4px 10px;align-items:center;font-size:13px}
+.hbar .t{height:12px;background:var(--card2);border-radius:4px;overflow:hidden}
+.hbar .t span{display:block;height:100%;border-radius:4px}
+.hbar .v{font-variant-numeric:tabular-nums;color:var(--muted)}
+.hbar .k{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.funnel{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.funnel .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.funnel .b{height:30px;border-radius:6px;margin:0 auto;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;min-width:46px}
+/* drawer */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:20;display:none}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--bar);z-index:21;transform:translateX(105%);transition:transform .2s;display:flex;flex-direction:column;border-left:1px solid var(--line)}
+.open .scrim{display:block}.open .drawer{transform:none}
+@media(prefers-reduced-motion:reduce){.drawer,.tip{transition:none}}
+.dh{display:flex;align-items:center;gap:8px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.dh h2{margin:0;font-size:18px;flex:1}
+.db{overflow-y:auto;padding:16px 18px 24px;display:flex;flex-direction:column;gap:18px}
+.df{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.step h4{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pick{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;text-align:left;min-height:44px}
+.pick b{display:block;font-weight:600;font-size:14px}
+.pick span{display:block;font-size:12px;color:var(--muted);line-height:1.35;margin-top:2px}
+.pick.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.pick:disabled{opacity:.4;cursor:not-allowed}
+.charts{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+.charts .pick{text-align:center;padding:10px 6px}
+.charts svg{width:40px;height:28px;display:block;margin:0 auto 4px;color:var(--ink)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+select,input[type=text]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:13px;min-height:36px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.preview{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.why{font-size:12.5px;color:var(--danger)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:0 12px;min-height:38px}
+.seg button.on{background:var(--ink);color:var(--bg)}
+textarea{width:100%;min-height:160px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:10px;font:12.5px/1.4 ui-monospace,monospace;color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;z-index:60;display:none}
+.explore{display:grid;grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:820px){.explore{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.plan{max-width:900px}
+.plan h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:6px 0 12px;letter-spacing:-.02em}
+.plan h2{font-size:21px;margin:34px 0 12px}
+.plan .lead{font-size:18px;max-width:68ch;margin:0 0 8px}
+.plan p,.plan li{max-width:70ch}
+.dec{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.dec>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.dec p{margin:4px 0 0;font-size:14px;color:var(--muted)}
+.flow{display:flex;align-items:center;gap:8px;min-width:760px;padding:4px 0}
+.flow .col{display:flex;flex-direction:column;gap:6px;flex:1}
+.flow .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;font-size:13.5px;font-weight:600;text-align:center}
+.flow .box.acc{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.flow .cap{font-size:12.5px;color:var(--muted);text-align:center;line-height:1.35}
+.flow .arr{color:var(--goldt);font-size:20px;flex:none}
+.steps{padding-left:22px}.steps li{margin:6px 0}.steps b{margin-right:6px}
+.plan table{font-size:14px}.plan td{white-space:normal;vertical-align:top}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--muted)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+ <div class="top">
+  <div class="mark">dore<small>admin</small></div>
+  <div class="grow"></div>
+  <button class="btn" id="undo" disabled>Undo</button>
+  <button class="btn" id="editBtn">Edit layout</button>
+  <button class="btn pri" id="addBtn">Add chart</button>
+ </div>
+ <nav class="tabs" id="tabs"></nav>
+</header>
+<main id="main"></main>
+<div class="tip" id="tip"></div>
+<div class="toast" id="toast"></div>
+<div id="dw">
+ <div class="scrim" id="scrim"></div>
+ <aside class="drawer" aria-label="Chart builder">
+  <div class="dh"><h2 id="dTitle">Add a chart</h2><button class="ib" id="dClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="db" id="dBody"></div>
+  <div class="df"><button class="btn pri" id="dSave">Save to page</button><button class="btn" id="dCancel">Cancel</button><div class="grow"></div><span class="why" id="dWhy"></span></div>
+ </aside>
+</div>
+<template id="planTpl">
+<article class="plan">
+ <h1>Admin analytics: plan and design</h1>
+ <p class="lead">Every number the DoRe apps record becomes something staff can pick, group, filter and show in the way that suits the question, then save on a page. One saved layout serves both the web console and Admin DORE on Android.</p>
+ <p class="note">Draft for review, 15 December 2026. The <b>Overview</b>, <b>Community</b> and <b>Data table</b> tabs are the clickable design, filled with sample data.</p>
+
+ <h2>Decisions for you</h2>
+ <div class="dec">
+  <div><b>1. Who edits pages</b><p>Recommended: admins add, change and delete charts and pages; moderators see them and can switch a chart to a table, but can't save.</p></div>
+  <div><b>2. One layout or one each</b><p>Recommended: one shared set of pages so everyone sees the same numbers, plus a personal "My page" for each admin later if needed.</p></div>
+  <div><b>3. Where to build first</b><p>Recommended: the web console first, since a big screen suits building charts. The Android app shows the same saved pages and can change a chart's type or range.</p></div>
+  <div><b>4. How far back</b><p>Recommended: keep as today. Raw events stay 90 days, daily counts stay for good, so any chart can go back a year or more on counts.</p></div>
+ </div>
+
+ <h2>How the data flows</h2>
+ <div class="scroll"><div class="flow">
+  <div class="col"><div class="box">Android, iOS, Windows apps</div><div class="cap">Only people who turn on "Share usage stats" send events</div></div>
+  <div class="arr">→</div>
+  <div class="col"><div class="box">Usage API</div><div class="cap">Checks the event list, stamps time and platform</div></div>
+  <div class="arr">→</div>
+  <div class="col"><div class="box">Raw events (90 days)<br>Daily counts (kept)</div><div class="box">Nightly count of people</div></div>
+  <div class="arr">→</div>
+  <div class="col"><div class="box acc">Explore API</div><div class="cap">Groups, filters, adds up, hides groups under 5 people</div></div>
+  <div class="arr">→</div>
+  <div class="col"><div class="box">Saved pages</div><div class="box">Web console · Admin DORE</div></div>
+ </div></div>
+ <p class="note">Communities, publications, reports, new accounts and the staff audit log are read straight from their own records by the same Explore API.</p>
+
+ <h2>The nine data feeds</h2>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th>Feed</th><th>Numbers</th><th>Group or filter by</th><th>From</th></tr></thead>
+  <tbody>
+   <tr><td>App events</td><td>Events</td><td>Platform, event, event group</td><td>18 actions in the apps: opening, documents added, reading, each question outcome, community use</td></tr>
+   <tr><td>Active people</td><td>People, installs</td><td>Platform</td><td>Nightly count of distinct people</td></tr>
+   <tr><td>People per event</td><td>People</td><td>Platform, event, event group</td><td>How many different people did each action</td></tr>
+   <tr><td>App versions</td><td>People</td><td>Platform, version</td><td>Who is on which release</td></tr>
+   <tr><td>Reports</td><td>Reports</td><td>Reported item, reason, status</td><td>Report records, never the reporter</td></tr>
+   <tr><td>Communities</td><td>Communities, followers, publications, reports</td><td>Status, verified</td><td>Community records</td></tr>
+   <tr><td>Publications</td><td>Publications, size, reports</td><td>Status, kind, file type, community, file size, saving</td><td>Publication records</td></tr>
+   <tr><td>Accounts</td><td>New accounts</td><td>Platforms used, strikes</td><td>Account records, no names or emails</td></tr>
+   <tr><td>Staff actions</td><td>Actions</td><td>Action, area, role, done in</td><td>The audit log</td></tr>
+  </tbody></table></div>
+ <p class="note">Every feed can also be grouped by day, week, month or weekday. A new feed added on the server appears in every picker without an app update.</p>
+
+ <h2>Building a chart, in seven choices</h2>
+ <ol class="steps">
+  <li><b>Data</b> one of the nine feeds.</li>
+  <li><b>Number</b> what to count, and how to combine it: total, average a day, highest or lowest day, or count.</li>
+  <li><b>Group by</b> nothing for a single number, or any field, such as day or reason.</li>
+  <li><b>Split by</b> an optional second field, such as platform, for one line or one colour per value.</li>
+  <li><b>Show as</b> only the chart types that fit the grouping can be picked. The others say why.</li>
+  <li><b>Time range and filters</b> last 7, 30, 90, 180 or 365 days, and "only include" chips for any field.</li>
+  <li><b>Where</b> which page, which size (a quarter, half or the full row) and a title.</li>
+ </ol>
+ <p>A live preview updates with every choice, so you see the chart before you save it.</p>
+
+ <h2>Chart types and when they fit</h2>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th>Type</th><th>Best for</th><th>Needs</th></tr></thead>
+  <tbody>
+   <tr><td>Number</td><td>One headline figure, with change against the previous period</td><td>No grouping</td></tr>
+   <tr><td>Line</td><td>Change over time, up to 8 lines</td><td>Time first, optional split</td></tr>
+   <tr><td>Area</td><td>Change over time, showing how parts make the whole</td><td>Time first, optional split</td></tr>
+   <tr><td>Bars</td><td>Comparing a few values, or counts per week or month</td><td>One field</td></tr>
+   <tr><td>Stacked bars</td><td>Totals with their parts, such as events per week by platform</td><td>Two fields</td></tr>
+   <tr><td>Ranked bars</td><td>Top items with long names, such as reasons or events</td><td>One field</td></tr>
+   <tr><td>Donut</td><td>Share of a whole, up to 6 slices, the rest as "Other"</td><td>One field</td></tr>
+   <tr><td>Funnel</td><td>Steps people take in order, such as getting started</td><td>One field, steps picked in order</td></tr>
+   <tr><td>Heatmap</td><td>Patterns across two fields, such as weekday by platform</td><td>Two fields</td></tr>
+   <tr><td>Table</td><td>Exact figures, and two fields side by side with totals</td><td>Up to two fields</td></tr>
+  </tbody></table></div>
+ <p class="note">Any chart can flip to a table with one tap. Platforms always keep the same colour; other series take a fixed colour-blind-safe order, and anything past 8 folds into "Other".</p>
+
+ <h2>Pages and saving</h2>
+ <ul>
+  <li>Pages are tabs. Starter pages: Overview and Community. Add, rename or delete pages in Edit layout.</li>
+  <li>In Edit layout each chart can be moved, duplicated or deleted. Undo covers every change.</li>
+  <li>Saving writes one layout record on the server. Every save is checked (a chart that can't work is refused with the reason) and goes in the audit log.</li>
+  <li>The Data table tab compares any two fields with totals, copies as CSV, and can be added to a page.</li>
+ </ul>
+
+ <h2>Privacy rules that stay fixed</h2>
+ <ul>
+  <li>No chart or table ever shows a name, email, account id, install id, reporter or free text.</li>
+  <li>Any count of people under 5 shows as "&lt;5", so a small beta group can't be singled out.</li>
+  <li>Usage data only comes from people who opted in, and stops at once if usage collection is paused in Settings.</li>
+  <li>Queries are capped in size and cached for two minutes, so a busy page can't run up costs.</li>
+ </ul>
+
+ <h2>Build order, after you approve this design</h2>
+ <ol class="steps">
+  <li><b>Server</b> the feed list, the Explore query and saved pages, with emulator tests. A draft of the query code already exists on this machine and is not pushed.</li>
+  <li><b>Web console</b> the builder and pages exactly as in this design.</li>
+  <li><b>Admin DORE app</b> shows the saved pages, flips to tables and changes range and chart type.</li>
+  <li><b>Test, then push</b> one push to the branch once you're happy, then deploy when billing is sorted.</li>
+ </ol>
+</article>
+</template>
+<script>
+{
+/* ---------------- catalog: the same datasets, fields and numbers as the server (cloud/smartcloud/admin/explore.py) ---------------- */
+const TIME=['day','week','month','weekday'];
+const DL={day:'Day',week:'Week',month:'Month',weekday:'Weekday',platform:'Platform',event:'Event',group:'Event group',version:'App version',target:'Reported item',reason:'Reason',status:'Status',verified:'Verified',kind:'Kind',type:'File type',community:'Community',size_band:'File size',saving:'Saving',platforms:'Platforms used',strikes:'Strikes',action:'Action',area:'Area',role:'Role',via:'Done in'};
+const AGG={sum:'Total',avg:'Average a day',max:'Highest day',min:'Lowest day',count:'Count'};
+const DS={
+ events:{label:'App events',desc:'Every counted action in the apps, per day and platform.',dims:['platform','event','group'],m:{events:{l:'Events',a:['sum','avg','max'],d:'sum'}}},
+ active_people:{label:'Active people',desc:'Distinct people and installs per day and platform.',dims:['platform'],m:{people:{l:'People',p:1,a:['avg','max','min','sum'],d:'avg'},installs:{l:'Installs',p:1,a:['avg','max','min','sum'],d:'avg'}}},
+ people_by_event:{label:'People per event',desc:'How many different people did each action.',dims:['platform','event','group'],m:{people:{l:'People',p:1,a:['avg','max','sum'],d:'avg'}}},
+ app_versions:{label:'App versions',desc:'People on each app version.',dims:['platform','version'],m:{people:{l:'People',p:1,a:['avg','max','sum'],d:'avg'}}},
+ reports:{label:'Reports',desc:'Reports on communities and publications. Reporters never shown.',dims:['target','reason','status'],m:{reports:{l:'Reports',a:['count'],d:'count'}}},
+ communities:{label:'Communities',desc:'Communities by day created, with followers and publications.',dims:['status','verified'],m:{communities:{l:'Communities',a:['count'],d:'count'},followers:{l:'Followers',a:['sum','avg','max'],d:'sum'},publications:{l:'Publications',a:['sum','avg','max'],d:'sum'},reports:{l:'Reports',a:['sum','avg','max'],d:'sum'}}},
+ publications:{label:'Publications',desc:'Kind, file type, size, status and community.',dims:['status','kind','type','community','size_band','saving'],m:{publications:{l:'Publications',a:['count'],d:'count'},size_mb:{l:'Size (MB)',a:['sum','avg','max'],d:'sum'},reports:{l:'Reports',a:['sum','avg','max'],d:'sum'}}},
+ accounts:{label:'Accounts',desc:'New accounts by platforms used and strikes.',dims:['platforms','strikes'],m:{accounts:{l:'Accounts',p:1,a:['count'],d:'count'}}},
+ staff_actions:{label:'Staff actions',desc:'Everything staff did, from the audit log.',dims:['action','area','role','via'],m:{actions:{l:'Actions',a:['count'],d:'count'}}}
+};
+const CHARTS={
+ number:{l:'Number',min:0,max:0,ico:'<text x="20" y="21" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">42</text>'},
+ line:{l:'Line',min:1,max:2,time:1,ico:'<path d="M3 22l9-8 7 5 9-11 9 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>'},
+ area:{l:'Area',min:1,max:2,time:1,ico:'<path d="M3 24l9-8 7 5 9-11 9 4v10z" fill="currentColor" opacity=".35"/><path d="M3 24l9-8 7 5 9-11 9 4" fill="none" stroke="currentColor" stroke-width="2"/>'},
+ bar:{l:'Bars',min:1,max:1,ico:'<g fill="currentColor"><rect x="4" y="14" width="6" height="12" rx="1.5"/><rect x="13" y="6" width="6" height="20" rx="1.5"/><rect x="22" y="10" width="6" height="16" rx="1.5"/><rect x="31" y="17" width="6" height="9" rx="1.5"/></g>'},
+ stacked_bar:{l:'Stacked',min:2,max:2,ico:'<g fill="currentColor"><rect x="5" y="14" width="7" height="12" rx="1.5"/><rect x="5" y="8" width="7" height="5" opacity=".45"/><rect x="16" y="10" width="7" height="16" rx="1.5"/><rect x="16" y="3" width="7" height="6" opacity=".45"/><rect x="27" y="16" width="7" height="10" rx="1.5"/><rect x="27" y="11" width="7" height="4" opacity=".45"/></g>'},
+ hbar:{l:'Ranked',min:1,max:1,ico:'<g fill="currentColor"><rect x="3" y="3" width="32" height="5" rx="1.5"/><rect x="3" y="11" width="24" height="5" rx="1.5"/><rect x="3" y="19" width="15" height="5" rx="1.5"/></g>'},
+ donut:{l:'Donut',min:1,max:1,ico:'<circle cx="20" cy="14" r="10" fill="none" stroke="currentColor" stroke-width="6" stroke-dasharray="40 63" opacity=".4"/><circle cx="20" cy="14" r="10" fill="none" stroke="currentColor" stroke-width="6" stroke-dasharray="22 63" stroke-dashoffset="-42"/>'},
+ funnel:{l:'Funnel',min:1,max:1,ico:'<g fill="currentColor"><rect x="4" y="3" width="32" height="6" rx="1.5"/><rect x="9" y="11" width="22" height="6" rx="1.5" opacity=".7"/><rect x="14" y="19" width="12" height="6" rx="1.5" opacity=".45"/></g>'},
+ heatmap:{l:'Heatmap',min:2,max:2,ico:'<g fill="currentColor"><rect x="4" y="3" width="9" height="7" opacity=".9"/><rect x="15" y="3" width="9" height="7" opacity=".3"/><rect x="26" y="3" width="9" height="7" opacity=".6"/><rect x="4" y="12" width="9" height="7" opacity=".4"/><rect x="15" y="12" width="9" height="7"/><rect x="26" y="12" width="9" height="7" opacity=".2"/><rect x="4" y="21" width="9" height="5" opacity=".7"/><rect x="15" y="21" width="9" height="5" opacity=".5"/><rect x="26" y="21" width="9" height="5" opacity=".9"/></g>'},
+ table:{l:'Table',min:0,max:2,ico:'<g fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="32" height="22" rx="3"/><path d="M4 10h32M4 17h32M16 3v22"/></g>'}
+};
+const SMALL=5;
+const EVENTS=['beta_open','beta_opt_in','import_success','reading_open','source_open','question_answered','question_calculated','question_clarification','question_missing','question_unsupported','question_conflicting','community_open','community_follow','community_create','publication_open','publication_publish','note_sent','note_replied'];
+const EN={beta_open:'Opened the beta',beta_opt_in:'Joined usage stats',import_success:'Document added',reading_open:'Reading opened',source_open:'Source opened',question_answered:'Answered',question_calculated:'Calculated',question_clarification:'Asked to clarify',question_missing:'Not in documents',question_unsupported:'Unsupported',question_conflicting:'Conflicting',community_open:'Community opened',community_follow:'Followed',community_create:'Community created',publication_open:'Publication opened',publication_publish:'Published',note_sent:'Note sent',note_replied:'Note replied'};
+const PLAT=['android','ios','windows'];
+const nice=(dim,v)=>v==null?'—':dim==='event'?(EN[v]||v):dim==='platform'?({android:'Android',ios:'iOS',windows:'Windows'}[v]||v):dim==='day'?fmtDay(v):String(v).replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
+const grp=e=>e.startsWith('question_')?'questions':/^(community|publication|note)_/.test(e)?'community':'app';
+
+/* ---------------- sample data (seeded, so it is the same on every visit) ---------------- */
+let seed=20261215;const rnd=()=>((seed=(seed*1103515245+12345)%2147483648)/2147483648);
+const pois=l=>{let L=Math.exp(-l),k=0,p=1;do{k++;p*=rnd()}while(p>L&&k<200);return k-1};
+const today=new Date();today.setHours(12,0,0,0);
+const N=365;
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function tdims(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const day=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-day);const y=t.getUTCFullYear();const wk=Math.ceil(((t-Date.UTC(y,0,1))/864e5+1)/7);
+ return{day:ymd(d),week:`${y}-W${String(wk).padStart(2,'0')}`,month:ymd(d).slice(0,7),weekday:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()]}}
+const DATA={};for(const k in DS)DATA[k]=[];
+const EVW={beta_open:1,beta_opt_in:.08,import_success:.5,reading_open:.9,source_open:.6,question_answered:1.4,question_calculated:.25,question_clarification:.18,question_missing:.3,question_unsupported:.08,question_conflicting:.05,community_open:.5,community_follow:.12,community_create:.01,publication_open:.4,publication_publish:.03,note_sent:.1,note_replied:.06};
+const PS={android:1,ios:.45,windows:.16};
+const REACH={beta_open:1,import_success:.46,reading_open:.38,question_answered:.29,source_open:.2,question_missing:.14,community_open:.22,publication_open:.18,beta_opt_in:.05};
+const COMMS=['pumpworks','civic-notes','labsafety','westside-hoa','eng-handbooks','ops-manuals','city-council','campus-docs'];
+for(let i=N-1;i>=0;i--){
+ const d=new Date(today);d.setDate(d.getDate()-i);const td=tdims(d);const g=(1+(N-i)/N*1.6)*(d.getDay()%6===0?.68:1);
+ for(const p of PLAT){
+  const people=Math.round((38*PS[p]*g)*(0.85+rnd()*.3));if(people<1)continue;
+  DATA.active_people.push({...td,platform:p,people,installs:Math.round(people*1.12)});
+  for(const e of EVENTS){const n=pois(people*EVW[e]*1.6);if(n){DATA.events.push({...td,platform:p,event:e,group:grp(e),events:n});
+   DATA.people_by_event.push({...td,platform:p,event:e,group:grp(e),people:Math.max(1,Math.round(people*(REACH[e]||.12)*(0.9+rnd()*.2)))})}}
+  const vs=p==='windows'?[['0.8.0',.8],['0.7.0',.2]]:i<20?[['0.8.0-beta',.7],['0.7.2-beta',.3]]:[['0.7.2-beta',.85],['0.7.0-beta',.15]];
+  for(const[v,s]of vs)DATA.app_versions.push({...td,platform:p,version:v,people:Math.round(people*s)});
+ }
+ for(let k=pois(1.1*g);k>0;k--){const r=rnd();DATA.reports.push({...td,target:rnd()<.78?'publication':'community',reason:r<.34?'spam':r<.52?'copyright':r<.66?'abuse':r<.78?'impersonation':r<.88?'privacy':'other',status:i<5&&rnd()<.6?'open':rnd()<.62?'actioned':'dismissed',reports:1})}
+ for(let k=pois(.35*g);k>0;k--)DATA.communities.push({...td,status:rnd()<.92?'active':rnd()<.5?'hidden':'removed',verified:rnd()<.22?'verified':'not verified',communities:1,followers:Math.round(rnd()**2*900),publications:Math.round(rnd()*40),reports:pois(.6)});
+ for(let k=pois(2.2*g);k>0;k--){const mb=+(rnd()**2.4*24).toFixed(2);const ty=rnd();DATA.publications.push({...td,status:rnd()<.86?'ready':rnd()<.5?'draft':rnd()<.6?'hidden':'removed',kind:rnd()<.7?'file':'text',type:ty<.62?'pdf':ty<.78?'docx':ty<.9?'plain':'xlsx',community:COMMS[Math.floor(rnd()**1.6*COMMS.length)],size_band:mb<.1?'under 100 KB':mb<1?'100 KB to 1 MB':mb<10?'1 to 10 MB':'10 MB or more',saving:rnd()<.55?'saving allowed':'read only',publications:1,size_mb:mb,reports:pois(.15)})}
+ for(let k=pois(4.5*g);k>0;k--){const r=rnd();DATA.accounts.push({...td,platforms:r<.55?'android':r<.72?'ios':r<.78?'windows':r<.86?'android + windows':r<.9?'ios + windows':'no usage shared',strikes:rnd()<.95?'none':rnd()<.7?'1':'2 or more',accounts:1})}
+ for(let k=pois(1.4);k>0;k--){const a=['moderation.remove','moderation.dismiss','moderation.restore','moderation.verify','publication.preview','user.disable','user.strikes_reset','settings.update','job.rollup'][Math.floor(rnd()**1.5*9)];DATA.staff_actions.push({...td,action:a,area:a.split('.')[0],role:rnd()<.6?'moderator':'admin',via:rnd()<.7?'console':rnd()<.6?'admin app':'app',actions:1})}
+}
+
+/* ---------------- query: a port of explore.query() ---------------- */
+function query(w){
+ const spec=DS[w.dataset],m=spec.m[w.measure],agg=w.agg||m.d,gb=w.group_by||[],days=w.days||30;
+ const start=new Date(today);start.setDate(start.getDate()-(days-1));const s=ymd(start);
+ const f=w.filters||{};
+ const rows=DATA[w.dataset].filter(r=>r.day>=s&&Object.entries(f).every(([k,v])=>!v.length||v.includes(String(r[k]))));
+ const G=new Map();
+ for(const r of rows){const key=JSON.stringify(gb.map(k=>r[k]));let g=G.get(key);if(!g)G.set(key,g={k:gb.map(k=>r[k]),vals:[],pd:{}});const v=+r[w.measure]||0;g.vals.push(v);g.pd[r.day]=(g.pd[r.day]||0)+v}
+ const overDays=['avg','max','min'].includes(agg)&&!gb.includes('day');
+ const allDays=[];for(let i=0;i<days;i++){const d=new Date(start);d.setDate(d.getDate()+i);allDays.push(ymd(d))}
+ let out=[...G.values()].map(g=>{let v;
+  if(agg==='count')v=g.vals.length;else if(agg==='sum')v=g.vals.reduce((a,b)=>a+b,0);
+  else{const pd=overDays?(m.p?Object.values(g.pd):allDays.map(d=>g.pd[d]||0)):g.vals;v=agg==='avg'?pd.reduce((a,b)=>a+b,0)/(pd.length||1):agg==='max'?Math.max(...pd):Math.min(...pd)}
+  return[...g.k,Math.round(v*100)/100]});
+ if(gb.length===1&&gb[0]==='day'){const seen=new Set(out.map(r=>r[0]));for(const d of allDays)if(!seen.has(d))out.push([d,m.p?null:0])}
+ const wd=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+ if(gb.length&&TIME.includes(gb[0]))out.sort((a,b)=>{for(let i=0;i<gb.length;i++){const x=gb[i]==='weekday'?wd.indexOf(a[i]):a[i],y=gb[i]==='weekday'?wd.indexOf(b[i]):b[i];if(x<y)return-1;if(x>y)return 1}return 0});
+ else out.sort((a,b)=>(b.at(-1)||0)-(a.at(-1)||0));
+ if(m.p)for(const r of out)if(r.at(-1)!=null&&r.at(-1)>0&&r.at(-1)<SMALL)r[r.length-1]=-1;
+ // previous period, for the number tile
+ let prev=null;if(!gb.length){const p2=new Date(start);p2.setDate(p2.getDate()-days);const ps=ymd(p2);const pr=DATA[w.dataset].filter(r=>r.day>=ps&&r.day<s&&Object.entries(f).every(([k,v])=>!v.length||v.includes(String(r[k]))));
+  const pd={};const vals=pr.map(r=>{pd[r.day]=(pd[r.day]||0)+(+r[w.measure]||0);return+r[w.measure]||0});
+  prev=agg==='count'?vals.length:agg==='sum'?vals.reduce((a,b)=>a+b,0):(()=>{const x=Object.values(pd);return x.length?agg==='avg'?x.reduce((a,b)=>a+b,0)/x.length:agg==='max'?Math.max(...x):Math.min(...x):null})()}
+ return{gb,rows:out,agg,m,prev,label:`${m.l} (${AGG[agg].toLowerCase()})`}
+}
+
+/* ---------------- state ---------------- */
+const KEY='dore-admin-dashboards-v1';
+const DEFAULT={pages:[
+ {id:'overview',title:'Overview',widgets:[
+  {id:'w1',title:'Active people a day',dataset:'active_people',measure:'people',agg:'avg',group_by:[],filters:{},days:30,chart:'number',size:'s'},
+  {id:'w2',title:'Events',dataset:'events',measure:'events',agg:'sum',group_by:[],filters:{},days:30,chart:'number',size:'s'},
+  {id:'w3',title:'Questions asked',dataset:'events',measure:'events',agg:'sum',group_by:[],filters:{group:['questions']},days:30,chart:'number',size:'s'},
+  {id:'w4',title:'Open reports',dataset:'reports',measure:'reports',agg:'count',group_by:[],filters:{status:['open']},days:30,chart:'number',size:'s'},
+  {id:'w5',title:'Active people per day, by platform',dataset:'active_people',measure:'people',agg:'avg',group_by:['day','platform'],filters:{},days:90,chart:'line',size:'l'},
+  {id:'w6',title:'Question outcomes',dataset:'events',measure:'events',agg:'sum',group_by:['event'],filters:{group:['questions']},days:30,chart:'hbar',size:'m'},
+  {id:'w7',title:'App versions this week',dataset:'app_versions',measure:'people',agg:'avg',group_by:['version'],filters:{},days:7,chart:'donut',size:'m'},
+  {id:'w8',title:'Events by platform, weekly',dataset:'events',measure:'events',agg:'sum',group_by:['week','platform'],filters:{},days:90,chart:'stacked_bar',size:'l'},
+ ]},
+ {id:'community',title:'Community',widgets:[
+  {id:'c1',title:'Getting started',dataset:'people_by_event',measure:'people',agg:'sum',group_by:['event'],filters:{event:['beta_open','import_success','reading_open','question_answered']},days:30,chart:'funnel',size:'m'},
+  {id:'c2',title:'Reports by reason',dataset:'reports',measure:'reports',agg:'count',group_by:['reason'],filters:{},days:90,chart:'hbar',size:'m'},
+  {id:'c3',title:'New publications, weekly',dataset:'publications',measure:'publications',agg:'count',group_by:['week'],filters:{},days:90,chart:'bar',size:'m'},
+  {id:'c4',title:'When people use the app',dataset:'events',measure:'events',agg:'sum',group_by:['weekday','platform'],filters:{},days:90,chart:'heatmap',size:'m'},
+  {id:'c5',title:'Publications by kind and file type',dataset:'publications',measure:'publications',agg:'count',group_by:['kind','type'],filters:{},days:365,chart:'table',size:'l'},
+ ]}
+]};
+let st;try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!st||!Array.isArray(st.pages))st=structuredClone(DEFAULT);
+let page=location.hash==='#design'?st.pages[0]?.id:'#plan',edit=false,hist=[],view={};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function save(msg){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}if(msg)toast(msg)}
+function snap(){hist.push(JSON.stringify(st));if(hist.length>40)hist.shift();$('undo').disabled=false}
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2200)}
+
+/* ---------------- formatting ---------------- */
+function fmtDay(v){const[y,m,d]=v.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{day:'numeric',month:'short'})}
+function num(v,p){if(v==null)return'—';if(p&&v<0)return'<5';const a=Math.abs(v);return a>=1e6?(v/1e6).toFixed(1)+'M':a>=1e4?Math.round(v/1e3)+'k':a>=1e3?(v/1e3).toFixed(1)+'k':Number.isInteger(v)?String(v):v.toFixed(1)}
+function full(v,p){if(v==null)return'—';if(p&&v<0)return'fewer than 5';return v.toLocaleString(undefined,{maximumFractionDigits:1})}
+const colorFor=(dim,key,i)=>dim==='platform'&&PLAT.includes(key)?`var(--${key})`:key==='Other'?'var(--other)':`var(--s${(i%8)+1})`;
+const tip=$('tip');
+function showTip(e,html){tip.innerHTML=html;tip.style.opacity=1;const x=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8),y=Math.max(8,e.clientY-tip.offsetHeight-12);tip.style.left=x+'px';tip.style.top=y+'px'}
+function hideTip(){tip.style.opacity=0}
+
+/* ---------------- chart renderers: each gets (el, result, widget) ---------------- */
+function fold(rows,top){if(rows.length<=top)return rows;const rest=rows.slice(top-1);return[...rows.slice(0,top-1),['Other',rest.reduce((a,r)=>a+(r.at(-1)>0?r.at(-1):0),0)]]}
+function series(res){// [{key,pts:[[x,v]]}] from 2-dim (time, split) rows; split folded to 7 + Other by total
+ const[a,b]=res.gb;const tot={};for(const r of res.rows)tot[r[1]]=(tot[r[1]]||0)+(r[2]>0?r[2]:0);
+ let keys=Object.keys(tot).sort((x,y)=>tot[y]-tot[x]);const keep=new Set(keys.slice(0,keys.length>8?7:8));
+ const xs=[...new Set(res.rows.map(r=>r[0]))];const map={};
+ for(const r of res.rows){const k=keep.has(r[1])?r[1]:'Other';map[k]??={};map[k][r[0]]=(map[k][r[0]]||0)+(r[2]>0?r[2]:0)}
+ keys=[...keep].concat(keys.length>8?['Other']:[]);
+ return{xs,ser:keys.map((k,i)=>({key:k,color:colorFor(b,k,i),pts:xs.map(x=>map[k]?.[x]??null)}))}
+}
+function legend(dim,ser){return`<div class="legend">${ser.map(s=>`<span><i style="background:${s.color}"></i>${esc(nice(dim,s.key))}</span>`).join('')}</div>`}
+function axisLabel(dim,x){return dim==='day'?fmtDay(x):dim==='week'?'W'+x.split('-W')[1]:dim==='month'?new Date(x+'-15').toLocaleDateString(undefined,{month:'short'}):nice(dim,x)}
+
+function drawXY(el,res,w,kind){// line / area / bar / stacked_bar
+ const dimX=res.gb[0],dimS=res.gb[1],p=res.m.p;
+ let xs,ser;
+ if(dimS){({xs,ser}=series(res))}else{xs=res.rows.map(r=>r[0]);ser=[{key:res.m.l,color:'var(--s1)',pts:res.rows.map(r=>r.at(-1)==null?null:Math.max(0,r.at(-1)))}]}
+ if(kind==='bar'&&!TIME.includes(dimX)){const r=fold(res.rows,12);xs=r.map(x=>x[0]);ser=[{key:res.m.l,color:'var(--s1)',pts:r.map(x=>Math.max(0,x.at(-1)))}]}
+ const H=w.size==='s'?120:200,W=Math.max(240,el.clientWidth),pl=40,pr=dimS&&ser.length<=4&&(kind==='line'||kind==='area')?84:8,pt=10,pb=24;
+ const stack=kind==='stacked_bar'||(kind==='area'&&dimS);
+ const tops=xs.map((_,i)=>stack?ser.reduce((a,s)=>a+(s.pts[i]||0),0):Math.max(0,...ser.map(s=>s.pts[i]||0)));
+ const max=Math.max(1,...tops);const mag=10**Math.floor(Math.log10(max));const step=[1,2,2.5,5,10].map(s=>s*mag).find(s=>max/s<=4);const top=Math.ceil(max/step)*step;
+ const iw=W-pl-pr,ih=H-pt-pb,X=i=>pl+(xs.length===1?iw/2:(kind.includes('bar')?(i+.5)*iw/xs.length:i*iw/(xs.length-1))),Y=v=>pt+ih-(v/top)*ih;
+ let g='';for(let v=0;v<=top+1e-9;v+=step)g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--muted)">${num(v)}</text>`;
+ const every=Math.ceil(xs.length/Math.max(2,Math.floor(iw/64)));
+ xs.forEach((x,i)=>{if(i%every===0||i===xs.length-1&&xs.length<8)g+=`<text x="${X(i)}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--muted)">${esc(axisLabel(dimX,x))}</text>`});
+ let marks='';
+ if(kind.includes('bar')){const bw=Math.max(2,iw/xs.length-Math.min(10,iw/xs.length*.35));
+  xs.forEach((_,i)=>{let base=0;ser.forEach((s,si)=>{const v=s.pts[i]||0;if(!v)return;const y0=Y(base),y1=Y(base+v);const h=Math.max(0,y0-y1-(stack&&si>0?2:0));const last=!stack||si===ser.length-1||ser.slice(si+1).every(t=>!t.pts[i]);
+   marks+=last?`<path d="M${X(i)-bw/2},${y0}v${-Math.max(0,h-3)}q0,-3 3,-3h${bw-6}q3,0 3,3v${Math.max(0,h-3)}z" fill="${s.color}"/>`:`<rect x="${X(i)-bw/2}" y="${y0-h}" width="${bw}" height="${h}" fill="${s.color}"/>`;base+=v})})}
+ else{let base=xs.map(()=>0);
+  ser.forEach(s=>{const pts=s.pts.map((v,i)=>v==null?null:[X(i),Y(stack?base[i]+v:v)]);
+   if(kind==='area'){const lo=xs.map((_,i)=>[X(i),Y(base[i])]);const up=s.pts.map((v,i)=>[X(i),Y((stack?base[i]:0)+(v||0))]);marks+=`<path d="M${up.map(p=>p.join(',')).join('L')}L${lo.reverse().map(p=>p.join(',')).join('L')}Z" fill="${s.color}" opacity="${stack?.78:.22}"/>`}
+   let d='',open=false;pts.forEach(p=>{if(!p){open=false;return}d+=(open?'L':'M')+p.join(',');open=true});
+   marks+=`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+   if(stack)base=base.map((b,i)=>b+(s.pts[i]||0))});
+  if(pr>8){const ends=ser.map((s,si)=>{let i=s.pts.length-1;while(i>0&&s.pts[i]==null)i--;const v=stack?ser.slice(0,si+1).reduce((a,t)=>a+(t.pts[i]||0),0):s.pts[i]||0;return{s,y:Y(v)}}).sort((a,b)=>a.y-b.y);
+   for(let i=1;i<ends.length;i++)if(ends[i].y-ends[i-1].y<14)ends[i].y=ends[i-1].y+14;
+   ends.forEach(e=>marks+=`<text x="${W-pr+6}" y="${e.y+4}" font-size="11.5" fill="var(--ink)">${esc(nice(dimS,e.s.key))}</text>`)}}
+ el.innerHTML=(dimS&&!(pr>8)?legend(dimS,ser):'')+`<svg height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(w.title)}">${g}${marks}<line class="xh" x1="0" x2="0" y1="${pt}" y2="${pt+ih}" stroke="var(--muted)" stroke-dasharray="3 3" opacity="0"/><rect x="${pl}" y="0" width="${iw}" height="${H}" fill="transparent"/></svg>`;
+ const svg=el.querySelector('svg'),xh=svg.querySelector('.xh');
+ svg.onpointermove=e=>{const b=svg.getBoundingClientRect();const mx=(e.clientX-b.left)*W/b.width;let i=kind.includes('bar')?Math.floor((mx-pl)/iw*xs.length):Math.round((mx-pl)/iw*(xs.length-1));i=Math.max(0,Math.min(xs.length-1,i));
+  xh.setAttribute('x1',X(i));xh.setAttribute('x2',X(i));xh.setAttribute('opacity',1);
+  const rows=ser.filter(s=>s.pts[i]!=null).map(s=>`<div><span style="color:${s.color}">■</span> ${esc(dimS?nice(dimS,s.key):res.label)}: <b>${full(s.pts[i],p)}</b></div>`).join('');
+  const total=dimS&&ser.length>1?`<div>Total: <b>${full(ser.reduce((a,s)=>a+(s.pts[i]||0),0),p)}</b></div>`:'';
+  showTip(e,`<b>${esc(nice(dimX,xs[i]))}</b>${rows}${total}`)};
+ svg.onpointerleave=()=>{xh.setAttribute('opacity',0);hideTip()};
+}
+function drawNumber(el,res){const v=res.rows[0]?.[0]??0,p=res.m.p;const d=res.prev?((v-res.prev)/res.prev*100):null;
+ el.innerHTML=`<div class="big">${esc(full(v<0?v:Math.round(v*10)/10,p))}</div><div class="delta">${d==null||!isFinite(d)?'&nbsp;':`${d>=0?'+':''}${d.toFixed(0)}% vs the ${res.days||''}previous period`}</div>`}
+function drawHbar(el,res){const dim=res.gb[0];const rows=fold(res.rows,10);const max=Math.max(1,...rows.map(r=>r.at(-1)));
+ el.innerHTML=`<div class="hbar">${rows.map((r,i)=>`<div class="k" title="${esc(nice(dim,r[0]))}">${esc(nice(dim,r[0]))}</div><div class="t"><span style="width:${Math.max(0,r.at(-1))/max*100}%;background:${dim==='platform'?colorFor(dim,r[0],i):r[0]==='Other'?'var(--other)':'var(--s1)'}"></span></div><div class="v">${esc(full(r.at(-1),res.m.p))}</div>`).join('')}</div>`}
+function drawDonut(el,res,w){const dim=res.gb[0];const rows=fold(res.rows.filter(r=>r.at(-1)>0),6);const tot=rows.reduce((a,r)=>a+r.at(-1),0)||1;
+ const R=60,r0=38,C=2*Math.PI;let a=-Math.PI/2,arcs='';
+ rows.forEach((r,i)=>{const f=r.at(-1)/tot,a2=a+f*C-.02;const big=a2-a>Math.PI?1:0;const p=(rad,ang)=>[80+rad*Math.cos(ang),80+rad*Math.sin(ang)];
+  const[x1,y1]=p(R,a),[x2,y2]=p(R,a2),[x3,y3]=p(r0,a2),[x4,y4]=p(r0,a);
+  arcs+=`<path data-i="${i}" d="M${x1},${y1}A${R},${R} 0 ${big} 1 ${x2},${y2}L${x3},${y3}A${r0},${r0} 0 ${big} 0 ${x4},${y4}Z" fill="${colorFor(dim,r[0],i)}"/>`;a+=f*C});
+ el.innerHTML=`<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><svg viewBox="0 0 160 160" style="width:150px;flex:none" role="img" aria-label="${esc(w.title)}">${arcs}<text x="80" y="78" text-anchor="middle" font-size="20" font-weight="700" fill="var(--ink)">${num(tot)}</text><text x="80" y="96" text-anchor="middle" font-size="10.5" fill="var(--muted)">total</text></svg>
+ <div class="legend" style="flex-direction:column;flex:1;min-width:140px">${rows.map((r,i)=>`<span><i style="background:${colorFor(dim,r[0],i)}"></i>${esc(nice(dim,r[0]))} <b style="color:var(--ink);font-weight:600">${Math.round(r.at(-1)/tot*100)}%</b></span>`).join('')}</div></div>`;
+ el.querySelectorAll('path').forEach(p=>{p.onpointermove=e=>{const r=rows[p.dataset.i];showTip(e,`<b>${esc(nice(dim,r[0]))}</b><div>${full(r.at(-1),res.m.p)} · ${Math.round(r.at(-1)/tot*100)}%</div>`)};p.onpointerleave=hideTip})}
+function drawFunnel(el,res,w){const dim=res.gb[0];const order=w.filters?.[dim];let rows=res.rows.slice();if(order?.length)rows.sort((a,b)=>order.indexOf(a[0])-order.indexOf(b[0]));rows=rows.slice(0,8);
+ const max=Math.max(1,...rows.map(r=>r.at(-1)||0));const ramp=['#1b64be','#2370cd','#257de0','#338ced','#519ced','#6aabf1','#84b9f3','#9dc8f7'];
+ el.innerHTML=`<div class="funnel">${rows.map((r,i)=>`<div class="row"><div><div style="font-size:12.5px;color:var(--muted);margin-bottom:2px">${esc(nice(dim,r[0]))}</div><div class="b" style="width:${Math.max(12,r.at(-1)/max*100)}%;background:${ramp[i]};${i>4?'color:#0e3d7e':''}">${esc(num(r.at(-1),res.m.p))}</div></div><div class="delta">${i?Math.round(r.at(-1)/(rows[i-1].at(-1)||1)*100)+'% of previous':''}</div></div>`).join('')}</div>`}
+function drawHeat(el,res,w){const[a,b]=res.gb;const xs=[...new Set(res.rows.map(r=>r[0]))].slice(0,14);const ys=[...new Set(res.rows.map(r=>r[1]))].slice(0,10);
+ const val={};let max=1;for(const r of res.rows){val[r[0]+'|'+r[1]]=r[2];max=Math.max(max,r[2])}
+ const ramp=t=>`color-mix(in oklab, var(--s1) ${Math.round(8+t*92)}%, var(--card))`;
+ el.innerHTML=`<div class="scroll"><table><thead><tr><th></th>${xs.map(x=>`<th class="n">${esc(axisLabel(a,x))}</th>`).join('')}</tr></thead><tbody>${ys.map(y=>`<tr><th>${esc(nice(b,y))}</th>${xs.map(x=>{const v=val[x+'|'+y];return`<td class="n" data-x="${esc(x)}" data-y="${esc(y)}" style="background:${v>0?ramp(v/max):'transparent'};color:${v/max>.55?'#fff':'var(--ink)'}">${v==null?'':esc(num(v,res.m.p))}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`}
+function drawTable(el,res){const c=res.gb;const p=res.m.p;
+ if(c.length===2){// pivot: first field down, second across
+  const ys=[...new Set(res.rows.map(r=>r[0]))],xs=[...new Set(res.rows.map(r=>r[1]))].slice(0,12);const v={};for(const r of res.rows)v[r[0]+'|'+r[1]]=r[2];
+  const rt=y=>xs.reduce((s,x)=>s+(v[y+'|'+x]>0?v[y+'|'+x]:0),0),ct=x=>ys.reduce((s,y)=>s+(v[y+'|'+x]>0?v[y+'|'+x]:0),0);
+  el.innerHTML=`<div class="scroll"><table><thead><tr><th>${esc(DL[c[0]])} \\ ${esc(DL[c[1]])}</th>${xs.map(x=>`<th class="n">${esc(nice(c[1],x))}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${ys.map(y=>`<tr><td>${esc(nice(c[0],y))}</td>${xs.map(x=>`<td class="n">${esc(full(v[y+'|'+x]??null,p))}</td>`).join('')}<td class="n"><b>${esc(full(rt(y),p))}</b></td></tr>`).join('')}<tr class="tot"><td>Total</td>${xs.map(x=>`<td class="n">${esc(full(ct(x),p))}</td>`).join('')}<td class="n">${esc(full(xs.reduce((s,x)=>s+ct(x),0),p))}</td></tr></tbody></table></div>`;return}
+ const rows=res.rows.slice(0,200);
+ el.innerHTML=`<div class="scroll"><table><thead><tr>${c.map(k=>`<th>${esc(DL[k])}</th>`).join('')}<th class="n">${esc(res.label)}</th></tr></thead><tbody>${rows.map(r=>`<tr>${c.map((k,i)=>`<td>${esc(nice(k,r[i]))}</td>`).join('')}<td class="n">${esc(full(r.at(-1),p))}</td></tr>`).join('')}${c.length&&!p?`<tr class="tot"><td colspan="${c.length}">Total</td><td class="n">${esc(full(res.rows.reduce((s,r)=>s+(r.at(-1)||0),0)))}</td></tr>`:''}</tbody></table></div>`}
+function render(el,w,asTable){const res=query(w);res.days='';
+ if(!res.rows.length||res.rows.every(r=>!r.at(-1))&&w.chart!=='number'){el.innerHTML='<div class="empty">No data in this range.</div>';return}
+ const k=asTable?'table':w.chart;
+ ({number:()=>drawNumber(el,res),line:()=>drawXY(el,res,w,'line'),area:()=>drawXY(el,res,w,'area'),bar:()=>drawXY(el,res,w,'bar'),stacked_bar:()=>drawXY(el,res,w,'stacked_bar'),hbar:()=>drawHbar(el,res),donut:()=>drawDonut(el,res,w),funnel:()=>drawFunnel(el,res,w),heatmap:()=>drawHeat(el,res,w),table:()=>drawTable(el,res)})[k]()}
+function fits(chart,w){const c=CHARTS[chart],gb=w.group_by||[];if(gb.length<c.min||gb.length>c.max)return c.min===c.max?`needs ${c.min===0?'no':c.min} grouping field${c.min===1?'':'s'}`:`needs ${c.min} to ${c.max} grouping fields`;if(c.time&&!TIME.includes(gb[0]))return'needs a time field (day, week, month) first';if(chart==='heatmap'&&gb.includes('day'))return'use week, month or weekday with a heatmap';return''}
+function describe(w){const s=DS[w.dataset],m=s.m[w.measure];const f=Object.entries(w.filters||{}).filter(([,v])=>v.length).map(([k,v])=>`${DL[k]}: ${v.map(x=>nice(k,x)).join(', ')}`);
+ return[s.label,`${m.l} (${AGG[w.agg||m.d].toLowerCase()})`,w.group_by?.length?'by '+w.group_by.map(g=>DL[g].toLowerCase()).join(' and '):'',`last ${w.days} days`,...f].filter(Boolean).join(' · ')}
+
+/* ---------------- page ---------------- */
+const IC={table:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/></svg>',chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 4-6"/></svg>',edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',left:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg>',right:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>',del:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>',copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/></svg>'};
+function tabs(){$('tabs').innerHTML=`<button class="tab ${page==='#plan'?'on':''}" data-p="#plan">Plan</button>`+st.pages.map(p=>`<button class="tab ${p.id===page?'on':''}" data-p="${esc(p.id)}">${esc(p.title)}</button>`).join('')+`<button class="tab ${page==='#explore'?'on':''}" data-p="#explore">Data table</button><button class="tab ${page==='#layout'?'on':''}" data-p="#layout">Save &amp; share</button>`+(edit?'<button class="tab add" id="newPage">+ New page</button>':'')}
+function draw(){tabs();document.body.classList.toggle('edit',edit);$('editBtn').classList.toggle('on',edit);$('editBtn').textContent=edit?'Done':'Edit layout';
+ if(page==='#plan'){$('main').innerHTML='';$('main').append($('planTpl').content.cloneNode(true));return}if(page==='#explore')return drawExplore();if(page==='#layout')return drawLayout();
+ const P=st.pages.find(p=>p.id===page)||st.pages[0];if(!P){$('main').innerHTML='<p class="empty">No pages yet. Use Edit layout, then + New page.</p>';return}page=P.id;
+ $('main').innerHTML=`<div class="pagebar"><h1>${esc(P.title)}</h1>${edit?`<button class="btn" id="renPage">Rename page</button><button class="btn" id="delPage">Delete page</button>`:''}</div>
+ <p class="note">Sample data for this preview, generated in the page. In the app these come from the live DoRe data, with groups under 5 people shown as &lt;5.</p>
+ <div class="grid">${P.widgets.map((w,i)=>`<section class="w ${w.size}" data-i="${i}"><div class="wh"><h3>${esc(w.title)}</h3>
+  ${w.chart!=='table'&&w.chart!=='number'?`<button class="ib" data-a="tbl" aria-label="${view[w.id]?'Show chart':'Show table'}" title="${view[w.id]?'Show chart':'Show table'}">${view[w.id]?IC.chart:IC.table}</button>`:''}
+  <button class="ib" data-a="edit" aria-label="Edit chart" title="Edit">${IC.edit}</button>
+  ${edit?`<button class="ib" data-a="dup" aria-label="Duplicate" title="Duplicate">${IC.copy}</button><button class="ib" data-a="l" aria-label="Move earlier" title="Move earlier">${IC.left}</button><button class="ib" data-a="r" aria-label="Move later" title="Move later">${IC.right}</button><button class="ib" data-a="del" aria-label="Delete" title="Delete">${IC.del}</button>`:''}
+  </div><div class="sub">${esc(describe(w))}</div><div class="chart" id="c-${esc(w.id)}"></div></section>`).join('')||'<p class="empty">This page is empty. Add a chart.</p>'}</div>`;
+ P.widgets.forEach(w=>render($('c-'+w.id),w,view[w.id]));
+}
+$('tabs').onclick=e=>{const t=e.target.closest('[data-p]');if(t){page=t.dataset.p;draw()}else if(e.target.id==='newPage'){snap();const id='p'+Date.now().toString(36);st.pages.push({id,title:'New page',widgets:[]});page=id;save();draw()}};
+$('main').onclick=e=>{const b=e.target.closest('button');if(!b)return;const P=st.pages.find(p=>p.id===page);
+ if(b.id==='renPage'){openRename(P);return}
+ if(b.id==='delPage'){snap();st.pages=st.pages.filter(p=>p!==P);page=st.pages[0]?.id;save('Page deleted. Undo is at the top.');draw();return}
+ const sec=b.closest('.w');if(!sec||!P)return;const i=+sec.dataset.i,w=P.widgets[i];
+ ({tbl:()=>{view[w.id]=!view[w.id];draw()},edit:()=>openBuilder(w),dup:()=>{snap();P.widgets.splice(i+1,0,{...structuredClone(w),id:'w'+Date.now().toString(36),title:w.title+' (copy)'});save();draw()},
+  l:()=>{if(i>0){snap();[P.widgets[i-1],P.widgets[i]]=[P.widgets[i],P.widgets[i-1]];save();draw()}},r:()=>{if(i<P.widgets.length-1){snap();[P.widgets[i+1],P.widgets[i]]=[P.widgets[i],P.widgets[i+1]];save();draw()}},
+  del:()=>{snap();P.widgets.splice(i,1);save('Chart removed. Undo is at the top.');draw()}})[b.dataset.a]?.()};
+$('editBtn').onclick=()=>{edit=!edit;draw()};
+$('undo').onclick=()=>{const s=hist.pop();if(s){st=JSON.parse(s);if(!st.pages.find(p=>p.id===page)&&page[0]!=='#')page=st.pages[0]?.id;save('Undone');draw()}$('undo').disabled=!hist.length};
+$('addBtn').onclick=()=>openBuilder(null);
+
+/* ---------------- builder drawer ---------------- */
+let B=null,editing=null;
+function openBuilder(w){editing=w;const P=st.pages.find(p=>p.id===page)||st.pages[0];
+ B=w?{...structuredClone(w),page:P.id}:{title:'',dataset:'events',measure:'events',agg:'sum',group_by:['day'],filters:{},days:30,chart:'line',size:'m',page:P?.id||'new'};
+ $('dTitle').textContent=w?'Edit chart':'Add a chart';$('dSave').textContent=w?'Save changes':'Save to page';
+ document.getElementById('dw').classList.add('open');drawBuilder()}
+function closeBuilder(){document.getElementById('dw').classList.remove('open');hideTip()}
+$('dClose').onclick=$('dCancel').onclick=$('scrim').onclick=closeBuilder;
+addEventListener('keydown',e=>{if(e.key==='Escape')closeBuilder()});
+function autoTitle(b){const s=DS[b.dataset],m=s.m[b.measure];return m.l+(b.group_by.length?' by '+b.group_by.map(g=>DL[g].toLowerCase()).join(' and '):'')}
+function drawBuilder(){const s=DS[B.dataset],m=s.m[B.measure];const dims=TIME.concat(s.dims);const vals=k=>[...new Set(DATA[B.dataset].map(r=>r[k]))].filter(v=>v!=null).sort();
+ const why=fits(B.chart,B);
+ $('dBody').innerHTML=`
+ <div class="preview"><div style="font-weight:600;margin-bottom:2px">${esc(B.title||autoTitle(B))}</div><div class="sub" style="margin:0 0 8px">${esc(describe(B))}</div><div class="chart" id="bPrev"></div></div>
+ <div class="step"><h4>1. Which data</h4><div class="cards">${Object.entries(DS).map(([k,d])=>`<button class="pick ${k===B.dataset?'on':''}" data-ds="${k}"><b>${esc(d.label)}</b><span>${esc(d.desc)}</span></button>`).join('')}</div></div>
+ <div class="step"><h4>2. Which number</h4><div class="row2"><label class="f">Measure<select id="bM">${Object.entries(s.m).map(([k,x])=>`<option value="${k}" ${k===B.measure?'selected':''}>${esc(x.l)}</option>`).join('')}</select></label>
+  <label class="f">Combine as<select id="bA">${m.a.map(a=>`<option value="${a}" ${a===(B.agg||m.d)?'selected':''}>${AGG[a]}</option>`).join('')}</select></label></div></div>
+ <div class="step"><h4>3. Group and split</h4><div class="row2"><label class="f">Group by<select id="bG1"><option value="">Nothing (one number)</option>${dims.map(d=>`<option value="${d}" ${B.group_by[0]===d?'selected':''}>${DL[d]}</option>`).join('')}</select></label>
+  <label class="f">Then split by<select id="bG2" ${B.group_by[0]?'':'disabled'}><option value="">No split</option>${dims.filter(d=>d!==B.group_by[0]).map(d=>`<option value="${d}" ${B.group_by[1]===d?'selected':''}>${DL[d]}</option>`).join('')}</select></label></div></div>
+ <div class="step"><h4>4. Show as</h4><div class="cards charts">${Object.entries(CHARTS).map(([k,c])=>{const r=fits(k,B);return`<button class="pick ${k===B.chart?'on':''}" data-ch="${k}" ${r?`title="${esc(c.l)} ${esc(r)}"`:''} aria-disabled="${!!r}" style="${r?'opacity:.42':''}"><svg viewBox="0 0 40 28">${c.ico}</svg>${c.l}</button>`}).join('')}</div>${why?`<p class="why" style="margin:8px 0 0">${esc(CHARTS[B.chart].l)} ${esc(why)}. Pick another chart or change the grouping.</p>`:''}</div>
+ <div class="step"><h4>5. Time range</h4><div class="chips">${[7,30,90,180,365].map(d=>`<button class="chip ${B.days===d?'on':''}" data-days="${d}">Last ${d} days</button>`).join('')}</div></div>
+ <div class="step"><h4>6. Only include (optional)</h4>${s.dims.map(k=>`<div style="margin-bottom:10px"><div style="font-size:12.5px;color:var(--muted);margin-bottom:4px">${DL[k]}</div><div class="chips">${vals(k).slice(0,24).map(v=>`<button class="chip ${(B.filters[k]||[]).includes(String(v))?'on':''}" data-fk="${k}" data-fv="${esc(v)}">${esc(nice(k,v))}</button>`).join('')}</div></div>`).join('')}</div>
+ <div class="step"><h4>7. Where it goes</h4><div class="row2"><label class="f">Page<select id="bP">${st.pages.map(p=>`<option value="${esc(p.id)}" ${p.id===B.page?'selected':''}>${esc(p.title)}</option>`).join('')}<option value="new" ${B.page==='new'?'selected':''}>A new page…</option></select></label>
+  <label class="f">Size<select id="bS">${[['s','Small (a quarter)'],['m','Medium (half)'],['l','Wide (full row)']].map(([k,l])=>`<option value="${k}" ${B.size===k?'selected':''}>${l}</option>`).join('')}</select></label></div>
+  ${B.page==='new'?`<label class="f" style="margin-top:10px">New page name<input type="text" id="bPN" value="${esc(B.pageName||'')}" placeholder="For example, Growth"></label>`:''}
+  <label class="f" style="margin-top:10px">Title<input type="text" id="bT" value="${esc(B.title)}" placeholder="${esc(autoTitle(B))}"></label></div>`;
+ $('dWhy').textContent=why?'Pick a chart that fits':'';$('dSave').disabled=!!why;
+ if(!why)render($('bPrev'),{...B,size:B.size==='s'?'m':B.size});else $('bPrev').innerHTML=`<div class="empty">${esc(CHARTS[B.chart].l)} ${esc(why)}.</div>`;
+}
+function bestChart(){if(!fits(B.chart,B))return;const order=B.group_by.length===0?['number','table']:TIME.includes(B.group_by[0])&&B.group_by[0]!=='weekday'?['line','stacked_bar','area','bar','table']:B.group_by.length===2?['stacked_bar','heatmap','table']:['hbar','bar','donut','table'];B.chart=order.find(c=>!fits(c,B))||'table'}
+$('dBody').onclick=e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.ds){B.dataset=t.dataset.ds;const s=DS[B.dataset];B.measure=Object.keys(s.m)[0];B.agg=s.m[B.measure].d;B.filters={};B.group_by=B.group_by.filter(g=>TIME.includes(g)||s.dims.includes(g));bestChart()}
+ else if(t.dataset.ch){if(fits(t.dataset.ch,B)){toast(`${CHARTS[t.dataset.ch].l} ${fits(t.dataset.ch,B)}`);return}B.chart=t.dataset.ch}
+ else if(t.dataset.days)B.days=+t.dataset.days;
+ else if(t.dataset.fk){const k=t.dataset.fk,v=t.dataset.fv;const a=B.filters[k]||(B.filters[k]=[]);const j=a.indexOf(v);j<0?a.push(v):a.splice(j,1);if(!a.length)delete B.filters[k]}
+ else return;drawBuilder()};
+$('dBody').onchange=e=>{const id=e.target.id,v=e.target.value;
+ if(id==='bM'){B.measure=v;B.agg=DS[B.dataset].m[v].d}else if(id==='bA')B.agg=v;
+ else if(id==='bG1'){B.group_by=v?[v,B.group_by[1]].filter((x,i)=>x&&(i===0||x!==v)):[];bestChart()}
+ else if(id==='bG2'){B.group_by=[B.group_by[0],v].filter(Boolean);bestChart()}
+ else if(id==='bP')B.page=v;else if(id==='bS')B.size=v;else return;drawBuilder()};
+$('dBody').oninput=e=>{if(e.target.id==='bT')B.title=e.target.value;if(e.target.id==='bPN')B.pageName=e.target.value};
+$('dSave').onclick=()=>{if(fits(B.chart,B))return;snap();
+ let P;if(B.page==='new'){P={id:'p'+Date.now().toString(36),title:(B.pageName||'New page').trim().slice(0,40)||'New page',widgets:[]};st.pages.push(P)}else P=st.pages.find(p=>p.id===B.page);
+ const w={id:editing?.id||'w'+Date.now().toString(36),title:(B.title||autoTitle(B)).trim().slice(0,80),dataset:B.dataset,measure:B.measure,agg:B.agg,group_by:B.group_by,filters:B.filters,days:B.days,chart:B.chart,size:B.size};
+ if(editing){for(const p of st.pages){const i=p.widgets.findIndex(x=>x.id===editing.id);if(i>=0){if(p===P){p.widgets[i]=w}else{p.widgets.splice(i,1);P.widgets.push(w)}break}}}else P.widgets.push(w);
+ page=P.id;save(editing?'Chart saved':`Added to ${P.title}`);closeBuilder();draw();
+ requestAnimationFrame(()=>$('c-'+w.id)?.closest('.w')?.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}))};
+
+function openRename(P){B=null;$('dTitle').textContent='Rename page';$('dBody').innerHTML=`<label class="f">Page name<input type="text" id="rn" value="${esc(P.title)}"></label>`;$('dSave').disabled=false;$('dSave').textContent='Save name';$('dWhy').textContent='';
+ document.getElementById('dw').classList.add('open');const keep=$('dSave').onclick;$('dSave').onclick=()=>{snap();P.title=($('rn').value||P.title).trim().slice(0,40);save();closeBuilder();$('dSave').onclick=keep;draw()};$('dCancel').addEventListener('click',()=>$('dSave').onclick=keep,{once:true})}
+
+/* ---------------- data table (explore) ---------------- */
+let X={dataset:'events',measure:'events',agg:'sum',group_by:['event','platform'],filters:{},days:30,chart:'table',size:'l'};
+function drawExplore(){const s=DS[X.dataset],m=s.m[X.measure];const dims=TIME.concat(s.dims);
+ $('main').innerHTML=`<div class="pagebar"><h1>Data table</h1></div><p class="note">Put any two fields side by side to compare them. Sample data for this preview.</p>
+ <div class="explore"><div class="panel">
+  <label class="f">Data<select id="xD">${Object.entries(DS).map(([k,d])=>`<option value="${k}" ${k===X.dataset?'selected':''}>${esc(d.label)}</option>`).join('')}</select></label>
+  <label class="f">Number<select id="xM">${Object.entries(s.m).map(([k,x])=>`<option value="${k}" ${k===X.measure?'selected':''}>${esc(x.l)}</option>`).join('')}</select></label>
+  <label class="f">Combine as<select id="xA">${m.a.map(a=>`<option value="${a}" ${a===X.agg?'selected':''}>${AGG[a]}</option>`).join('')}</select></label>
+  <label class="f">Rows<select id="xR"><option value="">None</option>${dims.map(d=>`<option value="${d}" ${X.group_by[0]===d?'selected':''}>${DL[d]}</option>`).join('')}</select></label>
+  <label class="f">Columns<select id="xC" ${X.group_by[0]?'':'disabled'}><option value="">None</option>${dims.filter(d=>d!==X.group_by[0]).map(d=>`<option value="${d}" ${X.group_by[1]===d?'selected':''}>${DL[d]}</option>`).join('')}</select></label>
+  <label class="f">Time range<select id="xT">${[7,30,90,180,365].map(d=>`<option value="${d}" ${X.days===d?'selected':''}>Last ${d} days</option>`).join('')}</select></label>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="xCopy">Copy as CSV</button><button class="btn pri" id="xAdd">Add to a page</button></div>
+ </div><div class="panel"><div style="font-weight:600">${esc(describe(X))}</div><div id="xOut"></div></div></div>`;
+ render($('xOut'),X,true)}
+function csv(w){const r=query(w);const head=[...r.gb.map(g=>DL[g]),r.label];return[head,...r.rows.map(x=>x.map((v,i)=>i<r.gb.length?nice(r.gb[i],v):v<0&&r.m.p?'<5':v))].map(l=>l.map(v=>/[",\n]/.test(String(v))?`"${String(v).replace(/"/g,'""')}"`:v).join(',')).join('\n')}
+$('main').addEventListener('change',e=>{if(page!=='#explore')return;const id=e.target.id,v=e.target.value;
+ if(id==='xD'){X.dataset=v;const s=DS[v];X.measure=Object.keys(s.m)[0];X.agg=s.m[X.measure].d;X.group_by=X.group_by.filter(g=>TIME.includes(g)||s.dims.includes(g));X.filters={}}
+ else if(id==='xM'){X.measure=v;X.agg=DS[X.dataset].m[v].d}else if(id==='xA')X.agg=v;
+ else if(id==='xR')X.group_by=v?[v,X.group_by[1]].filter((x,i)=>x&&(i===0||x!==v)):[];else if(id==='xC')X.group_by=[X.group_by[0],v].filter(Boolean);
+ else if(id==='xT')X.days=+v;else return;drawExplore()});
+$('main').addEventListener('click',async e=>{if(e.target.id==='xCopy'){try{await navigator.clipboard.writeText(csv(X));toast('Copied as CSV')}catch(_){toast('Copy was blocked here')}}
+ if(e.target.id==='xAdd'){const keep=page;page=st.pages[0]?.id;openBuilder(null);B={...B,...structuredClone(X),chart:'table',size:'l'};page=keep;drawBuilder()}});
+
+/* ---------------- save & share ---------------- */
+function drawLayout(){$('main').innerHTML=`<div class="pagebar"><h1>Save &amp; share</h1></div>
+ <div class="explore"><div class="panel"><p style="margin:0">Your pages save on their own in this browser. In the admin app they save to the server, so every admin sees the same pages, and every change goes in the audit log.</p>
+ <p style="margin:0;color:var(--muted);font-size:13.5px">This is the layout as the app stores it (the <code>config/dashboards</code> record). Copy it to send me a layout you like, or paste one in.</p>
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="lCopy">Copy layout</button><button class="btn" id="lApply">Use pasted layout</button><button class="btn" id="lReset">Back to the starter pages</button></div></div>
+ <div class="panel"><textarea id="lTxt" spellcheck="false" aria-label="Layout JSON">${esc(JSON.stringify({pages:st.pages},null,1))}</textarea></div></div>`}
+$('main').addEventListener('click',async e=>{if(page!=='#layout')return;const id=e.target.id;
+ if(id==='lCopy'){try{await navigator.clipboard.writeText($('lTxt').value);toast('Layout copied')}catch(_){toast('Copy was blocked here')}}
+ if(id==='lReset'){snap();st=structuredClone(DEFAULT);save('Starter pages back. Undo is at the top.');drawLayout()}
+ if(id==='lApply'){try{const v=JSON.parse($('lTxt').value);if(!Array.isArray(v.pages))throw 0;for(const p of v.pages)for(const w of p.widgets){if(!DS[w.dataset]||!DS[w.dataset].m[w.measure]||!CHARTS[w.chart])throw 0}snap();st={pages:v.pages};save('Layout applied');page=st.pages[0]?.id;draw()}catch(_){toast('That layout has something this preview doesn’t know')}}});
+
+const ro=new ResizeObserver(()=>{clearTimeout(ro.t);ro.t=setTimeout(()=>{if(page[0]!=='#')draw()},120)});ro.observe(document.body);
+draw();
+}
+</script>
+</body>
+</html>

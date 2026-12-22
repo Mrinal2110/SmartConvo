@@ -1,0 +1,60 @@
+verdict	type	conversation	question	expected	outcome	route	answer
+NOTFOUND	health	h1	can I claim in the first month	30 days||not covered	MISSING	field-or-prose	I couldn't find that in your documents.
+RIGHT	health	h2	max room charges per day	5,000	ANSWERED	structure	Room rent is covered up to Rs 5,000 per day, unless the hospital is outside the network.
+NOTFOUND	health	h3	pregnancy cover	24 months	MISSING	field-or-prose	I couldn't find anything about warranty in your documents.
+RIGHT	health	h4	what if I have an accident in the first week	accident	ANSWERED	field-or-prose	Treatment during the first 30 days from the policy start date is not covered, except for accidental injuries.
+WRONG	health	h5	what's the name of this policy	Sunrise	ANSWERED	structure	Waiting period.
+RIGHT	health	h6	waiting period	30 days	ANSWERED	field-or-prose	Waiting period: Treatment during the first 30 days from the policy start date is not covered, except for accidental injuries.
+NOTFOUND	invoice	n1	how much do I owe	4,925.76	MISSING	field-or-prose	I couldn't find anything about total due in your documents.
+NOTFOUND	invoice	n2	tax amount	527.76	MISSING	field-or-prose	I couldn't find anything about current property tax current interest in your documents.
+WRONG	invoice	n3	gst rate	12%	ANSWERED	field-or-prose	The gst is Rs 527.76.
+NOTFOUND	invoice	n4	shop name	Marigold	MISSING	field-or-prose	I couldn't find that in your documents.
+NOTFOUND	invoice	n5	how many bottles did I buy	3	MISSING	field-or-prose	I couldn't find bottle's purchase date in your documents.
+RIGHT	invoice	n6	most expensive item	1,798||bedsheet||1,250||lamp	CLARIFICATION	field-or-prose	Do you mean the item for the Steel water bottle, the Cotton bedsheet (double) or the LED desk lamp?
+NOTFOUND	invoice	n7	can I return the lamp	7 days||exchange	MISSING	field-or-prose	I couldn't find that in your documents.
+NOTFOUND	invoice	n8	upi id	marigold@upi	MISSING	field-or-prose	I couldn't find anything about employee ID in your documents.
+NOTFOUND	invoice	n9	pay before	28/03/2026	MISSING	field-or-prose	I couldn't find anything about salary in your documents.
+RIGHT	invoice	n10	customer address	Palm Residency	ANSWERED	structure	Neha Verma, Flat, 4B, Palm Residency, Indore.
+RIGHT	lease	c1	how do I end the lease	two months	ANSWERED	field-or-prose	Either party may end this lease by giving two months written notice.
+NOTFOUND	lease	c2	when will I get my deposit back	30 days	MISSING	field-or-prose	I couldn't find that in your documents.
+NOTFOUND	lease	c3	who fixes a leaking pipe	48 hours||reported	MISSING	field-or-prose	I couldn't find that in your documents.
+RIGHT	lease	c4	who pays for small repairs	tenant	ANSWERED	field-or-prose	Small repairs under Rs 2,000 are paid by the tenant.
+NOTFOUND	lease	c5	structural damage who pays	owner	MISSING	field-or-prose	I couldn't find anything about salary in your documents.
+NOTFOUND	lease	c6	can I take the garden chairs	owner||stays	MISSING	field-or-prose	I couldn't find that in your documents.
+WRONG	lease	c7	do I pay rent during notice	payable	ANSWERED	doc-FREE	It isn't described as free. Prices start at Rs 2,000.
+RIGHT	resume	v1	where does he live	Chennai	ANSWERED	structure	Chennai.
+RIGHT	resume	v2	his email	rohan.iyer@mail.example	ANSWERED	structure	rohan.iyer@mail.example.
+NOTFOUND	resume	v3	team size he manages	7	MISSING	field-or-prose	I couldn't find anything about department in your documents.
+RIGHT	resume	v4	first job	Bytefield	ANSWERED	structure	Trainee Developer at Bytefield Technologies, Sep 2014 – Mar 2016.
+RIGHT	resume	v5	is he aws certified	AWS	ANSWERED	structure	AWS Solutions Architect: Associate (2021 – till date).
+NOTFOUND	resume	v6	which languages does he code in	Java&&Go	MISSING	field-or-prose	I couldn't find anything about sku in your documents.
+RIGHT	resume	v7	what degree	B.E.||Computer Science	ANSWERED	structure	B.E. in Computer Science, Anna Valley Engineering College (2010 – 2014).
+RIGHT	notes	t1	who is Ananya's boss	CTO	ANSWERED	field-or-prose	She leads a team of 8 analysts and reports to the CTO.
+NOTFOUND	notes	t2	which city is the company in	Kochi	MISSING	field-or-prose	I couldn't find that in your documents.
+NOTFOUND	notes	t3	company size	140	MISSING	field-or-prose	I couldn't find that in your documents.
+WRONG	notes	t4	who approves big purchases	Ravi	ANSWERED	field-or-prose	He approves all purchases above Rs 50,000.
+RIGHT	notes	t5	when did the billing dashboard launch	March 2024	ANSWERED	field-or-prose	Her main project is the billing dashboard, launched in March 2024.
+RIGHT	notes	t6	what does Ravi do	finance lead	ANSWERED	field-or-prose	Ravi Menon is the finance lead.
+RIGHT	gadget	g1	battery size	10,000 mAh	ANSWERED	field-or-prose	Battery capacity: 10,000 mAh.
+RIGHT	gadget	g2	charging time	3 hours	ANSWERED	field-or-prose	Time taken: 3 hours.
+NOTFOUND	gadget	g3	dimensions	92 x 64 x 26	MISSING	field-or-prose	I couldn't find that in your documents.
+RIGHT	gadget	g4	does it have usb a	USB-A	ANSWERED	field-or-prose	Ports: USB-C in/out, USB-A out
+RIGHT	gadget	g5	wattage	22.5 W	ANSWERED	field-or-prose	Charging power: 22.5 W.
+NOTFOUND	taxbill	x1	how much tax do I have to pay	7,140||7140	MISSING	doc-FREE	It doesn't say whether it is free.
+RIGHT	taxbill	x2	if I pay in May how much	6720||6,720	ANSWERED	tax-bill	If you pay by 31 May, it's 6720. Made up of 3120 arrears + 480 arrears interest + 3120 current.
+RIGHT	taxbill	x3	rebate for early payment	5%	ANSWERED	tax-bill	Pay by 30 April to get the 5% Rebate: 6504, against 6720 a month later.
+RIGHT	taxbill	x4	owner name	KOTHARI	ANSWERED	tax-bill	2 owners: Kothari Anand Rao and Kothari Meena.
+RIGHT	taxbill	x5	arrears	3120||3,120	ANSWERED	field-or-prose	The arrears is 3120.
+RIGHT	taxbill	x6	penalty for late payment	2%	ANSWERED	tax-bill	Interest of 2% p.m. is chargeable on 1st half-year from 01-07-2026 and on 2nd half-year from 01-01-2027.
+RIGHT	taxbill	x7	bill number	418260	ANSWERED	tax-bill	Bill No: 418260.
+RIGHT	card	k1	interest rate on purchases	36%	ANSWERED	field-or-prose	The Annual Percentage Rate (APR) on purchases is 36% p.a.
+RIGHT	card	k2	what is MAD	Minimum Amount Due	ANSWERED	field-or-prose	MAD – Minimum Amount Due, payable by the due date.
+WRONG	card	k3	add-on card fee	499	ANSWERED	field-or-prose	Qty of add-on cards: 3 (approx.
+NOTFOUND	card	k4	when does the late fee start	1 April 2026	MISSING	field-or-prose	I couldn't find when that happens in your documents.
+RIGHT	followup	chain health	room rent limit	5,000	ANSWERED	structure	Room rent is covered up to Rs 5,000 per day, unless the hospital is outside the network.
+RIGHT	followup	chain health	what if the hospital is outside the network	network	ANSWERED	field-or-prose	Room rent is covered up to Rs 5,000 per day, unless the hospital is outside the network.
+RIGHT	followup	chain invoice2	grand total	4,925.76	ANSWERED	field-or-prose	The grand total is Rs 4,925.76.
+NOTFOUND	followup	chain invoice2	and before tax?	4,398	MISSING	field-or-prose	I couldn't find RETAIL INVOICE's before tax in your documents.
+RIGHT	followup	chain team	who is Ananya	data engineer	ANSWERED	field-or-prose	Ananya Iyer joined Northwind Labs in 2021 as a data engineer.
+RIGHT	followup	chain team	when did she join	2021	ANSWERED	field-or-prose	Ananya Iyer joined Northwind Labs in 2021 as a data engineer.
+NOTFOUND	followup	chain team	how many people report to her	8	MISSING	field-or-prose	I couldn't find anything about manager in your documents.

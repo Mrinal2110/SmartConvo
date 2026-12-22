@@ -1,0 +1,14 @@
+City Diagnostics - Laboratory Report
+Patient Name: Gopal Krishnan
+Age: 58 years
+Sample Collected: 3 November 2026
+Referred by: Dr. Meera Nair
+Haemoglobin: 13.2 g/dL (normal 13.0 to 17.0)
+Fasting Blood Sugar: 126 mg/dL (normal 70 to 100)
+HbA1c: 6.8% (normal below 5.7)
+Total Cholesterol: 214 mg/dL (desirable below 200)
+HDL Cholesterol: 42 mg/dL
+LDL Cholesterol: 138 mg/dL
+Triglycerides: 170 mg/dL
+Vitamin D: 18 ng/mL (deficient below 20)
+Report verified by: Dr. Anil Rao, Pathologist

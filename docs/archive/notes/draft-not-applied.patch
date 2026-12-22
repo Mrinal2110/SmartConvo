@@ -1,0 +1,1250 @@
+diff --git a/app/src/main/java/app/smartconvo/ui/AppViewModel.kt b/app/src/main/java/app/smartconvo/ui/AppViewModel.kt
+index e299ee1..e9da260 100644
+--- a/app/src/main/java/app/smartconvo/ui/AppViewModel.kt
++++ b/app/src/main/java/app/smartconvo/ui/AppViewModel.kt
+@@ -134,6 +134,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
+     var textScale by mutableStateOf(prefs.getFloat("text_scale", 1.0f)); private set
+     fun updateTextScale(r: Float) { textScale = r; prefs.edit().putFloat("text_scale", r).apply() }
+ 
++    // ---- Reading and listening (read along, resume, bookmarks, appearance, voice, pronunciations).
++    private val reading = app.getSharedPreferences("reading", 0)
++    /** An installed voice chosen in Settings (its system name), or null for dore's pick (the best offline voice). */
++    var voiceName by mutableStateOf(prefs.getString("voice_name", null)); private set
++    fun updateVoiceName(name: String?) { voiceName = name; prefs.edit().putString("voice_name", name).apply() }
++    /** Reader text size in sp, line spacing (1.3..1.9) and page tone ("theme", "paper", "sepia", "night"). */
++    var readerTextSize by mutableStateOf(reading.getFloat("text_size", 16f)); private set
++    var readerSpacing by mutableStateOf(reading.getFloat("spacing", 1.6f)); private set
++    var readerTone by mutableStateOf(reading.getString("tone", "theme") ?: "theme"); private set
++    fun updateReaderLook(size: Float = readerTextSize, spacing: Float = readerSpacing, tone: String = readerTone) {
++        readerTextSize = size; readerSpacing = spacing; readerTone = tone
++        reading.edit().putFloat("text_size", size).putFloat("spacing", spacing).putString("tone", tone).apply()
++    }
++    /** "Say it like this": whole words the voice should say differently ("GST" → "G S T"). */
++    var pronunciations by mutableStateOf(decodePairs(reading.getString("say", "") ?: "")); private set
++    fun updatePronunciations(p: Map<String, String>) {
++        pronunciations = p.filterKeys { it.isNotBlank() }
++        reading.edit().putString("say", pronunciations.entries.joinToString("\n") { "${it.key}\t${it.value}" }).apply()
++    }
++    private fun decodePairs(s: String): Map<String, String> = s.lines().mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
++    /** Where Listen stopped in a file (part index) and where reading stopped (block ordinal). */
++    fun listenPlace(docId: String): Int = reading.getInt("listen_$docId", 0)
++    fun saveListenPlace(docId: String, part: Int) = reading.edit().putInt("listen_$docId", part).apply()
++    fun readPlace(docId: String): Int? = reading.getInt("read_$docId", -1).takeIf { it >= 0 }
++    fun saveReadPlace(docId: String, ordinal: Int) = reading.edit().putInt("read_$docId", ordinal).apply()
++    /** Bookmarked passages of a file, by block ordinal. */
++    var bookmarkVersion by mutableStateOf(0); private set
++    fun bookmarks(docId: String): Set<Int> = reading.getString("marks_$docId", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet()
++    fun toggleBookmark(docId: String, ordinal: Int) {
++        val now = bookmarks(docId).let { if (ordinal in it) it - ordinal else it + ordinal }
++        reading.edit().putString("marks_$docId", now.sorted().joinToString(",")).apply()
++        bookmarkVersion++
++    }
++
+     /** The name the greeting uses (from the profile, or the Google account), set at setup. */
+     /**
+      * Where files are kept, chosen on the setup page (DPDP: no default, nothing preselected). "phone" or "cloud";
+@@ -730,6 +764,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
+         viewModelScope.launch(Dispatchers.IO) {
+             lib.delete(docId)
+             originals.delete(docId)
++            reading.edit().remove("listen_$docId").remove("read_$docId").remove("marks_$docId").apply()
+             withContext(Dispatchers.Main) {
+                 refresh()
+                 // The document's own chat is deleted with it; other chats keep their text but lose the source link.
+diff --git a/app/src/main/java/app/smartconvo/ui/AskScreen.kt b/app/src/main/java/app/smartconvo/ui/AskScreen.kt
+index 474d90e..f93c282 100644
+--- a/app/src/main/java/app/smartconvo/ui/AskScreen.kt
++++ b/app/src/main/java/app/smartconvo/ui/AskScreen.kt
+@@ -184,6 +184,9 @@ fun AskScreen(
+     // Turns seen unanswered on this screen: only these reveal and are read aloud when the answer comes.
+     val live = remember { mutableStateMapOf<Long, Boolean>() }
+     DisposableEffect(Unit) { onDispose { speech.stop(); speaker.shutdown() } }
++    // Chat answers read aloud use the same speed, language and voice as Talk (Settings → Answers and voice).
++    LaunchedEffect(vm.speechRate) { speaker.rate = vm.speechRate }
++    LaunchedEffect(vm.voiceLanguage, vm.voiceName) { kotlinx.coroutines.delay(400); speaker.language(vm.voiceLanguage); speaker.useVoice(vm.voiceName) }
+     val listState = rememberLazyListState()
+     val scope = rememberCoroutineScope()
+     val imeVisible = WindowInsets.isImeVisible
+diff --git a/app/src/main/java/app/smartconvo/ui/Nav.kt b/app/src/main/java/app/smartconvo/ui/Nav.kt
+index 727ea07..bb4575b 100644
+--- a/app/src/main/java/app/smartconvo/ui/Nav.kt
++++ b/app/src/main/java/app/smartconvo/ui/Nav.kt
+@@ -159,7 +159,7 @@ fun MainScreen(vm: AppViewModel) {
+                     val doc = vm.document(d.docId)
+                     if (doc == null) LaunchedEffect(Unit) { pop() }
+                     else ReaderScreen(
+-                        doc, d.focus,
++                        vm, doc, d.focus,
+                         FactsHook(vm.factsVersion, { vm.keyFacts(doc) }, { vm.factHistory(doc, it) }, { l, v -> vm.correctFact(doc, l, v) }, { vm.undoFact(doc, it) }),
+                         testing = vm.showWhatDoreRead,
+                     ) { pop() }
+diff --git a/app/src/main/java/app/smartconvo/ui/ReaderScreen.kt b/app/src/main/java/app/smartconvo/ui/ReaderScreen.kt
+index eca66ae..b689788 100644
+--- a/app/src/main/java/app/smartconvo/ui/ReaderScreen.kt
++++ b/app/src/main/java/app/smartconvo/ui/ReaderScreen.kt
+@@ -2,6 +2,11 @@ package app.smartconvo.ui
+ 
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
++import androidx.compose.foundation.combinedClickable
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.ui.focus.focusRequester
++import kotlinx.coroutines.launch
+ import androidx.compose.foundation.horizontalScroll
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+@@ -93,43 +98,208 @@ private fun readItems(doc: DocumentRevision): List<ReadItem> {
+     return out
+ }
+ 
++/** The page colours the reader can use (Aa → Page): the app's theme, or paper, sepia or night. */
++internal class Tone(val bg: androidx.compose.ui.graphics.Color, val text: androidx.compose.ui.graphics.Color, val muted: androidx.compose.ui.graphics.Color)
++
++@Composable
++internal fun readerTone(name: String): Tone = when (name) {
++    "paper" -> Tone(androidx.compose.ui.graphics.Color(0xFFFBF8F1), androidx.compose.ui.graphics.Color(0xFF2A2418), androidx.compose.ui.graphics.Color(0xFF7D7668))
++    "sepia" -> Tone(androidx.compose.ui.graphics.Color(0xFFF3E7CF), androidx.compose.ui.graphics.Color(0xFF4A3826), androidx.compose.ui.graphics.Color(0xFF85705A))
++    "night" -> Tone(androidx.compose.ui.graphics.Color(0xFF0F1114), androidx.compose.ui.graphics.Color(0xFFD9D4C7), androidx.compose.ui.graphics.Color(0xFF8C8778))
++    else -> Tone(Bg, TextHi, Muted)
++}
++
+ /**
+  * Full-screen reading view built from the document's own text (any format), so nothing is opened
+  * outside the app. [focus] is a cited block: the view scrolls to it and marks it.
++ *
++ * Read along (ideas from ElevenReader and other listening readers, dore's own code and on-device voices):
++ * Listen reads from the top, from where you stopped, or from any passage (long-press → Listen from here);
++ * the passage being read is marked, the word being said is lit, and the page follows the voice until you
++ * scroll. Also: find in the file, bookmarks, text size, line spacing and page tone, and the place you
++ * stopped reading is kept for next time.
+  */
++@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+ @Composable
+-fun ReaderScreen(doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, testing: Boolean = false, onClose: () -> Unit) {
++fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, testing: Boolean = false, onClose: () -> Unit) {
++    val context = androidx.compose.ui.platform.LocalContext.current
+     FullScreen {
+         val items = remember(doc.docId, doc.revision) { readItems(doc) }
++        val parts = remember(doc.docId, doc.revision, vm.pronunciations) { app.smartconvo.engine.voice.ListenScript.build(doc, vm.pronunciations) }
+         val state = rememberLazyListState()
++        val scope = androidx.compose.runtime.rememberCoroutineScope()
++        val head = (if (testing) 1 else 0) + (if (facts != null) 1 else 0)
++        fun itemOf(ordinal: Int): Int = items.indexOfFirst {
++            it is ReadItem.Text && it.block.ordinal == ordinal || it is ReadItem.Table && ordinal in it.ordinals || it is ReadItem.Picture && ordinal in it.ordinals
++        }.let { if (it < 0) items.indexOfFirst { i -> i.first >= ordinal } else it }
++
++        // ---- Listen player (created on first use, so opening a file never starts a voice).
++        var player by remember { androidx.compose.runtime.mutableStateOf<app.smartconvo.voice.ReadAloud?>(null) }
++        var follow by remember { androidx.compose.runtime.mutableStateOf(true) }
++        var autoScroll by remember { androidx.compose.runtime.mutableStateOf(false) }
++        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { player?.shutdown() } }
++        fun listen(fromOrdinal: Int?) {
++            if (parts.isEmpty()) return
++            val start = fromOrdinal?.let { o -> parts.indexOfFirst { o in it.ordinals }.takeIf { it >= 0 } ?: parts.indexOfFirst { it.ordinal >= o }.takeIf { it >= 0 } }
++                ?: vm.listenPlace(doc.docId).coerceIn(0, parts.size - 1)
++            val p = player ?: app.smartconvo.voice.ReadAloud(context, parts, start, vm.speechRate, vm.voiceLanguage, vm.voiceName) { vm.saveListenPlace(doc.docId, it) }.also { player = it }
++            if (p.index != start) p.seek(start)
++            follow = true
++            p.play()
++        }
++        val reading = player?.let { p -> parts.getOrNull(p.index) }
++        // Follow the voice: keep the passage being read in view, unless you scrolled away.
++        LaunchedEffect(reading?.index, follow) {
++            val r = reading ?: return@LaunchedEffect
++            if (!follow) return@LaunchedEffect
++            val idx = itemOf(r.ordinal)
++            if (idx < 0) return@LaunchedEffect
++            val target = idx + head
++            val visible = state.layoutInfo.visibleItemsInfo
++            if (visible.none { it.index == target } || visible.lastOrNull()?.index == target) {
++                autoScroll = true
++                runCatching { state.animateScrollToItem((target - 1).coerceAtLeast(0)) }
++                autoScroll = false
++            }
++        }
++        LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress && !autoScroll && player?.playing == true) follow = false }
++
++        // ---- Where you were: a cited passage, else the place you stopped reading last time.
+         LaunchedEffect(focus, items) {
+-            if (focus == null) return@LaunchedEffect
+-            val idx = items.indexOfFirst { it is ReadItem.Text && it.block.ordinal == focus || it is ReadItem.Table && focus in it.ordinals || it is ReadItem.Picture && focus in it.ordinals }
+-            if (idx >= 0) state.scrollToItem((idx - 1).coerceAtLeast(0))
++            val target = focus ?: vm.readPlace(doc.docId) ?: return@LaunchedEffect
++            val idx = itemOf(target)
++            if (idx >= 0) state.scrollToItem((idx + head - 1).coerceAtLeast(0))
++        }
++        LaunchedEffect(state) {
++            androidx.compose.runtime.snapshotFlow { state.firstVisibleItemIndex }.collect { i ->
++                items.getOrNull((i - head).coerceAtLeast(0))?.let { vm.saveReadPlace(doc.docId, it.first) }
++            }
++        }
++
++        // ---- Find in the file.
++        var finding by remember { androidx.compose.runtime.mutableStateOf(false) }
++        var query by remember { androidx.compose.runtime.mutableStateOf("") }
++        val q = query.trim()
++        val matches = remember(q, items) {
++            if (q.length < 2) emptyList() else items.indices.filter { i ->
++                when (val it = items[i]) {
++                    is ReadItem.Text -> it.block.text.contains(q, ignoreCase = true)
++                    is ReadItem.Table -> it.rows.any { r -> r.any { c -> c.contains(q, ignoreCase = true) } }
++                    else -> false
++                }
++            }
+         }
+-        Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
+-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+-                IconButton(onClick = onClose) { Icon(kit(app.smartconvo.R.drawable.nk_back), "Close document", tint = TextHi) }
++        var matchAt by remember(matches) { androidx.compose.runtime.mutableIntStateOf(0) }
++        LaunchedEffect(matches, matchAt) { matches.getOrNull(matchAt)?.let { state.animateScrollToItem((it + head - 1).coerceAtLeast(0)) } }
++
++        // ---- Bookmarks, appearance and the passage menu.
++        val marks = remember(vm.bookmarkVersion, doc.docId) { vm.bookmarks(doc.docId) }
++        var sheet by remember { androidx.compose.runtime.mutableStateOf<String?>(null) } // "look" or "marks"
++        var menuFor by remember { androidx.compose.runtime.mutableStateOf<Block?>(null) }
++        val tone = readerTone(vm.readerTone)
++
++        Column(Modifier.fillMaxSize().background(tone.bg).statusBarsPadding().navigationBarsPadding()) {
++            if (finding) FindBar(query, { query = it }, if (q.length < 2) null else matches.size, matchAt,
++                onPrev = { if (matches.isNotEmpty()) matchAt = (matchAt - 1 + matches.size) % matches.size },
++                onNext = { if (matches.isNotEmpty()) matchAt = (matchAt + 1) % matches.size },
++                onClose = { finding = false; query = "" })
++            else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
++                IconButton(onClick = onClose) { Icon(kit(app.smartconvo.R.drawable.nk_back), "Close document", tint = tone.text) }
+                 Column(Modifier.weight(1f)) {
+                     // Testing view (kit 05): the page is "What dore read", with the document under it.
+-                    Text(if (testing) "What dore read" else displayTitle(doc.name), style = Type.title.copy(fontSize = 22.sp, lineHeight = 26.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+-                    Text(listOfNotNull(if (testing) displayTitle(doc.name) else formatTag(doc.format), doc.pageCount?.let { partCount(doc.format, it) }).joinToString(" · "), fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
++                    Text(if (testing) "What dore read" else displayTitle(doc.name), style = Type.title.copy(fontSize = 20.sp, lineHeight = 24.sp), color = tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
++                    val left = app.smartconvo.engine.voice.ListenScript.minutesLeft(parts, 0, 1f)
++                    Text(listOfNotNull(if (testing) displayTitle(doc.name) else formatTag(doc.format), doc.pageCount?.let { partCount(doc.format, it) }, if (parts.isNotEmpty()) app.smartconvo.engine.voice.ListenScript.durationLabel(left) + " listen" else null).joinToString(" · "), fontSize = 12.sp, color = tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                 }
++                KitIconButton(app.smartconvo.R.drawable.nk_search, "Find in this file", tint = tone.text) { finding = true }
++                KitIconButton(app.smartconvo.R.drawable.nk_flag, "Bookmarks", tint = tone.text) { sheet = "marks" }
++                Box(
++                    Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Reading appearance") { sheet = "look" },
++                    contentAlignment = Alignment.Center,
++                ) { Text("Aa", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = tone.text) }
+             }
+-            // A comfortable measure on wide screens: text never runs wider than a book page.
+-            LazyColumn(state = state, modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
+-                if (testing) item(key = "testing") { TestingHead(doc, items) }
+-                if (facts != null) item(key = "facts") { KeyFacts(facts) }
+-                itemsIndexed(items, key = { i, it -> "${it.first}-$i" }) { _, item ->
+-                    when (item) {
+-                        is ReadItem.Page -> Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+-                            Text(item.label.uppercase(), style = Type.overline, color = Muted)
+-                            Spacer(Modifier.width(12.dp))
+-                            HorizontalDivider(Modifier.weight(1f), thickness = 0.5.dp, color = Line)
++            // How far through the file you are.
++            val progress = if (items.isEmpty()) 0f else ((state.firstVisibleItemIndex - head).coerceAtLeast(0) + 1f) / items.size
++            Box(Modifier.fillMaxWidth().height(2.dp).background(Line)) { Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(2.dp).background(Pill)) }
++            Box(Modifier.weight(1f).fillMaxWidth()) {
++                // A comfortable measure on wide screens: text never runs wider than a book page.
++                LazyColumn(state = state, modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp)) {
++                    if (testing) item(key = "testing") { TestingHead(doc, items) }
++                    if (facts != null) item(key = "facts") { KeyFacts(facts) }
++                    itemsIndexed(items, key = { i, it -> "${it.first}-$i" }) { i, item ->
++                        when (item) {
++                            is ReadItem.Page -> Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
++                                Text(item.label.uppercase(), style = Type.overline, color = tone.muted)
++                                Spacer(Modifier.width(12.dp))
++                                HorizontalDivider(Modifier.weight(1f), thickness = 0.5.dp, color = Line)
++                            }
++                            is ReadItem.Text -> {
++                                val b = item.block
++                                val now = reading != null && b.ordinal in reading.ordinals
++                                Passage(
++                                    b, marked = b.ordinal == focus, reading = now, word = if (now) player?.word else null,
++                                    find = if (matches.getOrNull(matchAt) == i || i in matches) q else "", bookmarked = b.ordinal in marks,
++                                    tone = tone, textSize = vm.readerTextSize, spacing = vm.readerSpacing,
++                                    onTap = { if (player != null) listen(b.ordinal) },
++                                    onHold = { menuFor = b },
++                                )
++                            }
++                            is ReadItem.Table -> TableView(item.rows, focus != null && focus in item.ordinals || reading != null && reading.ordinals.any { it in item.ordinals })
++                            is ReadItem.Picture -> PictureNote(item.kind)
+                         }
+-                        is ReadItem.Text -> Passage(item.block, item.block.ordinal == focus)
+-                        is ReadItem.Table -> TableView(item.rows, focus != null && focus in item.ordinals)
+-                        is ReadItem.Picture -> PictureNote(item.kind)
++                    }
++                }
++                val p = player
++                if (p != null) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
++                    if (!follow && p.playing) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
++                        Text(
++                            "Back to the voice", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OnPill,
++                            modifier = Modifier.padding(bottom = 8.dp).clip(RoundedCornerShape(50)).background(Pill).clickable { follow = true }.padding(horizontal = 16.dp, vertical = 9.dp),
++                        )
++                    }
++                    ListenBar(p, onSpeed = { vm.updateSpeechRate(it); p.speed(it) }, onClose = { p.shutdown(); player = null })
++                } else if (parts.isNotEmpty()) Row(
++                    Modifier.align(Alignment.BottomEnd).padding(20.dp).clip(RoundedCornerShape(50)).background(Pill)
++                        .clickable(onClickLabel = "Listen to this file") { listen(null) }.padding(horizontal = 18.dp, vertical = 13.dp),
++                    verticalAlignment = Alignment.CenterVertically,
++                ) {
++                    Icon(kit(app.smartconvo.R.drawable.nk_listen), null, Modifier.size(18.dp), tint = OnPill)
++                    Spacer(Modifier.width(8.dp))
++                    Text(if (vm.listenPlace(doc.docId) > 0) "Resume listening" else "Listen", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = OnPill)
++                }
++            }
++        }
++
++        menuFor?.let { b ->
++            androidx.compose.material3.ModalBottomSheet(onDismissRequest = { menuFor = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
++                Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
++                    Text(b.text, fontSize = 14.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
++                    SheetAction(app.smartconvo.R.drawable.nk_listen, "Listen from here") { menuFor = null; listen(b.ordinal) }
++                    SheetAction(app.smartconvo.R.drawable.nk_flag, if (b.ordinal in marks) "Remove bookmark" else "Bookmark this passage") { vm.toggleBookmark(doc.docId, b.ordinal); menuFor = null }
++                    SheetAction(app.smartconvo.R.drawable.nk_copy, "Copy text") {
++                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
++                        cm.setPrimaryClip(android.content.ClipData.newPlainText(displayTitle(doc.name), b.text))
++                        menuFor = null
++                    }
++                }
++            }
++        }
++        when (sheet) {
++            "look" -> androidx.compose.material3.ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
++                LookSheet(vm)
++            }
++            "marks" -> androidx.compose.material3.ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
++                Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
++                    Text("Bookmarks", style = Type.title.copy(fontSize = 20.sp))
++                    val list = doc.blocks.filter { it.ordinal in marks }
++                    if (list.isEmpty()) Text("Long-press a passage and choose Bookmark to keep your place in it.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
++                    for (b in list) Column(
++                        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Card2)
++                            .clickable { sheet = null; val idx = itemOf(b.ordinal); if (idx >= 0) scope.launch { state.animateScrollToItem((idx + head - 1).coerceAtLeast(0)) } }
++                            .padding(12.dp),
++                    ) {
++                        b.locator.page?.let { Text(partLabel(doc.format, it), fontSize = 12.sp, color = Muted) }
++                        Text(b.text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                     }
+                 }
+             }
+@@ -138,16 +308,157 @@ fun ReaderScreen(doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, t
+ }
+ 
+ @Composable
+-private fun Passage(b: Block, marked: Boolean) {
++private fun SheetAction(icon: Int, label: String, onClick: () -> Unit) {
++    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
++        Icon(kit(icon), null, Modifier.size(20.dp), tint = GoldText)
++        Spacer(Modifier.width(14.dp))
++        Text(label, fontSize = 16.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold)
++    }
++}
++
++/** Find in the file: the words, how many passages have them, and previous / next. */
++@Composable
++private fun FindBar(query: String, onQuery: (String) -> Unit, count: Int?, at: Int, onPrev: () -> Unit, onNext: () -> Unit, onClose: () -> Unit) {
++    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
++    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
++    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
++        androidx.compose.foundation.text.BasicTextField(
++            query, onQuery, singleLine = true,
++            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, color = TextHi),
++            cursorBrush = androidx.compose.ui.graphics.SolidColor(Pill),
++            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
++            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onNext() }),
++            modifier = Modifier.weight(1f).focusRequester(focus).clip(RoundedCornerShape(50)).background(Card).padding(horizontal = 16.dp, vertical = 12.dp),
++            decorationBox = { inner -> Box { if (query.isEmpty()) Text("Find in this file", color = Muted, fontSize = 16.sp); inner() } },
++        )
++        Text(
++            when (count) { null -> ""; 0 -> "None"; else -> "${at + 1} of $count" },
++            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 8.dp),
++        )
++        KitIconButton(app.smartconvo.R.drawable.nk_up, "Previous match", onClick = onPrev)
++        KitIconButton(app.smartconvo.R.drawable.nk_down, "Next match", onClick = onNext)
++        KitIconButton(app.smartconvo.R.drawable.nk_close, "Close find", onClick = onClose)
++    }
++}
++
++/** Aa: text size, line spacing and page tone, kept for every file. */
++@Composable
++private fun LookSheet(vm: AppViewModel) {
++    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
++        Text("Reading appearance", style = Type.title.copy(fontSize = 20.sp))
++        Overline("Text size")
++        Row(verticalAlignment = Alignment.CenterVertically) {
++            Text("A", fontSize = 14.sp, color = Muted)
++            androidx.compose.material3.Slider(
++                value = vm.readerTextSize, onValueChange = { vm.updateReaderLook(size = it) }, valueRange = 13f..26f, steps = 12,
++                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
++                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Pill, activeTrackColor = Pill, inactiveTrackColor = Card2),
++            )
++            Text("A", fontSize = 24.sp, color = Muted)
++        }
++        Overline("Line spacing")
++        val spacings = listOf(1.35f to "Compact", 1.6f to "Normal", 1.9f to "Airy")
++        KitChips(spacings.map { it.second }, spacings.indexOfFirst { kotlin.math.abs(it.first - vm.readerSpacing) < 0.05f }) { vm.updateReaderLook(spacing = spacings[it].first) }
++        Overline("Page")
++        val tones = listOf("theme" to "Theme", "paper" to "Paper", "sepia" to "Sepia", "night" to "Night")
++        KitChips(tones.map { it.second }, tones.indexOfFirst { it.first == vm.readerTone }) { vm.updateReaderLook(tone = tones[it].first) }
++        val t = readerTone(vm.readerTone)
++        Text(
++            "The tenant will pay the rent on or before the 5th of each month.", fontSize = vm.readerTextSize.sp, lineHeight = (vm.readerTextSize * vm.readerSpacing).sp, color = t.text,
++            modifier = Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.bg).padding(16.dp),
++        )
++    }
++}
++
++/** The player under the page: place and time left, speed, previous / play / next, sleep timer, close. */
++@Composable
++internal fun ListenBar(p: app.smartconvo.voice.ReadAloud, onSpeed: (Float) -> Unit, onClose: (() -> Unit)?) {
++    var speedMenu by remember { androidx.compose.runtime.mutableStateOf(false) }
++    var sleepMenu by remember { androidx.compose.runtime.mutableStateOf(false) }
++    Column(
++        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Card)
++            .drawBehind { drawRect(Line, size = androidx.compose.ui.geometry.Size(size.width, 1f)) }.padding(horizontal = 14.dp, vertical = 10.dp),
++    ) {
++        val total = p.parts.size.coerceAtLeast(1)
++        val left = app.smartconvo.engine.voice.ListenScript.minutesLeft(p.parts, p.index, p.rate)
++        Row(verticalAlignment = Alignment.CenterVertically) {
++            Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Card2)) {
++                Box(Modifier.fillMaxWidth(((p.index + 1f) / total).coerceIn(0f, 1f)).height(4.dp).background(Pill))
++            }
++            Spacer(Modifier.width(10.dp))
++            Text(
++                app.smartconvo.engine.voice.ListenScript.durationLabel(left) + " left" + when {
++                    p.sleepEndOfPage -> " · stops at page end"
++                    p.sleepAt != null -> " · sleep on"
++                    else -> ""
++                },
++                fontSize = 12.sp, color = Muted, maxLines = 1,
++            )
++        }
++        if (p.failed) Text("No voice is installed on this phone. Add one in Settings → Answers and voice.", fontSize = 13.sp, color = Danger, modifier = Modifier.padding(top = 6.dp))
++        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
++            Box {
++                Text(
++                    app.smartconvo.voice.ReadAloud.speedLabel(p.rate), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextHi,
++                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Card2).clickable(onClickLabel = "Speed") { speedMenu = true }.padding(horizontal = 12.dp, vertical = 9.dp),
++                )
++                androidx.compose.material3.DropdownMenu(speedMenu, { speedMenu = false }, containerColor = Card) {
++                    for (s in app.smartconvo.voice.ReadAloud.SPEEDS) androidx.compose.material3.DropdownMenuItem(
++                        text = { Text(app.smartconvo.voice.ReadAloud.speedLabel(s), fontWeight = if (s == p.rate) FontWeight.Bold else FontWeight.Normal) },
++                        onClick = { speedMenu = false; onSpeed(s) },
++                    )
++                }
++            }
++            KitIconButton(app.smartconvo.R.drawable.nk_prev, "Previous passage") { p.previous() }
++            Box(
++                Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Pill).clickable(onClickLabel = if (p.playing) "Pause" else "Play") { p.toggle() },
++                contentAlignment = Alignment.Center,
++            ) { Icon(kit(if (p.playing) app.smartconvo.R.drawable.nk_pause else app.smartconvo.R.drawable.nk_play), if (p.playing) "Pause" else "Play", Modifier.size(24.dp), tint = OnPill) }
++            KitIconButton(app.smartconvo.R.drawable.nk_next, "Next passage") { p.next() }
++            Box {
++                KitIconButton(app.smartconvo.R.drawable.nk_clock, "Sleep timer", tint = if (p.sleepAt != null || p.sleepEndOfPage) GoldText else TextHi) { sleepMenu = true }
++                androidx.compose.material3.DropdownMenu(sleepMenu, { sleepMenu = false }, containerColor = Card) {
++                    for ((m, label) in app.smartconvo.voice.ReadAloud.SLEEP) androidx.compose.material3.DropdownMenuItem(
++                        text = { Text(label) },
++                        onClick = { sleepMenu = false; if (m < 0) p.sleepAtEndOfPage() else p.sleepIn(m) },
++                    )
++                }
++            }
++            if (onClose != null) KitIconButton(app.smartconvo.R.drawable.nk_close, "Close player", onClick = onClose)
++        }
++    }
++}
++
++@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
++@Composable
++private fun Passage(
++    b: Block, marked: Boolean, reading: Boolean = false, word: IntRange? = null, find: String = "", bookmarked: Boolean = false,
++    tone: Tone? = null, textSize: Float = 16f, spacing: Float = 1.6f, onTap: () -> Unit = {}, onHold: () -> Unit = {},
++) {
++    val text = tone?.text ?: TextHi
+     // The cited passage: a gold rule in the margin and the faintest gold wash, like a reader's pencil mark.
+-    val mod = Modifier.fillMaxWidth().padding(vertical = 5.dp).let {
+-        if (marked) it.clip(RoundedCornerShape(8.dp)).background(Gold.copy(alpha = if (Colors.p.dark) 0.12f else 0.08f))
+-            .drawBehind { drawRect(Gold, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }
+-            .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp) else it
++    // The passage being read gets the same mark in the accent colour.
++    val rule = when { reading -> Pill; marked -> Gold; else -> null }
++    val mod = Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(8.dp))
++        .combinedClickable(onClickLabel = "Listen from here", onLongClickLabel = "Passage options", onClick = onTap, onLongClick = onHold).let {
++            if (rule != null) it.background(rule.copy(alpha = if (Colors.p.dark || tone?.bg == readerTone("night").bg) 0.14f else 0.09f))
++                .drawBehind { drawRect(rule, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }
++                .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp) else it
++        }
++    val shown = androidx.compose.ui.text.buildAnnotatedString {
++        append(b.text)
++        if (find.isNotEmpty()) {
++            var at = b.text.indexOf(find, ignoreCase = true)
++            while (at >= 0) { addStyle(androidx.compose.ui.text.SpanStyle(background = Gold.copy(alpha = 0.45f)), at, at + find.length); at = b.text.indexOf(find, at + find.length, ignoreCase = true) }
++        }
++        if (word != null && word.last < b.text.length) addStyle(androidx.compose.ui.text.SpanStyle(background = Pill.copy(alpha = 0.35f), fontWeight = FontWeight.SemiBold), word.first, word.last + 1)
+     }
+-    when (b.kind) {
+-        BlockKind.HEADING -> Text(b.text, mod.padding(top = 14.dp), style = Type.title.copy(fontSize = 24.sp, lineHeight = 30.sp), color = TextHi)
+-        else -> Text(b.text, mod, fontSize = 16.sp, lineHeight = 26.sp, color = TextHi.copy(alpha = 0.92f))
++    Box {
++        when (b.kind) {
++            BlockKind.HEADING -> Text(shown, mod.padding(top = 14.dp), style = Type.title.copy(fontSize = (textSize + 8).sp, lineHeight = ((textSize + 8) * 1.25f).sp), color = text)
++            else -> Text(shown, mod, fontSize = textSize.sp, lineHeight = (textSize * spacing).sp, color = text.copy(alpha = 0.92f))
++        }
++        if (bookmarked) Icon(kit(app.smartconvo.R.drawable.nk_flag), "Bookmarked", Modifier.align(Alignment.TopEnd).padding(top = 6.dp).size(14.dp), tint = GoldText)
+     }
+ }
+ 
+diff --git a/app/src/main/java/app/smartconvo/ui/SettingsScreen.kt b/app/src/main/java/app/smartconvo/ui/SettingsScreen.kt
+index f4c7d23..e99a365 100644
+--- a/app/src/main/java/app/smartconvo/ui/SettingsScreen.kt
++++ b/app/src/main/java/app/smartconvo/ui/SettingsScreen.kt
+@@ -69,6 +69,8 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
+     var editingName by remember { mutableStateOf(false) }
+ 
+     var picking by remember { mutableStateOf<String?>(null) }
++    var choosingVoice by remember { mutableStateOf(false) }
++    var editingSay by remember { mutableStateOf(false) }
+     val shell = LocalShell.current
+     // Morning Glacier 08: the account row above the groups; each group a white card of short rows with the value
+     // and a chevron on the right; overlines in the accent. Rows with a value open a short list to choose from.
+@@ -116,7 +118,9 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
+ 
+                 Section("Answers and voice") {
+                     SetRow("Talk to dore voice", VOICES.firstOrNull { it.first == vm.voiceLanguage }?.second ?: "English") { picking = "voice" }
+-                    SetRow("Speaking speed", "%.1f×".format(vm.speechRate)) { picking = "speed" }
++                    SetRow("Speaking speed", app.smartconvo.voice.ReadAloud.speedLabel(vm.speechRate)) { picking = "speed" }
++                    SetRow("Reading voice", vm.voiceName?.let { voiceLabel(it) } ?: "Best offline voice") { choosingVoice = true }
++                    SetRow("Say it like this", if (vm.pronunciations.isEmpty()) "None" else "${vm.pronunciations.size}") { editingSay = true }
+                     SwitchRow("Read answers aloud", null, vm.readAloud) { vm.updateReadAloud(it) }
+                     SwitchRow("Show sources under answers", null, vm.showSources) { vm.updateShowSources(it) }
+                 }
+@@ -155,7 +159,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
+     picking?.let { what ->
+         val (title, options, current) = when (what) {
+             "voice" -> Triple("Talk to dore voice", VOICES, vm.voiceLanguage)
+-            "speed" -> Triple("Speaking speed", SPEEDS.map { "%.2f".format(it) to "%.1f×".format(it) }, "%.2f".format(vm.speechRate))
++            "speed" -> Triple("Speaking speed", SPEEDS.map { "%.2f".format(it) to app.smartconvo.voice.ReadAloud.speedLabel(it) }, "%.2f".format(vm.speechRate))
+             "theme" -> Triple("Theme", THEMES, vm.theme)
+             "size" -> Triple("Text size", SIZES.map { "%.2f".format(it.first) to it.second }, "%.2f".format(SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.first ?: 1f))
+             else -> Triple("Where files are kept", listOf("phone" to "This phone only", "cloud" to "Phone and dore cloud"), vm.keepFiles ?: "")
+@@ -205,6 +209,8 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
+             confirmButton = { TextButton(onClick = { picking = null }) { Text("Done", color = Pill) } },
+         )
+     }
++    if (choosingVoice) VoicePicker(vm) { choosingVoice = false }
++    if (editingSay) SayItLikeThis(vm) { editingSay = false }
+     if (editingName) TextPrompt("Your name", "Shown in your greeting and on what you publish", vm.displayName.ifEmpty { CommunitiesEntry.accountName.orEmpty() }, "Save", onDismiss = { editingName = false }) {
+         if (it.isBlank()) "Enter a name" else { vm.updateDisplayName(it); editingName = false; null }
+     }
+@@ -246,7 +252,7 @@ private fun readable(bytes: Long): String = when {
+ }
+ 
+ private val VOICES = listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")
+-private val SPEEDS = listOf(0.8f, 0.9f, 1.0f, 1.2f, 1.4f)
++private val SPEEDS = app.smartconvo.voice.ReadAloud.SPEEDS
+ private val THEMES = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
+ private val SIZES = listOf(0.9f to "Small", 1.0f to "Default", 1.15f to "Large", 1.3f to "Larger")
+ 
+@@ -342,3 +348,98 @@ private fun Action(title: String, subtitle: String?, color: Color, onClick: () -
+         if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
+     }
+ }
++
++
++/** "en-in-x-ene-local" → "Voice ENE (India)": installed voice names are system ids, so show something readable. */
++private fun voiceLabel(name: String): String {
++    val parts = name.split('-')
++    val region = parts.getOrNull(1)?.uppercase()?.let { java.util.Locale("", it).displayCountry }?.takeIf { it.isNotBlank() }
++    val id = parts.getOrNull(3)?.uppercase() ?: name
++    return "Voice $id" + (region?.let { " ($it)" } ?: "")
++}
++
++/**
++ * Reading voice: every installed voice for dore's language, marked offline or online, with a sample to
++ * hear before choosing (dore's take on a voice library; only the phone's own voices, nothing downloaded by dore).
++ */
++@Composable
++private fun VoicePicker(vm: AppViewModel, onDone: () -> Unit) {
++    val context = androidx.compose.ui.platform.LocalContext.current
++    var voices by remember { mutableStateOf<List<android.speech.tts.Voice>?>(null) }
++    val tts = remember {
++        var holder: android.speech.tts.TextToSpeech? = null
++        holder = android.speech.tts.TextToSpeech(context.applicationContext) { status ->
++            val t = holder ?: return@TextToSpeech
++            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
++                val lang = java.util.Locale.forLanguageTag(vm.voiceLanguage).language
++                voices = runCatching { t.voices.orEmpty().filter { it.locale.language == lang && !it.features.orEmpty().contains("notInstalled") } }
++                    .getOrDefault(emptyList()).sortedWith(compareBy<android.speech.tts.Voice> { it.isNetworkConnectionRequired }.thenByDescending { it.quality }.thenBy { it.name })
++            } else voices = emptyList()
++        }
++        holder
++    }
++    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { tts.stop(); tts.shutdown() } }
++    AlertDialog(
++        onDismissRequest = onDone, containerColor = Card,
++        title = { Text("Reading voice") },
++        text = {
++            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
++                Text("Used for Listen, read-along and answers read aloud. Offline voices work without the internet.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
++                val list = voices
++                when {
++                    list == null -> Text("Looking for voices…", color = Muted)
++                    list.isEmpty() -> Text("No voice for this language is installed. Use Get voice packs under Talk to dore voice.", color = Muted)
++                }
++                Row(
++                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { vm.updateVoiceName(null) }.padding(horizontal = 8.dp),
++                    verticalAlignment = Alignment.CenterVertically,
++                ) {
++                    androidx.compose.material3.RadioButton(vm.voiceName == null, null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Pill))
++                    Spacer(Modifier.width(10.dp))
++                    Text("Best offline voice (dore picks)", fontSize = 16.sp)
++                }
++                list.orEmpty().forEach { v ->
++                    Row(
++                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).clickable { vm.updateVoiceName(v.name) }.padding(horizontal = 8.dp),
++                        verticalAlignment = Alignment.CenterVertically,
++                    ) {
++                        androidx.compose.material3.RadioButton(vm.voiceName == v.name, null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Pill))
++                        Spacer(Modifier.width(10.dp))
++                        Column(Modifier.weight(1f)) {
++                            Text(voiceLabel(v.name), fontSize = 16.sp)
++                            Text(if (v.isNetworkConnectionRequired) "Needs internet" else "Offline", fontSize = 12.sp, color = if (v.isNetworkConnectionRequired) Muted else Ok)
++                        }
++                        TextButton(onClick = {
++                            runCatching { tts.voice = v; tts.setSpeechRate(vm.speechRate); tts.speak("This is how dore will read your files.", android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "sample") }
++                        }) { Text("Hear", color = Pill) }
++                    }
++                }
++            }
++        },
++        confirmButton = { TextButton(onClick = onDone) { Text("Done", color = Pill) } },
++    )
++}
++
++/** Say it like this: words the voice should say differently, whole words only ("GST" → "G S T", "Arvind" → "Ar-vind"). */
++@Composable
++private fun SayItLikeThis(vm: AppViewModel, onDone: () -> Unit) {
++    val rows = remember { androidx.compose.runtime.mutableStateListOf<Pair<String, String>>().apply { addAll(vm.pronunciations.toList()); add("" to "") } }
++    AlertDialog(
++        onDismissRequest = onDone, containerColor = Card,
++        title = { Text("Say it like this") },
++        text = {
++            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
++                Text("For names, short forms and terms the voice gets wrong. Used when dore reads aloud.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
++                rows.forEachIndexed { i, (word, say) ->
++                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
++                        androidx.compose.material3.OutlinedTextField(word, { rows[i] = it.take(40) to rows[i].second; if (i == rows.lastIndex && it.isNotBlank()) rows.add("" to "") }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Word") })
++                        Text("→", Modifier.padding(horizontal = 6.dp), color = Muted)
++                        androidx.compose.material3.OutlinedTextField(say, { rows[i] = rows[i].first to it.take(60) }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Say") })
++                    }
++                }
++            }
++        },
++        confirmButton = { TextButton(onClick = { vm.updatePronunciations(rows.filter { it.first.isNotBlank() && it.second.isNotBlank() }.toMap()); onDone() }) { Text("Save", color = Pill) } },
++        dismissButton = { TextButton(onClick = onDone) { Text("Cancel", color = TextHi) } },
++    )
++}
+diff --git a/app/src/main/java/app/smartconvo/ui/TalkScreen.kt b/app/src/main/java/app/smartconvo/ui/TalkScreen.kt
+index faa7e67..3dfca77 100644
+--- a/app/src/main/java/app/smartconvo/ui/TalkScreen.kt
++++ b/app/src/main/java/app/smartconvo/ui/TalkScreen.kt
+@@ -118,7 +118,7 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit, stackId: Str
+     var shownSeq by remember { mutableStateOf<Long?>(null) }
+     var ended by remember { mutableStateOf(false) }
+     LaunchedEffect(vm.speechRate) { speaker.rate = vm.speechRate }
+-    LaunchedEffect(vm.voiceLanguage) { delay(400); speaker.language(vm.voiceLanguage) }
++    LaunchedEffect(vm.voiceLanguage, vm.voiceName) { delay(400); speaker.language(vm.voiceLanguage); speaker.useVoice(vm.voiceName) }
+     DisposableEffect(Unit) { onDispose { speech.stop(); speaker.stop(); speaker.shutdown() } }
+     fun end() { if (!ended) { ended = true; speech.stop(); speaker.stop(); onEnd() } }
+     BackHandler { end() }
+@@ -185,21 +185,17 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit, stackId: Str
+     }
+ 
+     // ------------------------------------------------------------------ Listen: read the file aloud
+-    val passages = remember(doc) { doc?.blocks.orEmpty().filter { it.kind != BlockKind.FURNITURE && it.text.isNotBlank() } }
+-    var index by rememberSaveable { mutableIntStateOf(0) }
+-    var playing by remember { mutableStateOf(false) }
+-    DisposableEffect(speaker) {
+-        val main = android.os.Handler(android.os.Looper.getMainLooper())
+-        speaker.onUtteranceDone = { id -> if (id.startsWith("p")) main.post { index = (id.removePrefix("p").toIntOrNull() ?: index) + 1 } }
+-        onDispose { speaker.onUtteranceDone = null }
+-    }
+-    LaunchedEffect(playing, index, listenMode) {
+-        if (!listenMode || !playing) return@LaunchedEffect
+-        if (index >= passages.size) { playing = false; index = 0; return@LaunchedEffect }
+-        speaker.speak(passages[index].text, "p$index")
+-    }
++    // dore's read-aloud player (word highlight, speed, sleep timer, resume where you stopped); see ReadAloud.
++    val parts = remember(doc, vm.pronunciations) { doc?.let { app.smartconvo.engine.voice.ListenScript.build(it, vm.pronunciations) }.orEmpty() }
++    var player by remember(doc) { mutableStateOf<app.smartconvo.voice.ReadAloud?>(null) }
++    DisposableEffect(doc) { onDispose { player?.shutdown() } }
+     LaunchedEffect(listenMode) {
+-        if (listenMode) { speech.stop(); speaker.stop(); state = Voice.READY } else { playing = false; speaker.stop() }
++        if (listenMode) {
++            speech.stop(); speaker.stop(); state = Voice.READY
++            if (player == null && doc != null && parts.isNotEmpty()) player = app.smartconvo.voice.ReadAloud(
++                context, parts, vm.listenPlace(doc.docId), vm.speechRate, vm.voiceLanguage, vm.voiceName,
++            ) { vm.saveListenPlace(doc.docId, it) }
++        } else player?.pause()
+     }
+ 
+     val body: @Composable () -> Unit = {
+@@ -229,7 +225,7 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit, stackId: Str
+                     if (turn == null) Suggestions(vm, docId, stackId) { ask(it) } else Exchange(vm, turn, heard)
+                     note?.let { Text(it, fontSize = 13.sp, color = Danger, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)) }
+                     // Read the file aloud, from the top or where you left off.
+-                    if (passages.isNotEmpty()) Row(
++                    if (parts.isNotEmpty()) Row(
+                         Modifier.padding(top = 14.dp).clip(CircleShape).clickable { listenMode = true }.padding(horizontal = 14.dp, vertical = 10.dp),
+                         verticalAlignment = Alignment.CenterVertically,
+                     ) {
+@@ -268,15 +264,15 @@ fun TalkScreen(vm: AppViewModel, docId: String?, onEnd: () -> Unit, stackId: Str
+                     Spacer(Modifier.width(6.dp))
+                     Text("Back to Talk", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Pill)
+                 }
+-                ListenPane(
+-                    vm, doc, passages, index, playing,
+-                    onSeek = { speaker.stop(); index = it },
+-                    onPlay = { playing = !playing; if (!playing) speaker.stop() },
+-                    onOpen = {
+-                        val p = passages.getOrNull(index)
+-                        if (vm.originals.has(doc.docId)) nav.push(Dest.FileView(doc.docId)) else nav.push(Dest.WhatDoreRead(doc.docId, p?.ordinal))
+-                    },
+-                )
++                player?.let { p ->
++                    ListenPane(
++                        vm, doc, p,
++                        onOpen = {
++                            val part = p.parts.getOrNull(p.index)
++                            if (vm.originals.has(doc.docId)) nav.push(Dest.FileView(doc.docId)) else nav.push(Dest.WhatDoreRead(doc.docId, part?.ordinal))
++                        },
++                    )
++                }
+             }
+         }
+     }
+@@ -426,61 +422,64 @@ private fun Exchange(vm: AppViewModel, turn: ChatTurn, heard: String) {
+     }
+ }
+ 
+-/** Listen (kit 06 Read aloud): the passage being read on its page, the line large below, a scrubber and controls. */
++/** Listen (kit 06 Read aloud): the passage being read on its page, the line large below with the word being said lit, and the player. */
+ @Composable
+-private fun ColumnScope.ListenPane(
+-    vm: AppViewModel, doc: DocumentRevision, passages: List<Block>, index: Int, playing: Boolean,
+-    onSeek: (Int) -> Unit, onPlay: () -> Unit, onOpen: () -> Unit,
+-) {
+-    val p = passages.getOrNull(index.coerceIn(0, (passages.size - 1).coerceAtLeast(0)))
++private fun ColumnScope.ListenPane(vm: AppViewModel, doc: DocumentRevision, p: app.smartconvo.voice.ReadAloud, onOpen: () -> Unit) {
++    val parts = p.parts
++    val index = p.index
++    val part = parts.getOrNull(index)
++    val tone = readerTone(if (Colors.p.dark) "night" else "paper")
+     Spacer(Modifier.height(16.dp))
+     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).border(1.dp, Line, RoundedCornerShape(19.dp))) {
+         Row(Modifier.fillMaxWidth().background(Card).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+             Icon(painterResource(R.drawable.nk_file), null, Modifier.size(18.dp), tint = GoldText)
+             Spacer(Modifier.width(10.dp))
+             Text(vm.titleOf(doc.docId), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+-            p?.locator?.page?.let { pg -> Text("Page $pg" + (doc.pageCount?.let { " of $it" } ?: ""), fontSize = 13.sp, color = Muted) }
++            part?.page?.let { pg -> Text("Page $pg" + (doc.pageCount?.let { " of $it" } ?: ""), fontSize = 13.sp, color = Muted) }
+             Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onOpen).semantics { contentDescription = "Open the file at this passage"; role = Role.Button }, contentAlignment = Alignment.Center) {
+                 Icon(painterResource(R.drawable.nk_expand), null, Modifier.size(18.dp), tint = TextHi)
+             }
+         }
+-        // The page: the passages around the one being read, the current one marked like the kit.
+-        Column(Modifier.fillMaxWidth().height(220.dp).background(Color(0xFFFBF8F1)).padding(16.dp), verticalArrangement = Arrangement.Center) {
++        // The page: the passages around the one being read, the current one marked like the kit (paper by day, night in dark mode).
++        Column(Modifier.fillMaxWidth().height(200.dp).background(tone.bg).padding(16.dp), verticalArrangement = Arrangement.Center) {
+             for (k in (index - 1)..(index + 1)) {
+-                val b = passages.getOrNull(k) ?: continue
++                val b = parts.getOrNull(k) ?: continue
+                 val now = k == index
+                 Text(
+-                    b.text, maxLines = if (now) 4 else 2, overflow = TextOverflow.Ellipsis,
++                    b.shown, maxLines = if (now) 4 else 2, overflow = TextOverflow.Ellipsis,
+                     fontSize = if (now) 17.sp else 14.sp, fontWeight = if (now) FontWeight.Bold else FontWeight.Normal,
+-                    color = if (now) Color(0xFF2A2418) else Color(0xFF8A847A),
+-                    modifier = Modifier.padding(vertical = 4.dp).then(
+-                        if (now) Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFF2E9CB)).border(2.dp, Color(0xFFB07F1E), RoundedCornerShape(12.dp)).padding(12.dp) else Modifier,
++                    color = if (now) tone.text else tone.muted,
++                    modifier = Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).clickable { p.seek(k) }.then(
++                        if (now) Modifier.background(Pill.copy(alpha = 0.12f)).border(2.dp, Pill, RoundedCornerShape(12.dp)).padding(12.dp) else Modifier,
+                     ),
+                 )
+             }
+         }
+     }
+-    Spacer(Modifier.height(18.dp))
+-    FaceWordmark(if (playing) Voice.SPEAKING else Voice.READY, 0f, size = 34f)
++    Spacer(Modifier.height(14.dp))
++    // The line being read, large, with the word being said lit.
++    val w = p.word
+     Text(
+-        p?.text.orEmpty(), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp, maxLines = 5, overflow = TextOverflow.Ellipsis,
+-        modifier = Modifier.weight(1f).padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
++        buildAnnotatedString {
++            val t = part?.shown.orEmpty()
++            append(t)
++            if (w != null && w.last < t.length) addStyle(SpanStyle(background = Pill.copy(alpha = 0.3f), color = GoldText), w.first, w.last + 1)
++        },
++        fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp, maxLines = 6, overflow = TextOverflow.Ellipsis,
++        modifier = Modifier.weight(1f).padding(top = 4.dp).verticalScroll(rememberScrollState()),
+     )
+     Row(verticalAlignment = Alignment.CenterVertically) {
+         Text("${index + 1}", fontSize = 13.sp, color = Muted)
+         Slider(
+-            value = index.toFloat().coerceAtMost((passages.size - 1).coerceAtLeast(1).toFloat()), onValueChange = { onSeek(it.toInt()) },
+-            valueRange = 0f..(passages.size - 1).coerceAtLeast(1).toFloat(),
++            value = index.toFloat().coerceAtMost((parts.size - 1).coerceAtLeast(1).toFloat()), onValueChange = { p.seek(it.toInt()) },
++            valueRange = 0f..(parts.size - 1).coerceAtLeast(1).toFloat(),
+             modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+             colors = SliderDefaults.colors(thumbColor = Pill, activeTrackColor = Pill, inactiveTrackColor = Card2),
+         )
+-        Text("${passages.size}", fontSize = 13.sp, color = Muted)
+-    }
+-    Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+-        RoundControl(R.drawable.nk_prev, "Previous passage", Card, TextHi, 56.dp) { onSeek((index - 1).coerceAtLeast(0)) }
+-        RoundControl(if (playing) R.drawable.nk_pause else R.drawable.nk_play, if (playing) "Pause" else "Read aloud", Pill, OnPill, 72.dp, onPlay)
+-        RoundControl(R.drawable.nk_forward, "Next passage", Card, TextHi, 56.dp) { onSeek((index + 1).coerceAtMost(passages.size - 1)) }
++        Text("${parts.size}", fontSize = 13.sp, color = Muted)
+     }
++    ListenBar(p, onSpeed = { vm.updateSpeechRate(it); p.speed(it) }, onClose = null)
++    Spacer(Modifier.height(8.dp))
+ }
+ 
+ @Composable
+diff --git a/app/src/main/java/app/smartconvo/voice/ReadAloud.kt b/app/src/main/java/app/smartconvo/voice/ReadAloud.kt
+new file mode 100644
+index 0000000..9e1252e
+--- /dev/null
++++ b/app/src/main/java/app/smartconvo/voice/ReadAloud.kt
+@@ -0,0 +1,166 @@
++package app.smartconvo.voice
++
++import android.content.Context
++import android.os.Handler
++import android.os.Looper
++import android.speech.tts.TextToSpeech
++import android.speech.tts.UtteranceProgressListener
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import app.smartconvo.engine.voice.ListenScript
++import java.util.Locale
++
++/**
++ * dore's read-aloud player: reads a [ListenScript] part by part with the phone's own voice, reports the
++ * word being said (for the moving highlight), and keeps speed, a sleep timer and the place you stopped.
++ * Shared by the reader (read along) and Listen (in Talk). No audio leaves the phone.
++ */
++class ReadAloud(
++    context: Context,
++    val parts: List<ListenScript.Part>,
++    start: Int,
++    rate: Float,
++    private val language: String,
++    private val voiceName: String?,
++    /** Called with the part index whenever the place changes, so it can be saved for next time. */
++    private val onPlace: (Int) -> Unit,
++) : TextToSpeech.OnInitListener {
++    private val main = Handler(Looper.getMainLooper())
++    private val tts = TextToSpeech(context.applicationContext, this)
++
++    var ready by mutableStateOf(false); private set
++    var failed by mutableStateOf(false); private set
++    var index by mutableIntStateOf(start.coerceIn(0, (parts.size - 1).coerceAtLeast(0))); private set
++    var playing by mutableStateOf(false); private set
++    /** The word being said, as a range of the current part's shown text. */
++    var word by mutableStateOf<IntRange?>(null); private set
++    var rate by mutableFloatStateOf(rate); private set
++    /** When the sleep timer stops playback (uptime millis), or null. */
++    var sleepAt by mutableStateOf<Long?>(null); private set
++    /** Stop when the current page ends (the sleep timer's "end of page"). */
++    var sleepEndOfPage by mutableStateOf(false); private set
++
++    // Each start bumps the generation, so callbacks from an utterance that was cut off are ignored.
++    private var generation = 0
++    private var chunkStarts = IntArray(0)
++    private var chunkCount = 0
++
++    override fun onInit(status: Int) {
++        if (status != TextToSpeech.SUCCESS) { main.post { failed = true }; return }
++        runCatching { tts.setLanguage(Locale.forLanguageTag(language)) }
++        val voices = runCatching { tts.voices.orEmpty() }.getOrDefault(emptySet())
++        val chosen = voices.firstOrNull { it.name == voiceName }
++            ?: voices.filter { it.locale.toLanguageTag() == language && !it.isNetworkConnectionRequired }.maxByOrNull { it.quality }
++            ?: voices.filter { it.locale.language == Locale.forLanguageTag(language).language && !it.isNetworkConnectionRequired }.maxByOrNull { it.quality }
++        if (chosen != null) runCatching { tts.voice = chosen }
++        tts.setSpeechRate(rate)
++        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
++            override fun onStart(utteranceId: String?) = Unit
++            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
++                val (gen, part, chunk) = parse(utteranceId) ?: return
++                main.post {
++                    if (gen != generation || part != index) return@post
++                    val offset = chunkStarts.getOrElse(chunk) { 0 } + start
++                    word = parts.getOrNull(part)?.let { ListenScript.wordAt(it, offset) }
++                }
++            }
++            override fun onDone(utteranceId: String?) {
++                val (gen, part, chunk) = parse(utteranceId) ?: return
++                main.post { if (gen == generation && part == index && chunk == chunkCount - 1) finished() }
++            }
++            @Deprecated("Deprecated in Java") override fun onError(utteranceId: String?) { main.post { if (parse(utteranceId)?.first == generation) { playing = false; word = null } } }
++        })
++        main.post { ready = true; if (playing) speakCurrent() }
++    }
++
++    private fun parse(id: String?): Triple<Int, Int, Int>? {
++        val p = id?.split('_') ?: return null
++        if (p.size != 4 || p[0] != "r") return null
++        return Triple(p[1].toIntOrNull() ?: return null, p[2].toIntOrNull() ?: return null, p[3].toIntOrNull() ?: return null)
++    }
++
++    private fun speakCurrent() {
++        val part = parts.getOrNull(index) ?: return
++        generation++
++        word = null
++        val pieces = ListenScript.chunks(part.spoken, minOf(1200, TextToSpeech.getMaxSpeechInputLength() - 1))
++        chunkCount = pieces.size
++        chunkStarts = IntArray(pieces.size)
++        var at = 0
++        pieces.forEachIndexed { k, s ->
++            val found = part.spoken.indexOf(s, at).takeIf { it >= 0 } ?: at
++            chunkStarts[k] = found
++            at = found + s.length
++            tts.speak(s, if (k == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "r_${generation}_${index}_$k")
++        }
++    }
++
++    private fun finished() {
++        val next = index + 1
++        if (next >= parts.size) { playing = false; word = null; sleepEndOfPage = false; return }
++        val pageEnds = parts[next].page != parts[index].page
++        index = next; onPlace(next)
++        val now = android.os.SystemClock.uptimeMillis()
++        if ((sleepEndOfPage && pageEnds) || (sleepAt?.let { now >= it } == true)) { stopForSleep(); return }
++        if (playing && ready) speakCurrent()
++    }
++
++    private val sleepTick = Runnable { if (playing) stopForSleep() }
++    private fun stopForSleep() { pause(); sleepAt = null; sleepEndOfPage = false }
++
++    fun play() {
++        if (parts.isEmpty()) return
++        if (index >= parts.size) index = 0
++        playing = true
++        if (ready) speakCurrent()
++    }
++
++    fun pause() {
++        playing = false
++        generation++
++        if (ready) tts.stop()
++    }
++
++    fun toggle() = if (playing) pause() else play()
++
++    /** Moves to part [i]; keeps playing if it was playing. */
++    fun seek(i: Int) {
++        if (parts.isEmpty()) return
++        index = i.coerceIn(0, parts.size - 1); word = null; onPlace(index)
++        if (playing) { if (ready) speakCurrent() } else generation++
++    }
++
++    fun next() = seek(index + 1)
++    fun previous() = seek(index - 1)
++
++    /** Speed for this player; the current part restarts at the new pace. */
++    fun speed(r: Float) {
++        rate = r
++        if (ready) { tts.setSpeechRate(r); if (playing) speakCurrent() }
++    }
++
++    /** Stops after [minutes] (0 turns the timer off). */
++    fun sleepIn(minutes: Int) {
++        main.removeCallbacks(sleepTick)
++        sleepEndOfPage = false
++        sleepAt = if (minutes <= 0) null else android.os.SystemClock.uptimeMillis() + minutes * 60_000L
++        sleepAt?.let { main.postAtTime(sleepTick, it) }
++    }
++
++    fun sleepAtEndOfPage() { main.removeCallbacks(sleepTick); sleepAt = null; sleepEndOfPage = true }
++
++    fun shutdown() {
++        main.removeCallbacks(sleepTick)
++        playing = false
++        runCatching { tts.stop(); tts.shutdown() }
++    }
++
++    companion object {
++        val SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
++        val SLEEP = listOf(0 to "Off", 5 to "5 min", 15 to "15 min", 30 to "30 min", 60 to "1 hour", -1 to "End of page")
++        fun speedLabel(r: Float) = (if (r % 1f == 0f) "%.0f".format(r) else "%.2f".format(r).trimEnd('0')) + "×"
++    }
++}
+diff --git a/app/src/main/java/app/smartconvo/voice/Voice.kt b/app/src/main/java/app/smartconvo/voice/Voice.kt
+index 257dad7..8b29fdf 100644
+--- a/app/src/main/java/app/smartconvo/voice/Voice.kt
++++ b/app/src/main/java/app/smartconvo/voice/Voice.kt
+@@ -123,6 +123,13 @@ class Speaker(context: Context, private val onSpeaking: (Boolean) -> Unit = {})
+         return r >= TextToSpeech.LANG_AVAILABLE
+     }
+ 
++    /** Uses the installed voice chosen in Settings (by its system name); false when it isn't on the phone. */
++    fun useVoice(name: String?): Boolean {
++        if (!ready || name == null) return false
++        val v = runCatching { tts.voices.orEmpty().firstOrNull { it.name == name } }.getOrNull() ?: return false
++        return runCatching { tts.voice = v; true }.getOrDefault(false)
++    }
++
+     fun speak(text: String) {
+         if (ready) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "answer")
+     }
+diff --git a/engine/src/main/kotlin/app/smartconvo/engine/voice/ListenScript.kt b/engine/src/main/kotlin/app/smartconvo/engine/voice/ListenScript.kt
+new file mode 100644
+index 0000000..287011c
+--- /dev/null
++++ b/engine/src/main/kotlin/app/smartconvo/engine/voice/ListenScript.kt
+@@ -0,0 +1,170 @@
++package app.smartconvo.engine.voice
++
++import app.smartconvo.engine.Block
++import app.smartconvo.engine.BlockKind
++import app.smartconvo.engine.DocumentRevision
++import app.smartconvo.engine.structure.PageKinds
++
++/**
++ * What Listen reads, in order, built from a document's own blocks (dore's read-aloud, after the
++ * listen-while-you-read idea in ElevenReader and other reader apps; own code, on-device voices only).
++ *
++ * One [Part] per heading or passage, and one per table row (said as "Column: value"), so a table is
++ * heard as sentences instead of loose cells. Page furniture and garbled OCR are left out, and a map or
++ * plan page is one short note. [Part.spoken] is what the voice says, [Part.shown] what the screen shows;
++ * [wordAt] maps the voice's position back to a word on screen for the moving highlight.
++ */
++object ListenScript {
++    enum class Kind { HEADING, TEXT, ROW, NOTE }
++
++    data class Part(
++        val index: Int,
++        /** First block of the part, for jumping between the reader and the player. */
++        val ordinal: Int,
++        /** Every block the part covers (a table row covers its cells). */
++        val ordinals: Set<Int>,
++        val page: Int?,
++        val kind: Kind,
++        val shown: String,
++        val spoken: String,
++    ) {
++        val words: Int get() = WORD.findAll(spoken).count()
++    }
++
++    /** Builds the script. [say] is the person's pronunciation list ("GST" → "G S T"), applied as whole words. */
++    fun build(doc: DocumentRevision, say: Map<String, String> = emptyMap()): List<Part> {
++        val out = mutableListOf<Part>()
++        val pictures = PageKinds.pictures(doc)
++        val blocks = doc.blocks
++        var i = 0
++        fun add(ordinal: Int, ordinals: Set<Int>, page: Int?, kind: Kind, shown: String, spoken: String) {
++            if (spoken.isBlank()) return
++            out += Part(out.size, ordinal, ordinals, page, kind, shown, spoken)
++        }
++        while (i < blocks.size) {
++            val b = blocks[i]
++            val page = b.locator.page
++            if (b.kind == BlockKind.FURNITURE || b.text.isBlank()) { i++; continue }
++            val picture = page?.let { pictures[it] }
++            if (picture != null) {
++                val onPage = mutableSetOf<Int>()
++                while (i < blocks.size && blocks[i].locator.page == page) { onPage += blocks[i].ordinal; i++ }
++                val note = picture.word.replaceFirstChar { it.uppercase() } + " page. Its labels are skipped."
++                add(b.ordinal, onPage, page, Kind.NOTE, note, note)
++                continue
++            }
++            if (b.kind == BlockKind.CELL && b.locator.table != null) {
++                val table = b.locator.table
++                val cells = mutableListOf<Block>()
++                while (i < blocks.size && blocks[i].kind == BlockKind.CELL && blocks[i].locator.table == table) { cells += blocks[i]; i++ }
++                tableParts(cells).forEach { (cs, shown, spoken) ->
++                    add(cs.first().ordinal, cs.map { it.ordinal }.toSet(), cs.first().locator.page, Kind.ROW, shown, voice(spoken, say))
++                }
++                continue
++            }
++            if (PageKinds.garbled(b.text)) { i++; continue }
++            val text = b.text.replace(Regex("\\s+"), " ").trim()
++            if (b.kind == BlockKind.HEADING) {
++                // A heading ends with a stop so the voice pauses before the passage under it.
++                add(b.ordinal, setOf(b.ordinal), page, Kind.HEADING, text, voice(text.trimEnd(':') + if (text.last() in ".!?") "" else ".", say))
++            } else add(b.ordinal, setOf(b.ordinal), page, Kind.TEXT, text, voice(text, say))
++            i++
++        }
++        return out
++    }
++
++    /** Table cells → rows. The first row is the header when it looks like one; each data row is "Header: value; …". */
++    private fun tableParts(cells: List<Block>): List<Triple<List<Block>, String, String>> {
++        val rows = cells.groupBy { it.locator.row ?: 0 }.toSortedMap().values.map { r -> r.sortedBy { it.locator.column ?: 0 } }
++            .map { r -> r.filter { it.text.isNotBlank() && !PageKinds.garbled(it.text) } }.filter { it.isNotEmpty() }
++        if (rows.isEmpty()) return emptyList()
++        val first = rows.first()
++        val headerRow = first.any { it.role == "HEADER" } || (rows.size > 1 && first.none { c -> c.text.any { it.isDigit() } })
++        val headers: Map<Int, String> = if (headerRow) first.associate { (it.locator.column ?: 0) to it.text.trim() } else emptyMap()
++        val body = if (headerRow) rows.drop(1) else rows
++        val out = mutableListOf<Triple<List<Block>, String, String>>()
++        if (headerRow) {
++            val names = first.joinToString(", ") { it.text.trim() }
++            out += Triple(first, first.joinToString(" · ") { it.text.trim() }, "A table with columns $names.")
++        }
++        for (r in body) {
++            val shown = r.joinToString(" · ") { it.text.trim() }
++            val spoken = r.joinToString("; ") { c ->
++                val h = (c.header ?: headers[c.locator.column ?: 0])?.trim()?.trimEnd(':')
++                if (h.isNullOrBlank() || h.equals(c.text.trim(), ignoreCase = true)) c.text.trim() else "$h: ${c.text.trim()}"
++            } + "."
++            out += Triple(r, shown, spoken)
++        }
++        return out
++    }
++
++    /**
++     * The words the voice says for [text]: units and short forms in full, rupee amounts as rupees,
++     * links and bullet marks left out, then the person's own pronunciations.
++     */
++    fun voice(text: String, say: Map<String, String> = emptyMap()): String {
++        var t = text
++        t = RUPEE_BEFORE.replace(t) { m -> m.groupValues[1] + " rupees" }
++        t = URL.replace(t, "link")
++        t = EMAIL.replace(t) { it.value.replace("@", " at ").replace(".", " dot ") }
++        t = BULLET.replace(t, "")
++        t = t.replace(" & ", " and ").replace("e.g.", "for example").replace("i.e.", "that is")
++        t = SpokenUnits.expand(t)
++        for ((from, to) in say) {
++            if (from.isBlank()) continue
++            t = Regex("(?i)(?<![\\p{L}\\d])" + Regex.escape(from.trim()) + "(?![\\p{L}\\d])").replace(t, Regex.escapeReplacement(to.trim()))
++        }
++        return t.replace(Regex("\\s{2,}"), " ").trim()
++    }
++
++    /** Splits long text for the phone's voice (which refuses very long input), on sentence ends where it can. */
++    fun chunks(text: String, max: Int = 1200): List<String> {
++        if (text.length <= max) return listOf(text)
++        val out = mutableListOf<String>()
++        var rest = text
++        while (rest.length > max) {
++            val window = rest.substring(0, max)
++            val cut = listOf(window.lastIndexOf(". "), window.lastIndexOf("? "), window.lastIndexOf("! "), window.lastIndexOf("; "))
++                .maxOrNull()?.takeIf { it > max / 3 }?.plus(1) ?: window.lastIndexOf(' ').takeIf { it > max / 3 } ?: max
++            out += rest.substring(0, cut).trim()
++            rest = rest.substring(cut).trim()
++        }
++        if (rest.isNotBlank()) out += rest
++        return out
++    }
++
++    /**
++     * The word on screen for the voice's position [spokenStart] in [part]. Exact when the spoken text
++     * equals the shown text; otherwise the same word count into the passage, which stays within a word
++     * or two when a unit or amount was said in full.
++     */
++    fun wordAt(part: Part, spokenStart: Int): IntRange? {
++        val shownWords = WORD.findAll(part.shown).map { it.range }.toList()
++        if (shownWords.isEmpty()) return null
++        if (part.spoken == part.shown) return shownWords.firstOrNull { spokenStart <= it.last } ?: shownWords.last()
++        val n = WORD.findAll(part.spoken.substring(0, spokenStart.coerceIn(0, part.spoken.length))).count()
++        val total = WORD.findAll(part.spoken).count().coerceAtLeast(1)
++        val k = (n.toLong() * shownWords.size / total).toInt().coerceIn(0, shownWords.size - 1)
++        return shownWords[k]
++    }
++
++    /** Minutes to finish from part [from], at 160 words a minute times [rate] (the phone voice's usual pace). */
++    fun minutesLeft(parts: List<Part>, from: Int, rate: Float): Int {
++        val words = parts.drop(from.coerceAtLeast(0)).sumOf { it.words }
++        return kotlin.math.ceil(words / (WPM * rate.coerceAtLeast(0.25f))).toInt()
++    }
++
++    /** "1 h 05 min", "12 min", "under a minute". */
++    fun durationLabel(minutes: Int): String = when {
++        minutes <= 0 -> "under a minute"
++        minutes < 60 -> "$minutes min"
++        else -> "${minutes / 60} h ${"%02d".format(minutes % 60)} min"
++    }
++
++    private const val WPM = 160.0
++    private val WORD = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}'’.,:/%-]*")
++    private val RUPEE_BEFORE = Regex("(?:₹|\\bRs\\.?|\\bINR)\\s?([0-9][0-9,]*(?:\\.[0-9]+)?(?:\\s?(?:lakh|crore|k)\\b)?)")
++    private val URL = Regex("(?i)\\b(?:https?://|www\\.)\\S+")
++    private val EMAIL = Regex("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+")
++    private val BULLET = Regex("(?m)^\\s*[•·▪◦●○\\-–*]\\s+")
++}
+diff --git a/engine/src/test/kotlin/app/smartconvo/engine/voice/ListenScriptTest.kt b/engine/src/test/kotlin/app/smartconvo/engine/voice/ListenScriptTest.kt
+new file mode 100644
+index 0000000..c7c6a1c
+--- /dev/null
++++ b/engine/src/test/kotlin/app/smartconvo/engine/voice/ListenScriptTest.kt
+@@ -0,0 +1,65 @@
++package app.smartconvo.engine.voice
++
++import app.smartconvo.engine.Block
++import app.smartconvo.engine.BlockKind
++import app.smartconvo.engine.DocFormat
++import app.smartconvo.engine.DocumentRevision
++import app.smartconvo.engine.ExtractionNotes
++import app.smartconvo.engine.SourceLocator
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertTrue
++
++class ListenScriptTest {
++    private fun doc(vararg blocks: Block) = DocumentRevision("d", 1, "Lease.pdf", DocFormat.PDF, blocks.toList(), ExtractionNotes(), 0, 0, pageCount = 2)
++    private fun b(o: Int, kind: BlockKind, text: String, page: Int = 1, table: Int? = null, row: Int? = null, col: Int? = null) =
++        Block(o, kind, text, SourceLocator(page = page, table = table, row = row, column = col))
++
++    @Test fun `passages, headings and tables become parts in reading order`() {
++        val parts = ListenScript.build(
++            doc(
++                b(0, BlockKind.FURNITURE, "Page 1 of 2"),
++                b(1, BlockKind.HEADING, "Rent"),
++                b(2, BlockKind.PARAGRAPH, "The tenant will pay Rs. 18,500 per month."),
++                b(3, BlockKind.CELL, "Item", 2, 1, 0, 0), b(4, BlockKind.CELL, "Amount", 2, 1, 0, 1),
++                b(5, BlockKind.CELL, "Deposit", 2, 1, 1, 0), b(6, BlockKind.CELL, "₹55,000", 2, 1, 1, 1),
++            ),
++        )
++        assertEquals(listOf(ListenScript.Kind.HEADING, ListenScript.Kind.TEXT, ListenScript.Kind.ROW, ListenScript.Kind.ROW), parts.map { it.kind })
++        assertEquals("Rent.", parts[0].spoken)
++        assertEquals("The tenant will pay 18,500 rupees per month.", parts[1].spoken)
++        assertEquals("A table with columns Item, Amount.", parts[2].spoken)
++        assertEquals("Item: Deposit; Amount: 55,000 rupees.", parts[3].spoken)
++        assertEquals(setOf(5, 6), parts[3].ordinals)
++        assertEquals(2, parts[3].page)
++    }
++
++    @Test fun `voice text skips links and bullets and applies the person's pronunciations`() {
++        assertEquals("See link for details.", ListenScript.voice("See https://example.com/a?b=1 for details."))
++        assertEquals("Pay on time", ListenScript.voice("• Pay on time"))
++        assertEquals("G S T is extra, and so is G S T.", ListenScript.voice("GST is extra, and so is gst.", mapOf("GST" to "G S T")))
++        assertEquals("The capacity is 5,000 milliamp hours.", ListenScript.voice("The capacity is 5,000 mAh."))
++    }
++
++    @Test fun `long passages split on sentence ends`() {
++        val text = (1..60).joinToString(" ") { "Sentence number $it ends here." }
++        val parts = ListenScript.chunks(text, max = 200)
++        assertTrue(parts.all { it.length <= 200 })
++        assertTrue(parts.all { it.endsWith(".") })
++        assertEquals(text, parts.joinToString(" "))
++    }
++
++    @Test fun `the voice position maps to a word on screen`() {
++        val same = ListenScript.Part(0, 0, setOf(0), 1, ListenScript.Kind.TEXT, "Pay the rent today", "Pay the rent today")
++        assertEquals("rent", same.shown.substring(ListenScript.wordAt(same, 8)!!))
++        val expanded = ListenScript.Part(0, 0, setOf(0), 1, ListenScript.Kind.TEXT, "It is 5 kg in total", "It is 5 kilograms in total")
++        assertEquals("total", expanded.shown.substring(ListenScript.wordAt(expanded, expanded.spoken.indexOf("total"))!!))
++    }
++
++    @Test fun `time left`() {
++        val p = ListenScript.Part(0, 0, setOf(0), 1, ListenScript.Kind.TEXT, "x", (1..320).joinToString(" ") { "word" })
++        assertEquals(2, ListenScript.minutesLeft(listOf(p), 0, 1f))
++        assertEquals(1, ListenScript.minutesLeft(listOf(p), 0, 2f))
++        assertEquals("1 h 05 min", ListenScript.durationLabel(65))
++    }
++}

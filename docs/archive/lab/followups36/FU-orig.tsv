@@ -1,0 +1,37 @@
+id	opening_outcome	opening_answer	follow_outcome	follow_answer	latency_ms
+P01A	ANSWERED	Light shelf: A light shelf redirects daylight onto the ceiling.; The ceiling scatters the light deeper into the room. The lower part of the window still gives a view outside.	ANSWERED	The ceiling scatters the light deeper into the room. The lower part of the window still gives a view outside.	8
+P01B	ANSWERED	Light shelf: A light shelf redirects daylight onto the ceiling.; The ceiling scatters the light deeper into the room. The lower part of the window still gives a view outside.	MISSING	I couldn't find that in your documents.	17
+P01C	ANSWERED	Light shelf: A light shelf redirects daylight onto the ceiling.; The ceiling scatters the light deeper into the room. The lower part of the window still gives a view outside.	MISSING	I couldn't find that in your documents.	6
+P02A	ANSWERED	Provisional admission permits entry pending verification of the vendor's identity.	ANSWERED	The stall remains closed until the check is complete. The gate clerk verifies the badge against the register.	6
+P02B	ANSWERED	Provisional admission permits entry pending verification of the vendor's identity.	ANSWERED	Provisional admission permits entry pending verification of the vendor's identity.	3
+P02C	ANSWERED	Provisional admission permits entry pending verification of the vendor's identity.	MISSING	I couldn't find that in your documents.	3
+P03A	ANSWERED	The association between roof colour and water temperature does not establish causation. “Only three roofs were observed.”	MISSING	I couldn't find anything about education in your documents.	3
+P03B	ANSWERED	The association between roof colour and water temperature does not establish causation. “Only three roofs were observed.”	MISSING	I couldn't find that in your documents.	3
+P03C	ANSWERED	The association between roof colour and water temperature does not establish causation. “Only three roofs were observed.”	MISSING	I couldn't find that in your documents.	3
+P04A	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	3
+P04B	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	4
+P04C	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	3
+P05A	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	2
+P05B	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	3
+P05C	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	3
+P06A	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	3
+P06B	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	3
+P06C	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	3
+P07A	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	2
+P07B	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	3
+P07C	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	3
+P08A	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find anything about warranty in your documents.	2
+P08B	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	2
+P08C	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	1
+P09A	MISSING	I couldn't find that in your documents.	ANSWERED	A tie leaves the common mark unchanged.	3
+P09B	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	2
+P09C	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	2
+P10A	ANSWERED	A seasonal crossing is a route passable only during a specified part of the year.	MISSING	I couldn't find that in your documents.	5
+P10B	ANSWERED	A seasonal crossing is a route passable only during a specified part of the year.	MISSING	I couldn't find that in your documents.	2
+P10C	ANSWERED	A seasonal crossing is a route passable only during a specified part of the year.	MISSING	I couldn't find that in your documents.	2
+P11A	ANSWERED	The registered reader alone may use the pass.	ANSWERED	If the reader loses the pass, the archive issues a replacement after verifying the reader's identity.	3
+P11B	ANSWERED	The registered reader alone may use the pass.	MISSING	I couldn't find that in your documents.	2
+P11C	ANSWERED	The registered reader alone may use the pass.	ANSWERED	The registered reader alone may use the pass.	2
+P12A	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	2
+P12B	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	2
+P12C	MISSING	I couldn't find that in your documents.	MISSING	I couldn't find that in your documents.	2

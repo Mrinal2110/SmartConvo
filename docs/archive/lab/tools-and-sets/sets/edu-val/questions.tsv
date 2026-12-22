@@ -1,0 +1,57 @@
+# FINAL SEALED: education (Claude-written). Do not run until the final evaluation.
+edu001	definition	Physics-Ch2-Motion.txt	What is displacement?	shortest
+edu002	comparison	Physics-Ch2-Motion.txt	What is the difference between distance and displacement?	scalar & vector|total length & shortest
+edu003	fact	Physics-Ch2-Motion.txt	What is the SI unit of speed?	m/s|metre per second
+edu004	reasoning	Physics-Ch2-Motion.txt	Why does velocity change in circular motion at constant speed?	direction
+edu005	definition	Physics-Ch2-Motion.txt	What is retardation?	slows down|negative
+edu006	list	Physics-Ch2-Motion.txt	What are the equations of motion?	v = u + at & s = ut & v² = u² + 2as
+edu007	list	Physics-Ch2-Motion.txt	Give examples of uniform circular motion	moon & stone
+edu008	procedure	Physics-Ch2-Motion.txt	How do you measure average speed in Activity 2.1?	50 m & stopwatch & divide
+edu009	fact	Physics-Ch2-Motion.txt	What is the displacement after one full lap of a 400 m track?	zero
+edu010	missing	Physics-Ch2-Motion.txt	What is Newton's first law?	-
+edu011	paraphrase	Physics-Ch2-Motion.txt	what does u stand for in the equations	initial velocity
+edu012	fact	History-Ch5-Indian-National-Movement.txt	When was the Indian National Congress founded?	1885
+edu013	fact	History-Ch5-Indian-National-Movement.txt	Who presided over the first session of the Congress?	bonnerjee
+edu014	fact	History-Ch5-Indian-National-Movement.txt	How many delegates attended the first session?	72
+edu015	list	History-Ch5-Indian-National-Movement.txt	Who were the leading Moderates?	naoroji & gokhale & mehta
+edu016	comparison	History-Ch5-Indian-National-Movement.txt	How did the Extremists differ from the Moderates?	petitions & boycott|swaraj
+edu017	explanation	History-Ch5-Indian-National-Movement.txt	Why did nationalists oppose the Partition of Bengal?	divide
+edu018	fact	History-Ch5-Indian-National-Movement.txt	When was the partition of Bengal annulled?	1911
+edu019	list	History-Ch5-Indian-National-Movement.txt	What movements did Gandhi lead?	non-cooperation & civil disobedience & quit india
+edu020	explanation	History-Ch5-Indian-National-Movement.txt	Why was the Non-Cooperation Movement called off?	chauri chaura
+edu021	fact	History-Ch5-Indian-National-Movement.txt	How far was the Salt March?	385 km
+edu022	fact	History-Ch5-Indian-National-Movement.txt	When did Gandhi reach Dandi?	6 april 1930
+edu023	fact	History-Ch5-Indian-National-Movement.txt	Who said Swaraj is my birthright?	tilak
+edu024	missing	History-Ch5-Indian-National-Movement.txt	When was the Simon Commission appointed?	-
+edu025	definition	Chemistry-Ch1-Acids-Bases.txt	What are alkalis?	dissolve in water
+edu026	fact	Chemistry-Ch1-Acids-Bases.txt	What colour does an acid turn blue litmus?	red
+edu027	fact	Chemistry-Ch1-Acids-Bases.txt	What is the pH of pure water?	7
+edu028	definition	Chemistry-Ch1-Acids-Bases.txt	What is neutralisation?	salt and water
+edu029	list	Chemistry-Ch1-Acids-Bases.txt	What are the uses of neutralisation in daily life?	antacid & baking soda & lime
+edu030	fact	Chemistry-Ch1-Acids-Bases.txt	What colour is phenolphthalein in a base?	pink
+edu031	procedure	Chemistry-Ch1-Acids-Bases.txt	What precautions should be taken in the laboratory?	acid to water & goggles & taste
+edu032	fact	Chemistry-Ch1-Acids-Bases.txt	Which acid is found in vinegar?	acetic
+edu033	conditional	Chemistry-Ch1-Acids-Bases.txt	Is a solution with pH 9 acidic?	basic|above 7
+edu034	missing	Chemistry-Ch1-Acids-Bases.txt	What is the chemical formula of baking soda?	-
+edu035	definition	Economics-Ch3-Money-and-Credit.txt	What is double coincidence of wants?	each person must want|want what the other has
+edu036	fact	Economics-Ch3-Money-and-Credit.txt	Who issues currency notes in India?	reserve bank
+edu037	fact	Economics-Ch3-Money-and-Credit.txt	What share of deposits do banks keep as cash?	15 per cent
+edu038	definition	Economics-Ch3-Money-and-Credit.txt	What is collateral?	asset & guarantee
+edu039	list	Economics-Ch3-Money-and-Credit.txt	What are the terms of credit?	interest rate & collateral & documentation & repayment
+edu040	list	Economics-Ch3-Money-and-Credit.txt	What are the informal sources of credit?	moneylenders & traders & relatives
+edu041	fact	Economics-Ch3-Money-and-Credit.txt	How many members does a Self Help Group usually have?	15 to 20
+edu042	fact	Economics-Ch3-Money-and-Credit.txt	Who started the Grameen Bank?	yunus
+edu043	explanation	Economics-Ch3-Money-and-Credit.txt	What is the main source of income for banks?	difference between the interest
+edu044	conditional	Economics-Ch3-Money-and-Credit.txt	When does an SHG become eligible for a bank loan?	one or two years
+edu045	missing	Economics-Ch3-Money-and-Credit.txt	What is the current repo rate?	-
+edu046	definition	Biology-Ch6-Human-Digestive-System.txt	What is digestion?	breaking down complex food
+edu047	list	Biology-Ch6-Human-Digestive-System.txt	What are the parts of the alimentary canal?	mouth & oesophagus & stomach & small intestine & large intestine & rectum
+edu048	fact	Biology-Ch6-Human-Digestive-System.txt	Which enzyme in saliva breaks down starch?	salivary amylase
+edu049	explanation	Biology-Ch6-Human-Digestive-System.txt	What is the role of hydrochloric acid in the stomach?	kills bacteria & pepsin|kills bacteria
+edu050	fact	Biology-Ch6-Human-Digestive-System.txt	How long is the small intestine?	7.5
+edu051	fact	Biology-Ch6-Human-Digestive-System.txt	What are villi?	finger-like
+edu052	fact	Biology-Ch6-Human-Digestive-System.txt	Which is the largest gland in the body?	liver
+edu053	explanation	Biology-Ch6-Human-Digestive-System.txt	What does the large intestine do?	absorbs water
+edu054	reasoning	Biology-Ch6-Human-Digestive-System.txt	Why doesn't the stomach digest itself?	mucus
+edu055	conditional	Biology-Ch6-Human-Digestive-System.txt	Does bile contain enzymes?	does not|no
+edu056	missing	Biology-Ch6-Human-Digestive-System.txt	How many teeth does an adult have?	-

@@ -1,0 +1,96 @@
+verdict	type	conversation	question	expected	outcome	route	answer
+NOTFOUND	payslip	p1	take home pay	58,850	MISSING	field-or-prose	I couldn't find anything about salary in your documents.
+NOTFOUND	payslip	p2	how much did I actually get this month	58,850	MISSING	field-or-prose	I couldn't find that in your documents.
+WRONG	payslip	p3	in hand salary	58,850	ANSWERED	field-or-prose	Pay Date: 30/11/2026
+NOTFOUND	payslip	p4	gross salary	70,100	MISSING	field-or-prose	I couldn't find anything about salary in your documents.
+NOTFOUND	payslip	p5	total earnings before deductions	70,100	CLARIFICATION	which-entity	Do you mean the total before for the EARNINGS or the DEDUCTIONS?
+NOTFOUND	payslip	p6	how much tax was cut	6,250	MISSING	field-or-prose	I couldn't find that in your documents.
+RIGHT	payslip	p7	TDS amount	6,250	ANSWERED	field-or-prose	The TDS is Rs 6,250.00.
+NOTFOUND	payslip	p8	pf deduction	4,800	MISSING	field-or-prose	I couldn't find that in your documents.
+RIGHT	payslip	p9	how much goes to provident fund	4,800	ANSWERED	field-or-prose	The provident fund is Rs 4,800.00.
+RIGHT	payslip	p10	basic pay	40,000	ANSWERED	field-or-prose	The basic salary is Rs 40,000.00.
+NOTFOUND	payslip	p11	HRA	16,000	MISSING	field-or-prose	I couldn't find that in your documents.
+RIGHT	payslip	p12	total deductions	11,250	ANSWERED	field-or-prose	Total Deductions: Rs 11,250.00
+RIGHT	payslip	p13	which month is this payslip for	November 2026	ANSWERED	field-or-prose	Payslip for the month of November 2026
+RIGHT	payslip	p14	employee id	ATS-10482	ANSWERED	field-or-prose	The employee ID is ATS-10482.
+RIGHT	payslip	p15	my designation	Senior Analyst	ANSWERED	field-or-prose	The designation is Senior Analyst.
+RIGHT	payslip	p16	when did I join	14/06/2021||14 Jun 2021||June 2021	ANSWERED	field-or-prose	The date of joining is 14/06/2021.
+RIGHT	payslip	p17	whose payslip is this	Kavya Reddy	ANSWERED	holder	It's Kavya Reddy's payslip.
+RIGHT	payslip	p18	PAN number	ABCPR1234K	ANSWERED	structure	ABCPR1234K.
+WRONG	payslip	p19	salary kitna hai	58,850||70,100	ANSWERED	field-or-prose	Pay Date: 30/11/2026
+RIGHT	payslip	p20	how many days paid	30	ANSWERED	label-intent	The days paid is 30.
+RIGHT	statement	s1	how much did I pay for rent	22,000	CALCULATED	table	22,000.00 out, over 1 transaction (money out, Rent April).
+RIGHT	statement	s2	salary amount	85,000	ANSWERED	field-or-prose	Neft/cr/acme tech salary: 484309704313; 85,000.00; 105,740.00; 04/04/2024; 04/04/2024; UPI/DR/Rapido; 440572808646; 150.00
+WRONG	statement	s3	who sent me 1500	Rohan Das	ANSWERED	table	32 transactions (money out): 32 out (56,037.00). • 1 Apr 2024, Atm wdl/secunderabad, −2,000.00 • 1 Apr 2024, Atm wdl/secunderabad, −2,000.00 • 2 Apr 2024, sent to Rapido, −260.00 • 4 Apr 2024, sent to Rapido, −150.00 • 5
+NOTFOUND	statement	s4	biggest expense	22,000	MISSING	field-or-prose	I couldn't find that in your documents.
+NOTFOUND	statement	s5	how much on swiggy	9,308	MISSING	field-or-prose	I couldn't find an amount for that.
+WRONG	statement	s6	how much money do I have now	55,463	CALCULATED	table	86,500.00 in (2) and 56,037.00 out (32) (transactions).
+NOTFOUND	statement	s7	when did my salary come	03/04/2024||3 Apr	MISSING	field-or-prose	I couldn't find anything about salary in your documents.
+RIGHT	statement	s8	which bank is this	State National Bank	ANSWERED	field-or-prose	State national bank: Account Name: Mr. Arjun Mehta; Address: 5-9-88, Hill Street, Secunderabad, Telangana - 500003; Account Number: 00000039876543210; IFSC Code: SNBK0004521; Branch: Secunderabad Main; Statement Period: 
+RIGHT	statement	s9	what did I spend on 5 March	3,295	ANSWERED	table	3 transactions (money out) on 5 Mar 2024: 3 out (Rs 3,295.00). • 8:56 AM, sent to Fresh Basket Stores, −Rs 45.00 • 11:19 AM, sent to Fresh Basket Stores, −Rs 2,050.00 • 2:31 PM, sent to Kiran Tiffins, −Rs 1,200.00 Balanc
+RIGHT	statement	s10	am I getting any interest	interest||12.00	ANSWERED	table	Yes. 1 transaction (interest): 1 in (Rs 12.00). • 3 Mar 2024, 8:36 AM, Interest received, +Rs 12.00
+WRONG	statement	s11	what's left in the account	17,488	ANSWERED	field-or-prose	The ACCOUNT NUMBER is 919845012345.
+RIGHT	statement	s12	who is my nominee	LATHA	ANSWERED	statement-field	Nominee: LATHA.
+WRONG	invoice	i1	who is this bill from	Nimbus Cloud	ANSWERED	field-or-prose	Bill to
+RIGHT	invoice	i2	who is it billed to	Priya Nair	ANSWERED	structure	PRIYA NAIR.
+RIGHT	invoice	i3	last date to pay	March 15, 2026||15 Mar	ANSWERED	structure	March 15, 2026.
+WRONG	invoice	i4	when do I have to pay by	March 15, 2026||15 Mar	ANSWERED	doc-FREE	It isn't described as free. Prices start at $48.00.
+RIGHT	invoice	i5	invoice no	QX42ZP7B	ANSWERED	field-or-prose	Invoice: Invoice number: QX42ZP7B-0007; Date of issue: March 1, 2026; Date due: March 15, 2026
+NOTFOUND	invoice	i6	bill date	March 1, 2026||1 Mar	MISSING	field-or-prose	I couldn't find Bill's invoice date in your documents.
+RIGHT	invoice	i7	amount payable	48.00	ANSWERED	table	The total is $48.00.
+RIGHT	invoice	i8	how much for priority support	6.00	ANSWERED	table	$6.00 for Priority support add-on.
+RIGHT	invoice	i9	cost of pro plan	30.00	ANSWERED	table	$30.00 for Pro plan.
+NOTFOUND	invoice	i10	what period does the pro plan cover	Mar 1&&Mar 31	MISSING	field-or-prose	I couldn't find anything about warranty in your documents.
+RIGHT	invoice	i11	seller email	billing@nimbus.example	ANSWERED	structure	billing@nimbus.example or priya.nair@mail.example.
+NOTFOUND	invoice	i12	where is the company located	Seattle	MISSING	doc-LOCATION	It doesn't say where it is.
+RIGHT	lease	l1	security deposit	50000||50,000	ANSWERED	table	The total security deposit at the time of execution of this Lease Contract is Rs 50000.00, due on signing.
+RIGHT	lease	l2	monthly rent	25000||25,000	ANSWERED	structure	The rent is Rs 25000.00 per month.
+NOTFOUND	lease	l3	late fee	10 %||10%	MISSING	field-or-prose	I couldn't find anything about late in your documents.
+WRONG	lease	l4	what if I pay rent late	10 %||10%	ANSWERED	table	4 transactions (money out): 4 out (Rs 41.46). • 12 Jan 2026, 09:14:02 AM, 1 rahul verma, −Rs 10.12 • 12 Jan 2026, 11:02:45 AM, 2 sneha iyer, −Rs 10.44 • 13 Jan 2026, 06:40:10 PM, 3 farhan qureshi, −Rs 10.80 • 13 Jan 2026
+NOTFOUND	lease	l5	rent due date	5th	MISSING	field-or-prose	I couldn't find Rent's date due in your documents.
+RIGHT	lease	l6	when does the lease end	2027	ANSWERED	structure	The lease ends on 31 January 2027.
+RIGHT	lease	l7	when does the lease start	February&&2026	ANSWERED	structure	The lease starts on 1 February 2026.
+NOTFOUND	lease	l8	notice period	45	MISSING	field-or-prose	I couldn't find anything about notice in your documents.
+NOTFOUND	lease	l9	can I keep a dog	permission	MISSING	field-or-prose	I couldn't find that in your documents.
+RIGHT	lease	l10	how long can guests stay	5	ANSWERED	field-or-prose	Guests may not stay more than 5 days without consent.
+RIGHT	lease	l11	is there a gym	gym	ANSWERED	field-or-prose	Only residents and guests may use the recreational facilities and amenities in the community, including, without limitation, the gym, rooftop garden, swimming pool, children's play area and party hall, if any (together, 
+RIGHT	lease	l12	apartment address	77 Lakeshore Drive	ANSWERED	holder	1. PARTIES. This Lease Contract is between you, the resident(s) (list all people signing the Lease Contract): Rahul Verma, Sneha Iyer, Farhan Qureshi and us, the owner: Maple Court Residences (name of apartment community
+WRONG	lease	l13	owner's address	12 Park Lane	ANSWERED	structure	PARTIES. This Lease Contract is between you, the resident(s) (list all people signing the Lease Contract): Rahul Verma, Sneha Iyer, Farhan Qureshi and us, the owner: Maple Court Residences (name of apartment community or
+WRONG	lease	l14	who pays electricity	utilities	ANSWERED	table	4 transactions (money out): 4 out (Rs 41.46). • 12 Jan 2026, 09:14:02 AM, 1 rahul verma, −Rs 10.12 • 12 Jan 2026, 11:02:45 AM, 2 sneha iyer, −Rs 10.44 • 13 Jan 2026, 06:40:10 PM, 3 farhan qureshi, −Rs 10.80 • 13 Jan 2026
+RIGHT	lease	l15	window cleaning charge	150	ANSWERED	table	Rs 150 / each for Windows (General Cleaning).
+RIGHT	resume	r1	his phone	98000 11223	ANSWERED	structure	+91 98000 11223.
+NOTFOUND	resume	r2	what does he do	Data Analyst	MISSING	field-or-prose	I couldn't find that in your documents.
+RIGHT	resume	r3	where is he working at the moment	Kestrel	ANSWERED	timeline	The current entry is Senior Data Analyst at Kestrel Retail, since Aug 2023.
+RIGHT	resume	r4	previous employer	Orbit Logistics	MISSING	timeline	I don't see Previous in the history. It covers Kestrel Retail (2023 to now), Orbit Logistics (2020 to 2023), Northwind Traders (2018 to 2020) and Bluebell Foods (2018).
+RIGHT	resume	r5	which university for masters	Lakeshore University	ANSWERED	structure	Lakeshore University, Canada.
+RIGHT	resume	r6	what did he study in bachelors	Computer Science	ANSWERED	structure	Bachelor of Technology in Computer Science, Deccan Institute of Technology, India (2012 – 2016).
+RIGHT	resume	r7	is he good at power bi	Power BI	ANSWERED	structure	Yes, Power BI: it's listed under skills and used at Kestrel Retail.
+RIGHT	resume	r8	does he know excel	Excel	ANSWERED	structure	Yes, Excel: it's listed under skills and used at Northwind Traders.
+WRONG	resume	r9	does he know react	no||doesn't||not	ANSWERED	structure	I don't see react in the résumé.
+RIGHT	resume	r10	any internship	Bluebell	ANSWERED	timeline	Newest first: Kestrel Retail (2023 to now), Orbit Logistics (2020 to 2023), Northwind Traders (2018 to 2020) and Bluebell Foods (2018).
+RIGHT	resume	r11	linkedin	linkedin.com/in/arjun-mehta-demo	ANSWERED	field-or-prose	Pune, India, +91 98000 11223, arjun.mehta@mail.example, linkedin.com/in/arjun-mehta-demo
+RIGHT	resume	r12	which city does he live in	Pune	ANSWERED	structure	Pune, India.
+WRONG	resume	r13	what is he working on now	Footfall	ANSWERED	timeline	The current entry is Senior Data Analyst at Kestrel Retail, since Aug 2023.
+RIGHT	offer	o1	stipend	None||unpaid	ANSWERED	field-or-prose	The stipend is None. This is an unpaid internship with a nonprofit organization.
+NOTFOUND	offer	o2	is it paid	unpaid||None	MISSING	field-or-prose	I couldn't find anything about if paid before in your documents.
+WRONG	offer	o3	who is my manager	Tomas Lindqvist	ANSWERED	field-or-prose	Write short monthly impact reports
+RIGHT	offer	o4	how many hours a week	15	ANSWERED	label-intent	The number of hours per week is 15/hrs per week.
+RIGHT	offer	o5	when does the internship end	September 2nd, 2026||2 Sep	ANSWERED	field-or-prose	• Start Date and End Date: March 3rd, 2026 to September 2nd, 2026
+WRONG	offer	o6	how long is the internship	6	ANSWERED	field-or-prose	Subject: Internship with Harborline Foundation is confirmed.
+NOTFOUND	offer	o7	what will I do	dashboards	MISSING	field-or-prose	I couldn't find that in your documents.
+RIGHT	offer	o8	office address	42 Dockside Lane	ANSWERED	field-or-prose	The office address is 42 Dockside Lane Duluth MN 55802.
+NOTFOUND	offer	o9	where will I work	Lakewalk	MISSING	field-or-prose	I couldn't find that in your documents.
+RIGHT	offer	o10	who signed the letter	Elena Brooks	ANSWERED	structure	Elena Brooks, Head of People, Harborline Foundation.
+RIGHT	offer	o11	supervisor email	tomas.lindqvist@harborline.example	ANSWERED	structure	tomas.lindqvist@harborline.example.
+RIGHT	offer	o12	joining date	3rd||March 3	ANSWERED	field-or-prose	• Start Date and End Date: March 3rd, 2026 to September 2nd, 2026
+RIGHT	followup	chain payslip	net pay	58,850	ANSWERED	field-or-prose	The net pay is Rs 58,850.00.
+RIGHT	followup	chain payslip	and gross?	70,100	ANSWERED	field-or-prose	Gross Earnings: Rs 70,100.00
+WRONG	followup	chain payslip	what about tax	6,250	ANSWERED	field-or-prose	Professional Tax: Rs 200.00
+RIGHT	followup	chain invoice	who is it billed to	Priya Nair	ANSWERED	structure	PRIYA NAIR.
+RIGHT	followup	chain invoice	her email?	priya.nair@mail.example	ANSWERED	structure	billing@nimbus.example or priya.nair@mail.example.
+RIGHT	followup	chain lease	monthly rent	25000||25,000	ANSWERED	structure	The rent is Rs 25000.00 per month.
+NOTFOUND	followup	chain lease	and the deposit?	50000||50,000	MISSING	table	No money received.
+RIGHT	followup	chain resume	where does he work now	Kestrel	ANSWERED	timeline	The current entry is Senior Data Analyst at Kestrel Retail, since Aug 2023.
+NOTFOUND	followup	chain resume	since when	Aug 2023	MISSING	field-or-prose	I couldn't find that in your documents.
+WRONG	followup	chain offer	who is the supervisor	Tomas Lindqvist	ANSWERED	field-or-prose	Write short monthly impact reports
+RIGHT	followup	chain offer	his phone number	218 555 0142	ANSWERED	structure	+1(312) 555 0188 or 218 555 0142.

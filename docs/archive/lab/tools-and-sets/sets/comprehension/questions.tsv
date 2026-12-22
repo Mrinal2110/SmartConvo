@@ -1,0 +1,45 @@
+# comprehension development set (not sealed)
+c001	definition	Biology-Chapter-Plant-Nutrition.txt	What is photosynthesis?	process & sunlight & food
+c002	explanation	Biology-Chapter-Plant-Nutrition.txt	Why do plants need sunlight?	energy
+c003	procedure	Biology-Chapter-Plant-Nutrition.txt	How does photosynthesis happen?	absorbs light & split water & glucose
+c004	comparison	Biology-Chapter-Plant-Nutrition.txt	What is the difference between respiration and photosynthesis?	stores & releases|only in the presence of light & all the time
+c005	list	Biology-Chapter-Plant-Nutrition.txt	What are the functions of chlorophyll?	traps light & green colour & chemical energy
+c006	list	Biology-Chapter-Plant-Nutrition.txt	What do plants need for photosynthesis?	sunlight & water & carbon dioxide & chlorophyll
+c007	reasoning	Biology-Chapter-Plant-Nutrition.txt	What happens to a plant kept in darkness?	yellow|dies
+c008	definition	Biology-Chapter-Plant-Nutrition.txt	What are stomata?	pores
+c009	paraphrase	Biology-Chapter-Plant-Nutrition.txt	why are plants called autotrophs	own food
+c010	fact	Biology-Chapter-Plant-Nutrition.txt	Which part of the plant is called its kitchen?	leaf
+c011	missing	Biology-Chapter-Plant-Nutrition.txt	What is the role of nitrogen in plants?	-
+c012	summary	Biology-Chapter-Plant-Nutrition.txt	What is this chapter about?	photosynthesis|make food|make their own food
+c013	coverage	Shield-Plus-Policy-Wording.txt	What does the policy cover?	hospitalisation
+c014	exclusion	Shield-Plus-Policy-Wording.txt	What is not covered?	dental|cosmetic|outside india
+c015	conditional	Shield-Plus-Policy-Wording.txt	Is dental treatment covered?	not covered & accident
+c016	multi-passage	Shield-Plus-Policy-Wording.txt	Can I claim hospitalisation immediately after buying the policy?	30 days & accident
+c017	procedure	Shield-Plus-Policy-Wording.txt	How do I make a cashless claim?	48 hours & health card & pre-authorisation
+c018	list	Shield-Plus-Policy-Wording.txt	What documents are needed for a reimbursement claim?	claim form & discharge summary & bills & photo id
+c019	definition	Shield-Plus-Policy-Wording.txt	What does hospitalisation mean?	24 consecutive hours
+c020	definition	Shield-Plus-Policy-Wording.txt	What is a pre-existing disease?	48 months
+c021	exception	Shield-Plus-Policy-Wording.txt	When does the waiting period not apply?	accident
+c022	fact	Shield-Plus-Policy-Wording.txt	How long are post-hospitalisation expenses covered?	60 days
+c023	missing	Shield-Plus-Policy-Wording.txt	Is ambulance cost covered?	-
+c024	cross-ref	Shield-Plus-Policy-Wording.txt	Which day-care treatments are covered?	annexure a
+c025	list	Employee-Handbook-Leave.txt	What types of leave do I get?	18 & 8 & 6
+c026	procedure	Employee-Handbook-Leave.txt	How do I apply for leave?	hr portal & 7 days & manager
+c027	conditional	Employee-Handbook-Leave.txt	Can I carry forward sick leave?	cannot|no
+c028	fact	Employee-Handbook-Leave.txt	How much earned leave can be carried forward?	30 days
+c029	conditional	Employee-Handbook-Leave.txt	Do I need a medical certificate for sick leave?	more than 2 days
+c030	comparison	Employee-Handbook-Leave.txt	How is maternity leave different from paternity leave?	26 weeks & 10 days
+c031	exception	Employee-Handbook-Leave.txt	Can I work from home during probation?	except|no
+c032	exception	Employee-Handbook-Leave.txt	Can I take earned leave during my notice period?	cannot & department head
+c033	missing	Employee-Handbook-Leave.txt	How many public holidays are there?	-
+c034	paraphrase	Employee-Handbook-Leave.txt	how many days of vacation do I get	18
+c035	table-lookup	Staff-Salaries.xlsx	Who works in HR?	priya & anjali
+c036	table-max	Staff-Salaries.xlsx	Who earns the highest salary?	meera
+c037	table-count	Staff-Salaries.xlsx	How many employees work in Sales?	3
+c038	table-avg	Staff-Salaries.xlsx	What is the average salary in Sales?	46000
+c039	table-filter	Staff-Salaries.xlsx	Who works in Hyderabad?	rahul & arjun
+c040	table-filter	Staff-Salaries.xlsx	Which employees earn more than 50000?	priya & arjun & meera & anjali
+c041	table-lookup	Staff-Salaries.xlsx	What is Arjun Das's salary?	55000
+c042	table-lookup	Staff-Salaries.xlsx	Which department is Meera Iyer in?	finance
+c043	table-min	Staff-Salaries.xlsx	Who joined most recently?	kabir
+c044	table-sum	Staff-Salaries.xlsx	What is the total salary of the HR department?	112000

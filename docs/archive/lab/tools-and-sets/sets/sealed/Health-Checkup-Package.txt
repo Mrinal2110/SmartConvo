@@ -1,0 +1,8 @@
+CareFirst Diagnostics - Health Checkup Packages
+Basic Package: Rs. 1,499, includes blood sugar, lipid profile, liver function and urine routine.
+Advanced Package: Rs. 3,999, includes everything in Basic plus thyroid profile, kidney function, vitamin D and ECG.
+Senior Citizen Package: Rs. 4,999, includes everything in Advanced plus chest X-ray and eye check-up.
+Home sample collection is free for the Advanced and Senior Citizen packages; Rs. 200 extra for the Basic package.
+Reports are delivered within 24 hours, except for vitamin D, which takes 48 hours.
+Fasting of 10 to 12 hours is required before the test.
+Offer: 15% off on the Advanced Package until 31 December 2026.

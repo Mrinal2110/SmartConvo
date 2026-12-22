@@ -1,0 +1,1420 @@
+diff --git a/.github/workflows/rephraser-eval.yml b/.github/workflows/rephraser-eval.yml
+new file mode 100644
+index 00000000..d15ea838
+--- /dev/null
++++ b/.github/workflows/rephraser-eval.yml
+@@ -0,0 +1,96 @@
++name: Rephraser evaluation
++
++# Evaluates the optional answer rephraser: before/after answers, fallback rate, speed and memory per
++# candidate model, on the GitHub runner (x86, 4 vCPU; a budget phone is several times slower).
++# Nothing here goes into the APK.
++on:
++  workflow_dispatch:
++  push:
++    branches: [ "claude/**" ]
++    paths:
++      - "engine/src/main/kotlin/app/smartconvo/engine/rephrase/**"
++      - "engine/src/test/kotlin/app/smartconvo/engine/rephrase/**"
++      - "scripts/*rephraser*"
++      - ".github/workflows/rephraser-eval.yml"
++
++jobs:
++  onnx:
++    runs-on: ubuntu-latest
++    timeout-minutes: 45
++    strategy:
++      fail-fast: false
++      matrix:
++        model: [ smollm2-135m-int8, smollm2-360m-int8, qwen2.5-0.5b-int8 ]
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-java@v4
++        with: { distribution: temurin, java-version: 17 }
++      - uses: gradle/actions/setup-gradle@v4
++      - uses: actions/setup-python@v5
++        with: { python-version: "3.12" }
++      - uses: actions/cache@v4
++        with: { path: models/minilm, key: "minilm-${{ hashFiles('scripts/minilm.sha256') }}-ref" }
++      - uses: actions/cache@v4
++        with: { path: models/mobilebert, key: "mobilebert-${{ hashFiles('scripts/mobilebert.sha256') }}-ref" }
++      - name: Fetch engine models and the candidate rephraser (pinned, checksummed)
++        run: |
++          scripts/fetch-minilm.sh
++          scripts/fetch-mobilebert.sh
++          scripts/fetch-rephraser.sh ${{ matrix.model }}
++          ls -l models/rephraser/${{ matrix.model }}
++      - name: Tokenizer reference (Hugging Face tokenizers)
++        run: |
++          pip install --quiet tokenizers
++          python scripts/rephraser_reference.py models/rephraser/${{ matrix.model }}
++      - name: Guard unit tests, tokenizer check, before/after evaluation
++        run: >
++          ./gradlew :engine:test --console=plain -Psmartconvo.requireModel=true -Psmartconvo.showTestOutput
++          -Psmartconvo.rephraser=${{ matrix.model }}
++          --tests 'app.smartconvo.engine.rephrase.*'
++      - name: T5 rewriters on the same cases (fp32 upper bound), same guard
++        if: matrix.model == 'smollm2-135m-int8'
++        run: |
++          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
++          pip install --quiet transformers sentencepiece
++          for m in flan-t5-small flan-t5-base; do
++            python scripts/rephraser_t5_screen.py google/$m engine/build/rephrase/cases.tsv "$PWD/engine/build/rephrase/$m.tsv"
++            ./gradlew :engine:test --console=plain -Psmartconvo.showTestOutput -Psmartconvo.rephraser.external="$PWD/engine/build/rephrase/$m.tsv" \
++              --tests 'app.smartconvo.engine.rephrase.RephraseGuardExternalTest'
++          done
++      - name: Report
++        if: always()
++        run: cat engine/build/rephrase/*.md >> "$GITHUB_STEP_SUMMARY" || true
++      - uses: actions/upload-artifact@v4
++        if: always()
++        with:
++          name: rephrase-${{ matrix.model }}
++          path: engine/build/rephrase
++
++  llamacpp:
++    # Speed and memory of the same model sizes with llama.cpp (GGUF), to compare runtimes.
++    runs-on: ubuntu-latest
++    timeout-minutes: 30
++    steps:
++      - name: Download llama.cpp release (CPU, x64)
++        env: { GH_TOKEN: "${{ github.token }}" }
++        run: |
++          # Newest release that has a CPU build for x64 Linux (zip or tar.gz).
++          pick=$(gh api "repos/ggml-org/llama.cpp/releases?per_page=20" | jq -r '[.[] | {tag: .tag_name, a: [.assets[] | select(.name | test("bin-ubuntu-x64\\.(zip|tar\\.gz)$"))][0]} | select(.a != null)][0] | "\(.tag) \(.a.browser_download_url)"')
++          echo "llama.cpp: $pick"
++          url="${pick#* }"
++          mkdir llama
++          case "$url" in *.zip) curl -fsSL -o llama.zip "$url" && unzip -q llama.zip -d llama ;; *) curl -fsSL "$url" | tar -xz -C llama ;; esac
++          echo "BENCH=$(find llama -name llama-bench -type f | head -1)" >> "$GITHUB_ENV"
++      - name: Benchmark GGUF models (prompt 256 tokens, 48 new tokens, 4 threads)
++        run: |
++          [ -x /usr/bin/time ] || sudo apt-get install -y -q time
++          chmod +x "$BENCH"; export LD_LIBRARY_PATH="$(find llama -name "*.so*" -exec dirname {} \; | sort -u | paste -sd:)"
++          get() { curl -fsSL --retry 4 -o "$2" "https://huggingface.co/$1/resolve/main/$2"; echo "$2 $(stat -c %s "$2") bytes"; }
++          get bartowski/SmolLM2-135M-Instruct-GGUF SmolLM2-135M-Instruct-Q4_K_M.gguf
++          get bartowski/SmolLM2-360M-Instruct-GGUF SmolLM2-360M-Instruct-Q4_K_M.gguf
++          get Qwen/Qwen2.5-0.5B-Instruct-GGUF qwen2.5-0.5b-instruct-q4_k_m.gguf
++          for m in *.gguf; do
++            /usr/bin/time -v "$BENCH" -m "$m" -p 256 -n 48 -t 4 -r 3 -o md 2> time.txt | tee -a bench.md
++            echo "$m peak RSS: $(grep 'Maximum resident' time.txt | awk '{print $NF}') KB" | tee -a bench.md
++          done
++          cat bench.md >> "$GITHUB_STEP_SUMMARY"
+diff --git a/app/src/main/java/app/smartconvo/rephrase/RephraserPack.kt b/app/src/main/java/app/smartconvo/rephrase/RephraserPack.kt
+new file mode 100644
+index 00000000..5a07790a
+--- /dev/null
++++ b/app/src/main/java/app/smartconvo/rephrase/RephraserPack.kt
+@@ -0,0 +1,111 @@
++package app.smartconvo.rephrase
++
++import android.app.ActivityManager
++import android.content.Context
++import android.net.Uri
++import android.os.Build
++import android.os.StatFs
++import android.util.Log
++import app.smartconvo.engine.rephrase.ByteBpeTokenizer
++import app.smartconvo.engine.rephrase.Rephraser
++import java.io.File
++import java.security.MessageDigest
++import java.util.zip.ZipInputStream
++
++/**
++ * The optional rephraser lives outside the APK, in a "rephraser pack": a zip with model.onnx,
++ * vocab.json and merges.txt. The app never downloads it and has no internet permission. The person
++ * gets the pack once (in their browser, on Wi-Fi, or from another phone) and imports it like a
++ * document; every file must match the SHA-256 pinned below, so only the reviewed model can run.
++ */
++object RephraserPack {
++    /** A pack the app accepts: file name inside the zip -> SHA-256 (from scripts/rephraser.sha256). */
++    class Known(val id: String, val title: String, val style: ByteBpeTokenizer.Style, val files: Map<String, String>)
++
++    // Filled from scripts/rephraser.sha256 once the evaluation picks a model; empty means no pack is accepted yet.
++    val KNOWN: List<Known> = emptyList()
++
++    /** Phones sold as 4 GB report about 3.5–3.8 GB in total; below this the rephraser stays off. */
++    const val MIN_TOTAL_RAM_BYTES = 3_300L * 1024 * 1024
++    /** Free memory needed at the moment of a question, on top of twice the model file. */
++    private const val HEADROOM_BYTES = 512L * 1024 * 1024
++    private const val DIR = "rephraser"
++
++    sealed class State {
++        data class Unsupported(val reason: String) : State()
++        data object NotInstalled : State()
++        data class Installed(val pack: Known, val bytes: Long) : State()
++    }
++
++    fun state(context: Context): State {
++        unsupportedReason(context)?.let { return State.Unsupported(it) }
++        val dir = File(context.noBackupFilesDir, DIR)
++        val id = File(dir, "pack.id").takeIf { it.exists() }?.readText()?.trim() ?: return State.NotInstalled
++        val pack = KNOWN.firstOrNull { it.id == id } ?: return State.NotInstalled
++        if (pack.files.keys.any { !File(dir, it).exists() }) return State.NotInstalled
++        return State.Installed(pack, pack.files.keys.sumOf { File(dir, it).length() })
++    }
++
++    fun unsupportedReason(context: Context): String? {
++        val am = context.getSystemService(ActivityManager::class.java)
++        val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
++        return when {
++            Build.SUPPORTED_64_BIT_ABIS.isEmpty() -> "Needs a 64-bit phone"
++            am.isLowRamDevice -> "This phone is marked as a low-memory device"
++            mem.totalMem in 1 until MIN_TOTAL_RAM_BYTES -> "Needs a phone with 4 GB of memory or more"
++            else -> null
++        }
++    }
++
++    /** Checked before every question: a busy phone answers without rewording. */
++    fun enoughFreeMemory(context: Context, modelBytes: Long): Boolean {
++        val am = context.getSystemService(ActivityManager::class.java)
++        val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
++        return !mem.lowMemory && mem.availMem > 2 * modelBytes + HEADROOM_BYTES
++    }
++
++    /** Copies a pack the person picked into app storage, checking every file. Returns an error message or null. */
++    fun import(context: Context, uri: Uri): String? {
++        val dir = File(context.noBackupFilesDir, DIR)
++        val tmp = File(context.noBackupFilesDir, "$DIR.part").apply { deleteRecursively(); mkdirs() }
++        try {
++            if (StatFs(context.noBackupFilesDir.path).availableBytes < 1_200L * 1024 * 1024) return "Not enough free storage. The pack needs up to 1 GB while importing."
++            val hashes = HashMap<String, String>()
++            context.contentResolver.openInputStream(uri)?.use { raw ->
++                ZipInputStream(raw.buffered(1 shl 16)).use { zip ->
++                    while (true) {
++                        val e = zip.nextEntry ?: break
++                        val name = e.name.substringAfterLast('/')
++                        if (e.isDirectory || name !in setOf("model.onnx", "vocab.json", "merges.txt")) continue
++                        val md = MessageDigest.getInstance("SHA-256")
++                        File(tmp, name).outputStream().use { out ->
++                            val buf = ByteArray(1 shl 16)
++                            while (true) { val n = zip.read(buf); if (n < 0) break; md.update(buf, 0, n); out.write(buf, 0, n) }
++                        }
++                        hashes[name] = md.digest().joinToString("") { "%02x".format(it) }
++                    }
++                }
++            } ?: return "The file could not be opened."
++            val pack = KNOWN.firstOrNull { k -> k.files.all { (f, sha) -> hashes[f] == sha } }
++                ?: return "This isn't a SmartConvo rephraser pack, or it is damaged. Nothing was installed."
++            File(tmp, "pack.id").writeText(pack.id)
++            dir.deleteRecursively()
++            if (!tmp.renameTo(dir)) return "Could not install the pack."
++            return null
++        } catch (e: Exception) {
++            Log.w("RephraserPack", "import failed", e)
++            return "The pack could not be read (${e.javaClass.simpleName})."
++        } finally {
++            tmp.deleteRecursively()
++        }
++    }
++
++    fun remove(context: Context) { File(context.noBackupFilesDir, DIR).deleteRecursively() }
++
++    fun load(context: Context, pack: Known): Rephraser? = try {
++        Rephraser.load(File(context.noBackupFilesDir, DIR), pack.style, threads = 4)
++    } catch (e: Throwable) {
++        Log.w("RephraserPack", "rephraser unavailable", e)
++        null
++    }
++}
+diff --git a/app/src/main/java/app/smartconvo/ui/AppViewModel.kt b/app/src/main/java/app/smartconvo/ui/AppViewModel.kt
+index b347bf83..29f34654 100644
+--- a/app/src/main/java/app/smartconvo/ui/AppViewModel.kt
++++ b/app/src/main/java/app/smartconvo/ui/AppViewModel.kt
+@@ -20,15 +20,22 @@ import app.smartconvo.engine.extract.TxtExtractor
+ import app.smartconvo.engine.library.CommitResult
+ import app.smartconvo.engine.library.Library
+ import app.smartconvo.engine.qa.AnswerEngine
++import app.smartconvo.engine.rephrase.Rephraser
+ import app.smartconvo.engine.semantic.SemanticIndex
++import app.smartconvo.rephrase.RephraserPack
+ import app.smartconvo.semantic.AnswerReader
+ import app.smartconvo.semantic.MeaningSearch
+ import app.smartconvo.semantic.SqliteVectorStore
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
+ import kotlinx.coroutines.withContext
+ import java.io.ByteArrayOutputStream
+ 
++/** Extra wait for a reworded answer before the plain one is shown instead. */
++const val REPHRASE_BUDGET_MS = 4_000L
++
+ enum class Mode(val libraryId: String, val title: String) {
+     MERCHANT("merchant", "Merchant"),
+     PERSONAL("personal", "Personal"),
+@@ -62,8 +69,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
+     /** MobileBERT answer reader, only with meaning search on (it reads the passages MiniLM finds). */
+     private val answerReader by lazy { if (meaning is MeaningSearch.Availability.Ready) AnswerReader.load(app) else null }
+ 
++    /** Optional rephraser pack: installed or not, and whether this phone can run it at all. */
++    var rephraseState by mutableStateOf<RephraserPack.State>(RephraserPack.State.NotInstalled); private set
++    /** The person's toggle. Only matters with a pack installed on a supported phone. */
++    var rephraseOn by mutableStateOf(prefs.getBoolean("rephrase_on", true)); private set
++    var rephraseNote by mutableStateOf<String?>(null); private set
++    private var rephraser: Rephraser? = null
++    private val rephraseLock = Mutex()
++
+     init {
+         mode?.let { open(it) }
++        viewModelScope.launch(Dispatchers.IO) {
++            val st = RephraserPack.state(app)
++            withContext(Dispatchers.Main) { rephraseState = st }
++        }
+         viewModelScope.launch(Dispatchers.IO) {
+             val ok = store.fts5Available
+             withContext(Dispatchers.Main) { fts5Available = ok }
+@@ -213,11 +232,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
+         val pos = chat.size
+         chat += ChatTurn(question.trim(), null)
+         viewModelScope.launch(Dispatchers.Default) {
+-            val a = eng.ask(question)
++            val a = reword(question, eng.ask(question))
+             withContext(Dispatchers.Main) { if (pos < chat.size) chat[pos] = ChatTurn(question.trim(), a) }
+         }
+     }
+ 
++    /**
++     * Rewords a verified answer when the person turned it on and the phone has room right now.
++     * The answer is shown once, after at most [REPHRASE_BUDGET_MS] more; otherwise the plain answer stays.
++     */
++    private suspend fun reword(question: String, plain: AnswerRecord): AnswerRecord {
++        val st = rephraseState as? RephraserPack.State.Installed ?: return plain
++        if (!rephraseOn || Rephraser.inputOf(plain) == null) return plain
++        if (!RephraserPack.enoughFreeMemory(getApplication(), st.bytes)) return plain
++        return rephraseLock.withLock {
++            val r = rephraser ?: RephraserPack.load(getApplication(), st.pack)?.also { rephraser = it } ?: return@withLock plain
++            r.rephrase(question, plain, REPHRASE_BUDGET_MS).record
++        }
++    }
++
++    fun setRephrase(on: Boolean) {
++        rephraseOn = on
++        prefs.edit().putBoolean("rephrase_on", on).apply()
++        if (!on) releaseRephraser()
++    }
++
++    fun importRephraserPack(uri: Uri) {
++        rephraseNote = "Checking the pack…"
++        viewModelScope.launch(Dispatchers.IO) {
++            releaseRephraser()
++            val error = RephraserPack.import(getApplication(), uri)
++            val st = RephraserPack.state(getApplication())
++            withContext(Dispatchers.Main) { rephraseState = st; rephraseNote = error ?: "Rephraser installed." }
++        }
++    }
++
++    fun removeRephraserPack() {
++        viewModelScope.launch(Dispatchers.IO) {
++            releaseRephraser()
++            RephraserPack.remove(getApplication())
++            val st = RephraserPack.state(getApplication())
++            withContext(Dispatchers.Main) { rephraseState = st; rephraseNote = "Rephraser removed." }
++        }
++    }
++
++    private fun releaseRephraser() {
++        viewModelScope.launch(Dispatchers.Default) { rephraseLock.withLock { rephraser?.close(); rephraser = null } }
++    }
++
++    override fun onCleared() { rephraser?.close(); rephraser = null }
++
+     fun newConversation() {
+         engine?.newConversation()
+         chat.clear()
+diff --git a/app/src/main/java/app/smartconvo/ui/MainActivity.kt b/app/src/main/java/app/smartconvo/ui/MainActivity.kt
+index 4ff6f520..3037ac55 100644
+--- a/app/src/main/java/app/smartconvo/ui/MainActivity.kt
++++ b/app/src/main/java/app/smartconvo/ui/MainActivity.kt
+@@ -61,6 +61,7 @@ import androidx.compose.material3.NavigationBarItem
+ import androidx.compose.material3.OutlinedButton
+ import androidx.compose.material3.OutlinedTextField
+ import androidx.compose.material3.Scaffold
++import androidx.compose.material3.Switch
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.TextButton
+ import androidx.compose.material3.TopAppBar
+@@ -90,6 +91,7 @@ import app.smartconvo.engine.DocumentRevision
+ import app.smartconvo.engine.Outcome
+ import app.smartconvo.engine.library.Library
+ import app.smartconvo.engine.library.Quota
++import app.smartconvo.rephrase.RephraserPack
+ import app.smartconvo.voice.SpeechInput
+ import app.smartconvo.voice.Speaker
+ 
+@@ -209,6 +211,8 @@ fun DocumentsScreen(vm: AppViewModel) {
+                 style = MaterialTheme.typography.labelSmall, color = Color.Gray,
+             )
+             Spacer(Modifier.height(8.dp))
++            RephraserCard(vm)
++            Spacer(Modifier.height(8.dp))
+         }
+         if (vm.imports.isNotEmpty()) {
+             item { Text("Recent imports", style = MaterialTheme.typography.titleSmall) }
+@@ -254,6 +258,40 @@ fun DocumentsScreen(vm: AppViewModel) {
+     }
+ }
+ 
++/**
++ * Optional friendlier wording. The pack is never downloaded by the app: the person imports a file
++ * they got themselves, and the app checks it before use.
++ */
++@Composable
++fun RephraserCard(vm: AppViewModel) {
++    val packPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.importRephraserPack(uri) }
++    Card(Modifier.fillMaxWidth()) {
++        Column(Modifier.padding(12.dp)) {
++            Text("Friendlier answers (optional)", fontWeight = FontWeight.SemiBold)
++            Text(
++                "A small model on this phone rewords answers in a friendly sentence. Facts are checked against your document; if anything differs, you get the exact answer instead.",
++                style = MaterialTheme.typography.bodySmall,
++            )
++            when (val st = vm.rephraseState) {
++                is RephraserPack.State.Unsupported -> Text("Not available: ${st.reason}. Answers stay exact.", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
++                RephraserPack.State.NotInstalled -> {
++                    Text("Needs the rephraser pack (a one-time file of about 150 MB; get it on Wi-Fi). SmartConvo never downloads it itself.", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
++                    OutlinedButton(onClick = { packPicker.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("Import rephraser pack") }
++                }
++                is RephraserPack.State.Installed -> {
++                    Row(verticalAlignment = Alignment.CenterVertically) {
++                        Text("Reword answers", Modifier.weight(1f))
++                        Switch(checked = vm.rephraseOn, onCheckedChange = vm::setRephrase)
++                    }
++                    Text("${st.pack.title}, ${Library.fmtBytes(st.bytes)}. Turns itself off for a question when the phone is low on memory.", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
++                    TextButton(onClick = vm::removeRephraserPack) { Text("Remove rephraser") }
++                }
++            }
++            vm.rephraseNote?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
++        }
++    }
++}
++
+ /** Paste copied text and keep it as a TXT document, like a file import. */
+ @Composable
+ fun PasteTextDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+@@ -360,7 +398,13 @@ fun TurnView(turn: ChatTurn, onOpenSource: (AnswerRecord) -> Unit, onSpeak: (Str
+         if (a == null) { LinearProgressIndicator(Modifier.width(80.dp)); return@Column }
+         Card(Modifier.fillMaxWidth(0.95f)) {
+             Column(Modifier.padding(10.dp)) {
+-                Text(a.display)
++                var exact by remember(a) { mutableStateOf(false) }
++                Text(if (exact) a.plainDisplay ?: a.display else a.display)
++                if (a.plainDisplay != null) {
++                    TextButton(onClick = { exact = !exact }) {
++                        Text(if (exact) "Show reworded answer" else "Reworded on this phone · Show exact answer", style = MaterialTheme.typography.labelSmall)
++                    }
++                }
+                 if (a.isIdentifier && a.rawValue != null) {
+                     Row(verticalAlignment = Alignment.CenterVertically) {
+                         Text(a.rawValue!!, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+diff --git a/engine/build.gradle.kts b/engine/build.gradle.kts
+index dbd60945..7b9845df 100644
+--- a/engine/build.gradle.kts
++++ b/engine/build.gradle.kts
+@@ -31,6 +31,13 @@ tasks.withType<Test>().configureEach {
+     // unless -Psmartconvo.requireModel=true (CI), where a missing model fails the build.
+     systemProperty("smartconvo.minilm.dir", rootProject.layout.projectDirectory.dir("models/minilm").asFile.absolutePath)
+     systemProperty("smartconvo.mobilebert.dir", rootProject.layout.projectDirectory.dir("models/mobilebert").asFile.absolutePath)
++    // Rephraser evaluation (scripts/fetch-rephraser.sh <name>; -Psmartconvo.rephraser=<name>).
++    val rephraser = providers.gradleProperty("smartconvo.rephraser").getOrElse("")
++    systemProperty("smartconvo.rephraser.name", rephraser)
++    systemProperty("smartconvo.rephraser.dir", rootProject.layout.projectDirectory.dir("models/rephraser/$rephraser").asFile.absolutePath)
++    systemProperty("smartconvo.rephraser.out", layout.buildDirectory.dir("rephrase").get().asFile.absolutePath)
++    systemProperty("smartconvo.rephraser.external", providers.gradleProperty("smartconvo.rephraser.external").getOrElse(""))
++    if (rephraser.isNotEmpty()) maxHeapSize = "2g"
+     systemProperty("smartconvo.requireModel", providers.gradleProperty("smartconvo.requireModel").getOrElse("false"))
+     inputs.files(rootProject.fileTree("models")).withPropertyName("minilm").withPathSensitivity(PathSensitivity.RELATIVE)
+     testLogging.showStandardStreams = providers.gradleProperty("smartconvo.showTestOutput").isPresent
+diff --git a/engine/src/main/kotlin/app/smartconvo/engine/Model.kt b/engine/src/main/kotlin/app/smartconvo/engine/Model.kt
+index 85857547..f2c7c906 100644
+--- a/engine/src/main/kotlin/app/smartconvo/engine/Model.kt
++++ b/engine/src/main/kotlin/app/smartconvo/engine/Model.kt
+@@ -101,4 +101,8 @@ data class AnswerRecord(
+     /** True when rawValue is an identifier the UI should offer copy/spell actions for. */
+     val isIdentifier: Boolean = false,
+     val spelledValue: String? = null,
++    /** A yes/no judgement ("isn't described as free"): its wording is the answer, so it is never reworded. */
++    val isVerdict: Boolean = false,
++    /** Set when the rephraser reworded this answer: the engine's own wording, shown on request. */
++    val plainDisplay: String? = null,
+ )
+diff --git a/engine/src/main/kotlin/app/smartconvo/engine/qa/Templates.kt b/engine/src/main/kotlin/app/smartconvo/engine/qa/Templates.kt
+index e1a65df9..1add1b40 100644
+--- a/engine/src/main/kotlin/app/smartconvo/engine/qa/Templates.kt
++++ b/engine/src/main/kotlin/app/smartconvo/engine/qa/Templates.kt
+@@ -339,7 +339,7 @@ object Templates {
+         val body = span.spanText.trim() + if (span.end < span.blockText.trimEnd().length) " …" else ""
+         val text = if (section) "No, the document doesn't describe $title as free. Its pricing section lists: “$body”"
+         else "The document doesn't describe $title as free. It mentions prices, for example: “$body”"
+-        return rec(Outcome.ANSWERED, text, "It isn't described as free. $body") { copy(subject = title, rawValue = body, citations = listOf(span)) }
++        return rec(Outcome.ANSWERED, text, "It isn't described as free. $body") { copy(subject = title, rawValue = body, citations = listOf(span), isVerdict = true) }
+     }
+ 
+     fun docSaysNothing(what: String, doc: DocumentRevision) =
+diff --git a/engine/src/main/kotlin/app/smartconvo/engine/rephrase/ByteBpeTokenizer.kt b/engine/src/main/kotlin/app/smartconvo/engine/rephrase/ByteBpeTokenizer.kt
+new file mode 100644
+index 00000000..197958bf
+--- /dev/null
++++ b/engine/src/main/kotlin/app/smartconvo/engine/rephrase/ByteBpeTokenizer.kt
+@@ -0,0 +1,180 @@
++package app.smartconvo.engine.rephrase
++
++import java.text.Normalizer
++import java.util.regex.Pattern
++
++/**
++ * Byte-level BPE tokenizer for the small chat models the rephraser can run (SmolLM2, Qwen2.5).
++ * Text is cut into pieces by the model's split rule, each piece's UTF-8 bytes are written as
++ * printable stand-in characters, and adjacent symbols are merged by rank from merges.txt.
++ * Checked on CI against the Hugging Face tokenizer (identical ids).
++ */
++class ByteBpeTokenizer(
++    private val vocab: Map<String, Int>,
++    merges: List<String>,
++    private val style: Style,
++    /** Control tokens such as <|im_start|>; matched as whole strings before any splitting. */
++    specials: Collection<String>,
++) {
++    enum class Style { SMOLLM2, QWEN2 }
++
++    private val ranks: Map<Pair<String, String>, Int> = buildMap {
++        var rank = 0
++        for (line in merges) {
++            if (line.isBlank() || line.startsWith("#version")) continue
++            val sp = line.indexOf(' ')
++            if (sp <= 0) continue
++            put(line.substring(0, sp) to line.substring(sp + 1), rank++)
++        }
++    }
++    private val idToToken: Array<String?> = arrayOfNulls<String>((vocab.values.maxOrNull() ?: -1) + 1).also { a -> vocab.forEach { (t, i) -> a[i] = t } }
++    private val specialIds: Map<String, Int> = specials.associateWith { vocab[it] ?: error("Unknown control token $it") }
++    private val specialSplit: Pattern? = specials.takeIf { it.isNotEmpty() }
++        ?.sortedByDescending { it.length }?.joinToString("|") { Pattern.quote(it) }?.let { Pattern.compile(it) }
++    private val cache = HashMap<String, IntArray>()
++
++    fun id(token: String): Int = vocab[token] ?: specialIds[token] ?: error("Unknown token $token")
++
++    fun encode(text: String): IntArray {
++        val out = ArrayList<Int>()
++        var pos = 0
++        val m = specialSplit?.matcher(text)
++        while (m != null && m.find()) {
++            encodeOrdinary(text.substring(pos, m.start()), out)
++            out += specialIds.getValue(m.group())
++            pos = m.end()
++        }
++        encodeOrdinary(text.substring(pos), out)
++        return out.toIntArray()
++    }
++
++    /** Joins the byte stand-ins of the ids and reads them back as UTF-8; control tokens are dropped. */
++    fun decode(ids: IntArray): String {
++        val bytes = java.io.ByteArrayOutputStream()
++        for (id in ids) {
++            val tok = idToToken.getOrNull(id) ?: continue
++            if (tok in specialIds) continue
++            for (ch in tok) bytes.write(CHAR_TO_BYTE[ch] ?: continue)
++        }
++        return bytes.toString(Charsets.UTF_8)
++    }
++
++    private fun encodeOrdinary(text: String, out: MutableList<Int>) {
++        if (text.isEmpty()) return
++        val src = if (style == Style.QWEN2) Normalizer.normalize(text, Normalizer.Form.NFC) else text
++        for (piece in pieces(src)) {
++            val ids = cache.getOrPut(piece) { bpe(piece) }
++            for (i in ids) out += i
++        }
++    }
++
++    /** The model's pre-tokenizer: where a merge may never cross. */
++    private fun pieces(text: String): List<String> {
++        val parts = ArrayList<String>()
++        when (style) {
++            // SmolLM2: every digit is its own piece first, then the GPT-2 split on the rest.
++            Style.SMOLLM2 -> {
++                var start = 0
++                for (i in text.indices) if (text[i].isDigitChar()) {
++                    if (start < i) splitInto(GPT2_SPLIT, text.substring(start, i), parts)
++                    parts += text.substring(i, i + 1); start = i + 1
++                }
++                if (start < text.length) splitInto(GPT2_SPLIT, text.substring(start), parts)
++            }
++            Style.QWEN2 -> splitInto(QWEN2_SPLIT, text, parts)
++        }
++        return parts
++    }
++
++    private fun Char.isDigitChar() = Character.getType(this) == Character.DECIMAL_DIGIT_NUMBER.toInt()
++
++    private fun splitInto(p: Pattern, text: String, parts: MutableList<String>) {
++        val m = p.matcher(text)
++        while (m.find()) if (m.end() > m.start()) parts += m.group()
++    }
++
++    private fun bpe(piece: String): IntArray {
++        var symbols: MutableList<String> = piece.toByteArray(Charsets.UTF_8).map { BYTE_TO_CHAR[it.toInt() and 0xFF].toString() }.toMutableList()
++        while (symbols.size > 1) {
++            var best = -1; var bestRank = Int.MAX_VALUE
++            for (i in 0 until symbols.size - 1) {
++                val r = ranks[symbols[i] to symbols[i + 1]] ?: continue
++                if (r < bestRank) { bestRank = r; best = i }
++            }
++            if (best < 0) break
++            val a = symbols[best]; val b = symbols[best + 1]
++            val merged = ArrayList<String>(symbols.size)
++            var i = 0
++            while (i < symbols.size) {
++                if (i < symbols.size - 1 && symbols[i] == a && symbols[i + 1] == b) { merged += a + b; i += 2 } else { merged += symbols[i]; i++ }
++            }
++            symbols = merged
++        }
++        return IntArray(symbols.size) { vocab[symbols[it]] ?: error("Token not in vocabulary: ${symbols[it]}") }
++    }
++
++    companion object {
++        private const val FLAGS = Pattern.UNICODE_CHARACTER_CLASS
++        private val GPT2_SPLIT: Pattern = Pattern.compile(
++            "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)|\\s+", FLAGS,
++        )
++        private val QWEN2_SPLIT: Pattern = Pattern.compile(
++            "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+", FLAGS,
++        )
++
++        /** Byte -> printable character used in the vocabulary (bytes that print as themselves keep their code). */
++        val BYTE_TO_CHAR: CharArray = CharArray(256).also { table ->
++            var next = 256
++            for (b in 0 until 256) {
++                val printable = b in '!'.code..'~'.code || b in '¡'.code..'¬'.code || b in '®'.code..'ÿ'.code
++                table[b] = if (printable) b.toChar() else (next++).toChar()
++            }
++        }
++        private val CHAR_TO_BYTE: Map<Char, Int> = BYTE_TO_CHAR.withIndex().associate { (b, c) -> c to b }
++
++        val CONTROL = listOf("<|im_start|>", "<|im_end|>", "<|endoftext|>")
++
++        /** vocab.json + merges.txt; Qwen keeps its control tokens in tokenizer.json's added tokens instead. */
++        fun load(dir: java.io.File, style: Style): ByteBpeTokenizer {
++            val vocab = HashMap(readVocabJson(java.io.File(dir, "vocab.json").readText()))
++            if (CONTROL.any { it !in vocab }) {
++                val added = java.io.File(dir, "tokenizer.json").takeIf { it.exists() }?.readText()?.let { t ->
++                    Regex("\\{\\s*\"id\"\\s*:\\s*(\\d+)\\s*,\\s*\"content\"\\s*:\\s*\"([^\"]+)\"").findAll(t.substringBefore("\"normalizer\""))
++                        .associate { it.groupValues[2] to it.groupValues[1].toInt() }
++                } ?: emptyMap()
++                for (c in CONTROL) added[c]?.let { vocab[c] = it }
++            }
++            return ByteBpeTokenizer(vocab, java.io.File(dir, "merges.txt").readLines(), style, CONTROL)
++        }
++
++        /** Reads a flat JSON object of string keys to integer values (vocab.json). */
++        fun readVocabJson(json: String): Map<String, Int> {
++            val out = HashMap<String, Int>(1 shl 16)
++            var i = json.indexOf('{') + 1
++            val sb = StringBuilder()
++            while (true) {
++                while (i < json.length && json[i] != '"' && json[i] != '}') i++
++                if (i >= json.length || json[i] == '}') break
++                i++; sb.setLength(0)
++                while (json[i] != '"') {
++                    val c = json[i++]
++                    if (c != '\\') { sb.append(c); continue }
++                    when (val e = json[i++]) {
++                        'n' -> sb.append('\n'); 't' -> sb.append('\t'); 'r' -> sb.append('\r')
++                        'b' -> sb.append('\b'); 'f' -> sb.append('\u000C')
++                        'u' -> { sb.append(json.substring(i, i + 4).toInt(16).toChar()); i += 4 }
++                        else -> sb.append(e)
++                    }
++                }
++                i++
++                while (json[i] != ':') i++
++                i++
++                while (json[i].isWhitespace()) i++
++                val s = i
++                while (i < json.length && (json[i].isDigit() || json[i] == '-')) i++
++                out[sb.toString()] = json.substring(s, i).toInt()
++            }
++            return out
++        }
++    }
++}
+diff --git a/engine/src/main/kotlin/app/smartconvo/engine/rephrase/FactGuard.kt b/engine/src/main/kotlin/app/smartconvo/engine/rephrase/FactGuard.kt
+new file mode 100644
+index 00000000..946347ee
+--- /dev/null
++++ b/engine/src/main/kotlin/app/smartconvo/engine/rephrase/FactGuard.kt
+@@ -0,0 +1,115 @@
++package app.smartconvo.engine.rephrase
++
++/**
++ * Decides whether a reworded answer may replace the verified one. The rule is simple: the new text
++ * may change wording, never facts. Every number, date, name, identifier and amount in it must already
++ * be in the verified answer or its quoted source; the answer's own numbers must survive; negations
++ * must not appear or disappear; and it must stay short. Anything else falls back to the plain answer.
++ */
++object FactGuard {
++    const val MAX_CHARS = 320
++    const val MAX_SENTENCES = 3
++    /** Content words that are in neither the question nor the sources. Above this, it is adding things. */
++    const val MAX_NEW_WORDS = 1
++
++    sealed interface Verdict {
++        data object Ok : Verdict
++        data class Rejected(val reason: String) : Verdict
++    }
++
++    fun check(output: String, question: String, answer: String, sources: List<String>): Verdict {
++        val text = output.trim()
++        if (text.isEmpty()) return Verdict.Rejected("empty")
++        if (text.length > MAX_CHARS) return Verdict.Rejected("too long")
++        if (sentences(text) > MAX_SENTENCES) return Verdict.Rejected("more than $MAX_SENTENCES sentences")
++        if (text.contains('\n') || text.contains("<|")) return Verdict.Rejected("not a plain answer")
++
++        val evidence = (sources + answer).joinToString("\n")
++        val evidenceNumbers = numbers(evidence)
++        val outNumbers = numbers(text)
++        outNumbers.firstOrNull { it !in evidenceNumbers }?.let { return Verdict.Rejected("new number $it") }
++        numbers(answer).firstOrNull { it !in outNumbers }?.let { return Verdict.Rejected("dropped number $it") }
++
++        val evidenceWords = words(evidence).toSet()
++        for (t in idLike(text)) if (t.lowercase() !in evidence.lowercase()) return Verdict.Rejected("new identifier $t")
++        val evidenceStems = evidenceWords.map(::stem).toSet()
++        for (w in properWords(text)) if (stem(w) !in evidenceStems) return Verdict.Rejected("new name $w")
++
++        val evNeg = hasNegation(evidence); val outNeg = hasNegation(text)
++        if (outNeg && !evNeg) return Verdict.Rejected("adds a negation")
++        if (hasNegation(answer) && !outNeg) return Verdict.Rejected("drops a negation")
++
++        val known = (evidenceWords + words(question)).map(::stem).toSet()
++        val novel = words(text).filter { it.length > 3 && it !in COMMON && stem(it) !in known }.distinct()
++        if (novel.size > MAX_NEW_WORDS) return Verdict.Rejected("new words: ${novel.joinToString(", ")}")
++        return Verdict.Ok
++    }
++
++    // ---------------------------------------------------------------- facts
++
++    /** Numbers as plain digits: "₹1,20,000" and "120000" are the same; number words count too. */
++    fun numbers(s: String): Set<String> {
++        val out = HashSet<String>()
++        Regex("\\d[\\d,]*(?:\\.\\d+)?").findAll(s).forEach { m ->
++            val v = m.value.trimEnd(',', '.').replace(",", "")
++            out += v.trimStart('0').ifEmpty { "0" }.let { if ('.' in it) it.trimEnd('0').trimEnd('.') else it }
++        }
++        words(s).forEach { w -> NUMBER_WORDS[w]?.let { out += it } }
++        return out
++    }
++
++    /** Codes such as "INV-2024-117" or "AB12CD": letters with digits, or capitals joined by a dash or slash. */
++    private fun idLike(s: String): List<String> =
++        Regex("\\b(?=[A-Za-z0-9/-]*\\d)(?=[A-Za-z0-9/-]*[A-Za-z])[A-Za-z0-9]+(?:[/-][A-Za-z0-9]+)*\\b|\\b[A-Z]{2,}(?:[/-][A-Z0-9]+)+\\b")
++            .findAll(s).map { it.value }.toList()
++
++    /** Capitalised words that are not ordinary sentence openers: names, places, months, products. */
++    private fun properWords(s: String): List<String> =
++        Regex("\\b[A-Z][\\p{L}'’]*").findAll(s).map { it.value.removeSuffix("'s").removeSuffix("’s").lowercase() }
++            .filter { it !in OPENERS && it.length > 1 }.toList()
++
++    private fun hasNegation(s: String): Boolean = Regex("\\b(not|no|never|none|cannot|without|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|can't|won't|n't)\\b", RegexOption.IGNORE_CASE).containsMatchIn(s.replace('’', '\''))
++
++    private fun sentences(s: String): Int = Regex("[.!?]+(?=\\s+[A-Z\"“]|\\s*$)").findAll(s.trim()).count().coerceAtLeast(1)
++
++    private fun words(s: String): List<String> = Regex("[\\p{L}][\\p{L}'’]*").findAll(s.lowercase()).map { it.value.removeSuffix("'s").removeSuffix("’s") }.toList()
++
++    /** Light suffix stripping so "worked"/"works"/"working" match; enough for a "did it add a word" check. */
++    private fun stem(w: String): String {
++        var x = w.lowercase()
++        MONTHS[x]?.let { return it } // "July" and "Jul" are the same month
++
++        for (suf in listOf("ing", "ed", "es", "s", "ly")) if (x.length > suf.length + 3 && x.endsWith(suf)) { x = x.dropLast(suf.length); break }
++        return x
++    }
++
++    private val MONTHS = listOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
++        .flatMap { m -> listOf(m to m.take(3), m.take(3) to m.take(3)) }.toMap() + ("sept" to "sep")
++
++    private val NUMBER_WORDS = mapOf(
++        "zero" to "0", "one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5", "six" to "6",
++        "seven" to "7", "eight" to "8", "nine" to "9", "ten" to "10", "eleven" to "11", "twelve" to "12",
++        "twenty" to "20", "thirty" to "30", "forty" to "40", "fifty" to "50", "hundred" to "100", "thousand" to "1000",
++        "lakh" to "100000", "million" to "1000000",
++    )
++
++    private val OPENERS = setOf(
++        "the", "a", "an", "it", "its", "it's", "he", "she", "they", "his", "her", "their", "this", "that", "these", "those",
++        "yes", "no", "sure", "you", "your", "i", "we", "our", "there", "here", "according", "from", "in", "on", "at",
++        "as", "for", "to", "of", "and", "but", "so", "also", "according", "based", "great", "good", "well", "okay", "ok",
++        "currently", "today", "each", "every", "both", "all", "only", "just", "if", "when", "what", "where", "how",
++        "why", "who", "please", "however", "then", "after", "before", "with", "by", "unfortunately", "do", "don't", "can",
++    )
++
++    /** Function words and friendly filler a rewording may add without adding a fact. */
++    private val COMMON = setOf(
++        "that", "this", "with", "from", "they", "them", "their", "there", "here", "have", "has", "had", "been", "were",
++        "will", "would", "could", "should", "about", "which", "what", "when", "where", "while", "your", "yours", "into",
++        "also", "just", "only", "very", "some", "each", "every", "than", "then", "does", "said", "says", "listed",
++        "lists", "mentions", "mentioned", "document", "documents", "according", "states", "stated", "shows", "note",
++        "sure", "great", "happy", "help", "glad", "answer", "question", "currently", "total", "costs", "cost", "price",
++        "priced", "available", "described", "describes", "called", "named", "work", "worked", "works", "working", "role",
++        "since", "until", "during", "between", "around", "over", "under", "after", "before", "per", "is", "are",
++        "here's", "it's", "that's", "there's", "you'll", "you're", "page", "file", "source", "mention", "says",
++    )
++}
+diff --git a/engine/src/main/kotlin/app/smartconvo/engine/rephrase/OrtCausalLm.kt b/engine/src/main/kotlin/app/smartconvo/engine/rephrase/OrtCausalLm.kt
+new file mode 100644
+index 00000000..f8559a1c
+--- /dev/null
++++ b/engine/src/main/kotlin/app/smartconvo/engine/rephrase/OrtCausalLm.kt
+@@ -0,0 +1,120 @@
++package app.smartconvo.engine.rephrase
++
++import ai.onnxruntime.OnnxTensor
++import ai.onnxruntime.OrtEnvironment
++import ai.onnxruntime.OrtSession
++import ai.onnxruntime.TensorInfo
++import java.nio.FloatBuffer
++import java.nio.LongBuffer
++
++/**
++ * Greedy text generation with a decoder-only ONNX export (Hugging Face "past_key_values" layout,
++ * float32 cache), run with the ONNX Runtime the app already ships. The prompt is fed in short chunks
++ * so the logits buffer stays small (chunk x vocabulary floats), then one token per step.
++ */
++class OrtCausalLm private constructor(
++    private val env: OrtEnvironment,
++    private val session: OrtSession,
++    private val stopIds: Set<Int>,
++) : AutoCloseable {
++    private val names = session.inputNames
++    private val layers = names.count { it.startsWith("past_key_values.") && it.endsWith(".key") }
++    private val kvShape: LongArray = (session.inputInfo.getValue("past_key_values.0.key").info as TensorInfo).shape
++    private val hasPositions = "position_ids" in names
++
++    /** Why generation stopped, for the evaluation report. */
++    enum class Stop { END, LENGTH, TIME }
++
++    class Output(val ids: IntArray, val stop: Stop, val promptTokens: Int, val prefillMs: Long, val decodeMs: Long)
++
++    fun generate(prompt: IntArray, maxNewTokens: Int, deadlineMs: Long): Output {
++        val started = System.nanoTime()
++        val out = ArrayList<Int>()
++        var past: OrtSession.Result? = null
++        var pastLen = 0
++        var stop = Stop.LENGTH
++        var prefillMs = 0L
++        try {
++            var feed = prompt
++            var step = 0
++            while (true) {
++                // Prompt in chunks; the next token only depends on the last chunk's final logits.
++                var next = -1
++                var off = 0
++                while (off < feed.size) {
++                    val chunk = feed.copyOfRange(off, minOf(feed.size, off + CHUNK))
++                    val result = run(chunk, past, pastLen)
++                    past?.close(); past = result
++                    pastLen += chunk.size; off += chunk.size
++                    if (off >= feed.size) next = argmaxLast(result, chunk.size)
++                }
++                if (step == 0) prefillMs = (System.nanoTime() - started) / 1_000_000
++                if (next in stopIds) { stop = Stop.END; break }
++                out += next
++                step++
++                if (out.size >= maxNewTokens) { stop = Stop.LENGTH; break }
++                if ((System.nanoTime() - started) / 1_000_000 > deadlineMs) { stop = Stop.TIME; break }
++                feed = intArrayOf(next)
++            }
++        } finally {
++            past?.close()
++        }
++        val total = (System.nanoTime() - started) / 1_000_000
++        return Output(out.toIntArray(), stop, prompt.size, prefillMs, total - prefillMs)
++    }
++
++    private fun run(chunk: IntArray, past: OrtSession.Result?, pastLen: Int): OrtSession.Result {
++        val n = chunk.size.toLong()
++        val owned = ArrayList<OnnxTensor>()
++        try {
++            val inputs = HashMap<String, ai.onnxruntime.OnnxTensorLike>()
++            fun longs(values: LongArray, shape: LongArray) = OnnxTensor.createTensor(env, LongBuffer.wrap(values), shape).also { owned += it }
++            inputs["input_ids"] = longs(LongArray(chunk.size) { chunk[it].toLong() }, longArrayOf(1, n))
++            inputs["attention_mask"] = longs(LongArray(pastLen + chunk.size) { 1L }, longArrayOf(1, pastLen + n))
++            if (hasPositions) inputs["position_ids"] = longs(LongArray(chunk.size) { (pastLen + it).toLong() }, longArrayOf(1, n))
++            for (i in 0 until layers) for (kind in KINDS) {
++                val name = "past_key_values.$i.$kind"
++                inputs[name] = if (past == null) {
++                    OnnxTensor.createTensor(env, FloatBuffer.allocate(0), longArrayOf(1, kvShape[1], 0, kvShape[3])).also { owned += it }
++                } else {
++                    past.get("present.$i.$kind").get() as OnnxTensor
++                }
++            }
++            return session.run(inputs, (listOf("logits") + (0 until layers).flatMap { i -> KINDS.map { "present.$i.$it" } })
++                .toSet())
++        } finally {
++            owned.forEach { it.close() }
++        }
++    }
++
++    private fun argmaxLast(result: OrtSession.Result, rows: Int): Int {
++        val logits = result.get("logits").get() as OnnxTensor
++        val shape = logits.info.shape
++        val vocab = shape[2].toInt()
++        val buf = logits.floatBuffer
++        val base = (rows - 1) * vocab
++        var best = 0; var bestV = Float.NEGATIVE_INFINITY
++        for (v in 0 until vocab) { val x = buf.get(base + v); if (x > bestV) { bestV = x; best = v } }
++        return best
++    }
++
++    override fun close() = session.close()
++
++    companion object {
++        private val KINDS = listOf("key", "value")
++        private const val CHUNK = 32
++
++        fun load(modelPath: String, stopIds: Set<Int>, threads: Int): OrtCausalLm {
++            val env = OrtEnvironment.getEnvironment()
++            val opts = OrtSession.SessionOptions().apply {
++                setIntraOpNumThreads(threads)
++                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
++                // Phones first: no arena that keeps peak buffers, no pre-packed weight copies.
++                setCPUArenaAllocator(false)
++                setMemoryPatternOptimization(false)
++                addConfigEntry("session.disable_prepacking", "1")
++            }
++            return OrtCausalLm(env, env.createSession(modelPath, opts), stopIds)
++        }
++    }
++}
+diff --git a/engine/src/main/kotlin/app/smartconvo/engine/rephrase/Rephraser.kt b/engine/src/main/kotlin/app/smartconvo/engine/rephrase/Rephraser.kt
+new file mode 100644
+index 00000000..2629d2cb
+--- /dev/null
++++ b/engine/src/main/kotlin/app/smartconvo/engine/rephrase/Rephraser.kt
+@@ -0,0 +1,79 @@
++package app.smartconvo.engine.rephrase
++
++import app.smartconvo.engine.AnswerRecord
++import app.smartconvo.engine.Outcome
++import java.io.File
++
++/**
++ * Optional last step: rewords a verified answer into 1–3 friendly sentences with a small chat model.
++ * It sees only the question, the engine's answer and the quoted source sentence, and its text is used
++ * only when [FactGuard] finds no new or changed facts. Identifiers, calculations, verdicts,
++ * clarifications and "not found" replies are never reworded. Any failure returns the plain answer.
++ */
++class Rephraser(private val tokenizer: ByteBpeTokenizer, private val lm: OrtCausalLm) : AutoCloseable {
++
++    class Result(val record: AnswerRecord, val reworded: Boolean, val note: String, val millis: Long, val run: OrtCausalLm.Output? = null)
++
++    fun rephrase(question: String, plain: AnswerRecord, deadlineMs: Long = DEFAULT_DEADLINE_MS): Result {
++        val started = System.currentTimeMillis()
++        var out: OrtCausalLm.Output? = null
++        fun keep(note: String) = Result(plain, false, note, System.currentTimeMillis() - started, out)
++        val input = inputOf(plain) ?: return keep("not eligible")
++        out = try {
++            lm.generate(tokenizer.encode(prompt(question, input)), MAX_NEW_TOKENS, deadlineMs)
++        } catch (e: Throwable) {
++            return keep("model error: ${e.javaClass.simpleName}")
++        }
++        if (out.stop == OrtCausalLm.Stop.TIME) return keep("too slow")
++        val text = clean(tokenizer.decode(out.ids))
++        return when (val v = FactGuard.check(text, question, input.answer, input.sources)) {
++            is FactGuard.Verdict.Rejected -> keep("guard: ${v.reason} [$text]")
++            FactGuard.Verdict.Ok -> Result(
++                plain.copy(display = text, speech = text, plainDisplay = plain.display),
++                true, "ok", System.currentTimeMillis() - started, out,
++            )
++        }
++    }
++
++    override fun close() = lm.close()
++
++    /** What the model sees. Null when this kind of answer must stay exactly as the engine wrote it. */
++    class Input(val answer: String, val source: String, val sources: List<String>)
++
++    companion object {
++        const val MAX_NEW_TOKENS = 80
++        const val DEFAULT_DEADLINE_MS = 8_000L
++        private const val MAX_SOURCE_CHARS = 500
++
++        fun inputOf(a: AnswerRecord): Input? {
++            if (a.outcome != Outcome.ANSWERED) return null
++            if (a.isIdentifier || a.isVerdict || a.calculation.isNotEmpty() || a.options.isNotEmpty()) return null
++            val first = a.citations.firstOrNull() ?: return null
++            val source = first.spanText.trim()
++            if (source.isEmpty() || source.length > MAX_SOURCE_CHARS) return null
++            val answer = a.speech.trim().ifEmpty { a.display.trim() }
++            return Input(answer, source, listOf(a.display) + a.citations.map { it.spanText })
++        }
++
++        fun prompt(question: String, input: Input): String = buildString {
++            append("<|im_start|>system\n").append(SYSTEM).append("<|im_end|>\n")
++            append("<|im_start|>user\n").append(user(question.trim(), input.answer, input.source)).append("<|im_end|>\n")
++            append("<|im_start|>assistant\n")
++        }
++
++        private fun user(q: String, a: String, s: String) = "Question: $q\nAnswer: $a\nSource: \"$s\""
++
++        private const val SYSTEM = "You reword answers found in the user's own document. Write one to three short, " +
++            "friendly sentences that answer the question. Use only facts from the answer and the source. Copy every " +
++            "number, date, name and amount exactly. Do not add anything else."
++
++        private fun clean(s: String): String = s.trim().removeSurrounding("\"").trim()
++
++        /** Loads a model folder with model.onnx, vocab.json and merges.txt. */
++        fun load(dir: File, style: ByteBpeTokenizer.Style, threads: Int): Rephraser {
++            val tok = ByteBpeTokenizer.load(dir, style)
++            val stops = setOf(tok.id("<|im_end|>"), tok.id("<|endoftext|>"))
++            return Rephraser(tok, OrtCausalLm.load(File(dir, "model.onnx").absolutePath, stops, threads))
++        }
++    }
++}
+diff --git a/engine/src/test/kotlin/app/smartconvo/engine/rephrase/BpeReferenceTest.kt b/engine/src/test/kotlin/app/smartconvo/engine/rephrase/BpeReferenceTest.kt
+new file mode 100644
+index 00000000..979357de
+--- /dev/null
++++ b/engine/src/test/kotlin/app/smartconvo/engine/rephrase/BpeReferenceTest.kt
+@@ -0,0 +1,44 @@
++package app.smartconvo.engine.rephrase
++
++import org.junit.jupiter.api.Assumptions.assumeTrue
++import java.io.File
++import kotlin.test.Test
++import kotlin.test.assertEquals
++
++/** The Kotlin tokenizer must give the Hugging Face ids (scripts/rephraser_reference.py writes them). */
++class BpeReferenceTest {
++    private val name = System.getProperty("smartconvo.rephraser.name").orEmpty()
++    private val dir = File(System.getProperty("smartconvo.rephraser.dir").orEmpty())
++
++    @Test fun `same ids as the Hugging Face tokenizer`() {
++        val ref = File(dir, "tokenizer_reference.tsv")
++        assumeTrue(name.isNotEmpty() && ref.exists(), "no reference encodings")
++        val style = if (name.startsWith("qwen")) ByteBpeTokenizer.Style.QWEN2 else ByteBpeTokenizer.Style.SMOLLM2
++        val tok = ByteBpeTokenizer.load(dir, style)
++        for (line in ref.readLines().filter { it.isNotBlank() }) {
++            val (escaped, ids) = line.split('\t')
++            val text = unescape(escaped)
++            val want = ids.split(' ').filter { it.isNotEmpty() }.map { it.toInt() }
++            assertEquals(want, tok.encode(text).toList(), "ids for: $text")
++            assertEquals(text, tok.decode(want.toIntArray()).let { if ("<|" in text) text else it }, "round trip")
++        }
++        println("TOKENIZER $name: ${ref.readLines().size} samples identical to Hugging Face")
++    }
++
++    /** Python's unicode_escape: \n, \t, \\, \xNN, \uNNNN, \UNNNNNNNN. */
++    private fun unescape(s: String): String {
++        val sb = StringBuilder(); var i = 0
++        while (i < s.length) {
++            val c = s[i++]
++            if (c != '\\') { sb.append(c); continue }
++            when (val e = s[i++]) {
++                'n' -> sb.append('\n'); 't' -> sb.append('\t'); 'r' -> sb.append('\r'); '\\' -> sb.append('\\')
++                'x' -> { sb.append(s.substring(i, i + 2).toInt(16).toChar()); i += 2 }
++                'u' -> { sb.append(s.substring(i, i + 4).toInt(16).toChar()); i += 4 }
++                'U' -> { sb.appendCodePoint(s.substring(i, i + 8).toInt(16)); i += 8 }
++                else -> sb.append('\\').append(e)
++            }
++        }
++        return sb.toString()
++    }
++}
+diff --git a/engine/src/test/kotlin/app/smartconvo/engine/rephrase/FactGuardTest.kt b/engine/src/test/kotlin/app/smartconvo/engine/rephrase/FactGuardTest.kt
+new file mode 100644
+index 00000000..7643135f
+--- /dev/null
++++ b/engine/src/test/kotlin/app/smartconvo/engine/rephrase/FactGuardTest.kt
+@@ -0,0 +1,58 @@
++package app.smartconvo.engine.rephrase
++
++import app.smartconvo.engine.rephrase.FactGuard.Verdict
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertIs
++
++class FactGuardTest {
++    private val q = "how much is a day pass?"
++    private val answer = "₹500"
++    private val src = listOf("₹500 Day pass. Includes Wi-Fi, filtered water and one coffee.")
++
++    private fun check(out: String) = FactGuard.check(out, q, answer, src)
++    private fun reason(out: String) = (check(out) as Verdict.Rejected).reason
++
++    @Test fun `a faithful rewording passes`() {
++        assertEquals(Verdict.Ok, check("A day pass costs ₹500, and it includes Wi-Fi, filtered water and one coffee."))
++        assertEquals(Verdict.Ok, check("It's ₹500 for a day pass."))
++        assertEquals(Verdict.Ok, check("A day pass is 500 rupees."))
++    }
++
++    @Test fun `numbers must come from the evidence and the answer's numbers must stay`() {
++        assertEquals("new number 450", reason("A day pass costs ₹450."))
++        assertEquals("dropped number 500", reason("A day pass includes Wi-Fi and one coffee."))
++        assertEquals("new number 2", reason("A day pass costs ₹500 and includes two coffees."))
++        assertEquals(Verdict.Ok, FactGuard.check("He trained 200 people on GA4.", "how many people did he train", "200", listOf("Trained 200+ people on GA4")))
++        assertEquals(setOf("120000"), FactGuard.numbers("₹1,20,000"))
++    }
++
++    @Test fun `names, months and identifiers must come from the evidence`() {
++        assertEquals("new name hyderabad", reason("A day pass in Hyderabad costs ₹500."))
++        assertEquals(
++            "new name priya",
++            (FactGuard.check("Priya's annual leave is 24 days.", "what is Priya's leave", "24 days", listOf("Annual leave: 24 days", "Ravi's annual leave is 24 days.")) as Verdict.Rejected).reason,
++        )
++        assertEquals(
++            "new name june",
++            (FactGuard.check("He joined Google in June 2019.", "when did he join google", "Aug 2019", listOf("Google, Aug 2019 – Mar 2023")) as Verdict.Rejected).reason,
++        )
++    }
++
++    @Test fun `spelled-out months and sentence openers are not new names`() {
++        assertEquals(Verdict.Ok, FactGuard.check("He has worked at Udaya since July 2025.", "where does he work", "Udaya, since Jul 2025", listOf("Udaya Foundation (USA), Jul 2025 – Present")))
++        assertEquals(Verdict.Ok, FactGuard.check("If the item is damaged, report it within 24 hours.", "what if the item is damaged", "report damage within 24 hours", listOf("Damaged items: report damage within 24 hours of delivery.")))
++    }
++
++    @Test fun `negations cannot be added or dropped`() {
++        assertEquals("adds a negation", reason("A day pass does not cost ₹500."))
++        assertIs<Verdict.Rejected>(FactGuard.check("Yes, it is free for ₹0.", "is it free", "It isn't described as free.", listOf("It isn't described as free.")))
++    }
++
++    @Test fun `empty, long, multi-sentence and invented content fall back`() {
++        assertEquals("empty", reason("  "))
++        assertEquals("too long", reason("A day pass costs ₹500. ".repeat(20)))
++        assertEquals("more than 3 sentences", reason("It is ₹500. It has Wi-Fi. It has water. It has coffee."))
++        assertIs<Verdict.Rejected>(check("A day pass costs ₹500 and is fully refundable, transferable and discounted for students."))
++    }
++}
+diff --git a/engine/src/test/kotlin/app/smartconvo/engine/rephrase/RephraseEvalTest.kt b/engine/src/test/kotlin/app/smartconvo/engine/rephrase/RephraseEvalTest.kt
+new file mode 100644
+index 00000000..7ae81c56
+--- /dev/null
++++ b/engine/src/test/kotlin/app/smartconvo/engine/rephrase/RephraseEvalTest.kt
+@@ -0,0 +1,153 @@
++package app.smartconvo.engine.rephrase
++
++import app.smartconvo.engine.AnswerRecord
++import app.smartconvo.engine.extract.PdfPages
++import app.smartconvo.engine.extract.TxtExtractor
++import app.smartconvo.engine.library.InMemoryStore
++import app.smartconvo.engine.library.Library
++import app.smartconvo.engine.qa.AnswerEngine
++import app.smartconvo.engine.semantic.ModelFixture
++import app.smartconvo.engine.semantic.QaFixture
++import app.smartconvo.engine.semantic.SemanticIndex
++import org.junit.jupiter.api.Assumptions.assumeTrue
++import java.io.File
++import java.time.LocalDate
++import kotlin.test.Test
++import kotlin.test.assertEquals
++
++/**
++ * Before/after evaluation of one rephraser model (chosen with -Psmartconvo.rephraser=<name>, see
++ * scripts/fetch-rephraser.sh). Every question is answered by the full engine first; eligible answers
++ * are reworded and guarded. Writes engine/build/rephrase/<name>.md and cases.tsv, and prints the table.
++ */
++class RephraseEvalTest {
++    private val name = System.getProperty("smartconvo.rephraser.name").orEmpty()
++    private val dir = File(System.getProperty("smartconvo.rephraser.dir").orEmpty())
++    private val outDir = File(System.getProperty("smartconvo.rephraser.out") ?: "build/rephrase").apply { mkdirs() }
++
++    private fun engine(lib: Library) = AnswerEngine(
++        lib, { LocalDate.of(2026, 12, 6) },
++        semantic = SemanticIndex(ModelFixture.require()).also { it.index(lib.index) }, qa = QaFixture.require(),
++    )
++
++    private fun pdf(name: String, folder: String, pages: Int) = Library("personal", InMemoryStore()).apply {
++        add(PdfPages.build(name, (1..pages).map { javaClass.getResource("/$folder/page$it.txt")!!.readText() }))
++    }
++
++    private fun txt(name: String, text: String) = Library("personal", InMemoryStore()).apply { add(TxtExtractor.extract(name, text.toByteArray())) }
++
++    /** Questions per document, asked in order (follow-ups depend on earlier turns). */
++    private val sets: List<Pair<() -> Library, List<String>>> = listOf(
++        { pdf("MM - D&A 7.1 (1).pdf", "resume", 3) } to listOf(
++            "where did arvind work in 2020", "when did arvind work in google", "tell me about arvind",
++            "what's is ARVIND role?", "currently what is he doing?", "where is he working now?",
++            "how many people did he train on GA4?", "how big was his team at google?", "what database tools does he use?",
++        ),
++        { pdf("Forest Café & Co-Working — Pitch Deck-no speaker notes roof updated.pdf", "deck", 17) } to listOf(
++            "what is this about?", "who is this for", "what it does", "where it is", "is it free?",
++            "how much is a day pass?", "how much is the monthly hot desk?", "how many seats are there?",
++            "how much money do they need?", "when does it open?", "what is the rent?", "who is the founder?",
++            "what time do events end?", "what is the meaning of life",
++        ),
++        { txt("Mixer manual.txt", MIXER) } to listOf(
++            "how do I clean it?", "how long can it run at a time?", "what is the warranty?", "what is the serial number?",
++            "can I put the jar in the dishwasher?", "what should I do if it smells of burning?",
++        ),
++        { txt("Shop policy.txt", SHOP) } to listOf(
++            "what is the refund window?", "when is the shop closed?", "do you deliver?", "how do I pay?",
++            "what if the item is damaged?", "Can I return opened food items?",
++        ),
++    )
++
++    @Test fun `before and after`() {
++        assumeTrue(name.isNotEmpty() && File(dir, "model.onnx").exists(), "No rephraser model; run scripts/fetch-rephraser.sh <name>")
++        val style = if (name.startsWith("qwen")) ByteBpeTokenizer.Style.QWEN2 else ByteBpeTokenizer.Style.SMOLLM2
++        val rssBefore = Mem.rssMb()
++        val t0 = System.nanoTime()
++        val rephraser = Rephraser.load(dir, style, threads = 4)
++        val loadMs = (System.nanoTime() - t0) / 1_000_000
++        val rssLoaded = Mem.rssMb()
++
++        val rows = mutableListOf<Row>()
++        val cases = StringBuilder("id\tquestion\tanswer\tsource\n")
++        for ((makeLib, questions) in sets) {
++            val e = engine(makeLib())
++            for (q in questions) {
++                val plain = e.ask(q)
++                val input = Rephraser.inputOf(plain)
++                if (input != null) cases.append("${rows.size}\t${tsv(q)}\t${tsv(input.answer)}\t${tsv(input.source)}\n")
++                val r = rephraser.rephrase(q, plain, deadlineMs = 60_000)
++                rows += Row(q, plain, r, input != null)
++            }
++        }
++        val peak = Mem.peakMb()
++        rephraser.close()
++
++        val eligible = rows.filter { it.eligible }
++        val ok = eligible.count { it.result.reworded }
++        val runs = eligible.mapNotNull { it.result.run }
++        val report = buildString {
++            appendLine("## Rephraser: $name")
++            appendLine()
++            appendLine("Model file ${File(dir, "model.onnx").length() / 1_000_000} MB · load ${loadMs} ms · RSS before ${rssBefore} MB, after load ${rssLoaded} MB, peak ${peak} MB (JVM process, CI runner)")
++            appendLine("Questions ${rows.size} · eligible ${eligible.size} · reworded ${ok} · fell back ${eligible.size - ok} (${pct(eligible.size - ok, eligible.size)})")
++            if (runs.isNotEmpty()) {
++                val ms = eligible.map { it.result.millis }.sorted()
++                appendLine("Time per eligible answer: median ${ms[ms.size / 2]} ms, max ${ms.last()} ms · prompt ${runs.map { it.promptTokens }.average().toInt()} tokens avg · " +
++                    "prefill ${runs.map { it.prefillMs }.average().toInt()} ms avg · decode ${"%.1f".format(runs.sumOf { it.ids.size } * 1000.0 / runs.sumOf { it.decodeMs }.coerceAtLeast(1))} tokens/s")
++            }
++            appendLine()
++            appendLine("| # | Question | Before (engine) | After | Result | ms |")
++            appendLine("|---|---|---|---|---|---|")
++            rows.forEachIndexed { i, r ->
++                val after = if (r.result.reworded) r.result.record.display else "—"
++                val res = when { !r.eligible -> "not eligible"; r.result.reworded -> "reworded"; else -> "fallback: " + r.result.note }
++                appendLine("| $i | ${md(r.q)} | ${md(r.plain.display)} | ${md(after)} | ${md(res)} | ${if (r.eligible) r.result.millis else ""} |")
++            }
++        }
++        File(outDir, "$name.md").writeText(report)
++        File(outDir, "cases.tsv").writeText(cases.toString())
++        println(report)
++
++        // The guard is the contract: a reworded answer never carries a number the evidence doesn't.
++        for (r in rows.filter { it.result.reworded }) {
++            val evidence = (listOf(r.plain.display) + r.plain.citations.map { it.spanText }).joinToString(" ")
++            assertEquals(emptySet(), FactGuard.numbers(r.result.record.display) - FactGuard.numbers(evidence), r.q)
++            assertEquals(r.plain.citations, r.result.record.citations)
++        }
++    }
++
++    private class Row(val q: String, val plain: AnswerRecord, val result: Rephraser.Result, val eligible: Boolean)
++
++    private fun pct(a: Int, b: Int) = if (b == 0) "n/a" else "${a * 100 / b}%"
++    private fun md(s: String) = s.replace("|", "\\|").replace("\n", " ")
++    private fun tsv(s: String) = s.replace('\t', ' ').replace('\n', ' ')
++
++    companion object {
++        val MIXER = """
++            Mixer Grinder MG-750 — User Manual
++            Serial number: MG750-24-118803
++            Cleaning: Unplug the mixer. Wipe the body with a damp cloth. Wash the jars and blades in warm soapy water and dry them before storing. Do not put the jars in a dishwasher.
++            Running time: Run the mixer for at most 3 minutes at a time, then let it rest for 2 minutes.
++            Warranty: 2 years on the product and 5 years on the motor from the date of purchase.
++            Safety: If you notice a burning smell, switch off the mixer at once, unplug it and contact an authorised service centre.
++        """.trimIndent()
++
++        val SHOP = """
++            Green Basket Store — Customer Policy
++            Refunds: Unused items can be returned within 7 days of the bill date with the original bill. Opened food items cannot be returned.
++            Weekly holiday: Tuesday. Opening hours: 9 AM to 8 PM on all other days.
++            Home delivery is free for orders above ₹499 within 3 km of the store.
++            We accept cash, UPI and debit cards. Credit cards are accepted for bills above ₹1,000.
++            Damaged items: report damage within 24 hours of delivery and we will replace the item or refund the full amount.
++        """.trimIndent()
++    }
++}
++
++/** Resident memory of this process from /proc (Linux CI only). */
++object Mem {
++    private fun field(key: String): Long = File("/proc/self/status").takeIf { it.exists() }?.readLines()
++        ?.firstOrNull { it.startsWith("$key:") }?.filter { it.isDigit() }?.toLongOrNull() ?: 0L
++    fun rssMb() = field("VmRSS") / 1024
++    fun peakMb() = field("VmHWM") / 1024
++}
+diff --git a/engine/src/test/kotlin/app/smartconvo/engine/rephrase/RephraseGuardExternalTest.kt b/engine/src/test/kotlin/app/smartconvo/engine/rephrase/RephraseGuardExternalTest.kt
+new file mode 100644
+index 00000000..c527292c
+--- /dev/null
++++ b/engine/src/test/kotlin/app/smartconvo/engine/rephrase/RephraseGuardExternalTest.kt
+@@ -0,0 +1,31 @@
++package app.smartconvo.engine.rephrase
++
++import org.junit.jupiter.api.Assumptions.assumeTrue
++import java.io.File
++import kotlin.test.Test
++
++/**
++ * Applies the same fact guard to rewrites made outside the app (scripts/rephraser_t5_screen.py), so
++ * models we don't run in Kotlin are judged by the same rule. -Psmartconvo.rephraser.external=<tsv>.
++ */
++class RephraseGuardExternalTest {
++    @Test fun `guard external rewrites`() {
++        val ext = System.getProperty("smartconvo.rephraser.external").orEmpty().let(::File)
++        val cases = File(System.getProperty("smartconvo.rephraser.out") ?: "build/rephrase", "cases.tsv")
++        assumeTrue(ext.isFile && cases.isFile, "no external rewrites")
++        val byId = cases.readLines().drop(1).filter { it.isNotBlank() }.associate { l -> l.split('\t').let { it[0] to it } }
++        var ok = 0; var n = 0
++        val sb = StringBuilder("## External rewrites: ${ext.nameWithoutExtension}\n\n| # | Question | Answer | Rewrite | Guard | ms |\n|---|---|---|---|---|---|\n")
++        for (line in ext.readLines().filter { it.isNotBlank() }) {
++            val (id, text, ms) = line.split('\t')
++            val c = byId[id] ?: continue
++            val v = FactGuard.check(text, c[1], c[2], listOf(c[2], c[3]))
++            n++; if (v == FactGuard.Verdict.Ok) ok++
++            val res = if (v is FactGuard.Verdict.Rejected) "fallback: ${v.reason}" else "ok"
++            sb.append("| $id | ${c[1]} | ${c[2].replace("|", "\\|")} | ${text.replace("|", "\\|")} | $res | $ms |\n")
++        }
++        sb.insert(sb.indexOf("\n\n") + 2, "Eligible $n · passed guard $ok · fell back ${n - ok}\n\n")
++        File(cases.parentFile, "${ext.nameWithoutExtension}.md").writeText(sb.toString())
++        println(sb)
++    }
++}
+diff --git a/scripts/fetch-rephraser.sh b/scripts/fetch-rephraser.sh
+new file mode 100755
+index 00000000..6fb83531
+--- /dev/null
++++ b/scripts/fetch-rephraser.sh
+@@ -0,0 +1,44 @@
++#!/usr/bin/env bash
++# Fetches one candidate rephraser model into models/rephraser/<name>/ (git-ignored), for the
++# evaluation on CI and for building the optional rephraser pack. Never bundled in the APK.
++#
++#   scripts/fetch-rephraser.sh smollm2-135m-int8 | smollm2-360m-int8 | qwen2.5-0.5b-int8
++#
++# Files are pinned to a Hugging Face commit and checked against scripts/rephraser.sha256.
++# A name without a pinned revision resolves "main" once and prints the values to pin.
++set -euo pipefail
++cd "$(dirname "$0")/.."
++
++NAME="${1:?model name}"
++case "$NAME" in
++  smollm2-135m-int8) REPO="HuggingFaceTB/SmolLM2-135M-Instruct";  MODEL="onnx/model_int8.onnx" ;;
++  smollm2-360m-int8) REPO="HuggingFaceTB/SmolLM2-360M-Instruct";  MODEL="onnx/model_int8.onnx" ;;
++  qwen2.5-0.5b-int8) REPO="onnx-community/Qwen2.5-0.5B-Instruct"; MODEL="onnx/model_int8.onnx" ;;
++  *) echo "unknown model $NAME"; exit 2 ;;
++esac
++PINS=scripts/rephraser.sha256
++REV="$(awk -v n="$NAME" '$1=="revision" && $2==n {print $3}' "$PINS")"
++if [[ -z "$REV" ]]; then
++  REV="$(curl -fsSL "https://huggingface.co/api/models/$REPO" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
++  echo "::warning::No pinned revision for $NAME; using main = $REV. Pin it: revision $NAME $REV"
++fi
++DEST="models/rephraser/$NAME"
++mkdir -p "$DEST"
++
++for f in "$MODEL:model.onnx" "vocab.json:vocab.json" "merges.txt:merges.txt" "tokenizer.json:tokenizer.json"; do
++  src="${f%%:*}"; out="$DEST/${f##*:}"; key="$NAME/${f##*:}"
++  want="$(awk -v k="$key" '$2==k {print $1}' "$PINS")"
++  if [[ -f "$out" && -n "$want" ]] && echo "$want  $out" | sha256sum -c --status; then
++    echo "ok (cached) $out"; continue
++  fi
++  curl -fsSL --retry 4 --retry-delay 3 -o "$out.part" "https://huggingface.co/$REPO/resolve/$REV/$src"
++  mv "$out.part" "$out"
++  got="$(sha256sum "$out" | awk '{print $1}')"
++  if [[ -z "$want" ]]; then
++    echo "::warning::No pinned checksum for $key; got $got"
++  elif [[ "$got" != "$want" ]]; then
++    echo "::error::Checksum mismatch for $out: expected $want, got $got"; rm -f "$out"; exit 1
++  fi
++  echo "ok $out ($got) $(stat -c %s "$out") bytes"
++done
++echo "$REV" > "$DEST/REVISION"
+diff --git a/scripts/rephraser.sha256 b/scripts/rephraser.sha256
+new file mode 100644
+index 00000000..c3adc54e
+--- /dev/null
++++ b/scripts/rephraser.sha256
+@@ -0,0 +1,16 @@
++# Candidate rephraser models (Apache-2.0). "revision <name> <commit>" then "<sha256> <name>/<file>".
++revision smollm2-135m-int8 12fd25f77366fa6b3b4b768ec3050bf629380bac
++a7c33f9ef85d06734cc9d1f943f7e2ba57c77e769df727f4d3e217d9f672b0cc smollm2-135m-int8/model.onnx
++82b84012e3add4d01d12ba14442026e49b8cbbaead1f79ecf3d919784f82dc79 smollm2-135m-int8/vocab.json
++0b54e8aa4e53d5383e2e4bc635a56b43f9647f7b13832d5d9ecd8f82dac4f510 smollm2-135m-int8/merges.txt
++9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c smollm2-135m-int8/tokenizer.json
++revision smollm2-360m-int8 a10cc1512eabd3dde888204e902eca88bddb4951
++cb7375a212a6583cbd96eaa739142f3a1a0d17cbd51043c60f081ea5ce6d21e3 smollm2-360m-int8/model.onnx
++82b84012e3add4d01d12ba14442026e49b8cbbaead1f79ecf3d919784f82dc79 smollm2-360m-int8/vocab.json
++0b54e8aa4e53d5383e2e4bc635a56b43f9647f7b13832d5d9ecd8f82dac4f510 smollm2-360m-int8/merges.txt
++9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c smollm2-360m-int8/tokenizer.json
++revision qwen2.5-0.5b-int8 22942cb7d7ba4cc81bb4673549ca4d4614469b5e
++41834041ab1b29eff9fc592f1a29a1844133aea35832ea9fa91682be13016100 qwen2.5-0.5b-int8/model.onnx
++ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910 qwen2.5-0.5b-int8/vocab.json
++8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5 qwen2.5-0.5b-int8/merges.txt
++a8506e7111b80c6d8635951a02eab0f4e1a8e4e5772da83846579e97b16f61bf qwen2.5-0.5b-int8/tokenizer.json
+diff --git a/scripts/rephraser_reference.py b/scripts/rephraser_reference.py
+new file mode 100644
+index 00000000..d3ccfd5d
+--- /dev/null
++++ b/scripts/rephraser_reference.py
+@@ -0,0 +1,25 @@
++"""Writes Hugging Face tokenizer ids for sample texts, so the Kotlin tokenizer can be checked on CI.
++
++usage: python scripts/rephraser_reference.py models/rephraser/<name>
++"""
++import sys
++from pathlib import Path
++from tokenizers import Tokenizer
++
++SAMPLES = [
++    "how much is a day pass?",
++    "₹500 Day pass. Includes Wi-Fi, filtered water and one coffee.",
++    "Google, Aug 2019 – Mar 2023 · team of 23 · trained 200+ people on GA4",
++    "Forest Café & Co-Working — Hyderabad’s builders, 1,20,000 rupees, 2.4 L/month, 10 pm",
++    "  double  spaces\tand tabs\nnew lines\n\n  and it's I'll they've DON'T 3.14159 x2 MG750-24-118803 ",
++    "Emoji 🙂 and Devanagari नमस्ते and accents é é",
++    "<|im_start|>system\nYou reword answers.<|im_end|>\n<|im_start|>user\nQuestion: who is the founder?<|im_end|>\n<|im_start|>assistant\n",
++]
++
++d = Path(sys.argv[1])
++tok = Tokenizer.from_file(str(d / "tokenizer.json"))
++with open(d / "tokenizer_reference.tsv", "w", encoding="utf-8") as f:
++    for s in SAMPLES:
++        ids = tok.encode(s, add_special_tokens=False).ids
++        f.write(s.encode("unicode_escape").decode("ascii") + "\t" + " ".join(map(str, ids)) + "\n")
++print(f"wrote {len(SAMPLES)} reference encodings to {d / 'tokenizer_reference.tsv'}")
+diff --git a/scripts/rephraser_t5_screen.py b/scripts/rephraser_t5_screen.py
+new file mode 100644
+index 00000000..1d9512ca
+--- /dev/null
++++ b/scripts/rephraser_t5_screen.py
+@@ -0,0 +1,29 @@
++"""Quality screen for T5-style rewriters (flan-t5-small / base, Apache-2.0) on the same cases.
++
++Runs the fp32 PyTorch model, so it is an upper bound for an int8 phone build. Reads the cases the
++Kotlin evaluation wrote and writes <out>.tsv (id, output, ms) for RephraseGuardExternalTest.
++
++usage: python scripts/rephraser_t5_screen.py google/flan-t5-small engine/build/rephrase/cases.tsv out.tsv
++"""
++import csv
++import sys
++import time
++
++from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
++
++model_id, cases_path, out_path = sys.argv[1:4]
++tok = AutoTokenizer.from_pretrained(model_id)
++model = AutoModelForSeq2SeqLM.from_pretrained(model_id).eval()
++
++with open(cases_path, encoding="utf-8") as f, open(out_path, "w", encoding="utf-8") as out:
++    for row in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE):
++        prompt = (
++            "Answer the question in one or two friendly sentences, using only the answer and the source.\n"
++            f"Question: {row['question']}\nAnswer: {row['answer']}\nSource: {row['source']}"
++        )
++        t = time.perf_counter()
++        ids = model.generate(**tok(prompt, return_tensors="pt", truncation=True, max_length=384), max_new_tokens=80, do_sample=False)
++        ms = int((time.perf_counter() - t) * 1000)
++        text = tok.decode(ids[0], skip_special_tokens=True).replace("\t", " ").replace("\n", " ")
++        out.write(f"{row['id']}\t{text}\t{ms}\n")
++print("wrote", out_path)

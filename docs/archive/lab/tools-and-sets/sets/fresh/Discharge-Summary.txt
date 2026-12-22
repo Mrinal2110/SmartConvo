@@ -1,0 +1,18 @@
+Sunrise Hospital - Discharge Summary
+Patient: Rekha Pillai
+Age: 46 years
+IP Number: SH-IP-55190
+Date of Admission: 2 November 2026
+Date of Discharge: 6 November 2026
+Treating Doctor: Dr. Sanjay Menon, General Surgeon
+Diagnosis: Acute appendicitis
+Procedure: Laparoscopic appendectomy on 3 November 2026
+Condition at discharge: Stable
+Medicines: Amoxicillin 500 mg twice daily for 5 days; Paracetamol 650 mg when needed for pain
+Diet: Soft diet for one week, avoid spicy food.
+Follow-up: Review in the surgery clinic on 13 November 2026.
+Stitches: Removal not needed, dissolvable sutures used.
+Return immediately if fever is above 101 F or the wound is red or swollen.
+Total Bill: Rs. 1,38,400
+Insurance Approved: Rs. 1,20,000
+Amount Paid by Patient: Rs. 18,400

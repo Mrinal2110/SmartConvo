@@ -1,0 +1,15 @@
+Vehicle Loan Account Statement
+Borrower: Thomas Kurian
+Loan Account: VL-778190
+Vehicle: Tata Nexon EV
+Loan Amount Disbursed: Rs. 11,20,000
+Disbursement Date: 5 January 2025
+Interest Rate: 9.1% per annum, fixed
+Tenure: 60 months
+EMI: Rs. 23,320
+EMIs Paid: 23
+EMIs Remaining: 37
+Principal Outstanding: Rs. 7,41,560
+Overdue Amount: Rs. 0
+Next EMI Date: 5 January 2027
+Foreclosure: Allowed after 12 EMIs, with a charge of 4% on the principal outstanding.

@@ -1,0 +1,14 @@
+Electronic Reservation Slip
+PNR: 4521786390
+Train: 12625 Kerala Express
+From: New Delhi (NDLS) To: Ernakulam Junction (ERS)
+Date of Journey: 22 December 2026
+Departure: 20:10 from New Delhi
+Arrival: 24 December 2026, 06:45 at Ernakulam
+Class: AC 3 Tier (3A)
+Passenger 1: Lalitha Menon, Female, 64, Confirmed, Coach B4, Berth 21, Lower
+Passenger 2: Krishnan Menon, Male, 68, Confirmed, Coach B4, Berth 24, Lower
+Ticket Fare: Rs. 5,890
+Convenience Fee: Rs. 35.40
+Total Fare: Rs. 5,925.40
+Cancellation: Charges apply as per railway rules; no refund after chart preparation.

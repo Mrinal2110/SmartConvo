@@ -1,0 +1,65 @@
+# fresh confirmation set: written after DCI was designed; never inspected before scoring
+f001	date	Discharge-Summary.txt	When was the patient discharged?	6 november 2026
+f002	date	Discharge-Summary.txt	When is the follow-up?	13 november 2026
+f003	person	Discharge-Summary.txt	Who is the treating doctor?	sanjay menon
+f004	field	Discharge-Summary.txt	What is the diagnosis?	appendicitis
+f005	similar-value	Discharge-Summary.txt	How much did the patient pay?	18400
+f006	similar-value	Discharge-Summary.txt	How much did insurance approve?	120000
+f007	field	Discharge-Summary.txt	What is the total bill?	138400
+f008	negation	Discharge-Summary.txt	Do the stitches need to be removed?	not needed|no
+f009	missing	Discharge-Summary.txt	What is the room number?	-
+f010	missing	Discharge-Summary.txt	What is the patient's blood group?	-
+f011	missing	Discharge-Summary.txt	What is Rekha Pillai's phone number?	-
+f012	field	Discharge-Summary.txt	How long should I take amoxicillin?	5 days
+f013	field	Property-Tax-Receipt.txt	What is the annual property tax?	6820
+f014	similar-value	Property-Tax-Receipt.txt	What is the library cess?	341
+f015	field	Property-Tax-Receipt.txt	What is the total paid?	7161
+f016	field	Property-Tax-Receipt.txt	What is the plinth area?	1450
+f017	exception	Property-Tax-Receipt.txt	Does the rebate apply to the cess?	not to the cess|no
+f018	date	Property-Tax-Receipt.txt	When was it paid?	28 september 2026
+f019	missing	Property-Tax-Receipt.txt	What is the water tax?	-
+f020	missing	Property-Tax-Receipt.txt	What is Abdul Rasheed's phone number?	-
+f021	field	Property-Tax-Receipt.txt	What is the property ID?	kzd-w12-00873
+f022	small-number	Property-Tax-Receipt.txt	What is the rebate percentage?	5%
+f023	field	Scholarship-Letter.txt	How much is the scholarship per year?	60000
+f024	similar-value	Scholarship-Letter.txt	What is the total value of the scholarship?	240000
+f025	field	Scholarship-Letter.txt	What CGPA must I keep?	7.5
+f026	negation	Scholarship-Letter.txt	Does it cover hostel fees?	does not cover|no
+f027	person	Scholarship-Letter.txt	Who is the mentor?	kavitha rao
+f028	date	Scholarship-Letter.txt	By when should I return the acceptance form?	31 july 2026
+f029	missing	Scholarship-Letter.txt	What is the laptop allowance?	-
+f030	missing	Scholarship-Letter.txt	Who is the foundation's chairman?	-
+f031	period	Scholarship-Letter.txt	How many years does it last?	4 years
+f032	field	Credit-Card-Statement.txt	What is the total amount due?	78380
+f033	similar-value	Credit-Card-Statement.txt	What is the minimum amount due?	3920
+f034	similar-value	Credit-Card-Statement.txt	What is the credit limit?	250000
+f035	similar-value	Credit-Card-Statement.txt	What is the available credit limit?	171620
+f036	small-number	Credit-Card-Statement.txt	What is the cash limit?	50000
+f037	date	Credit-Card-Statement.txt	When is the payment due?	2 december 2026
+f038	period	Credit-Card-Statement.txt	What is the interest rate per month?	3.5%
+f039	field	Credit-Card-Statement.txt	How many reward points did I earn?	1568
+f040	missing	Credit-Card-Statement.txt	What is the annual fee?	-
+f041	missing	Credit-Card-Statement.txt	What is Vinay Shetty's address?	-
+f042	small-number	Credit-Card-Statement.txt	What is the late payment charge?	950
+f043	field	Car-Service-Invoice.txt	What is the total?	10207
+f044	similar-value	Car-Service-Invoice.txt	What is the subtotal?	8650
+f045	similar-field	Car-Service-Invoice.txt	How much was the oil filter?	380
+f046	similar-field	Car-Service-Invoice.txt	How much was the air filter?	520
+f047	field	Car-Service-Invoice.txt	How much was labour?	1800
+f048	field	Car-Service-Invoice.txt	When is the next service due?	50000 km|9 june 2027
+f049	field	Car-Service-Invoice.txt	What is the odometer reading?	40215
+f050	missing	Car-Service-Invoice.txt	Who was the mechanic?	-
+f051	missing	Car-Service-Invoice.txt	How much was the coolant?	-
+f052	field	Car-Service-Invoice.txt	What is the brake pad warranty?	6 months
+f053	field	Bus-Pass.txt	What is the pass fee?	750
+f054	similar-value	Bus-Pass.txt	What is the regular adult pass fee?	1500
+f055	date	Bus-Pass.txt	Until when is the pass valid?	31 december 2026
+f056	exception	Bus-Pass.txt	Can I use it on the airport express?	except|no
+f057	negation	Bus-Pass.txt	Can I give the pass to my friend?	not transferable|no
+f058	small-number	Bus-Pass.txt	How much to replace a lost pass?	100
+f059	missing	Bus-Pass.txt	What is Harsha Vardhan's college?	-
+f060	missing	Bus-Pass.txt	What is the pass holder's age?	-
+f061	cross-doc	*	What is Vinay Shetty's minimum amount due?	3920
+f062	cross-doc	*	What is Deepak Joshi's total?	10207
+f063	missing	*	What is Pooja Hegde's hostel fee?	-
+f064	missing	*	What is Harsha Vardhan's credit limit?	-

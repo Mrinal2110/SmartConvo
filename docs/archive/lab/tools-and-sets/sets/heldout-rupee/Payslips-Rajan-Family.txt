@@ -1,0 +1,27 @@
+Salary Slip - October 2026
+Employer: Coastline Logistics Pvt Ltd
+Employee Name: Suresh Rajan
+Designation: Operations Manager
+Employee ID: CL-2291
+Basic Salary (monthly): 62,000
+House Rent Allowance: 24,800
+Special Allowance: 13,200
+Gross Monthly Salary: 1,00,000
+Provident Fund Deduction: 7,440
+Professional Tax: 200
+Net Pay: 92,360
+Annual CTC: 12,60,000
+
+Salary Slip - October 2026
+Employer: Brightpath Software LLP
+Employee Name: Kiran Suresh
+Designation: Junior Developer
+Employee ID: BP-0773
+Basic Salary (monthly): 28,000
+House Rent Allowance: 11,200
+Special Allowance: 5,800
+Gross Monthly Salary: 45,000
+Provident Fund Deduction: 3,360
+Professional Tax: 200
+Net Pay: 41,440
+Annual CTC: 5,40,000

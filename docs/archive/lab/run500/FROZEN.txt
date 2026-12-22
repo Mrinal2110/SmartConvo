@@ -1,0 +1,9 @@
+# Frozen configuration, 2026-12-16T21:40:41Z
+orig engine/src/main tree: a21c71013e760bd8
+orig build.gradle.kts: 62d6749d75d0c50d
+core engine/src/main tree: ed679987d5949c8c
+core build.gradle.kts: 23629166171013c1
+DCI weights dci-v1-t53.txt: f30031cbc6e6d5a8 contents: -1.531230 1.374049 1.279948 -0.502931 0.455490 -0.106957 1.123336 0.809310 -0.779058 0.016160 0.674824 -0.046809 0.241960 1.033489 -0.408232 0.543882 0.53
+Inputs zip: 4e88d4a125decc165cca32369f45dce65f5cf2b75d983fb57c441ada474c122d  DORE-500-Inputs.zip
+JVM: Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=35911 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Host: Linux 6.18.44-fc-v2641 x86_64, 4 CPU, 15 GB RAM (cloud container, not a phone)

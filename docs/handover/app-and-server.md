@@ -5,12 +5,8 @@ Read `docs/DESIGN-HANDOFF.md` on the design branch (`claude/project-thread-asrv0
 
 ## Where it stands
 
-Version 0.9.94 (version code 994, above the released 991, so phones accept it as an update). The app, the server, the admin
-panel (`console/`) and the engine work are joined on this branch. All app, engine and server tests pass. Nothing is merged,
-live or released, and nothing has been run on a real phone yet.
-
-Next steps, in order, each with the owner's yes: merge, put the server live (before or together with the panel), switch on
-`premium_gate`, release, then copy the project to the owner's computer and hand over the one QR code.
+**Live since 22 December 2026**, from `main` at `bd1160c`: the app, the server, the admin panel and the database rules. `premium_gate` is on.
+No result from a real phone is recorded yet. The present state of everything is in `START-HERE.md`; the lists below were written before the release.
 
 ## Rules the owner set
 

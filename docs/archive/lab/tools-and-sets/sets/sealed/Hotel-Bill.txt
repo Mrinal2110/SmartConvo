@@ -1,0 +1,17 @@
+Seabreeze Resort, Gokarna - Tax Invoice
+Guest: Manoj Tiwari
+Invoice Number: SBR/26/4471
+Check-in: 21 October 2026
+Check-out: 24 October 2026
+Room: Sea View Cottage, 3 nights at Rs. 6,500 per night
+Room Charges: Rs. 19,500
+Food and Beverages: Rs. 4,860
+Spa: Rs. 3,200
+Airport Transfer: Rs. 2,400
+Taxable Amount: Rs. 29,960
+GST at 12% on room: Rs. 2,340
+GST at 18% on other services: Rs. 1,883
+Grand Total: Rs. 34,183
+Advance Paid: Rs. 10,000
+Balance Paid at Checkout: Rs. 24,183
+Payment: Credit card ending 9921

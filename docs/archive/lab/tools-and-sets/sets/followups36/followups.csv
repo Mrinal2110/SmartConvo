@@ -1,0 +1,37 @@
+﻿id,document,opening_question,controlled_prior_answer,follow_up
+P01A,Light shelf.txt,What is a light shelf?,A light shelf redirects daylight onto the ceiling.,Elaborate.
+P01B,Light shelf.txt,What is a light shelf?,A light shelf redirects daylight onto the ceiling.,Explain more easier?
+P01C,Light shelf.txt,What is a light shelf?,A light shelf redirects daylight onto the ceiling.,"In one short line, what does it do?"
+P02A,Market token.txt,What does provisional admission mean?,Provisional admission permits entry pending verification of the vendor's identity.,Can you elaborate on that?
+P02B,Market token.txt,What does provisional admission mean?,Provisional admission permits entry pending verification of the vendor's identity.,Simplify it.
+P02C,Market token.txt,What does provisional admission mean?,Provisional admission permits entry pending verification of the vendor's identity.,What's the gist in ten words or less?
+P03A,Rainwater study.txt,What does the report conclude about roof colour?,The association between roof colour and water temperature does not establish causation.,What else in the study might explain it?
+P03B,Rainwater study.txt,What does the report conclude about roof colour?,The association between roof colour and water temperature does not establish causation.,Can you explain that in easier words?
+P03C,Rainwater study.txt,What does the report conclude about roof colour?,The association between roof colour and water temperature does not establish causation.,Give me the short version.
+P04A,After-school studio.txt,What is the attendance rule?,Students must attend every rehearsal unless a teacher approves their absence in advance.,Tell me more about how that works.
+P04B,After-school studio.txt,What is the attendance rule?,Students must attend every rehearsal unless a teacher approves their absence in advance.,"Say that in plain English, including the exception."
+P04C,After-school studio.txt,What is the attendance rule?,Students must attend every rehearsal unless a teacher approves their absence in advance.,Sum it up in one sentence with the exception.
+P05A,Museum store.txt,How long does the reserve last?,An unpaid reservation lapses after 48 hours unless the buyer has an approved extension.,How does that exception work?
+P05B,Museum store.txt,How long does the reserve last?,An unpaid reservation lapses after 48 hours unless the buyer has an approved extension.,Can you make this easier to understand?
+P05C,Museum store.txt,How long does the reserve last?,An unpaid reservation lapses after 48 hours unless the buyer has an approved extension.,"Just the rule in one short sentence, please."
+P06A,Animal census.txt,What does an empty square mean on this map?,"A blank grid square denotes an absence of observations, not confirmed absence of animals.",Why might that happen? Explain a bit more.
+P06B,Animal census.txt,What does an empty square mean on this map?,"A blank grid square denotes an absence of observations, not confirmed absence of animals.",I don't get it. Explain it like I'm ten.
+P06C,Animal census.txt,What does an empty square mean on this map?,"A blank grid square denotes an absence of observations, not confirmed absence of animals.",Can you put that in a single short line?
+P07A,Theatre tickets.txt,What is partial reimbursement here?,The venue reimburses the ticket price excluding the booking surcharge.,"More details, please."
+P07B,Theatre tickets.txt,What is partial reimbursement here?,The venue reimburses the ticket price excluding the booking surcharge.,Explain it simply without leaving out the fee.
+P07C,Theatre tickets.txt,What is partial reimbursement here?,The venue reimburses the ticket price excluding the booking surcharge.,Summarize the refund rule in 12 words.
+P08A,Building survey.txt,What does the term inaccessible mean?,An inaccessible room is one the surveyor could not enter during the inspection.,Elaborate on what that covers.
+P08B,Building survey.txt,What does the term inaccessible mean?,An inaccessible room is one the surveyor could not enter during the inspection.,What does that mean in everyday language?
+P08C,Building survey.txt,What does the term inaccessible mean?,An inaccessible room is one the surveyor could not enter during the inspection.,"Shorter, please."
+P09A,Ceramics course.txt,How is the practical score determined?,The assessor retains the higher of two practical marks rather than their arithmetic mean.,"Explain further, especially ties and missing marks."
+P09B,Ceramics course.txt,How is the practical score determined?,The assessor retains the higher of two practical marks rather than their arithmetic mean.,Can u make it simple?
+P09C,Ceramics course.txt,How is the practical score determined?,The assessor retains the higher of two practical marks rather than their arithmetic mean.,Give me the main point in under ten words.
+P10A,Map notes.txt,What is a seasonal crossing?,A seasonal crossing is a route passable only during a specified part of the year.,Can you give me an example from the guide?
+P10B,Map notes.txt,What is a seasonal crossing?,A seasonal crossing is a route passable only during a specified part of the year.,What does that mean in simpler terms?
+P10C,Map notes.txt,What is a seasonal crossing?,A seasonal crossing is a route passable only during a specified part of the year.,Summarise the definition in one sentence.
+P11A,Archive loan.txt,What does non-transferable mean for a reader pass?,The registered reader alone may use the pass.,Please expand on this with details from the archive.
+P11B,Archive loan.txt,What does non-transferable mean for a reader pass?,The registered reader alone may use the pass.,Could you explain more easily?
+P11C,Archive loan.txt,What does non-transferable mean for a reader pass?,The registered reader alone may use the pass.,"In a few words, who may use it?"
+P12A,Notebook fragment.txt,What does the star symbol indicate?,An asterisk denotes an entry awaiting confirmation.,Is there anything else the note says about that?
+P12B,Notebook fragment.txt,What does the star symbol indicate?,An asterisk denotes an entry awaiting confirmation.,Put that in simple words.
+P12C,Notebook fragment.txt,What does the star symbol indicate?,An asterisk denotes an entry awaiting confirmation.,"In brief, what does it mean?"

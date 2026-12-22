@@ -1,0 +1,16 @@
+Skyline Mobile - Postpaid Bill
+Customer Name: Anita Desai
+Mobile Number: 98450 22137
+Account Number: 7700318842
+Bill Date: 5 November 2026
+Bill Period: 1 October 2026 to 31 October 2026
+Plan: Unlimited 599
+Monthly Plan Charges: Rs. 599
+Data Add-on: Rs. 199
+International Roaming: Rs. 1,250
+GST: Rs. 368
+Previous Due: Rs. 99
+Total Payable: Rs. 2,515
+Pay By: 20 November 2026
+Late payment fee: Rs. 100 if paid after the due date.
+Data used: 46.2 GB of 75 GB

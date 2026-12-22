@@ -1,0 +1,5 @@
+Animal census
+
+A blank grid square denotes an absence of observations, not confirmed absence of animals.
+
+Observers skipped flooded paths. They also left a square blank if the location tag failed.

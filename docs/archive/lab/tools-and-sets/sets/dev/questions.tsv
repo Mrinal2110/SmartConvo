@@ -1,0 +1,141 @@
+# dev set: used to train DCI Micro; never used for the final score
+d001	field	FitZone-Membership.txt	What is the membership fee?	18000
+d002	similar-field	FitZone-Membership.txt	How much is the registration fee?	1000
+d003	period	FitZone-Membership.txt	How much is locker rent per month?	250
+d004	small-number	FitZone-Membership.txt	How much is one personal training session?	600
+d005	date	FitZone-Membership.txt	When does the membership end?	28 february 2027
+d006	exception	FitZone-Membership.txt	Can I use guest passes on weekends?	except|weekends
+d007	negation	FitZone-Membership.txt	Can I get a refund after two weeks?	not refundable|no
+d008	missing	FitZone-Membership.txt	Is there a swimming pool?	-
+d009	missing	FitZone-Membership.txt	What is the diet plan fee?	-
+d010	field	FitZone-Membership.txt	How long can I pause the membership?	30 days
+d011	field	FitZone-Membership.txt	What time does the gym open on Sundays?	6 am
+d012	missing	FitZone-Membership.txt	Who is the trainer?	-
+d013	field	FitZone-Membership.txt	What plan is this?	annual gold
+d014	field	Mobile-Bill-Oct-2026.txt	What is the total payable?	2515
+d015	similar-value	Mobile-Bill-Oct-2026.txt	What was the previous due?	99
+d016	field	Mobile-Bill-Oct-2026.txt	How much was international roaming?	1250
+d017	date	Mobile-Bill-Oct-2026.txt	When should I pay by?	20 november 2026
+d018	small-number	Mobile-Bill-Oct-2026.txt	What is the late payment fee?	100
+d019	field	Mobile-Bill-Oct-2026.txt	How much data did I use?	46.2 gb
+d020	missing	Mobile-Bill-Oct-2026.txt	How many SMS did I send?	-
+d021	missing	Mobile-Bill-Oct-2026.txt	What is the security deposit?	-
+d022	field	Mobile-Bill-Oct-2026.txt	What is the account number?	7700318842
+d023	similar-value	Mobile-Bill-Oct-2026.txt	How much is the GST?	368
+d024	missing	Mobile-Bill-Oct-2026.txt	What is the discount amount?	-
+d025	field	Mobile-Bill-Oct-2026.txt	What is the plan charge?	599
+d026	field	Warranty-Card.txt	How long is the compressor warranty?	10 years
+d027	similar-field	Warranty-Card.txt	How long is the product warranty?	1 year
+d028	similar-field	Warranty-Card.txt	What is the PCB warranty?	5 years
+d029	negation	Warranty-Card.txt	Is gas refilling covered after the first year?	not cover|no
+d030	exception	Warranty-Card.txt	Is installation free?	except|copper pipe
+d031	small-number	Warranty-Card.txt	How much is extra copper pipe per metre?	450
+d032	field	Warranty-Card.txt	What is the serial number?	cb15x7720193
+d033	date	Warranty-Card.txt	When was it purchased?	12 april 2026
+d034	missing	Warranty-Card.txt	What is the price of the AC?	-
+d035	missing	Warranty-Card.txt	What is the energy star rating?	-
+d036	field	Warranty-Card.txt	How many free services do I get?	3
+d037	person	Warranty-Card.txt	Who is the dealer?	sri sai
+d038	missing	Warranty-Card.txt	Who installed the AC?	-
+d039	field	Internship-Offer.txt	What is the stipend?	25000
+d040	person	Internship-Offer.txt	Who is the reporting manager?	vikram joshi
+d041	date	Internship-Offer.txt	When does the internship start?	1 july 2026
+d042	period	Internship-Offer.txt	How long is the internship?	3 months
+d043	negation	Internship-Offer.txt	Is a pre-placement offer guaranteed?	not guaranteed|no
+d044	date	Internship-Offer.txt	By when should I accept?	20 june 2026
+d045	field	Internship-Offer.txt	What is the role?	data analyst
+d046	missing	Internship-Offer.txt	Is there a joining bonus?	-
+d047	missing	Internship-Offer.txt	What is the dress code?	-
+d048	field	Internship-Offer.txt	How many days of leave do I get?	1 day
+d049	paraphrase	Internship-Offer.txt	can I work from home	fridays
+d050	field	Internship-Offer.txt	what is the hr email	careers@nimbusanalytics.example
+d051	missing	Internship-Offer.txt	Is accommodation provided?	-
+d052	field	Blood-Test-Report.txt	What is the fasting blood sugar?	126
+d053	similar-field	Blood-Test-Report.txt	What is the HbA1c?	6.8
+d054	similar-field	Blood-Test-Report.txt	What is the HDL cholesterol?	42
+d055	similar-field	Blood-Test-Report.txt	What is the LDL cholesterol?	138
+d056	similar-field	Blood-Test-Report.txt	What is the total cholesterol?	214
+d057	field	Blood-Test-Report.txt	What is the vitamin D level?	18
+d058	person	Blood-Test-Report.txt	Who referred the patient?	meera nair
+d059	person	Blood-Test-Report.txt	Who verified the report?	anil rao
+d060	missing	Blood-Test-Report.txt	What is the thyroid TSH level?	-
+d061	missing	Blood-Test-Report.txt	What is the blood group?	-
+d062	field	Blood-Test-Report.txt	What is the haemoglobin?	13.2
+d063	missing	Blood-Test-Report.txt	What is the creatinine?	-
+d064	field	Blood-Test-Report.txt	How old is the patient?	58
+d065	field	Car-Insurance.txt	What is the total premium?	15500
+d066	similar-field	Car-Insurance.txt	What is the third party premium?	3416
+d067	similar-field	Car-Insurance.txt	What is the own damage premium?	9850
+d068	field	Car-Insurance.txt	What is the insured declared value?	640000
+d069	negation	Car-Insurance.txt	Is engine protection included?	not included|no
+d070	exception	Car-Insurance.txt	Is roadside assistance available everywhere?	except|hill
+d071	small-number	Car-Insurance.txt	What is the deductible per claim?	1000
+d072	field	Car-Insurance.txt	What is the no claim bonus?	25%
+d073	missing	Car-Insurance.txt	Who is the nominee?	-
+d074	missing	Car-Insurance.txt	What is the engine number?	-
+d075	date	Car-Insurance.txt	When does the policy expire?	14 may 2027
+d076	field	Car-Insurance.txt	What is the registration number?	ka 05 mn 4421
+d077	field	Car-Insurance.txt	How soon must I report a claim?	48 hours
+d078	date	Exam-Timetable.txt	When is the Income Tax exam?	12 december 2026
+d079	similar-field	Exam-Timetable.txt	When is the Cost Accounting exam?	15 december 2026
+d080	similar-field	Exam-Timetable.txt	When is the Financial Accounting exam?	8 december 2026
+d081	field	Exam-Timetable.txt	Which hall is the Income Tax exam in?	hall c
+d082	exception	Exam-Timetable.txt	Are calculators allowed?	except|programmable
+d083	negation	Exam-Timetable.txt	Are mobile phones allowed?	not allowed|no
+d084	date	Exam-Timetable.txt	When must hall tickets be collected?	5 december 2026
+d085	field	Exam-Timetable.txt	How early should I arrive?	30 minutes
+d086	missing	Exam-Timetable.txt	When is the Economics exam?	-
+d087	missing	Exam-Timetable.txt	When will results be declared?	-
+d088	field	Exam-Timetable.txt	What is the register number?	sjc23bcom118
+d089	field	Exam-Timetable.txt	What time is the Business Law exam?	10 am
+d090	field	Fixed-Deposit-Receipt.txt	What is the deposit amount?	200000
+d091	similar-value	Fixed-Deposit-Receipt.txt	What is the maturity amount?	222350
+d092	field	Fixed-Deposit-Receipt.txt	What is the interest rate?	7.25%
+d093	small-number	Fixed-Deposit-Receipt.txt	How much extra for senior citizens?	0.5%
+d094	date	Fixed-Deposit-Receipt.txt	When does the FD mature?	1 february 2028
+d095	period	Fixed-Deposit-Receipt.txt	What is the tenure?	18 months
+d096	person	Fixed-Deposit-Receipt.txt	Who is the nominee?	hari menon
+d097	person	Fixed-Deposit-Receipt.txt	Who is the joint holder?	hari menon
+d098	exception	Fixed-Deposit-Receipt.txt	Can I withdraw early?	penalty|1%
+d099	missing	Fixed-Deposit-Receipt.txt	What is the TDS deducted?	-
+d100	missing	Fixed-Deposit-Receipt.txt	Is auto renewal enabled?	-
+d101	field	Fixed-Deposit-Receipt.txt	What is the FD number?	fd-0091-55620
+d102	missing	Fixed-Deposit-Receipt.txt	What is the branch IFSC?	-
+d103	cross-doc	*	What is Rohit Sharma's membership fee?	18000
+d104	cross-doc	*	What is Anita Desai's total payable?	2515
+d105	cross-doc	*	What is Gopal Krishnan's HbA1c?	6.8
+d106	cross-doc	*	What is Farhan Ali's total premium?	15500
+d107	missing	*	What is Sneha Kulkarni's salary after the internship?	-
+d108	missing	*	What is Prakash Reddy's electricity bill?	-
+d109	missing	FitZone-Membership.txt	What is Rohit Sharma's phone number?	-
+d110	missing	FitZone-Membership.txt	What is the parking fee?	-
+d111	missing	FitZone-Membership.txt	When does Rohit Sharma's trial end?	-
+d112	missing	Mobile-Bill-Oct-2026.txt	What is Anita Desai's address?	-
+d113	missing	Mobile-Bill-Oct-2026.txt	How many minutes of calls were used?	-
+d114	missing	Mobile-Bill-Oct-2026.txt	What is the device EMI?	-
+d115	missing	Warranty-Card.txt	What is Prakash Reddy's email?	-
+d116	missing	Warranty-Card.txt	When does the extended warranty end?	-
+d117	missing	Warranty-Card.txt	What is the invoice number?	-
+d118	missing	Internship-Offer.txt	What is Sneha Kulkarni's college?	-
+d119	missing	Internship-Offer.txt	What is the notice period?	-
+d120	missing	Internship-Offer.txt	What is the travel allowance?	-
+d121	missing	Blood-Test-Report.txt	What is Gopal Krishnan's phone number?	-
+d122	missing	Blood-Test-Report.txt	When was the report printed?	-
+d123	missing	Blood-Test-Report.txt	What is the uric acid level?	-
+d124	missing	Car-Insurance.txt	What is Farhan Ali's address?	-
+d125	missing	Car-Insurance.txt	What is the chassis number?	-
+d126	missing	Car-Insurance.txt	What is the claim settlement amount?	-
+d127	missing	Exam-Timetable.txt	What is Ananya Bose's roll call time?	-
+d128	missing	Exam-Timetable.txt	Who is the exam controller?	-
+d129	missing	Exam-Timetable.txt	What is the exam fee?	-
+d130	missing	Fixed-Deposit-Receipt.txt	What is Savitri Menon's PAN?	-
+d131	missing	Fixed-Deposit-Receipt.txt	When is the interest credited each quarter?	-
+d132	missing	Fixed-Deposit-Receipt.txt	What is the loan against FD limit?	-
+d133	person	Fixed-Deposit-Receipt.txt	What is Savitri Menon's maturity amount?	222350
+d134	person	Car-Insurance.txt	What is Farhan Ali's vehicle?	hyundai i20
+d135	person	Blood-Test-Report.txt	What is Gopal Krishnan's triglycerides?	170
+d136	person	Mobile-Bill-Oct-2026.txt	What is Anita Desai's mobile number?	98450 22137|9845022137
+d137	person	Internship-Offer.txt	What is Sneha Kulkarni's team?	customer insights
+d138	person	Exam-Timetable.txt	What is Ananya Bose's programme?	b.com
+d139	paraphrase	Warranty-Card.txt	what size is the AC	1.5 ton
+d140	paraphrase	FitZone-Membership.txt	what are the weekday timings	5 am

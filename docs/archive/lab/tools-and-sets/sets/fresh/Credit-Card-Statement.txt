@@ -1,0 +1,16 @@
+Orbit Bank Credit Card Statement
+Card Holder: Vinay Shetty
+Card Number: XXXX XXXX XXXX 4417
+Statement Date: 12 November 2026
+Payment Due Date: 2 December 2026
+Credit Limit: Rs. 2,50,000
+Available Credit Limit: Rs. 1,71,620
+Cash Limit: Rs. 50,000
+Total Amount Due: Rs. 78,380
+Minimum Amount Due: Rs. 3,920
+Previous Balance: Rs. 41,200
+Payments Received: Rs. 41,200
+Purchases this cycle: Rs. 78,380
+Reward Points Earned: 1,568
+Interest rate on unpaid balance: 3.5% per month
+Late payment charge: Rs. 950 if the minimum amount is not paid by the due date.

@@ -1,0 +1,105 @@
+# SEALED. Written 2026-12-16 before any slice-2+ work. Do not run until the final comparison. Do not edit.
+s001	field	PF-Statement.txt	What is the closing balance?	519842
+s002	similar-field	PF-Statement.txt	What is the employer contribution during the year?	19830
+s003	similar-field	PF-Statement.txt	What is the employee contribution during the year?	64800
+s004	similar-value	PF-Statement.txt	What is the opening balance of the employer share?	102300
+s005	field	PF-Statement.txt	How much interest was credited?	33412
+s006	field	PF-Statement.txt	What is the interest rate?	8.25%
+s007	person	PF-Statement.txt	Who is the nominee?	arvind
+s008	missing	PF-Statement.txt	What is the EPS pension amount per month after retirement?	-
+s009	missing	PF-Statement.txt	What is Ramya Krishnan's date of birth?	-
+s010	field	PF-Statement.txt	What is the UAN?	100987654321
+s011	field	Report-Card.txt	What are the marks in Mathematics?	91
+s012	similar-field	Report-Card.txt	What are the marks in Social Studies?	79
+s013	similar-field	Report-Card.txt	What is the percentage?	82.8%
+s014	field	Report-Card.txt	What is the class rank?	5
+s015	person	Report-Card.txt	Who is the class teacher?	lata deshmukh
+s016	date	Report-Card.txt	When is the parent-teacher meeting?	15 november 2026
+s017	missing	Report-Card.txt	What are the marks in Computer Science?	-
+s018	missing	Report-Card.txt	What is Ishaan Gupta's blood group?	-
+s019	field	Report-Card.txt	What was the attendance?	92
+s020	paraphrase	Report-Card.txt	which subject needs improvement	hindi
+s021	field	Hotel-Bill.txt	What is the grand total?	34183
+s022	similar-value	Hotel-Bill.txt	How much was paid at checkout?	24183
+s023	similar-value	Hotel-Bill.txt	How much advance was paid?	10000
+s024	period	Hotel-Bill.txt	What is the room rate per night?	6500
+s025	similar-field	Hotel-Bill.txt	What is the GST on other services?	1883
+s026	field	Hotel-Bill.txt	How much was the spa?	3200
+s027	date	Hotel-Bill.txt	When did the guest check out?	24 october 2026
+s028	missing	Hotel-Bill.txt	How much was the minibar?	-
+s029	missing	Hotel-Bill.txt	What is Manoj Tiwari's phone number?	-
+s030	field	Hotel-Bill.txt	What is the invoice number?	sbr/26/4471
+s031	date	Relieving-Letter.txt	When did Nikhil Rao join?	3 august 2021
+s032	similar-field	Relieving-Letter.txt	When was he relieved?	30 september 2026
+s033	similar-value	Relieving-Letter.txt	What is the full and final settlement?	186240
+s034	similar-value	Relieving-Letter.txt	How much is the gratuity?	112500
+s035	field	Relieving-Letter.txt	What was his last designation?	senior software engineer
+s036	exception	Relieving-Letter.txt	Do confidentiality obligations continue after leaving?	continue|except
+s037	date	Relieving-Letter.txt	By when will the settlement be credited?	31 october 2026
+s038	missing	Relieving-Letter.txt	What was his last drawn salary?	-
+s039	missing	Relieving-Letter.txt	What is his notice period buyout amount?	-
+s040	field	Relieving-Letter.txt	How many days of leave were encashed?	18 days
+s041	field	Train-Ticket.txt	What is the PNR?	4521786390
+s042	field	Train-Ticket.txt	What is the train number?	12625
+s043	date	Train-Ticket.txt	When does the train arrive in Ernakulam?	24 december 2026|06:45
+s044	similar-value	Train-Ticket.txt	What is the total fare?	5925.40
+s045	similar-value	Train-Ticket.txt	What is the ticket fare?	5890
+s046	person	Train-Ticket.txt	What is Krishnan Menon's berth number?	24
+s047	person	Train-Ticket.txt	What is Lalitha Menon's berth number?	21
+s048	negation	Train-Ticket.txt	Can I get a refund after the chart is prepared?	no refund|no
+s049	missing	Train-Ticket.txt	What is the platform number?	-
+s050	missing	Train-Ticket.txt	Is food included in the fare?	-
+s051	field	Sale-Agreement.txt	What is the total sale consideration?	9850000
+s052	similar-value	Sale-Agreement.txt	What is the booking amount?	500000
+s053	similar-value	Sale-Agreement.txt	What is the balance payable?	9350000
+s054	field	Sale-Agreement.txt	What is the carpet area?	1180
+s055	date	Sale-Agreement.txt	When is possession?	31 march 2028
+s056	exception	Sale-Agreement.txt	Is delay compensation paid for force majeure delays?	except|no
+s057	field	Sale-Agreement.txt	How much is the maintenance deposit?	118000
+s058	missing	Sale-Agreement.txt	What is the stamp duty amount?	-
+s059	missing	Sale-Agreement.txt	What floor is the clubhouse on?	-
+s060	person	Sale-Agreement.txt	Who pays the registration charges?	buyer
+s061	field	Vehicle-Loan-Statement.txt	What is the EMI?	23320
+s062	similar-value	Vehicle-Loan-Statement.txt	What is the principal outstanding?	741560
+s063	similar-value	Vehicle-Loan-Statement.txt	What was the loan amount disbursed?	1120000
+s064	similar-field	Vehicle-Loan-Statement.txt	How many EMIs are remaining?	37
+s065	similar-field	Vehicle-Loan-Statement.txt	How many EMIs have been paid?	23
+s066	date	Vehicle-Loan-Statement.txt	When is the next EMI?	5 january 2027
+s067	exception	Vehicle-Loan-Statement.txt	What is the foreclosure charge?	4%
+s068	small-number	Vehicle-Loan-Statement.txt	What is the overdue amount?	0
+s069	missing	Vehicle-Loan-Statement.txt	What is the insurance premium?	-
+s070	missing	Vehicle-Loan-Statement.txt	Who is the guarantor?	-
+s071	similar-value	Health-Checkup-Package.txt	How much is the Advanced Package?	3999
+s072	similar-value	Health-Checkup-Package.txt	How much is the Senior Citizen Package?	4999
+s073	similar-value	Health-Checkup-Package.txt	How much is the Basic Package?	1499
+s074	exception	Health-Checkup-Package.txt	Is home collection free for the Basic package?	200|no
+s075	exception	Health-Checkup-Package.txt	How long do vitamin D reports take?	48 hours
+s076	field	Health-Checkup-Package.txt	How long should I fast before the test?	10 to 12 hours
+s077	field	Health-Checkup-Package.txt	What is the discount on the Advanced Package?	15%
+s078	missing	Health-Checkup-Package.txt	Is a CT scan included?	-
+s079	missing	Health-Checkup-Package.txt	What is the lab's address?	-
+s080	paraphrase	Health-Checkup-Package.txt	which package has the ECG	advanced
+s081	field	Water-Bill.txt	What is the amount payable?	989
+s082	similar-value	Water-Bill.txt	What are the arrears?	120
+s083	similar-field	Water-Bill.txt	What are the sewerage charges?	189
+s084	similar-field	Water-Bill.txt	What are the water charges?	630
+s085	field	Water-Bill.txt	How much water was consumed?	42
+s086	date	Water-Bill.txt	When is the bill due?	25 november 2026
+s087	small-number	Water-Bill.txt	What is the meter rent?	50
+s088	missing	Water-Bill.txt	What is the electricity charge?	-
+s089	missing	Water-Bill.txt	What is the meter serial number?	-
+s090	field	Water-Bill.txt	What is the connection number?	ws-8834-221
+s091	field	Purchase-Invoice.txt	What is the invoice total?	100772
+s092	similar-value	Purchase-Invoice.txt	What is the taxable value?	85400
+s093	similar-field	Purchase-Invoice.txt	How much is CGST?	7686
+s094	similar-field	Purchase-Invoice.txt	What is the rate of an office chair?	3400
+s095	similar-field	Purchase-Invoice.txt	How many whiteboards were bought?	6
+s096	negation	Purchase-Invoice.txt	Do the whiteboards have a warranty?	no warranty|no
+s097	field	Purchase-Invoice.txt	What are the payment terms?	30 days
+s098	missing	Purchase-Invoice.txt	What is the delivery charge?	-
+s099	missing	Purchase-Invoice.txt	Who signed the invoice?	-
+s100	cross-doc	*	What is Thomas Kurian's EMI?	23320
+s101	cross-doc	*	What is Kavita Joshi's amount payable?	989
+s102	cross-doc	*	What is Ishaan Gupta's percentage?	82.8%
+s103	missing	*	What is Manoj Tiwari's train PNR?	-
+s104	missing	*	What is Nikhil Rao's PF balance?	-

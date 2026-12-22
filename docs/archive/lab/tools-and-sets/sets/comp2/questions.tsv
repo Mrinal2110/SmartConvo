@@ -1,0 +1,57 @@
+# comprehension set 2: written before any run, new documents (not sealed)
+k001	definition	Geography-Chapter-Water-Resources.txt	What is rainwater harvesting?	collecting rainwater
+k002	list	Geography-Chapter-Water-Resources.txt	What are the main sources of fresh water?	rainfall & rivers & groundwater & glaciers
+k003	explanation	Geography-Chapter-Water-Resources.txt	Why is water scarce?	population & irrigation & industrialisation
+k004	list	Geography-Chapter-Water-Resources.txt	What are the advantages of large dams?	irrigation & hydroelectricity & floods
+k005	list	Geography-Chapter-Water-Resources.txt	What are the disadvantages of large dams?	displaced & fish & sediment
+k006	procedure	Geography-Chapter-Water-Resources.txt	How do I set up rooftop rainwater harvesting?	gutters & filter & tank
+k007	fact	Geography-Chapter-Water-Resources.txt	What are tankas?	underground tanks
+k008	fact	Geography-Chapter-Water-Resources.txt	On which river is the Bhakra Nangal project built?	sutlej
+k009	definition	Geography-Chapter-Water-Resources.txt	What is an aquifer?	layer of rock
+k010	list	Geography-Chapter-Water-Resources.txt	Why are dams built?	irrigation & electricity & flood control
+k011	comparison	Geography-Chapter-Water-Resources.txt	Compare the advantages and disadvantages of dams	hydroelectricity & displaced
+k012	missing	Geography-Chapter-Water-Resources.txt	What is the capacity of the Bhakra dam?	-
+k013	paraphrase	Geography-Chapter-Water-Resources.txt	where do we get fresh water from	rainfall & groundwater
+k014	definition	Motor-Insurance-Policy.txt	What is IDV?	market value
+k015	definition	Motor-Insurance-Policy.txt	What does deductible mean?	first part
+k016	coverage	Motor-Insurance-Policy.txt	What is covered under this policy?	accident & theft & third party
+k017	exclusion	Motor-Insurance-Policy.txt	What is not covered?	wear and tear & licence & alcohol
+k018	conditional	Motor-Insurance-Policy.txt	Is tyre damage covered?	unless|not
+k019	fact	Motor-Insurance-Policy.txt	What is the maximum no claim bonus?	50%
+k020	procedure	Motor-Insurance-Policy.txt	How do I report an accident claim?	1800 200 3344 & fir & network garage
+k021	list	Motor-Insurance-Policy.txt	What documents do I need for an accident claim?	claim form & registration & driving licence & repair bills
+k022	fact	Motor-Insurance-Policy.txt	How much is the personal accident cover?	15 lakh
+k023	conditional	Motor-Insurance-Policy.txt	Am I covered if I drive drunk?	not covered|alcohol
+k024	missing	Motor-Insurance-Policy.txt	What is the premium amount?	-
+k025	fact	Motor-Insurance-Policy.txt	Within how many hours must I call after an accident?	24 hours
+k026	list	SmartWash-Manual.docx	What are the safety instructions?	bathroom & unplug & children
+k027	procedure	SmartWash-Manual.docx	How do I install the machine?	transit bolts & flat & inlet hose & drain hose & 230 v
+k028	procedure	SmartWash-Manual.docx	How do I start a wash?	load & detergent & dial & start
+k029	procedure	SmartWash-Manual.docx	How do I clean the filter?	unplug & tray & anticlockwise & rinse
+k030	fact	SmartWash-Manual.docx	How often should the drain filter be cleaned?	once a month
+k031	fact	SmartWash-Manual.docx	What does error E2 mean?	cannot drain
+k032	fact	SmartWash-Manual.docx	Which program is for wool?	wool
+k033	fact	SmartWash-Manual.docx	How long does Quick Wash take?	15 minutes
+k034	exclusion	SmartWash-Manual.docx	What does the warranty not cover?	voltage & rusting & commercial
+k035	fact	SmartWash-Manual.docx	How long is the motor warranty?	10-year|10 year
+k036	missing	SmartWash-Manual.docx	What is the price of the machine?	-
+k037	table-lookup	Class8-Marks.csv	What did Diya Patel score in Maths?	91
+k038	table-max	Class8-Marks.csv	Who scored the highest in Science?	ishaan
+k039	table-min	Class8-Marks.csv	Who has the lowest attendance?	rohan
+k040	table-count	Class8-Marks.csv	How many students are in section A?	4
+k041	table-avg	Class8-Marks.csv	What is the average English score?	77.5
+k042	table-filter	Class8-Marks.csv	Who scored above 80 in Maths?	diya & ishaan & sneha & ananya
+k043	table-filter	Class8-Marks.csv	Which students are from Delhi?	ishaan & vikram
+k044	table-top	Class8-Marks.csv	Top 3 students in Maths	sneha & diya & ishaan
+k045	table-lookup	Class8-Marks.csv	What is Kiran Reddy's attendance?	81
+k046	table-group	Class8-Marks.csv	Average maths marks by section	a: 80|80 & b: 76.75|76.75
+k047	table-lookup	Shop-Inventory.xlsx	What is the price of the Yoga Mat?	650
+k048	table-max	Shop-Inventory.xlsx	Which product is the most expensive?	pressure cooker
+k049	table-min	Shop-Inventory.xlsx	Which product has the lowest stock?	dumbbell
+k050	table-filter	Shop-Inventory.xlsx	Which products does FitLine supply?	yoga mat & dumbbell
+k051	table-count	Shop-Inventory.xlsx	How many electronics products are there?	3
+k052	table-sum	Shop-Inventory.xlsx	What is the total stock of kitchen products?	203
+k053	table-filter	Shop-Inventory.xlsx	Which products cost less than 700?	water bottle & yoga mat & usb charger
+k054	table-lookup	Shop-Inventory.xlsx	What were electronics sales in February?	58000
+k055	table-sum	Shop-Inventory.xlsx	What were the total Kitchen sales in Q1?	154500
+k056	table-compare	Shop-Inventory.xlsx	Compare January and March fitness sales	21000 & 24500

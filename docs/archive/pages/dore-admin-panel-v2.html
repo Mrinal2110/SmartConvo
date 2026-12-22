@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DoRe admin panel</title>
+<meta name="claude:search" content="A plan and clickable design for an editable admin panel for an app: dashboards of charts staff build and save, a raw data browser with filters, search, sort, CSV copy and pivot compare, alerts with thresholds, and controls for feature switches, app versions, maintenance banner, announcements and a weekly digest. Filled with marked sample data. Ink on ivory styling.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Carlito&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#FAF8F3,#141414);--card:light-dark(#F3F0E8,#1E1E1D);--card2:light-dark(#ECE8DD,#2A2A28);--bar:light-dark(#FFFDF8,#1A1A19);
+ --ink:light-dark(#1C1A17,#F2F0EA);--muted:light-dark(#5E5D59,#9A978F);--line:light-dark(rgba(28,26,23,.10),rgba(242,240,234,.12));
+ --gold:light-dark(#A8843A,#CDAE6E);--goldt:light-dark(#8A6A2B,#D8BC80);--danger:light-dark(#A8423D,#E08A84);
+ --s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);
+ --s5:light-dark(#ee7fac,#e24d8b);--s6:light-dark(#008a17,#0aac23);--s7:light-dark(#6a4ce2,#9887ef);--s8:light-dark(#ec4647,#eb6263);
+ --android:light-dark(#2E6FCC,#4F8BE6);--ios:light-dark(#B07D1E,#C2912F);--windows:light-dark(#B4477A,#D0629A);
+ --other:light-dark(#9A978F,#6E6C66);--grid:light-dark(rgba(28,26,23,.08),rgba(242,240,234,.09))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.scroll{overflow-x:auto}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:12px;padding:12px max(16px,3vw);flex-wrap:wrap}
+.mark{font-family:Carlito,Calibri,sans-serif;font-size:28px;line-height:1;letter-spacing:.2px}
+.mark small{font-family:Inter,sans-serif;font-size:12px;color:var(--goldt);margin-left:6px;letter-spacing:.06em}
+.grow{flex:1}
+.btn{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--card2)}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.on{background:var(--ink);color:var(--bg)}
+.btn:disabled{opacity:.45;cursor:default}
+.tabs{display:flex;gap:4px;padding:0 max(16px,3vw);overflow-x:auto}
+.tab{flex:none;border:0;background:none;padding:10px 12px 12px;color:var(--muted);border-bottom:2px solid transparent;min-height:44px}
+.tab.on{color:var(--ink);border-color:var(--gold);font-weight:600}
+.tab.add{color:var(--goldt)}
+main{padding:18px max(16px,3vw) 60px;max-width:1500px;margin:0 auto}
+.note{font-size:13px;color:var(--muted);margin:0 0 14px}
+.pagebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.pagebar h1{font-size:30px;line-height:1.1;margin:0 8px 0 0;font-weight:700;letter-spacing:-.01em}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.w{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px 12px;display:flex;flex-direction:column;gap:6px;position:relative}
+.w.s{grid-column:span 1}.w.m{grid-column:span 2}.w.l{grid-column:span 4}
+@media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.w.l{grid-column:span 2}}
+@media(max-width:620px){.grid{grid-template-columns:minmax(0,1fr)}.w.s,.w.m,.w.l{grid-column:span 1}}
+.wh{display:flex;align-items:flex-start;gap:8px}
+.wh h3{margin:0;font-size:15px;font-weight:600;flex:1}
+.sub{font-size:12.5px;color:var(--muted);margin-top:-4px}
+.ib{width:34px;height:34px;border-radius:10px;border:1px solid transparent;background:none;display:inline-grid;place-items:center;color:var(--muted)}
+.ib:hover{background:var(--card2);color:var(--ink)}
+.ib svg{width:18px;height:18px}
+.edit .w{outline:1px dashed var(--gold);outline-offset:-1px}
+.chart{position:relative;min-height:60px}
+.chart svg{display:block;width:100%;overflow:visible}
+.big{font-size:40px;font-weight:700;line-height:1.05;letter-spacing:-.02em}
+.delta{font-size:13px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-weight:600;color:var(--muted);font-size:12.5px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.tot td{font-weight:600;border-top:1px solid var(--muted)}
+.tip{position:fixed;pointer-events:none;z-index:50;background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:10px;font-size:12.5px;line-height:1.4;max-width:260px;opacity:0;transition:opacity .08s}
+.tip b{font-weight:600}
+.empty{color:var(--muted);font-size:13.5px;padding:18px 0;text-align:center}
+.hbar{display:grid;grid-template-columns:minmax(80px,38%) minmax(0,1fr) auto;gap:4px 10px;align-items:center;font-size:13px}
+.hbar .t{height:12px;background:var(--card2);border-radius:4px;overflow:hidden}
+.hbar .t span{display:block;height:100%;border-radius:4px}
+.hbar .v{font-variant-numeric:tabular-nums;color:var(--muted)}
+.hbar .k{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.funnel{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.funnel .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.funnel .b{height:30px;border-radius:6px;margin:0 auto;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;min-width:46px}
+/* drawer */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:20;display:none}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--bar);z-index:21;transform:translateX(105%);transition:transform .2s;display:flex;flex-direction:column;border-left:1px solid var(--line)}
+.open .scrim{display:block}.open .drawer{transform:none}
+@media(prefers-reduced-motion:reduce){.drawer,.tip{transition:none}}
+.dh{display:flex;align-items:center;gap:8px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.dh h2{margin:0;font-size:18px;flex:1}
+.db{overflow-y:auto;padding:16px 18px 24px;display:flex;flex-direction:column;gap:18px}
+.df{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.step h4{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pick{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;text-align:left;min-height:44px}
+.pick b{display:block;font-weight:600;font-size:14px}
+.pick span{display:block;font-size:12px;color:var(--muted);line-height:1.35;margin-top:2px}
+.pick.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.pick:disabled{opacity:.4;cursor:not-allowed}
+.charts{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+.charts .pick{text-align:center;padding:10px 6px}
+.charts svg{width:40px;height:28px;display:block;margin:0 auto 4px;color:var(--ink)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+select,input[type=text]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:13px;min-height:36px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.preview{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.why{font-size:12.5px;color:var(--danger)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:0 12px;min-height:38px}
+.seg button.on{background:var(--ink);color:var(--bg)}
+textarea{width:100%;min-height:160px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:10px;font:12.5px/1.4 ui-monospace,monospace;color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;z-index:60;display:none}
+.explore{display:grid;grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:820px){.explore{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.plan{max-width:900px}
+.plan h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:6px 0 12px;letter-spacing:-.02em}
+.plan h2{font-size:21px;margin:34px 0 12px}
+.plan .lead{font-size:18px;max-width:68ch;margin:0 0 8px}
+.plan p,.plan li{max-width:70ch}
+.dec{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.dec>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.dec p{margin:4px 0 0;font-size:14px;color:var(--muted)}
+.flow{display:flex;align-items:center;gap:8px;min-width:760px;padding:4px 0}
+.flow .col{display:flex;flex-direction:column;gap:6px;flex:1}
+.flow .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;font-size:13.5px;font-weight:600;text-align:center}
+.flow .box.acc{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.flow .cap{font-size:12.5px;color:var(--muted);text-align:center;line-height:1.35}
+.flow .arr{color:var(--goldt);font-size:20px;flex:none}
+.steps{padding-left:22px}.steps li{margin:6px 0}.steps b{margin-right:6px}
+.plan table{font-size:14px}.plan td{white-space:normal;vertical-align:top}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--muted)}}
+:root{--good:light-dark(#2F7D4F,#6FC08F)}
+header{z-index:6}
+.app{display:grid;grid-template-columns:228px minmax(0,1fr);max-width:1640px;margin:0 auto}
+.side{position:sticky;top:var(--hh,64px);align-self:start;height:calc(100vh - var(--hh,64px));overflow-y:auto;padding:14px 10px;border-right:1px solid var(--line)}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;color:var(--muted);text-decoration:none;min-height:40px;font-weight:500;font-size:14.5px}
+.nav a:hover{background:var(--card);color:var(--ink)}
+.nav a.on{background:var(--card2);color:var(--ink);font-weight:600}
+.nav a svg{width:18px;height:18px;flex:none}
+.nav .subs{display:flex;flex-direction:column;gap:1px;margin:0 0 6px}
+.nav .subs a{padding-left:40px;font-size:13.5px;min-height:34px}
+.nav .subs a.add{color:var(--goldt)}
+.badge{margin-left:auto;background:var(--danger);color:#fff;border-radius:999px;font-size:11.5px;line-height:18px;padding:0 7px;font-weight:600}
+.side .foot{font-size:12px;color:var(--muted);padding:16px 12px 0;line-height:1.45}
+main{padding:18px max(16px,2.4vw) 60px;max-width:none;margin:0}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:6px 10px;overflow-x:auto}.nav{flex-direction:row;gap:4px}.nav a{white-space:nowrap;flex:none}.nav .subs{display:contents}.nav .subs a{padding-left:12px;border:1px dashed var(--line)}.side .foot{display:none}}
+.pend{display:inline-block;font-size:11px;font-weight:600;color:var(--goldt);border:1px solid var(--gold);border-radius:999px;padding:0 8px;line-height:18px;white-space:nowrap;vertical-align:1px}
+.pick .pend{margin-top:6px}
+.w.pending{background:repeating-linear-gradient(135deg,var(--card) 0 10px,color-mix(in oklab,var(--card) 92%,var(--gold)) 10px 11px)}
+.goalrow{font-size:12.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.stat{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;white-space:nowrap}
+.stat svg{width:16px;height:16px}
+.stat.bad{color:var(--danger)}.stat.ok{color:var(--good)}.stat.off{color:var(--muted)}
+.sw{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:999px;background:var(--card2);border:1px solid var(--line);position:relative;cursor:pointer;flex:none;margin:0;vertical-align:middle}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:left .15s}
+.sw:checked{background:var(--ink);border-color:var(--ink)}.sw:checked::after{left:21px;background:var(--bg)}
+@media(prefers-reduced-motion:reduce){.sw::after{transition:none}}
+.cardlist{display:flex;flex-direction:column;gap:10px}
+.arow{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;grid-template-columns:150px minmax(0,1fr) 140px auto;gap:12px;align-items:center}
+.arow .nm{font-weight:600}
+.arow .rule{font-size:13px;color:var(--muted)}
+.arow .now{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.arow .now small{display:block;font-size:11.5px;font-weight:400;color:var(--muted)}
+.arow .act{display:flex;gap:4px;align-items:center}
+@media(max-width:760px){.arow{grid-template-columns:minmax(0,1fr) auto}.arow .rulebox{grid-column:1/-1;order:3}.arow .now{order:4}.arow .act{order:5;justify-self:end}}
+.mini{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.mini span{font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:0 8px;line-height:20px;color:var(--muted)}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:14px}
+.sec h2{margin:0 0 4px;font-size:18px}
+.sec>.note{margin-bottom:12px}
+.cgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+@media(max-width:1100px){.cgrid{grid-template-columns:minmax(0,1fr)}}
+.ctl td{vertical-align:middle}
+.frow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.frow label.f{flex:1;min-width:140px}
+input[type=number],input[type=date],input[type=time],input[type=search]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px;color:var(--ink)}
+.sec input[type=text],.sec select,.sec input[type=number],.sec input[type=time]{background:var(--bg)}
+.phone{width:250px;flex:none;border:8px solid var(--ink);border-radius:32px;background:var(--bg);min-height:400px;padding:14px 12px;display:flex;flex-direction:column;gap:10px;font-size:13px}
+.phone .pbar{font-family:Carlito,Calibri,sans-serif;font-size:22px}
+.phone .pban{background:var(--card2);border-radius:12px;padding:10px 12px}
+.phone .pban b{display:block;font-size:13.5px}
+.phone .pmaint{background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 10px;font-size:12px}
+.phone .ph{height:10px;border-radius:5px;background:var(--card2)}
+.annrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.annrow:last-child{border-bottom:0}
+.raw{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:980px){.raw{grid-template-columns:minmax(0,1fr)}}
+.feeds{display:flex;flex-direction:column;gap:4px}
+@media(max-width:980px){.feeds{flex-direction:row;overflow-x:auto;padding-bottom:4px}.feeds .feed{flex:none;min-width:170px}}
+.feed{border:1px solid transparent;background:none;border-radius:12px;padding:8px 12px;text-align:left;min-height:44px}
+.feed:hover{background:var(--card)}
+.feed.on{background:var(--card);border-color:var(--ink)}
+.feed b{display:block;font-size:14px;font-weight:600}
+.feed span{font-size:12px;color:var(--muted)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.tools label.f{min-width:130px}
+th.sort{cursor:pointer;user-select:none}
+th.sort:hover{color:var(--ink)}
+th .ar{font-size:10px;margin-left:3px}
+.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;font-size:13px;color:var(--muted)}
+.muted{color:var(--muted)}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;min-height:40px}
+.chk input:not(.sw){width:18px;height:18px}
+.ctl select{min-height:38px;font-size:14px}.ctl th,.ctl td{padding:6px 8px}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.kpis>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;min-width:150px}
+.kpis b{display:block;font-size:22px}
+.kpis span{font-size:12.5px;color:var(--muted)}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header id="hdr">
+ <div class="top">
+  <div class="mark">dore<small>admin</small></div>
+  <div class="grow"></div>
+  <span id="hBtns" style="display:contents">
+   <button class="btn" id="undo" disabled>Undo</button>
+   <button class="btn" id="editBtn">Edit layout</button>
+   <button class="btn pri" id="addBtn">Add chart</button>
+  </span>
+ </div>
+</header>
+<div class="app">
+ <aside class="side" aria-label="Admin sections"><nav class="nav" id="nav"></nav>
+  <div class="foot">Already in the console and unchanged: moderation queue, users, staff and settings.</div></aside>
+ <main id="main"></main>
+</div>
+<div class="tip" id="tip"></div>
+<div class="toast" id="toast" role="status"></div>
+<div id="dw">
+ <div class="scrim" id="scrim"></div>
+ <aside class="drawer" aria-label="Editor">
+  <div class="dh"><h2 id="dTitle">Add a chart</h2><button class="ib" id="dClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="db" id="dBody"></div>
+  <div class="df"><button class="btn pri" id="dSave">Save to page</button><button class="btn" id="dCancel">Cancel</button><div class="grow"></div><span class="why" id="dWhy"></span></div>
+ </aside>
+</div>
+<template id="planTpl">
+<article class="plan">
+ <h1>Admin panel: plan and design</h1>
+ <p class="lead">Everything the DoRe apps record can be looked at as raw rows, turned into any chart, saved on a page, watched by an alert, and some of it acted on from Controls. One saved setup serves the web console and Admin DORE on Android.</p>
+ <p class="note">Draft for review, 16 December 2026. Every section in the menu is clickable and filled with sample data made in this page. Nothing here is connected to the live app.</p>
+
+ <h2>What's in the admin panel</h2>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th>Section</th><th>What it's for</th></tr></thead>
+  <tbody>
+   <tr><td><b>Dashboards</b></td><td>Pages of charts. Staff press <b>Add chart</b> (top right) to build a new chart from any data, then pick the page it goes on. Edit layout moves, copies, resizes or deletes charts and pages. Starter pages: Overview, Health, Moderation, Community.</td></tr>
+   <tr><td><b>Raw data</b></td><td>Every data feed as plain rows: filter, search, sort, page through and copy as CSV. <b>Compare</b> puts any two fields side by side with totals. <b>Chart this</b> opens the chart builder with the same data and filters.</td></tr>
+   <tr><td><b>Alerts</b></td><td>Rules like "answered rate below 60%" that are checked every hour and send a push or email to staff when they trip.</td></tr>
+   <tr><td><b>Controls</b></td><td>Switch features on or off per platform, set the lowest and recommended app version, show a maintenance banner, post announcements in the app, and set up a weekly email digest.</td></tr>
+   <tr><td><b>Plan</b></td><td>This page.</td></tr>
+  </tbody></table></div>
+ <p class="note">The moderation queue, users, staff and settings already in the console stay as they are.</p>
+
+ <h2>Decisions for you</h2>
+ <div class="dec">
+  <div><b>1. Who edits</b><p>Recommended: admins build charts, pages, alerts and controls. Moderators can look at everything, flip charts to tables and use Raw data, but can't save changes.</p></div>
+  <div><b>2. One shared setup</b><p>Recommended: one set of pages, alerts and controls that every staff member sees, with every change in the audit log.</p></div>
+  <div><b>3. Web console first</b><p>Recommended: build in the web console first. Admin DORE on Android shows the same pages and alerts and can use Controls.</p></div>
+  <div><b>4. Add the opt-in app events</b><p>Recommended: yes. Four feeds marked <span class="pend">Needs app update</span> need a small addition to the apps, still only from people who turned on usage stats.</p></div>
+ </div>
+
+ <h2>How the data flows</h2>
+ <div class="scroll"><div class="flow">
+  <div class="col"><div class="box">Android, iOS, Windows apps</div><div class="cap">Only people who turn on "Share usage stats" send events</div></div>
+  <div class="arr">→</div>
+  <div class="col"><div class="box">Usage API</div><div class="cap">Checks the event list, stamps time, platform and version</div></div>
+  <div class="arr">→</div>
+  <div class="col"><div class="box">Raw events (90 days)<br>Daily counts (kept)</div><div class="box">Nightly people and retention counts</div></div>
+  <div class="arr">→</div>
+  <div class="col"><div class="box acc">Explore API</div><div class="cap">Rows, groups, rates and running totals; hides groups under 5 people</div></div>
+  <div class="arr">→</div>
+  <div class="col"><div class="box">Pages · Raw data · Alerts</div><div class="box">Web console · Admin DORE</div></div>
+ </div></div>
+ <p class="note">Controls write one settings record that the apps read when they start, so a switch or banner reaches people without a new release once the apps can read it.</p>
+
+ <h2>The data feeds</h2>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th>Feed</th><th>Numbers</th><th>Group or filter by</th><th>Status</th></tr></thead>
+  <tbody id="feedRows"></tbody></table></div>
+ <p class="note">Every feed can also be grouped by day, week, month or weekday. A new feed added on the server shows up in every picker without an app update.</p>
+
+ <h2>What you'll be able to know</h2>
+ <ul>
+  <li><b>Do people come back?</b> Weekly return rate for each sign-up week (Health page).</li>
+  <li><b>Is each release better?</b> Answered rate and crash-free sessions per week, with a marker at each release and a goal line.</li>
+  <li><b>When is the app used?</b> Hour of day by weekday.</li>
+  <li><b>How is moderation keeping up?</b> Open reports, the oldest open report, and hours to first action against a 24 hour goal.</li>
+  <li><b>Is the community healthy?</b> Communities active this week, publications never opened, top communities by opens.</li>
+  <li><b>How fast is storage growing?</b> Running total of published file size against a budget line.</li>
+  <li><b>After the app update:</b> crashes, document import failures by file type, how long answers take, and notification open rates.</li>
+ </ul>
+
+ <h2>What you'll be able to control</h2>
+ <ul>
+  <li>Feature switches per platform: communities, publishing, notes, usage stats collection, new sign-ups.</li>
+  <li>Lowest and recommended app version per platform, with how many people are below each before you change it.</li>
+  <li>A maintenance banner, and announcements shown in the app for chosen platforms and dates.</li>
+  <li>Alerts with push or email, and a weekly email digest of any page.</li>
+  <li>Goal lines and release markers on any chart over time.</li>
+ </ul>
+
+ <h2>Building a chart, in eight choices</h2>
+ <ol class="steps">
+  <li><b>Data</b> any feed.</li>
+  <li><b>Number and combine</b> total, average a day, highest or lowest day, count, rate (such as answered out of asked), running total, or average and highest per item.</li>
+  <li><b>Group and split</b> nothing for a single number, or any field, with an optional second field.</li>
+  <li><b>Show as</b> number, line, area, bars, stacked bars, ranked bars, donut, funnel, heatmap or table. Only types that fit can be picked; the others say why.</li>
+  <li><b>Time range</b> last 7, 30, 90, 180 or 365 days.</li>
+  <li><b>Only include</b> chips for any field.</li>
+  <li><b>Extras</b> a goal line and release markers.</li>
+  <li><b>Where</b> which page (or a new one), the size, and a title.</li>
+ </ol>
+
+ <h2>Chart types and when they fit</h2>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th>Type</th><th>Best for</th><th>Needs</th></tr></thead>
+  <tbody>
+   <tr><td>Number</td><td>One headline figure, with change against the previous period</td><td>No grouping</td></tr>
+   <tr><td>Line</td><td>Change over time, up to 8 lines, with goal and releases</td><td>Time or an ordered field first</td></tr>
+   <tr><td>Area</td><td>Totals over time, such as a running total</td><td>Time or an ordered field first</td></tr>
+   <tr><td>Bars</td><td>A few values, or counts per week or hour</td><td>One field</td></tr>
+   <tr><td>Stacked bars</td><td>Totals with their parts</td><td>Two fields, an addable number</td></tr>
+   <tr><td>Ranked bars</td><td>Top items with long names</td><td>One field</td></tr>
+   <tr><td>Donut</td><td>Share of a whole, up to 6 slices</td><td>One field, an addable number</td></tr>
+   <tr><td>Funnel</td><td>Steps people take in order</td><td>One field, steps picked in order</td></tr>
+   <tr><td>Heatmap</td><td>Patterns across two fields, such as hour by weekday, or return rate by sign-up week</td><td>Two fields</td></tr>
+   <tr><td>Table</td><td>Exact figures, two fields side by side</td><td>Up to two fields</td></tr>
+  </tbody></table></div>
+ <p class="note">Any chart flips to a table with one tap. Platforms always keep their colour; other series take a fixed colour-blind-safe order, and past 8 they fold into "Other".</p>
+
+ <h2>Privacy rules that stay fixed</h2>
+ <ul>
+  <li>No chart, row or alert ever shows a name, email, account id, install id, reporter or free text.</li>
+  <li>Raw data rows are daily counts per group, never one person's activity.</li>
+  <li>Any count of people under 5 shows as "&lt;5", and so does a rate worked out from fewer than 5 people.</li>
+  <li>Usage data only comes from people who opted in, and stops at once if usage collection is switched off in Controls.</li>
+ </ul>
+
+ <h2>Build order, after you approve this design</h2>
+ <ol class="steps">
+  <li><b>Server</b> the feed list, the Explore query (rows, rates, running totals), saved pages, alerts and the settings record, with tests.</li>
+  <li><b>App update</b> the four opt-in events and reading the settings record, in the next app release.</li>
+  <li><b>Web console</b> Dashboards, Raw data, Alerts and Controls as in this design.</li>
+  <li><b>Admin DORE app</b> the same sections on Android.</li>
+  <li><b>Test, then push</b> one push once you're happy, then deploy when billing is sorted.</li>
+ </ol>
+</article>
+</template>
+<script>
+{
+/* ================= catalog: feeds, fields, numbers ================= */
+const TIME=['day','week','month','weekday'];
+const ORDERED=['hour','week_n','cohort'];
+const DL={day:'Day',week:'Week',month:'Month',weekday:'Weekday',hour:'Hour of day',platform:'Platform',event:'Event',group:'Event group',version:'App version',outcome:'Outcome',cohort:'Sign-up week',week_n:'Weeks after sign-up',target:'Reported item',reason:'Reason',status:'Status',verified:'Verified',activity:'Activity',kind:'Kind',type:'File type',community:'Community',size_band:'File size',saving:'Saving',opened:'Opened',platforms:'Platforms used',strikes:'Strikes',action:'Action',area:'Area',role:'Role',via:'Done in',nkind:'Notification'};
+const AGG={sum:'Total',avg:'Average a day',max:'Highest day',min:'Lowest day',count:'Count',rate:'Rate',cum:'Running total',ravg:'Average per item',rmax:'Highest per item'};
+const NONADD=['rate','cum','ravg','rmax'];
+const DS={
+ events:{label:'App events',desc:'Every counted action in the apps.',dims:['platform','event','group'],m:{events:{l:'Events',a:['sum','avg','max','cum'],d:'sum'}}},
+ usage_hours:{label:'Time of day',desc:'Events by hour of the day.',dims:['hour','platform'],m:{events:{l:'Events',a:['sum','avg'],d:'sum'}}},
+ active_people:{label:'Active people',desc:'Distinct people and installs a day.',dims:['platform'],m:{people:{l:'People',p:1,a:['avg','max','min'],d:'avg'},installs:{l:'Installs',p:1,a:['avg','max','min'],d:'avg'}}},
+ people_by_event:{label:'People per event',desc:'How many different people did each action.',dims:['platform','event','group'],m:{people:{l:'People',p:1,a:['avg','max','sum'],d:'sum'}}},
+ questions:{label:'Questions',desc:'Questions asked and how they were answered, by app version.',dims:['platform','version','outcome'],m:{questions:{l:'Questions',a:['sum','avg','max','cum'],d:'sum'},answered_rate:{l:'Answered rate',u:'%',a:['rate'],d:'rate',r:['answered','questions']}}},
+ retention:{label:'Coming back',desc:'Of the people who started in a week, how many came back in later weeks.',dims:['cohort','week_n'],m:{retention:{l:'Return rate',u:'%',p:1,a:['rate'],d:'rate',r:['returned','cohort_size']},people:{l:'People back',p:1,a:['sum'],d:'sum',f:'returned'}}},
+ app_versions:{label:'App versions',desc:'People on each app version.',dims:['platform','version'],m:{people:{l:'People',p:1,a:['avg','max'],d:'avg'}}},
+ reports:{label:'Reports',desc:'Reports and how fast staff acted. Reporters never shown.',dims:['target','reason','status'],m:{reports:{l:'Reports',a:['count','cum'],d:'count'},hours_to_action:{l:'Hours to first action',u:'h',a:['ravg','rmax'],d:'ravg'},days_open:{l:'Days open',u:'d',a:['rmax','ravg'],d:'rmax'}}},
+ communities:{label:'Communities',desc:'Communities, followers, activity and opens.',dims:['status','verified','activity'],m:{communities:{l:'Communities',a:['count','cum'],d:'count'},followers:{l:'Followers',a:['sum','ravg','rmax'],d:'sum'},opens_7d:{l:'Opens last 7 days',a:['sum','ravg'],d:'sum'},publications:{l:'Publications',a:['sum','ravg','rmax'],d:'sum'}}},
+ publications:{label:'Publications',desc:'Kind, file type, size, opens and community.',dims:['status','kind','type','community','size_band','saving','opened'],m:{publications:{l:'Publications',a:['count','cum'],d:'count'},opens:{l:'Opens',a:['sum','ravg','rmax'],d:'sum'},size_mb:{l:'Size',u:'MB',a:['sum','cum','ravg','rmax'],d:'sum'}}},
+ accounts:{label:'Accounts',desc:'New accounts by platforms used and strikes.',dims:['platforms','strikes'],m:{accounts:{l:'Accounts',p:1,a:['count','cum'],d:'count'}}},
+ staff_actions:{label:'Staff actions',desc:'Everything staff did, from the audit log.',dims:['action','area','role','via'],m:{actions:{l:'Actions',a:['count'],d:'count'}}},
+ crashes:{pending:1,label:'Crashes',desc:'Sessions that ended in a crash, by version.',dims:['platform','version'],m:{crash_free:{l:'Crash-free sessions',u:'%',a:['rate'],d:'rate',r:['ok','sessions']},sessions:{l:'Sessions',a:['sum','avg'],d:'sum'}}},
+ import_failures:{pending:1,label:'Import failures',desc:'Documents that failed to add, by file type.',dims:['platform','type'],m:{fail_rate:{l:'Failure rate',u:'%',a:['rate'],d:'rate',r:['failures','attempts']},failures:{l:'Failures',a:['sum','avg'],d:'sum'}}},
+ answer_time:{pending:1,label:'Answer time',desc:'Seconds from asking to the answer showing.',dims:['platform','outcome'],m:{seconds:{l:'Seconds to answer',u:'s',a:['ravg','rmax'],d:'ravg'}}},
+ notifications:{pending:1,label:'Notifications',desc:'Notifications sent and opened.',dims:['platform','nkind'],m:{open_rate:{l:'Open rate',u:'%',a:['rate'],d:'rate',r:['opened_n','sent']},sent:{l:'Sent',a:['sum','avg'],d:'sum'}}}
+};
+const CHARTS={
+ number:{l:'Number',min:0,max:0,ico:'<text x="20" y="21" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">42</text>'},
+ line:{l:'Line',min:1,max:2,time:1,ico:'<path d="M3 22l9-8 7 5 9-11 9 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>'},
+ area:{l:'Area',min:1,max:2,time:1,ico:'<path d="M3 24l9-8 7 5 9-11 9 4v10z" fill="currentColor" opacity=".35"/><path d="M3 24l9-8 7 5 9-11 9 4" fill="none" stroke="currentColor" stroke-width="2"/>'},
+ bar:{l:'Bars',min:1,max:1,ico:'<g fill="currentColor"><rect x="4" y="14" width="6" height="12" rx="1.5"/><rect x="13" y="6" width="6" height="20" rx="1.5"/><rect x="22" y="10" width="6" height="16" rx="1.5"/><rect x="31" y="17" width="6" height="9" rx="1.5"/></g>'},
+ stacked_bar:{l:'Stacked',min:2,max:2,add:1,ico:'<g fill="currentColor"><rect x="5" y="14" width="7" height="12" rx="1.5"/><rect x="5" y="8" width="7" height="5" opacity=".45"/><rect x="16" y="10" width="7" height="16" rx="1.5"/><rect x="16" y="3" width="7" height="6" opacity=".45"/><rect x="27" y="16" width="7" height="10" rx="1.5"/><rect x="27" y="11" width="7" height="4" opacity=".45"/></g>'},
+ hbar:{l:'Ranked',min:1,max:1,ico:'<g fill="currentColor"><rect x="3" y="3" width="32" height="5" rx="1.5"/><rect x="3" y="11" width="24" height="5" rx="1.5"/><rect x="3" y="19" width="15" height="5" rx="1.5"/></g>'},
+ donut:{l:'Donut',min:1,max:1,add:1,ico:'<circle cx="20" cy="14" r="10" fill="none" stroke="currentColor" stroke-width="6" stroke-dasharray="40 63" opacity=".4"/><circle cx="20" cy="14" r="10" fill="none" stroke="currentColor" stroke-width="6" stroke-dasharray="22 63" stroke-dashoffset="-42"/>'},
+ funnel:{l:'Funnel',min:1,max:1,add:1,ico:'<g fill="currentColor"><rect x="4" y="3" width="32" height="6" rx="1.5"/><rect x="9" y="11" width="22" height="6" rx="1.5" opacity=".7"/><rect x="14" y="19" width="12" height="6" rx="1.5" opacity=".45"/></g>'},
+ heatmap:{l:'Heatmap',min:2,max:2,ico:'<g fill="currentColor"><rect x="4" y="3" width="9" height="7" opacity=".9"/><rect x="15" y="3" width="9" height="7" opacity=".3"/><rect x="26" y="3" width="9" height="7" opacity=".6"/><rect x="4" y="12" width="9" height="7" opacity=".4"/><rect x="15" y="12" width="9" height="7"/><rect x="26" y="12" width="9" height="7" opacity=".2"/><rect x="4" y="21" width="9" height="5" opacity=".7"/><rect x="15" y="21" width="9" height="5" opacity=".5"/><rect x="26" y="21" width="9" height="5" opacity=".9"/></g>'},
+ table:{l:'Table',min:0,max:2,ico:'<g fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="32" height="22" rx="3"/><path d="M4 10h32M4 17h32M16 3v22"/></g>'}
+};
+const SMALL=5;
+const EVENTS=['beta_open','beta_opt_in','import_success','reading_open','source_open','question_answered','question_calculated','question_clarification','question_missing','question_unsupported','question_conflicting','community_open','community_follow','community_create','publication_open','publication_publish','note_sent','note_replied'];
+const EN={beta_open:'Opened the beta',beta_opt_in:'Joined usage stats',import_success:'Document added',reading_open:'Reading opened',source_open:'Source opened',question_answered:'Answered',question_calculated:'Calculated',question_clarification:'Asked to clarify',question_missing:'Not in documents',question_unsupported:'Unsupported',question_conflicting:'Conflicting',community_open:'Community opened',community_follow:'Followed',community_create:'Community created',publication_open:'Publication opened',publication_publish:'Published',note_sent:'Note sent',note_replied:'Note replied'};
+const ON={answered:'Answered',calculated:'Calculated',clarify:'Asked to clarify',missing:'Not in documents',unsupported:'Unsupported',conflicting:'Conflicting'};
+const PLAT=['android','ios','windows'];
+const PN={android:'Android',ios:'iOS',windows:'Windows'};
+const WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+function nice(dim,v){if(v==null)return'—';
+ if(dim==='event')return EN[v]||v;if(dim==='outcome')return ON[v]||v;if(dim==='platform')return PN[v]||v;
+ if(dim==='day'||dim==='cohort')return fmtDay(v);if(dim==='hour')return v+':00';if(dim==='week_n')return'Week '+Number(v);
+ if(dim==='version')return v;
+ return String(v).replace(/_/g,' ').replace(/^./,c=>c.toUpperCase())}
+const grp=e=>e.startsWith('question_')?'questions':/^(community|publication|note)_/.test(e)?'community':'app';
+const vcmp=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return(x[i]||0)-(y[i]||0)}return 0};
+
+/* ================= sample data (seeded, the same on every visit) ================= */
+let seed=20261216;const rnd=()=>((seed=(seed*1103515245+12345)%2147483648)/2147483648);
+const pois=l=>{if(l>60)return Math.max(0,Math.round(l+Math.sqrt(l)*(rnd()+rnd()+rnd()-1.5)*1.4));let L=Math.exp(-l),k=0,p=1;do{k++;p*=rnd()}while(p>L&&k<200);return k-1};
+const today=new Date();today.setHours(12,0,0,0);
+const N=365;
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const ago=n=>{const d=new Date(today);d.setDate(d.getDate()-n);return d};
+function tdims(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const day=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-day);const y=t.getUTCFullYear();const wk=Math.ceil(((t-Date.UTC(y,0,1))/864e5+1)/7);
+ return{day:ymd(d),week:`${y}-W${String(wk).padStart(2,'0')}`,month:ymd(d).slice(0,7),weekday:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()]}}
+const RELEASES=[{ago:64,v:'0.7.0'},{ago:38,v:'0.7.2'},{ago:12,v:'0.8.0'}];
+for(const r of RELEASES)r.td=tdims(ago(r.ago));
+function verOn(p,i){const live=RELEASES.filter(r=>i<=r.ago);if(!live.length)return[['0.6.4',1]];
+ const cur=live[live.length-1],prev=live[live.length-2]?.v||'0.6.4';const t=Math.min(.9,(cur.ago-i+1)/(p==='windows'?5:11)*.9);return[[cur.v,t],[prev,1-t]]}
+const ANS={'0.6.4':.52,'0.7.0':.58,'0.7.2':.63,'0.8.0':.7};
+const CRASH={'0.6.4':.013,'0.7.0':.009,'0.7.2':.0065,'0.8.0':.004};
+const DATA={};for(const k in DS)DATA[k]=[];
+const EVW={beta_open:1,beta_opt_in:.08,import_success:.5,reading_open:.9,source_open:.6,question_answered:1.4,question_calculated:.25,question_clarification:.18,question_missing:.3,question_unsupported:.08,question_conflicting:.05,community_open:.5,community_follow:.12,community_create:.01,publication_open:.4,publication_publish:.03,note_sent:.1,note_replied:.06};
+const PS={android:1,ios:.45,windows:.16};
+const REACH={beta_open:1,import_success:.46,reading_open:.38,question_answered:.29,source_open:.2,question_missing:.14,community_open:.22,publication_open:.18,beta_opt_in:.05};
+const COMMS=['pumpworks','civic-notes','labsafety','westside-hoa','eng-handbooks','ops-manuals','city-council','campus-docs'];
+const HOURW=[.15,.08,.05,.04,.05,.12,.35,.7,1.1,1.4,1.5,1.3,1.1,1.2,1.25,1.2,1.1,1,1.05,1.3,1.4,1.1,.7,.35];
+const HSUM=HOURW.reduce((a,b)=>a+b,0);
+const TYPES=[['pdf',.62,.035],['docx',.16,.02],['xlsx',.08,.06],['plain',.1,.005],['epub',.04,.09]];
+for(let i=N-1;i>=0;i--){
+ const d=ago(i);const td=tdims(d);const wkend=d.getDay()%6===0;const g=(1+(N-i)/N*1.6)*(wkend?.68:1);
+ for(const p of PLAT){
+  const people=Math.round((38*PS[p]*g)*(0.85+rnd()*.3));if(people<1)continue;
+  DATA.active_people.push({...td,platform:p,people,installs:Math.round(people*1.12)});
+  for(const e of EVENTS){const n=pois(people*EVW[e]*1.6);if(n){DATA.events.push({...td,platform:p,event:e,group:grp(e),events:n});
+   DATA.people_by_event.push({...td,platform:p,event:e,group:grp(e),people:Math.max(1,Math.round(people*(REACH[e]||.12)*(0.9+rnd()*.2)))})}}
+  const vs=verOn(p,i);
+  for(const[v,s]of vs){const pv=Math.round(people*s);if(pv<1)continue;DATA.app_versions.push({...td,platform:p,version:v,people:pv});
+   const q=pois(pv*2.2);const r=Math.min(.95,ANS[v]*(0.95+rnd()*.1));
+   const parts={answered:q*r*.85,calculated:q*r*.15,clarify:q*(1-r)*.3,missing:q*(1-r)*.45,unsupported:q*(1-r)*.15,conflicting:q*(1-r)*.1};
+   for(const[o,x]of Object.entries(parts)){const n=Math.round(x);if(n)DATA.questions.push({...td,platform:p,version:v,outcome:o,questions:n,answered:o==='answered'||o==='calculated'?n:0})}
+   const sessions=Math.round(pv*3.2);if(sessions)DATA.crashes.push({...td,platform:p,version:v,sessions,ok:sessions-pois(sessions*CRASH[v])})}
+  for(const[t,sh,fr]of TYPES){const attempts=pois(people*.5*sh*1.4);if(attempts)DATA.import_failures.push({...td,platform:p,type:t,attempts,failures:pois(attempts*fr*(i<12?.7:1))})}
+  for(let k=0;k<4;k++){const o=rnd()<.7?'answered':rnd()<.5?'calculated':'missing';DATA.answer_time.push({...td,platform:p,outcome:o,seconds:+(Math.exp(Math.log(p==='windows'?2.4:3.1)+(rnd()+rnd()+rnd()-1.5)*.5)*(i<12?.82:1)).toFixed(1)})}
+  for(const[nk,k,or]of[['reply',.06,.48],['new_publication',.12,.22],['digest',wkend?0:.04,.31]]){const sent=pois(people*k);if(sent)DATA.notifications.push({...td,platform:p,nkind:nk,sent,opened_n:Math.round(sent*or*(0.85+rnd()*.3))})}
+  if(i<120){const tot=people*3.4;for(let h=0;h<24;h++){const sh=wkend?HOURW[(h+22)%24]:HOURW[h];const n=pois(tot*sh/HSUM);if(n)DATA.usage_hours.push({...td,hour:String(h).padStart(2,'0'),platform:p,events:n})}}
+ }
+ for(let k=pois(1.1*g);k>0;k--){const r=rnd();const open=(i<5&&rnd()<.6)||(i<20&&rnd()<.06);const h=+(Math.exp(Math.log(i<60?11:19)+(rnd()+rnd()+rnd()-1.5)*1.1)).toFixed(1);
+  DATA.reports.push({...td,target:rnd()<.78?'publication':'community',reason:r<.34?'spam':r<.52?'copyright':r<.66?'abuse':r<.78?'impersonation':r<.88?'privacy':'other',status:open?'open':rnd()<.62?'actioned':'dismissed',reports:1,hours_to_action:open?null:h,days_open:open?i:null})}
+ for(let k=pois(.35*g);k>0;k--){const a=rnd();DATA.communities.push({...td,status:rnd()<.92?'active':rnd()<.5?'hidden':'removed',verified:rnd()<.22?'verified':'not verified',activity:a<.55?'active this week':a<.8?'quiet 2 to 4 weeks':'dormant',communities:1,followers:Math.round(rnd()**2*900),opens_7d:a<.55?Math.round(rnd()**1.5*400):a<.8?Math.round(rnd()*20):0,publications:Math.round(rnd()*40)})}
+ for(let k=pois(2.2*g);k>0;k--){const mb=+(rnd()**2.4*24).toFixed(2);const ty=rnd();const op=rnd()<(i<7?.55:.8);DATA.publications.push({...td,status:rnd()<.86?'ready':rnd()<.5?'draft':rnd()<.6?'hidden':'removed',kind:rnd()<.7?'file':'text',type:ty<.62?'pdf':ty<.78?'docx':ty<.9?'plain':'xlsx',community:COMMS[Math.floor(rnd()**1.6*COMMS.length)],size_band:mb<.1?'under 100 KB':mb<1?'100 KB to 1 MB':mb<10?'1 to 10 MB':'10 MB or more',saving:rnd()<.55?'saving allowed':'read only',opened:op?'opened':'never opened',publications:1,opens:op?Math.round(rnd()**2*300)+1:0,size_mb:mb})}
+ for(let k=pois(4.5*g);k>0;k--){const r=rnd();DATA.accounts.push({...td,platforms:r<.55?'android':r<.72?'ios':r<.78?'windows':r<.86?'android + windows':r<.9?'ios + windows':'no usage shared',strikes:rnd()<.95?'none':rnd()<.7?'1':'2 or more',accounts:1})}
+ for(let k=pois(1.4);k>0;k--){const a=['moderation.remove','moderation.dismiss','moderation.restore','moderation.verify','publication.preview','user.disable','user.strikes_reset','settings.update','job.rollup'][Math.floor(rnd()**1.5*9)];DATA.staff_actions.push({...td,action:a,area:a.split('.')[0],role:rnd()<.6?'moderator':'admin',via:rnd()<.7?'console':rnd()<.6?'admin app':'app',actions:1})}
+}
+// weekly sign-up groups for the last 26 weeks
+for(let c=26;c>=1;c--){const start=ago(c*7+((today.getDay()+6)%7));const td=tdims(start);const size=Math.round(28+(26-c)*2.6+rnd()*10);const boost=c<=10?1.12:1;
+ for(let n=0;n<=Math.min(12,c-1);n++){const returned=n===0?size:Math.round(size*Math.min(.95,(0.42*Math.exp(-.2*(n-1))+.17)*boost*(0.9+rnd()*.2)));
+  DATA.retention.push({...td,cohort:td.day,week_n:String(n).padStart(2,'0'),cohort_size:size,returned})}}
+
+/* ================= query: rows, groups, rates, running totals ================= */
+const isOrd=k=>TIME.includes(k)||ORDERED.includes(k);
+const keyCmp=(dim,a,b)=>dim==='weekday'?WD.indexOf(a)-WD.indexOf(b):dim==='version'?vcmp(a,b):a<b?-1:a>b?1:0;
+const okF=f=>r=>Object.entries(f||{}).every(([k,v])=>!v?.length||v.includes(String(r[k])));
+function windowOf(days,shift){const e=ago(shift||0),s=new Date(e);s.setDate(s.getDate()-(days-1));return[ymd(s),ymd(e)]}
+function query(w,shift){
+ const spec=DS[w.dataset],m=spec.m[w.measure],agg=w.agg||m.d,gb=w.group_by||[],days=w.days||30,fld=m.f||w.measure;
+ const[s,e]=windowOf(days,shift);const ok=okF(w.filters);
+ const src=DATA[w.dataset].filter(ok);
+ const rows=src.filter(r=>r.day>=s&&r.day<=e);
+ const G=new Map();
+ for(const r of rows){const key=JSON.stringify(gb.map(k=>r[k]));let g=G.get(key);if(!g)G.set(key,g={k:gb.map(k=>r[k]),vals:[],pd:{},n:0,d:0});
+  if(m.r){g.n+=+r[m.r[0]]||0;g.d+=+r[m.r[1]]||0;continue}
+  const v=r[fld];if(v==null&&(agg==='ravg'||agg==='rmax'))continue;g.vals.push(+v||0);g.pd[r.day]=(g.pd[r.day]||0)+(+v||0)}
+ const overDays=['avg','max','min'].includes(agg)&&!gb.includes('day');
+ const allDays=[];{const st0=new Date(ago(shift||0));st0.setDate(st0.getDate()-(days-1));for(let i=0;i<days;i++){const d=new Date(st0);d.setDate(d.getDate()+i);allDays.push(ymd(d))}}
+ let out=[...G.values()].map(g=>{let v=null;
+  if(agg==='rate'){v=g.d?g.n/g.d*100:null;if(m.p&&g.d>0&&g.d<SMALL)v=-1}
+  else if(agg==='count')v=g.vals.length;else if(agg==='sum'||agg==='cum')v=g.vals.reduce((a,b)=>a+b,0);
+  else if(agg==='ravg')v=g.vals.length?g.vals.reduce((a,b)=>a+b,0)/g.vals.length:null;
+  else if(agg==='rmax')v=g.vals.length?Math.max(...g.vals):null;
+  else{const pd=overDays?(m.p?Object.values(g.pd):allDays.map(d=>g.pd[d]||0)):g.vals;v=pd.length?agg==='avg'?pd.reduce((a,b)=>a+b,0)/pd.length:agg==='max'?Math.max(...pd):Math.min(...pd):null}
+  return[...g.k,v==null?null:Math.round(v*100)/100]});
+ if(gb.length===1&&gb[0]==='day'){const seen=new Set(out.map(r=>r[0]));for(const d of allDays)if(!seen.has(d))out.push([d,m.p||agg==='rate'||agg==='ravg'||agg==='rmax'?null:0])}
+ if(gb.length&&isOrd(gb[0]))out.sort((a,b)=>{for(let i=0;i<gb.length;i++){const c=keyCmp(gb[i],a[i],b[i]);if(c)return c}return 0});
+ else out.sort((a,b)=>(b.at(-1)??-1e9)-(a.at(-1)??-1e9));
+ if(agg==='cum'&&gb.length&&isOrd(gb[0])){// running total along the first field, carried in from before the window
+  const before={};for(const r of src)if(r.day<s){const k=gb[1]?r[gb[1]]:'_';before[k]=(before[k]||0)+(+r[fld]||(m.a[0]==='count'?1:0))}
+  const xs=[...new Set(out.map(r=>r[0]))];const ks=gb[1]?[...new Set(out.map(r=>r[1]))]:['_'];const map={};for(const r of out)map[r[0]+'|'+(gb[1]?r[1]:'_')]=r.at(-1)||0;
+  out=[];for(const k of ks){let run=before[k]||0;for(const x of xs){run+=map[x+'|'+k]||0;out.push(gb[1]?[x,k,Math.round(run*100)/100]:[x,Math.round(run*100)/100])}}
+  if(gb[1])out.sort((a,b)=>keyCmp(gb[0],a[0],b[0]))}
+ if(m.p&&agg!=='rate')for(const r of out)if(r.at(-1)!=null&&r.at(-1)>0&&r.at(-1)<SMALL)r[r.length-1]=-1;
+ return{gb,rows:out,agg,m,label:agg==='rate'?m.l:`${m.l} (${AGG[agg].toLowerCase()})`,add:!NONADD.includes(agg)}
+}
+const one=(w,shift)=>{const r=query({...w,group_by:[]},shift);return r.rows[0]?.[0]??(r.agg==='count'||r.agg==='sum'?0:null)};
+
+/* ================= state ================= */
+const KEY='dore-admin-v2';
+const W=(id,title,dataset,measure,agg,group_by,days,chart,size,x={})=>({id,title,dataset,measure,agg,group_by,filters:x.f||{},days,chart,size,...(x.goal!=null?{goal:x.goal}:{}),...(x.mk?{markers:true}:{})});
+const DEFAULT_PAGES=[
+ {id:'overview',title:'Overview',widgets:[
+  W('o1','Active people a day','active_people','people','avg',[],30,'number','s'),
+  W('o2','Answered rate, last 7 days','questions','answered_rate','rate',[],7,'number','s',{goal:65}),
+  W('o3','Open reports','reports','reports','count',[],365,'number','s',{f:{status:['open']}}),
+  W('o4','New accounts','accounts','accounts','count',[],30,'number','s'),
+  W('o5','Active people a day, by platform','active_people','people','avg',['day','platform'],90,'line','l',{mk:1}),
+  W('o6','Question outcomes','questions','questions','sum',['outcome'],30,'hbar','m'),
+  W('o7','App versions this week','app_versions','people','avg',['version'],7,'donut','m'),
+  W('o8','Events by platform, weekly','events','events','sum',['week','platform'],90,'stacked_bar','l')]},
+ {id:'health',title:'Health',widgets:[
+  W('h1','Answered rate per week, with releases','questions','answered_rate','rate',['week'],180,'line','m',{goal:65,mk:1}),
+  W('h2','Answered rate by app version','questions','answered_rate','rate',['version'],90,'hbar','m',{goal:65}),
+  W('h3','Return rate by sign-up week','retention','retention','rate',['week_n','cohort'],91,'heatmap','l'),
+  W('h4','When the app is used (last 4 weeks)','usage_hours','events','sum',['hour','weekday'],28,'heatmap','l'),
+  W('h5','Crash-free sessions per week','crashes','crash_free','rate',['week'],180,'line','m',{goal:99.5,mk:1}),
+  W('h6','Import failure rate by file type','import_failures','fail_rate','rate',['type'],30,'hbar','m'),
+  W('h7','Seconds to answer, by platform','answer_time','seconds','ravg',['week','platform'],90,'line','m',{mk:1}),
+  W('h8','Notification open rate','notifications','open_rate','rate',[],30,'number','s'),
+  W('h9','Crash-free, last 7 days','crashes','crash_free','rate',[],7,'number','s',{goal:99.5})]},
+ {id:'moderation',title:'Moderation',widgets:[
+  W('m1','Open reports','reports','reports','count',[],365,'number','s',{f:{status:['open']}}),
+  W('m2','Oldest open report','reports','days_open','rmax',[],365,'number','s',{f:{status:['open']},goal:2}),
+  W('m3','Hours to first action','reports','hours_to_action','ravg',[],30,'number','s',{goal:24}),
+  W('m4','Accounts with 2 or more strikes','accounts','accounts','count',[],365,'number','s',{f:{strikes:['2 or more']}}),
+  W('m5','Hours to first action, weekly','reports','hours_to_action','ravg',['week'],180,'line','l',{goal:24}),
+  W('m6','Reports by reason','reports','reports','count',['reason'],90,'hbar','m'),
+  W('m7','Staff actions by area, weekly','staff_actions','actions','count',['week','area'],90,'stacked_bar','m')]},
+ {id:'community',title:'Community',widgets:[
+  W('c1','Communities active this week','communities','communities','count',[],365,'number','s',{f:{activity:['active this week']}}),
+  W('c2','Publications never opened','publications','publications','count',[],365,'number','s',{f:{opened:['never opened']}}),
+  W('c3','Storage used','publications','size_mb','cum',[],365,'number','s',{goal:12000}),
+  W('c4','Communities in total','communities','communities','cum',[],365,'number','s'),
+  W('c5','Getting started','people_by_event','people','sum',['event'],30,'funnel','m',{f:{event:['beta_open','import_success','reading_open','question_answered']}}),
+  W('c6','Top communities by opens','publications','opens','sum',['community'],30,'hbar','m'),
+  W('c7','Storage used, running total','publications','size_mb','cum',['week'],365,'area','m',{goal:12000}),
+  W('c8','Communities, running total','communities','communities','cum',['week'],365,'line','m'),
+  W('c9','Publications by kind and file type','publications','publications','count',['kind','type'],365,'table','l')]}
+];
+const A=(id,name,dataset,measure,agg,days,op,value,x={})=>({id,name,dataset,measure,agg,days,op,value,filters:x.f||{},on:true,push:true,email:!!x.email});
+const DEFAULT_ALERTS=[
+ A('a1','Answered rate dropped','questions','answered_rate','rate',1,'below',60,{email:1}),
+ A('a2','Too many open reports','reports','reports','count',365,'above',10,{f:{status:['open']}}),
+ A('a3','A report has waited too long','reports','days_open','rmax',365,'above',2,{f:{status:['open']},email:1}),
+ A('a4','Fewer active people','active_people','people','avg',7,'below',100),
+ A('a5','Crashes went up','crashes','crash_free','rate',1,'below',99,{email:1})];
+const FEATURES=[['community','Communities'],['publishing','Publishing'],['notes','Notes and replies'],['usage','Usage stats collection'],['signups','New sign-ups']];
+const DEFAULT_CONTROLS={features:Object.fromEntries(FEATURES.map(([k])=>[k,{android:true,ios:true,windows:k!=='notes'}])),
+ versions:{android:{min:'0.7.0',rec:'0.8.0'},ios:{min:'0.7.0',rec:'0.8.0'},windows:{min:'0.7.0',rec:'0.8.0'}},
+ maint:{on:false,text:'DoRe is being updated. Questions may pause for a few minutes.',plats:[...PLAT]},
+ anns:[{id:'n1',title:'Communities are open to everyone',body:'Follow a community to see its new publications in your Library.',plats:[...PLAT],start:ymd(ago(2)),end:ymd(ago(-12)),on:true},
+       {id:'n2',title:'Windows app 0.8.0',body:'Faster answers and a new reading view. Update from the Microsoft Store.',plats:['windows'],start:ymd(ago(10)),end:ymd(ago(1)),on:true}],
+ digest:{on:true,page:'overview',day:'Mon',time:'08:00',to:['admins']}};
+const DEFAULT={pages:DEFAULT_PAGES,alerts:DEFAULT_ALERTS,controls:DEFAULT_CONTROLS};
+let st;try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!st||!Array.isArray(st.pages)||!st.alerts||!st.controls)st=structuredClone(DEFAULT);
+let route='plan',pageId=st.pages[0]?.id,edit=false,hist=[],view={};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function save(msg){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}if(msg)toast(msg)}
+function snap(){hist.push(JSON.stringify(st));if(hist.length>40)hist.shift();$('undo').disabled=false}
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
+
+/* ================= formatting ================= */
+function fmtDay(v){const[y,m,d]=v.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{day:'numeric',month:'short'})}
+const U=u=>u==='%'?'%':u?' '+u:'';
+function num(v,p,u){if(v==null)return'—';if(v<0&&p)return'<5';const a=Math.abs(v);const s=u==='%'?(a>=99.5&&a<100?v.toFixed(2):v.toFixed(a<10?1:0)):a>=1e6?(v/1e6).toFixed(1)+'M':a>=1e4?Math.round(v/1e3)+'k':a>=1e3?(v/1e3).toFixed(1)+'k':Number.isInteger(v)?String(v):v.toFixed(1);return s+U(u)}
+function full(v,p,u){if(v==null)return'—';if(v<0&&p)return'fewer than 5';return v.toLocaleString(undefined,{maximumFractionDigits:u==='%'?(Math.abs(v)>=99&&v<100?2:1):1})+U(u)}
+const colorFor=(dim,key,i)=>dim==='platform'&&PLAT.includes(key)?`var(--${key})`:key==='Other'?'var(--other)':`var(--s${(i%8)+1})`;
+const tip=$('tip');
+function showTip(e,html){tip.innerHTML=html;tip.style.opacity=1;const x=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8),y=Math.max(8,e.clientY-tip.offsetHeight-12);tip.style.left=x+'px';tip.style.top=y+'px'}
+function hideTip(){tip.style.opacity=0}
+const ICS={ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.5"/></svg>',bad:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l10 18H2z" stroke-linejoin="round"/><path d="M12 10v5M12 18v.5"/></svg>',off:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>'};
+
+/* ================= chart renderers ================= */
+function fold(rows,top,add){if(rows.length<=top)return rows;if(!add)return rows.slice(0,top);const rest=rows.slice(top-1);return[...rows.slice(0,top-1),['Other',rest.reduce((a,r)=>a+(r.at(-1)>0?r.at(-1):0),0)]]}
+function series(res){const[a,b]=res.gb;const tot={},cnt={};for(const r of res.rows){tot[r[1]]=(tot[r[1]]||0)+(r[2]>0?r[2]:0)}
+ let keys=Object.keys(tot).sort((x,y)=>b==='version'?vcmp(y,x):tot[y]-tot[x]);const over=keys.length>8&&res.add;const keep=new Set(keys.slice(0,over?7:8));
+ const xs=[...new Set(res.rows.map(r=>r[0]))];const map={};
+ for(const r of res.rows){if(!keep.has(r[1])&&!over)continue;const k=keep.has(r[1])?r[1]:'Other';map[k]??={};map[k][r[0]]=res.add?(map[k][r[0]]||0)+(r[2]>0?r[2]:0):(r[2]==null||r[2]<0?null:r[2])}
+ keys=[...keep].concat(over?['Other']:[]);
+ return{xs,ser:keys.map((k,i)=>({key:k,color:colorFor(b,k,i),pts:xs.map(x=>map[k]?.[x]??null)}))}}
+function legend(dim,ser){return`<div class="legend">${ser.map(s=>`<span><i style="background:${s.color}"></i>${esc(nice(dim,s.key))}</span>`).join('')}</div>`}
+function axisLabel(dim,x){return dim==='day'||dim==='cohort'?fmtDay(x):dim==='week'?'W'+x.split('-W')[1]:dim==='month'?new Date(x+'-15').toLocaleDateString(undefined,{month:'short'}):dim==='week_n'?String(Number(x)):nice(dim,x)}
+function niceStep(span){const mag=10**Math.floor(Math.log10(span||1));return[1,2,2.5,5,10].map(s=>s*mag).find(s=>span/s<=4)}
+function drawXY(el,res,w,kind){
+ const dimX=res.gb[0],dimS=res.gb[1],p=res.m.p,u=res.m.u;
+ let xs,ser;
+ if(dimS){({xs,ser}=series(res))}else{xs=res.rows.map(r=>r[0]);ser=[{key:res.m.l,color:'var(--s1)',pts:res.rows.map(r=>r.at(-1)==null||r.at(-1)<0?null:r.at(-1))}]}
+ if(kind==='bar'&&!isOrd(dimX)){const r=fold(res.rows,12,res.add);xs=r.map(x=>x[0]);ser=[{key:res.m.l,color:'var(--s1)',pts:r.map(x=>Math.max(0,x.at(-1)??0))}]}
+ const mk=w.markers&&(dimX==='day'||dimX==='week')?RELEASES.map(r=>({v:r.v,i:xs.indexOf(r.td[dimX])})).filter(r=>r.i>=0):[];
+ const H=w.size==='s'?130:210,Wd=Math.max(240,el.clientWidth),pl=44,pr=dimS&&ser.length<=4&&(kind==='line'||kind==='area')?86:10,pt=mk.length?20:10,pb=24;
+ const stack=kind==='stacked_bar'||(kind==='area'&&dimS);
+ const vals=[];xs.forEach((_,i)=>{if(stack)vals.push(ser.reduce((a,s)=>a+(s.pts[i]||0),0));else ser.forEach(s=>{if(s.pts[i]!=null)vals.push(s.pts[i])})});
+ if(w.goal!=null)vals.push(+w.goal);
+ let max=Math.max(1e-9,...vals),lo=0;
+ if(kind==='line'&&u==='%'&&vals.length){const mn=Math.min(...vals);if(mn>20){const sp=Math.max(1,max-mn);const s0=niceStep(sp);lo=Math.max(0,Math.floor((mn-sp*.15)/s0)*s0)}}
+ const step=niceStep(max-lo);const top=Math.min(u==='%'&&max<=100?100:Infinity,Math.ceil(max/step)*step)||step;
+ const iw=Wd-pl-pr,ih=H-pt-pb,X=i=>pl+(xs.length===1?iw/2:(kind.includes('bar')?(i+.5)*iw/xs.length:i*iw/(xs.length-1))),Y=v=>pt+ih-((v-lo)/(top-lo||1))*ih;
+ let g='';for(let v=lo;v<=top+1e-9;v+=step)g+=`<line x1="${pl}" x2="${Wd-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--muted)">${num(Math.round(v*100)/100,0,u==='%'?'%':'')}</text>`;
+ const every=Math.ceil(xs.length/Math.max(2,Math.floor(iw/64)));
+ xs.forEach((x,i)=>{if(i%every===0)g+=`<text x="${X(i)}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--muted)">${esc(axisLabel(dimX,x))}</text>`});
+ for(const r of mk)g+=`<line x1="${X(r.i)}" x2="${X(r.i)}" y1="${pt-4}" y2="${pt+ih}" stroke="var(--muted)" stroke-dasharray="2 3"/><text x="${X(r.i)}" y="${pt-7}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${esc(r.v)}</text>`;
+ let marks='';
+ if(kind.includes('bar')){const bw=Math.max(2,iw/xs.length-Math.min(10,iw/xs.length*.35));
+  xs.forEach((_,i)=>{let base=lo;ser.forEach((s,si)=>{const v=s.pts[i]||0;if(!v)return;const y0=Y(base),y1=Y(base+v);const h=Math.max(0,y0-y1-(stack&&si>0?2:0));const last=!stack||si===ser.length-1||ser.slice(si+1).every(t=>!t.pts[i]);
+   marks+=last?`<path d="M${X(i)-bw/2},${y0}v${-Math.max(0,h-3)}q0,-3 3,-3h${bw-6}q3,0 3,3v${Math.max(0,h-3)}z" fill="${s.color}"/>`:`<rect x="${X(i)-bw/2}" y="${y0-h}" width="${bw}" height="${h}" fill="${s.color}"/>`;base+=v})})}
+ else{let base=xs.map(()=>0);
+  ser.forEach(s=>{const pts=s.pts.map((v,i)=>v==null?null:[X(i),Y(stack?base[i]+v:v)]);
+   if(kind==='area'){const lo2=xs.map((_,i)=>[X(i),Y(stack?base[i]:lo)]);const up=s.pts.map((v,i)=>[X(i),Y((stack?base[i]:0)+(v||0))]);marks+=`<path d="M${up.map(p=>p.join(',')).join('L')}L${lo2.reverse().map(p=>p.join(',')).join('L')}Z" fill="${s.color}" opacity="${stack?.78:.22}"/>`}
+   let d='',open=false;pts.forEach(p=>{if(!p){open=false;return}d+=(open?'L':'M')+p.join(',');open=true});
+   marks+=`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+   if(xs.length<=16)pts.forEach(p=>{if(p)marks+=`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="${s.color}" stroke="var(--card)" stroke-width="2"/>`});
+   if(stack)base=base.map((b,i)=>b+(s.pts[i]||0))});
+  if(pr>10){const ends=ser.map((s,si)=>{let i=s.pts.length-1;while(i>0&&s.pts[i]==null)i--;const v=stack?ser.slice(0,si+1).reduce((a,t)=>a+(t.pts[i]||0),0):s.pts[i]||0;return{s,y:Y(v)}}).sort((a,b)=>a.y-b.y);
+   for(let i=1;i<ends.length;i++)if(ends[i].y-ends[i-1].y<14)ends[i].y=ends[i-1].y+14;
+   ends.forEach(e=>marks+=`<text x="${Wd-pr+6}" y="${e.y+4}" font-size="11.5" fill="var(--ink)">${esc(nice(dimS,e.s.key))}</text>`)}}
+ if(w.goal!=null){const gy=Y(+w.goal);marks+=`<line x1="${pl}" x2="${Wd-pr}" y1="${gy}" y2="${gy}" stroke="var(--gold)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${pl+4}" y="${gy-5}" font-size="11" fill="var(--goldt)">Goal ${esc(num(+w.goal,0,u))}</text>`}
+ el.innerHTML=(dimS&&!(pr>10)?legend(dimS,ser):'')+`<svg height="${H}" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="${esc(w.title)}">${g}${marks}<line class="xh" x1="0" x2="0" y1="${pt}" y2="${pt+ih}" stroke="var(--muted)" stroke-dasharray="3 3" opacity="0"/><rect x="${pl}" y="0" width="${iw}" height="${H}" fill="transparent"/></svg>`;
+ const svg=el.querySelector('svg'),xh=svg.querySelector('.xh');
+ svg.onpointermove=e=>{const b=svg.getBoundingClientRect();const mx=(e.clientX-b.left)*Wd/b.width;let i=kind.includes('bar')?Math.floor((mx-pl)/iw*xs.length):Math.round((mx-pl)/iw*(xs.length-1));i=Math.max(0,Math.min(xs.length-1,i));
+  xh.setAttribute('x1',X(i));xh.setAttribute('x2',X(i));xh.setAttribute('opacity',1);
+  const rows=ser.filter(s=>s.pts[i]!=null).map(s=>`<div><span style="color:${s.color}">■</span> ${esc(dimS?nice(dimS,s.key):res.label)}: <b>${full(s.pts[i],p,u)}</b></div>`).join('');
+  const total=dimS&&ser.length>1&&res.add?`<div>Total: <b>${full(ser.reduce((a,s)=>a+(s.pts[i]||0),0),p,u)}</b></div>`:'';
+  const rel=mk.find(r=>r.i===i);showTip(e,`<b>${esc(nice(dimX,xs[i]))}</b>${rel?`<div>Release ${esc(rel.v)}</div>`:''}${rows||'<div>No data</div>'}${total}`)};
+ svg.onpointerleave=()=>{xh.setAttribute('opacity',0);hideTip()};
+}
+function goalState(v,w,m){if(w.goal==null||v==null||v<0)return'';const higherBad=['hours_to_action','days_open','seconds','fail_rate','size_mb'].includes(w.measure);const ok=higherBad?v<=+w.goal:v>=+w.goal;
+ return`<div class="goalrow"><span class="stat ${ok?'ok':'bad'}">${ok?ICS.ok:ICS.bad}${ok?'On goal':'Off goal'}</span> goal ${esc(num(+w.goal,0,m.u))}</div>`}
+function drawNumber(el,res,w){const v=res.rows[0]?.[0]??(res.add?0:null),m=res.m,p=m.p,u=m.u;const prev=one(w,w.days);
+ let d='';if(v!=null&&prev!=null&&v>=0&&prev>=0){if(u==='%'){const x=v-prev;d=`${x>=0?'+':''}${x.toFixed(1)} points vs the previous ${w.days} days`}else if(res.agg==='cum'){d=`+${num(v-prev,0,u)} in the last ${w.days} days`}else if(prev){const x=(v-prev)/prev*100;d=`${x>=0?'+':''}${x.toFixed(0)}% vs the previous ${w.days} days`}}
+ el.innerHTML=`<div class="big">${esc(v==null?'—':v<0&&p?'<5':num(v,p,u))}</div><div class="delta">${d||'&nbsp;'}</div>${goalState(v,w,m)}`}
+function drawHbar(el,res,w){const dim=res.gb[0];const rows=fold(dim==='version'?res.rows.slice().sort((a,b)=>vcmp(b[0],a[0])):res.rows,10,res.add);const max=Math.max(1e-9,...rows.map(r=>r.at(-1)||0),w.goal??0);const u=res.m.u;
+ el.innerHTML=`<div class="hbar" style="position:relative">${rows.map((r,i)=>`<div class="k" title="${esc(nice(dim,r[0]))}">${esc(nice(dim,r[0]))}</div><div class="t" style="position:relative"><span style="width:${Math.max(0,r.at(-1)||0)/max*100}%;background:${dim==='platform'?colorFor(dim,r[0],i):r[0]==='Other'?'var(--other)':'var(--s1)'}"></span>${w.goal!=null?`<i style="position:absolute;top:-3px;bottom:-3px;left:${w.goal/max*100}%;border-left:2px dashed var(--gold)"></i>`:''}</div><div class="v">${esc(full(r.at(-1),res.m.p,u))}</div>`).join('')}</div>${w.goal!=null?`<div class="goalrow" style="margin-top:6px"><i style="display:inline-block;width:14px;border-top:2px dashed var(--gold)"></i> Goal ${esc(num(+w.goal,0,u))}</div>`:''}`}
+function drawDonut(el,res,w){const dim=res.gb[0];const rows=fold(res.rows.filter(r=>r.at(-1)>0),6,true);const tot=rows.reduce((a,r)=>a+r.at(-1),0)||1;
+ const R=60,r0=38,C=2*Math.PI;let a=-Math.PI/2,arcs='';
+ rows.forEach((r,i)=>{const f=r.at(-1)/tot,a2=a+f*C-.02;const big=a2-a>Math.PI?1:0;const p=(rad,ang)=>[80+rad*Math.cos(ang),80+rad*Math.sin(ang)];
+  const[x1,y1]=p(R,a),[x2,y2]=p(R,a2),[x3,y3]=p(r0,a2),[x4,y4]=p(r0,a);
+  arcs+=`<path data-i="${i}" d="M${x1},${y1}A${R},${R} 0 ${big} 1 ${x2},${y2}L${x3},${y3}A${r0},${r0} 0 ${big} 0 ${x4},${y4}Z" fill="${colorFor(dim,r[0],i)}"/>`;a+=f*C});
+ el.innerHTML=`<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><svg viewBox="0 0 160 160" style="width:150px;flex:none" role="img" aria-label="${esc(w.title)}">${arcs}<text x="80" y="78" text-anchor="middle" font-size="20" font-weight="700" fill="var(--ink)">${num(tot,0,res.m.u)}</text><text x="80" y="96" text-anchor="middle" font-size="10.5" fill="var(--muted)">total</text></svg>
+ <div class="legend" style="flex-direction:column;flex:1;min-width:140px">${rows.map((r,i)=>`<span><i style="background:${colorFor(dim,r[0],i)}"></i>${esc(nice(dim,r[0]))} <b style="color:var(--ink);font-weight:600">${Math.round(r.at(-1)/tot*100)}%</b></span>`).join('')}</div></div>`;
+ el.querySelectorAll('path').forEach(p=>{p.onpointermove=e=>{const r=rows[p.dataset.i];showTip(e,`<b>${esc(nice(dim,r[0]))}</b><div>${full(r.at(-1),res.m.p,res.m.u)} · ${Math.round(r.at(-1)/tot*100)}%</div>`)};p.onpointerleave=hideTip})}
+function drawFunnel(el,res,w){const dim=res.gb[0];const order=w.filters?.[dim];let rows=res.rows.slice();if(order?.length)rows.sort((a,b)=>order.indexOf(a[0])-order.indexOf(b[0]));rows=rows.slice(0,8);
+ const max=Math.max(1,...rows.map(r=>r.at(-1)||0));const ramp=['#1b64be','#2370cd','#257de0','#338ced','#519ced','#6aabf1','#84b9f3','#9dc8f7'];
+ el.innerHTML=`<div class="funnel">${rows.map((r,i)=>`<div class="row"><div><div style="font-size:12.5px;color:var(--muted);margin-bottom:2px">${esc(nice(dim,r[0]))}</div><div class="b" style="width:${Math.max(12,r.at(-1)/max*100)}%;background:${ramp[i]};${i>4?'color:#0e3d7e':''}">${esc(num(r.at(-1),res.m.p))}</div></div><div class="delta">${i?Math.round(r.at(-1)/(rows[i-1].at(-1)||1)*100)+'% of previous':''}</div></div>`).join('')}</div>`}
+function drawHeat(el,res,w){const[a,b]=res.gb;const u=res.m.u;
+ const xs=[...new Set(res.rows.map(r=>r[0]))].sort((x,y)=>keyCmp(a,x,y)).slice(0,24);const ys=[...new Set(res.rows.map(r=>r[1]))].sort((x,y)=>b==='cohort'?(x<y?1:-1):keyCmp(b,x,y)).slice(0,14);
+ const val={};let max=1e-9;for(const r of res.rows){val[r[0]+'|'+r[1]]=r[2];if(r[2]>0)max=Math.max(max,r[2])}
+ const ramp=t=>`color-mix(in oklab, var(--s1) ${Math.round(8+t*92)}%, var(--card))`;const dense=xs.length>14;
+ el.innerHTML=`<div class="scroll"><table style="${dense?'font-size:11.5px':''}"><thead><tr><th>${esc(DL[b])}</th>${xs.map(x=>`<th class="n" style="${dense?'padding:5px 4px':''}">${esc(axisLabel(a,x))}</th>`).join('')}</tr></thead><tbody>${ys.map(y=>`<tr><th>${esc(nice(b,y))}</th>${xs.map(x=>{const v=val[x+'|'+y];return`<td class="n" data-v="${esc(v==null?'':full(v,res.m.p,u))}" data-l="${esc(nice(b,y)+' · '+DL[a]+' '+axisLabel(a,x))}" style="${dense?'padding:5px 4px;':''}background:${v>0?ramp(v/max):'transparent'};color:${v/max>.55?'#fff':'var(--ink)'}">${v==null?'':esc(num(v,res.m.p,u==='%'?'':u))}</td>`}).join('')}</tr>`).join('')}</tbody></table></div><div class="goalrow" style="margin-top:6px">${esc(DL[a])} across, ${esc(DL[b].toLowerCase())} down${u==='%'?'. Values are %':''}. Darker means higher.</div>`;
+ el.querySelectorAll('td[data-v]').forEach(td=>{if(!td.dataset.v)return;td.onpointermove=e=>showTip(e,`<b>${esc(td.dataset.l)}</b><div>${esc(td.dataset.v)}</div>`);td.onpointerleave=hideTip})}
+function drawTable(el,res){const c=res.gb;const p=res.m.p,u=res.m.u;
+ if(c.length===2){const ys=[...new Set(res.rows.map(r=>r[0]))],xs=[...new Set(res.rows.map(r=>r[1]))].sort((x,y)=>keyCmp(c[1],x,y)).slice(0,14);const v={};for(const r of res.rows)v[r[0]+'|'+r[1]]=r[2];
+  const tot=res.add&&!p;const rt=y=>xs.reduce((s,x)=>s+(v[y+'|'+x]>0?v[y+'|'+x]:0),0),ct=x=>ys.reduce((s,y)=>s+(v[y+'|'+x]>0?v[y+'|'+x]:0),0);
+  el.innerHTML=`<div class="scroll"><table><thead><tr><th>${esc(DL[c[0]])} \\ ${esc(DL[c[1]])}</th>${xs.map(x=>`<th class="n">${esc(axisLabel(c[1],x))}</th>`).join('')}${tot?'<th class="n">Total</th>':''}</tr></thead><tbody>${ys.map(y=>`<tr><td>${esc(nice(c[0],y))}</td>${xs.map(x=>`<td class="n">${esc(full(v[y+'|'+x]??null,p,u))}</td>`).join('')}${tot?`<td class="n"><b>${esc(full(rt(y),p,u))}</b></td>`:''}</tr>`).join('')}${tot?`<tr class="tot"><td>Total</td>${xs.map(x=>`<td class="n">${esc(full(ct(x),p,u))}</td>`).join('')}<td class="n">${esc(full(xs.reduce((s,x)=>s+ct(x),0),p,u))}</td></tr>`:''}</tbody></table></div>`;return}
+ const rows=res.rows.slice(0,200);
+ el.innerHTML=`<div class="scroll"><table><thead><tr>${c.map(k=>`<th>${esc(DL[k])}</th>`).join('')}<th class="n">${esc(res.label)}</th></tr></thead><tbody>${rows.map(r=>`<tr>${c.map((k,i)=>`<td>${esc(nice(k,r[i]))}</td>`).join('')}<td class="n">${esc(full(r.at(-1),p,u))}</td></tr>`).join('')}${c.length&&!p&&res.add&&res.agg!=='avg'?`<tr class="tot"><td colspan="${c.length}">Total</td><td class="n">${esc(full(res.rows.reduce((s,r)=>s+(r.at(-1)||0),0),0,u))}</td></tr>`:''}</tbody></table></div>`}
+function render(el,w,asTable){const res=query(w);const k=asTable?'table':w.chart;
+ if(k!=='number'&&(!res.rows.length||res.rows.every(r=>!r.at(-1)))){el.innerHTML='<div class="empty">No data in this range.</div>';return}
+ ({number:()=>drawNumber(el,res,w),line:()=>drawXY(el,res,w,'line'),area:()=>drawXY(el,res,w,'area'),bar:()=>drawXY(el,res,w,'bar'),stacked_bar:()=>drawXY(el,res,w,'stacked_bar'),hbar:()=>drawHbar(el,res,w),donut:()=>drawDonut(el,res,w),funnel:()=>drawFunnel(el,res,w),heatmap:()=>drawHeat(el,res,w),table:()=>drawTable(el,res)})[k]()}
+function fits(chart,w){const c=CHARTS[chart],gb=w.group_by||[];const agg=w.agg||DS[w.dataset].m[w.measure].d;
+ if(gb.length<c.min||gb.length>c.max)return c.min===c.max?`needs ${c.min===0?'no':c.min} grouping field${c.min===1?'':'s'}`:`needs ${c.min} to ${c.max} grouping fields`;
+ if(c.time&&!isOrd(gb[0]))return'needs a time or ordered field (day, week, month, weekday, hour) first';
+ if(chart==='heatmap'&&gb.includes('day'))return'works with week, month, weekday or hour, not day';
+ if(c.add&&NONADD.includes(agg))return`can't add up a ${AGG[agg].toLowerCase()}`;
+ if(chart==='area'&&gb[1]&&NONADD.includes(agg))return`would stack a ${AGG[agg].toLowerCase()}, use Line`;
+ return''}
+function describe(w){const s=DS[w.dataset],m=s.m[w.measure],agg=w.agg||m.d;const f=Object.entries(w.filters||{}).filter(([,v])=>v.length).map(([k,v])=>`${DL[k]}: ${v.map(x=>nice(k,x)).join(', ')}`);
+ return[s.label,agg==='rate'?m.l:`${m.l} (${AGG[agg].toLowerCase()})`,w.group_by?.length?'by '+w.group_by.map(g=>DL[g].toLowerCase()).join(' and '):'',`last ${w.days} days`,...f].filter(Boolean).join(' · ')}
+
+/* ================= routing and menu ================= */
+const IC={table:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/></svg>',chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 4-6"/></svg>',edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',left:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg>',right:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>',del:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>',copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/></svg>',size:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></svg>'};
+const NI={dash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>',data:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5.5" rx="8" ry="2.5"/><path d="M4 5.5v13c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-13M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/></svg>',bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0"/></svg>',ctl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>'};
+function parseHash(){const[r,id]=location.hash.slice(1).split('/');
+ if(r==='dash'||r==='design'){route='dash';pageId=st.pages.find(p=>p.id===id)?id:(st.pages.find(p=>p.id===pageId)?pageId:st.pages[0]?.id)}
+ else route=['data','alerts','controls'].includes(r)?r:'plan'}
+function go(h){if(location.hash==='#'+h){parseHash();draw()}else location.hash=h}
+addEventListener('hashchange',()=>{parseHash();draw();scrollTo(0,0)});
+function nav(){const trig=st.alerts.filter(a=>alertState(a).s==='bad').length;
+ $('nav').innerHTML=`<a href="#dash/${esc(pageId||'')}" class="${route==='dash'?'on':''}">${NI.dash}Dashboards</a>
+ <div class="subs">${st.pages.map(p=>`<a href="#dash/${esc(p.id)}" class="${route==='dash'&&p.id===pageId?'on':''}" ${route==='dash'&&p.id===pageId?'aria-current="page"':''}>${esc(p.title)}</a>`).join('')}${edit&&route==='dash'?'<a href="#" class="add" id="newPage">+ New page</a>':''}</div>
+ <a href="#data" class="${route==='data'?'on':''}">${NI.data}Raw data</a>
+ <a href="#alerts" class="${route==='alerts'?'on':''}">${NI.bell}Alerts${trig?`<span class="badge" title="${trig} triggered">${trig}</span>`:''}</a>
+ <a href="#controls" class="${route==='controls'?'on':''}">${NI.ctl}Controls</a>
+ <a href="#plan" class="${route==='plan'?'on':''}">${NI.doc}Plan</a>`}
+function draw(){nav();hideTip();
+ $('editBtn').style.display=route==='dash'?'':'none';$('addBtn').style.display=route==='dash'||route==='data'?'':'none';$('undo').style.display=route==='plan'?'none':'';
+ document.body.classList.toggle('edit',edit&&route==='dash');$('editBtn').classList.toggle('on',edit);$('editBtn').textContent=edit?'Done':'Edit layout';
+ ({plan:drawPlan,dash:drawDash,data:drawData,alerts:drawAlerts,controls:drawControls})[route]();
+ document.documentElement.style.setProperty('--hh',$('hdr').offsetHeight+'px')}
+const RAWL={answered:'Answered',questions:'Questions',returned:'People back',cohort_size:'People who started',ok:'Sessions without a crash',sessions:'Sessions',failures:'Failures',attempts:'Attempts',opened_n:'Opened',sent:'Sent'};
+function rawFields(k){const s=DS[k],out=[];for(const[mk,m]of Object.entries(s.m)){const f=m.r?m.r:[m.f||mk];for(const x of f)if(!out.includes(x))out.push(x)}return out}
+const fieldLabel=(k,f)=>RAWL[f]||DS[k].m[f]?.l||f;
+const fieldPeople=(k,f)=>Object.entries(DS[k].m).some(([mk,m])=>m.p&&(m.r?m.r.includes(f):(m.f||mk)===f));
+const fieldUnit=(k,f)=>DS[k].m[f]?.u;
+
+/* ================= plan ================= */
+function drawPlan(){$('main').innerHTML='';$('main').append($('planTpl').content.cloneNode(true));
+ $('feedRows').innerHTML=Object.entries(DS).map(([k,s])=>`<tr><td>${esc(s.label)}</td><td>${esc(Object.values(s.m).map(m=>m.l).join(', '))}</td><td>${esc(s.dims.map(d=>DL[d]).join(', '))}</td><td>${s.pending?'<span class="pend">Needs app update</span>':'Live data now'}</td></tr>`).join('')}
+
+/* ================= dashboards ================= */
+const SZ={s:'Small',m:'Medium',l:'Wide'};
+function drawDash(){const P=st.pages.find(p=>p.id===pageId);
+ if(!P){$('main').innerHTML='<p class="empty">No pages yet. Press Edit layout, then + New page in the menu.</p>';return}
+ $('main').innerHTML=`<div class="pagebar"><h1>${esc(P.title)}</h1>${edit?`<button class="btn" id="renPage">Rename page</button><button class="btn" id="delPage">Delete page</button>`:''}</div>
+ <p class="note">Sample data made in this page. In the app these come from live DoRe data, with groups under 5 people shown as &lt;5. Striped charts use a feed that needs the app update and show what they will look like.</p>
+ <div class="grid">${P.widgets.map((w,i)=>{const pend=DS[w.dataset].pending;return`<section class="w ${w.size}${pend?' pending':''}" data-i="${i}"><div class="wh"><h3>${esc(w.title)}${pend?' <span class="pend">Needs app update</span>':''}</h3>
+  ${w.chart!=='table'&&w.chart!=='number'?`<button class="ib" data-a="tbl" aria-label="${view[w.id]?'Show chart':'Show table'}" title="${view[w.id]?'Show chart':'Show table'}">${view[w.id]?IC.chart:IC.table}</button>`:''}
+  <button class="ib" data-a="edit" aria-label="Edit chart" title="Edit chart">${IC.edit}</button>
+  ${edit?`<button class="ib" data-a="size" aria-label="Change size, now ${SZ[w.size]}" title="Size: ${SZ[w.size]}">${IC.size}</button><button class="ib" data-a="dup" aria-label="Duplicate" title="Duplicate">${IC.copy}</button><button class="ib" data-a="l" aria-label="Move earlier" title="Move earlier">${IC.left}</button><button class="ib" data-a="r" aria-label="Move later" title="Move later">${IC.right}</button><button class="ib" data-a="del" aria-label="Delete" title="Delete">${IC.del}</button>`:''}
+  </div><div class="sub">${esc(describe(w))}</div><div class="chart" id="c-${esc(w.id)}"></div></section>`}).join('')||'<p class="empty">This page is empty. Press Add chart.</p>'}</div>`;
+ P.widgets.forEach(w=>render($('c-'+w.id),w,view[w.id]))}
+$('nav').onclick=e=>{if(e.target.id==='newPage'){e.preventDefault();snap();const id='p'+Date.now().toString(36);st.pages.push({id,title:'New page',widgets:[]});save();go('dash/'+id)}};
+function dashClick(b){const P=st.pages.find(p=>p.id===pageId);
+ if(b.id==='renPage'){openRename(P);return true}
+ if(b.id==='delPage'){snap();st.pages=st.pages.filter(p=>p!==P);save('Page deleted. Undo is at the top.');go('dash/'+(st.pages[0]?.id||''));return true}
+ const sec=b.closest('.w');if(!sec||!P)return false;const i=+sec.dataset.i,w=P.widgets[i];
+ ({tbl:()=>{view[w.id]=!view[w.id];draw()},edit:()=>openBuilder(w),size:()=>{snap();w.size={s:'m',m:'l',l:'s'}[w.size];save();draw()},dup:()=>{snap();P.widgets.splice(i+1,0,{...structuredClone(w),id:'w'+Date.now().toString(36),title:w.title+' (copy)'});save();draw()},
+  l:()=>{if(i>0){snap();[P.widgets[i-1],P.widgets[i]]=[P.widgets[i],P.widgets[i-1]];save();draw()}},r:()=>{if(i<P.widgets.length-1){snap();[P.widgets[i+1],P.widgets[i]]=[P.widgets[i],P.widgets[i+1]];save();draw()}},
+  del:()=>{snap();P.widgets.splice(i,1);save('Chart removed. Undo is at the top.');draw()}})[b.dataset.a]?.();return true}
+$('editBtn').onclick=()=>{edit=!edit;draw()};
+$('undo').onclick=()=>{const s=hist.pop();if(s){st=JSON.parse(s);if(!st.pages.find(p=>p.id===pageId))pageId=st.pages[0]?.id;save('Undone');draw()}$('undo').disabled=!hist.length};
+$('addBtn').onclick=()=>openBuilder(null,route==='data'?rawPreset():null);
+
+/* ================= drawer ================= */
+let dMode='chart';
+function openDrawer(mode,title,saveLabel){dMode=mode;$('dTitle').textContent=title;$('dSave').textContent=saveLabel;$('dSave').disabled=false;$('dWhy').textContent='';$('dw').classList.add('open');$('dBody').scrollTop=0}
+function closeDrawer(){$('dw').classList.remove('open');hideTip()}
+$('dClose').onclick=$('dCancel').onclick=$('scrim').onclick=closeDrawer;
+addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
+$('dSave').onclick=()=>({chart:saveChart,rename:saveRename,alert:saveAlert,ann:saveAnn})[dMode]();
+
+/* ---------- chart builder ---------- */
+let B=null,editing=null;
+function openBuilder(w,preset){editing=w;const P=st.pages.find(p=>p.id===pageId)||st.pages[0];
+ B=w?{...structuredClone(w),page:P&&P.widgets.includes(w)?P.id:(st.pages.find(p=>p.widgets.includes(w))?.id||P?.id)}:{title:'',dataset:'events',measure:'events',agg:'sum',group_by:['day'],filters:{},days:30,chart:'line',size:'m',page:P?.id||'new',...(preset||{})};
+ if(!w)bestChart();openDrawer('chart',w?'Edit chart':'Add a chart',w?'Save changes':'Save to page');drawBuilder()}
+function autoTitle(b){const s=DS[b.dataset],m=s.m[b.measure];return m.l+(b.group_by.length?' by '+b.group_by.map(g=>DL[g].toLowerCase()).join(' and '):'')}
+const dimVals=(k,d)=>[...new Set(DATA[k].map(r=>r[d]))].filter(v=>v!=null).sort((a,b)=>keyCmp(d,a,b));
+function filterChips(k,f,attr){return DS[k].dims.filter(d=>!['hour','cohort','week_n'].includes(d)).map(d=>`<div style="margin-bottom:10px"><div style="font-size:12.5px;color:var(--muted);margin-bottom:4px">${DL[d]}</div><div class="chips">${dimVals(k,d).slice(0,24).map(v=>`<button class="chip ${(f[d]||[]).includes(String(v))?'on':''}" data-${attr}k="${d}" data-${attr}v="${esc(v)}" aria-pressed="${(f[d]||[]).includes(String(v))}">${esc(nice(d,v))}</button>`).join('')}</div></div>`).join('')}
+function toggleF(f,k,v){const a=f[k]||(f[k]=[]);const j=a.indexOf(v);j<0?a.push(v):a.splice(j,1);if(!a.length)delete f[k]}
+function drawBuilder(){const s=DS[B.dataset],m=s.m[B.measure];const dims=TIME.concat(s.dims);const why=fits(B.chart,B);
+ const goalOk=['number','line','area','bar','hbar'].includes(B.chart),mkOk=['line','area','bar'].includes(B.chart)&&['day','week'].includes(B.group_by[0]);
+ $('dBody').innerHTML=`
+ <div class="preview"><div style="font-weight:600;margin-bottom:2px">${esc(B.title||autoTitle(B))} ${s.pending?'<span class="pend">Needs app update</span>':''}</div><div class="sub" style="margin:0 0 8px">${esc(describe(B))}</div><div class="chart" id="bPrev"></div></div>
+ <div class="step"><h4>1. Data</h4><div class="cards">${Object.entries(DS).map(([k,d])=>`<button class="pick ${k===B.dataset?'on':''}" data-ds="${k}"><b>${esc(d.label)}</b><span>${esc(d.desc)}</span>${d.pending?'<span class="pend">Needs app update</span>':''}</button>`).join('')}</div></div>
+ <div class="step"><h4>2. Number and how to combine it</h4><div class="row2"><label class="f">Number<select id="bM">${Object.entries(s.m).map(([k,x])=>`<option value="${k}" ${k===B.measure?'selected':''}>${esc(x.l)}</option>`).join('')}</select></label>
+  <label class="f">Combine as<select id="bA">${m.a.map(a=>`<option value="${a}" ${a===(B.agg||m.d)?'selected':''}>${AGG[a]}</option>`).join('')}</select></label></div>
+  ${m.r?`<p class="note" style="margin:6px 0 0">${esc(m.l)} is ${esc(fieldLabel(B.dataset,m.r[0]).toLowerCase())} out of ${esc(fieldLabel(B.dataset,m.r[1]).toLowerCase())}.</p>`:''}</div>
+ <div class="step"><h4>3. Group and split</h4><div class="row2"><label class="f">Group by<select id="bG1"><option value="">Nothing (one number)</option>${dims.map(d=>`<option value="${d}" ${B.group_by[0]===d?'selected':''}>${DL[d]}</option>`).join('')}</select></label>
+  <label class="f">Then split by<select id="bG2" ${B.group_by[0]?'':'disabled'}><option value="">No split</option>${dims.filter(d=>d!==B.group_by[0]).map(d=>`<option value="${d}" ${B.group_by[1]===d?'selected':''}>${DL[d]}</option>`).join('')}</select></label></div></div>
+ <div class="step"><h4>4. Show as</h4><div class="cards charts">${Object.entries(CHARTS).map(([k,c])=>{const r=fits(k,B);return`<button class="pick ${k===B.chart?'on':''}" data-ch="${k}" ${r?`title="${esc(c.l)} ${esc(r)}"`:''} aria-disabled="${!!r}" style="${r?'opacity:.42':''}"><svg viewBox="0 0 40 28">${c.ico}</svg>${c.l}</button>`}).join('')}</div>${why?`<p class="why" style="margin:8px 0 0">${esc(CHARTS[B.chart].l)} ${esc(why)}. Pick another chart or change the grouping.</p>`:''}</div>
+ <div class="step"><h4>5. Time range</h4><div class="chips">${[7,30,90,180,365].map(d=>`<button class="chip ${B.days===d?'on':''}" data-days="${d}">Last ${d} days</button>`).join('')}</div></div>
+ <div class="step"><h4>6. Only include (optional)</h4>${filterChips(B.dataset,B.filters,'f')}</div>
+ <div class="step"><h4>7. Extras (optional)</h4><div class="row2"><label class="f">Goal line<input type="number" id="bGoal" step="any" value="${B.goal??''}" placeholder="${goalOk?'For example, 65':'Not for this chart'}" ${goalOk?'':'disabled'}></label>
+  <label class="chk" style="align-self:end"><input type="checkbox" id="bMk" ${B.markers?'checked':''} ${mkOk?'':'disabled'}> Show releases${mkOk?'':' (day or week charts)'}</label></div></div>
+ <div class="step"><h4>8. Where it goes</h4><div class="row2"><label class="f">Page<select id="bP">${st.pages.map(p=>`<option value="${esc(p.id)}" ${p.id===B.page?'selected':''}>${esc(p.title)}</option>`).join('')}<option value="new" ${B.page==='new'?'selected':''}>A new page…</option></select></label>
+  <label class="f">Size<select id="bS">${[['s','Small (a quarter)'],['m','Medium (half)'],['l','Wide (full row)']].map(([k,l])=>`<option value="${k}" ${B.size===k?'selected':''}>${l}</option>`).join('')}</select></label></div>
+  ${B.page==='new'?`<label class="f" style="margin-top:10px">New page name<input type="text" id="bPN" value="${esc(B.pageName||'')}" placeholder="For example, Growth"></label>`:''}
+  <label class="f" style="margin-top:10px">Title<input type="text" id="bT" value="${esc(B.title)}" placeholder="${esc(autoTitle(B))}"></label></div>`;
+ $('dWhy').textContent=why?'Pick a chart that fits':'';$('dSave').disabled=!!why;
+ if(!why)render($('bPrev'),{...B,size:B.size==='s'?'m':B.size});else $('bPrev').innerHTML=`<div class="empty">${esc(CHARTS[B.chart].l)} ${esc(why)}.</div>`}
+function bestChart(){if(!fits(B.chart,B))return;const g=B.group_by;const order=g.length===0?['number','table']:isOrd(g[0])&&g[0]!=='weekday'?(g.length===2&&!['day','week','month'].includes(g[0])?['heatmap','table']:['line','stacked_bar','area','bar','table']):g.length===2?['stacked_bar','heatmap','table']:['hbar','bar','donut','table'];B.chart=order.find(c=>!fits(c,B))||'table'}
+function builderClick(t){
+ if(t.dataset.ds){B.dataset=t.dataset.ds;const s=DS[B.dataset];B.measure=Object.keys(s.m)[0];B.agg=s.m[B.measure].d;B.filters={};B.group_by=B.group_by.filter(g=>TIME.includes(g)||s.dims.includes(g));delete B.goal;bestChart()}
+ else if(t.dataset.ch){if(fits(t.dataset.ch,B)){toast(`${CHARTS[t.dataset.ch].l} ${fits(t.dataset.ch,B)}`);return}B.chart=t.dataset.ch}
+ else if(t.dataset.days)B.days=+t.dataset.days;
+ else if(t.dataset.fk)toggleF(B.filters,t.dataset.fk,t.dataset.fv);
+ else return;drawBuilder()}
+function builderChange(id,v,el){
+ if(id==='bM'){B.measure=v;B.agg=DS[B.dataset].m[v].d;bestChart()}else if(id==='bA'){B.agg=v;bestChart()}
+ else if(id==='bG1'){B.group_by=v?[v,B.group_by[1]].filter((x,i)=>x&&(i===0||x!==v)):[];bestChart()}
+ else if(id==='bG2'){B.group_by=[B.group_by[0],v].filter(Boolean);bestChart()}
+ else if(id==='bP')B.page=v;else if(id==='bS')B.size=v;else if(id==='bGoal'){if(v==='')delete B.goal;else B.goal=+v}else if(id==='bMk')B.markers=el.checked;else return;drawBuilder()}
+function saveChart(){if(fits(B.chart,B))return;snap();
+ let P;if(B.page==='new'){P={id:'p'+Date.now().toString(36),title:(B.pageName||'New page').trim().slice(0,40)||'New page',widgets:[]};st.pages.push(P)}else P=st.pages.find(p=>p.id===B.page);
+ const goalOk=['number','line','area','bar','hbar'].includes(B.chart),mkOk=['line','area','bar'].includes(B.chart)&&['day','week'].includes(B.group_by[0]);
+ const w={id:editing?.id||'w'+Date.now().toString(36),title:(B.title||autoTitle(B)).trim().slice(0,80),dataset:B.dataset,measure:B.measure,agg:B.agg,group_by:B.group_by,filters:B.filters,days:B.days,chart:B.chart,size:B.size,...(goalOk&&B.goal!=null&&!isNaN(B.goal)?{goal:B.goal}:{}),...(mkOk&&B.markers?{markers:true}:{})};
+ if(editing){for(const p of st.pages){const i=p.widgets.findIndex(x=>x.id===editing.id);if(i>=0){if(p===P)p.widgets[i]=w;else{p.widgets.splice(i,1);P.widgets.push(w)}break}}}else P.widgets.push(w);
+ save(editing?'Chart saved':`Added to ${P.title}`);closeDrawer();go('dash/'+P.id);
+ requestAnimationFrame(()=>$('c-'+w.id)?.closest('.w')?.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}))}
+let renaming=null;
+function openRename(P){renaming=P;openDrawer('rename','Rename page','Save name');$('dBody').innerHTML=`<label class="f">Page name<input type="text" id="rn" value="${esc(P.title)}"></label>`}
+function saveRename(){snap();renaming.title=($('rn').value||renaming.title).trim().slice(0,40);save();closeDrawer();draw()}
+
+/* ================= raw data ================= */
+const R={ds:'events',days:30,f:{},q:'',sort:'day',dir:-1,pg:0,mode:'rows',cmp:{measure:'events',agg:'sum',gb:['event','platform']}};
+const PER=50;
+function rawRows(){const k=R.ds,s=DS[k];const[a,b]=windowOf(R.days);let rows=DATA[k].filter(r=>r.day>=a&&r.day<=b&&okF(R.f)(r));
+ if(k==='accounts'){const G=new Map();for(const r of rows){const key=r.day+'|'+r.platforms+'|'+r.strikes;const g=G.get(key);if(g)g.accounts++;else G.set(key,{...r,accounts:1})}rows=[...G.values()]}
+ const cols=rawCols();
+ if(R.q){const q=R.q.toLowerCase();rows=rows.filter(r=>cols.some(c=>String(c.dim?nice(c.k,r[c.k]):r[c.k]??'').toLowerCase().includes(q)))}
+ const c=cols.find(c=>c.k===R.sort)||cols[0];
+ rows.sort((x,y)=>{const u=x[c.k],v=y[c.k];if(u==null&&v==null)return 0;if(u==null)return 1;if(v==null)return-1;return(c.dim?keyCmp(c.k,String(u),String(v)):u-v)*R.dir});
+ return{rows,cols}}
+function rawCols(){const k=R.ds,s=DS[k];return[{k:'day',dim:1,l:k==='retention'?'Week started':'Day'},...s.dims.filter(d=>!(k==='retention'&&d==='cohort')).map(d=>({k:d,dim:1,l:DL[d]})),...rawFields(k).map(f=>({k:f,l:fieldLabel(k,f),p:fieldPeople(k,f),u:fieldUnit(k,f)}))]}
+const cell=(c,v)=>c.dim?nice(c.k,v):v==null?'—':(c.p&&v>0&&v<SMALL)?'<5':full(v,0,c.u);
+function rawPreset(){const k=R.ds,s=DS[k];if(R.mode==='compare')return{dataset:k,measure:R.cmp.measure,agg:R.cmp.agg,group_by:R.cmp.gb.slice(),filters:structuredClone(R.f),days:R.days};
+ const mk=Object.keys(s.m)[0];return{dataset:k,measure:mk,agg:s.m[mk].d,group_by:[k==='retention'?'week_n':R.days>90?'week':'day'],filters:structuredClone(R.f),days:R.days}}
+function drawData(){const k=R.ds,s=DS[k];const cm=s.m[R.cmp.measure]?R.cmp:(R.cmp={measure:Object.keys(s.m)[0],agg:Object.values(s.m)[0].d,gb:[s.dims[0]]});const m=s.m[cm.measure];const dims=TIME.concat(s.dims);
+ const isRec=['reports','communities','publications','staff_actions'].includes(k);
+ $('main').innerHTML=`<div class="pagebar"><h1>Raw data</h1></div>
+ <div class="raw"><nav class="feeds" aria-label="Data feeds">${Object.entries(DS).map(([x,d])=>`<button class="feed ${x===k?'on':''}" data-feed="${x}"><b>${esc(d.label)}</b><span>${d.pending?'Needs app update':DATA[x].length.toLocaleString()+' rows'}</span></button>`).join('')}</nav>
+ <div class="panel" style="gap:10px">
+  <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap"><div class="grow"><h2 style="margin:0;font-size:20px">${esc(s.label)} ${s.pending?'<span class="pend">Needs app update</span>':''}</h2><div class="note" style="margin:2px 0 0">${esc(s.desc)} ${isRec?'Each row is one record, with no names, emails or ids.':k==='accounts'?'Each row is a day’s count of new accounts for one group, so no single account is shown.':'Each row is one day’s count for one group, never one person.'}${s.pending?' Sample of what this feed will hold after the app update.':''}</div></div>
+   <div class="seg" role="group" aria-label="View"><button class="${R.mode==='rows'?'on':''}" data-mode="rows">Rows</button><button class="${R.mode==='compare'?'on':''}" data-mode="compare">Compare</button></div></div>
+  <div class="tools">
+   <label class="f">Time range<select id="rT">${[7,30,90,180,365].map(d=>`<option value="${d}" ${R.days===d?'selected':''}>Last ${d} days</option>`).join('')}</select></label>
+   ${s.dims.map(d=>`<label class="f">${DL[d]}<select data-rf="${d}"><option value="">All</option>${dimVals(k,d).slice(0,60).map(v=>`<option value="${esc(v)}" ${(R.f[d]||[])[0]===String(v)?'selected':''}>${esc(nice(d,v))}</option>`).join('')}</select></label>`).join('')}
+   ${R.mode==='rows'?`<label class="f" style="flex:1;min-width:160px">Search<input type="search" id="rQ" value="${esc(R.q)}" placeholder="Any value"></label>`:''}
+  </div>
+  ${R.mode==='compare'?`<div class="tools">
+   <label class="f">Number<select id="cM">${Object.entries(s.m).map(([x,y])=>`<option value="${x}" ${x===cm.measure?'selected':''}>${esc(y.l)}</option>`).join('')}</select></label>
+   <label class="f">Combine as<select id="cA">${m.a.map(a=>`<option value="${a}" ${a===cm.agg?'selected':''}>${AGG[a]}</option>`).join('')}</select></label>
+   <label class="f">Rows<select id="cR"><option value="">None</option>${dims.map(d=>`<option value="${d}" ${cm.gb[0]===d?'selected':''}>${DL[d]}</option>`).join('')}</select></label>
+   <label class="f">Columns<select id="cC" ${cm.gb[0]?'':'disabled'}><option value="">None</option>${dims.filter(d=>d!==cm.gb[0]).map(d=>`<option value="${d}" ${cm.gb[1]===d?'selected':''}>${DL[d]}</option>`).join('')}</select></label></div>`:''}
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="rCopy">Copy as CSV</button><button class="btn pri" id="rChart">Chart this</button></div>
+  <div id="rawOut"></div></div></div>`;
+ drawRawOut()}
+function drawRawOut(){const out=$('rawOut');if(!out)return;
+ if(R.mode==='compare'){const w={dataset:R.ds,measure:R.cmp.measure,agg:R.cmp.agg,group_by:R.cmp.gb,filters:R.f,days:R.days,chart:'table'};out.innerHTML=`<div class="note" style="margin:0 0 6px">${esc(describe(w))}</div><div id="cmpT"></div>`;render($('cmpT'),w,true);return}
+ const{rows,cols}=rawRows();const pages=Math.max(1,Math.ceil(rows.length/PER));R.pg=Math.min(R.pg,pages-1);const part=rows.slice(R.pg*PER,R.pg*PER+PER);
+ out.innerHTML=`<div class="scroll"><table><thead><tr>${cols.map(c=>`<th class="sort ${c.dim?'':'n'}" data-sort="${c.k}" aria-sort="${R.sort===c.k?(R.dir>0?'ascending':'descending'):'none'}" tabindex="0">${esc(c.l)}${R.sort===c.k?`<span class="ar">${R.dir>0?'▲':'▼'}</span>`:''}</th>`).join('')}</tr></thead>
+ <tbody>${part.map(r=>`<tr>${cols.map(c=>`<td class="${c.dim?'':'n'}">${esc(cell(c,r[c.k]))}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${cols.length}" class="empty">No rows match.</td></tr>`}</tbody></table></div>
+ <div class="pager"><span>${rows.length?`${(R.pg*PER+1).toLocaleString()} to ${Math.min(rows.length,R.pg*PER+PER).toLocaleString()} of ${rows.length.toLocaleString()} rows`:'0 rows'}</span><button class="btn" data-pg="-1" ${R.pg?'':'disabled'}>Previous</button><button class="btn" data-pg="1" ${R.pg<pages-1?'':'disabled'}>Next</button></div>`}
+const csvLine=l=>l.map(v=>/[",\n]/.test(String(v))?`"${String(v).replace(/"/g,'""')}"`:v).join(',');
+function rawCsv(){if(R.mode==='compare'){const r=query({dataset:R.ds,measure:R.cmp.measure,agg:R.cmp.agg,group_by:R.cmp.gb,filters:R.f,days:R.days});return[csvLine([...r.gb.map(g=>DL[g]),r.label]),...r.rows.map(x=>csvLine(x.map((v,i)=>i<r.gb.length?nice(r.gb[i],v):v==null?'':v<0&&r.m.p?'<5':v)))].join('\n')}
+ const{rows,cols}=rawRows();return[csvLine(cols.map(c=>c.l)),...rows.slice(0,5000).map(r=>csvLine(cols.map(c=>c.dim?r[c.k]??'':r[c.k]==null?'':(c.p&&r[c.k]>0&&r[c.k]<SMALL)?'<5':r[c.k])))].join('\n')}
+async function copyText(t,msg){try{await navigator.clipboard.writeText(t);toast(msg)}catch(_){toast('Copy was blocked in this view')}}
+function dataClick(b){
+ if(b.dataset.feed){R.ds=b.dataset.feed;R.f={};R.q='';R.pg=0;R.sort='day';R.dir=-1;drawData();return true}
+ if(b.dataset.mode){R.mode=b.dataset.mode;drawData();return true}
+ if(b.dataset.pg){R.pg+=+b.dataset.pg;drawRawOut();return true}
+ if(b.id==='rCopy'){copyText(rawCsv(),'Copied as CSV');return true}
+ if(b.id==='rChart'){openBuilder(null,rawPreset());return true}
+ return false}
+function sortBy(k){if(R.sort===k)R.dir*=-1;else{R.sort=k;R.dir=DS[R.ds].dims.includes(k)||k==='day'?1:-1}R.pg=0;drawRawOut()}
+function dataChange(t){const id=t.id,v=t.value;
+ if(t.dataset.rf){if(v)R.f[t.dataset.rf]=[v];else delete R.f[t.dataset.rf];R.pg=0}
+ else if(id==='rT'){R.days=+v;R.pg=0}
+ else if(id==='cM'){R.cmp.measure=v;R.cmp.agg=DS[R.ds].m[v].d}else if(id==='cA')R.cmp.agg=v;
+ else if(id==='cR')R.cmp.gb=v?[v,R.cmp.gb[1]].filter((x,i)=>x&&(i===0||x!==v)):[];else if(id==='cC')R.cmp.gb=[R.cmp.gb[0],v].filter(Boolean);
+ else return false;drawData();return true}
+
+/* ================= alerts ================= */
+function alertState(a){const v=one(a);if(!a.on)return{s:'off',v};if(v==null||v<0)return{s:'off',v,none:1};return{s:(a.op==='below'?v<a.value:v>a.value)?'bad':'ok',v}}
+const SL={bad:'Triggered',ok:'All clear',off:'Off'};
+function ruleText(a){const m=DS[a.dataset].m[a.measure];const f=Object.entries(a.filters||{}).filter(([,v])=>v.length).map(([k,v])=>`${DL[k].toLowerCase()} ${v.map(x=>nice(k,x)).join(' or ')}`);
+ return`${a.agg==='rate'?m.l:`${m.l} (${AGG[a.agg].toLowerCase()})`}${f.length?', '+f.join(', '):''}, ${a.op} ${num(+a.value,0,m.u)}, over ${a.days===1?'the last day':`the last ${a.days} days`}`}
+function drawAlerts(){const list=st.alerts.map(a=>({a,r:alertState(a)}));const n=x=>list.filter(l=>l.r.s===x).length;
+ $('main').innerHTML=`<div class="pagebar"><h1>Alerts</h1><div class="grow"></div><button class="btn pri" id="newAlert">New alert</button></div>
+ <p class="note">Checked every hour on the server. A triggered alert sends one push or email to staff, then waits until it clears before sending again. Values below use the sample data.</p>
+ <div class="kpis"><div><b>${n('bad')}</b><span>Triggered</span></div><div><b>${n('ok')}</b><span>All clear</span></div><div><b>${n('off')}</b><span>Off</span></div></div>
+ <div class="cardlist">${list.map(({a,r},i)=>{const m=DS[a.dataset].m[a.measure];return`<div class="arow" data-i="${i}">
+  <span class="stat ${r.s}">${ICS[r.s]}${SL[r.s]}</span>
+  <div class="rulebox"><div class="nm">${esc(a.name)} ${DS[a.dataset].pending?'<span class="pend">Needs app update</span>':''}</div><div class="rule">${esc(DS[a.dataset].label)}: ${esc(ruleText(a))}</div><div class="mini">${a.push?'<span>Push</span>':''}${a.email?'<span>Email</span>':''}<span>Admins</span></div></div>
+  <div class="now">${esc(r.v==null?'—':num(r.v,m.p,m.u))}<small>now</small></div>
+  <div class="act"><input type="checkbox" class="sw" data-aon="${i}" ${a.on?'checked':''} aria-label="${esc(a.name)} on or off"><button class="ib" data-aed="${i}" aria-label="Edit alert" title="Edit">${IC.edit}</button><button class="ib" data-adel="${i}" aria-label="Delete alert" title="Delete">${IC.del}</button></div></div>`}).join('')||'<p class="empty">No alerts yet.</p>'}</div>`}
+let AL=null,alEditing=-1;
+function openAlert(i){alEditing=i;AL=i>=0?structuredClone(st.alerts[i]):{id:'a'+Date.now().toString(36),name:'',dataset:'questions',measure:'answered_rate',agg:'rate',days:1,op:'below',value:60,filters:{},on:true,push:true,email:false};
+ openDrawer('alert',i>=0?'Edit alert':'New alert',i>=0?'Save alert':'Create alert');drawAlertForm()}
+function drawAlertForm(){const s=DS[AL.dataset],m=s.m[AL.measure];const r=alertState({...AL,on:true});
+ $('dBody').innerHTML=`
+ <div class="preview"><div style="font-size:12.5px;color:var(--muted)">Right now this would be</div><div style="display:flex;gap:12px;align-items:center;margin-top:4px"><span class="stat ${r.s}">${ICS[r.s]}${r.none?'No data yet':SL[r.s]}</span><b style="font-size:22px">${esc(r.v==null?'—':num(r.v,m.p,m.u))}</b></div><div class="sub" style="margin:6px 0 0">${esc(ruleText(AL))}</div></div>
+ <label class="f">Name<input type="text" id="aN" value="${esc(AL.name)}" placeholder="For example, Answered rate dropped"></label>
+ <div class="step"><h4>Watch</h4><div class="row2"><label class="f">Data<select id="aD">${Object.entries(DS).map(([k,d])=>`<option value="${k}" ${k===AL.dataset?'selected':''}>${esc(d.label)}${d.pending?' (needs app update)':''}</option>`).join('')}</select></label>
+  <label class="f">Number<select id="aM">${Object.entries(s.m).map(([k,x])=>`<option value="${k}" ${k===AL.measure?'selected':''}>${esc(x.l)}</option>`).join('')}</select></label></div>
+  <label class="f" style="margin-top:10px">Combine as<select id="aA">${m.a.map(a=>`<option value="${a}" ${a===AL.agg?'selected':''}>${AGG[a]}</option>`).join('')}</select></label></div>
+ <div class="step"><h4>Trigger when it goes</h4><div class="frow"><div class="seg" role="group" aria-label="Direction"><button class="${AL.op==='below'?'on':''}" data-op="below">Below</button><button class="${AL.op==='above'?'on':''}" data-op="above">Above</button></div>
+  <label class="f" style="max-width:160px">Value${m.u?` (${m.u})`:''}<input type="number" id="aV" step="any" value="${AL.value}"></label></div></div>
+ <div class="step"><h4>Measured over</h4><div class="chips">${[1,7,30,90,365].map(d=>`<button class="chip ${AL.days===d?'on':''}" data-adays="${d}">${d===1?'The last day':`Last ${d} days`}</button>`).join('')}</div></div>
+ <div class="step"><h4>Only include (optional)</h4>${filterChips(AL.dataset,AL.filters,'a')}</div>
+ <div class="step"><h4>Tell staff by</h4><div class="chips"><button class="chip ${AL.push?'on':''}" data-nt="push" aria-pressed="${AL.push}">Push to Admin DORE</button><button class="chip ${AL.email?'on':''}" data-nt="email" aria-pressed="${AL.email}">Email</button></div></div>`}
+function alertClick(t){
+ if(t.dataset.op)AL.op=t.dataset.op;else if(t.dataset.adays)AL.days=+t.dataset.adays;else if(t.dataset.ak)toggleF(AL.filters,t.dataset.ak,t.dataset.av);else if(t.dataset.nt)AL[t.dataset.nt]=!AL[t.dataset.nt];else return;drawAlertForm()}
+function alertChange(id,v){if(id==='aD'){AL.dataset=v;const s=DS[v];AL.measure=Object.keys(s.m)[0];AL.agg=s.m[AL.measure].d;AL.filters={}}else if(id==='aM'){AL.measure=v;AL.agg=DS[AL.dataset].m[v].d}else if(id==='aA')AL.agg=v;else if(id==='aV')AL.value=+v;else return;drawAlertForm()}
+function saveAlert(){AL.name=(($('aN').value||'').trim()||ruleText(AL)).slice(0,80);AL.value=+$('aV').value||0;snap();if(alEditing>=0)st.alerts[alEditing]=AL;else st.alerts.push(AL);save(alEditing>=0?'Alert saved':'Alert created');closeDrawer();draw()}
+
+/* ================= controls ================= */
+const VERS=['0.6.4','0.7.0','0.7.2','0.8.0'];
+function belowShare(p,v){const[a,b]=windowOf(7);let tot=0,below=0;for(const r of DATA.app_versions)if(r.platform===p&&r.day>=a&&r.day<=b){tot+=r.people;if(vcmp(r.version,v)<0)below+=r.people}return tot?below/tot*100:0}
+function annStatus(n){const t=ymd(today);return!n.on?'off':t<n.start?'sched':t>n.end?'ended':'live'}
+const AS={live:['ok','Live'],sched:['off','Scheduled'],ended:['off','Ended'],off:['off','Off']};
+function phone(c,ann){const live=ann||c.anns.find(n=>annStatus(n)==='live');return`<div class="phone" aria-label="How it looks in the app"><div class="pbar">dore</div>${c.maint.on?`<div class="pmaint">${esc(c.maint.text)}</div>`:''}${live?`<div class="pban"><b>${esc(live.title||'Title')}</b>${esc(live.body||'Message')}</div>`:''}<div class="ph" style="width:70%"></div><div class="ph"></div><div class="ph" style="width:85%"></div><div class="ph" style="width:60%"></div></div>`}
+function drawControls(){const c=st.controls;
+ $('main').innerHTML=`<div class="pagebar"><h1>Controls</h1></div>
+ <p class="note">Changes save in this preview only. In the app they update one settings record that the apps read when they open, and every change goes in the audit log. Needs the app update to take effect.</p>
+ <div class="cgrid"><div>
+ <section class="sec"><h2>Feature switches</h2><p class="note">Turn a feature off on one platform without a new release, for example while fixing a bug.</p>
+  <div class="scroll"><table class="ctl"><thead><tr><th>Feature</th>${PLAT.map(p=>`<th>${PN[p]}</th>`).join('')}</tr></thead><tbody>${FEATURES.map(([k,l])=>`<tr><td>${esc(l)}</td>${PLAT.map(p=>`<td><input type="checkbox" class="sw" data-feat="${k}" data-plat="${p}" ${c.features[k][p]?'checked':''} aria-label="${esc(l)} on ${PN[p]}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></section>
+ <section class="sec"><h2>App versions</h2><p class="note">Below the lowest version, people are asked to update before they continue. Below the recommended one, they see a gentle reminder. Shares are from the last 7 days.</p>
+  <div class="scroll"><table class="ctl stack"><thead><tr><th>Platform</th><th>Lowest allowed</th><th class="n">Below it</th><th>Recommended</th><th class="n">Below it</th></tr></thead><tbody>${PLAT.map(p=>`<tr><td>${PN[p]}</td><td><select data-ver="min" data-plat="${p}" aria-label="${PN[p]} lowest version">${VERS.map(v=>`<option ${c.versions[p].min===v?'selected':''}>${v}</option>`).join('')}</select></td><td class="n">${belowShare(p,c.versions[p].min).toFixed(0)}%</td><td><select data-ver="rec" data-plat="${p}" aria-label="${PN[p]} recommended version">${VERS.map(v=>`<option ${c.versions[p].rec===v?'selected':''}>${v}</option>`).join('')}</select></td><td class="n">${belowShare(p,c.versions[p].rec).toFixed(0)}%</td></tr>`).join('')}</tbody></table></div></section>
+ <section class="sec"><h2>Weekly digest</h2><p class="note">Emails a page's charts and numbers to staff.</p>
+  <label class="chk"><input type="checkbox" class="sw" id="dgOn" ${c.digest.on?'checked':''}> Send the weekly digest</label>
+  <div class="frow" style="margin-top:8px"><label class="f">Page<select id="dgPage">${st.pages.map(p=>`<option value="${esc(p.id)}" ${p.id===c.digest.page?'selected':''}>${esc(p.title)}</option>`).join('')}</select></label>
+   <label class="f">Day<select id="dgDay">${WD.map(d=>`<option ${d===c.digest.day?'selected':''}>${d}</option>`).join('')}</select></label>
+   <label class="f">Time<input type="time" id="dgTime" value="${esc(c.digest.time)}"></label></div>
+  <div class="chips" style="margin-top:10px">${['admins','moderators'].map(x=>`<button class="chip ${c.digest.to.includes(x)?'on':''}" data-dto="${x}" aria-pressed="${c.digest.to.includes(x)}">${x[0].toUpperCase()+x.slice(1)}</button>`).join('')}</div></section>
+ <section class="sec"><h2>Moderation rules</h2><p class="note" style="margin:0">Strike limits, auto-hide after reports and the word list stay in the console's existing Settings.</p></section>
+ </div><div>
+ <section class="sec"><h2>Maintenance banner</h2><p class="note">Shown at the top of the app while it's on.</p>
+  <label class="chk"><input type="checkbox" class="sw" id="mOn" ${c.maint.on?'checked':''}> Show the banner</label>
+  <label class="f" style="margin-top:8px">Message<input type="text" id="mText" value="${esc(c.maint.text)}" maxlength="140"></label>
+  <div class="chips" style="margin-top:10px">${PLAT.map(p=>`<button class="chip ${c.maint.plats.includes(p)?'on':''}" data-mp="${p}" aria-pressed="${c.maint.plats.includes(p)}">${PN[p]}</button>`).join('')}</div></section>
+ <section class="sec"><div style="display:flex;align-items:center;gap:8px"><h2 class="grow">Announcements</h2><button class="btn pri" id="newAnn">New announcement</button></div><p class="note">A card at the top of the Library for the platforms and dates you pick.</p>
+  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1;min-width:240px">${c.anns.map((n,i)=>{const[s,l]=AS[annStatus(n)];return`<div class="annrow"><div><b>${esc(n.title)}</b><div class="mini"><span class="stat ${s}" style="font-size:11.5px">${l}</span><span>${esc(n.plats.map(p=>PN[p]).join(', '))}</span><span>${esc(fmtDay(n.start))} to ${esc(fmtDay(n.end))}</span></div></div><div class="act" style="display:flex;gap:4px;align-items:center"><input type="checkbox" class="sw" data-non="${i}" ${n.on?'checked':''} aria-label="${esc(n.title)} on or off"><button class="ib" data-ned="${i}" aria-label="Edit announcement">${IC.edit}</button><button class="ib" data-ndel="${i}" aria-label="Delete announcement">${IC.del}</button></div></div>`}).join('')||'<p class="empty">No announcements.</p>'}</div>
+  ${phone(c)}</div></section>
+ </div></div>`}
+const ctlSaved=()=>save('Saved in this preview. In the app this goes to the settings record and the audit log.');
+function controlsClick(t){const c=st.controls;
+ if(t.dataset.dto){snap();const a=c.digest.to,j=a.indexOf(t.dataset.dto);j<0?a.push(t.dataset.dto):a.splice(j,1)}
+ else if(t.dataset.mp){snap();const a=c.maint.plats,j=a.indexOf(t.dataset.mp);j<0?a.push(t.dataset.mp):a.splice(j,1)}
+ else if(t.id==='newAnn'){openAnn(-1);return true}
+ else if(t.dataset.ned){openAnn(+t.dataset.ned);return true}
+ else if(t.dataset.ndel){snap();c.anns.splice(+t.dataset.ndel,1);save('Announcement deleted. Undo is at the top.');draw();return true}
+ else return false;ctlSaved();draw();return true}
+function controlsChange(t){const c=st.controls;snap();
+ if(t.dataset.feat)c.features[t.dataset.feat][t.dataset.plat]=t.checked;
+ else if(t.dataset.ver){c.versions[t.dataset.plat][t.dataset.ver]=t.value;if(vcmp(c.versions[t.dataset.plat].rec,c.versions[t.dataset.plat].min)<0)c.versions[t.dataset.plat].rec=c.versions[t.dataset.plat].min}
+ else if(t.id==='dgOn')c.digest.on=t.checked;else if(t.id==='dgPage')c.digest.page=t.value;else if(t.id==='dgDay')c.digest.day=t.value;else if(t.id==='dgTime')c.digest.time=t.value;
+ else if(t.id==='mOn')c.maint.on=t.checked;else if(t.id==='mText')c.maint.text=t.value.slice(0,140);
+ else if(t.dataset.non)c.anns[+t.dataset.non].on=t.checked;
+ else{hist.pop();$('undo').disabled=!hist.length;return false}
+ ctlSaved();draw();return true}
+let AN=null,anEditing=-1;
+function openAnn(i){anEditing=i;AN=i>=0?structuredClone(st.controls.anns[i]):{id:'n'+Date.now().toString(36),title:'',body:'',plats:[...PLAT],start:ymd(today),end:ymd(ago(-14)),on:true};openDrawer('ann',i>=0?'Edit announcement':'New announcement',i>=0?'Save':'Post announcement');drawAnnForm()}
+function drawAnnForm(){$('dBody').innerHTML=`<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:12px">
+ <label class="f">Title<input type="text" id="nT" value="${esc(AN.title)}" maxlength="60" placeholder="Short headline"></label>
+ <label class="f">Message<input type="text" id="nB" value="${esc(AN.body)}" maxlength="160" placeholder="One or two sentences"></label>
+ <div><div style="font-size:12.5px;color:var(--muted);margin-bottom:4px">Platforms</div><div class="chips">${PLAT.map(p=>`<button class="chip ${AN.plats.includes(p)?'on':''}" data-np="${p}" aria-pressed="${AN.plats.includes(p)}">${PN[p]}</button>`).join('')}</div></div>
+ <div class="row2"><label class="f">From<input type="date" id="nS" value="${AN.start}"></label><label class="f">Until<input type="date" id="nE" value="${AN.end}"></label></div></div>
+ <div id="annPhone">${phone(st.controls,AN)}</div></div>`;$('dSave').disabled=!AN.plats.length}
+function saveAnn(){AN.title=(AN.title||'').trim()||'Announcement';snap();if(anEditing>=0)st.controls.anns[anEditing]=AN;else st.controls.anns.unshift(AN);save('Announcement saved in this preview');closeDrawer();draw()}
+
+/* ================= events ================= */
+$('main').addEventListener('click',e=>{const b=e.target.closest('button,th[data-sort]');if(!b)return;
+ if(b.dataset.sort){sortBy(b.dataset.sort);return}
+ if(route==='dash')dashClick(b);
+ else if(route==='data')dataClick(b);
+ else if(route==='alerts'){if(b.id==='newAlert')openAlert(-1);else if(b.dataset.aed)openAlert(+b.dataset.aed);else if(b.dataset.adel){snap();st.alerts.splice(+b.dataset.adel,1);save('Alert deleted. Undo is at the top.');draw()}}
+ else if(route==='controls')controlsClick(b)});
+$('main').addEventListener('keydown',e=>{const th=e.target.closest('th[data-sort]');if(th&&(e.key==='Enter'||e.key===' ')){e.preventDefault();sortBy(th.dataset.sort)}});
+$('main').addEventListener('change',e=>{const t=e.target;
+ if(route==='data')dataChange(t);
+ else if(route==='alerts'&&t.dataset.aon){snap();st.alerts[+t.dataset.aon].on=t.checked;save(t.checked?'Alert on':'Alert off');draw()}
+ else if(route==='controls')controlsChange(t)});
+$('main').addEventListener('input',e=>{if(e.target.id==='rQ'){R.q=e.target.value;R.pg=0;drawRawOut()}});
+$('dBody').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(dMode==='chart')builderClick(t);else if(dMode==='alert')alertClick(t);
+ else if(dMode==='ann'&&t.dataset.np){const a=AN.plats,j=a.indexOf(t.dataset.np);j<0?a.push(t.dataset.np):a.splice(j,1);drawAnnForm()}});
+$('dBody').addEventListener('change',e=>{const t=e.target;if(dMode==='chart')builderChange(t.id,t.value,t);else if(dMode==='alert')alertChange(t.id,t.value);
+ else if(dMode==='ann'){if(t.id==='nS')AN.start=t.value;if(t.id==='nE')AN.end=t.value}});
+$('dBody').addEventListener('input',e=>{const t=e.target;
+ if(dMode==='chart'){if(t.id==='bT')B.title=t.value;if(t.id==='bPN')B.pageName=t.value}
+ else if(dMode==='ann'&&(t.id==='nT'||t.id==='nB')){AN[t.id==='nT'?'title':'body']=t.value;$('annPhone').innerHTML=phone(st.controls,AN)}});
+
+const ro=new ResizeObserver(()=>{clearTimeout(ro.t);ro.t=setTimeout(()=>{if(innerWidth===ro.w)return;ro.w=innerWidth;if(route==='dash')draw();document.documentElement.style.setProperty('--hh',$('hdr').offsetHeight+'px')},120)});ro.observe(document.body);
+ro.w=innerWidth;parseHash();draw();
+}
+</script>
+</body>
+</html>

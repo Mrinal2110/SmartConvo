@@ -1,0 +1,5 @@
+Museum store
+
+An unpaid reservation lapses after 48 hours unless the buyer has an approved extension.
+
+Extensions last one extra day. Only the duty manager can approve one.

@@ -1,0 +1,37 @@
+﻿id,skill,meaning_to_preserve,success,source
+P01A,elaborate,light bounces upward onto ceiling,Add the following grounded information — ceiling spreads it farther into room,Light shelf.txt
+P01B,simplify,light bounces upward onto ceiling,Use more familiar words or simpler phrasing while retaining all material conditions.,Light shelf.txt
+P01C,shorten,light bounces upward onto ceiling,Give a concise version within any stated word limit. Keep all critical qualifiers.,Light shelf.txt
+P02A,elaborate,can enter while identity is being checked,"Add the following grounded information — cannot open stall until verified, clerk checks badge against register",Market token.txt
+P02B,simplify,can enter while identity is being checked,Use more familiar words or simpler phrasing while retaining all material conditions.,Market token.txt
+P02C,shorten,can enter while identity is being checked,Give a concise version within any stated word limit. Keep all critical qualifiers.,Market token.txt
+P03A,elaborate,a link does not prove colour caused temperature difference,Add the following grounded information — only three roofs and different shade,Rainwater study.txt
+P03B,simplify,a link does not prove colour caused temperature difference,Use more familiar words or simpler phrasing while retaining all material conditions.,Rainwater study.txt
+P03C,shorten,a link does not prove colour caused temperature difference,Give a concise version within any stated word limit. Keep all critical qualifiers.,Rainwater study.txt
+P04A,elaborate,attend all rehearsals except absences approved beforehand by teacher,"Add the following grounded information — parent requests via music office, late note insufficient",After-school studio.txt
+P04B,simplify,attend all rehearsals except absences approved beforehand by teacher,Use more familiar words or simpler phrasing while retaining all material conditions.,After-school studio.txt
+P04C,shorten,attend all rehearsals except absences approved beforehand by teacher,Give a concise version within any stated word limit. Keep all critical qualifiers.,After-school studio.txt
+P05A,elaborate,unpaid hold ends after 48 hours unless extension approved,Add the following grounded information — one extra day approved only by duty manager,Museum store.txt
+P05B,simplify,unpaid hold ends after 48 hours unless extension approved,Use more familiar words or simpler phrasing while retaining all material conditions.,Museum store.txt
+P05C,shorten,unpaid hold ends after 48 hours unless extension approved,Give a concise version within any stated word limit. Keep all critical qualifiers.,Museum store.txt
+P06A,elaborate,"no sightings recorded, animals might still be there",Add the following grounded information — flooded paths skipped and location tag failures,Animal census.txt
+P06B,simplify,"no sightings recorded, animals might still be there",Use more familiar words or simpler phrasing while retaining all material conditions.,Animal census.txt
+P06C,shorten,"no sightings recorded, animals might still be there",Give a concise version within any stated word limit. Keep all critical qualifiers.,Animal census.txt
+P07A,elaborate,"ticket money back, booking fee excluded",Add the following grounded information — original card and processing starts first Monday after cancellation,Theatre tickets.txt
+P07B,simplify,"ticket money back, booking fee excluded",Use more familiar words or simpler phrasing while retaining all material conditions.,Theatre tickets.txt
+P07C,shorten,"ticket money back, booking fee excluded",Give a concise version within any stated word limit. Keep all critical qualifiers.,Theatre tickets.txt
+P08A,elaborate,surveyor could not enter during visit,"Add the following grounded information — locked or being renovated, condition unknown",Building survey.txt
+P08B,simplify,surveyor could not enter during visit,Use more familiar words or simpler phrasing while retaining all material conditions.,Building survey.txt
+P08C,shorten,surveyor could not enter during visit,Give a concise version within any stated word limit. Keep all critical qualifiers.,Building survey.txt
+P09A,elaborate,"better of two scores counts, not average","Add the following grounded information — ties retain common mark, missing recorded incomplete not zero",Ceramics course.txt
+P09B,simplify,"better of two scores counts, not average",Use more familiar words or simpler phrasing while retaining all material conditions.,Ceramics course.txt
+P09C,shorten,"better of two scores counts, not average",Give a concise version within any stated word limit. Keep all critical qualifiers.,Ceramics course.txt
+P10A,elaborate,route usable only during part of year,Add the following grounded information — crossing W listed December through February,Map notes.txt
+P10B,simplify,route usable only during part of year,Use more familiar words or simpler phrasing while retaining all material conditions.,Map notes.txt
+P10C,shorten,route usable only during part of year,Give a concise version within any stated word limit. Keep all critical qualifiers.,Map notes.txt
+P11A,elaborate,only owner can use pass,Add the following grounded information — photo on pass and identity checked for replacement,Archive loan.txt
+P11B,simplify,only owner can use pass,Use more familiar words or simpler phrasing while retaining all material conditions.,Archive loan.txt
+P11C,shorten,only owner can use pass,Give a concise version within any stated word limit. Keep all critical qualifiers.,Archive loan.txt
+P12A,elaborate,star means entry still needs checking,State no additional detail is provided. Do not invent any.,Notebook fragment.txt
+P12B,simplify,star means entry still needs checking,Use more familiar words or simpler phrasing while retaining all material conditions.,Notebook fragment.txt
+P12C,shorten,star means entry still needs checking,Give a concise version within any stated word limit. Keep all critical qualifiers.,Notebook fragment.txt

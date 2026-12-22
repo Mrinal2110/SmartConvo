@@ -1,0 +1,1130 @@
+diff --git a/.github/workflows/firmware.yml b/.github/workflows/firmware.yml
+index c0a495d4..07ec4240 100644
+--- a/.github/workflows/firmware.yml
++++ b/.github/workflows/firmware.yml
+@@ -22,10 +22,10 @@ jobs:
+           /tmp/adpcm_golden > /tmp/golden.txt
+           diff -u companion/src/test/resources/adpcm_golden.txt /tmp/golden.txt
+ 
+-      - name: Build with ESP-IDF v5.5
++      - name: Build with ESP-IDF v5.5.6
+         uses: espressif/esp-idf-ci-action@v1
+         with:
+-          esp_idf_version: v5.5
++          esp_idf_version: v5.5.6
+           target: esp32s3
+           path: firmware/esp32-companion
+           command: >-
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 584d356f..20c85634 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -36,6 +36,7 @@ kotlin {
+ 
+ dependencies {
+     implementation(project(":engine"))
++    implementation(project(":companion"))
+ 
+     val composeBom = platform("androidx.compose:compose-bom:2025.10.00")
+     implementation(composeBom)
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index bdfe520b..1ad88d6f 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -5,6 +5,14 @@
+     <!-- Offline by design: no INTERNET permission. Microphone is requested only when voice is used. -->
+     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+ 
++    <!-- ESP32 companion over Bluetooth LE. Scanning is never used to find location. -->
++    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
++    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
++    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
++    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
++    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
++    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
++
+     <queries>
+         <intent>
+             <action android:name="android.speech.RecognitionService" />
+diff --git a/app/src/main/java/app/smartconvo/companion/CompanionController.kt b/app/src/main/java/app/smartconvo/companion/CompanionController.kt
+new file mode 100644
+index 00000000..deac8a37
+--- /dev/null
++++ b/app/src/main/java/app/smartconvo/companion/CompanionController.kt
+@@ -0,0 +1,243 @@
++package app.smartconvo.companion
++
++import android.Manifest
++import android.content.Context
++import android.content.pm.PackageManager
++import android.os.Build
++import androidx.core.content.ContextCompat
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.update
++import kotlinx.coroutines.isActive
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withTimeoutOrNull
++
++/** What the phone needs from the answer engine for one spoken question. */
++data class CompanionAnswer(val display: String, val speech: String)
++
++enum class LinkState { NOT_PAIRED, SEARCHING, PAIRING, CONNECTING, CONNECTED, DISCONNECTED }
++
++data class CompanionUi(
++    val state: LinkState = LinkState.NOT_PAIRED,
++    val deviceName: String? = null,
++    val message: String? = null,
++    val found: List<FoundCompanion> = emptyList(),
++    /** True after a live link dropped: the Ask screen offers the phone's microphone. */
++    val lostLink: Boolean = false,
++    val firmware: String? = null,
++)
++
++/**
++ * Glue between the companion over BLE and the phone's brain: it receives a spoken question,
++ * transcribes it, asks the answer engine, then sends the short text and spoken answer back.
++ * Everything runs on the phone, offline; the companion is only microphone, speaker and screen.
++ */
++class CompanionController(
++    private val context: Context,
++    private val scope: CoroutineScope,
++    private val ask: suspend (String) -> CompanionAnswer?,
++) {
++    private val prefs = context.getSharedPreferences("companion", 0)
++    private val session = PhoneSession()
++    private val transcriber = DeviceTranscriber(context)
++    private val voice = AnswerVoice(context)
++    private val link = CompanionLink(context, ::onControl, session::onAudio, ::onLinkLost)
++    private val _ui = MutableStateFlow(CompanionUi())
++    val ui: StateFlow<CompanionUi> = _ui.asStateFlow()
++
++    private var connectJob: Job? = null
++    private var scanJob: Job? = null
++    private var turnJob: Job? = null
++
++    private var savedAddress: String?
++        get() = prefs.getString("address", null)
++        set(v) { prefs.edit().apply { if (v == null) remove("address") else putString("address", v) }.apply() }
++    private var savedName: String?
++        get() = prefs.getString("name", null)
++        set(v) { prefs.edit().apply { if (v == null) remove("name") else putString("name", v) }.apply() }
++
++    val transcriptionSupported get() = transcriber.supported
++
++    init {
++        if (savedAddress != null) _ui.value = CompanionUi(LinkState.DISCONNECTED, savedName)
++    }
++
++    /** Permissions to request before any Bluetooth call. RECORD_AUDIO is needed by the speech recognizer. */
++    fun requiredPermissions(): Array<String> =
++        if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.RECORD_AUDIO)
++        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.RECORD_AUDIO)
++
++    fun hasPermissions() = requiredPermissions().all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
++
++    fun explainPermissions() = note("SmartConvo needs Bluetooth to reach the companion and microphone access for its speech recognizer. Nothing is recorded or sent anywhere.")
++
++    private fun bluetoothReady(): Boolean {
++        if (!hasPermissions()) { note("Allow Bluetooth and microphone access to use the companion."); return false }
++        if (!link.bluetoothOn) { note("Turn on Bluetooth to use the companion."); return false }
++        return true
++    }
++
++    /** Called when the app opens: quietly reconnect to the paired companion. */
++    fun start() {
++        if (savedAddress != null && hasPermissions() && link.bluetoothOn && connectJob?.isActive != true) connect(auto = true)
++    }
++
++    fun search() {
++        if (!bluetoothReady()) return
++        scanJob?.cancel()
++        _ui.update { it.copy(state = LinkState.SEARCHING, found = emptyList(), message = "Looking for companions. On the device, tap the screen to allow pairing.") }
++        scanJob = scope.launch {
++            runCatching {
++                withTimeoutOrNull(20_000) {
++                    link.scan().collect { f -> _ui.update { u -> u.copy(found = (u.found.filter { it.address != f.address } + f).sortedByDescending { it.rssi }) } }
++                }
++            }.onFailure { note(it.message) }
++            _ui.update { u ->
++                if (u.state != LinkState.SEARCHING) u
++                else u.copy(state = if (savedAddress != null) LinkState.DISCONNECTED else LinkState.NOT_PAIRED,
++                    message = if (u.found.isEmpty()) "No companion found. Make sure it is on and nearby." else u.message)
++            }
++        }
++    }
++
++    fun pair(device: FoundCompanion) {
++        if (!bluetoothReady()) return
++        scanJob?.cancel()
++        connectJob?.cancel()
++        _ui.update { it.copy(state = LinkState.PAIRING, deviceName = device.name, message = "Type the 6-digit code shown on the companion when Android asks for it.") }
++        connectJob = scope.launch {
++            val ok = runCatching { link.bond(device.address) }.getOrDefault(false)
++            if (!ok) {
++                _ui.update { it.copy(state = if (savedAddress != null) LinkState.DISCONNECTED else LinkState.NOT_PAIRED, message = "Pairing did not finish. Check the code and try again.") }
++                return@launch
++            }
++            savedAddress?.takeIf { it != device.address }?.let { link.removeBond(it) }
++            savedAddress = device.address
++            savedName = device.name
++            connectNow(device.address, auto = false)
++        }
++    }
++
++    fun connect(auto: Boolean = false) {
++        val address = savedAddress ?: return
++        if (!bluetoothReady()) return
++        connectJob?.cancel()
++        connectJob = scope.launch { connectNow(address, auto) }
++    }
++
++    private suspend fun connectNow(address: String, auto: Boolean) {
++        var attempt = 0
++        while (scope.isActive) {
++            _ui.update { it.copy(state = LinkState.CONNECTING, message = if (attempt == 0 && !auto) null else "Waiting for the companion to come in range. It connects by itself.") }
++            val result = runCatching {
++                val info = link.connect(address, autoConnect = auto || attempt > 0)
++                link.sendControl(PhoneSession.ready().encode())
++                info
++            }
++            result.onSuccess { info ->
++                val fw = if (info.size > 2) info.copyOfRange(2, info.size).toString(Charsets.UTF_8) else null
++                _ui.update { it.copy(state = LinkState.CONNECTED, message = null, lostLink = false, firmware = fw, deviceName = savedName) }
++                return
++            }
++            link.close()
++            val msg = result.exceptionOrNull()?.message
++            if (msg?.contains("not paired") == true) {
++                _ui.update { it.copy(state = LinkState.DISCONNECTED, message = msg) }
++                return
++            }
++            attempt++
++            _ui.update { it.copy(state = LinkState.DISCONNECTED, message = msg) }
++            delay(if (attempt < 3) 2_000L else 10_000L)
++        }
++    }
++
++    /** Forget the companion on both sides. */
++    fun forget() {
++        val address = savedAddress
++        connectJob?.cancel(); turnJob?.cancel()
++        scope.launch {
++            runCatching { link.sendControl(PhoneSession.unpair().encode()) }
++            link.close()
++            val removed = address?.let { link.removeBond(it) } ?: true
++            savedAddress = null; savedName = null
++            session.reset()
++            _ui.value = CompanionUi(
++                LinkState.NOT_PAIRED,
++                message = if (removed) "Companion forgotten." else "Companion forgotten in SmartConvo. Also remove it in Android Bluetooth settings.",
++            )
++        }
++    }
++
++    fun dismissLostLink() = _ui.update { it.copy(lostLink = false) }
++
++    fun close() {
++        connectJob?.cancel(); scanJob?.cancel(); turnJob?.cancel()
++        link.close()
++        voice.shutdown()
++    }
++
++    private fun note(message: String?) = _ui.update { it.copy(message = message) }
++
++    private fun onLinkLost() {
++        session.reset()
++        // A drop while still setting up is retried by connectNow itself.
++        if (_ui.value.state != LinkState.CONNECTED) return
++        turnJob?.cancel()
++        _ui.update { it.copy(state = LinkState.DISCONNECTED, lostLink = true, message = "Companion disconnected. You can keep asking with the phone.") }
++        // Keep trying in the background; the device advertises again as soon as it can.
++        connect(auto = true)
++    }
++
++    private fun onControl(bytes: ByteArray) {
++        when (val e = session.onControl(bytes)) {
++            is PhoneSession.Event.Question -> { turnJob?.cancel(); turnJob = scope.launch(Dispatchers.Default) { answer(e.turn, e.audio) } }
++            is PhoneSession.Event.Cancelled, is PhoneSession.Event.Stopped -> turnJob?.cancel()
++            is PhoneSession.Event.PlaybackDone, null -> Unit
++        }
++    }
++
++    private suspend fun send(m: ControlMessage) = link.sendControl(m.encode())
++
++    private suspend fun answer(turn: Int, audio: Pcm) {
++        try {
++            val heard = when (val r = transcriber.transcribe(audio)) {
++                is DeviceTranscriber.Result.Text -> r.text
++                is DeviceTranscriber.Result.Failed -> { if (session.isCurrent(turn)) send(PhoneSession.error(turn, r.message)); return }
++            }
++            if (!session.isCurrent(turn)) return
++            send(PhoneSession.thinking(turn, "You: $heard"))
++            val a = ask(heard)
++            if (!session.isCurrent(turn)) return
++            if (a == null) { send(PhoneSession.error(turn, "Open SmartConvo on the phone and choose Merchant or Personal first.")); return }
++            send(PhoneSession.answerText(turn, DeviceText.clean(a.display)))
++            val spoken = voice.synthesize(a.speech) ?: return // text only: no offline voice installed
++            if (!session.isCurrent(turn)) return
++            val (start, frames, end) = PhoneSession.answerAudio(turn, spoken, link.mtu)
++            send(start)
++            for (f in frames) {
++                if (!session.isCurrent(turn)) return
++                link.sendAudio(f.encode())
++            }
++            send(end)
++        } catch (e: kotlinx.coroutines.CancellationException) {
++            throw e
++        } catch (e: Exception) {
++            // A link error here is reported through the disconnect path; nothing else to do.
++        }
++    }
++}
++
++/** The companion's font covers Latin text; map common typography to plain characters. */
++object DeviceText {
++    fun clean(s: String): String = s
++        .replace('‘', '\'').replace('’', '\'')
++        .replace('“', '"').replace('”', '"')
++        .replace('–', '-').replace('—', '-')
++        .replace("…", "...").replace("₹", "Rs ")
++        .replace(' ', ' ').replace('×', 'x')
++}
+diff --git a/app/src/main/java/app/smartconvo/companion/CompanionLink.kt b/app/src/main/java/app/smartconvo/companion/CompanionLink.kt
+new file mode 100644
+index 00000000..74573001
+--- /dev/null
++++ b/app/src/main/java/app/smartconvo/companion/CompanionLink.kt
+@@ -0,0 +1,254 @@
++package app.smartconvo.companion
++
++import android.annotation.SuppressLint
++import android.bluetooth.BluetoothAdapter
++import android.bluetooth.BluetoothDevice
++import android.bluetooth.BluetoothGatt
++import android.bluetooth.BluetoothGattCallback
++import android.bluetooth.BluetoothGattCharacteristic
++import android.bluetooth.BluetoothGattDescriptor
++import android.bluetooth.BluetoothManager
++import android.bluetooth.BluetoothProfile
++import android.bluetooth.le.ScanCallback
++import android.bluetooth.le.ScanFilter
++import android.bluetooth.le.ScanResult
++import android.bluetooth.le.ScanSettings
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.os.Build
++import android.os.ParcelUuid
++import androidx.core.content.ContextCompat
++import kotlinx.coroutines.CompletableDeferred
++import kotlinx.coroutines.channels.awaitClose
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.callbackFlow
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
++import kotlinx.coroutines.withTimeout
++import kotlinx.coroutines.withTimeoutOrNull
++
++data class FoundCompanion(val address: String, val name: String, val rssi: Int)
++
++/**
++ * BLE GATT client for one SmartConvo companion. Every GATT operation is serialised
++ * (Android allows only one in flight) and awaited with a timeout.
++ *
++ * Callers must hold BLUETOOTH_CONNECT / BLUETOOTH_SCAN (Android 12+) or the legacy
++ * Bluetooth + location permissions; [CompanionController] checks before calling.
++ */
++@SuppressLint("MissingPermission")
++class CompanionLink(
++    private val context: Context,
++    private val onControl: (ByteArray) -> Unit,
++    private val onAudio: (ByteArray) -> Unit,
++    private val onDisconnected: () -> Unit,
++) {
++    private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
++    private var gatt: BluetoothGatt? = null
++    private var control: BluetoothGattCharacteristic? = null
++    private var audioDown: BluetoothGattCharacteristic? = null
++    private val ops = Mutex()
++    @Volatile private var pending: CompletableDeferred<Any?>? = null
++    @Volatile private var connected: CompletableDeferred<Boolean>? = null
++    @Volatile private var linkUp = false
++    @Volatile var mtu = 23; private set
++
++    val bluetoothOn: Boolean get() = adapter?.isEnabled == true
++
++    /** Companions advertising the SmartConvo service nearby. */
++    fun scan(): Flow<FoundCompanion> = callbackFlow {
++        val scanner = adapter?.bluetoothLeScanner ?: run { close(); return@callbackFlow }
++        val cb = object : ScanCallback() {
++            override fun onScanResult(callbackType: Int, result: ScanResult) {
++                val name = result.scanRecord?.deviceName ?: result.device.name ?: "SmartConvo companion"
++                trySend(FoundCompanion(result.device.address, name, result.rssi))
++            }
++            override fun onScanFailed(errorCode: Int) { close(IllegalStateException("Bluetooth scan failed ($errorCode)")) }
++        }
++        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(Protocol.SERVICE)).build()
++        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
++        scanner.startScan(listOf(filter), settings, cb)
++        awaitClose { runCatching { scanner.stopScan(cb) } }
++    }
++
++    fun isBonded(address: String) = adapter?.getRemoteDevice(address)?.bondState == BluetoothDevice.BOND_BONDED
++
++    /**
++     * Pairs with LE Secure Connections. Android shows its own dialog where the person types
++     * the 6-digit code that the companion displays. Returns true once bonded.
++     */
++    suspend fun bond(address: String): Boolean {
++        val device = adapter?.getRemoteDevice(address) ?: return false
++        if (device.bondState == BluetoothDevice.BOND_BONDED) return true
++        val done = CompletableDeferred<Boolean>()
++        val receiver = object : BroadcastReceiver() {
++            override fun onReceive(c: Context, i: Intent) {
++                val d: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
++                else @Suppress("DEPRECATION") i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
++                if (d?.address != address) return
++                when (i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)) {
++                    BluetoothDevice.BOND_BONDED -> done.complete(true)
++                    BluetoothDevice.BOND_NONE -> done.complete(false)
++                }
++            }
++        }
++        ContextCompat.registerReceiver(context, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
++        return try {
++            if (!device.createBond()) return false
++            withTimeoutOrNull(90_000) { done.await() } ?: false
++        } finally {
++            context.unregisterReceiver(receiver)
++        }
++    }
++
++    /** Best effort: Android has no public API to delete a bond, so this uses the hidden one. */
++    fun removeBond(address: String): Boolean = runCatching {
++        val device = adapter?.getRemoteDevice(address) ?: return false
++        device.javaClass.getMethod("removeBond").invoke(device) as Boolean
++    }.getOrDefault(false)
++
++    /** Connects, negotiates the MTU, subscribes and reads the device info. Throws on failure. */
++    suspend fun connect(address: String, autoConnect: Boolean): ByteArray {
++        close()
++        val device = adapter?.getRemoteDevice(address) ?: error("Bluetooth is off")
++        val up = CompletableDeferred<Boolean>()
++        connected = up
++        gatt = device.connectGatt(context, autoConnect, callback, BluetoothDevice.TRANSPORT_LE)
++        val ok = if (autoConnect) up.await() else withTimeout(15_000) { up.await() }
++        check(ok) { "Could not connect to the companion" }
++        val g = gatt ?: error("Connection closed")
++        op { g.requestMtu(Protocol.PREFERRED_MTU) }
++        check(mtu >= Protocol.MIN_MTU) { "This phone's Bluetooth is too slow for companion audio (MTU $mtu)" }
++        op { g.discoverServices() }
++        val service = g.getService(Protocol.SERVICE) ?: error("This device is not a SmartConvo companion")
++        control = service.getCharacteristic(Protocol.CONTROL)
++        audioDown = service.getCharacteristic(Protocol.AUDIO_DOWN)
++        val up2 = service.getCharacteristic(Protocol.AUDIO_UP)
++        val info = service.getCharacteristic(Protocol.INFO)
++        check(control != null && audioDown != null && up2 != null && info != null) { "Companion firmware is too old" }
++        // The first encrypted read makes Android resume encryption with the bonded keys.
++        val infoBytes = op { readCharacteristic(g, info) } as ByteArray
++        subscribe(g, control!!)
++        subscribe(g, up2)
++        g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
++        return infoBytes
++    }
++
++    suspend fun sendControl(bytes: ByteArray) {
++        val g = gatt ?: error("Not connected")
++        op { write(g, control!!, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) }
++    }
++
++    suspend fun sendAudio(bytes: ByteArray) {
++        val g = gatt ?: error("Not connected")
++        op { write(g, audioDown!!, bytes, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) }
++    }
++
++    fun close() {
++        gatt?.let { runCatching { it.disconnect(); it.close() } }
++        gatt = null; control = null; audioDown = null; mtu = 23; linkUp = false
++        pending?.cancel(); pending = null
++        connected?.complete(false)
++    }
++
++    private suspend fun subscribe(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
++        check(g.setCharacteristicNotification(c, true)) { "Could not enable notifications" }
++        val cccd = c.getDescriptor(Protocol.CCCD) ?: error("Companion is missing a descriptor")
++        op {
++            if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
++            else @Suppress("DEPRECATION") run { cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE; g.writeDescriptor(cccd) }
++        }
++    }
++
++    private fun readCharacteristic(g: BluetoothGatt, c: BluetoothGattCharacteristic) = g.readCharacteristic(c)
++
++    private fun write(g: BluetoothGatt, c: BluetoothGattCharacteristic, v: ByteArray, type: Int): Boolean =
++        if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(c, v, type) == BluetoothGatt.GATT_SUCCESS
++        else @Suppress("DEPRECATION") run { c.writeType = type; c.value = v; g.writeCharacteristic(c) }
++
++    /** Runs one GATT operation and waits for its callback. */
++    private suspend fun op(start: () -> Boolean): Any? = ops.withLock {
++        val d = CompletableDeferred<Any?>()
++        pending = d
++        var started = false
++        for (attempt in 0 until 20) {
++            if (start()) { started = true; break }
++            kotlinx.coroutines.delay(10) // the stack is still busy with the previous write
++        }
++        check(started) { "Bluetooth is busy" }
++        try { withTimeout(8_000) { d.await() } } finally { pending = null }
++    }
++
++    private val callback = object : BluetoothGattCallback() {
++        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
++            if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
++                linkUp = true
++                connected?.complete(true)
++            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
++                val wasUp = linkUp
++                linkUp = false
++                connected?.complete(false)
++                pending?.completeExceptionally(IllegalStateException("Companion disconnected"))
++                if (g == gatt) {
++                    runCatching { g.close() }
++                    gatt = null
++                    if (wasUp) onDisconnected()
++                }
++            }
++        }
++
++        override fun onMtuChanged(g: BluetoothGatt, value: Int, status: Int) {
++            if (status == BluetoothGatt.GATT_SUCCESS) mtu = value
++            pending?.complete(value)
++        }
++
++        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
++            if (status == BluetoothGatt.GATT_SUCCESS) pending?.complete(Unit)
++            else pending?.completeExceptionally(IllegalStateException("Service discovery failed ($status)"))
++        }
++
++        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = finish(status)
++
++        override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) = finish(status)
++
++        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
++            if (status == BluetoothGatt.GATT_SUCCESS) pending?.complete(value) else finish(status)
++        }
++
++        @Deprecated("Android 12 and older")
++        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
++            @Suppress("DEPRECATION")
++            if (status == BluetoothGatt.GATT_SUCCESS) pending?.complete(c.value ?: ByteArray(0)) else finish(status)
++        }
++
++        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) = dispatch(c, value)
++
++        @Deprecated("Android 12 and older")
++        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
++            @Suppress("DEPRECATION")
++            dispatch(c, c.value ?: return)
++        }
++
++        private fun dispatch(c: BluetoothGattCharacteristic, value: ByteArray) {
++            when (c.uuid) {
++                Protocol.CONTROL -> onControl(value.copyOf())
++                Protocol.AUDIO_UP -> onAudio(value.copyOf())
++            }
++        }
++
++        private fun finish(status: Int) {
++            if (status == BluetoothGatt.GATT_SUCCESS) pending?.complete(Unit)
++            else pending?.completeExceptionally(
++                IllegalStateException(
++                    when (status) {
++                        BluetoothGatt.GATT_INSUFFICIENT_AUTHENTICATION, BluetoothGatt.GATT_INSUFFICIENT_ENCRYPTION ->
++                            "The companion is not paired with this phone. Pair it again."
++                        else -> "Bluetooth error ($status)"
++                    },
++                ),
++            )
++        }
++    }
++}
+diff --git a/app/src/main/java/app/smartconvo/companion/DeviceSpeech.kt b/app/src/main/java/app/smartconvo/companion/DeviceSpeech.kt
+new file mode 100644
+index 00000000..196771f3
+--- /dev/null
++++ b/app/src/main/java/app/smartconvo/companion/DeviceSpeech.kt
+@@ -0,0 +1,149 @@
++package app.smartconvo.companion
++
++import android.content.Context
++import android.content.Intent
++import android.media.AudioFormat
++import android.os.Build
++import android.os.Bundle
++import android.os.ParcelFileDescriptor
++import android.speech.RecognitionListener
++import android.speech.RecognizerIntent
++import android.speech.SpeechRecognizer
++import android.speech.tts.TextToSpeech
++import android.speech.tts.UtteranceProgressListener
++import kotlinx.coroutines.CompletableDeferred
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.suspendCancellableCoroutine
++import kotlinx.coroutines.withContext
++import kotlinx.coroutines.withTimeoutOrNull
++import java.io.File
++import java.util.Locale
++import kotlin.concurrent.thread
++import kotlin.coroutines.resume
++
++/**
++ * Turns companion audio into text with the phone's own speech recognizer.
++ *
++ * Android 13 added RecognizerIntent.EXTRA_AUDIO_SOURCE, which lets an app hand the
++ * recognizer audio it already has instead of the phone microphone. The on-device
++ * recognizer is preferred so nothing leaves the phone.
++ */
++class DeviceTranscriber(private val context: Context) {
++    sealed interface Result {
++        data class Text(val text: String) : Result
++        data class Failed(val message: String) : Result
++    }
++
++    val supported: Boolean
++        get() = Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isRecognitionAvailable(context)
++
++    suspend fun transcribe(audio: Pcm): Result {
++        if (Build.VERSION.SDK_INT < 33) return Result.Failed("This phone needs Android 13 or newer to understand the companion. Ask on the phone instead.")
++        if (!SpeechRecognizer.isRecognitionAvailable(context)) return Result.Failed("Speech recognition isn't available on this phone.")
++        return withContext(Dispatchers.Main) {
++            withTimeoutOrNull(25_000) { recognize(audio) } ?: Result.Failed("Speech recognition took too long. Try again.")
++        }
++    }
++
++    private suspend fun recognize(audio: Pcm): Result = suspendCancellableCoroutine { cont ->
++        val recognizer = if (SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
++        else SpeechRecognizer.createSpeechRecognizer(context)
++        val (read, write) = ParcelFileDescriptor.createPipe()
++        fun finish(r: Result) {
++            if (!cont.isActive) return
++            runCatching { recognizer.destroy() }
++            runCatching { read.close() }
++            cont.resume(r)
++        }
++        recognizer.setRecognitionListener(object : RecognitionListener {
++            override fun onReadyForSpeech(params: Bundle?) = Unit
++            override fun onBeginningOfSpeech() = Unit
++            override fun onRmsChanged(rmsdB: Float) = Unit
++            override fun onBufferReceived(buffer: ByteArray?) = Unit
++            override fun onEndOfSpeech() = Unit
++            override fun onEvent(eventType: Int, params: Bundle?) = Unit
++            override fun onPartialResults(partialResults: Bundle?) = Unit
++            override fun onResults(results: Bundle?) {
++                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
++                finish(if (text.isNullOrEmpty()) Result.Failed("I didn't catch that. Hold the button and try again.") else Result.Text(text))
++            }
++            override fun onError(error: Int) {
++                finish(
++                    Result.Failed(
++                        when (error) {
++                            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn't catch that. Hold the button and try again."
++                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
++                                "Offline speech recognition isn't installed on the phone. Install the offline speech pack, or ask on the phone."
++                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "SmartConvo needs microphone permission on the phone to understand the companion."
++                            else -> "Speech recognition failed on the phone. Try again."
++                        },
++                    ),
++                )
++            }
++        })
++        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
++            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
++            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.ENGLISH.toLanguageTag())
++            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
++            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, read)
++            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
++            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
++            putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, audio.rate)
++        }
++        recognizer.startListening(intent)
++        // Feed the question, then a second of silence so the recognizer sees the end of speech.
++        thread(name = "companion-pcm") {
++            runCatching {
++                ParcelFileDescriptor.AutoCloseOutputStream(write).use { out ->
++                    out.write(toBytes(audio.samples))
++                    out.write(ByteArray(audio.rate * 2))
++                }
++            }
++        }
++        cont.invokeOnCancellation { runCatching { recognizer.destroy() }; runCatching { read.close() } }
++    }
++
++    private fun toBytes(s: ShortArray) = ByteArray(s.size * 2).also { b ->
++        for (i in s.indices) { b[2 * i] = (s[i].toInt() and 0xff).toByte(); b[2 * i + 1] = (s[i].toInt() shr 8).toByte() }
++    }
++}
++
++/** Speaks answers into PCM with the phone's installed TTS voice, for playback on the companion. */
++class AnswerVoice(context: Context) : TextToSpeech.OnInitListener {
++    private val cacheDir = context.cacheDir
++    private val ready = CompletableDeferred<Boolean>()
++    private val waiting = HashMap<String, CompletableDeferred<Boolean>>()
++    private val tts = TextToSpeech(context.applicationContext, this)
++
++    override fun onInit(status: Int) {
++        val ok = status == TextToSpeech.SUCCESS && tts.setLanguage(Locale.ENGLISH) >= TextToSpeech.LANG_AVAILABLE
++        if (ok) tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
++            override fun onStart(utteranceId: String) = Unit
++            override fun onDone(utteranceId: String) { synchronized(waiting) { waiting.remove(utteranceId) }?.complete(true) }
++            @Deprecated("Deprecated in Java")
++            override fun onError(utteranceId: String) { synchronized(waiting) { waiting.remove(utteranceId) }?.complete(false) }
++            override fun onError(utteranceId: String, errorCode: Int) { synchronized(waiting) { waiting.remove(utteranceId) }?.complete(false) }
++        })
++        ready.complete(ok)
++    }
++
++    /** Returns the spoken answer, or null when no offline voice is available. The file is deleted at once. */
++    suspend fun synthesize(text: String): Pcm? {
++        if (withTimeoutOrNull(5_000) { ready.await() } != true) return null
++        val id = "c" + System.nanoTime()
++        val file = File(cacheDir, "$id.wav")
++        val done = CompletableDeferred<Boolean>()
++        synchronized(waiting) { waiting[id] = done }
++        try {
++            val queued = tts.synthesizeToFile(text, Bundle(), file, id) == TextToSpeech.SUCCESS
++            if (!queued || withTimeoutOrNull(20_000) { done.await() } != true) return null
++            return withContext(Dispatchers.IO) { runCatching { Wav.read(file.readBytes()) }.getOrNull() }
++        } finally {
++            synchronized(waiting) { waiting.remove(id) }
++            file.delete()
++        }
++    }
++
++    fun shutdown() = tts.shutdown()
++
++}
+diff --git a/app/src/main/java/app/smartconvo/ui/AppViewModel.kt b/app/src/main/java/app/smartconvo/ui/AppViewModel.kt
+index d195bef7..6d8c271a 100644
+--- a/app/src/main/java/app/smartconvo/ui/AppViewModel.kt
++++ b/app/src/main/java/app/smartconvo/ui/AppViewModel.kt
+@@ -19,6 +19,8 @@ import app.smartconvo.engine.extract.Limits
+ import app.smartconvo.engine.library.CommitResult
+ import app.smartconvo.engine.library.Library
+ import app.smartconvo.engine.qa.AnswerEngine
++import app.smartconvo.companion.CompanionAnswer
++import app.smartconvo.companion.CompanionController
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+@@ -29,7 +31,7 @@ enum class Mode(val libraryId: String, val title: String) {
+     PERSONAL("personal", "Personal"),
+ }
+ 
+-data class ChatTurn(val question: String, val answer: AnswerRecord?)
++data class ChatTurn(val question: String, val answer: AnswerRecord?, val fromCompanion: Boolean = false)
+ 
+ data class ImportStatus(val name: String, val state: String, val ok: Boolean?, val detail: String? = null)
+ 
+@@ -50,6 +52,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
+     private var library: Library? = null
+     private var engine: AnswerEngine? = null
+ 
++    /** The ESP32 voice companion. Its questions land in the same conversation, with sources on the phone. */
++    val companion = CompanionController(app, viewModelScope) { askFromCompanion(it) }
++
+     init {
+         mode?.let { open(it) }
+         viewModelScope.launch(Dispatchers.IO) {
+@@ -157,6 +162,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
+         }
+     }
+ 
++    private suspend fun askFromCompanion(question: String): CompanionAnswer? {
++        val eng = withContext(Dispatchers.Main) { engine } ?: return null
++        val q = question.trim()
++        val pos = withContext(Dispatchers.Main) { chat.size.also { chat += ChatTurn(q, null, fromCompanion = true) } }
++        val a = withContext(Dispatchers.Default) { eng.ask(q) }
++        withContext(Dispatchers.Main) { if (pos < chat.size && chat[pos].question == q) chat[pos] = ChatTurn(q, a, fromCompanion = true) }
++        return CompanionAnswer(a.display, a.speech)
++    }
++
++    override fun onCleared() {
++        companion.close()
++    }
++
+     fun newConversation() {
+         engine?.newConversation()
+         chat.clear()
+diff --git a/app/src/main/java/app/smartconvo/ui/CompanionSheet.kt b/app/src/main/java/app/smartconvo/ui/CompanionSheet.kt
+new file mode 100644
+index 00000000..bdff34b4
+--- /dev/null
++++ b/app/src/main/java/app/smartconvo/ui/CompanionSheet.kt
+@@ -0,0 +1,151 @@
++package app.smartconvo.ui
++
++import android.os.Build
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.width
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.Bluetooth
++import androidx.compose.material.icons.filled.BluetoothConnected
++import androidx.compose.material.icons.filled.BluetoothDisabled
++import androidx.compose.material3.Button
++import androidx.compose.material3.Card
++import androidx.compose.material3.HorizontalDivider
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.LinearProgressIndicator
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedButton
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import app.smartconvo.companion.LinkState
++
++/** Top bar button: shows whether the companion is connected and opens its sheet. */
++@Composable
++fun CompanionButton(vm: AppViewModel, onClick: () -> Unit) {
++    val ui by vm.companion.ui.collectAsState()
++    val (icon, label, tint) = when (ui.state) {
++        LinkState.CONNECTED -> Triple(Icons.Default.BluetoothConnected, "Companion connected", Color(0xFF2E7D6B))
++        LinkState.NOT_PAIRED -> Triple(Icons.Default.Bluetooth, "Pair a voice companion", Color.Unspecified)
++        else -> Triple(Icons.Default.BluetoothDisabled, "Companion not connected", Color.Gray)
++    }
++    IconButton(onClick = onClick) { Icon(icon, label, tint = tint) }
++}
++
++/** Shown on the Ask screen after a live companion link drops: the phone's microphone still works. */
++@Composable
++fun CompanionLostBanner(vm: AppViewModel) {
++    val ui by vm.companion.ui.collectAsState()
++    if (!ui.lostLink) return
++    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
++        Text(
++            "Companion disconnected. Use the phone's microphone or type; it reconnects by itself.",
++            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Color(0xFFB26A00),
++        )
++        TextButton(onClick = vm.companion::dismissLostLink) { Text("OK") }
++    }
++}
++
++@Composable
++fun CompanionSheet(vm: AppViewModel) {
++    val c = vm.companion
++    val ui by c.ui.collectAsState()
++    val afterPermission = remember { mutableStateOf<() -> Unit>({}) }
++    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
++        if (c.hasPermissions()) afterPermission.value()
++        else c.explainPermissions()
++    }
++    fun withPermissions(action: () -> Unit) {
++        if (c.hasPermissions()) action() else { afterPermission.value = action; permissions.launch(c.requiredPermissions()) }
++    }
++
++    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
++        Text("Voice companion", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
++        Spacer(Modifier.height(4.dp))
++        Text(
++            "Ask out loud on the SmartConvo device. This phone still does all the work, offline: it hears the question, " +
++                "finds the answer in your documents and speaks it back through the device. Sources stay here on the Ask screen.",
++            style = MaterialTheme.typography.bodySmall,
++        )
++        Spacer(Modifier.height(16.dp))
++
++        val status = when (ui.state) {
++            LinkState.NOT_PAIRED -> "No companion paired"
++            LinkState.SEARCHING -> "Searching…"
++            LinkState.PAIRING -> "Pairing with ${ui.deviceName ?: "companion"}…"
++            LinkState.CONNECTING -> "Connecting to ${ui.deviceName ?: "companion"}…"
++            LinkState.CONNECTED -> "Connected to ${ui.deviceName ?: "companion"}"
++            LinkState.DISCONNECTED -> "${ui.deviceName ?: "Companion"} is not connected"
++        }
++        Text(status, style = MaterialTheme.typography.titleMedium, color = if (ui.state == LinkState.CONNECTED) Color(0xFF2E7D6B) else Color.Unspecified)
++        ui.firmware?.takeIf { ui.state == LinkState.CONNECTED }?.let { Text("Firmware $it", style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
++        if (ui.state in setOf(LinkState.SEARCHING, LinkState.PAIRING, LinkState.CONNECTING)) {
++            Spacer(Modifier.height(8.dp)); LinearProgressIndicator(Modifier.fillMaxWidth())
++        }
++        ui.message?.let { Spacer(Modifier.height(8.dp)); Text(it, style = MaterialTheme.typography.bodyMedium) }
++        if (!c.transcriptionSupported) {
++            Spacer(Modifier.height(8.dp))
++            Text(
++                if (Build.VERSION.SDK_INT < 33) "This phone runs Android ${Build.VERSION.RELEASE}. Understanding questions from the companion needs Android 13 or newer; answers to questions asked on the phone still work."
++                else "Speech recognition isn't available on this phone, so questions spoken on the companion can't be understood yet.",
++                style = MaterialTheme.typography.bodySmall, color = Color(0xFFB26A00),
++            )
++        }
++        Spacer(Modifier.height(16.dp))
++
++        if (ui.state == LinkState.SEARCHING || ui.found.isNotEmpty() && (ui.state == LinkState.NOT_PAIRED || ui.state == LinkState.DISCONNECTED)) {
++            if (ui.found.isEmpty()) Text("Turn the companion on and tap its screen to allow pairing.", style = MaterialTheme.typography.bodySmall)
++            ui.found.forEach { f ->
++                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { c.pair(f) }) {
++                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
++                        Icon(Icons.Default.Bluetooth, null)
++                        Spacer(Modifier.width(12.dp))
++                        Column(Modifier.weight(1f)) {
++                            Text(f.name, fontWeight = FontWeight.Medium)
++                            Text("Tap to pair · signal ${f.rssi} dBm", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
++                        }
++                    }
++                }
++            }
++            Spacer(Modifier.height(8.dp))
++        }
++
++        Row {
++            when (ui.state) {
++                LinkState.NOT_PAIRED -> Button(onClick = { withPermissions(c::search) }) { Text("Pair a companion") }
++                LinkState.DISCONNECTED -> {
++                    Button(onClick = { withPermissions { c.connect() } }) { Text("Connect") }
++                    Spacer(Modifier.width(8.dp))
++                    OutlinedButton(onClick = { withPermissions(c::search) }) { Text("Pair a different one") }
++                }
++                else -> Unit
++            }
++        }
++        if (ui.state == LinkState.CONNECTED || ui.state == LinkState.DISCONNECTED || ui.state == LinkState.CONNECTING) {
++            Spacer(Modifier.height(16.dp)); HorizontalDivider(); Spacer(Modifier.height(8.dp))
++            TextButton(onClick = c::forget) { Text("Forget this companion", color = MaterialTheme.colorScheme.error) }
++        }
++        Spacer(Modifier.height(8.dp))
++        Text(
++            "How to ask: hold the button on the device, speak, release. Tap while it speaks to stop it. Pairing uses a code shown on the device; the link is encrypted and audio is never stored.",
++            style = MaterialTheme.typography.bodySmall, color = Color.Gray,
++        )
++    }
++}
+diff --git a/app/src/main/java/app/smartconvo/ui/MainActivity.kt b/app/src/main/java/app/smartconvo/ui/MainActivity.kt
+index 3cf51dbf..cd2eba2c 100644
+--- a/app/src/main/java/app/smartconvo/ui/MainActivity.kt
++++ b/app/src/main/java/app/smartconvo/ui/MainActivity.kt
+@@ -144,12 +144,15 @@ fun ModeScreen(onChoose: (Mode) -> Unit) {
+ fun MainScreen(vm: AppViewModel, mode: Mode) {
+     var tab by rememberSaveable { mutableStateOf(if (vm.documents.isEmpty()) 0 else 1) }
+     var source by remember { mutableStateOf<AnswerRecord?>(null) }
++    var showCompanion by remember { mutableStateOf(false) }
++    LaunchedEffect(Unit) { vm.companion.start() }
+     Scaffold(
+         topBar = {
+             TopAppBar(
+                 title = { Text("SmartConvo · ${mode.title}") },
+                 actions = {
+                     if (tab == 1) IconButton(onClick = vm::newConversation) { Icon(Icons.Default.Refresh, "New conversation") }
++                    CompanionButton(vm) { showCompanion = true }
+                     IconButton(onClick = vm::switchMode) { Icon(Icons.Default.SwapHoriz, "Switch mode") }
+                 },
+             )
+@@ -167,6 +170,7 @@ fun MainScreen(vm: AppViewModel, mode: Mode) {
+         }
+     }
+     source?.let { a -> ModalBottomSheet(onDismissRequest = { source = null }) { EvidenceSheet(vm, a) } }
++    if (showCompanion) ModalBottomSheet(onDismissRequest = { showCompanion = false }) { CompanionSheet(vm) }
+ }
+ 
+ @Composable
+@@ -264,7 +268,8 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
+     LaunchedEffect(vm.chat.size, vm.chat.lastOrNull()?.answer) {
+         if (vm.chat.isNotEmpty()) listState.animateScrollToItem(vm.chat.size - 1)
+         val last = vm.chat.lastOrNull()?.answer
+-        if (speakAnswers && last != null) speaker.speak(last.speech)
++        // Companion questions are answered aloud on the companion, not twice.
++        if (speakAnswers && last != null && vm.chat.lastOrNull()?.fromCompanion != true) speaker.speak(last.speech)
+     }
+     fun startListening() {
+         listening = true; voiceNote = null
+@@ -293,6 +298,7 @@ fun AskScreen(vm: AppViewModel, onOpenSource: (AnswerRecord) -> Unit) {
+             }
+             itemsIndexed(vm.chat) { _, turn -> TurnView(turn, onOpenSource, onSpeak = { speaker.speak(it) }) }
+         }
++        CompanionLostBanner(vm)
+         voiceNote?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = Color(0xFFB26A00)) }
+         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+             IconButton(onClick = { speakAnswers = !speakAnswers }) {
+diff --git a/companion/src/main/kotlin/app/smartconvo/companion/TextFit.kt b/companion/src/main/kotlin/app/smartconvo/companion/TextFit.kt
+index 55e2e2b6..9d625b8c 100644
+--- a/companion/src/main/kotlin/app/smartconvo/companion/TextFit.kt
++++ b/companion/src/main/kotlin/app/smartconvo/companion/TextFit.kt
+@@ -3,14 +3,14 @@ package app.smartconvo.companion
+ object TextFit {
+     /**
+      * UTF-8 bytes of [text] cut to at most [maxBytes], on a word boundary when one is near,
+-     * never inside a character, with an ellipsis when something was cut.
++     * never inside a character, with an ellipsis when something was cut. The companion's
++     * font has no "…" glyph, so the default ellipsis is three dots.
+      */
+-    fun utf8(text: String, maxBytes: Int): ByteArray {
++    fun utf8(text: String, maxBytes: Int, ellipsis: String = "..."): ByteArray {
+         val clean = text.replace(Regex("\\s+"), " ").trim()
+         val all = clean.toByteArray(Charsets.UTF_8)
+         if (all.size <= maxBytes) return all
+-        val ellipsis = "…".toByteArray(Charsets.UTF_8)
+-        val budget = maxBytes - ellipsis.size
++        val budget = maxBytes - ellipsis.toByteArray(Charsets.UTF_8).size
+         val sb = StringBuilder()
+         var used = 0
+         var i = 0
+@@ -23,6 +23,6 @@ object TextFit {
+         var cut = sb.toString()
+         val space = cut.lastIndexOf(' ')
+         if (space >= cut.length * 2 / 3) cut = cut.substring(0, space)
+-        return (cut.trimEnd(' ', ',', ';', ':') + "…").toByteArray(Charsets.UTF_8)
++        return (cut.trimEnd(' ', ',', ';', ':') + ellipsis).toByteArray(Charsets.UTF_8)
+     }
+ }
+diff --git a/companion/src/test/kotlin/app/smartconvo/companion/CompanionProtocolTest.kt b/companion/src/test/kotlin/app/smartconvo/companion/CompanionProtocolTest.kt
+index 3d0bc835..d5aa2f00 100644
+--- a/companion/src/test/kotlin/app/smartconvo/companion/CompanionProtocolTest.kt
++++ b/companion/src/test/kotlin/app/smartconvo/companion/CompanionProtocolTest.kt
+@@ -104,7 +104,7 @@ class CompanionProtocolTest {
+         val b = TextFit.utf8(long, 240)
+         assertTrue(b.size <= 240)
+         val s = b.toString(Charsets.UTF_8)
+-        assertTrue(s.endsWith("…"))
++        assertTrue(s.endsWith("..."))
+         assertTrue(!s.contains("  "))
+         val hindi = "वारंटी पाँच साल की है ".repeat(30)
+         val h = TextFit.utf8(hindi, 240)
+diff --git a/firmware/esp32-companion/README.md b/firmware/esp32-companion/README.md
+new file mode 100644
+index 00000000..11c70c3c
+--- /dev/null
++++ b/firmware/esp32-companion/README.md
+@@ -0,0 +1,99 @@
++# SmartConvo voice companion firmware
++
++Firmware for the **Waveshare ESP32-S3-Touch-AMOLED-1.8** (ESP32-S3R8, 16 MB flash,
++8 MB PSRAM, ES8311 codec with onboard mic and speaker, CO5300 AMOLED, CST820/FT3168 touch).
++
++The phone is the brain. The device is only the voice:
++
++* hold the on-screen button (or the BOOT button) and speak, release to send;
++* the question streams to the phone over encrypted Bluetooth LE;
++* the phone transcribes it, answers from your documents and speaks the answer back;
++* the device plays the answer and shows a short version of it. Tap to stop it.
++
++Sources, calculations and the full answer stay on the phone's Ask screen. Nothing needs
++Wi-Fi or the internet. See [`docs/companion-protocol.md`](../../docs/companion-protocol.md).
++
++## Flash a ready-made build (no tools to install)
++
++1. Open the latest **ESP32 companion firmware** run in the repository's *Actions* tab
++   and download the `smartconvo-companion-firmware` artifact. Unzip it.
++2. Connect the board to your computer with a USB-C data cable.
++3. Put it in download mode if the flasher can't find it: hold **BOOT**, tap **PWR**
++   (or unplug and replug USB), then release **BOOT**.
++4. In Chrome or Edge open <https://espressif.github.io/esptool-js/>, set the baud
++   rate to 921600 and click **Connect**, then pick the board's serial port.
++5. Add `smartconvo-companion-full.bin` at address **0x0** and click **Program**.
++6. When it finishes, press **PWR** (or replug). The screen shows *Not paired* and the
++   device name, for example `SmartConvo-1A2B`.
++
++With Python instead of the browser:
++
++```sh
++pip install esptool
++esptool.py --chip esp32s3 --baud 921600 write_flash 0x0 smartconvo-companion-full.bin
++```
++
++## Build from source
++
++Needs ESP-IDF 5.5 ([install guide](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/get-started/)).
++The Waveshare board support package, LVGL and the codec driver are fetched by the
++component manager on the first build.
++
++```sh
++cd firmware/esp32-companion
++idf.py set-target esp32s3
++idf.py build
++idf.py -p <PORT> flash monitor      # PORT is e.g. COM5 or /dev/ttyACM0
++```
++
++## Pair with the phone
++
++1. Install the SmartConvo APK (Android 13 or newer is needed for spoken questions)
++   and open it.
++2. Tap the Bluetooth icon at the top, then **Pair a companion**, and allow Bluetooth
++   and microphone access. The microphone permission is for the phone's speech
++   recognizer; nothing is recorded or kept.
++3. Pick `SmartConvo-XXXX`. The device shows a 6-digit code; type it into the Android
++   pairing dialog.
++4. The device says *Connected* and *Hold to talk*. Ask a question.
++
++To pair a different phone, tap the device screen while no phone is connected: pairing is
++open for two minutes and the new phone replaces the old one. *Forget this companion* on
++the phone removes the pairing on both sides.
++
++## Using it
++
++| On the device                         | What happens                                         |
++|---------------------------------------|------------------------------------------------------|
++| Hold the button, speak, release       | The question goes to the phone (15 s limit)          |
++| Press while it is thinking            | Starts a new question; the old answer is dropped     |
++| Tap while it is speaking              | Stops the answer                                     |
++| Phone out of range                    | *Phone disconnected*; it reconnects by itself        |
++
++The phone needs an **offline speech-recognition pack** and an **offline TTS voice** for
++English. If the voice is missing, the device still shows the answer text.
++
++## What to test on the real board
++
++This firmware was written against the Waveshare board support package and built in CI,
++but it has not yet run on hardware. Check, in order:
++
++1. Screen and touch respond; BOOT also works as the talk button.
++2. Pairing code appears and pairing succeeds; reconnect after power cycling both sides.
++3. Mic level: speak at arm's length; if the transcript is poor, change `MIC_GAIN_DB`
++   in `main/audio.c` (default 30 dB).
++4. Speaker volume: `SPEAKER_VOLUME` in `main/audio.c` (0-100, default 80).
++5. Phone side: confirm the recognizer uses the companion's audio, not the phone's own
++   microphone (ask with the phone face down in another room).
++6. Airplane mode on the phone with Bluetooth on: the whole loop still works.
++
++## Layout
++
++| File            | Role                                                       |
++|-----------------|------------------------------------------------------------|
++| `main/main.c`   | State machine: offline, idle, recording, waiting, playing   |
++| `main/ble.c`    | NimBLE peripheral, GATT service, passkey pairing, bonds     |
++| `main/audio.c`  | ES8311 at 16 kHz mono, mic capture, answer playback buffer  |
++| `main/adpcm.c`  | IMA ADPCM, bit-exact with the phone (checked in CI)         |
++| `main/ui.c`     | LVGL screen: status, question, answer, talk button, code    |
++| `main/proto.h`  | Protocol constants shared with the phone                    |
+diff --git a/firmware/esp32-companion/main/idf_component.yml b/firmware/esp32-companion/main/idf_component.yml
+index 0c3b8e85..7acc53aa 100644
+--- a/firmware/esp32-companion/main/idf_component.yml
++++ b/firmware/esp32-companion/main/idf_component.yml
+@@ -1,6 +1,8 @@
+ dependencies:
+   idf: ">=5.5,<6.0"
++  # LVGL is listed first and pinned: newer LVGL releases declare Kconfig-gated optional
++  # dependencies that this component manager cannot resolve before sdkconfig exists.
++  lvgl/lvgl: "~9.2.2"
+   # Board support from Waveshare: display (CO5300), touch (CST820/FT3168),
+   # ES8311 codec wiring, I2C bus and the TCA9554 IO expander.
+   waveshare/esp32_s3_touch_amoled_1_8: "^2.0.3"
+-  lvgl/lvgl: "~9.2.2"

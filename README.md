@@ -5,7 +5,9 @@ spreadsheets, slides, scans and notes, and answers questions about them in chat 
 answer is taken from your document or computed from values in it, and cites where it came from.
 No generative AI is used, on the phone or in the cloud.
 
-Current version: **0.9.4** (beta). Earlier versions are kept in git history.
+Current version: **0.9.94** (beta). Earlier versions are kept in git history.
+
+**Continuing the work? Read [START-HERE.md](START-HERE.md) first.**
 
 ## How it works
 

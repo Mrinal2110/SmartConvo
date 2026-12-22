@@ -1,0 +1,18 @@
+Travel Itinerary - Booking Reference TRV8Q2
+Traveller: Neha Varghese
+Outbound Flight: AI 512, Delhi to Kochi, 14 December 2026, departs 06:10, arrives 09:25
+Return Flight: 6E 2174, Kochi to Delhi, 19 December 2026, departs 18:40, arrives 21:55
+Baggage allowance: 15 kg check-in and 7 kg cabin per person
+
+Hotel: Harbour View Residency, Fort Kochi
+Check-in: 14 December 2026, from 2 pm
+Check-out: 17 December 2026, by 11 am
+Room: Deluxe double, breakfast included
+
+Second stay: Lakeside Retreat, Alleppey
+Check-in: 17 December 2026
+Check-out: 19 December 2026
+Room: Houseboat cabin, all meals included
+
+Cancellation: Hotel bookings are free to cancel until 7 days before check-in. Flights are non-refundable except for taxes.
+Emergency contact: Travel desk +91 98470 11220

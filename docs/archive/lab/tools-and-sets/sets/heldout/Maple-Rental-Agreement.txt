@@ -1,0 +1,19 @@
+Rental Agreement
+This agreement is made on 5 January 2026 between the Landlord and the Tenant below.
+Landlord: Farida Khan
+Tenant: Joseph Mathew
+Property: Flat 3C, Maple Residency, Indiranagar, Bengaluru
+Lease Start Date: 1 February 2026
+Lease Term: 11 months
+Monthly Rent: Rs. 32,000
+Security Deposit: Rs. 1,60,000
+Maintenance Charges: Rs. 3,500 per month, paid by the Tenant
+Rent Due Date: 5th of every month
+
+Terms
+The rent will increase by 5% if the lease is renewed.
+Either party may end the agreement by giving two months written notice.
+The Tenant may not sublet the flat without written permission from the Landlord.
+Pets are allowed, except in the common areas of the building.
+The security deposit will be returned within 15 days of the Tenant vacating, after deducting unpaid dues and damage costs.
+Minor repairs under Rs. 1,000 are the Tenant's responsibility; larger repairs are paid by the Landlord.

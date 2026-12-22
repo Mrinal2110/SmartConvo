@@ -1,0 +1,185 @@
+# Fresh, unseen wordings (not used while building 0.9.0). category = document type.
+== p1 @ Payslip-Nov-2026.txt
+payslip	take home pay	58,850
+== p2 @ Payslip-Nov-2026.txt
+payslip	how much did I actually get this month	58,850
+== p3 @ Payslip-Nov-2026.txt
+payslip	in hand salary	58,850
+== p4 @ Payslip-Nov-2026.txt
+payslip	gross salary	70,100
+== p5 @ Payslip-Nov-2026.txt
+payslip	total earnings before deductions	70,100
+== p6 @ Payslip-Nov-2026.txt
+payslip	how much tax was cut	6,250
+== p7 @ Payslip-Nov-2026.txt
+payslip	TDS amount	6,250
+== p8 @ Payslip-Nov-2026.txt
+payslip	pf deduction	4,800
+== p9 @ Payslip-Nov-2026.txt
+payslip	how much goes to provident fund	4,800
+== p10 @ Payslip-Nov-2026.txt
+payslip	basic pay	40,000
+== p11 @ Payslip-Nov-2026.txt
+payslip	HRA	16,000
+== p12 @ Payslip-Nov-2026.txt
+payslip	total deductions	11,250
+== p13 @ Payslip-Nov-2026.txt
+payslip	which month is this payslip for	November 2026
+== p14 @ Payslip-Nov-2026.txt
+payslip	employee id	ATS-10482
+== p15 @ Payslip-Nov-2026.txt
+payslip	my designation	Senior Analyst
+== p16 @ Payslip-Nov-2026.txt
+payslip	when did I join	14/06/2021||14 Jun 2021||June 2021
+== p17 @ Payslip-Nov-2026.txt
+payslip	whose payslip is this	Kavya Reddy
+== p18 @ Payslip-Nov-2026.txt
+payslip	PAN number	ABCPR1234K
+== p19 @ Payslip-Nov-2026.txt
+payslip	salary kitna hai	58,850||70,100
+== p20 @ Payslip-Nov-2026.txt
+payslip	how many days paid	30
+== s1 @ Statement-Apr-24-bank.pdf
+statement	how much did I pay for rent	22,000
+== s2 @ Statement-Apr-24-bank.pdf
+statement	salary amount	85,000
+== s3 @ Statement-Apr-24-bank.pdf
+statement	who sent me 1500	Rohan Das
+== s4 @ Statement-Apr-24-bank.pdf
+statement	biggest expense	22,000
+== s5 @ Statement-Apr-24-bank.pdf
+statement	how much on swiggy	9,308
+== s6 @ Statement-Apr-24-bank.pdf
+statement	how much money do I have now	55,463
+== s7 @ Statement-Apr-24-bank.pdf
+statement	when did my salary come	03/04/2024||3 Apr
+== s8 @ Statement-Apr-24-bank.pdf
+statement	which bank is this	State National Bank
+== s9 @ Statement-Mar-24-wallet.pdf
+statement	what did I spend on 5 March	3,295
+== s10 @ Statement-Mar-24-wallet.pdf
+statement	am I getting any interest	interest||12.00
+== s11 @ Statement-Mar-24-wallet.pdf
+statement	what's left in the account	17,488
+== s12 @ Statement-Mar-24-wallet.pdf
+statement	who is my nominee	LATHA
+== i1 @ Invoice-QX42ZP7B.pdf
+invoice	who is this bill from	Nimbus Cloud
+== i2 @ Invoice-QX42ZP7B.pdf
+invoice	who is it billed to	Priya Nair
+== i3 @ Invoice-QX42ZP7B.pdf
+invoice	last date to pay	March 15, 2026||15 Mar
+== i4 @ Invoice-QX42ZP7B.pdf
+invoice	when do I have to pay by	March 15, 2026||15 Mar
+== i5 @ Invoice-QX42ZP7B.pdf
+invoice	invoice no	QX42ZP7B
+== i6 @ Invoice-QX42ZP7B.pdf
+invoice	bill date	March 1, 2026||1 Mar
+== i7 @ Invoice-QX42ZP7B.pdf
+invoice	amount payable	48.00
+== i8 @ Invoice-QX42ZP7B.pdf
+invoice	how much for priority support	6.00
+== i9 @ Invoice-QX42ZP7B.pdf
+invoice	cost of pro plan	30.00
+== i10 @ Invoice-QX42ZP7B.pdf
+invoice	what period does the pro plan cover	Mar 1&&Mar 31
+== i11 @ Invoice-QX42ZP7B.pdf
+invoice	seller email	billing@nimbus.example
+== i12 @ Invoice-QX42ZP7B.pdf
+invoice	where is the company located	Seattle
+== l1 @ Lease-Maple-Court.pdf
+lease	security deposit	50000||50,000
+== l2 @ Lease-Maple-Court.pdf
+lease	monthly rent	25000||25,000
+== l3 @ Lease-Maple-Court.pdf
+lease	late fee	10 %||10%
+== l4 @ Lease-Maple-Court.pdf
+lease	what if I pay rent late	10 %||10%
+== l5 @ Lease-Maple-Court.pdf
+lease	rent due date	5th
+== l6 @ Lease-Maple-Court.pdf
+lease	when does the lease end	2027
+== l7 @ Lease-Maple-Court.pdf
+lease	when does the lease start	February&&2026
+== l8 @ Lease-Maple-Court.pdf
+lease	notice period	45
+== l9 @ Lease-Maple-Court.pdf
+lease	can I keep a dog	permission
+== l10 @ Lease-Maple-Court.pdf
+lease	how long can guests stay	5
+== l11 @ Lease-Maple-Court.pdf
+lease	is there a gym	gym
+== l12 @ Lease-Maple-Court.pdf
+lease	apartment address	77 Lakeshore Drive
+== l13 @ Lease-Maple-Court.pdf
+lease	owner's address	12 Park Lane
+== l14 @ Lease-Maple-Court.pdf
+lease	who pays electricity	utilities
+== l15 @ Lease-Maple-Court.pdf
+lease	window cleaning charge	150
+== r1 @ Resume-Brackets.pdf
+resume	his phone	98000 11223
+== r2 @ Resume-Brackets.pdf
+resume	what does he do	Data Analyst
+== r3 @ Resume-Brackets.pdf
+resume	where is he working at the moment	Kestrel
+== r4 @ Resume-Brackets.pdf
+resume	previous employer	Orbit Logistics
+== r5 @ Resume-Brackets.pdf
+resume	which university for masters	Lakeshore University
+== r6 @ Resume-Brackets.pdf
+resume	what did he study in bachelors	Computer Science
+== r7 @ Resume-Brackets.pdf
+resume	is he good at power bi	Power BI
+== r8 @ Resume-Brackets.pdf
+resume	does he know excel	Excel
+== r9 @ Resume-Brackets.pdf
+resume	does he know react	no||doesn't||not
+== r10 @ Resume-Brackets.pdf
+resume	any internship	Bluebell
+== r11 @ Resume-Brackets.pdf
+resume	linkedin	linkedin.com/in/arjun-mehta-demo
+== r12 @ Resume-Brackets.pdf
+resume	which city does he live in	Pune
+== r13 @ Resume-Brackets.pdf
+resume	what is he working on now	Footfall
+== o1 @ Offer-Letter-Harborline.pdf
+offer	stipend	None||unpaid
+== o2 @ Offer-Letter-Harborline.pdf
+offer	is it paid	unpaid||None
+== o3 @ Offer-Letter-Harborline.pdf
+offer	who is my manager	Tomas Lindqvist
+== o4 @ Offer-Letter-Harborline.pdf
+offer	how many hours a week	15
+== o5 @ Offer-Letter-Harborline.pdf
+offer	when does the internship end	September 2nd, 2026||2 Sep
+== o6 @ Offer-Letter-Harborline.pdf
+offer	how long is the internship	6
+== o7 @ Offer-Letter-Harborline.pdf
+offer	what will I do	dashboards
+== o8 @ Offer-Letter-Harborline.pdf
+offer	office address	42 Dockside Lane
+== o9 @ Offer-Letter-Harborline.pdf
+offer	where will I work	Lakewalk
+== o10 @ Offer-Letter-Harborline.pdf
+offer	who signed the letter	Elena Brooks
+== o11 @ Offer-Letter-Harborline.pdf
+offer	supervisor email	tomas.lindqvist@harborline.example
+== o12 @ Offer-Letter-Harborline.pdf
+offer	joining date	3rd||March 3
+== chain payslip @ Payslip-Nov-2026.txt
+followup	net pay	58,850
+followup	and gross?	70,100
+followup	what about tax	6,250
+== chain invoice @ Invoice-QX42ZP7B.pdf
+followup	who is it billed to	Priya Nair
+followup	her email?	priya.nair@mail.example
+== chain lease @ Lease-Maple-Court.pdf
+followup	monthly rent	25000||25,000
+followup	and the deposit?	50000||50,000
+== chain resume @ Resume-Brackets.pdf
+followup	where does he work now	Kestrel
+followup	since when	Aug 2023
+== chain offer @ Offer-Letter-Harborline.pdf
+followup	who is the supervisor	Tomas Lindqvist
+followup	his phone number	218 555 0142

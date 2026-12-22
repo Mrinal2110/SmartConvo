@@ -1,0 +1,248 @@
+SUITE FAIL | holder 01 | holder | whose statement is this? | 69 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | holder 02 | holder | whose statement is this | 5 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | holder 03 | holder | whose statement | 4 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | holder 04 | holder | account holder | 31 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | holder 05 | holder | account holder name | 2 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | holder 06 | holder | who is the account holder | 8 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | holder 07 | holder | name on the account | 2 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | holder 08 | holder | who owns this account | 1 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | holder 09 | holder | customer name | 3 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | holder 10 | holder | name | 3 ms | R: field-or-prose
+I couldn't find anything about account name in your documents.
+SUITE FAIL | holder 11 | holder | what's my name | 2 ms | R: field-or-prose
+I couldn't find anything about account name in your documents.
+SUITE FAIL | holder 12 | holder | who is this statement for | 3 ms | R: doc-AUDIENCE
+It doesn't say who it is for.
+SUITE FAIL | holder 13 | holder | statement belongs to whom | 3 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | holder 14 | holder | is this my statement or someone else's | 3 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | holder 15 | holder | ACCOUNT HOLDER | 1 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | holder 16 | holder | acount holder | 2 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | holder 17 | holder | holder name pls | 3 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | holder 18 | holder | account kiska hai | 1 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | holder 19 | holder | ye statement kiska hai | 3 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | address 01 | address | address | 2 ms | R: doc-LOCATION
+It's in Wallet. There's no street address given.
+SUITE FAIL | address 02 | address | what is my address? | 2 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE FAIL | address 03 | address | what's my address | 2 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE FAIL | address 04 | address | where do I live | 2 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE FAIL | address 05 | address | address on the file | 2 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE FAIL | address 06 | address | any address on the file? | 3 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE FAIL | address 07 | address | residential address | 2 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE FAIL | address 08 | address | communication address | 3 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE FAIL | address 09 | address | where does the account holder stay | 1 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | address 10 | address | full address | 2 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE FAIL | address 11 | address | my adress | 2 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE FAIL | address 12 | address | ADDRESS | 1 ms | R: doc-LOCATION
+It's in Wallet. There's no street address given.
+SUITE FAIL | address 13 | address | mera address kya hai | 2 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE FAIL | address 14 | address | address kya hai | 1 ms | R: doc-LOCATION
+It's in Wallet. There's no street address given.
+SUITE FAIL | pincode 01 | pincode | pincode | 2 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | pincode 02 | pincode | pin code | 2 ms | R: field-or-prose
+I couldn't find anything about sku in your documents.
+SUITE FAIL | pincode 03 | pincode | what is the postal code | 2 ms | R: field-or-prose
+I couldn't find anything about sku in your documents.
+SUITE FAIL | pincode 04 | pincode | zip | 2 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | city 01 | city | which city | 1 ms | R: doc-LOCATION
+It's in Wallet. There's no street address given.
+SUITE FAIL | city 02 | city | which city do I live in | 2 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE FAIL | city 03 | city | city | 2 ms | R: field-or-prose
+Money Sent using UPI Sent to: City Broadband VPA: city91@okbank Transaction ID: S39936146 Reference Number: 345108740235
+SUITE FAIL | phone 01 | phone | phone number | 4 ms | R: field-or-prose
+I couldn't find anything about phone number in your documents.
+SUITE FAIL | phone 02 | phone | phone number? | 2 ms | R: field-or-prose
+I couldn't find anything about phone number in your documents.
+SUITE FAIL | phone 03 | phone | what's my phone number | 2 ms | R: field-or-prose
+I couldn't find anything about phone number in your documents.
+SUITE FAIL | phone 04 | phone | my mobile number | 3 ms | R: field-or-prose
+I couldn't find anything about phone number in your documents.
+SUITE FAIL | phone 05 | phone | mobile no | 2 ms | R: field-or-prose
+I couldn't find anything about phone number in your documents.
+SUITE FAIL | phone 06 | phone | contact number | 2 ms | R: field-or-prose
+I couldn't find anything about phone number in your documents.
+SUITE FAIL | phone 07 | phone | registered mobile | 4 ms | R: field-or-prose
+I couldn't find anything about phone number in your documents.
+SUITE FAIL | phone 08 | phone | phone | 2 ms | R: field-or-prose
+I couldn't find anything about phone number in your documents.
+SUITE PASS | phone 09 | phone | which number is linked to this account | 1 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | phone 10 | phone | phnoe number | 14 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | phone 11 | phone | mobile number kya hai | 2 ms | R: field-or-prose
+I couldn't find anything about phone number in your documents.
+SUITE PASS | email 01 | email | email | 1 ms | R: structure
+kavya.reddy@mail.example.
+SUITE PASS | email 02 | email | email id | 1 ms | R: structure
+kavya.reddy@mail.example.
+SUITE FAIL | email 03 | email | my mail address | 2 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE PASS | email 04 | email | what email is registered | 1 ms | R: structure
+kavya.reddy@mail.example.
+SUITE PASS | email 05 | email | e-mail | 1 ms | R: structure
+kavya.reddy@mail.example.
+SUITE PASS | account no 01 | account no | account number | 0 ms | R: structure
+919845012345.
+SUITE FAIL | account no 02 | account no | a/c no | 1 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | account no 03 | account no | acc no | 2 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE PASS | account no 04 | account no | what is my account number | 0 ms | R: structure
+919845012345.
+SUITE PASS | account no 05 | account no | account no. | 1 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE PASS | nominee 01 | nominee | nominee | 0 ms | R: field-or-prose
+The NOMINEE is LATHA.
+SUITE PASS | nominee 02 | nominee | who is the nominee | 0 ms | R: field-or-prose
+The NOMINEE is LATHA.
+SUITE PASS | nominee 03 | nominee | nominee name | 0 ms | R: field-or-prose
+The NOMINEE is LATHA.
+SUITE FAIL | nominee 04 | nominee | nomine | 3 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE PASS | nominee 05 | nominee | who did I nominate | 2 ms | R: field-or-prose
+The NOMINEE is LATHA.
+SUITE PASS | ifsc 01 | ifsc | ifsc | 0 ms | R: structure
+SNPB0001234.
+SUITE PASS | ifsc 02 | ifsc | ifsc code | 0 ms | R: structure
+SNPB0001234.
+SUITE PASS | ifsc 03 | ifsc | IFSC? | 0 ms | R: structure
+SNPB0001234.
+SUITE FAIL | ifsc 04 | ifsc | bank code for transfers | 15 ms | R: table
+29 transactions: 6 in (Rs 16,012.00), 23 out (Rs 11,024.00). • 1 Mar 2024, 8:19 AM, paid at Wallet Top Up, −Rs 240.00 • 1 Mar 2024, 11:13 AM, paid at Wallet Top Up, −Rs 99.00 • 1 Mar 2024, 2:25 PM, received from SURESH REDDY, +Rs 2,500.00 • 2 Mar 2024, 8:46 AM, paid at Wallet Top Up, −Rs 99.00 • 3 Mar 2024, 8:36 AM, Interest received, +Rs 12.00 + 24 more
+SUITE PASS | account type 01 | account type | account type | 2 ms | R: field-or-prose
+The ACCOUNT TYPE is SAVINGS.
+SUITE FAIL | account type 02 | account type | what kind of account is this | 1 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | account type 03 | account type | savings or current | 3 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE PASS | opened 01 | opened | when was the account opened | 3 ms | R: field-or-prose
+Account statement for: 01 Mar 2024 to 10 Mar 2024 ACCOUNT OPENED ON: 5th Jun 2019
+SUITE FAIL | opened 02 | opened | account open date | 1 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | opened 03 | opened | since when do I have this account | 1 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | opened 04 | opened | account opening date | 0 ms | R: table
+Opening balance Rs 12,500.00.
+SUITE FAIL | period 01 | period | statement period | 2 ms | R: field-or-prose
+I couldn't find anything about statement period in your documents.
+SUITE FAIL | period 02 | period | which dates does this statement cover | 5 ms | R: field-or-prose
+I couldn't find anything about warranty in your documents.
+SUITE FAIL | period 03 | period | statement from when to when | 2 ms | R: field-or-prose
+Page 1 This statement contains transactions upto System End of Day 10 March 2024.
+SUITE FAIL | period 04 | period | period | 1 ms | R: field-or-prose
+Interest Received Received for the period 01-02-2024 to 29-02-2024
+SUITE PASS | received 01 | received | how much did I receive? | 1 ms | R: table
+Rs 16,012.00 received, over 6 transactions (money received).
+SUITE PASS | received 02 | received | received in total? | 0 ms | R: table
+Rs 16,012.00 received, over 6 transactions (money received).
+SUITE PASS | received 03 | received | total received | 0 ms | R: table
+Rs 16,012.00 received, over 6 transactions (money received).
+SUITE FAIL | received 04 | received | how much came in | 2 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE PASS | received 05 | received | total deposits | 0 ms | R: table
+Rs 16,012.00 received, over 6 transactions (money received).
+SUITE PASS | received 06 | received | money in | 1 ms | R: table
+6 transactions (money received): 6 in (Rs 16,012.00). • 1 Mar 2024, 2:25 PM, received from SURESH REDDY, +Rs 2,500.00 • 3 Mar 2024, 8:36 AM, Interest received, +Rs 12.00 • 3 Mar 2024, 2:33 PM, received from SURESH REDDY, +Rs 5,000.00 • 7 Mar 2024, 11:15 AM, received from SURESH REDDY, +Rs 1,000.00 • 7 Mar 2024, 2:47 PM, received from SURESH REDDY, +Rs 2,500.00 + 1 more
+SUITE PASS | received 07 | received | total credit | 0 ms | R: table
+Rs 16,012.00 received, over 6 transactions (money received).
+SUITE PASS | received 08 | received | total money credited | 0 ms | R: table
+Rs 16,012.00 received, over 6 transactions (money received).
+SUITE PASS | spent 01 | spent | total spent | 1 ms | R: table
+Rs 11,024.00 out, over 23 transactions (money out).
+SUITE PASS | spent 02 | spent | how much went out | 0 ms | R: table
+Rs 11,024.00 out, over 23 transactions (money out).
+SUITE PASS | spent 03 | spent | total withdrawal | 0 ms | R: table
+Rs 11,024.00 out, over 23 transactions (money out).
+SUITE PASS | spent 04 | spent | money out | 1 ms | R: table
+23 transactions (money out): 23 out (Rs 11,024.00). • 1 Mar 2024, 8:19 AM, paid at Wallet Top Up, −Rs 240.00 • 1 Mar 2024, 11:13 AM, paid at Wallet Top Up, −Rs 99.00 • 2 Mar 2024, 8:46 AM, paid at Wallet Top Up, −Rs 99.00 • 3 Mar 2024, 11:46 AM, sent to Fresh Basket Stores, −Rs 120.00 • 4 Mar 2024, 8:41 AM, sent to Sunrise Medicals, −Rs 349.00 + 18 more
+SUITE PASS | spent 05 | spent | total debits | 0 ms | R: table
+Rs 11,024.00 out, over 23 transactions (money out).
+SUITE PASS | spent 06 | spent | how much did I spend | 0 ms | R: table
+Rs 11,024.00 out, over 23 transactions (money out).
+SUITE PASS | closing 01 | closing | closing balance | 0 ms | R: table
+Closing balance Rs 17,488.00.
+SUITE FAIL | closing 02 | closing | balance at the end | 2 ms | R: field-or-prose
+I couldn't find anything about expiry in your documents.
+SUITE FAIL | closing 03 | closing | final balance | 2 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | closing 04 | closing | how much is left | 1 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | closing 05 | closing | ending balance | 2 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE PASS | opening 01 | opening | opening balance | 0 ms | R: table
+Opening balance Rs 12,500.00.
+SUITE FAIL | opening 02 | opening | starting balance | 2 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | opening 03 | opening | balance at the start | 2 ms | R: field-or-prose
+I couldn't find anything about date of joining in your documents.
+SUITE FAIL | rate 01 | rate | interest rate | 0 ms | R: table
+Rs 12.00 received, over 1 transaction (interest).
+SUITE FAIL | rate 02 | rate | what interest do I earn | 0 ms | R: table
+1 transaction (interest): 1 in (Rs 12.00). • 3 Mar 2024, 8:36 AM, Interest received, +Rs 12.00
+SUITE PASS | rate 03 | rate | rate of interest | 3 ms | R: table
+INTEREST RATE: 2.5% p.a.
+SUITE PASS | bank branch 01 | bank branch | which branch | 1 ms | R: field-or-prose
+SNPB Pune branch, Tower B, Baner Road, Pune- Maharashtra, India GSTIN - 27ABCDE1234F1Z5
+SUITE FAIL | bank branch 02 | bank branch | branch address | 2 ms | R: field-or-prose
+I couldn't find anything about address in your documents.
+SUITE PASS | bank branch 03 | bank branch | where is my bank branch | 1 ms | R: field-or-prose
+SNPB Pune branch, Tower B, Baner Road, Pune- Maharashtra, India GSTIN - 27ABCDE1234F1Z5
+SUITE FAIL | bank holder 01 | bank holder | whose statement is this | 22 ms | R: field-or-prose
+I couldn't find that in your documents.
+SUITE FAIL | bank holder 02 | bank holder | account holder | 1 ms | R: field-or-prose
+The account number is 00000039876543210.
+SUITE PASS | bank holder 03 | bank holder | name on the account | 1 ms | R: field-or-prose
+The account name is Mr. Arjun Mehta.
+SUITE PASS | bank address 01 | bank address | address | 0 ms | R: doc-LOCATION
+5-9-88, Hill Street, Secunderabad, Telangana - 500003
+SUITE PASS | bank address 02 | bank address | where do I live | 0 ms | R: field-or-prose
+The address is 5-9-88, Hill Street, Secunderabad, Telangana - 500003.
+SUITE PASS | bank address 03 | bank address | what's my address | 0 ms | R: field-or-prose
+The address is 5-9-88, Hill Street, Secunderabad, Telangana - 500003.
+SUITE PASS | chain deposits | followup | total deposit | 2 ms | R: table
+Rs 16,012.00 received, over 6 transactions (money received).
+SUITE PASS | chain deposits | followup | and withdrawals? | 1 ms | R: table
+23 transactions (money out): 23 out (Rs 11,024.00). • 1 Mar 2024, 8:19 AM, paid at Wallet Top Up, −Rs 240.00 • 1 Mar 2024, 11:13 AM, paid at Wallet Top Up, −Rs 99.00 • 2 Mar 2024, 8:46 AM, paid at Wallet Top Up, −Rs 99.00 • 3 Mar 2024, 11:46 AM, sent to Fresh Basket Stores, −Rs 120.00 • 4 Mar 2024, 8:41 AM, sent to Sunrise Medicals, −Rs 349.00 + 18 more
+SUITE PASS | chain deposits | followup | closing? | 0 ms | R: table
+Closing balance Rs 17,488.00.
+SUITE FAIL | chain holder | followup | account holder | 1 ms | R: field-or-prose
+The ACCOUNT NUMBER is 919845012345.
+SUITE FAIL | chain holder | followup | her phone? | 3 ms | R: field-or-prose
+I couldn't find Kavya Reddy's phone number in your documents.
+SUITE PASS | chain holder | followup | and email | 1 ms | R: structure
+kavya.reddy@mail.example.
+SUITE FAIL | chain holder | followup | where does she live | 2 ms | R: field-or-prose
+I couldn't find Kavya Reddy's address in your documents.
+SUITE PASS | chain date | followup | transactions on 7 Mar | 1 ms | R: table
+4 transactions on 7 Mar 2024: 2 in (Rs 3,500.00), 2 out (Rs 469.00). • 8:45 AM, sent to Anil Kumar, −Rs 349.00 • 11:15 AM, received from SURESH REDDY, +Rs 1,000.00 • 2:47 PM, received from SURESH REDDY, +Rs 2,500.00 • 5:33 PM, sent to Anil Kumar, −Rs 120.00 Balance at end of day: Rs 17,561.00
+SUITE FAIL | chain date | followup | received in total? | 0 ms | R: table
+Rs 16,012.00 received, over 6 transactions (money received).

@@ -1,0 +1,481 @@
+From b5f8f2baac866fcb47212df5c32aab3ef8341f95 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 13:56:41 +0000
+Subject: [PATCH] Spotlight step 1: open the file at the cited passage and mark
+ it
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0191ugqPTBKDSCBMtQEovmL2
+---
+ .../main/java/app/smartconvo/ui/AskScreen.kt  |  2 +-
+ .../java/app/smartconvo/ui/MainActivity.kt    |  4 +-
+ app/src/main/java/app/smartconvo/ui/Nav.kt    | 19 ++--
+ .../java/app/smartconvo/ui/OriginalViewer.kt  | 61 +++++++++++--
+ .../java/app/smartconvo/ui/ReaderScreen.kt    | 11 ++-
+ .../main/java/app/smartconvo/ui/SourceJump.kt | 86 +++++++++++++++++++
+ .../java/app/smartconvo/ui/SpaceScreen.kt     |  2 +-
+ .../main/java/app/smartconvo/ui/TalkScreen.kt |  3 +-
+ .../java/app/smartconvo/ui/ScreensShotTest.kt |  8 +-
+ .../java/app/smartconvo/ui/SourceJumpTest.kt  | 43 ++++++++++
+ 10 files changed, 217 insertions(+), 22 deletions(-)
+ create mode 100644 app/src/main/java/app/smartconvo/ui/SourceJump.kt
+ create mode 100644 app/src/test/java/app/smartconvo/ui/SourceJumpTest.kt
+
+diff --git a/app/src/main/java/app/smartconvo/ui/AskScreen.kt b/app/src/main/java/app/smartconvo/ui/AskScreen.kt
+index f93c282..f52cc65 100644
+--- a/app/src/main/java/app/smartconvo/ui/AskScreen.kt
++++ b/app/src/main/java/app/smartconvo/ui/AskScreen.kt
+@@ -279,7 +279,7 @@ fun AskScreen(
+                             turn, onOpenSource, onSpeak = { speaker.speak(it) },
+                             reveal = live[turn.seq] == true || (live.containsKey(turn.seq) && turn.state == TurnState.DONE && !speakAnswers && live[turn.seq] != false),
+                             onRetry = { vm.retry(turn.seq) }, onAskAgain = { vm.ask(turn.question, turn.target) },
+-                            onShowPage = { a -> a.citations.firstOrNull()?.let { c -> if (vm.originals.has(c.docId)) nav.push(Dest.FileView(c.docId)) else nav.push(Dest.WhatDoreRead(c.docId, c.blockOrdinal)) } },
++                            onShowPage = { a -> SourceJump.open(vm, nav, context, a) },
+                             onCheck = { checking = turn }, onReport = { reporting = turn },
+                             footer = { a -> app.smartconvo.communities.CommunitiesEntry.AnswerFooter(vm, turn.question, a) },
+                         )
+diff --git a/app/src/main/java/app/smartconvo/ui/MainActivity.kt b/app/src/main/java/app/smartconvo/ui/MainActivity.kt
+index 4fe27e3..fe37d14 100644
+--- a/app/src/main/java/app/smartconvo/ui/MainActivity.kt
++++ b/app/src/main/java/app/smartconvo/ui/MainActivity.kt
+@@ -240,7 +240,7 @@ internal fun AddChoice(icon: Int, title: String, subtitle: String, onClick: () -
+ 
+ /** Slide-up sheet with the exact source passages (highlighted) and any calculation. */
+ @Composable
+-fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, onShow: (String, Int) -> Unit = { _, _ -> }) {
++fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, onShow: (Citation) -> Unit = {}) {
+     val context = LocalContext.current
+     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
+         Row(verticalAlignment = Alignment.CenterVertically) {
+@@ -253,7 +253,7 @@ fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, o
+         }
+         Spacer(Modifier.height(6.dp))
+         val manyDocs = a.citations.map { it.docId }.distinct().size > 1
+-        a.citations.forEachIndexed { i, c -> SourcePassage(vm, c, Accents[i % Accents.size], manyDocs) { onShow(c.docId, c.blockOrdinal) } }
++        a.citations.forEachIndexed { i, c -> SourcePassage(vm, c, Accents[i % Accents.size], manyDocs) { onShow(c) } }
+         if (a.calculation.isNotEmpty()) {
+             Spacer(Modifier.height(12.dp))
+             Text("Calculation", fontWeight = FontWeight.SemiBold)
+diff --git a/app/src/main/java/app/smartconvo/ui/Nav.kt b/app/src/main/java/app/smartconvo/ui/Nav.kt
+index bb4575b..bcc76aa 100644
+--- a/app/src/main/java/app/smartconvo/ui/Nav.kt
++++ b/app/src/main/java/app/smartconvo/ui/Nav.kt
+@@ -52,8 +52,10 @@ sealed interface Dest {
+     data class DocChat(val docId: String) : Dest
+     /** A stack as one place (Glacier Stack chat / Stack talk). */
+     data class StackChat(val stackId: String, val talk: Boolean = false) : Dest
+-    data class FileView(val docId: String) : Dest
+-    data class WhatDoreRead(val docId: String, val focus: Int? = null) : Dest
++    /** The file itself; [page] opens it there and [marks] are cited blocks drawn on their pages (PDF). */
++    data class FileView(val docId: String, val page: Int? = null, val marks: List<Int> = emptyList(), val unsure: Boolean = false) : Dest
++    /** dore's text view; [focus] is a cited block, and [start]..[end] the exact cited characters in it. */
++    data class WhatDoreRead(val docId: String, val focus: Int? = null, val start: Int? = null, val end: Int? = null) : Dest
+     data object Settings : Dest
+     data class Talk(val docId: String? = null) : Dest
+     /** A Community page, by route and argument (the module is behind a build flag, so it names its own pages). */
+@@ -153,14 +155,18 @@ fun MainScreen(vm: AppViewModel) {
+                 entry<Dest.FileView> { d ->
+                     val doc = vm.document(d.docId)
+                     if (doc == null) LaunchedEffect(Unit) { pop() }
+-                    else OriginalViewer(vm.originals, doc, onTextView = { push(Dest.WhatDoreRead(d.docId)) }) { pop() }
++                    else OriginalViewer(
++                        vm.originals, doc, page = d.page, marks = d.marks.mapNotNull { doc.blocks.getOrNull(it) }, unsure = d.unsure,
++                        onTextView = { push(Dest.WhatDoreRead(d.docId, d.marks.firstOrNull())) },
++                    ) { pop() }
+                 }
+                 entry<Dest.WhatDoreRead> { d ->
+                     val doc = vm.document(d.docId)
+                     if (doc == null) LaunchedEffect(Unit) { pop() }
+                     else ReaderScreen(
+                         vm, doc, d.focus,
+-                        FactsHook(vm.factsVersion, { vm.keyFacts(doc) }, { vm.factHistory(doc, it) }, { l, v -> vm.correctFact(doc, l, v) }, { vm.undoFact(doc, it) }),
++                        highlight = if (d.start != null && d.end != null && d.end > d.start) d.start until d.end else null,
++                        facts = FactsHook(vm.factsVersion, { vm.keyFacts(doc) }, { vm.factHistory(doc, it) }, { l, v -> vm.correctFact(doc, l, v) }, { vm.undoFact(doc, it) }),
+                         testing = vm.showWhatDoreRead,
+                     ) { pop() }
+                 }
+@@ -176,10 +182,11 @@ fun MainScreen(vm: AppViewModel) {
+             onDismissRequest = { source = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
+         ) {
+-            EvidenceSheet(vm, a, onClose = { source = null }) { docId, ordinal ->
++            val context = androidx.compose.ui.platform.LocalContext.current
++            EvidenceSheet(vm, a, onClose = { source = null }) { c ->
+                 source = null
+                 // "Show in document": the file itself when it is kept, else the reading view at that passage.
+-                if (vm.originals.has(docId)) push(Dest.FileView(docId)) else push(Dest.WhatDoreRead(docId, ordinal))
++                SourceJump.open(vm, nav, context, a, c)
+             }
+         }
+     }
+diff --git a/app/src/main/java/app/smartconvo/ui/OriginalViewer.kt b/app/src/main/java/app/smartconvo/ui/OriginalViewer.kt
+index c76acbe..182cbdf 100644
+--- a/app/src/main/java/app/smartconvo/ui/OriginalViewer.kt
++++ b/app/src/main/java/app/smartconvo/ui/OriginalViewer.kt
+@@ -65,6 +65,8 @@ import androidx.compose.ui.input.pointer.pointerInput
+ import androidx.compose.ui.layout.ContentScale
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.text.font.FontFamily
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.input.KeyboardType
+@@ -88,9 +90,17 @@ import java.io.File
+  * View shows the document as it was imported, read-only: PDF pages drawn on the phone, text and CSV
+  * natively, and Office/EPUB files handed to an installed viewer app with a temporary read-only grant.
+  * Nothing is edited, run or sent anywhere. [onTextView] switches to our extracted reading view.
++ *
++ * Spotlight: opened from an answer, a PDF starts on the cited [page] and each cited block in [marks] is drawn
++ * over its page in gold, or as an amber outline when dore was [unsure]. The box is the whole passage, as the
++ * layout reader measured it; the exact quoted words are in the chat and the text view.
+  */
+ @Composable
+-fun OriginalViewer(originals: Originals, doc: DocumentRevision, onTextView: () -> Unit, onClose: () -> Unit) {
++fun OriginalViewer(
++    originals: Originals, doc: DocumentRevision, onTextView: () -> Unit,
++    page: Int? = null, marks: List<app.smartconvo.engine.Block> = emptyList(), unsure: Boolean = false,
++    onClose: () -> Unit,
++) {
+     val context = LocalContext.current
+     FullScreen {
+         var noApp by remember { mutableStateOf(false) }
+@@ -109,21 +119,28 @@ fun OriginalViewer(originals: Originals, doc: DocumentRevision, onTextView: () -
+         var jump by remember { mutableStateOf(false) }
+         val listState = rememberLazyListState()
+         val scope = rememberCoroutineScope()
+-        val page by remember { derivedStateOf { listState.firstVisibleItemIndex + 1 } }
++        val shownPage by remember { derivedStateOf { listState.firstVisibleItemIndex + 1 } }
++        // Open on the cited page once the pages are known.
++        LaunchedEffect(opened) {
++            val pdf = opened as? Loaded.Pdf ?: return@LaunchedEffect
++            val p = page ?: return@LaunchedEffect
++            if (p in 1..pdf.pages.count) listState.scrollToItem(p - 1)
++        }
+         Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
+             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                 IconButton(onClick = onClose) { Icon(kit(app.smartconvo.R.drawable.nk_back), "Close document", tint = TextHi) }
+                 Column(Modifier.weight(1f)) {
+                     Text(displayTitle(doc.name), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                     val pdf = loaded as? Loaded.Pdf
+-                    val sub = if (pdf != null) "Page $page of ${pdf.pages.count} · pinch to zoom" else formatTag(doc.format)
++                    val scanned = marks.any { it.origin != app.smartconvo.engine.Origin.TYPED }
++                    val sub = if (pdf != null) "Page $shownPage of ${pdf.pages.count}" + (if (scanned) " · read from a scan" else if (marks.isNotEmpty()) " · source marked" else " · pinch to zoom") else formatTag(doc.format)
+                     Text(sub, fontSize = 12.sp, color = Muted, modifier = if (pdf != null && pdf.pages.count > 1) Modifier.clickable { jump = true } else Modifier)
+                 }
+                 IconButton(onClick = onTextView) { Icon(kit(app.smartconvo.R.drawable.nk_file), "Text view", tint = TextHi) }
+             }
+             when (val l = loaded) {
+                 Loaded.Loading, is Loaded.External -> Box(Modifier.fillMaxSize())
+-                is Loaded.Pdf -> PdfPages(l.pages, listState)
++                is Loaded.Pdf -> PdfPages(l.pages, listState, marks.filter { it.box != null && it.locator.page != null }, unsure)
+                 is Loaded.Plain -> PlainText(l.paragraphs)
+                 is Loaded.Grid -> CsvGrid(l.rows)
+                 Loaded.NoApp -> Note("No app on this phone opens this kind of file. The text view shows what DoRe read from it.", onTextView)
+@@ -189,7 +206,14 @@ class PdfPages(file: File) {
+     private val lock = Mutex()
+     val count = renderer.pageCount
+     /** Width / height of each page, read once up front so the list can lay out before drawing. */
+-    val ratios: List<Float> = List(count) { i -> renderer.openPage(i).use { p -> p.width.toFloat() / p.height.coerceAtLeast(1) } }
++    /** Each page's size in points, as drawn (crop box, rotation applied), read once up front so the list can lay out before drawing. */
++    val widths: List<Float>
++    val heights: List<Float>
++    init {
++        val sizes = List(count) { i -> renderer.openPage(i).use { p -> p.width.toFloat().coerceAtLeast(1f) to p.height.toFloat().coerceAtLeast(1f) } }
++        widths = sizes.map { it.first }; heights = sizes.map { it.second }
++    }
++    val ratios: List<Float> = List(count) { i -> widths[i] / heights[i] }
+     private val cache = object : LruCache<String, Bitmap>(CACHE_BYTES) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount }
+     @Volatile private var closed = false
+ 
+@@ -224,7 +248,7 @@ class PdfPages(file: File) {
+ 
+ /** Pages one under another; pinch (or double-tap) to zoom, then scroll both ways. Pages are re-drawn sharper when zoomed. */
+ @Composable
+-private fun PdfPages(pages: PdfPages, state: androidx.compose.foundation.lazy.LazyListState) {
++private fun PdfPages(pages: PdfPages, state: androidx.compose.foundation.lazy.LazyListState, marks: List<app.smartconvo.engine.Block> = emptyList(), unsure: Boolean = false) {
+     var zoom by remember { mutableFloatStateOf(1f) }
+     BoxWithConstraints(
+         Modifier.fillMaxSize().background(Card2)
+@@ -257,6 +281,8 @@ private fun PdfPages(pages: PdfPages, state: androidx.compose.foundation.lazy.La
+                         contentAlignment = Alignment.Center,
+                     ) {
+                         bmp?.let { Image(it.asImageBitmap(), "Page ${i + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
++                        val here = marks.filter { it.locator.page == i + 1 }
++                        if (here.isNotEmpty()) SourceMarks(here.mapNotNull { it.box }, pages.widths[i], pages.heights[i], unsure)
+                     }
+                 }
+             }
+@@ -264,6 +290,29 @@ private fun PdfPages(pages: PdfPages, state: androidx.compose.foundation.lazy.La
+     }
+ }
+ 
++/**
++ * The cited passages on one page: [boxes] are in page points, scaled to the page as drawn. A small margin
++ * keeps the mark off the letters. Gold fill when dore is sure; an amber outline asks you to check.
++ */
++@Composable
++private fun SourceMarks(boxes: List<app.smartconvo.engine.Box>, pageW: Float, pageH: Float, unsure: Boolean) {
++    val fill = Gold
++    androidx.compose.foundation.Canvas(Modifier.fillMaxSize().semantics { contentDescription = if (unsure) "Source marked, check it" else "Source marked" }) {
++        val pad = 3.dp.toPx()
++        for (b in boxes) {
++            val (l, t, r0, b0) = SourceJump.onPage(b, pageW, pageH, size.width, size.height).let { listOf(it[0], it[1], it[2], it[3]) }
++            val tl = androidx.compose.ui.geometry.Offset(l - pad, t - pad)
++            val sz = androidx.compose.ui.geometry.Size(r0 - l + 2 * pad, b0 - t + 2 * pad)
++            val r = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
++            if (unsure) drawRoundRect(fill, tl, sz, r, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx()))))
++            else {
++                drawRoundRect(fill.copy(alpha = 0.30f), tl, sz, r, blendMode = androidx.compose.ui.graphics.BlendMode.Multiply)
++                drawRect(fill, tl.copy(x = tl.x - 4.dp.toPx()), androidx.compose.ui.geometry.Size(2.5.dp.toPx(), sz.height))
++            }
++        }
++    }
++}
++
+ @Composable
+ private fun PlainText(paragraphs: List<String>) {
+     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
+diff --git a/app/src/main/java/app/smartconvo/ui/ReaderScreen.kt b/app/src/main/java/app/smartconvo/ui/ReaderScreen.kt
+index b689788..fdca6a0 100644
+--- a/app/src/main/java/app/smartconvo/ui/ReaderScreen.kt
++++ b/app/src/main/java/app/smartconvo/ui/ReaderScreen.kt
+@@ -111,7 +111,8 @@ internal fun readerTone(name: String): Tone = when (name) {
+ 
+ /**
+  * Full-screen reading view built from the document's own text (any format), so nothing is opened
+- * outside the app. [focus] is a cited block: the view scrolls to it and marks it.
++ * outside the app. [focus] is a cited block: the view scrolls to it and marks it, and [highlight] lights
++ * the exact cited characters inside it (Spotlight).
+  *
+  * Read along (ideas from ElevenReader and other listening readers, dore's own code and on-device voices):
+  * Listen reads from the top, from where you stopped, or from any passage (long-press → Listen from here);
+@@ -121,7 +122,7 @@ internal fun readerTone(name: String): Tone = when (name) {
+  */
+ @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+ @Composable
+-fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, facts: FactsHook? = null, testing: Boolean = false, onClose: () -> Unit) {
++fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, highlight: IntRange? = null, facts: FactsHook? = null, testing: Boolean = false, onClose: () -> Unit) {
+     val context = androidx.compose.ui.platform.LocalContext.current
+     FullScreen {
+         val items = remember(doc.docId, doc.revision) { readItems(doc) }
+@@ -237,7 +238,7 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, facts: Fa
+                                 val b = item.block
+                                 val now = reading != null && b.ordinal in reading.ordinals
+                                 Passage(
+-                                    b, marked = b.ordinal == focus, reading = now, word = if (now) player?.word else null,
++                                    b, marked = b.ordinal == focus, highlight = if (b.ordinal == focus) highlight else null, reading = now, word = if (now) player?.word else null,
+                                     find = if (matches.getOrNull(matchAt) == i || i in matches) q else "", bookmarked = b.ordinal in marks,
+                                     tone = tone, textSize = vm.readerTextSize, spacing = vm.readerSpacing,
+                                     onTap = { if (player != null) listen(b.ordinal) },
+@@ -432,7 +433,7 @@ internal fun ListenBar(p: app.smartconvo.voice.ReadAloud, onSpeed: (Float) -> Un
+ @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+ @Composable
+ private fun Passage(
+-    b: Block, marked: Boolean, reading: Boolean = false, word: IntRange? = null, find: String = "", bookmarked: Boolean = false,
++    b: Block, marked: Boolean, highlight: IntRange? = null, reading: Boolean = false, word: IntRange? = null, find: String = "", bookmarked: Boolean = false,
+     tone: Tone? = null, textSize: Float = 16f, spacing: Float = 1.6f, onTap: () -> Unit = {}, onHold: () -> Unit = {},
+ ) {
+     val text = tone?.text ?: TextHi
+@@ -451,6 +452,8 @@ private fun Passage(
+             var at = b.text.indexOf(find, ignoreCase = true)
+             while (at >= 0) { addStyle(androidx.compose.ui.text.SpanStyle(background = Gold.copy(alpha = 0.45f)), at, at + find.length); at = b.text.indexOf(find, at + find.length, ignoreCase = true) }
+         }
++        // Spotlight: the exact words the answer quoted.
++        if (highlight != null && highlight.first >= 0 && highlight.last < b.text.length) addStyle(androidx.compose.ui.text.SpanStyle(background = Gold.copy(alpha = 0.40f), fontWeight = FontWeight.SemiBold), highlight.first, highlight.last + 1)
+         if (word != null && word.last < b.text.length) addStyle(androidx.compose.ui.text.SpanStyle(background = Pill.copy(alpha = 0.35f), fontWeight = FontWeight.SemiBold), word.first, word.last + 1)
+     }
+     Box {
+diff --git a/app/src/main/java/app/smartconvo/ui/SourceJump.kt b/app/src/main/java/app/smartconvo/ui/SourceJump.kt
+new file mode 100644
+index 0000000..8086229
+--- /dev/null
++++ b/app/src/main/java/app/smartconvo/ui/SourceJump.kt
+@@ -0,0 +1,86 @@
++package app.smartconvo.ui
++
++import app.smartconvo.engine.AnswerRecord
++import app.smartconvo.engine.Box
++import app.smartconvo.engine.Citation
++import app.smartconvo.engine.Confidence
++import app.smartconvo.engine.DocFormat
++import app.smartconvo.engine.Origin
++
++/**
++ * Spotlight, step 1: tapping an answer's source opens the file at the cited passage with the passage marked,
++ * so the answer can be seen in the file itself.
++ *
++ * Only a citation that still matches the file is marked: its revision must be the current one and the quoted
++ * characters must still be there. Otherwise nothing is lit and the caller says the file changed.
++ */
++internal object SourceJump {
++
++    /** One place to mark: the block, the exact characters, and the block's box on its PDF page when known. */
++    data class Mark(val ordinal: Int, val start: Int, val end: Int, val page: Int?, val box: Box?, val scanned: Boolean)
++
++    /** Citations of [a] in [docId] that still match the current file, in answer order. */
++    fun marks(vm: AppViewModel, a: AnswerRecord, docId: String): List<Mark> {
++        val doc = vm.document(docId) ?: return emptyList()
++        return a.citations.filter { it.docId == docId && fresh(vm, it) }.distinctBy { it.blockOrdinal to it.start }.mapNotNull { c ->
++            val b = doc.blocks.getOrNull(c.blockOrdinal) ?: return@mapNotNull null
++            Mark(c.blockOrdinal, c.start, c.end, c.locator.page ?: b.locator.page, b.box, b.origin != Origin.TYPED)
++        }
++    }
++
++    /** True when the quoted words are still at the cited place in the current revision. */
++    fun fresh(vm: AppViewModel, c: Citation): Boolean {
++        return matches(vm.blockText(c.docId, c.revision, c.blockOrdinal), c)
++    }
++
++    /** [now] is the cited block's current text (null when the revision was replaced or removed). */
++    fun matches(now: String?, c: Citation): Boolean {
++        if (now == null || c.start < 0 || c.end < c.start || c.end > now.length || c.end > c.blockText.length) return false
++        return now.substring(c.start, c.end) == c.spanText
++    }
++
++    /** A cited [box] in page points as a rectangle on a page drawn [w] by [h] pixels: left, top, right, bottom. */
++    fun onPage(box: Box, pageW: Float, pageH: Float, w: Float, h: Float): FloatArray {
++        val sx = w / pageW; val sy = h / pageH
++        return floatArrayOf((box.x0 * sx).coerceIn(0f, w), (box.y0 * sy).coerceIn(0f, h), (box.x1 * sx).coerceIn(0f, w), (box.y1 * sy).coerceIn(0f, h))
++    }
++
++    /**
++     * Where the first (or [pick]ed) source of [a] opens, or null when it no longer matches the file.
++     * A kept PDF opens on its page with every cited passage on it marked; any other file opens in dore's
++     * text view at the exact words, so the place is never lost to another app.
++     */
++    fun dest(vm: AppViewModel, a: AnswerRecord, pick: Citation? = null): Dest? {
++        val c = pick ?: a.citations.firstOrNull() ?: return null
++        if (!fresh(vm, c)) return null
++        val doc = vm.document(c.docId) ?: return null
++        val unsure = a.confidence == Confidence.UNSURE
++        return if (doc.format == DocFormat.PDF && vm.originals.has(c.docId)) {
++            val marks = marks(vm, a, c.docId)
++            Dest.FileView(c.docId, page = c.locator.page ?: doc.blocks.getOrNull(c.blockOrdinal)?.locator?.page, marks = marks.map { it.ordinal }, unsure = unsure)
++        } else {
++            Dest.WhatDoreRead(c.docId, c.blockOrdinal, start = c.start, end = c.end)
++        }
++    }
++
++    /** Where a single cited block (a key fact) opens: its PDF page with the block marked, or the text view at it. */
++    fun block(vm: AppViewModel, docId: String, ordinal: Int?): Dest {
++        val doc = vm.document(docId)
++        val b = ordinal?.let { doc?.blocks?.getOrNull(it) }
++        return when {
++            doc?.format == DocFormat.PDF && vm.originals.has(docId) -> Dest.FileView(docId, page = b?.locator?.page, marks = listOfNotNull(b?.ordinal))
++            vm.originals.has(docId) && b == null -> Dest.FileView(docId)
++            else -> Dest.WhatDoreRead(docId, ordinal)
++        }
++    }
++
++    /** Opens the source, or says why it can't be shown as proof. */
++    fun open(vm: AppViewModel, nav: Navigator, context: android.content.Context, a: AnswerRecord, pick: Citation? = null) {
++        val c = pick ?: a.citations.firstOrNull() ?: return
++        val d = dest(vm, a, pick)
++        if (d != null) { nav.push(d); return }
++        android.widget.Toast.makeText(context, "This file changed since this answer. Ask again to see the current page.", android.widget.Toast.LENGTH_LONG).show()
++        // Still let them look at the file, unmarked.
++        if (vm.document(c.docId) != null) nav.push(if (vm.originals.has(c.docId)) Dest.FileView(c.docId) else Dest.WhatDoreRead(c.docId))
++    }
++}
+diff --git a/app/src/main/java/app/smartconvo/ui/SpaceScreen.kt b/app/src/main/java/app/smartconvo/ui/SpaceScreen.kt
+index 241eca7..746e5dd 100644
+--- a/app/src/main/java/app/smartconvo/ui/SpaceScreen.kt
++++ b/app/src/main/java/app/smartconvo/ui/SpaceScreen.kt
+@@ -237,7 +237,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
+                         onClick = { if (selected.isNotEmpty()) toggle(d.docId) else opened = if (opened == d.docId) null else d.docId },
+                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
+                         onTalk = { nav.push(Dest.Talk(d.docId)) }, onChat = { onOpen(d.docId) },
+-                        onSource = { ordinal -> if (vm.originals.has(d.docId)) nav.push(Dest.FileView(d.docId)) else nav.push(Dest.WhatDoreRead(d.docId, ordinal)) },
++                        onSource = { ordinal -> nav.push(SourceJump.block(vm, d.docId, ordinal)) },
+                         modifier = Modifier.riseIn(3 + i.coerceAtMost(8)),
+                     )
+                 }
+diff --git a/app/src/main/java/app/smartconvo/ui/TalkScreen.kt b/app/src/main/java/app/smartconvo/ui/TalkScreen.kt
+index 3dfca77..e6066c5 100644
+--- a/app/src/main/java/app/smartconvo/ui/TalkScreen.kt
++++ b/app/src/main/java/app/smartconvo/ui/TalkScreen.kt
+@@ -399,10 +399,11 @@ private fun Exchange(vm: AppViewModel, turn: ChatTurn, heard: String) {
+                 fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp,
+                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+             )
++            val ctx = LocalContext.current
+             a.citations.firstOrNull()?.let { c ->
+                 Row(
+                     Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).border(1.dp, Line, RoundedCornerShape(18.dp))
+-                        .clickable { if (vm.originals.has(c.docId)) nav.push(Dest.FileView(c.docId)) else nav.push(Dest.WhatDoreRead(c.docId, c.blockOrdinal)) }
++                        .clickable { SourceJump.open(vm, nav, ctx, a, c) }
+                         .semantics { role = Role.Button }.padding(14.dp),
+                     verticalAlignment = Alignment.CenterVertically,
+                 ) {
+diff --git a/app/src/test/java/app/smartconvo/ui/ScreensShotTest.kt b/app/src/test/java/app/smartconvo/ui/ScreensShotTest.kt
+index 30d5df1..b12abf5 100644
+--- a/app/src/test/java/app/smartconvo/ui/ScreensShotTest.kt
++++ b/app/src/test/java/app/smartconvo/ui/ScreensShotTest.kt
+@@ -85,7 +85,13 @@ class ScreensShotTest {
+     }
+     @Test fun whatDoreRead() {
+         val v = vm(); val doc = v.documents.first { it.name.startsWith("Statement") }
+-        shot("05-what-dore-read") { ReaderScreen(doc, null, FactsHook(v.factsVersion, { v.keyFacts(doc) }, { v.factHistory(doc, it) }, { l, x -> v.correctFact(doc, l, x) }, { v.undoFact(doc, it) }), testing = true) {} }
++        shot("05-what-dore-read") { ReaderScreen(v, doc, null, facts = FactsHook(v.factsVersion, { v.keyFacts(doc) }, { v.factHistory(doc, it) }, { l, x -> v.correctFact(doc, l, x) }, { v.undoFact(doc, it) }), testing = true) {} }
++    }
++    /** Spotlight: the text view opened from an answer, at the cited passage with the quoted words lit. */
++    @Test fun whatDoreReadAtSource() {
++        val v = vm(); val doc = v.documents.first { it.name.startsWith("Statement") }
++        val b = doc.blocks.first { it.kind == app.smartconvo.engine.BlockKind.PARAGRAPH || it.kind == app.smartconvo.engine.BlockKind.LINE }
++        shot("05b-what-dore-read-source") { ReaderScreen(v, doc, b.ordinal, highlight = 0 until minOf(12, b.text.length)) {} }
+     }
+     private fun lake(h: Hour) {
+         rule.setContent { SmartConvoTheme(false) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size(390.dp, 505.dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides true) { Scene(h, androidx.compose.ui.Modifier.size(390.dp, 505.dp)) } } } }
+diff --git a/app/src/test/java/app/smartconvo/ui/SourceJumpTest.kt b/app/src/test/java/app/smartconvo/ui/SourceJumpTest.kt
+new file mode 100644
+index 0000000..257d26a
+--- /dev/null
++++ b/app/src/test/java/app/smartconvo/ui/SourceJumpTest.kt
+@@ -0,0 +1,43 @@
++package app.smartconvo.ui
++
++import app.smartconvo.engine.Box
++import app.smartconvo.engine.Citation
++import app.smartconvo.engine.SourceLocator
++import org.junit.Assert.assertArrayEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++/** Spotlight step 1: a source is only marked when the quoted words are still there, and lands on the right spot. */
++class SourceJumpTest {
++    private val text = "The first shuttle leaves Pine Lodge at 5:40 am."
++    private fun cite(start: Int, end: Int, block: String = text) =
++        Citation("d1", 1, "Guide.pdf", 3, SourceLocator(page = 2), start, end, block)
++
++    @Test fun samePassageMatches() {
++        val at = text.indexOf("5:40 am")
++        assertTrue(SourceJump.matches(text, cite(at, at + 7)))
++    }
++
++    @Test fun replacedOrRemovedFileDoesNotMatch() {
++        val at = text.indexOf("5:40 am")
++        assertFalse(SourceJump.matches(null, cite(at, at + 7)))
++        assertFalse(SourceJump.matches("The first shuttle leaves Pine Lodge at 6:10 am.", cite(at, at + 7)))
++    }
++
++    @Test fun outOfRangeSpanDoesNotMatch() {
++        assertFalse(SourceJump.matches("short", cite(30, 37)))
++        assertFalse(SourceJump.matches(text, cite(10, 5)))
++    }
++
++    @Test fun boxScalesFromPointsToTheDrawnPage() {
++        // A4 page (595 x 842 pt) drawn at 1190 x 1684 px: everything doubles.
++        val r = SourceJump.onPage(Box(72f, 100f, 300f, 120f), 595f, 842f, 1190f, 1684f)
++        assertArrayEquals(floatArrayOf(144f, 200f, 600f, 240f), r, 0.01f)
++    }
++
++    @Test fun boxIsKeptOnThePage() {
++        val r = SourceJump.onPage(Box(-5f, 830f, 700f, 900f), 595f, 842f, 595f, 842f)
++        assertArrayEquals(floatArrayOf(0f, 830f, 595f, 842f), r, 0.01f)
++    }
++}
+-- 
+2.43.0
+
