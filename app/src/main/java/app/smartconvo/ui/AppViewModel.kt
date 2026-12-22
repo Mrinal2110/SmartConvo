@@ -742,7 +742,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             val text = PdfBoxTextSource().read(b)
                             pageOcr.fill(b, text) { done, total -> stage(ImportStage.SCAN, done.toFloat() / total) }
                         }
-                        Importer.extract(name, bytes, source)
+                        pageOcr.withImages({ done, total -> stage(ImportStage.SCAN, done.toFloat() / total.coerceAtLeast(1)) }) { images -> Importer.extract(name, bytes, source, images) }
                     }
                     stage(ImportStage.INDEX)
                     when (val r = if (replaceDocId != null) lib.replace(replaceDocId, extracted) else lib.add(extracted)) {
@@ -799,7 +799,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         viewModelScope.launch(Dispatchers.Main) { backgroundReading[docId] = done.toFloat() / total.coerceAtLeast(1) to "page ${done + 1} of $total" }
                     }
                 }
-                val full = Importer.extract(name, bytes, source)
+                // The pictures inside a Word or PowerPoint file are read the same way.
+                val full = pageOcr.withImages({ done, total ->
+                    viewModelScope.launch(Dispatchers.Main) { backgroundReading[docId] = done.toFloat() / total.coerceAtLeast(1) to "picture ${done + 1} of $total" }
+                }) { images -> Importer.extract(name, bytes, source, images) }
                 lib.replace(docId, full)
             } catch (e: Exception) {
                 // The typed text stays usable; the scanned pages are reported as unreadable on the row.
