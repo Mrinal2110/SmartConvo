@@ -54,6 +54,8 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         }
         if (route in WHOLE_ROUTES || whole.outcome == Outcome.UNSUPPORTED) return null
         val asked = parse(q)
+        // dore asked which price to compare: that is the answer until the person says.
+        if (route == "folder-hops" && whole.outcome == Outcome.CLARIFICATION) return null
         // "Which agreement has the lower deposit?" already weighed the files against each other.
         val weighed = route == "folder-hops" && ok(whole) && citesAll(whole, docs.map { it.docId })
         if (weighed && asked.op != Op.MOST && asked.op != Op.LEAST) { focus = null; return null }
@@ -112,6 +114,7 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         // "Which invoice is higher?": bills are weighed by what they come to.
         WHICH.find(s)?.takeIf { m -> BILL.containsMatchIn(m.groupValues[1]) && topic(m.groupValues[4]) == null }
             ?.let { m -> return Asked("What is the total?", if (m.groupValues[3].lowercase() in LEAST) Op.LEAST else Op.MOST, "total") }
+        LIGHTEST.find(s)?.let { m -> return Asked("What is the weight?", if (m.groupValues[1].lowercase().startsWith("light")) Op.LEAST else Op.MOST, "weight") }
         WHICH.find(s)?.let { m ->
             val after = topic(m.groupValues[4])
             val before = topic(m.groupValues[1])?.takeIf { t -> Text.contentTokens(t).any { it !in ABOUT_FILES } }
@@ -330,6 +333,7 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         private val COMPARE = Regex("(?i)^(?:can you |could you |please )*compare\\s+(.+)$")
         private val DIFFERENCE = Regex("(?i)\\bdifference\\s+(?:in|between|of)\\s+(.+)$")
         private val WHICH = Regex("(?i)^(?:and )?which\\s+((?:\\w+\\s+)?\\w+?)\\s+(?:(has|have|is|are|gives?|offers?|pays?|charges?|asks?)\\s+)(?:for\\s+)?(?:the\\s+|a\\s+)?(higher|highest|lower|lowest|more|most|less|least|bigger|biggest|larger|largest|smaller|smallest|longer|longest|shorter|shortest|cheaper|cheapest|costlier)\\b\\s*(.*)$")
+        private val LIGHTEST = Regex("(?i)^(?:and )?which\\b.{0,30}\\b(lighter|lightest|heavier|heaviest)$")
         private val LEAST = setOf("lower", "lowest", "less", "least", "smaller", "smallest", "shorter", "shortest", "cheaper", "cheapest")
         private val OTHER_FILE = Regex("(?i)\\b(?:the )?other (?:one|file|document|agreement|offer|contract)\\b")
         private val THIS_FILE = Regex("(?i)\\b(?:the|this|my|each)\\s+(?:file|document|agreement|contract|letter|offer|invoice|bill|quote|quotation|policy|report|statement|payslip|lease)\\b(?!\\s+(?:number|no|date|amount|total|value|id)\\b)")

@@ -1,0 +1,22 @@
+# Written before the first run. File, question, what the answer must hold (&& = all, || = either, ! = must not), page.
+# The words asked for in the lines marked "picture" are only in a picture.
+# "known miss": not answered yet. It must then say so or ask back, never answer wrongly.
+Water-Notice.pdf	what is the helpline number?	1800 555 0142	1	picture
+Water-Notice.pdf	when is there no water supply?	14 May	1	picture	known miss
+Water-Notice.pdf	who is the contact person	Suresh Naik	1	picture
+Water-Notice.pdf	what is the tanker timing	7 am	1	picture
+Water-Notice.pdf	who will clean the tank?	Clearwell	1	typed
+Water-Notice.pdf	when is the next cleaning	November 2026	1	typed
+Yoga-Brochure.pdf	how much is the Regular plan?	2,700&&!1,500	2	picture
+Yoga-Brochure.pdf	what is the price of the family plan	3,900	2	picture
+Yoga-Brochure.pdf	how many classes are in the Starter plan	8&&!16	2	picture
+Yoga-Brochure.pdf	on which day are you closed?	Monday	3	typed	known miss
+Yoga-Brochure.pdf	how much does it cost to rent a mat	50	3	typed	known miss
+Receipt-Searchable.pdf	what is the receipt number	MR-5521	1	typed
+Receipt-Searchable.pdf	how much was paid	4,250	1	typed	known miss
+Complaint-Letter.pdf	what is the order id	HX-70418	1	picture
+Complaint-Letter.pdf	what is the tracking code	SP99213X	1	picture
+Complaint-Letter.pdf	which courier is it	Swift Parcel	1	picture
+Complaint-Letter.pdf	when is it expected?	22 July 2026	1	picture
+Complaint-Letter.pdf	who is the seller	Oakridge Books	1	typed
+Complaint-Letter.pdf	who wrote the letter	Anil Deshpande	1	typed	known miss

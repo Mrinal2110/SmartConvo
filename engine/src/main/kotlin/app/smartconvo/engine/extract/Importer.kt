@@ -18,6 +18,8 @@ data class PdfText(
     val unclearWords: List<String> = emptyList(),
     /** 1-based OCR page to the reader's mean word confidence on it (0..1). */
     val ocrConfidence: Map<Int, Float> = emptyMap(),
+    /** Words read in pictures on pages that also have typed text; null when no picture has been looked at yet. */
+    val pictures: List<PictureWords>? = null,
 )
 
 fun interface PdfTextSource {
@@ -73,7 +75,7 @@ object Importer {
                     if (text.unreadScanPages.isNotEmpty()) add("Couldn't read the scan on page ${text.unreadScanPages.joinToString(", ")}. It may be handwriting or a language other than English.")
                     if (text.unclearWords.isNotEmpty()) add(OcrPages.UNCLEAR_NOTE + text.unclearWords.joinToString(", "))
                 }
-                val marked = markOcr(doc, text)
+                val marked = PictureText.add(markOcr(doc, text), text)
                 if (notes.isEmpty()) marked else marked.copy(notes = marked.notes.copy(warnings = marked.notes.warnings + notes))
             }
         }
