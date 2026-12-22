@@ -53,7 +53,7 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
             return ask(other, again).takeIf(::ok)?.also { focus = other.docId; lastBase = again }?.let { named(other, it) }
         }
         if (route in WHOLE_ROUTES || whole.outcome == Outcome.UNSUPPORTED) return null
-        val asked = parse(q)
+        val asked = parse(q, docs)
         // dore asked which price to compare: that is the answer until the person says.
         if (route == "folder-hops" && whole.outcome == Outcome.CLARIFICATION) return null
         // "Which agreement has the lower deposit?" already weighed the files against each other.
@@ -64,6 +64,14 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         // "How long is the agreement?": nothing but the files' own kind to go by.
         if (docs.none { d -> words.any { has(idx, d, it) } }) words = Text.contentTokens(asked.base).distinct()
         if (words.isEmpty()) return null
+
+        // "Does it come with a landline?": no file has the word that matters, only "come" or "with".
+        if (YES_NO.containsMatchIn(q) && words.any { it !in LIGHT } && words.filter { it !in LIGHT }.all { w -> docs.none { d -> has(idx, d, w) } }) {
+            focus = null
+            if (whole.outcome != Outcome.ANSWERED || route in OWN_RULES) return null
+            val t = "I couldn't find ${words.last { it !in LIGHT }} in these files."
+            return AnswerRecord(Outcome.MISSING, t, t)
+        }
 
         // A file named in the question.
         val picked = named(q, docs)
@@ -93,7 +101,13 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         val good = said.filter { it.covered >= maxOf(top - 1, (words.size + 1) / 2, 1) }
         if (good.isEmpty()) return null
         if (good.size == 1 && asked.op == Op.NONE) {
-            // One file has it. Keep the tag's own answer when it found it there too.
+            // One file has it. Another that speaks of the same thing in other words is shown by its own line, never passed over.
+            closest(words, good[0], from)?.let { near ->
+                val a = good[0].answer
+                val lines = listOf(line(title(good[0].doc), a.display)) + near.map { (d, c) -> "• ${title(d)}, closest line: ${c.spanText.replace(Regex("\\s+"), " ").trim()}" }
+                return a.copy(display = lines.joinToString("\n"), speech = lines.joinToString(" ") { it.removePrefix("• ") }, citations = a.citations.take(1) + near.map { it.second } + a.citations.drop(1))
+            }
+            // Keep the tag's own answer when it found it there too.
             return if (ok(whole) && whole.citations.any { it.docId == good[0].doc.docId }) null
                 else if (ok(whole) && covered(words, whole) >= good[0].covered) null else good[0].answer
         }
@@ -107,14 +121,20 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
 
     // ------------------------------------------------------------------ the question
 
-    private fun parse(q: String): Asked {
+    private fun parse(q: String, docs: List<DocumentRevision>): Asked {
         val s = q.trim().trimEnd('?', '.', ' ')
         DIFFERENCE.find(s)?.let { m -> topic(m.groupValues[1])?.let { return Asked("What is the $it?", Op.DIFFERENCE, it) } }
         COMPARE.find(s)?.let { m -> topic(m.groupValues[1])?.let { return Asked("What is the $it?", Op.EACH, it) } }
         // "Which invoice is higher?": bills are weighed by what they come to.
         WHICH.find(s)?.takeIf { m -> BILL.containsMatchIn(m.groupValues[1]) && topic(m.groupValues[4]) == null }
             ?.let { m -> return Asked("What is the total?", if (m.groupValues[3].lowercase() in LEAST) Op.LEAST else Op.MOST, "total") }
-        LIGHTEST.find(s)?.let { m -> return Asked("What is the weight?", if (m.groupValues[1].lowercase().startsWith("light")) Op.LEAST else Op.MOST, "weight") }
+        MEASURED.find(s)?.let { m ->
+            val adj = m.groupValues[1].lowercase()
+            if (adj.startsWith("light")) return Asked("What is the weight?", Op.LEAST, "weight")
+            if (adj.startsWith("heav")) return Asked("What is the weight?", Op.MOST, "weight")
+            // "Faster" is the speed where the files give one; a delivery time is weighed by the folder's own comparison.
+            if (docs.all { "speed" in wordsOf(it) }) return Asked("What is the speed?", if (adj.startsWith("fast")) Op.MOST else Op.LEAST, "speed")
+        }
         WHICH.find(s)?.let { m ->
             val after = topic(m.groupValues[4])
             val before = topic(m.groupValues[1])?.takeIf { t -> Text.contentTokens(t).any { it !in ABOUT_FILES } }
@@ -200,6 +220,18 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
     private fun covered(words: List<String>, a: AnswerRecord): Int {
         val t = Text.tokens(a.display + " " + a.citations.joinToString(" ") { it.blockText.take(2000) + " " + (it.locator.heading ?: "") }).toSet()
         return words.count { w -> (Synonyms.expand(w) + WordFamilies.of(w).map(Text::stem)).any { it in t } }
+    }
+
+    /** The one line of each other file that holds the telling word of the question which the answer turned on ("caterer"). */
+    private fun closest(words: List<String>, said: Said, from: List<DocumentRevision>): List<Pair<DocumentRevision, Citation>>? {
+        val c0 = said.answer.citations.first()
+        val inAnswer = Text.contentTokens(c0.spanText).toSet()
+        val key = words.filter { it.length >= 6 && it in inAnswer && !Synonyms.isFieldWord(it) }.maxByOrNull { it.length } ?: return null
+        return from.filter { it.docId != said.doc.docId }.mapNotNull { d ->
+            val hits = d.blocks.filter { it.kind != BlockKind.HEADING && it.kind != BlockKind.FURNITURE && it.kind != BlockKind.CELL }
+                .flatMap { b -> Text.sentences(b.text).filter { r -> key in Text.contentTokens(b.text.substring(r.first, r.last + 1)) }.map { b to it } }
+            hits.singleOrNull()?.let { (b, r) -> d to Citation(d.docId, d.revision, d.name, b.ordinal, b.locator, r.first, r.last + 1, b.text) }
+        }.takeIf { it.isNotEmpty() && it.size <= 3 }
     }
 
     // ------------------------------------------------------------------ the reply
@@ -305,8 +337,14 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
     private fun points(d: DocumentRevision): Map<String, Point> {
         val out = LinkedHashMap<String, Point>()
         Agreements.of(d).prose.forEach { (t, c) -> out[t.name] = Point(t.label, c.value, Citation(d.docId, d.revision, d.name, c.block.ordinal, c.block.locator, c.range.first, c.range.last + 1, c.block.text)) }
+        // A two-column table is a list of labels and values ("Speed | 200 Mbps"); a wider one holds rows of items.
+        val pairs = d.blocks.filter { it.kind == BlockKind.CELL }.groupBy { it.locator.table }.filterValues { cs -> cs.all { (it.locator.column ?: 0) < 2 } }.keys
+        for ((_, row) in d.blocks.filter { it.kind == BlockKind.CELL && it.locator.table in pairs && it.role != "HEADER" }.groupBy { it.locator.table to it.locator.row }) {
+            val (a, b) = row.takeIf { it.size == 2 } ?: continue
+            if (a.text.any(Char::isLetter) && a.text.length <= 40 && b.text.length <= 60) out.putIfAbsent(Text.contentTokens(a.text).sorted().joinToString(" "), Point(a.text.trim(), b.text.trim(), Citation(d.docId, d.revision, d.name, b.ordinal, b.locator, 0, b.text.length, b.text)))
+        }
         val fields = engines.getOrPut(d.docId) { engineFor(d.docId) }.fieldsInScope()
-            .filter { it.labelTokens.isNotEmpty() && it.value.isNotBlank() && it.value.length <= 60 && '\n' !in it.value && it.citation.locator.row.let { r -> r == null || d.blocks[it.citation.blockOrdinal].kind != BlockKind.CELL } }
+            .filter { !it.label.trim().last().isDigit() && it.labelTokens.isNotEmpty() && it.value.isNotBlank() && it.value.length <= 60 && '\n' !in it.value && it.citation.locator.row.let { r -> r == null || d.blocks[it.citation.blockOrdinal].kind != BlockKind.CELL } }
         for ((k, fs) in fields.groupBy { it.labelTokens.sorted().joinToString(" ") }) {
             val f = fs.distinctBy { it.value }.singleOrNull() ?: continue
             out.putIfAbsent(k, Point(f.label.trim(), f.value.trim(), f.citation))
@@ -333,7 +371,7 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         private val COMPARE = Regex("(?i)^(?:can you |could you |please )*compare\\s+(.+)$")
         private val DIFFERENCE = Regex("(?i)\\bdifference\\s+(?:in|between|of)\\s+(.+)$")
         private val WHICH = Regex("(?i)^(?:and )?which\\s+((?:\\w+\\s+)?\\w+?)\\s+(?:(has|have|is|are|gives?|offers?|pays?|charges?|asks?)\\s+)(?:for\\s+)?(?:the\\s+|a\\s+)?(higher|highest|lower|lowest|more|most|less|least|bigger|biggest|larger|largest|smaller|smallest|longer|longest|shorter|shortest|cheaper|cheapest|costlier)\\b\\s*(.*)$")
-        private val LIGHTEST = Regex("(?i)^(?:and )?which\\b.{0,30}\\b(lighter|lightest|heavier|heaviest)$")
+        private val MEASURED = Regex("(?i)^(?:and )?which\\b.{0,30}\\b(lighter|lightest|heavier|heaviest|faster|fastest|slower|slowest)$")
         private val LEAST = setOf("lower", "lowest", "less", "least", "smaller", "smallest", "shorter", "shortest", "cheaper", "cheapest")
         private val OTHER_FILE = Regex("(?i)\\b(?:the )?other (?:one|file|document|agreement|offer|contract)\\b")
         private val THIS_FILE = Regex("(?i)\\b(?:the|this|my|each)\\s+(?:file|document|agreement|contract|letter|offer|invoice|bill|quote|quotation|policy|report|statement|payslip|lease)\\b(?!\\s+(?:number|no|date|amount|total|value|id)\\b)")
@@ -341,6 +379,10 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         private val FOLLOW_UP = Regex("(?i)^(?:and|what about|how about|also)\\b|\\b(?:it|its|he|she|his|her|their|they|this|that)\\b")
         private val PREPOSITION = Regex("(?i)\\s+(?:in|at|for|of|from|on|with|by)\\s+")
         private val PLACE_KINDS = listOf("flat", "house", "home", "shop", "office", "apartment", "property", "place", "unit", "room", "invoice", "bill", "quote", "quotation", "handbook", "manual", "policy", "lease", "report", "statement", "job", "company").map(Text::stem).toSet()
+        private val LIGHT = listOf("come", "get", "have", "give", "take", "make", "need", "want", "include", "included", "bring", "keep", "use", "there", "offer", "provide", "allow", "allowed").map(Text::stem).toSet()
+        /** Steps that read a value by a rule of their own, whatever words the question used. */
+        private val OWN_RULES = setOf("medical", "invoice", "holder", "statement-field", "tax-bill", "label", "table", "table-engine", "folder-hops", "plan")
+        private val YES_NO = Regex("(?i)^(?:does|do|did|is|are|can|has|have|will)\\b")
         private val BILL = Regex("(?i)^(?:invoice|bill|quote|quotation|receipt|estimate)$")
         private val WORD = Regex("\\p{L}[\\p{L}\\p{M}]{2,}")
         private val CASH = Regex("(?i)(?:Rs\\.?|INR|₹|\\$|€|£)\\s*\\d+(?:,\\d+)*(?:\\.\\d{1,2})?")
