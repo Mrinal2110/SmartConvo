@@ -28,7 +28,7 @@ object RowLookup {
     /** Everyday words for the words data sets use in column names. Read from knowledge/tables.json. */
     private val SYN: Map<String, List<String>> by lazy {
         @Suppress("UNCHECKED_CAST")
-        val raw = RowLookup::class.java.classLoader!!.getResourceAsStream("knowledge/tables.json")?.bufferedReader(Charsets.UTF_8)?.use { app.smartconvo.engine.knowledge.Json.parse(it.readText()) as Map<String, Any?> }
+        val raw = app.smartconvo.engine.knowledge.Packed.open("tables.json")?.bufferedReader(Charsets.UTF_8)?.use { app.smartconvo.engine.knowledge.Json.parse(it.readText()) as Map<String, Any?> }
         @Suppress("UNCHECKED_CAST")
         (raw?.get("column_words") as? Map<String, List<String>>).orEmpty()
     }

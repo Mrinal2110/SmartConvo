@@ -185,7 +185,7 @@ object TxtExtractor {
             .onUnmappableCharacter(CodingErrorAction.REPORT)
             .decode(ByteBuffer.wrap(bytes)).toString().trimStart('﻿')
     } catch (e: CharacterCodingException) {
-        throw ImportException("The text file uses an encoding SmartConvo cannot read. Save a UTF-8 copy and import that.")
+        throw ImportException("The text file uses an encoding dore cannot read. Save a UTF-8 copy and import that.")
     }
 }
 

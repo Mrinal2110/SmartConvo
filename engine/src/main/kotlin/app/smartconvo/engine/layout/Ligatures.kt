@@ -12,7 +12,7 @@ object Ligatures {
     private val CANDIDATES = listOf("ti", "fi", "ff", "fl", "ft", "tt", "ffi", "ffl", "")
 
     private val words: Set<String> by lazy {
-        val stream = Ligatures::class.java.getResourceAsStream("/app/smartconvo/engine/ligature-words.txt.gz") ?: return@lazy emptySet()
+        val stream = app.smartconvo.engine.knowledge.Packed.open("ligature-words.txt.gz") ?: return@lazy emptySet()
         GZIPInputStream(stream).bufferedReader().useLines { it.toHashSet() }
     }
 

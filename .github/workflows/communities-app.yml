@@ -25,7 +25,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # only for the test pre-release below
+      contents: read
       id-token: write   # only to upload the tester build for Settings > Check for updates
     timeout-minutes: 60
     env:
@@ -66,6 +66,7 @@ jobs:
           task=assembleRelease; [ "$BUILD_TYPE" = debug ] && task=assembleDebug
           # Sideloaded tester builds skip Play Integrity (it only vouches for Google Play installs): -Pdore.appCheck=off.
           props=(--console=plain -Pdore.communities=true -Pdore.appCheck=off -Pdore.buildNumber="$GITHUB_RUN_NUMBER" -Pdore.webClientId="${{ vars.DORE_WEB_CLIENT_ID || '27191889478-69nan5dml1kd8jk319s31nvoqj79bt7k.apps.googleusercontent.com' }}" -Pdore.apiUrl="${{ inputs.api_url || vars.DORE_API_URL || 'https://dore-api-27191889478.us-central1.run.app' }}")
+          printf '%s\n' "${props[@]}" > "$RUNNER_TEMP/props.txt"
           # "plain": this app came from the QR code. It only counts installs; nothing in the app opens Community.
           ./gradlew ":app:$task" "${props[@]}" -Pdore.installCode=plain
           apk=$(ls app/build/outputs/apk/$BUILD_TYPE/*.apk | head -1)
@@ -113,35 +114,7 @@ jobs:
           apkleaks -f out/dore-communities-test.apk -o "$RUNNER_TEMP/apkleaks.txt" || true
           { echo "### apkleaks (secret scan of the Community test APK)"; echo '```'; cat "$RUNNER_TEMP/apkleaks.txt" 2>/dev/null || echo "no report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/apkleaks.txt" 2>/dev/null || true
-      - name: Keep the Communities test APK and its R8 mapping (to read crash reports)
-        uses: actions/upload-artifact@v4
-        continue-on-error: true # artifact storage can be full; the pre-release below still carries the APK
-        with:
-          name: dore-communities-test-apk
-          path: |
-            out/dore-communities-test.apk
-            ${{ runner.temp }}/mapping.txt
-          retention-days: 30
-      - name: Publish the test APK as a pre-release (private repo; easy to download on a phone)
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # One version for every app: design/version.json ("dore beta 0.8.0").
-          ver=$(python3 -c "import json;print(json.load(open('design/version.json'))['versionName'])")
-          name=$(python3 -c "import json;print(json.load(open('design/version.json'))['name'])")
-          tag="dore-${ver}-${GITHUB_SHA::7}"
-          cp out/dore-communities-test.apk "out/dore-${ver}.apk"
-          # A rebuild of the same commit (e.g. to publish to testers again) reuses its release.
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" "out/dore-${ver}.apk" --repo "$GITHUB_REPOSITORY" --clobber
-            [ -f "$RUNNER_TEMP/mapping.txt" ] && gh release upload "$tag" "$RUNNER_TEMP/mapping.txt" --repo "$GITHUB_REPOSITORY" --clobber
-            exit 0
-          fi
-          extra=(); [ -f "$RUNNER_TEMP/mapping.txt" ] && extra=("$RUNNER_TEMP/mapping.txt")
-          gh release create "$tag" "out/dore-${ver}.apk" "${extra[@]}" --repo "$GITHUB_REPOSITORY" --prerelease \
-            --target "$GITHUB_SHA" --title "${name} (${GITHUB_SHA::7})" \
-            --notes "${name} (${BUILD_TYPE} build, build ${GITHUB_RUN_NUMBER}): fast release build (shrunk, not debuggable), long documents no longer capped or crashing, all Home and engine fixes on main. Signed with the DoRe key; installs over earlier tester builds."
+      # The app and its R8 mapping go to the private bucket only: no artifact and no release on this repository.
       # Settings > Check for updates: the APK and app/latest.json go to the Community bucket; the cloud hands
       # signed-in testers a 10-minute link (/v1/c/app/latest). Skipped, never failing the build, without GCP access.
       - name: Sign in to Google Cloud (tester updates)
@@ -156,7 +129,6 @@ jobs:
         if: steps.gcp.outcome == 'success'
       - name: Offer this build to testers (Settings > Check for updates)
         if: steps.gcp.outcome == 'success'
-        continue-on-error: true
         env:
           BUCKET: ${{ vars.DORE_BUCKET }}
         run: |
@@ -164,10 +136,12 @@ jobs:
           path="app/dore-${ver}-${GITHUB_RUN_NUMBER}.apk"
           apk=out/dore-communities-test.apk
           gcloud storage cp "$apk" "gs://${BUCKET}/${path}" --content-type=application/vnd.android.package-archive
+          # To read crash reports; no link ever leads to it.
+          [ -f "$RUNNER_TEMP/mapping.txt" ] && gcloud storage cp "$RUNNER_TEMP/mapping.txt" "gs://${BUCKET}/app/mapping/${GITHUB_RUN_NUMBER}.txt" --content-type=text/plain
           python3 - "$apk" "$path" "$ver" > latest.json <<'PY'
           import hashlib, json, os, sys
           apk, path, ver = sys.argv[1:]
-          print(json.dumps({"build": int(os.environ["GITHUB_RUN_NUMBER"]), "version_name": ver, "commit": os.environ["GITHUB_SHA"],
+          print(json.dumps({"build": int(os.environ["GITHUB_RUN_NUMBER"]), "version_name": ver,
                             "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest(), "size": os.path.getsize(apk), "path": path}))
           PY
           # Written last, so testers are only offered a build whose APK is already there.

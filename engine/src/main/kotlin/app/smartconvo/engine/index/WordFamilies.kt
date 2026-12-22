@@ -9,7 +9,7 @@ import java.util.zip.GZIPInputStream
  */
 object WordFamilies {
     private val byStem: Map<String, List<List<String>>> by lazy {
-        val stream = WordFamilies::class.java.getResourceAsStream("/app/smartconvo/engine/word-families.txt.gz") ?: return@lazy emptyMap()
+        val stream = app.smartconvo.engine.knowledge.Packed.open("word-families.txt.gz") ?: return@lazy emptyMap()
         val out = HashMap<String, MutableList<List<String>>>()
         GZIPInputStream(stream).bufferedReader().useLines { lines ->
             for (line in lines) {
