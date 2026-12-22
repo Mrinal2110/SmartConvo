@@ -118,7 +118,7 @@ fun BackButton(onClick: () -> Unit, tint: Color = TextHi) {
 @Composable
 internal fun PlaceAction(icon: Int, description: String, fill: Color = Card, ink: Color = TextHi, onClick: () -> Unit) {
     Box(
-        Modifier.size(BAR_BUTTON).clip(CircleShape).background(fill).pressable(label = description, onClick = onClick)
+        Modifier.size(BAR_BUTTON).clip(RoundedCornerShape(14.dp)).background(fill).pressable(label = description, onClick = onClick)
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) { Icon(painterResource(icon), null, Modifier.size(22.dp), tint = ink) }
@@ -150,22 +150,22 @@ internal fun PlaceTopBar(
         Spacer(Modifier.width(8.dp))
         Box {
             PlaceAction(app.smartconvo.R.drawable.nk_person, if (profileDot) "Profile and settings, new in your inbox" else "Profile and settings", fill, ink) { shell.onProfile() }
-            if (profileDot) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(9.dp).clip(CircleShape).background(GoldText))
+            if (profileDot) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(9.dp).clip(CircleShape).background(Gold))
         }
     }
 }
 
-/** Small caps label over a group ("CATEGORY", "POPULAR THIS WEEK"). */
+/** The heading over a group, in plain sentence case with the same space above each one (visual rules, 22 Dec). */
 @Composable
-fun Overline(text: String, modifier: Modifier = Modifier, color: Color = Muted) {
-    Text(text.uppercase(), style = Type.overline.copy(fontWeight = FontWeight.Bold), color = color, modifier = modifier.padding(top = 18.dp, bottom = 8.dp))
+fun Overline(text: String, modifier: Modifier = Modifier, color: Color = TextHi) {
+    Text(text, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = color, modifier = modifier.padding(top = 28.dp, bottom = 8.dp))
 }
 
 /** One rounded chip: amber when chosen, the raised card colour otherwise. */
 @Composable
 fun KitChip(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.height(40.dp).clip(CircleShape).background(if (on) Pill else Card2)
+        Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Pill else Card2)
             .pressable(onClick = onClick).semantics { role = Role.Tab; selected = on }.padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, fontSize = 15.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1) }
@@ -179,44 +179,41 @@ fun KitChips(labels: List<String>, selected: Int, modifier: Modifier = Modifier,
     }
 }
 
-/** Text tabs with an amber underline under the chosen one (Following / Discover). */
+/** Text tabs, left aligned, with an ink underline under the chosen one. */
 @Composable
-fun KitTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, even: Boolean = false, onSelect: (Int) -> Unit) {
+fun KitTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     Column(modifier.fillMaxWidth()) {
-        // even: each tab takes an equal share of the width, label centred (Instagram style).
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (even) Arrangement.Start else Arrangement.spacedBy(24.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             labels.forEachIndexed { i, l ->
                 val on = i == selected
-                val size = if (even) Modifier.weight(1f) else Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)
-                Column(size.pressable { onSelect(i) }.semantics { role = Role.Tab; this.selected = on }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(l, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = if (on) GoldText else Muted, modifier = Modifier.padding(vertical = 8.dp))
-                    Box(Modifier.height(2.dp).fillMaxWidth().background(if (on) GoldText else Color.Transparent))
+                Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).pressable { onSelect(i) }.semantics { role = Role.Tab; this.selected = on }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(l, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (on) TextHi else Muted, modifier = Modifier.padding(vertical = 10.dp))
+                    Box(Modifier.height(2.5.dp).fillMaxWidth().clip(CircleShape).background(if (on) TextHi else Color.Transparent))
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(Line))
     }
 }
 
-/** A filled field on the raised card colour, 14 dp corners; [hint] shows while it is empty. */
+/** A filled field on the raised card colour, 14 dp corners; [hint] shows while it is empty. [labelled]: its name already stands above it, so the box stays empty. */
 @Composable
 fun KitField(
     value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, minLines: Int = 1,
     singleLine: Boolean = minLines == 1, enabled: Boolean = true, keyboard: KeyboardOptions = KeyboardOptions.Default,
     prefix: String? = null, trailing: @Composable (() -> Unit)? = null,
-    visual: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+    visual: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None, labelled: Boolean = false,
 ) {
     Row(
         modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(Card)
-            .border(0.5.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = if (value.isEmpty()) 14.dp else 7.dp),
+            .border(0.5.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = if (value.isEmpty() || labelled) 14.dp else 7.dp),
         verticalAlignment = if (minLines > 1) Alignment.Top else Alignment.CenterVertically,
     ) {
         if (prefix != null) Text(prefix, fontSize = 16.sp, color = Muted)
         Column(Modifier.weight(1f)) {
             // Once something is typed the hint moves up as a small label, so the field never loses its name.
-            if (value.isNotEmpty()) Text(hint, fontSize = 12.sp, lineHeight = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (value.isNotEmpty() && !labelled) Text(hint, fontSize = 12.sp, lineHeight = 14.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box {
-                if (value.isEmpty()) Text(hint, fontSize = 16.sp, color = Muted)
+                if (value.isEmpty() && !labelled) Text(hint, fontSize = 16.sp, color = Muted)
                 BasicTextField(
                     value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = hint }, enabled = enabled, singleLine = singleLine, minLines = minLines,
                     textStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, color = TextHi, fontFamily = Sans),
@@ -240,7 +237,7 @@ fun KitToggle(title: String, on: Boolean, subtitle: String? = null, onChange: (B
             if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Pill, checkedThumbColor = OnPill, uncheckedTrackColor = Card2, uncheckedBorderColor = Line))
+        Switch(on, onChange, colors = switchColors())
     }
 }
 
@@ -248,13 +245,20 @@ fun KitToggle(title: String, on: Boolean, subtitle: String? = null, onChange: (B
 @Composable
 fun QuietButton(text: String, modifier: Modifier = Modifier, icon: Int? = null, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
-        modifier.height(46.dp).clip(CircleShape).background(Card2).pressable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp),
+        modifier.height(46.dp).clip(RoundedCornerShape(14.dp)).background(Card2).pressable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) { Icon(painterResource(icon), null, Modifier.size(18.dp), tint = if (enabled) TextHi else Muted); Spacer(Modifier.width(8.dp)) }
         Text(text, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = if (enabled) TextHi else Muted, maxLines = 1)
     }
 }
+
+/** Every switch: blue when on (one of the few places with color, 22 Dec), grey when off. */
+@Composable
+internal fun switchColors() = SwitchDefaults.colors(
+    checkedTrackColor = Gold, checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent,
+    uncheckedTrackColor = Tint, uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent,
+)
 
 /** A hairline between rows. */
 @Composable

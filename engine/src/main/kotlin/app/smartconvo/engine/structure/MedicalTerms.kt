@@ -18,7 +18,7 @@ object MedicalTerms {
 
     private fun ci(p: String) = Regex(p, RegexOption.IGNORE_CASE)
     @Suppress("UNCHECKED_CAST")
-    private val raw: Map<String, Any?> = MedicalTerms::class.java.classLoader!!.getResourceAsStream("knowledge/medical.json")!!
+    private val raw: Map<String, Any?> = app.smartconvo.engine.knowledge.Packed.open("medical.json")!!
         .bufferedReader(Charsets.UTF_8).use { Json.parse(it.readText()) as Map<String, Any?> }
 
     @Suppress("UNCHECKED_CAST")

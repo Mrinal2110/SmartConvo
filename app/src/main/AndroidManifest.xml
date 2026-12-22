@@ -68,7 +68,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Share to dore: one or several files (or copied text) from any app. Image files are not taken: Camera scans pages. -->
+            <!-- Share to dore: one or several files (or copied text) from any app. Image files are not taken. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />

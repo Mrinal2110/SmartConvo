@@ -1,4 +1,4 @@
-// The dore. logo (Morning Glacier vector, as in the app's BrandMark), for the Home demo.
+// The dore. logo (Morning Glacier vector, as in the app's BrandMark).
 export const LOGO_VIEWBOX = "2 4 268 99";
 export const LOGO_PATHS = [
   "M52 45C48 41 43 40 39 40C17 40 2 60 2 82C2 96 10 103 22 103Q35 103 45 91Q45 103 57 103Q69 103 78 91L75 87Q64 97 67 82L81 22L66 4L46 8L45 13Q60 13 57 25ZM50 53L43 83Q37 93 31 93C17 93 29 47 43 47Q48 47 50 53Z",

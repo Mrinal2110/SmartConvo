@@ -50,7 +50,8 @@ object FileFacts {
 
     /** "all" when every page with text came from OCR (or none could be read), "some" for mixed files. */
     fun scan(doc: DocumentRevision): String {
-        val ocrPages = doc.blocks.filter { it.origin == Origin.OCR }.mapNotNull { it.locator.page }.toSet()
+        // A typed page with words read from a picture on it is still a typed page.
+        val ocrPages = doc.blocks.filter { it.locator.page != null }.groupBy { it.locator.page!! }.filterValues { bs -> bs.all { it.origin == Origin.OCR } }.keys
         val typedPages = doc.blocks.filter { it.origin != Origin.OCR }.mapNotNull { it.locator.page }.toSet()
         val unread = doc.notes.skippedPages.toSet() - ocrPages
         val scanned = ocrPages + unread

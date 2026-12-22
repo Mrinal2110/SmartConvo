@@ -389,6 +389,8 @@ class TableQuestions {
             Regex("\\b(credit|deposit|received)").containsMatchIn(ql) -> ColumnRole.CREDIT
             Regex("\\b(qty|quantity)\\b").containsMatchIn(ql) -> ColumnRole.QUANTITY
             Regex("unit price|price each|\\brate\\b").containsMatchIn(ql) -> ColumnRole.UNIT_PRICE
+            // "How much is one waiting chair?" is the price of a piece, not the line's amount for twelve.
+            ColumnRole.UNIT_PRICE in roles && ONE_PIECE.containsMatchIn(ql) -> ColumnRole.UNIT_PRICE
             Regex("\\b(reference|ref|cheque)\\b").containsMatchIn(ql) -> ColumnRole.REFERENCE
             Regex("\\b(amount|how much)\\b").containsMatchIn(ql) -> ColumnRole.AMOUNT
             Regex("\\b(details|description|narration)\\b").containsMatchIn(ql) -> ColumnRole.DETAILS
@@ -639,6 +641,7 @@ class TableQuestions {
         private const val SHOWN_TIES = 3
         private val YEAR_WORD = Regex("(?:19|20)\\d{2}")
         private val OVER_ROWS = Regex("\\b(?:total|sum|altogether|combined|average|mean|avg)\\b")
+        private val ONE_PIECE = Regex("\\b(?:how much|price|cost|costs)\\b.*\\b(?:one|a single|per (?:piece|item|unit)|apiece|each$)\\b")
         private val PRICE_ONLY = Regex("\\b(price|cost|costs|rate)\\b")
         private val HOW_MANY_ITEMS = Regex("\\bhow many (?:line )?items\\b")
         private val BARE_HOW_MUCH = Regex("^(?:so |and )?(?:how much|total|amount)\\s*\\??$")

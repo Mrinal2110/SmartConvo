@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Only the short-lived plain copies made for View are ever shared, read-only, with an installed viewer app,
-     (Community build) a downloaded tester update, handed to Android's installer, and the empty file the phone's
-     camera app writes a scanned page into (deleted once the page is in the scan PDF). -->
+     and (Community build) a downloaded tester update, handed to Android's installer. -->
 <paths>
     <cache-path name="view" path="view/" />
     <cache-path name="update" path="update/" />
-    <cache-path name="scan" path="scan/" />
 </paths>

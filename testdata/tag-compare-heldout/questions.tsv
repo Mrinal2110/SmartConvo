@@ -1,0 +1,29 @@
+# Written before the first run. Same columns as testdata/tag-compare.
+lease	how much rent do I pay	45,000&&52,000	both
+lease	Who is the lessor?	Vikram Joshi&&Nilesh Patil	both
+lease	what is the lock-in period	12 months&&6 months	both
+lease	Which shop has the higher rent?	52,000&&45,000	both
+lease	difference in deposit between the two leases	40,000	both
+lease	what's the security deposit in both	3,00,000&&2,60,000	both
+lease	How long is the lease?	36 months&&24 months	both
+lease	notice period?	three&&two	both
+lease	what is the rent at Baner Square	52,000&&!45,000	scan_0044.pdf
+lease	rent for the Aundh Plaza shop	45,000&&!52,000	scan_0012.pdf
+lease	compare these files	45,000&&52,000&&3,00,000&&2,60,000	both
+lease	what links these files	Tara Bose	both
+invoice	What is the total?	33,000&&39,650	both
+invoice	when is payment due	18 March 2026&&20 April 2026	both
+invoice	What is the invoice number?	KT-310&&KT-355	both
+invoice	Which invoice is higher?	39,650	both
+invoice	how much were the rice bags	24,000&&31,250||1,200&&1,250	both
+invoice	what is the total of the March invoice	33,000&&!39,650	Invoice-March.pdf
+invoice	compare the two invoices	KT-310&&KT-355	both
+invoice	how much did the sugar sacks cost	8,400||2,100	Invoice-April.pdf
+handbook	How many sick days do I get?	10&&14	both
+handbook	can I work from home	three&&two	both
+handbook	how long is parental leave	16 weeks&&12 weeks	both
+handbook	which handbook gives more sick leave	Birch&&14	Handbook-Birch.docx
+handbook	How long do I have to claim travel?	30 days&&45 days	both
+handbook	sick leave at Birch	14&&!10 days	Handbook-Birch.docx
+handbook	do I need a doctor's note	after two days	both
+handbook	what is the dress code	-	

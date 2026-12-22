@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 
 /** The bundled pack: every file the manifest lists is present and matches its sha256, and every file loads. */
 class KnowledgeTest {
-    private fun read(name: String) = javaClass.classLoader!!.getResourceAsStream("knowledge/$name")!!.readBytes()
+    private fun read(name: String) = Packed.open(name)!!.readBytes()
 
     @Test fun `manifest hashes match`() {
         val manifest = Json.parse(read("manifest.json").decodeToString()) as Map<*, *>

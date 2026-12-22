@@ -135,6 +135,9 @@ ROUTES = [  # (method, path, body, roles allowed)
     ("GET", "/users", None, {"admin"}),
     ("GET", "/staff", None, {"admin"}),
     ("PUT", "/settings", {}, {"admin"}),
+    ("GET", "/access/options", None, {"admin"}),
+    ("GET", "/access/groups", None, {"admin"}),
+    ("GET", "/installs", None, {"admin"}),
 ]
 
 
@@ -348,6 +351,13 @@ def test_users_masked_and_reveal_is_logged(w):
     r = w["boss"].post(f"/users/{w['victim'].uid}/reveal-email", {"reason": "erasure request"})
     assert r.json()["email"] == w["victim"].email
     assert w["boss"].get("/audit", params={"action": "user.reveal_email"}).json()["items"]
+    db = w["be"].db
+    db.collection("users").document(w["victim"].uid).set({"registration": {"mobile": "+919845012345"}}, merge=True)
+    r = w["boss"].post(f"/users/{w['victim'].uid}/reveal-mobile", {"reason": "erasure request"})
+    assert r.status_code == 200 and w["boss"].get("/audit", params={"action": "user.reveal_mobile"}).json()["items"]
+    for on in (True, False):
+        assert w["boss"].post(f"/users/{w['victim'].uid}/access", {"community": on, "reason": "tester"}).status_code == 200
+    assert len(w["boss"].get("/audit", params={"action": "user.access"}).json()["items"]) == 2
 
 
 def test_disable_and_enable(w):

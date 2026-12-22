@@ -1,0 +1,15 @@
+# Written before the first run. Same columns as testdata/picture-text.
+Trek-Slide.pdf	who is the trek leader?	Kiran Bisht	1	picture
+Trek-Slide.pdf	where is the base camp	Lohajung	1	picture
+Trek-Slide.pdf	what is the highest point	3,850	1	picture
+Trek-Slide.pdf	how much does it cost	9,800	1	typed
+Lab-Visit.pdf	what is the soil pH	6.8	1	picture
+Lab-Visit.pdf	what is the sample code?	SL-4471	1	picture
+Lab-Visit.pdf	how much moisture was there	21%	1	picture
+Lab-Visit.pdf	who led the visit	Meena Kurup	1	typed
+Lab-Visit.pdf	when were the samples collected	9 October 2026	1	typed
+Repair-Claim.pdf	what is the bill number	SAC-778	1	picture
+Repair-Claim.pdf	what is the total?	3,500	1	picture
+Repair-Claim.pdf	how much was the water pump	1,450&&!850	1	picture
+Repair-Claim.pdf	what is the claim reference	CL-2093	1	typed
+Repair-Claim.pdf	when was the machine bought	March 2025	1	typed

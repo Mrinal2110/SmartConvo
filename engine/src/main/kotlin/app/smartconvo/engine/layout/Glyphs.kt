@@ -1,5 +1,6 @@
 package app.smartconvo.engine.layout
 
+import app.smartconvo.engine.Box
 import kotlin.math.abs
 
 /**
@@ -9,7 +10,36 @@ import kotlin.math.abs
 data class Glyph(val text: String, val x: Float, val y: Float, val w: Float, val size: Float, val font: String)
 
 /** All glyphs of one page, in any order. */
-class PageGlyphs(val width: Float, val height: Float, val glyphs: List<Glyph>)
+class PageGlyphs(
+    val width: Float, val height: Float, val glyphs: List<Glyph>,
+    /** Pictures drawn on the page, in the page as it is shown (origin top left). */
+    val pictures: List<Picture> = emptyList(),
+    /** Characters laid invisibly over the page: a scan that was made searchable already. */
+    val hiddenText: Int = 0,
+)
+
+/** A picture on a page. The same picture drawn again (a logo on every page) has the same [key]. */
+data class Picture(val box: Box, val key: String) {
+    companion object {
+        /**
+         * Where a picture lands: the corners of its unit square under the drawing matrix (PDF order a, b, c, d, e, f), less
+         * the crop box's corner, turned the way the page is shown and measured from the top left.
+         */
+        fun placed(m: FloatArray, cropX: Float, cropY: Float, cropW: Float, cropH: Float, rotation: Int): Box {
+            val pts = listOf(0f to 0f, 1f to 0f, 0f to 1f, 1f to 1f).map { (u, v) ->
+                val x = m[0] * u + m[2] * v + m[4] - cropX
+                val y = cropH - (m[1] * u + m[3] * v + m[5] - cropY)
+                when (((rotation % 360) + 360) % 360) {
+                    90 -> cropH - y to x
+                    180 -> cropW - x to cropH - y
+                    270 -> y to cropW - x
+                    else -> x to y
+                }
+            }
+            return Box(pts.minOf { it.first }, pts.minOf { it.second }, pts.maxOf { it.first }, pts.maxOf { it.second })
+        }
+    }
+}
 
 /** A word built from glyphs by their real gaps, not by the PDF library's guessed spaces. */
 data class Word(

@@ -27,7 +27,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -140,7 +139,7 @@ internal fun TalkPill(vm: AppViewModel, onTalk: () -> Unit) {
 
 /**
  * A document's chat header, like a WhatsApp chat: back, the file, what it is, talk, and the ⋮ menu that holds
- * everything about the file (View file, Rename, Nickname, Stack, Share, Clear, Delete).
+ * Read file and Clear chat. Everything else about the file is on its row in My Space (hold the row).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -148,12 +147,6 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
     val nav = LocalNav.current
     val doc = vm.document(docId)
     var menu by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf(false) }
-    var nicknaming by remember { mutableStateOf(false) }
-    var stacking by remember { mutableStateOf(false) }
-    var clearing by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
-    var viewing by remember { mutableStateOf(false) }
     // Kit 06 File chat: back, the file's tile, its name with "My Space · @nickname", the menu; then Chat | Talk to dore.
     Row(
         Modifier.fillMaxWidth().bleed(12.dp).padding(horizontal = BAR_INSET).padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -184,73 +177,16 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
                             onClick = { menu = false; onClick() },
                         )
                     }
-                item(R.drawable.nk_file, "View file") { if (vm.originals.has(docId)) nav.push(Dest.FileView(docId)) else nav.push(Dest.WhatDoreRead(docId)) }()
+                item(R.drawable.nk_read, "Read file") { if (vm.originals.has(docId)) nav.push(Dest.FileView(docId)) else nav.push(Dest.WhatDoreRead(docId)) }()
                 if (vm.showWhatDoreRead) DropdownMenuItem(
                     text = { Row { Text("What dore read "); Text("(testing)", color = Muted, fontSize = 12.sp) } },
                     leadingIcon = { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = TextHi) },
                     onClick = { menu = false; nav.push(Dest.WhatDoreRead(docId)) },
                 )
-                item(R.drawable.nk_rename, "Rename") { renaming = true }()
-                item(R.drawable.nk_tag, "Short name" + (vm.nicknames[docId]?.let { " (/$it)" } ?: "")) { nicknaming = true }()
-                item(R.drawable.nk_grid, "Tag") { stacking = true }()
-                if (app.smartconvo.communities.CommunitiesEntry.ENABLED) item(R.drawable.nk_people, "Share to Community") { nav.push(Dest.Extra("publish", "|doc=$docId")) }()
-item(R.drawable.nk_read, "Chat view") { viewing = true }()
-                item(R.drawable.nk_chat, "Clear this chat") { clearing = true }()
-                HorizontalDivider(color = Line)
-                item(R.drawable.nk_trash, "Delete document", Danger) { deleting = true }()
+                item(R.drawable.nk_chat, "Clear chat") { vm.clearChatWithUndo() }()
             }
         }
     }
-    if (renaming) TextPrompt("Rename", "The file stays as it is; dore shows this name.", vm.titleOf(docId), "Save", onDismiss = { renaming = false }) {
-        vm.rename(docId, it); renaming = false; null
-    }
-    if (nicknaming) TextPrompt("Short name", "Ask about it from dore with /shortname.", vm.nicknames[docId].orEmpty(), "Save", onDismiss = { nicknaming = false }) {
-        vm.setNickname(docId, it).also { e -> if (e == null) nicknaming = false }
-    }
-    if (stacking) ModalBottomSheet(
-        onDismissRequest = { stacking = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-    ) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-            Text("Tag", style = Type.title)
-            Text("Stacks group files. The file stays where it is and keeps its own chat.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-            val inStacks = vm.stacksOf(docId).map { it.id }.toSet()
-            vm.folders.forEach { f ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
-                        if (f.id in inStacks) vm.removeFromFolder(f.id, listOf(docId)) else vm.addToFolder(f.id, listOf(docId))
-                    }.padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("#" + f.name, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    if (f.id in inStacks) Icon(kit(app.smartconvo.R.drawable.nk_check), "Has this tag", tint = GoldText)
-                }
-            }
-            var naming by remember { mutableStateOf(false) }
-            TextButton(onClick = { naming = true }) { Text("New tag", color = GoldText) }
-            if (naming) TextPrompt("New tag", null, vm.suggestFolderName(), "Create", onDismiss = { naming = false }) {
-                vm.createFolder(it.trim().ifEmpty { vm.suggestFolderName() }, listOf(docId)); naming = false; null
-            }
-        }
-    }
-    if (viewing) ModalBottomSheet(
-        onDismissRequest = { viewing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Bg, contentColor = TextHi, shape = SHEET_SHAPE,
-    ) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) { ChatViewSetting(vm, startOpen = true) { viewing = false } }
-    }
-    if (clearing) AlertDialog(
-        onDismissRequest = { clearing = false }, containerColor = Card,
-        title = { Text("Clear this chat?") }, text = { Text("The questions and answers go. The file stays.") },
-        confirmButton = { TextButton(onClick = { vm.clearChat(); clearing = false }) { Text("Clear", color = Danger) } },
-        dismissButton = { TextButton(onClick = { clearing = false }) { Text("Keep") } },
-    )
-    if (deleting) AlertDialog(
-        onDismissRequest = { deleting = false }, containerColor = Card,
-        title = { Text("Delete ${vm.titleOf(docId)}?") }, text = { Text("The file and its chat are removed from this phone.") },
-        confirmButton = { TextButton(onClick = { deleting = false; nav.pop(); vm.delete(docId) }) { Text("Delete", color = Danger) } },
-        dismissButton = { TextButton(onClick = { deleting = false }) { Text("Keep") } },
-    )
 }
 
 private fun readState(vm: AppViewModel, doc: app.smartconvo.engine.DocumentRevision): String =
@@ -300,7 +236,7 @@ internal fun AnswerCheckSheet(vm: AppViewModel, turn: ChatTurn, onClose: () -> U
     var reason by remember { mutableStateOf<String?>(null) }
     var sent by remember { mutableStateOf(false) }
     LaunchedEffect(turn.seq) { if (!reportOnly) { fresh = vm.recheck(turn); done = true } }
-    ModalBottomSheet(
+    Panel(
         onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
     ) {

@@ -93,7 +93,8 @@ class Backend:
             access_token=creds.token)
 
     def upload_url(self, path: str, content_type: str, max_bytes: int) -> tuple[str, dict]:
-        headers = {"x-goog-content-length-range": f"0,{max_bytes}"}
+        # Generation 0: the link works only while nothing is there, so a file that was checked can't be replaced by it.
+        headers = {"x-goog-content-length-range": f"0,{max_bytes}", "x-goog-if-generation-match": "0"}
         return self._sign(path, "PUT", content_type, headers), {"Content-Type": content_type, **headers}
 
     def download_url(self, path: str) -> str:

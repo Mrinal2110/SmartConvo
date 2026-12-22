@@ -18,6 +18,8 @@ data class PdfText(
     val unclearWords: List<String> = emptyList(),
     /** 1-based OCR page to the reader's mean word confidence on it (0..1). */
     val ocrConfidence: Map<Int, Float> = emptyMap(),
+    /** Words read in pictures on pages that also have typed text; null when no picture has been looked at yet. */
+    val pictures: List<PictureWords>? = null,
 )
 
 fun interface PdfTextSource {
@@ -45,14 +47,15 @@ object Importer {
 
     const val UNREAD_SCAN = "This looks like a scan I can't read yet. I read printed English; handwriting and other scripts aren't supported yet."
 
-    fun extract(fileName: String, bytes: ByteArray, pdf: PdfTextSource?): ExtractedDocument {
+    /** [images] reads pictures inside Word and PowerPoint files; without it, `notes.picturePages` says there are some to read. */
+    fun extract(fileName: String, bytes: ByteArray, pdf: PdfTextSource?, images: ImageTextSource? = null): ExtractedDocument {
         if (bytes.isEmpty()) throw ImportException("The file is empty.")
         return when (FormatDetector.detect(bytes, fileName)) {
             DocFormat.RTF -> RtfReader.extract(fileName, bytes)
             DocFormat.DOC, DocFormat.XLS, DocFormat.PPT -> LegacyOffice.extract(fileName, bytes)
             DocFormat.TXT -> if (CsvReader.isCsv(fileName)) CsvReader.extract(fileName, bytes) else TxtExtractor.extract(fileName, bytes)
-            DocFormat.DOCX -> DocxExtractor.extract(fileName, bytes)
-            DocFormat.XLSX, DocFormat.PPTX, DocFormat.ODT, DocFormat.ODS, DocFormat.ODP, DocFormat.EPUB -> OfficeReaders.extract(fileName, bytes, FormatDetector.detect(bytes, fileName))
+            DocFormat.DOCX -> DocxExtractor.extract(fileName, bytes, images)
+            DocFormat.XLSX, DocFormat.PPTX, DocFormat.ODT, DocFormat.ODS, DocFormat.ODP, DocFormat.EPUB -> OfficeReaders.extract(fileName, bytes, FormatDetector.detect(bytes, fileName), images)
             DocFormat.PDF -> {
                 val source = pdf ?: throw ImportException("PDF support is not available in this build.")
                 val text = source.read(bytes)
@@ -73,7 +76,7 @@ object Importer {
                     if (text.unreadScanPages.isNotEmpty()) add("Couldn't read the scan on page ${text.unreadScanPages.joinToString(", ")}. It may be handwriting or a language other than English.")
                     if (text.unclearWords.isNotEmpty()) add(OcrPages.UNCLEAR_NOTE + text.unclearWords.joinToString(", "))
                 }
-                val marked = markOcr(doc, text)
+                val marked = PictureText.add(markOcr(doc, text), text)
                 if (notes.isEmpty()) marked else marked.copy(notes = marked.notes.copy(warnings = marked.notes.warnings + notes))
             }
         }

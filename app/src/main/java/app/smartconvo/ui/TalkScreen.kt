@@ -346,10 +346,10 @@ private fun paperOf(doc: DocumentRevision): Paper {
 internal fun Suggestions(vm: AppViewModel, docId: String?, stackId: String? = null, onAsk: (String) -> Unit) {
     val doc = docId?.let { vm.document(it) }
     val paper = doc?.let(::paperOf)
-    val kind = when { stackId != null -> "this stack"; doc == null -> "your files"; paper == Paper.STATEMENT -> "your statement"; else -> "this file" }
+    val kind = when { stackId != null -> "these files"; doc == null -> "your files"; paper == Paper.STATEMENT -> "your statement"; else -> "this file" }
     val questions = remember(docId, stackId, vm.documents) {
         when {
-            stackId != null -> listOf("Which files are in this stack?", "Summarize these files")
+            stackId != null -> listOf("Which files are in this tag?", "Summarize these files")
             paper == Paper.STATEMENT -> listOf("What is this about?", "What was the opening balance?", "What was the closing balance?")
             paper == Paper.INVOICE -> listOf("Who is it from?", "What is the total?", "When is it due?")
             paper == Paper.PAYSLIP -> listOf("What is the net pay?", "Who is it for?", "What is this about?")

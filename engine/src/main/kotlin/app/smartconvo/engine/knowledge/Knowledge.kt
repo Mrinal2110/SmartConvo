@@ -28,10 +28,9 @@ class Knowledge(
     data class RecoverySettings(val maxRetries: Int, val nearbyBlocks: Int, val minScore: Double, val keywordWeight: Double, val meaningWeight: Double)
 
     companion object {
-        private const val DIR = "knowledge/"
 
         private fun resource(name: String): String? =
-            Knowledge::class.java.classLoader!!.getResourceAsStream(DIR + name)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            Packed.open(name)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
 
         @Volatile private var downloaded: Map<String, String>? = null
 

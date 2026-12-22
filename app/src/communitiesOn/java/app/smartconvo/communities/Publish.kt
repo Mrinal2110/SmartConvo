@@ -69,12 +69,49 @@ import app.smartconvo.ui.pressable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val PUBLISH_MIMES = arrayOf(
+internal val PUBLISH_MIMES = arrayOf(
     "application/pdf", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 )
 
 /** A file chosen to publish, read on the phone first so readers get its pages and contents. */
-private class Picked(val name: String, val mime: String, val bytes: ByteArray, val pages: Int?, val contents: List<Pair<String, Int?>>)
+internal class Picked(val name: String, val mime: String, val bytes: ByteArray, val pages: Int?, val contents: List<Pair<String, Int?>>)
+
+private const val FILE_MAX = 25 * 1024 * 1024
+
+private fun headings(blocks: List<app.smartconvo.engine.Block>): List<Pair<String, Int?>> =
+    blocks.filter { it.kind == app.smartconvo.engine.BlockKind.HEADING && (it.level ?: 1) <= 2 && it.text.length in 3..90 }
+        .map { it.text.trim() to it.locator.page }.distinctBy { it.first }.take(60)
+
+/** A file from the phone, read here first: one dore can't read is refused, with the reason, before it is uploaded. */
+internal suspend fun pickedFrom(context: android.content.Context, uri: android.net.Uri): Picked {
+    val cr = context.contentResolver
+    val mime = cr.getType(uri) ?: "application/octet-stream"
+    val name = cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    } ?: "file"
+    if (mime !in PUBLISH_MIMES) throw ApiError(0, "$name: choose a PDF, Word or text file.")
+    val bytes = withContext(Dispatchers.IO) { runCatching { cr.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() } ?: throw ApiError(0, "$name couldn't be opened.")
+    if (bytes.size > FILE_MAX) throw ApiError(0, "$name is over 25 MB. Files up to 25 MB.")
+    val doc = withContext(Dispatchers.Default) {
+        runCatching {
+            app.smartconvo.engine.extract.Importer.extract(
+                name, bytes, app.smartconvo.engine.extract.PdfTextSource { b -> app.smartconvo.data.PdfBoxTextSource().read(b) },
+            )
+        }.getOrNull()
+    }
+    if (doc == null || doc.blocks.isEmpty()) throw ApiError(0, "dore couldn't read any text in $name.")
+    return Picked(name, mime, bytes, doc.pageCount, headings(doc.blocks))
+}
+
+/** A My Space file as it was added, or null when the original isn't kept or can't be posted. */
+internal suspend fun pickedFromSpace(vm: app.smartconvo.ui.AppViewModel, d: app.smartconvo.engine.DocumentRevision): Picked? {
+    val mime = when (d.format) {
+        app.smartconvo.engine.DocFormat.PDF -> "application/pdf"; app.smartconvo.engine.DocFormat.TXT -> "text/plain"
+        app.smartconvo.engine.DocFormat.DOCX -> PUBLISH_MIMES[2]; else -> return null
+    }
+    val bytes = withContext(Dispatchers.IO) { runCatching { vm.originals.read(d.docId) }.getOrNull() }
+    return if (bytes == null || bytes.size > FILE_MAX) null else Picked(d.name, mime, bytes, d.pageCount, headings(d.blocks))
+}
 
 /**
  * Kit 10 (book, notes, form, other) and 16 (notice): New publication. Optional cover, category, title,
@@ -129,15 +166,9 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
         // Share to Community from a file's menu: the original file when it is kept, else the text dore read.
         val d = fromDoc?.let { host.vm.document(it) } ?: return@LaunchedEffect
         title = host.vm.titleOf(d.docId).take(140)
-        val mime = when (d.format) {
-            app.smartconvo.engine.DocFormat.PDF -> "application/pdf"; app.smartconvo.engine.DocFormat.TXT -> "text/plain"
-            app.smartconvo.engine.DocFormat.DOCX -> PUBLISH_MIMES[2]; else -> null
-        }
-        val bytes = if (mime != null) withContext(Dispatchers.IO) { runCatching { host.vm.originals.read(d.docId) }.getOrNull() } else null
-        if (mime != null && bytes != null && bytes.size <= 25 * 1024 * 1024) {
-            val contents = d.blocks.filter { it.kind == app.smartconvo.engine.BlockKind.HEADING && (it.level ?: 1) <= 2 && it.text.length in 3..90 }
-                .map { it.text.trim() to it.locator.page }.distinctBy { it.first }.take(60)
-            files = listOf(Picked(d.name, mime, bytes, d.pageCount, contents)); mode = 0
+        val original = pickedFromSpace(host.vm, d)
+        if (original != null) {
+            files = listOf(original); mode = 0
         } else {
             text = d.blocks.joinToString("\n\n") { it.text }.take(20_000); mode = 1
         }
@@ -157,28 +188,9 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
         reading = true
         scope.work({}, { error = it; reading = false }) {
             for (uri in take) {
-                val cr = context.contentResolver
-                val mime = cr.getType(uri) ?: "application/octet-stream"
-                val name = cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                    if (c.moveToFirst()) c.getString(0) else null
-                } ?: "file"
-                if (mime !in PUBLISH_MIMES) { error = "$name: choose a PDF, Word or text file."; continue }
-                val bytes = withContext(Dispatchers.IO) { runCatching { cr.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() }
-                if (bytes == null) { error = "$name couldn't be opened."; continue }
-                if (bytes.size > 25 * 1024 * 1024) { error = "$name is over 25 MB. Files up to 25 MB."; continue }
-                // Read it here first: a file dore can't read is refused before it is uploaded.
-                val doc = withContext(Dispatchers.Default) {
-                    runCatching {
-                        app.smartconvo.engine.extract.Importer.extract(
-                            name, bytes, app.smartconvo.engine.extract.PdfTextSource { b -> app.smartconvo.data.PdfBoxTextSource().read(b) },
-                        )
-                    }.getOrNull()
-                }
-                if (doc == null || doc.blocks.isEmpty()) { error = "dore couldn't read any text in $name."; continue }
-                val contents = doc.blocks.filter { it.kind == app.smartconvo.engine.BlockKind.HEADING && (it.level ?: 1) <= 2 && it.text.length in 3..90 }
-                    .map { it.text.trim() to it.locator.page }.distinctBy { it.first }.take(60)
-                files = (files + Picked(name, mime, bytes, doc.pageCount, contents)).take(Api.MAX_FILES)
-                if (title.isBlank()) title = name.substringBeforeLast('.').replace('_', ' ').take(140)
+                val f = try { pickedFrom(context, uri) } catch (e: ApiError) { error = e.message; continue }
+                files = (files + f).take(Api.MAX_FILES)
+                if (title.isBlank()) title = f.name.substringBeforeLast('.').replace('_', ' ').take(140)
             }
             reading = false
         }

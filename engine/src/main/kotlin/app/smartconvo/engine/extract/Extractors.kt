@@ -185,7 +185,7 @@ object TxtExtractor {
             .onUnmappableCharacter(CodingErrorAction.REPORT)
             .decode(ByteBuffer.wrap(bytes)).toString().trimStart('﻿')
     } catch (e: CharacterCodingException) {
-        throw ImportException("The text file uses an encoding SmartConvo cannot read. Save a UTF-8 copy and import that.")
+        throw ImportException("The text file uses an encoding dore cannot read. Save a UTF-8 copy and import that.")
     }
 }
 
@@ -200,12 +200,15 @@ object DocxExtractor {
         }
     } catch (e: Exception) { false }
 
-    fun extract(name: String, bytes: ByteArray): ExtractedDocument {
+    fun extract(name: String, bytes: ByteArray, images: ImageTextSource? = null): ExtractedDocument {
         val xml = readPart(bytes, "word/document.xml")
             ?: throw ImportException("This Word file has no document body. It may be corrupt or not a real .docx.")
-        val blocks = parse(xml)
+        val places = mutableListOf<OfficePictures.Place>()
+        val typed = parse(xml, places)
+        val rels = if (places.isEmpty()) emptyMap() else OfficeReaders.relTargets(readPart(bytes, "word/_rels/document.xml.rels"), "word/")
+        val (blocks, notes) = OfficePictures.add(bytes, typed, places.map { it.copy(part = rels[it.rel]) }, images)
         if (blocks.isEmpty()) throw ImportException("This Word document contains no readable text.")
-        return ExtractedDocument(name, DocFormat.DOCX, blocks, pageCount = blocks.mapNotNull { it.locator.page }.maxOrNull())
+        return ExtractedDocument(name, DocFormat.DOCX, blocks, notes, pageCount = blocks.mapNotNull { it.locator.page }.maxOrNull())
     }
 
     private fun readPart(bytes: ByteArray, part: String): String? {
@@ -248,7 +251,7 @@ object DocxExtractor {
      * numbers, and citations keep using the paragraph number. Pages can drift if the file was edited
      * after Word last laid it out, or opens with other fonts; it is the best the file itself says.
      */
-    internal fun parse(xml: String): List<Block> {
+    internal fun parse(xml: String, pictures: MutableList<OfficePictures.Place>? = null): List<Block> {
         val rendered = xml.contains("lastRenderedPageBreak")
         val explicit = !rendered && (xml.contains("w:type=\"page\"") || xml.contains("w:pageBreakBefore") ||
             // Every body ends with one sectPr; more than one means section breaks inside the text.
@@ -283,6 +286,14 @@ object DocxExtractor {
             if (!paraHasText) paraPage = page
         }
 
+        // A picture's words go after the paragraph or table it stands in.
+        val scanner = OfficePictures.Scanner()
+        val waiting = mutableListOf<OfficePictures.Place>()
+        fun placePictures() {
+            for (p in waiting) pictures?.add(p.copy(at = blocks.size, locator = p.locator.copy(heading = currentHeading, paragraph = (paraIndex - 1).coerceAtLeast(0))))
+            waiting.clear()
+        }
+
         fun endParagraph() {
             val t = para.toString().replace(Regex("[ \\t]+"), " ").trim()
             if (tableDepth > 0) {
@@ -304,6 +315,7 @@ object DocxExtractor {
             // A next-page section break ends this paragraph's page.
             if (explicit && paraSectBreak) page++
             paraSectBreak = false; paraBreakBefore = false
+            if (tableDepth == 0) placePictures()
         }
 
         for (m in TAG.findAll(xml)) {
@@ -316,6 +328,10 @@ object DocxExtractor {
             val tag = m.groupValues[2]
             val attrs = m.groupValues[3]
             val selfClosing = m.groupValues[4] == "/"
+            if (pictures != null && !tag.startsWith("w:")) {
+                scanner.tag(tag, attrs, closing, selfClosing)?.let { waiting += it.copy(locator = SourceLocator(page = if (paged) page else null)) }
+                continue
+            }
             when (tag) {
                 "w:p" -> if (!closing && !selfClosing) {
                     inPara = true; para.clear(); paraHasText = false; paraPage = page
@@ -337,7 +353,7 @@ object DocxExtractor {
                 }
                 "w:pStyle" -> VAL_ATTR.find(attrs)?.let { paraStyle = it.groupValues[1] }
                 "w:outlineLvl" -> outlineLevel = VAL_ATTR.find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it < 9 } ?: outlineLevel
-                "w:tbl" -> if (!closing) { tableDepth++; if (tableDepth == 1) { tableIndex++; row = -1 } } else tableDepth--
+                "w:tbl" -> if (!closing) { tableDepth++; if (tableDepth == 1) { tableIndex++; row = -1 } } else { tableDepth--; if (tableDepth == 0) placePictures() }
                 "w:tr" -> if (!closing && tableDepth == 1) { row++; col = -1 }
                 "w:tc" -> if (tableDepth == 1) {
                     if (!closing) { col++; cellText.clear(); cellPage = page } else {
@@ -351,6 +367,7 @@ object DocxExtractor {
                 }
             }
         }
+        placePictures()
         return blocks
     }
 
@@ -387,30 +404,35 @@ object PdfPages {
             if (usable < MIN_PAGE_CHARS) { skipped += pageNo; return@forEachIndexed }
             var heading: String? = null
             var paraIdx = 0
+            // Printed lines on the page, blank ones not counted, for "page 2, line 7" in a source.
+            var lineNo = 0
+            var bufStart = 0
             raw.replace("\r\n", "\n").split(Regex("\n\\s*\n")).forEach { chunk ->
                 // Keep "Label: value" lines separate inside a chunk so they cite cleanly.
                 val lines = chunk.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
                 val buf = mutableListOf<String>()
                 fun flush() {
                     if (buf.isNotEmpty()) {
-                        blocks += Block(blocks.size, BlockKind.PARAGRAPH, buf.joinToString(" "), SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++))
+                        blocks += Block(blocks.size, BlockKind.PARAGRAPH, buf.joinToString(" "), SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++, lineStart = bufStart, lineEnd = bufStart + buf.size - 1))
                         buf.clear()
                     }
                 }
                 for (l in lines) {
+                    lineNo++
                     // Label lines, dated entries ("Analyst | Acme [Jan 2020 – Present]") and SECTION TITLES
                     // stand alone so they cite cleanly instead of merging a whole page into one paragraph.
                     if (FieldPatterns.LABEL_VALUE.containsMatchIn(l) || Timeline.isEntryLine(l) || FOOTER.containsMatchIn(l) || (buf.isNotEmpty() && Text.isSectionTitle(l))) {
                         flush()
-                        blocks += Block(blocks.size, BlockKind.PARAGRAPH, l, SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++))
+                        blocks += Block(blocks.size, BlockKind.PARAGRAPH, l, SourceLocator(page = pageNo, heading = heading, paragraph = paraIdx++, lineStart = lineNo, lineEnd = lineNo))
                     } else if (lines.size > 1 && l.length in 2..60 && !l.endsWith('.') && l.first().isUpperCase() && buf.isEmpty() && l.split(' ').size <= 6) {
                         flush()
                         heading = l
-                        blocks += Block(blocks.size, BlockKind.HEADING, l, SourceLocator(page = pageNo, heading = l, paragraph = paraIdx++))
+                        blocks += Block(blocks.size, BlockKind.HEADING, l, SourceLocator(page = pageNo, heading = l, paragraph = paraIdx++, lineStart = lineNo, lineEnd = lineNo))
                     } else {
                         // A bullet or a table row ("Co-working day pass ₹500 Seat, Wi-Fi…") starts a new paragraph;
                         // wrapped continuation lines join it.
                         if (BULLET.containsMatchIn(l) || (buf.isNotEmpty() && isTableRow(buf.last()) && isTableRow(l))) flush()
+                        if (buf.isEmpty()) bufStart = lineNo
                         buf += l
                     }
                 }

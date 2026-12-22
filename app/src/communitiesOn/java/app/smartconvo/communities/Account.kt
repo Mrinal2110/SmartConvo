@@ -76,7 +76,7 @@ import app.smartconvo.ui.pressable
 
 // ------------------------------------------------------------------ sign in (kit 18)
 
-/** First launch (kit 18): the launch artwork on black, then Google or email. Documents stay on the phone. */
+/** First launch: the dore name, one line, and Continue with Google. Documents stay on the phone. */
 @Composable
 internal fun SignInScreen() {
     val context = LocalContext.current
@@ -84,22 +84,28 @@ internal fun SignInScreen() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var email by remember { mutableStateOf(false) }
+    var reading by remember { mutableStateOf<String?>(null) } // the Terms or the Privacy policy, open over this page
     if (email) { EmailScreen(onBack = { email = false }); return }
+    reading?.let { name -> androidx.activity.compose.BackHandler { reading = null }; Box(Modifier.fillMaxSize().background(app.smartconvo.ui.Bg).statusBarsPadding()) { LegalPage(name) { reading = null } }; return }
     // Morning Glacier 18: the page colour, the "dore." logo, the night lake fading in and out, then two buttons.
     val dark = app.smartconvo.ui.Colors.p.dark
     Column(
         Modifier.fillMaxSize().background(app.smartconvo.ui.Bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        app.smartconvo.ui.BrandMark(64f, Modifier.padding(top = 40.dp))
-        // The headline and its line were dropped (Master, 19 Dec): the first slide already says "Ask your files anything".
-        // The welcome guide's four slides, where the picture was (handoff 19 Dec); setup then goes straight to hashtags.
-        app.smartconvo.ui.WelcomeSlides(Modifier.padding(top = 28.dp).fillMaxWidth().height(380.dp))
+        // The drawn name in the middle with the line under it (Bru, 22 Dec). The app icon is not on this page.
+        Spacer(Modifier.weight(1f))
+        app.smartconvo.ui.BrandMark(72f)
+        Text(
+            "Your files, in one place.", fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 38.sp, lineHeight = 42.sp, color = app.smartconvo.ui.TextHi,
+            textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp).padding(top = 26.dp),
+        )
+        Spacer(Modifier.weight(1f))
         Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
             val line = app.smartconvo.ui.Line
             Row(
-                Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(Color.White)
-                    .then(if (dark) Modifier else Modifier.border(1.dp, line, CircleShape))
+                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(14.dp)).background(Color.White)
+                    .then(if (dark) Modifier else Modifier.border(1.dp, line, RoundedCornerShape(14.dp)))
                     .pressable(enabled = !busy, label = "Continue with Google") {
                         scope.work({ busy = it }, { error = it }) {
                             Dore.signInWithGoogle(context)
@@ -112,30 +118,32 @@ internal fun SignInScreen() {
                 Spacer(Modifier.width(12.dp))
                 Text("Continue with Google", color = Color(0xFF0A0A0A), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
-            Spacer(Modifier.height(12.dp))
-            Box(
-                Modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(if (dark) app.smartconvo.ui.Card else Color.White)
-                    .border(1.dp, line, CircleShape).pressable(enabled = !busy) { email = true },
-                contentAlignment = Alignment.Center,
-            ) { Text("Continue with email", color = app.smartconvo.ui.TextHi, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
             if (busy) androidx.compose.material3.LinearProgressIndicator(
                 Modifier.fillMaxWidth().padding(top = 16.dp).height(3.dp).clip(CircleShape), color = app.smartconvo.ui.Pill, trackColor = app.smartconvo.ui.Card2,
             )
             error?.let { Text(it, color = app.smartconvo.ui.Danger, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
             Text(
-                "By continuing you agree to the Terms and Privacy policy.\nYou can delete your account and data at any time.",
+                androidx.compose.ui.text.buildAnnotatedString {
+                    fun link(label: String, name: String) {
+                        pushLink(androidx.compose.ui.text.LinkAnnotation.Clickable(name, androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))) { reading = name })
+                        append(label); pop()
+                    }
+                    append("By continuing you agree to the "); link("Terms", "terms"); append(" and "); link("Privacy policy", "privacy")
+                    append(".\nYou can delete your account and data at any time.")
+                },
                 color = app.smartconvo.ui.Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+            )
+            // New people come in with Google only. Someone who made an email account earlier still gets to their things.
+            Text(
+                "I signed up with email before", color = app.smartconvo.ui.Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).pressable(enabled = !busy) { email = true }.padding(12.dp),
             )
         }
     }
 }
 
-/**
- * Continue with email (kit 19): one screen for everyone, no separate "create account". An address that already has
- * an account signs in; a new one gets an account and a confirmation link straight away. dore can be used at once,
- * and Community unlocks once the address is confirmed.
- */
+/** For accounts made with an email before Google became the only way in: sign in or reset the password. Makes no new ones. */
 @Composable
 private fun EmailScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -148,7 +156,7 @@ private fun EmailScreen(onBack: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onBack)
     val validEmail = EMAIL.matches(address.trim())
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
-        KitTop("Continue with email", onBack)
+        KitTop("Sign in with email", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Overline("Email")
             KitField(address, { address = it.trim(); error = null }, "you@example.com", keyboard = KeyboardOptions(keyboardType = KeyboardType.Email))
@@ -161,8 +169,7 @@ private fun EmailScreen(onBack: () -> Unit) {
             )
             Box(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(Tint).padding(16.dp)) {
                 Text(
-                    "Already use dore? Sign in with your password. New here? Choose a password of at least 10 characters " +
-                        "and we'll email you a link to confirm the address. You can use dore right away.",
+                    "This is for accounts made with an email earlier. New here? Go back and continue with Google.",
                     fontSize = 15.sp, lineHeight = 21.sp, color = TextHi,
                 )
             }
@@ -173,7 +180,7 @@ private fun EmailScreen(onBack: () -> Unit) {
             if (busy) "One moment" else "Continue", modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             enabled = !busy && validEmail && password.isNotEmpty(),
         ) {
-            scope.work({ busy = it }, { error = it }) { Dore.continueWithEmail(address, password, Passwords.problem(password, address)) }
+            scope.work({ busy = it }, { error = it }) { Dore.signInWithEmail(address, password) }
         }
         Text(
             "Forgot password?", color = GoldText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = TextAlign.Center,
@@ -253,12 +260,13 @@ internal fun SetupScreen(vm: AppViewModel) {
                     Text(if (name.isBlank()) "Photo" else initials(name), color = GoldText, fontWeight = FontWeight.Bold, fontSize = if (name.isBlank()) 14.sp else 20.sp, maxLines = 1)
                 }
                 Text(
-                    if (Dore.isGoogle) "Your Google photo is used." else "Optional. Your Google photo is used if you signed in with Google.",
+                    "You can add a photo later in your profile.",
                     fontSize = 15.sp, color = Muted, modifier = Modifier.padding(start = 14.dp),
                 )
             }
             Overline("Your name")
             KitField(name, { name = it.take(60) }, "Your name")
+            Text("Others see this name.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
             Overline("Username")
             KitField(
                 username, { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' }.take(30) }, "username", prefix = "@",

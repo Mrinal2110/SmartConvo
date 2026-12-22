@@ -43,19 +43,21 @@ object OfficeReaders {
         }
     }
 
-    fun extract(name: String, bytes: ByteArray, kind: DocFormat): ExtractedDocument {
+    fun extract(name: String, bytes: ByteArray, kind: DocFormat, images: ImageTextSource? = null): ExtractedDocument {
         val parts = unzip(bytes)
-        val blocks = when (kind) {
+        val pictures = mutableListOf<OfficePictures.Place>()
+        val typed = when (kind) {
             DocFormat.XLSX -> xlsx(parts)
-            DocFormat.PPTX -> pptx(parts)
+            DocFormat.PPTX -> pptx(parts, pictures)
             DocFormat.ODT -> odfText(parts)
             DocFormat.ODS -> odfSheets(parts)
             DocFormat.ODP -> odfSlides(parts)
             DocFormat.EPUB -> epub(parts)
             else -> error("not an office format: $kind")
         }
+        val (blocks, notes) = OfficePictures.add(bytes, typed, pictures, images)
         if (blocks.isEmpty()) throw ImportException("This file contains no readable text.")
-        return ExtractedDocument(name, kind, blocks.mapIndexed { i, b -> b.copy(ordinal = i) }, pageCount = blocks.mapNotNull { it.locator.page }.maxOrNull())
+        return ExtractedDocument(name, kind, blocks.mapIndexed { i, b -> b.copy(ordinal = i) }, notes, pageCount = blocks.mapNotNull { it.locator.page }.maxOrNull())
     }
 
     private val EXTENSIONS = linkedMapOf(
@@ -266,7 +268,7 @@ object OfficeReaders {
         return col to m.groupValues[2].toInt()
     }
 
-    private fun relTargets(xml: String?, base: String): Map<String, String> {
+    internal fun relTargets(xml: String?, base: String): Map<String, String> {
         if (xml == null) return emptyMap()
         return scan(xml).filter { it.name == "Relationship" && !it.closing }.mapNotNull { t ->
             val id = attr(t.attrs, "Id") ?: return@mapNotNull null
@@ -277,7 +279,7 @@ object OfficeReaders {
 
     // ------------------------------------------------------------------ PPTX
 
-    private fun pptx(parts: Map<String, ByteArray>): List<Block> {
+    private fun pptx(parts: Map<String, ByteArray>, pictures: MutableList<OfficePictures.Place>): List<Block> {
         val slideOrder = mutableListOf<String>()
         val rels = relTargets(text(parts, "ppt/_rels/presentation.xml.rels"), "ppt/")
         text(parts, "ppt/presentation.xml")?.let { xml ->
@@ -296,6 +298,7 @@ object OfficeReaders {
             val slideBlocks = mutableListOf<Block>()
             var inTable = false; var row = -1; var col = -1; val tableRows = mutableListOf<MutableList<String>>(); val cell = StringBuilder()
             var tables = 0
+            val scanner = OfficePictures.Scanner(); val found = mutableListOf<OfficePictures.Place>()
             fun flushShape() {
                 val texts = shapeParas.filter { it.isNotBlank() }
                 if (texts.isEmpty()) return
@@ -303,7 +306,8 @@ object OfficeReaders {
                 else for (t in texts) slideBlocks += Block(0, if (t.length <= 80 && heading == null && slideBlocks.isEmpty() && !t.trimEnd().endsWith('.')) BlockKind.HEADING else BlockKind.PARAGRAPH, t, SourceLocator(page = page))
                 shapeParas.clear()
             }
-            for (t in scan(xml)) when {
+            for (t in scan(xml)) {
+              when {
                 t.name == "p:sp" && !t.closing -> { inShape = true; isTitle = false }
                 t.name == "p:sp" && t.closing -> { flushShape(); inShape = false }
                 t.name == "p:ph" && !t.closing -> { val ty = attr(t.attrs, "type"); if (ty == "title" || ty == "ctrTitle") isTitle = true }
@@ -321,9 +325,15 @@ object OfficeReaders {
                 t.name == "a:br" -> para.append('\n')
                 t.name == "a:t" -> inT = !t.closing && !t.selfClosing
                 t.text != null && inT && inPara -> para.append(t.text)
+              }
+              if (t.text == null) scanner.tag(t.name, t.attrs, t.closing, t.selfClosing)?.let { found += it.copy(at = slideBlocks.size) }
             }
             val title = heading ?: slideBlocks.firstOrNull { it.kind == BlockKind.HEADING }?.text
             if (heading != null) out += Block(0, BlockKind.HEADING, heading!!, SourceLocator(page = page, heading = heading), section = "Slide $page", level = 1)
+            if (found.isNotEmpty()) {
+                val media = relTargets(text(parts, part.substringBeforeLast('/') + "/_rels/" + part.substringAfterLast('/') + ".rels"), part.substringBeforeLast('/') + "/")
+                for (p in found) pictures += p.copy(at = out.size + p.at, part = media[p.rel]?.let(::normalize), locator = SourceLocator(page = page, heading = title), section = "Slide $page")
+            }
             for (b in slideBlocks) out += b.copy(locator = b.locator.copy(heading = b.locator.heading ?: title), section = "Slide $page")
         }
         return out

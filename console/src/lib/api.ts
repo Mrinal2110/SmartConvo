@@ -1,7 +1,6 @@
 // The only way the console reads or changes anything: /v1/admin on the same origin. The server checks
 // the role on every call; this file only adds the tokens and turns errors into readable messages.
 import { headers, reauth, refreshToken } from "./firebase";
-import { demoFetch } from "./demo";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -12,7 +11,7 @@ export class ApiError extends Error {
 const DEMO = import.meta.env.DEV && import.meta.env.VITE_DEMO === "1";
 
 async function once(method: string, path: string, body?: unknown): Promise<Response> {
-  if (DEMO) return demoFetch(method, path, body);
+  if (DEMO) return (await import("./demo")).demoFetch(method, path, body);
   return fetch(`/v1/admin${path}`, {
     method,
     headers: { ...(await headers()), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
