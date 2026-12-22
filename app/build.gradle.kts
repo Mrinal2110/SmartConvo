@@ -108,8 +108,8 @@ android {
         // App Check in release builds: "play" (Play Integrity, for copies installed from Google Play) or "off"
         // (sideloaded tester builds, which Play Integrity can't vouch for; the cloud must stay in monitor mode).
         buildConfigField("String", "APP_CHECK", quoted((findProperty("dore.appCheck") as String?) ?: "play"))
-        // Which QR code the app came from: "plain", the Community code (a secret made in CI), or empty (a local build).
-        buildConfigField("String", "INSTALL_CODE", quoted((findProperty("dore.installCode") as String?) ?: System.getenv("DORE_INSTALL_CODE")))
+        // "plain" in the app behind the QR code, so installs can be counted; empty in a local build. It opens nothing.
+        buildConfigField("String", "INSTALL_CODE", quoted((findProperty("dore.installCode") as String?)))
         buildConfigField("String", "DORE_API_URL", quoted(findProperty("dore.apiUrl") as String?))
         // Word packs from the cloud are used only when signed by this key (base64 Ed25519 public key; empty = off).
         buildConfigField("String", "PACK_PUBLIC_KEY", quoted(findProperty("dore.packPublicKey") as String? ?: System.getenv("DORE_PACK_PUBLIC_KEY")))

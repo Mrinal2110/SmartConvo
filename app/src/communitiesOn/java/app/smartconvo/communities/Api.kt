@@ -855,7 +855,7 @@ object Api {
     suspend fun deleteFile(publicationId: String, file: Int): Publication =
         Seen.keep(publication(call("DELETE", "/publications/$publicationId/files/$file").getJSONObject("publication")))
 
-    /** Which QR code this app was installed with (see BuildConfig.INSTALL_CODE). */
+    /** Counts an install from the QR code (see [InstallCode]). */
     suspend fun cameBy(code: String) { call("PUT", "/me/came-by", JSONObject().put("code", code)) }
 
     /** File [index] of a post (0 = main file): its name, type and checked bytes, for the post sheet's Download. */
