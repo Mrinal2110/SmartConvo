@@ -21,6 +21,20 @@ These come from reading the live code (0.9.91) and running tag chat on test file
 
 Each of these can be tried in the [clickable prototype](https://claude.ai/artifact/EYd42T9KEDwwipmcjLGUfi) unless the row says otherwise.
 
+### Visual rules for every screen
+
+- Text starts at the left. Long names wrap, and nothing overlaps.
+- Icons come from one set, Lucide.
+- Real names, photos and words. No placeholder text.
+- Black and white first, color last. No gradients behind text.
+- Tiles fit on one line, and labels have 1 or 2 words.
+- The same space sits above every section header, and there are fewer lines between things.
+- One card style. Photos have two shapes: tall and wide.
+- The status bar matches the screen, and buttons stay above the keyboard.
+- Settings are grouped. Dates read the way people say them.
+- Every button shows a press.
+- The app icon is the real one: the word dore in white on black.
+
 ### Home and My Space
 
 | Area | Decision |
@@ -45,7 +59,7 @@ The # button opens the 150 most used hashtags across all uploads, grouped by kin
 | --- | --- |
 | Spotlight switch | At the top of the chat. Off gives a plain chat. On keeps the page blurred behind the messages, and only the line that answers the question turns sharp. The chat screen never changes: the page behind glides to the next line. It must never show on another page, such as My Space. |
 | Reopening a chat | Counts as a new visit. The page is blurred again and nothing is lit until the next answer. Old messages stay. |
-| Chat with a tag | One line sits under each answer: “From 2 files”. Tapping it springs open the details for each file: page, paragraph, line and the exact words. The other messages move down. Close, or starting to type, folds it back. The details don’t link anywhere. The files open from a button at the top. |
+| Chat with a tag | One line sits under each answer: “2 files”. Tapping it springs open the details for each file: page, paragraph, line and the exact words. The other messages move down. Close, or starting to type, folds it back. The details don’t link anywhere. The files open from a button at the top. |
 
 ### Communities and publishing
 
@@ -56,18 +70,18 @@ The # button opens the 150 most used hashtags across all uploads, grouped by kin
 | Uploading | No paper plane. A real percentage, then the system reads the file and its keywords appear one by one. |
 | Who follows whom | Only people follow. Following a person brings posts from all their communities. Following one community brings only that community’s posts. A community can’t follow anything. |
 | Community tab | Discover, Following (people and communities), Yours (the ones you made). Content slides in the direction you move. |
-| Community page | Its own poster, then documents, followers, found useful and doubts. Two layouts: a wide poster goes across the top, and a tall or square one sits on the left with the name on its right. In lists, posters sit in two columns and keep their own shape. Three tabs: Documents, Doubts, Questions. Doubts are about a document. Questions are about the community. |
-| Profile | Followers and following, where following lists people and communities together. Tabs: Communities, Activity, Analytics. |
+| Community page | Its own photo, then files, followers, useful and doubts. Photos are cropped to one of two shapes. A wide one goes across the top, and a tall one sits on the left with the name on its right. Three tabs: Files, Doubts, Questions. Doubts are about a file. Questions are about the community. |
+| Profile | One scrolling page with no tabs. One large photo with the name behind its subject, one line on what the person shares, then followers, following and useful, communities, own analytics, doubts and activity. One button (Post files, or Follow on someone else’s page), with its color taken from the photo. Following lists people and communities together. |
 | Own analytics | Only the owner sees it. New followers, found useful, kept and doubts, this week against the week before, and the documents people react to most. Counts only, never who. |
 | Community and profile header | One scroll-away motion on every page. Each part at the top fades and blurs as it reaches the edge, then the name settles into the top bar. On Home, My Space and Community, the whole top bar leaves together on the way down and comes back together on a small scroll up. |
-| Creating a community | Two short steps. First the poster, name, kind and what it will post. Then who you are (I work here, I’m a member, I’m in the audience), what readers can do (Read, Ask, Download) and one promise to post only documents it may share. An official website or email is optional and only needed for the verified mark. Posts never ask these again. |
+| Creating a community | Two short steps. First the photo, name, kind and what it is about. Then your role (Staff, Member, Reader), what readers can do (Read, Ask, Download) and one promise to post only documents it may share. An official link is optional and only needed for the verified mark. Posts never ask these again. |
 | Reader | Keeps the original’s headings, numbering, columns and tables, so everyone sees the same document. Tapping a passage opens its comments. The list scrolls, and the box to add one stays in place. |
 | Activity, Saved, uploads | No book covers or large images. Compact rows. Saved moves into My Space. |
 | Loading | Grey rows in the exact shape of what is coming, everywhere, in place of spinners. |
 
 ### Admin console
 
-Glass panels, with a live phone beside the controls. App look is grouped into Home posts, Buttons, Files, Motion, Chat and Access. Expanding file details can be switched on or off for each page. The prototype shows Overview, App look and Reports. The other console pages would follow the same style.
+Plain panels in the same card style as the app, with a live phone beside the controls. App look is grouped into Posts, Buttons, Files, Motion, Chat and Access. The prototype shows Overview, App look and Reports. The other console pages would follow the same style.
 
 ## Tag chat test
 
