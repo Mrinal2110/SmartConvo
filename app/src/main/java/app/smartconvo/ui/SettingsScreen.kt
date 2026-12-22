@@ -102,8 +102,33 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
                     Chevron()
                 }
 
-                if (CommunitiesEntry.ENABLED) Section("Account") {
-                    SetRow("Notification settings", if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "On" else "Off") {
+                Section("Look") {
+                    SetRow("Theme", THEMES.firstOrNull { it.first == vm.theme }?.second ?: "System") { picking = "theme" }
+                    SetRow("Text size", SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.second ?: "Default") { picking = "size" }
+                }
+
+                Section("Voice") {
+                    SetRow("Language", VOICES.firstOrNull { it.first == vm.voiceLanguage }?.second ?: "English") { picking = "voice" }
+                    SetRow("Speed", app.smartconvo.voice.ReadAloud.speedLabel(vm.speechRate)) { picking = "speed" }
+                    SetRow("Reading voice", vm.voiceName?.let { voiceLabel(it) } ?: "Best offline voice") { choosingVoice = true }
+                    SetRow("Say it like this", if (vm.pronunciations.isEmpty()) "None" else "${vm.pronunciations.size}") { editingSay = true }
+                    SwitchRow("Read aloud", null, vm.readAloud) { vm.updateReadAloud(it) }
+                }
+
+                Overline("Chat")
+                ChatViewSetting(vm)
+
+                if (CommunitiesEntry.ENABLED) Section("Home") {
+                    // Keywords live on the phone; Home also has them behind its # button.
+                    SetRow("Hashtags", if (vm.keywords.isEmpty()) "None yet" else "${vm.keywords.size} of ${Keywords.MAX}") { pickingKeywords = true }
+                    SetRow("Welcome guide", "Show again") { vm.replayWelcome() }
+                    var alerts by remember { mutableStateOf(CommunitiesEntry.notifications) }
+                    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+                    SwitchRow("Notifications", "Answers, comments and new posts. Activity in the app keeps every line either way.", alerts) {
+                        alerts = it; CommunitiesEntry.setNotifications(it)
+                        if (it && android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    SetRow("Phone settings for notifications", if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "On" else "Off") {
                         runCatching {
                             context.startActivity(
                                 android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -113,66 +138,39 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
                     }
                 }
 
-                Section("Answers and voice") {
-                    SetRow("Voice language", VOICES.firstOrNull { it.first == vm.voiceLanguage }?.second ?: "English") { picking = "voice" }
-                    SetRow("Speaking speed", app.smartconvo.voice.ReadAloud.speedLabel(vm.speechRate)) { picking = "speed" }
-                    SetRow("Reading voice", vm.voiceName?.let { voiceLabel(it) } ?: "Best offline voice") { choosingVoice = true }
-                    SetRow("Say it like this", if (vm.pronunciations.isEmpty()) "None" else "${vm.pronunciations.size}") { editingSay = true }
-                    SwitchRow("Read answers aloud", null, vm.readAloud) { vm.updateReadAloud(it) }
-                }
-
-                Section("Appearance") {
-                    SetRow("Theme", THEMES.firstOrNull { it.first == vm.theme }?.second ?: "System") { picking = "theme" }
-                    SetRow("Text size", SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.second ?: "Default") { picking = "size" }
-                }
-
-                Text("CHAT", fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Pill, letterSpacing = 1.5.sp, modifier = Modifier.padding(top = 22.dp, bottom = 8.dp))
-                ChatViewSetting(vm)
-
-                if (CommunitiesEntry.ENABLED) Section("Home") {
-                    // Keywords live on the phone; Home also has them behind its # button.
-                    SetRow("Hashtags", if (vm.keywords.isEmpty()) "None yet" else "${vm.keywords.size} of ${Keywords.MAX}") { pickingKeywords = true }
-                    SetRow("Welcome guide", "Show again") { vm.replayWelcome() }
-                }
-
-                CommunitiesEntry.StaffConsoleRow()
-
-                if (CommunitiesEntry.ENABLED) Section("Notifications") {
-                    var alerts by remember { mutableStateOf(CommunitiesEntry.notifications) }
-                    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
-                    SwitchRow("Notifications", "Answers, comments and new posts. Activity in the app keeps every line either way.", alerts) {
-                        alerts = it; CommunitiesEntry.setNotifications(it)
-                        if (it && android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                }
-
-                Section("Your data") {
+                Section("Data") {
                     // 0.9.3 keeps files on the phone only: a statement, not a choice.
                     SetRow("Your files", "Never leave this phone", chevron = false) {}
                     vm.watchedFolders.forEach { f -> SetRow("Follows " + vm.folderLabel(f), "Stop", valueColor = Danger, chevron = false) { vm.unwatchFolder(f) } }
-                    SetRow("Storage", "${vm.documents.size} ${if (vm.documents.size == 1) "document" else "documents"} · ${readable(vm.textBytes)}", chevron = false) {}
-                    SetRow("Clear chat history", chevron = false) { confirmClear = true }
+                    SetRow("Storage", "${vm.documents.size} ${if (vm.documents.size == 1) "file" else "files"} · ${readable(vm.textBytes)}", chevron = false) {}
+                    SetRow("Clear chats", chevron = false) { confirmClear = true }
                     if (CommunitiesEntry.ENABLED) {
                         var shared by remember { mutableStateOf(CommunitiesEntry.usageShared) }
                         SwitchRow("Share anonymous usage stats", "Which features you use, your file types, and how dore found answers. Never your files, questions or answers. Kept one year.", shared) { shared = it; CommunitiesEntry.shareUsage(it) }
                     }
                 }
 
+                if (CommunitiesEntry.ENABLED) Section("Account") {
+                    SetRow("Sign out") { scope.launch { CommunitiesEntry.signOut(context) } }
+                    SetRow("Delete account") { confirmDelete = true }
+                }
+
+                CommunitiesEntry.StaffConsoleRow()
+
                 Section("Testing") {
-                    SwitchRow("Show what dore read", "Adds the structured view to each file's menu", vm.showWhatDoreRead) { vm.updateShowWhatDoreRead(it) }
+                    SwitchRow("What dore read", "Adds the structured view to each file's menu", vm.showWhatDoreRead) { vm.updateShowWhatDoreRead(it) }
                     SetRow("Accuracy check", "Score answers") { checking = true }
+                    CommunitiesEntry.UpdateRow()
+                }
+
+                if (CommunitiesEntry.ENABLED) Section("Policies") {
+                    SetRow("Privacy policy") { onLegal("privacy") }
+                    SetRow("Terms") { onLegal("terms") }
                 }
 
                 Section("About") {
                     SetRow("Version", "dore beta ${BuildConfig.VERSION_NAME}" +
                         if (BuildConfig.BUILD_NUMBER > 0) " · build ${BuildConfig.BUILD_NUMBER}" else "", chevron = false) {}
-                    CommunitiesEntry.UpdateRow()
-                    if (CommunitiesEntry.ENABLED) {
-                        SetRow("Privacy policy") { onLegal("privacy") }
-                        SetRow("Terms") { onLegal("terms") }
-                        SetRow("Sign out", color = Danger, chevron = false) { scope.launch { CommunitiesEntry.signOut(context) } }
-                        SetRow("Delete account and all data", color = Danger, chevron = false) { confirmDelete = true }
-                    }
                 }
             }
         }
@@ -261,7 +259,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
         },
         dismissButton = { TextButton(enabled = !deleting, onClick = { confirmDelete = false }) { Text("Keep account", color = TextHi) } },
     )
-    if (pickingKeywords) androidx.compose.material3.ModalBottomSheet(
+    if (pickingKeywords) app.smartconvo.ui.Panel(
         onDismissRequest = { pickingKeywords = false },
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
@@ -281,7 +279,7 @@ private val SIZES = listOf(0.9f to "Small", 1.0f to "Default", 1.15f to "Large",
 
 @Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Text(title.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Pill, letterSpacing = 1.5.sp, modifier = Modifier.padding(top = 22.dp, bottom = 8.dp))
+    Overline(title)
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(horizontal = 18.dp),
     ) {
@@ -326,7 +324,7 @@ private fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (
                 if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
             }
             Spacer(Modifier.width(12.dp))
-            Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Pill, checkedThumbColor = OnPill, uncheckedTrackColor = Card2, uncheckedThumbColor = TextHi, uncheckedBorderColor = Color.Transparent))
+            Switch(on, onChange, colors = switchColors())
         }
         HorizontalDivider(color = Line.copy(alpha = 0.6f), thickness = 0.5.dp)
     }

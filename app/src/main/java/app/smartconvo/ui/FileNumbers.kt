@@ -12,6 +12,8 @@ import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
 internal data class FileNumbers(
     val words: Int, val letters: Int, val paragraphs: Int, val rows: Int, val tables: Int, val pictures: Int, val topics: Int,
     val topWord: String?, val topUses: Int, val bars: List<Int>, val pages: Int?,
+    /** The page with the most words (null when the file has no pages), and how many pages were read from a scan. */
+    val longest: Int?, val scanned: Int,
 ) {
     val minutes get() = ((words + 199) / 200).coerceAtLeast(1)
 }
@@ -59,6 +61,8 @@ internal object CountFile {
             rows = d.blocks.filter { it.kind == BlockKind.CELL }.mapTo(HashSet()) { Triple(it.locator.page, it.locator.table, it.locator.row) }.size,
             tables = tables(d), pictures = pictures(d, originals), topics = top.size,
             topWord = top.firstOrNull()?.first, topUses = top.firstOrNull()?.second ?: 0, bars = bars, pages = d.pageCount,
+            longest = if (pages > 1) counts.groupBy({ it.first.locator.page }, { it.second }).filterKeys { it != null }.maxByOrNull { it.value.sum() }?.key else null,
+            scanned = d.blocks.filter { it.origin != app.smartconvo.engine.Origin.TYPED }.mapNotNullTo(HashSet()) { it.locator.page }.size,
         )
     }
 

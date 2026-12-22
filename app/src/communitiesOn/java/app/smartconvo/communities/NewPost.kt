@@ -152,7 +152,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
                 Choices(mine.map { it.name }, mine.indexOfFirst { it.id == cid }) { if (!sending) cid = mine[it].id }
             }
             Overline("Description")
-            KitField(description, { description = it.take(600) }, "Description", minLines = 3, enabled = !sending)
+            KitField(description, { description = it.take(600) }, "Description", minLines = 3, enabled = !sending, labelled = true)
             Overline("Files")
             files.forEachIndexed { i, f ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(Card).padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {

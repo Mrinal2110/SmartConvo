@@ -11,19 +11,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,34 +37,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.smartconvo.R
-import app.smartconvo.ui.Avatar
 import app.smartconvo.ui.CommunitiesHost
-import app.smartconvo.ui.GoldText
-import app.smartconvo.ui.Hairline
-import app.smartconvo.ui.KitChips
-import app.smartconvo.ui.KitField
 import app.smartconvo.ui.KitTabs
-import app.smartconvo.ui.KitTop
 import app.smartconvo.ui.LocalDockSpace
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.Overline
-import app.smartconvo.ui.PillButton
 import app.smartconvo.ui.QuietButton
 import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.pressable
 
+/** A full-width line of the page; only the communities on Discover stand in two columns. */
+private fun LazyStaggeredGridScope.line(key: Any? = null, content: @Composable () -> Unit) = item(key = key, span = StaggeredGridItemSpan.FullLine) { content() }
+
 /**
- * Kit 09: Community. No title (the dock names the place); Search and your picture (a dot when the inbox has news)
- * at the top. Tabs spread evenly: Discover (opens here), Following, Yours. Uploading and creating a community
- * live on the round + at the bottom right (ui/Nav.kt).
- * Discover: side-scrolling rows: popular uploads, new from verified, one row per kind of community, people.
- * Following: rows of the communities and people you follow, then their new uploads.
- * Yours: a Create a community tile and your communities, then your uploads and unfinished ones.
+ * Community (design of 22 Dec). Discover: the newest files of verified communities, then every community with its photo
+ * in two columns, then people. Following: the people and the communities you follow (their posts come on Home). Yours:
+ * the communities you made, New post and New community. The title and the tabs scroll with the page as one piece.
  */
 @Composable
 internal fun CommunityHome(host: CommunitiesHost) {
@@ -75,14 +67,12 @@ internal fun CommunityHome(host: CommunitiesHost) {
         return
     }
     val scope = rememberCoroutineScope()
-    // Discover, Following, Yours. Opens on Discover.
-    var tab by remember { mutableIntStateOf(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var discover by remember { mutableStateOf<Discover?>(null) }
-    var feed by remember { mutableStateOf<List<Publication>>(emptyList()) }
-    var following by remember { mutableStateOf<List<Community>>(emptyList()) }
+    var following by remember { mutableStateOf<List<Community>?>(null) }
     var people by remember { mutableStateOf<List<Person>>(emptyList()) }
-    var owned by remember { mutableStateOf<List<Community>>(emptyList()) }
-    var mine by remember { mutableStateOf<List<Publication>>(emptyList()) }
+    var owned by remember { mutableStateOf<List<Community>?>(null) }
     var drafts by remember { mutableStateOf<List<Publication>>(emptyList()) }
     var made by remember { mutableStateOf<Pair<Int, Int>?>(null) } // communities made, and the most allowed
     var unread by remember { mutableIntStateOf(0) }
@@ -93,257 +83,164 @@ internal fun CommunityHome(host: CommunitiesHost) {
     LaunchedEffect(Unit) { Links.prune(host.vm.documents.map { it.docId }.toSet()); loadHashtags() }
     LaunchedEffect(tab, refresh) {
         error = null
-        // The bell's unread count on its own, so the spinner no longer waits for the whole inbox.
+        // The unread count on its own, so the spinner doesn't wait for the whole inbox.
         launch { runCatching { Api.inbox().unread }.getOrNull()?.let { unread = it } }
         scope.work({ busy = it }, { error = it }) {
             when (tab) {
-                0 -> discover = Api.discover("all").also { Seen.keepAll(it.popular + it.verifiedNew) }
+                0 -> discover = Api.discover("all").also { Seen.keepAll(it.verifiedNew) }
                 // Each tab asks for everything at once, so it fills as fast as the slowest call, not their sum.
                 1 -> kotlinx.coroutines.coroutineScope {
                     val f = async { Api.following().first }
                     val ppl = async { runCatching { Api.myPeople().following }.getOrNull() }
-                    val news = async { Api.feed().first }
-                    following = f.await(); people = ppl.await() ?: people; feed = Seen.keepAll(news.await())
+                    following = f.await(); people = ppl.await() ?: people
                 }
                 else -> kotlinx.coroutines.coroutineScope {
-                    owned = Api.following().second
+                    val mine = Api.following().second
+                    owned = mine
                     launch { runCatching { Api.communityCount() }.getOrNull()?.let { made = it } }
-                    val lists = owned.map { c -> async { runCatching { Api.publications(c.id) }.getOrNull() } }.map { it.await() }
-                    mine = Seen.keepAll(lists.flatMap { it?.first.orEmpty() }.sortedByDescending { it.publishedAt.orEmpty() })
-                    drafts = Seen.keepAll(lists.flatMap { it?.second.orEmpty() })
+                    drafts = Seen.keepAll(mine.map { c -> async { runCatching { Api.publications(c.id).second }.getOrNull() } }.flatMap { it.await().orEmpty() })
                 }
             }
         }
     }
-    // Follow from a card: the same steps as the community page's Follow button.
+    // Follow, and stop following: the same steps as the community page's button.
     fun follow(c: Community) {
-        if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        val on = !c.following
+        if (on && Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
         scope.work({}, { error = it }) {
-            PushTokens.subscribe(Api.follow(c.id), true); PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_FOLLOW)
-            discover = discover?.let { d -> d.copy(communities = d.communities.map { if (it.id == c.id) it.copy(following = true, followers = it.followers + 1) else it }) }
+            if (on) { PushTokens.subscribe(Api.follow(c.id), true); PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_FOLLOW) }
+            else PushTokens.subscribe(Api.unfollow(c.id), false)
+            fun turned(x: Community) = if (x.id == c.id) x.copy(following = on, followers = (x.followers + if (on) 1 else -1).coerceAtLeast(0)) else x
+            discover = discover?.let { d -> d.copy(communities = d.communities.map(::turned)) }
+            following = following?.map(::turned)
         }
     }
     fun followPerson(x: Person) {
         scope.work({}, { error = it }) {
-            val now = Api.followPerson(x.username)
+            val now = if (x.youFollow) { Api.unfollowPerson(x.username); x.copy(youFollow = false) } else Api.followPerson(x.username)
             discover = discover?.let { d -> d.copy(people = d.people.map { if (it.username == x.username) now else it }) }
+            people = people.map { if (it.username == x.username) now else it }
         }
     }
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(busy) { if (!busy) pulled = false }
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(pulled && busy, { pulled = true; refresh++ }, Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp + LocalDockSpace.current)) {
-            item {
-                // The shared place bar: Search and Profile at the same spot as on dore and My Space. The inbox lives in
-                // the profile now; a dot on the picture says it has news.
-                app.smartconvo.ui.PlaceTopBar(edge = 20.dp, searchScope = "community", profileDot = unread > 0, start = { app.smartconvo.ui.PlaceTitle("Community") })
-                KitTabs(listOf("Discover", "Following", "Yours"), tab, Modifier.padding(top = 4.dp), even = true) { tab = it }
-                ConfirmEmailBanner()
+        LazyVerticalStaggeredGrid(
+            StaggeredGridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp + LocalDockSpace.current),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            line("top") {
+                // A dot on the profile button says Activity has news.
+                Column {
+                    app.smartconvo.ui.PlaceTopBar(edge = 20.dp, searchScope = "community", profileDot = unread > 0, start = { app.smartconvo.ui.PlaceTitle("Community") })
+                    KitTabs(listOf("Discover", "Following", "Yours"), tab, Modifier.padding(top = 4.dp)) { tab = it }
+                    ConfirmEmailBanner()
+                }
             }
             when (tab) {
                 0 -> {
                     val d = discover
-                    if (d == null) { if (busy) item { Spinner() } }
+                    if (d == null) { if (busy) line { Spinner() } }
                     else {
-                        if (d.popular.isNotEmpty()) item { CoverRow("Popular uploads this week", d.popular, host) }
-                        if (d.verifiedNew.isNotEmpty()) item { CoverRow("New from verified communities", d.verifiedNew, host) }
-                        val byKind = d.communities.groupBy { it.kind }
-                        KIND_ROWS.forEach { (k, label) ->
-                            val list = byKind[k].orEmpty()
-                            if (list.isNotEmpty()) item(key = "k$k") { CommunityCardRow(label, list, host, ::follow) }
+                        val files = d.verifiedNew.flatMap { p -> filesOf(p).map { p to it } }.take(6)
+                        if (files.isNotEmpty()) {
+                            line { Overline("Verified") }
+                            files.forEach { (p, f) ->
+                                line("v${p.id}|${f.index}") { FileLine(p, f, listOfNotNull(p.communityName, f.pages?.let { count(it, "page") }).joinToString(" · ")) { host.open("publication", p.id) } }
+                            }
                         }
-                        if (d.people.isNotEmpty()) item { PeopleRow("People", d.people, host, ::followPerson) }
-                        if (d.popular.isEmpty() && d.verifiedNew.isEmpty() && d.communities.isEmpty() && d.people.isEmpty() && !busy) item {
-                            Status("Nothing here yet. Search for a school, a library or a society, or start your own community with the + below.")
+                        if (d.communities.isNotEmpty()) {
+                            line { Overline("Communities") }
+                            items(d.communities.distinctBy { it.id }, key = { "c" + it.id }) { c -> CommunityTile(c, onOpen = { host.open("community", c.id) }) { follow(c) } }
+                        }
+                        if (d.people.isNotEmpty()) {
+                            line { Overline("People") }
+                            d.people.forEach { x -> line("p" + x.username) { PersonRow(x, followWord(x), primary = !x.youFollow, onOpen = { host.open("person", x.username) }) { followPerson(x) } } }
+                        }
+                        if (files.isEmpty() && d.communities.isEmpty() && d.people.isEmpty() && !busy) line {
+                            Status("Nothing here yet. Search for a school, a library or a society, or start your own community.")
                         }
                     }
                 }
                 1 -> {
-                    if (busy && feed.isEmpty() && following.isEmpty() && people.isEmpty()) item { Spinner() }
-                    // Plain rows, one after another (Bru: no big boxes). Communities have a square mark, people a round one.
-                    if (following.isNotEmpty()) {
-                        item { Overline("Communities you follow") }
-                        items(following, key = { "g" + it.id }) { c ->
-                            FollowedCommunityRow(c, onOpen = { host.open("community", c.id) }) {
-                                scope.work({}, { error = it }) { PushTokens.subscribe(Api.unfollow(c.id), false); following = following.filter { it.id != c.id } }
-                            }
-                        }
-                    }
-                    if (people.isNotEmpty()) {
-                        item { Overline("People you follow") }
-                        items(people, key = { "u" + it.username }) { x ->
-                            PersonRow(x, "Unfollow", primary = false, onOpen = { host.open("person", x.username) }) {
-                                scope.work({}, { error = it }) { Api.unfollowPerson(x.username); people = people.filter { it.username != x.username } }
-                            }
-                        }
-                    }
-                    if (feed.isNotEmpty()) {
-                        item { Overline("New uploads from who you follow") }
-                        items(feed, key = { "f" + it.id }) { p -> PublicationRow(p, note = "${p.communityName} · ${ago(p.publishedAt)}") { host.open("publication", p.id) } }
-                    }
-                    if (!busy && feed.isEmpty() && following.isEmpty() && people.isEmpty() && error == null) item {
-                        Status("Follow a community or a person to see their new uploads here. Discover shows what's popular.")
+                    val list = following
+                    if (list == null) { if (busy) line { Spinner() } }
+                    else {
+                        line { Overline("People") }
+                        if (people.isEmpty()) line { Quiet("You don't follow anyone yet.") }
+                        people.forEach { x -> line("u" + x.username) { PersonRow(x, followWord(x), primary = !x.youFollow, onOpen = { host.open("person", x.username) }) { followPerson(x) } } }
+                        line { Overline("Communities") }
+                        if (list.isEmpty()) line { Quiet("No communities yet.") }
+                        list.forEach { c -> line("g" + c.id) { FollowRow(c, onOpen = { host.open("community", c.id) }) { follow(c) } } }
                     }
                 }
                 else -> {
-                    item { YoursRow(owned, made, host) }
-                    if (busy && owned.isEmpty() && mine.isEmpty()) item { Spinner() }
-                    if (drafts.isNotEmpty()) {
-                        item { Overline("Unfinished uploads") }
-                        items(drafts, key = { "d" + it.id }) { p -> PublicationRow(p, note = "${p.communityName} · tap to finish") { host.open("publish", "${p.communityId}|draft=${p.id}") } }
-                    }
-                    if (mine.isNotEmpty()) {
-                        item { Overline("Your uploads") }
-                        items(mine, key = { "y" + it.id }) { p -> PublicationRow(p, note = "${p.communityName} · ${ago(p.publishedAt)}") { host.open("publication", p.id) } }
-                    }
-                    if (!busy && owned.isEmpty() && error == null) item {
-                        Status("You haven't started a community yet. Start one to upload files for the people who follow you.")
+                    val mine = owned
+                    if (mine == null) { if (busy) line { Spinner() } }
+                    else {
+                        line {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Overline("Yours", Modifier.weight(1f))
+                                made?.let { Text("${it.first} of ${it.second}", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 28.dp, bottom = 8.dp)) }
+                            }
+                        }
+                        if (mine.isEmpty()) line { Quiet("You haven't made a community yet.") }
+                        mine.forEach { c -> line("y" + c.id) { FollowRow(c, onOpen = { host.open("community", c.id) }, onFollow = null) } }
+                        line {
+                            val full = made?.let { it.first >= it.second } == true
+                            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (mine.isNotEmpty()) SheetButton("New post", primary = true, modifier = Modifier.weight(1f)) { host.open("publish", "") }
+                                SheetButton("New community", primary = mine.isEmpty(), modifier = Modifier.weight(1f)) {
+                                    if (full) android.widget.Toast.makeText(context, "You can have ${made?.second} communities for now", android.widget.Toast.LENGTH_SHORT).show()
+                                    else host.open("create", "")
+                                }
+                            }
+                        }
+                        if (drafts.isNotEmpty()) {
+                            line { Overline("Not finished") }
+                            drafts.forEach { p -> line("d" + p.id) { PublicationRow(p, note = "${p.communityName} · tap to finish") { host.open("publish", "${p.communityId}|draft=${p.id}") } } }
+                        }
                     }
                 }
             }
-            item { Status(error, true) }
+            line("error") { Status(error, true) }
         }
     }
 }
 
-/**
- * A community you follow, as a plain row: a square mark (people get a round one, so the two never look alike), the
- * name with its verified tick, followers and uploads, and Unfollow.
- */
+private fun followWord(x: Person) = if (x.youFollow) "Following" else if (x.followsYou) "Follow back" else "Follow"
+
 @Composable
-private fun FollowedCommunityRow(c: Community, onOpen: () -> Unit, onUnfollow: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).pressable(label = "Open ${c.name}", onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
-            PageMark(c.name, 42)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Verified(c.verified)
-                }
-                Text(count(c.followers, "follower") + " · " + count(c.publications, "upload"), fontSize = 13.sp, color = Muted, maxLines = 1)
+private fun Quiet(text: String) = Text(text, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(vertical = 4.dp))
+
+/** A community on Discover: its photo in one of the two shapes (tall 4:5 or wide 8:5), its name, followers and Follow. */
+@Composable
+private fun CommunityTile(c: Community, onOpen: () -> Unit, onFollow: () -> Unit) {
+    Column(Modifier.padding(bottom = 18.dp)) {
+        Column(Modifier.fillMaxWidth().pressable(label = "Open ${c.name}", onClick = onOpen)) {
+            val at = c.posterAt
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+            if (at != null) Poster(c.id, at, Modifier.fillMaxWidth().aspectRatio(if ((c.posterRatio ?: 1f) > WIDE) 8f / 5f else 4f / 5f), 16)
+            else Box(Modifier.fillMaxWidth().aspectRatio(8f / 5f).clip(shape).background(app.smartconvo.ui.Card2), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.nk_people), null, Modifier.size(28.dp), tint = Muted)
             }
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(c.name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, color = TextHi, modifier = Modifier.weight(1f, fill = false))
+                Verified(c.verified)
+            }
+            Text(count(c.followers, "follower"), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 1.dp))
         }
-        SmallButton("Unfollow", primary = false, onClick = onUnfollow)
+        if (!c.isAdmin) Box(Modifier.padding(top = 8.dp)) { SmallButton(if (c.following) "Following" else "Follow", primary = !c.following, onClick = onFollow) }
     }
 }
 
-/** A community's mark: its initials (up to 3, round 1) on a rounded square, so a community (a page) never looks like a person (round). */
+/** A community in a list: its photo, name and followers, and Follow at the right unless it is yours. */
 @Composable
-internal fun PageMark(name: String, size: Int) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape((size / 4).dp)
-    Box(Modifier.size(size.dp).clip(shape).background(app.smartconvo.ui.Tint).border(0.5.dp, app.smartconvo.ui.Line, shape), contentAlignment = Alignment.Center) {
-        val letters = initials(name)
-        Text(letters, fontFamily = app.smartconvo.ui.BookSerif, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-            fontSize = (size * when (letters.length) { 1 -> 0.42f; 2 -> 0.36f; else -> 0.3f }).sp, color = GoldText)
+private fun FollowRow(c: Community, onOpen: () -> Unit, onFollow: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { CommunityRow(c, onClick = onOpen) }
+        if (onFollow != null) SmallButton(if (c.following) "Following" else "Follow", primary = !c.following, onClick = onFollow)
     }
-}
-
-/** Discover's rows of communities, one per kind, in this order (the cloud sends up to 12 of each). */
-private val KIND_ROWS = COMMUNITY_KINDS.map { it.first to it.third }
-
-@Composable
-private fun CoverRow(title: String, list: List<Publication>, host: CommunitiesHost) {
-    Column {
-        Overline(title)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(list, key = { it.id }) { p ->
-                Column(Modifier.width(132.dp).pressable(label = "Open ${p.title}") { host.open("publication", p.id) }) {
-                    Cover(p, Modifier.width(132.dp).height(186.dp))
-                    Text(p.communityName, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
-        }
-    }
-}
-
-/** A side-scrolling row of community cards; [onFollow] null hides the Follow button (Following tab). */
-@Composable
-private fun CommunityCardRow(title: String, list: List<Community>, host: CommunitiesHost, onFollow: ((Community) -> Unit)?) {
-    Column {
-        Overline(title)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(list, key = { it.id }) { c ->
-                RowCard(label = "Open ${c.name}", onClick = { host.open("community", c.id) }) {
-                    PageMark(c.name, 48)
-                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
-                        Verified(c.verified)
-                    }
-                    Text(count(c.followers, "follower"), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
-                    Spacer(Modifier.weight(1f))
-                    if (onFollow != null) {
-                        if (c.following) Text("Following", fontSize = 13.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                        else PillButton("Follow", modifier = Modifier.padding(top = 8.dp), visual = 32.dp) { onFollow(c) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PeopleRow(title: String, list: List<Person>, host: CommunitiesHost, onFollow: ((Person) -> Unit)?) {
-    Column {
-        Overline(title)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(list, key = { it.username }) { x ->
-                RowCard(label = "Open ${x.name}'s page", onClick = { host.open("person", x.username) }) {
-                    Avatar(x.name, 48.dp) { host.open("person", x.username) }
-                    Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
-                    Text(count(x.followers, "follower"), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
-                    Spacer(Modifier.weight(1f))
-                    if (onFollow != null) {
-                        if (x.youFollow) Text("Following", fontSize = 13.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                        else PillButton(if (x.followsYou) "Follow back" else "Follow", modifier = Modifier.padding(top = 8.dp), visual = 32.dp) { onFollow(x) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Yours: the Create a community tile first, then your communities. */
-@Composable
-private fun YoursRow(owned: List<Community>, made: Pair<Int, Int>?, host: CommunitiesHost) {
-    Column {
-        Overline(if (made == null) "Your communities" else "Your communities, ${made.first} of ${made.second}")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (made == null || made.first < made.second) item(key = "new") {
-                RowCard(label = "Create a community", accent = true, onClick = { host.open("create", "") }) {
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(app.smartconvo.ui.Tint), contentAlignment = Alignment.Center) {
-                        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.nk_plus), null, Modifier.size(22.dp), tint = GoldText)
-                    }
-                    Text("Create a community", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
-                }
-            }
-            items(owned, key = { it.id }) { c ->
-                RowCard(label = "Open ${c.name}", onClick = { host.open("community", c.id) }) {
-                    PageMark(c.name, 48)
-                    Text(c.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
-                    Text(count(c.followers, "follower") + " · " + count(c.publications, "upload"), fontSize = 12.sp, color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.padding(top = 2.dp))
-                }
-            }
-        }
-    }
-}
-
-/** One card in a side-scrolling row: 140 dp wide, centred content. */
-@Composable
-private fun RowCard(label: String, accent: Boolean = false, onClick: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
-    val line = app.smartconvo.ui.Line
-    Column(
-        Modifier.width(140.dp).height(196.dp).clip(shape).background(app.smartconvo.ui.Card)
-            .border(if (accent) 1.dp else 0.5.dp, if (accent) GoldText else line, shape)
-            .pressable(label = label, onClick = onClick).padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        content = content,
-    )
 }
 
 /** Kit 19: an email account can use dore at once; Community unlocks once the address is confirmed. */

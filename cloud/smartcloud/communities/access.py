@@ -10,8 +10,6 @@ Everything here waits behind one switch, config/switches "premium_gate". Off: no
 My Space, the account and a person's own things always work. The server refuses, not only the app.
 """
 
-import hashlib
-import hmac
 import re
 import threading
 import time
@@ -148,7 +146,6 @@ def set_details(body: DetailsIn, c: Caller = Depends(caller)) -> dict:
 
 # ---------------------------------------------------------------- the lock
 
-CODE_GROUP = "community-code"  # fills itself: everyone who installed with the Community QR code
 _GROUPS_TTL = 15.0
 _groups: tuple[float, dict] = (0.0, {})
 _groups_lock = threading.Lock()
@@ -162,8 +159,6 @@ def groups(db, fresh: bool = False) -> dict[str, dict]:
     if not fresh and at and time.monotonic() - at < _GROUPS_TTL:
         return kept
     kept = {s.id: s.to_dict() or {} for s in db.collection("access_groups").stream()}
-    if CODE_GROUP not in kept:
-        kept[CODE_GROUP] = {"name": "Community QR code", "community": True, "ai": False, "code_on": True}
     with _groups_lock:
         _groups = (time.monotonic(), kept)
     return kept
@@ -274,14 +269,12 @@ def check(request: Request, c: Caller = Depends(caller)) -> None:
 
 def grant(me: dict, what: str, on: bool, by: str, known: dict[str, dict]) -> dict:
     """The change to users/{uid} that gives or takes [what]. Taking it also takes the person out of every group that gives
-    it, for good: scanning the QR code again doesn't bring them back."""
+    it."""
     patch = {f"{what}_access": {"on": on, "by": by, "at": _now()}}
     if on:
         return patch
     mine = me.get("groups") or []
     out = [g for g in mine if known.get(g, {}).get(what)]
-    if what == "community" and CODE_GROUP not in out:
-        out.append(CODE_GROUP)
     return {**patch, "groups": [g for g in mine if g not in out], "groups_out": sorted({*(me.get("groups_out") or []), *out})}
 
 
@@ -290,25 +283,7 @@ def set_community(db, uid: str, on: bool, by: str) -> None:
     ref.set(grant(ref.get().to_dict() or {}, "community", on, by, groups(db, fresh=True)), merge=True)
 
 
-# ---------------------------------------------------------------- the two QR codes
-
-def _build(be) -> dict:
-    """What CI wrote about the newest tester build, both apps in it (app/latest.json)."""
-    import json
-    from .api import APP_LATEST
-    try:
-        return json.loads(be.read_blob(APP_LATEST, 64 * 1024) or b"{}")
-    except ValueError:
-        return {}
-
-
-def install_path(be, community: bool) -> str | None:
-    """Where the QR code leads: /get, or /get/ and the start of the Community code's fingerprint."""
-    if not community:
-        return "/get"
-    print_ = str(_build(be).get("community_code") or "")
-    return f"/get/{print_[:16]}" if len(print_) == 64 else None
-
+# ---------------------------------------------------------------- the QR code
 
 class CameIn(BaseModel):
     code: str = Field(max_length=64)
@@ -316,26 +291,14 @@ class CameIn(BaseModel):
 
 @router.put("/me/came-by")
 def came_by(body: CameIn, c: Caller = Depends(caller)) -> dict:
-    """Which QR code the app was installed with; the app sends it after sign-in. The Community app carries a secret code
-    and the server keeps only its fingerprint, so writing "community" here opens nothing. The first code counts once."""
-    be = backend.get()
-    db = be.db
-    code = "plain" if body.code == "plain" else None
-    if code is None:
-        want = str(_build(be).get("community_code") or "")
-        if len(want) == 64 and hmac.compare_digest(hashlib.sha256(body.code.encode()).hexdigest(), want):
-            code = "community"
-    if code is None:
+    """The app from the QR code says so after sign-in, only so installs can be counted, each person once. It opens
+    nothing, whatever is sent: Community comes from an admin alone (Bru, 22 Dec: one QR code)."""
+    db = backend.get().db
+    if body.code != "plain":
         return {"came_by": None}
-    ref = db.collection("users").document(c.uid)
     me = _profile(db, c.uid)
-    patch = {}
-    if not me.get("came_by") and (code == "community" or _now() - me["created_at"] < timedelta(days=1)):
-        # An older account with the plain app only updated it; it didn't come in through the plain code.
-        patch = {"came_by": code, "came_at": _now()}
-    if code == "community" and CODE_GROUP not in (me.get("groups") or []) + (me.get("groups_out") or []) \
-            and groups(db, fresh=True)[CODE_GROUP].get("code_on", True):
-        patch["groups"] = _fs().ArrayUnion([CODE_GROUP])
-    if patch:
-        ref.set(patch, merge=True)
-    return {"came_by": patch.get("came_by") or me.get("came_by")}
+    had = me.get("came_by")
+    if not had and _now() - me["created_at"] < timedelta(days=1):  # an older account only updated its app
+        had = "plain"
+        db.collection("users").document(c.uid).set({"came_by": had, "came_at": _now()}, merge=True)
+    return {"came_by": had}

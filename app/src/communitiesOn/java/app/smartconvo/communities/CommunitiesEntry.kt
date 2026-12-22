@@ -157,9 +157,8 @@ object CommunitiesEntry {
         var asking by remember(uid) { mutableStateOf(!HomeCache.use(context, uid) && uid != null) }
         androidx.compose.runtime.LaunchedEffect(uid) {
             Saves.hideCopy = vm::hide
-            // Before anything else: the Community QR code decides what this person may see.
-            if (uid != null) kotlinx.coroutines.withTimeoutOrNull(5_000) { InstallCode.send(context, uid) }?.let { new -> if (new) HomeCache.refreshLook(context) }
             if (asking) { kotlinx.coroutines.withTimeoutOrNull(8_000) { HomeCache.refreshLook(context) }; asking = false }
+            if (uid != null) InstallCode.send(context, uid) // counted after the first page is up; it opens nothing
         }
         // The welcome guide is for a new account or a first sign-in on this phone: someone who opened the app
         // already signed in and set up (an existing tester after an update) doesn't see it.

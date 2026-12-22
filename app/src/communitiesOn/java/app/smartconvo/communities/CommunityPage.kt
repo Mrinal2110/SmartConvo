@@ -159,16 +159,15 @@ internal fun CommunityPage(host: CommunitiesHost, id: String, openTab: Int = 0) 
         }
         if (cur != null) item(key = "head") {
             Header(cur)
-            if (cur.description.isNotEmpty()) Text(cur.description, fontSize = 16.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 12.dp))
             Numbers(stats ?: CommunityStats(cur.publications, cur.followers, -1, -1))
             Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
-                    cur.isAdmin -> PillButton("Post files", androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.nk_plus), visual = 38.dp) { host.open("publish", cur.id) }
+                    cur.isAdmin -> PillButton("New post", modifier = Modifier.weight(1f), visual = 46.dp) { host.open("publish", cur.id) }
                     // Also when its posts come through the person who owns it: stopping here leaves that person followed.
-                    cur.following || cur.throughPerson -> QuietButton("Following", icon = R.drawable.nk_check) {
+                    cur.following || cur.throughPerson -> QuietButton("Following", Modifier.weight(1f)) {
                         scope.work({ busy = it }, { error = it }) { PushTokens.subscribe(Api.unfollow(cur.id), false); load() }
                     }
-                    else -> PillButton("Follow") {
+                    else -> PillButton("Follow", modifier = Modifier.weight(1f), visual = 46.dp) {
                         if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
                         scope.work({ busy = it }, { error = it }) {
                             PushTokens.subscribe(Api.follow(cur.id), true); PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_FOLLOW); load()
@@ -176,7 +175,7 @@ internal fun CommunityPage(host: CommunitiesHost, id: String, openTab: Int = 0) 
                     }
                 }
             }
-            KitTabs(listOf("Files", "Doubts", "Questions"), tab, even = true) { tab = it; error = null }
+            KitTabs(listOf("Files", "Doubts", "Questions"), tab, Modifier.padding(bottom = 8.dp)) { tab = it; error = null }
         }
         if (error != null) item(key = "error") { Status(error, true) }
         if (busy && cur == null) item(key = "wait") { Spinner() }
@@ -195,9 +194,10 @@ internal fun CommunityPage(host: CommunitiesHost, id: String, openTab: Int = 0) 
                 val posts = pubs
                 if (posts == null) { if (busy) item { Spinner() } }
                 else if (posts.isEmpty()) item { Status("No files yet.") }
-                items(posts.orEmpty(), key = { "p" + it.id }) { p ->
-                    val many = filesOf(p).size
-                    PublicationRow(p, note = listOfNotNull(if (many > 1) "$many files" else categoryName(p.category), ago(p.publishedAt)).joinToString(" · ")) { host.open("publication", p.id) }
+                // Every file on its own line; a tap opens its post.
+                items(posts.orEmpty().flatMap { p -> filesOf(p).map { p to it } }, key = { (p, f) -> "p${p.id}|${f.index}" }) { (p, f) ->
+                    val note = listOfNotNull(if (p.pinnedUntil != null) "Pinned" else null, f.pages?.let { count(it, "page") }, if (f.comments > 0) count(f.comments, "comment") else "No comments")
+                    FileLine(p, f, note.joinToString(" · ")) { host.open("publication", p.id) }
                 }
             }
             1 -> {
@@ -252,14 +252,17 @@ internal fun fileOfPassage(passage: String): Int = Regex("^f([1-9])-").find(pass
 @Composable
 private fun Header(c: Community) {
     val name = @Composable {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(c.name, style = Type.title, modifier = Modifier.weight(1f, fill = false))
-            Verified(c.verified)
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(c.name, style = Type.title, modifier = Modifier.weight(1f, fill = false))
+                Verified(c.verified)
+            }
+            if (c.description.isNotEmpty()) Text(c.description, fontSize = 15.sp, lineHeight = 21.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
         }
     }
     val at = c.posterAt
     when {
-        at == null -> Row(verticalAlignment = Alignment.CenterVertically) { Monogram(c.name, 64); Spacer(Modifier.width(16.dp)); Box(Modifier.weight(1f)) { name() } }
+        at == null -> Row(verticalAlignment = Alignment.CenterVertically) { CommunityMark(c, 64); Spacer(Modifier.width(16.dp)); Box(Modifier.weight(1f)) { name() } }
         (c.posterRatio ?: 1f) > WIDE -> Column { Poster(c.id, at, Modifier.fillMaxWidth().aspectRatio(8f / 5f)); Spacer(Modifier.padding(top = 14.dp)); name() }
         else -> Row(verticalAlignment = Alignment.CenterVertically) {
             Poster(c.id, at, Modifier.width(128.dp).aspectRatio(4f / 5f)); Spacer(Modifier.width(16.dp)); Box(Modifier.weight(1f)) { name() }
@@ -268,9 +271,9 @@ private fun Header(c: Community) {
 }
 
 @Composable
-private fun Poster(cid: String, at: String, modifier: Modifier) {
+internal fun Poster(cid: String, at: String, modifier: Modifier, corner: Int = 18) {
     var picture by remember(cid, at) { mutableStateOf<ImageBitmap?>(null) }
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(18.dp)).background(Card2)) {
+    BoxWithConstraints(modifier.clip(RoundedCornerShape(corner.dp)).background(Card2)) {
         val w = constraints.maxWidth; val h = constraints.maxHeight
         LaunchedEffect(cid, at, w, h) { picture = runCatching { Seen.poster(cid, at, w, h) }.getOrNull() }
         picture?.let { Image(it, "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
@@ -280,10 +283,10 @@ private fun Poster(cid: String, at: String, modifier: Modifier) {
 /** Files, followers, useful and doubts. A number the cloud didn't give (-1) is left out. */
 @Composable
 private fun Numbers(s: CommunityStats) {
-    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        listOf("Files" to s.documents, "Followers" to s.followers, "Useful" to s.useful, "Doubts" to s.doubts).filter { it.second >= 0 }.forEach { (label, n) ->
-            Column {
-                Text("%,d".format(n), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextHi)
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf((if (s.documents == 1) "file" else "files") to s.documents, (if (s.followers == 1) "follower" else "followers") to s.followers, "useful" to s.useful, (if (s.doubts == 1) "doubt" else "doubts") to s.doubts).filter { it.second >= 0 }.forEach { (label, n) ->
+            Column(Modifier.weight(1f)) {
+                Text("%,d".format(n), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextHi)
                 Text(label, fontSize = 13.sp, color = Muted)
             }
         }

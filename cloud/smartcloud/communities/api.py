@@ -1698,13 +1698,10 @@ def parse_latest(raw: bytes | None) -> dict | None:
         build, path, sha = int(d["build"]), str(d["path"]), str(d["sha256"]).lower()
     except (ValueError, KeyError, TypeError):
         return None
-    other = str(d.get("community_path") or "")  # the same build carrying the Community code (see access.came_by)
-    if other and (not other.startswith("app/") or ".." in other):
-        other = ""
     if build <= 0 or not path.startswith("app/") or ".." in path or len(sha) != 64:
         return None
     return {"build": build, "version_name": str(d.get("version_name", "")), "commit": str(d.get("commit", ""))[:12],
-            "sha256": sha, "size": int(d.get("size") or 0), "notes": str(d.get("notes", ""))[:500], "path": path, "community_path": other}
+            "sha256": sha, "size": int(d.get("size") or 0), "notes": str(d.get("notes", ""))[:500], "path": path}
 
 
 @router.get("/app/look")
@@ -1778,7 +1775,6 @@ def app_latest(c: Caller = Depends(caller)) -> dict:
     if latest is None:
         raise HTTPException(404, "no tester build yet")
     path = latest.pop("path")
-    latest.pop("community_path")
     return {**latest, "url": be.download_url(path), "expires_in": backend.SIGNED_URL_MINUTES * 60}
 
 

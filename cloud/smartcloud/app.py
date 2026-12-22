@@ -64,22 +64,16 @@ if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off 
     # no GitHub: a redirect to a 10-minute link to the APK CI put in the Community bucket (app/latest.json).
     from fastapi.responses import RedirectResponse
 
-    # /get is the normal app. /get/{print} is the app that opens Community (Bru, 22 Dec: two QR codes).
+    # One app for everyone (Bru, 22 Dec): nothing in it opens Community, only an admin does.
     @app.api_route("/get", methods=["GET", "HEAD"], dependencies=[Depends(light)])
-    @app.api_route("/get/{code}", methods=["GET", "HEAD"], dependencies=[Depends(light)])
-    def get_app(code: str = "") -> RedirectResponse:
+    def get_app() -> RedirectResponse:
         from .communities import backend as _backend
         from .communities.api import APP_LATEST, parse_latest
         be = _backend.get()
         latest = parse_latest(be.read_blob(APP_LATEST, 64 * 1024))
         if latest is None:
             raise HTTPException(404, "no tester build yet")
-        path = latest["path"]
-        if code:
-            path = latest["community_path"]
-            if not path or f"/get/{code}" != access.install_path(be, community=True):
-                raise HTTPException(404, "this code doesn't work")
-        return RedirectResponse(be.download_url(path), status_code=302, headers={"Cache-Control": "no-store"})
+        return RedirectResponse(be.download_url(latest["path"]), status_code=302, headers={"Cache-Control": "no-store"})
 
 
     # Read before anyone signs in, and by app stores: no sign-in here.

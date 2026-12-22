@@ -551,6 +551,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { store.clearChat(lib, key) }
     }
 
+    /** Clear chat from a chat's own menu: gone at once, with an Undo that writes the same questions and answers back. */
+    fun clearChatWithUndo() {
+        val lib = libraryId
+        val s = scope
+        val key = scopeKey(s)
+        if (chat.isEmpty()) { UndoNote.show("Nothing to clear"); return }
+        viewModelScope.launch {
+            val kept = withContext(Dispatchers.IO) { runCatching { store.loadChat(lib, key) }.getOrDefault(emptyList()) }
+            clearChat(s)
+            UndoNote.show("Chat cleared") {
+                viewModelScope.launch {
+                    withContext(Dispatchers.IO) { kept.forEach { store.saveTurn(lib, key, it) } }
+                    if (lib == libraryId && scope == s) { scope = Scope.All; chooseScope(s) }
+                    loadHistory()
+                }
+            }
+        }
+    }
+
     /** Deletes every saved chat in this profile; the documents stay. */
     fun clearAllChats() {
         val lib = libraryId
@@ -716,14 +735,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // Quick first pass: typed text only, so the document can be asked about in seconds. Scanned pages
                     // are read afterwards in the background and the document is updated in place.
                     val plain = runCatching { Importer.extract(name, bytes, PdfTextSource { b -> PdfBoxTextSource().read(b) }) }.getOrNull()
-                    val scanLater = plain != null && plain.notes.skippedPages.isNotEmpty() && replaceDocId == null
+                    val scanLater = plain != null && (plain.notes.skippedPages.isNotEmpty() || plain.notes.picturePages.isNotEmpty())
                     val extracted = plain ?: run {
                         // Nothing typed to start from (a scan): read it now, page by page.
                         val source = PdfTextSource { b ->
                             val text = PdfBoxTextSource().read(b)
                             pageOcr.fill(b, text) { done, total -> stage(ImportStage.SCAN, done.toFloat() / total) }
                         }
-                        Importer.extract(name, bytes, source)
+                        pageOcr.withImages({ done, total -> stage(ImportStage.SCAN, done.toFloat() / total.coerceAtLeast(1)) }) { images -> Importer.extract(name, bytes, source, images) }
                     }
                     stage(ImportStage.INDEX)
                     when (val r = if (replaceDocId != null) lib.replace(replaceDocId, extracted) else lib.add(extracted)) {
@@ -780,7 +799,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         viewModelScope.launch(Dispatchers.Main) { backgroundReading[docId] = done.toFloat() / total.coerceAtLeast(1) to "page ${done + 1} of $total" }
                     }
                 }
-                val full = Importer.extract(name, bytes, source)
+                // The pictures inside a Word or PowerPoint file are read the same way.
+                val full = pageOcr.withImages({ done, total ->
+                    viewModelScope.launch(Dispatchers.Main) { backgroundReading[docId] = done.toFloat() / total.coerceAtLeast(1) to "picture ${done + 1} of $total" }
+                }) { images -> Importer.extract(name, bytes, source, images) }
                 lib.replace(docId, full)
             } catch (e: Exception) {
                 // The typed text stays usable; the scanned pages are reported as unreadable on the row.

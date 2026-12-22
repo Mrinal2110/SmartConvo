@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -218,8 +219,8 @@ internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<A
             val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 45f else 0f, tween(if (reduce) 0 else 220, easing = Motion.Ui), label = "plus")
             Box(
                 Modifier.size(50.dp)
-                    .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.2f))
-                    .clip(CircleShape).background(Pill)
+                    .shadow(14.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.2f))
+                    .clip(RoundedCornerShape(16.dp)).background(Pill)
                     .pressable(label = if (open) "Close" else "Add") { onOpen(!open) }
                     .semantics { role = Role.Button },
                 contentAlignment = Alignment.Center,

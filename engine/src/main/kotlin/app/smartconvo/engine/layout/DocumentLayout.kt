@@ -62,12 +62,19 @@ object DocumentLayout {
             val body = pageLines.filter { it !in furniture[i] }
             var heading: String? = null
             var para = 0
+            // The lines of the page as a reader counts them, top to bottom, for "page 2, line 7" in a source.
+            fun linesOf(box: Box?): Pair<Int, Int>? {
+                if (box == null) return null
+                val at = pageLines.indices.filter { k -> val l = pageLines[k]; (l.y - l.size * 0.3f) in box.y0..box.y1 && l.x0 < box.x1 && l.x1 > box.x0 }
+                return if (at.isEmpty()) null else at.first() + 1 to at.last() + 1
+            }
             fun add(kind: BlockKind, text: String, box: Box?, fields: List<FieldSpan> = emptyList(), table: Int? = null, row: Int? = null, col: Int? = null, header: String? = null, role: String? = null, style: HeadingStyle? = null) {
                 if (text.isBlank()) return
                 if (kind == BlockKind.HEADING) { heading = text; style?.let { headingStyles[blocks.size] = it } }
+                val lines = linesOf(box)
                 blocks += Block(
                     blocks.size, kind, text,
-                    SourceLocator(page = pageNo, heading = heading, paragraph = if (table == null) para++ else null, table = table, row = row, column = col),
+                    SourceLocator(page = pageNo, heading = heading, paragraph = if (table == null) para++ else null, table = table, row = row, column = col, lineStart = lines?.first, lineEnd = lines?.second),
                     box, fields, section, header, role,
                 )
             }
