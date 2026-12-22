@@ -10,6 +10,7 @@ Words used here:
 Everything is deleted with the account or the community (api.delete_me calls erase() and erase_community()).
 """
 
+import re
 import struct
 import uuid
 from datetime import timedelta
@@ -21,6 +22,7 @@ from ..auth import require_app
 from . import backend, rules
 from .api import (Caller, _community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _take, caller,
                   community_out, full_account)
+from .people import _uid_for
 from .social import COVER_MAX, COVER_MIME, _person
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
@@ -117,6 +119,68 @@ def drop_poster(cid: str, c: Caller = Depends(full_account)) -> dict:
     be.db.collection("communities").document(cid).update({"poster_at": None, "poster_mime": None, "poster_ratio": None})
     be.delete_blob(poster_path(cid))
     return {"poster_at": None}
+
+
+# ---------------------------------------------------------------- profile photo
+
+def photo_path(uid: str) -> str:
+    return f"people/{uid}/photo"
+
+
+def _photo(be, uid: str) -> dict:
+    """A person's photo: the one they chose in dore, or the one on their Google account until they choose. Changing
+    it here never changes the Google account."""
+    d = be.db.collection("users").document(uid).get().to_dict() or {}
+    if d.get("photo_at"):
+        return {"source": "own", "url": be.download_url(photo_path(uid)), "photo_at": _iso(d["photo_at"]),
+                "expires_in": backend.SIGNED_URL_MINUTES * 60}
+    from firebase_admin import auth
+    try:
+        url = auth.get_user(uid, app=be.app).photo_url
+    except auth.UserNotFoundError:
+        url = None
+    if not url:
+        raise HTTPException(404, "no photo")
+    # Google's link asks for a 96 pixel picture; the profile shows it across the page.
+    return {"source": "google", "url": re.sub(r"=s\d+(-c)?$", "=s720-c", url), "photo_at": None, "expires_in": None}
+
+
+@router.put("/me/photo")
+async def put_photo(request: Request, c: Caller = Depends(full_account)) -> dict:
+    """The person's own photo (JPEG, PNG or WebP, up to 1.5 MB), any shape. The phone turns it upright and removes
+    its place and camera details before sending it."""
+    be = backend.get()
+    mime = (request.headers.get("content-type") or "").split(";")[0].strip()
+    data = await request.body()
+    if mime not in COVER_MIME or not data or len(data) > COVER_MAX:
+        raise HTTPException(422, "a photo is a JPEG, PNG or WebP image up to 1.5 MB")
+    if image_size(data) is None:
+        raise HTTPException(422, "that file isn't an image")
+    _profile(be.db, c.uid)  # makes the account's record first, with its real age, if this is its first call
+    be.write_blob(photo_path(c.uid), data, mime)
+    be.db.collection("users").document(c.uid).set({"photo_at": _now()}, merge=True)
+    return _photo(be, c.uid)
+
+
+@router.get("/me/photo")
+def my_photo(c: Caller = Depends(caller)) -> dict:
+    return _photo(backend.get(), c.uid)
+
+
+@router.delete("/me/photo")
+def drop_photo(c: Caller = Depends(full_account)) -> dict:
+    """Back to the Google photo."""
+    be = backend.get()
+    _profile(be.db, c.uid)
+    be.db.collection("users").document(c.uid).set({"photo_at": None}, merge=True)
+    be.delete_blob(photo_path(c.uid))
+    return {"photo_at": None}
+
+
+@router.get("/people/{username}/photo")
+def person_photo(username: str, c: Caller = Depends(caller)) -> dict:
+    be = backend.get()
+    return _photo(be, _uid_for(be.db, username))
 
 
 # ---------------------------------------------------------------- settings
@@ -342,8 +406,10 @@ def my_analytics(c: Caller = Depends(caller)) -> dict:
 
 # ---------------------------------------------------------------- erase
 
-def erase(db, uid: str) -> None:
-    """Called by DELETE /me: the questions this person asked communities."""
+def erase(be, uid: str) -> None:
+    """Called by DELETE /me: the questions this person asked communities, and their photo."""
+    db = be.db
+    be.delete_blob(photo_path(uid))
     for s in db.collection("community_questions").where(filter=_fs().FieldFilter("uid", "==", uid)).limit(2000).stream():
         s.reference.delete()
 

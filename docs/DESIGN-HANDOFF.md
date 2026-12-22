@@ -1,6 +1,6 @@
 # dore design: handoff note
 
-Last updated: 22 December 2026, design round 4 with the visual rules, the locked Home tab and hashtags that drop into Home.
+Last updated: 22 December 2026, design round 4 with Headline-style posts on Home, the printed profile photo and no hashtag animation.
 
 Read this first if you work on dore in another project. It says what the design is now, what is built and what isn't.
 
@@ -30,6 +30,8 @@ Run the same two lines again to get the latest version. They replace your copies
 | Part | Address |
 |---|---|
 | Community poster (JPEG, PNG or WebP, up to 1.5 MB) | `PUT`, `GET`, `DELETE /communities/{cid}/poster` |
+| Own profile photo: choose one, read it, or go back to the Google photo | `PUT`, `GET`, `DELETE /me/photo` |
+| Someone's profile photo | `GET /people/{username}/photo` |
 | What readers can do, and the rights promise | `POST /communities/{cid}/settings` |
 | Documents, followers, useful and doubts | `GET /communities/{cid}/stats` |
 | Doubts tab | `GET /communities/{cid}/doubts` |
@@ -93,13 +95,13 @@ Set on 22 December. They win over anything older in this note.
 
 One scrolling page, with no tabs. A person's page seen by others has the same layout.
 
-- One large photo at the top. The name sits behind the photo's subject and fades as the page scrolls. There are still no small profile pictures anywhere else.
+- One large photo at the top, shown as a white-edged print with the username and place written under it. On scroll the photo stays behind, blurs and fades while the name comes up over it, then the name settles in the top bar. There are still no small profile pictures anywhere else.
+- The photo starts as the Google one. The pencil on it opens Choose photo and, after a change, Use Google photo. It never changes the Google account. The button's color follows the new photo.
 - One line says what the person shares. The numbers under it come from the server.
 - One button: Post files on your own page, Follow on someone else's. Its color is taken from the photo and is the only color on the page.
 - The strip that holds the button is a plain card. No liquid glass anywhere: it runs badly on the ordinary phones people use. What opens over a page only blurs the page behind it. Your own strip shows how many posts are left today, which is the server's daily limit (5 for a new account, 30 later).
-- The word dore closes the page. The corners of the photo hold the username and the place.
 
-Not built: storing the photo, the one line and the place; reading how many posts are left; cutting out the subject on the phone. If no subject is found, the name sits in front of the photo.
+Not built: the phone side of changing the photo (shrink it to 1.5 MB, turn it upright, remove its place and camera details, then `PUT /me/photo`); storing the one line and the place; reading how many posts are left.
 
 Photo credits: Aabhas Lall, William Beckwith, Markus Rössel and Fernando Garcia (CC BY-SA, cropped); Element5 Digital, Nic Rosenau, Alexandre Van Thuan and Ramakant Sharda (Unsplash). They are samples for the prototype, not for the app.
 
@@ -124,7 +126,7 @@ The plan with the server and app changes is in the doc "dore feed lock plan".
 
 ## Rules to keep
 
-- Picked hashtags drop into Home in the pill when the tick is tapped, with the same motion as a bookmark dropping into My Space. Tapping a hashtag at the edge drops it into the pill as the filter. Names at the edges never cover each other.
+- Hashtags have no flying or dropping animation. Tap one at the edge and it shows in the pill, with only its posts, and leaves the edge. Tap it in the pill and it goes back to the edge. Names at the edges never cover each other.
 - With no hashtags picked, Home shows every post, newest first.
 - Back returns to the same page, the same tab and the same place on the page.
 - The owner of a community answers doubts and questions from the community page. Everyone else sees "Waiting for an answer".
@@ -137,7 +139,7 @@ The plan with the server and app changes is in the doc "dore feed lock plan".
 
 - Chat is only in My Space, where tapping a file opens it. Home, community pages, profiles and the reader have no chat.
 - Files are bookmarked, never posts. Only the file someone picks goes to My Space.
-- A post's files sit in one block. Several files show as a small fan of pages. Tapping it opens them all from the bottom, and the post never changes size.
+- A post reads like a headline: who and when, a short bold headline (23 px, Archivo at 76% width), its files, one thin line, then the bulb and Repost. Several files show as one big number. One file shows its name, type, pages and a bookmark. Tapping several files opens them all from the bottom, and the post never changes size.
 - The reader's hashtags sit at both edges of Home and light up for the posts on screen, as in the app.
 - A file's details have Read, Save, and Download only if the owner allows it.
 - Whatever opens from the bottom blurs the page behind it.

@@ -1358,7 +1358,7 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
     from . import pages
     from .people import erase as erase_people
     erase_people(db, c.uid)
-    pages.erase(db, c.uid)
+    pages.erase(be, c.uid)
     for t in db.collection("push_tokens").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(50).stream():
         t.reference.delete()
     user = db.collection("users").document(c.uid)
