@@ -10,6 +10,7 @@ Words used here:
 Everything is deleted with the account or the community (api.delete_me calls erase() and erase_community()).
 """
 
+import struct
 import uuid
 from datetime import timedelta
 
@@ -36,6 +37,41 @@ def poster_path(cid: str) -> str:
     return f"communities/{cid}/poster"
 
 
+def image_size(data: bytes) -> tuple[int, int] | None:
+    """Width and height read from a JPEG, PNG or WebP's own header; None when it isn't a readable image."""
+    try:
+        if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+            w, h = struct.unpack(">II", data[16:24])
+        elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            kind = data[12:16]
+            if kind == b"VP8X" and len(data) >= 30:
+                w, h = int.from_bytes(data[24:27], "little") + 1, int.from_bytes(data[27:30], "little") + 1
+            elif kind == b"VP8L" and len(data) >= 25 and data[20] == 0x2F:
+                bits = int.from_bytes(data[21:25], "little")
+                w, h = (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+            elif kind == b"VP8 " and data[23:26] == b"\x9d\x01\x2a":
+                w, h = (x & 0x3FFF for x in struct.unpack("<HH", data[26:30]))
+            else:
+                return None
+        elif data[:2] == b"\xff\xd8":
+            i = 2
+            while True:
+                while data[i] == 0xFF and data[i + 1] == 0xFF:  # fill bytes
+                    i += 1
+                if data[i] != 0xFF:
+                    return None
+                marker = data[i + 1]
+                if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):  # start of frame
+                    h, w = struct.unpack(">HH", data[i + 5:i + 9])
+                    break
+                i += 2 + struct.unpack(">H", data[i + 2:i + 4])[0]
+        else:
+            return None
+    except (IndexError, struct.error):
+        return None
+    return (w, h) if w and h else None
+
+
 def _own(db, cid: str, c: Caller) -> dict:
     d = _community(db, cid)
     if not _is_admin(d, c.uid):
@@ -45,19 +81,23 @@ def _own(db, cid: str, c: Caller) -> dict:
 
 @router.put("/communities/{cid}/poster")
 async def put_poster(cid: str, request: Request, c: Caller = Depends(full_account)) -> dict:
-    """The community's own picture (JPEG, PNG or WebP, up to 1.5 MB), like a profile picture is for a person."""
+    """The community's own picture (JPEG, PNG or WebP, up to 1.5 MB), any shape. Its width divided by its height is
+    kept, so the phone can lay the page out before the picture arrives: above 1.15 it goes across the top, otherwise
+    the name sits to its right. The phone sends the picture already turned upright (camera rotation applied)."""
     be = backend.get()
     _own(be.db, cid, c)
     mime = (request.headers.get("content-type") or "").split(";")[0].strip()
     data = await request.body()
     if mime not in COVER_MIME or not data or len(data) > COVER_MAX:
         raise HTTPException(422, "a poster is a JPEG, PNG or WebP image up to 1.5 MB")
-    if not (data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" or data[8:12] == b"WEBP"):
+    size = image_size(data)
+    if size is None:
         raise HTTPException(422, "that file isn't an image")
+    ratio = round(size[0] / size[1], 3)
     be.write_blob(poster_path(cid), data, mime)
     now = _now()
-    be.db.collection("communities").document(cid).update({"poster_at": now, "poster_mime": mime})
-    return {"poster_at": _iso(now)}
+    be.db.collection("communities").document(cid).update({"poster_at": now, "poster_mime": mime, "poster_ratio": ratio})
+    return {"poster_at": _iso(now), "poster_ratio": ratio}
 
 
 @router.get("/communities/{cid}/poster")
@@ -74,7 +114,7 @@ def get_poster(cid: str, c: Caller = Depends(caller)) -> dict:
 def drop_poster(cid: str, c: Caller = Depends(full_account)) -> dict:
     be = backend.get()
     _own(be.db, cid, c)
-    be.db.collection("communities").document(cid).update({"poster_at": None, "poster_mime": None})
+    be.db.collection("communities").document(cid).update({"poster_at": None, "poster_mime": None, "poster_ratio": None})
     be.delete_blob(poster_path(cid))
     return {"poster_at": None}
 
