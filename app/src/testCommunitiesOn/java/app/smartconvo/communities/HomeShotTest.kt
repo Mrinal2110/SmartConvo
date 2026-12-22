@@ -2,8 +2,10 @@ package app.smartconvo.communities
 
 import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Bg
@@ -82,4 +84,21 @@ class HomeShotTest {
     @Test fun emptyLight() { show("h3-home-empty-light", false, false, emptyList()); rule.onNodeWithText("No posts yet").assertExists() }
     @Test fun emptyDark() = show("h3-home-empty-dark", true, false, emptyList())
     @Test fun noHashtagsYet() { show("h4-home-no-hashtags-light", false, false, emptyList(), emptyList()); rule.onNodeWithText("There are no posts yet", substring = true).assertExists() }
+
+    /** The dock's drop, frame by frame: Home to Community, on to My Space, and back. Frames go to build/screens/drop. */
+    private fun drop(dark: Boolean) {
+        show("h5-drop-start", dark, true, some)
+        rule.mainClock.autoAdvance = false
+        var n = 0
+        fun frames(count: Int) = repeat(count) {
+            rule.mainClock.advanceTimeBy(16); ShadowLooper.idleMainLooper()
+            rule.onRoot().captureRoboImage("build/screens/drop/${if (dark) "dark" else "light"}-%03d.png".format(n++))
+        }
+        fun tab(place: String) = rule.onNode(androidx.compose.ui.test.hasContentDescription(place) and androidx.compose.ui.test.isSelectable())
+        frames(6)
+        for (place in listOf("Community", "My Space", "dore")) { tab(place).performClick(); frames(70) }
+        tab("dore").assertIsSelected()
+    }
+    @Test fun dropLight() = drop(false)
+    @Test fun dropDark() = drop(true)
 }

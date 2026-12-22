@@ -28,7 +28,7 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
     t("home.show_reason", "Why it’s here", "“Following” above a post.", fine),
     t("home.mark_keywords", "Bold keywords", "The reader’s keywords in bold.", fine),
     t("home.focus_border", "Stronger edge", "On the posts on screen.", fine),
-    n("home.desc_lines", "Text lines", "Lines before the text is cut. 0 hides it.", fine),
+    n("home.desc_lines", "Headline lines", "Lines before a headline is cut, at least 4. 0 shows the post’s name instead.", fine),
     n("home.card_pad_dp", "Space inside", "Around a post’s content.", dp),
     n("home.gap_dp", "Space between", "From one post to the next.", dp),
     n("home.side_dp", "Side space", "Room for hashtags at the edges.", dp),
