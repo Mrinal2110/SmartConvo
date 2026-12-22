@@ -66,15 +66,16 @@ val LightPalette = Palette(
     danger = Color(0xFF0A0A0A), gold = Color(0xFF005EA8), goldText = Color(0xFF0A0A0A), dark = false,
 )
 
+/** Matte charcoal (Bru, 22 Dec, in place of pure black): warm greys with nothing at full black or full white. Values: DESIGN-HANDOFF.md. */
 val DarkPalette = Palette(
-    bg = Color(0xFF000000), card = Color(0xFF121212), card2 = Color(0xFF1A1A1A), textHi = Color(0xFFF5F5F5),
-    muted = Color(0xFFA1A1AA), bar = Color(0xFF000000), line = Color(0xFF262626), pill = Color(0xFFF5F5F5), onPill = Color(0xFF000000),
+    bg = Color(0xFF1C1B1A), card = Color(0xFF262523), card2 = Color(0xFF302E2C), textHi = Color(0xFFE6E1D8),
+    muted = Color(0xFFAAA49B), bar = Color(0xFF1C1B1A), line = Color(0xFF3B3935), pill = Color(0xFFE6E1D8), onPill = Color(0xFF1C1B1A),
     yellow = Color(0xFFE4E4E7), green = Color(0xFFD4D4D8), blue = Color(0xFFE5E5E5), pink = Color(0xFFF4F4F5),
-    danger = Color(0xFFF5F5F5), gold = Color(0xFF78CAFF), goldText = Color(0xFFF5F5F5), dark = true,
+    danger = Color(0xFFE6E1D8), gold = Color(0xFF8AC6EE), goldText = Color(0xFFE6E1D8), dark = true,
 )
 
 /** Selection background: the active chip, the current place. Neutral grey in the monochrome look. */
-val Tint get() = if (Colors.p.dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+val Tint get() = if (Colors.p.dark) Color(0xFF3C3A36) else Color(0xFFE4E4E7)
 /** Confirmed information (the kit's "ok"). */
 val Ok get() = Colors.p.textHi
 /** The full stop of "dore.": the same ink as the letters in the monochrome look. */
@@ -171,6 +172,9 @@ private val Geist = FontFamily(
 val Sans = Geist
 /** Headings, titles and buttons (kept under its old name so callers don't change): Geist too. */
 val Serif = Geist
+
+/** Post headlines, file counts and the line on the sign-in page: Archivo at 76% width, weight 750 (SIL OFL, docs/third-party/Archivo-OFL.txt). */
+val Headline = FontFamily(Font(R.font.archivo_headline, FontWeight.Bold))
 
 /**
  * The Compact size (round 1, Master 20 Dec: "fonts look too big"): every sp size in the app is drawn at 92%, about

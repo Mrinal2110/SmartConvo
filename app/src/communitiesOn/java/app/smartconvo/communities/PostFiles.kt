@@ -1,6 +1,7 @@
 package app.smartconvo.communities
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,33 +93,78 @@ internal object Downloads {
     }
 }
 
+/** What stands in place of a file's facts once the person who posted it deleted it. */
+internal const val GONE = "No longer available"
+
+/** For the community's admin: takes one file out of the post for everyone. It can't be undone, so it asks first. */
+@Composable
+private fun DeleteFile(p: Publication, f: PostFile) {
+    var asking by remember(p.id, f.index) { mutableStateOf(false) }
+    var busy by remember(p.id, f.index) { mutableStateOf(false) }
+    var error by remember(p.id, f.index) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Box(Modifier.padding(top = 8.dp).height(48.dp).pressable(label = "Delete this file", enabled = !busy) { asking = true }, contentAlignment = Alignment.CenterStart) {
+        Text(if (busy) "Deleting" else "Delete this file", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Danger)
+    }
+    error?.let { Text(it, fontSize = 13.sp, color = Danger) }
+    if (asking) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { asking = false }, containerColor = app.smartconvo.ui.Card,
+        title = { Text("Delete ${f.name}?") },
+        text = { Text("The post and its comments stay. The file leaves everyone's My Space, and nobody can open or download it. Copies already on someone's phone stay there.") },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                asking = false; busy = true; error = null
+                scope.launch {
+                    try { Api.deleteFile(p.id, f.index) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { error = (e as? ApiError)?.message ?: "Can't reach dore right now. Try again." }
+                    busy = false
+                }
+            }) { Text("Delete", color = Danger) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = false }) { Text("Keep") } },
+    )
+}
+
 /**
  * A post's files. Each has its own bookmark, and the one picked shows its details: how many people opened it, comments,
  * words, reading time and keywords, then Read, Save, and Download only when the owner allows it. [start] is picked first.
  */
 @Composable
 internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier = Modifier, start: Int = 0, onRead: (Int) -> Unit) {
+    @Suppress("NAME_SHADOWING") val p = Seen.publications[p.id] ?: p // the newest known, so a file deleted here shows as gone at once
     val files = filesOf(p)
     var at by remember(p.id, start) { mutableIntStateOf(start) }
     val f = files.firstOrNull { it.index == at } ?: files.first()
     Column(modifier.fillMaxWidth()) {
-        files.forEach { x ->
-            val on = x.index == f.index
-            val many = files.size > 1
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (many && on) Card2 else Color.Transparent)
-                    .then(if (many) Modifier.pressable(label = "Details of ${x.name}") { at = x.index }.semantics { selected = on }.padding(start = 12.dp) else Modifier)
-                    .heightIn(min = 56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                    Text(x.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = if (many) 15.sp else 20.sp, color = TextHi)
-                    Text("${extOf(p.kind, x.mime)} · ${fileMeta(x)}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
-                }
-                if (many) Saves.has(p.id, x.index).let { saved ->
-                    KitIconButton(if (saved) R.drawable.nk_save_on else R.drawable.nk_save, (if (saved) "Remove the bookmark on " else "Bookmark ") + x.name, size = 18) { Saves.toggle(p, x) }
+        // Several files: one strip to swipe through, the picked one with an ink edge. One file: its name, large.
+        if (files.size > 1) androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(files.size, key = { files[it].index }) { i ->
+                val x = files[i]
+                val on = x.index == f.index
+                Column(
+                    Modifier.width(196.dp).heightIn(min = 118.dp).clip(RoundedCornerShape(18.dp)).background(Card2)
+                        .border(1.5.dp, if (on) TextHi else Color.Transparent, RoundedCornerShape(18.dp))
+                        .pressable(label = "Details of ${x.name}") { at = x.index }.semantics { selected = on }.padding(start = 14.dp, end = 4.dp, bottom = 12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(extOf(p.kind, x.mime), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted, modifier = Modifier.weight(1f))
+                        val saved = Saves.has(p.id, x.index)
+                        if (x.gone) Box(Modifier.height(48.dp))
+                        else KitIconButton(if (saved) R.drawable.nk_save_on else R.drawable.nk_save, (if (saved) "Remove the bookmark on " else "Bookmark ") + x.name, size = 18) { Saves.toggle(p, x) }
+                    }
+                    Text(x.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp, color = TextHi, modifier = Modifier.padding(end = 10.dp))
+                    Text(if (x.gone) GONE else fileMeta(x), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 3.dp, end = 10.dp))
                 }
             }
+        }
+        else {
+            Text(f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextHi)
+            Text("${extOf(p.kind, f.mime)} · ${if (f.gone) GONE else fileMeta(f)}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
+        }
+        val admin = Seen.communities[p.communityId]?.isAdmin == true
+        if (f.gone) {
+            Text("The person who posted this file deleted it. The post and its comments stay.", fontSize = 14.sp, lineHeight = 20.sp, color = Muted, modifier = Modifier.padding(top = 14.dp))
+            return@Column
         }
         Column(Modifier.padding(top = 10.dp)) {
             val look = HomeCache.look ?: HomeLook()
@@ -129,7 +176,7 @@ internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier
             }
             f.tables?.takeIf { it > 0 }?.let { Fact("Tables", "$it") }
             f.pictures?.takeIf { it > 0 }?.let { Fact("Pictures", "$it") }
-            if (Seen.communities[p.communityId]?.isAdmin == true) Fact("Saved by", if (f.saves == 1) "1 person" else "${f.saves} people") // only on your own files
+            if (admin) Fact("Saved by", if (f.saves == 1) "1 person" else "${f.saves} people") // only on your own files
             if (look.showFileKeywords && f.keywords.isNotEmpty()) Fact("Keywords", f.keywords.take(5).joinToString("  ") { Keywords.tag(it) })
         }
         val key = "${p.id}|${f.index}"
@@ -146,6 +193,7 @@ internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier
                 if (!onPhone) Downloads.start(host.vm, p, f)
             }
         }
+        if (admin) DeleteFile(p, f)
     }
 }
 

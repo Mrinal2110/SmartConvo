@@ -148,7 +148,6 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
     val nav = LocalNav.current
     val doc = vm.document(docId)
     var menu by remember { mutableStateOf(false) }
-    var clearing by remember { mutableStateOf(false) }
     // Kit 06 File chat: back, the file's tile, its name with "My Space · @nickname", the menu; then Chat | Talk to dore.
     Row(
         Modifier.fillMaxWidth().bleed(12.dp).padding(horizontal = BAR_INSET).padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -185,16 +184,10 @@ internal fun DocHeader(vm: AppViewModel, docId: String) {
                     leadingIcon = { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = TextHi) },
                     onClick = { menu = false; nav.push(Dest.WhatDoreRead(docId)) },
                 )
-                item(R.drawable.nk_chat, "Clear chat") { clearing = true }()
+                item(R.drawable.nk_chat, "Clear chat") { vm.clearChatWithUndo() }()
             }
         }
     }
-    if (clearing) AlertDialog(
-        onDismissRequest = { clearing = false }, containerColor = Card,
-        title = { Text("Clear this chat?") }, text = { Text("The questions and answers go. The file stays.") },
-        confirmButton = { TextButton(onClick = { vm.clearChat(); clearing = false }) { Text("Clear", color = Danger) } },
-        dismissButton = { TextButton(onClick = { clearing = false }) { Text("Keep") } },
-    )
 }
 
 private fun readState(vm: AppViewModel, doc: app.smartconvo.engine.DocumentRevision): String =

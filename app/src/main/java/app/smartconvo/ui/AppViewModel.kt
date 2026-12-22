@@ -551,6 +551,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { store.clearChat(lib, key) }
     }
 
+    /** Clear chat from a chat's own menu: gone at once, with an Undo that writes the same questions and answers back. */
+    fun clearChatWithUndo() {
+        val lib = libraryId
+        val s = scope
+        val key = scopeKey(s)
+        if (chat.isEmpty()) { UndoNote.show("Nothing to clear"); return }
+        viewModelScope.launch {
+            val kept = withContext(Dispatchers.IO) { runCatching { store.loadChat(lib, key) }.getOrDefault(emptyList()) }
+            clearChat(s)
+            UndoNote.show("Chat cleared") {
+                viewModelScope.launch {
+                    withContext(Dispatchers.IO) { kept.forEach { store.saveTurn(lib, key, it) } }
+                    if (lib == libraryId && scope == s) { scope = Scope.All; chooseScope(s) }
+                    loadHistory()
+                }
+            }
+        }
+    }
+
     /** Deletes every saved chat in this profile; the documents stay. */
     fun clearAllChats() {
         val lib = libraryId
