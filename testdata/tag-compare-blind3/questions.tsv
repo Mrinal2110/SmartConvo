@@ -1,0 +1,25 @@
+# Written before the first run. Same columns as testdata/tag-compare-blind.
+hall	how many guests can sit	400&&650	both
+hall	what is the hire charge?	1,20,000&&1,75,000	both
+hall	how much advance do I pay	30,000&&50,000	both
+hall	which hall has more parking	150&&Garden	both
+hall	can I bring my own caterer?	not allowed&&bring your own	both
+hall	when can I cancel and get the advance back	30 days&&45 days	both
+hall	difference in hire charge	55,000	both
+hall	what is the hire charge at Garden Court	1,75,000&&!1,20,000	Garden-Hall.pdf
+net	what speed do I get	200&&300	both
+net	which one is faster	300&&Netnest	Netnest.docx
+net	what is the monthly price	799&&999	both
+net	how much is installation	500&&Rs 0	both
+net	compare these two files	799&&999&&200 Mbps&&300 Mbps	both
+net	does it come with a landline	-	
+power	what is the total payable	2,334&&2,026	both
+power	how many units did I use	312&&268	both
+power	when should I pay	18 July 2026&&17 August 2026	both
+power	which bill is higher	2,334&&June	both
+power	what is the consumer number	5504 2291	both
+power	energy charge in July	1,876	Power-July.pdf
+cv	who has more experience	9&&Pia	CV-Pia.txt
+cv	what did they study	B.Com&&M.Com	both
+cv	what are their skills	payroll&&audits	both
+cv	where does Neel live	Surat&&!Kochi	CV-Neel.txt	known miss

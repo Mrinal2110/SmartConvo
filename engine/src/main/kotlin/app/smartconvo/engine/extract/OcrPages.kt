@@ -84,7 +84,7 @@ object OcrPages {
     }
 
     /** Amounts, dates and IDs: the values an answer depends on, worth flagging when the scan is unclear. */
-    private fun isKeyValue(t: String) = t.any { it.isDigit() } && t.count { it.isLetterOrDigit() } >= 2
+    internal fun isKeyValue(t: String) = t.any { it.isDigit() } && t.count { it.isLetterOrDigit() } >= 2
 
     /** Below this ML Kit confidence a word is treated as unclear. */
     const val UNCLEAR = 0.6f
