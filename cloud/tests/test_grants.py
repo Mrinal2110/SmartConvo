@@ -1,7 +1,6 @@
-"""Community and the AI button for many people at once, saved groups, undo, and the two QR codes (admin/grants.py and
+"""Community and the AI button for many people at once, saved groups, undo, and the QR code (admin/grants.py and
 access.came_by). Uses the same Firebase emulators as test_admin.py."""
 
-import hashlib
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -12,8 +11,6 @@ from smartcloud.communities import access, config
 from test_admin import env, w  # noqa: F401 - shared fixtures
 
 pytestmark = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), reason="Firebase emulators not running")
-CODE = "k" * 40
-PRINT = hashlib.sha256(CODE.encode()).hexdigest()
 
 
 @pytest.fixture(scope="module")
@@ -85,8 +82,7 @@ def test_saved_groups(crowd):
     r = _apply(crowd, uids=["p05", "p06", "p07"], new_group="First testers").json()
     gid = r["group"]
     assert r["changed"] == 3 and _apply(crowd, uids=["p08"], new_group="first testers").status_code == 409
-    assert [(g["name"], g["count"], g["code"]) for g in boss.get("/access/groups").json()["items"]] == [
-        ("Community QR code", 0, {"on": True}), ("First testers", 3, None)]
+    assert [(g["name"], g["count"]) for g in boss.get("/access/groups").json()["items"]] == [("First testers", 3)]
     assert _apply(crowd, uids=["p08"], group=gid).json()["changed"] == 1
     assert len(boss.get(f"/access/groups/{gid}").json()["people"]) == 4
     # The AI button for one person of the group is that person's own, not everybody's.
@@ -105,7 +101,6 @@ def test_saved_groups(crowd):
     assert not _has(crowd, "p05")
     boss.post("/access/undo", {"undo": gone["undo"]})
     assert _has(crowd, "p05")
-    assert boss.delete(f"/access/groups/{access.CODE_GROUP}").status_code == 409
 
 
 def test_users_page(crowd):
@@ -119,38 +114,30 @@ def test_users_page(crowd):
     assert first["total"] >= 30 and len({u["uid"] for u in first["items"]}) == len(first["items"])
 
 
-def test_the_two_codes(crowd):
-    api, be, boss = crowd["api"], crowd["be"], crowd["boss"]
+def test_the_one_code(crowd):
+    """The QR code only counts installs. Nothing an app sends opens Community; an admin does."""
+    be, boss = crowd["be"], crowd["boss"]
     be.write_blob("app/latest.json", json.dumps({
-        "build": 9, "version_name": "1.0", "sha256": "a" * 64, "path": "app/dore-9.apk",
-        "community_path": "app/dore-9-c.apk", "community_code": PRINT}).encode(), "application/json")
-    codes = boss.get("/installs?days=7").json()["codes"]
-    assert codes["plain"]["url"].endswith("/get") and codes["community"]["url"].endswith(f"/get/{PRINT[:16]}")
+        "build": 9, "version_name": "1.0", "sha256": "a" * 64, "path": "app/dore-9.apk"}).encode(), "application/json")
+    n = boss.get("/installs?days=7").json()
+    assert n["code"] == {"url": n["code"]["url"], "total": 0, "in_range": 0} and n["code"]["url"].endswith("/get")
     app = crowd["user"]
     be.db.collection("config").document("switches").set({"premium_gate": True})
     config.invalidate()
     give = lambda p, code: p.c("PUT", "/me/came-by", {"code": code}).json()["came_by"]  # noqa: E731
     look = lambda p: p.c("GET", "/app/look").json()["plan"]["community"]  # noqa: E731
     details = {"first_name": "Asha", "last_name": "Rao", "mobile": "98450 12367", "country": "India", "state": "Karnataka", "city": "Hubli"}
-    # Guessing opens nothing, nor does the part of the fingerprint printed in the QR code.
-    for guess in ("community", PRINT, PRINT[:16], ""):
+    assert app.c("PUT", "/me/details", details).status_code == 200
+    for guess in ("community", "admin", "k" * 40, ""):
         assert give(app, guess) is None
     assert give(app, "plain") is None  # an old account that only updated the app
-    assert app.c("PUT", "/me/details", details).status_code == 200 and look(app) is False
-    assert give(app, CODE) == "community" and look(app) is True
+    be.db.collection("users").document(app.uid).update({"created_at": datetime.now(timezone.utc)})
+    assert give(app, "plain") == "plain" and give(app, "plain") == "plain" and look(app) is False
     n = boss.get("/installs?days=7").json()
-    assert n["codes"]["community"]["total"] == 1 and n["places"] == [{"place": "Hubli", "plain": 0, "community": 1}]
-    assert len(n["series"]) == 7 and n["series"][-1]["community"] == 1
-    # Taken out by an admin: installing again doesn't bring it back; giving it again does.
-    _apply(crowd, on=False, uids=[app.uid])
-    assert give(app, CODE) == "community" and look(app) is False
+    assert (n["code"]["total"], n["code"]["in_range"], n["places"]) == (1, 1, [{"place": "Hubli", "count": 1}])
+    assert len(n["series"]) == 7 and n["series"][-1]["count"] == 1
     _apply(crowd, uids=[app.uid])
     assert look(app) is True
-    # Switched off: nobody new gets in; the people already in stay.
-    boss.put(f"/access/groups/{access.CODE_GROUP}", {"code_on": False})
-    v = crowd["victim"]
-    assert v.c("PUT", "/me/details", details).status_code == 200
-    assert give(v, CODE) == "community" and look(v) is False
 
 
 def test_only_admins_skip_the_lock(crowd):

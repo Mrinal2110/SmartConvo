@@ -270,8 +270,7 @@ def _members(db, gid: str, limit: int = SCAN):
 
 
 def _group(gid: str, g: dict, count: int) -> dict:
-    return {"id": gid, "name": g.get("name", ""), "count": count, "community": bool(g.get("community")), "ai": bool(g.get("ai")),
-            "code": {"on": bool(g.get("code_on", True))} if gid == access.CODE_GROUP else None}
+    return {"id": gid, "name": g.get("name", ""), "count": count, "community": bool(g.get("community")), "ai": bool(g.get("ai"))}
 
 
 @router.get("/access/groups")
@@ -282,7 +281,7 @@ def list_groups(s: Staff = Depends(admin_only)) -> dict:
     for _, d in everyone(db):
         for g in d.get("groups") or []:
             counts[g] = counts.get(g, 0) + 1
-    order = sorted(known, key=lambda i: (i != access.CODE_GROUP, known[i].get("name", "").casefold()))
+    order = sorted(known, key=lambda i: known[i].get("name", "").casefold())
     return {"items": [_group(i, known[i], counts.get(i, 0)) for i in order]}
 
 
@@ -304,7 +303,6 @@ def get_group(gid: str, s: Staff = Depends(admin_only)) -> dict:
 class GroupIn(BaseModel):
     community: bool | None = None
     ai: bool | None = None
-    code_on: bool | None = None
     remove_uids: list[str] = Field(default_factory=list, max_length=MANY)
 
 
@@ -312,25 +310,21 @@ class GroupIn(BaseModel):
 def put_group(gid: str, body: GroupIn, s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
     g = _group_or_404(db, gid)
-    if body.code_on is not None and gid != access.CODE_GROUP:
-        raise HTTPException(422, "this group has no code")
-    new = {**g, **{k: v for k in ("community", "ai", "code_on") if (v := getattr(body, k)) is not None}}
+    new = {**g, **{k: v for k in ("community", "ai") if (v := getattr(body, k)) is not None}}
     if new != g:
         db.collection("access_groups").document(gid).set(new)
     people = {u: d for u, d in _people(db, body.remove_uids).items() if gid in (d.get("groups") or [])}
     patches = {u: {"groups": [x for x in d["groups"] if x != gid], "groups_out": sorted({*(d.get("groups_out") or []), gid})}
                for u, d in people.items()}
     undo = _change(db, patches, people, (gid, g) if new != g else None)
-    audit.write(db, s.uid, s.role, "access.group", "group", gid, before={k: g.get(k) for k in ("community", "ai", "code_on")},
-                after={k: new.get(k) for k in ("community", "ai", "code_on")}, extra={"removed": sorted(patches), "undo": undo})
+    audit.write(db, s.uid, s.role, "access.group", "group", gid, before={k: g.get(k) for k in ("community", "ai")},
+                after={k: new.get(k) for k in ("community", "ai")}, extra={"removed": sorted(patches), "undo": undo})
     return {"undo": undo}
 
 
 @router.delete("/access/groups/{gid}")
 def delete_group(gid: str, s: Staff = Depends(admin_only)) -> dict:
     """People keep what they have from elsewhere. Their record still names the group, so undo only has to put it back."""
-    if gid == access.CODE_GROUP:
-        raise HTTPException(409, "the QR code's group can't be deleted; switch the code off instead")
     db = backend.get().db
     g = _group_or_404(db, gid)
     db.collection("access_groups").document(gid).delete()
@@ -339,32 +333,23 @@ def delete_group(gid: str, s: Staff = Depends(admin_only)) -> dict:
     return {"undo": undo}
 
 
-# ------------------------------------------------------------------ the two QR codes
+# ------------------------------------------------------------------ the QR code
 
 @router.get("/installs")
 def installs(days: int = Query(default=30, ge=1, le=90), s: Staff = Depends(admin_only)) -> dict:
-    """How each code spreads: each person once, by the first code they came in through and the day they did."""
-    be = backend.get()
+    """How the QR code spreads: each person once, on the day they came in."""
     base = os.environ.get("SC_PUBLIC_URL", "https://dore-api-27191889478.us-central1.run.app").rstrip("/")
     today = _now().date()
-    series = {(today - timedelta(days=i)).strftime("%Y%m%d"): {"plain": 0, "community": 0} for i in reversed(range(days))}
-    total, in_range, places = {"plain": 0, "community": 0}, {"plain": 0, "community": 0}, {}
-    for _, d in everyone(be.db):
-        code = d.get("came_by")
-        if code not in total:
+    series = {(today - timedelta(days=i)).strftime("%Y%m%d"): 0 for i in reversed(range(days))}
+    total, places = 0, {}
+    for _, d in everyone(backend.get().db):
+        if not d.get("came_by"):
             continue
-        total[code] += 1
+        total += 1
         day = d["came_at"].astimezone(timezone.utc).strftime("%Y%m%d")
         if day in series:
-            series[day][code] += 1
-            in_range[code] += 1
-            places.setdefault(place(d), {"plain": 0, "community": 0})[code] += 1
-    g = access.groups(be.db, fresh=True)[access.CODE_GROUP]
-
-    def code_row(name: str) -> dict:
-        path = access.install_path(be, name == "community")
-        return {"url": base + path if path else None, "total": total[name], "in_range": in_range[name]}
-    return {"codes": {"plain": code_row("plain"),
-                      "community": {**code_row("community"), "on": bool(g.get("code_on", True)), "group_id": access.CODE_GROUP}},
-            "series": [{"day": k, **v} for k, v in series.items()],
-            "places": sorted(({"place": k, **v} for k, v in places.items()), key=lambda r: (-(r["plain"] + r["community"]), r["place"]))}
+            series[day] += 1
+            places[place(d)] = places.get(place(d), 0) + 1
+    return {"code": {"url": base + "/get", "total": total, "in_range": sum(series.values())},
+            "series": [{"day": k, "count": n} for k, n in series.items()],
+            "places": [{"place": k, "count": n} for k, n in sorted(places.items(), key=lambda r: (-r[1], r[0]))]}
