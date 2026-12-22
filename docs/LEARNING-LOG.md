@@ -436,3 +436,16 @@ Unseen picture questions, first run: 14 / 14 in PDFs; in Word and PowerPoint fil
 | "Coach: B2" came out as "Coach B : 2" when two word boxes overlapped | A word's box ends before the next word starts (`OcrPages.glyphs`) |
 | "How much deposit do I pay?" looked for a salary | A printed label with the asked word wins over "pay" (`LabelAsks`) |
 | "The total for both together" was called a disagreement | Each file's total is added, only when every file has one (`TagAnswers`) |
+
+## Everyday papers the engine was never tuned on (2026-12-22, unfinished)
+
+Scores and next steps are in `PROJECT_STATE.md`, "Start here". Held-out sets are not measured with the new engine yet.
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| Dates like 11/06/26, 14/MAY/2017 and "5th day of June, 2026" were not seen | One finder for every full date (`DateFinder`) |
+| A label left of, above or stacked beside its value was read as a data table | Each value is paired with the words that name it, wherever they stand (`PaperFacts`) |
+| "Bill date", "last date to pay" and "valid till" each needed their own sample | Question and label are reduced to the same few ideas (`Papers`) |
+| A right answer like 05.11.2026 was blocked as "not in the document" | A value printed word for word is evidence (`AnswerChecks`) |
+| The total before rounding was given instead of the amount paid | The printed sum after rounding wins (`Papers.settled`) |
+| "Who are the parties?" was answered with an unrelated clause | Parties, term and law come from the clause that states them, or are "not found" (`Deeds`) |

@@ -69,6 +69,8 @@ object AnswerChecks {
         val evidenceOk = when {
             a.citations.isEmpty() -> null
             figures.isEmpty() -> true
+            // Printed there word for word ("05.11.2026" is a date, not the figures 05.11 and 2026).
+            a.citations.any { c -> Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(raw!!) + "(?![\\p{L}\\p{N}])").containsMatchIn(c.blockText) } -> true
             else -> { val cited = a.citations.joinToString(" ") { it.blockText }.replace(",", ""); app.smartconvo.engine.math.ValueText.supported(raw!!, a.citations.joinToString(" ") { it.blockText }) && figures.all { f -> Regex("(?<![0-9])(?<![0-9]\\.)" + Regex.escape(f) + "(?![0-9]|\\.[0-9])").containsMatchIn(cited) || (YEAR.matches(f) && Regex("['’`]\\s?" + f.takeLast(2) + "(?!\\d)").containsMatchIn(cited)) } }
         }
         checks += AnswerCheck(EVIDENCE, evidenceOk, when (evidenceOk) {

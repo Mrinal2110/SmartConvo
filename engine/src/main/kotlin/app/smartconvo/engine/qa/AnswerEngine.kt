@@ -434,7 +434,11 @@ class AnswerEngine(
         if (forced == null) (app.smartconvo.engine.structure.Medical.answer(q, idx.docs) ?: rawQuestion.takeIf { it != q }?.let { app.smartconvo.engine.structure.Medical.answer(it, idx.docs) })?.let { return routed("medical", it) }
         // A sales invoice: number, date, parties, total, credit days and acceptance date, each from its own label. The words as typed
         // decide what is asked, before rewording can turn "how long to pay" into something else.
-        if (forced == null) app.smartconvo.engine.structure.Invoices.answer(rawQuestion.ifEmpty { q }, idx.docs)?.let { return routed("invoice", it) }
+        val invoice = if (forced == null) app.smartconvo.engine.structure.Invoices.answer(rawQuestion.ifEmpty { q }, idx.docs) else null
+        if (invoice != null && invoice.outcome != Outcome.MISSING) return routed("invoice", invoice)
+        // Any other everyday paper: its dates, total, sender and labelled values, whatever its layout.
+        if (forced == null && Claims.statement(q) == null) app.smartconvo.engine.structure.Papers.answer(rawQuestion.ifEmpty { q }, idx.docs)?.let { return routed("paper", it) }
+        if (invoice != null) return routed("invoice", invoice)
         // Whose document it is: the holder's name, address, phone and email from the profile read at import.
         // Both read the words as typed too: everyday rewording ("interest rate" → "how much is the interest?") can hide the concept.
         if (forced == null) (app.smartconvo.engine.structure.Holder.answer(q, idx.docs) ?: rawQuestion.takeIf { it != q }?.let { app.smartconvo.engine.structure.Holder.answer(it, idx.docs) })?.let { return routed("holder", it) }

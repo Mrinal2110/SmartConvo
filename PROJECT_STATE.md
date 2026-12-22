@@ -3,9 +3,18 @@
 Hand-over file. A new Claude session (any account) should be able to continue from this file alone.
 **Update it with every commit** on this branch.
 
-Last updated: 2026-12-21 (evening, US Central). **New session: read "Start here" first.**
+Last updated: 2026-12-22. **New session: read "Start here" first.**
 
 ## Start here
+
+**UNFINISHED, 2026-12-22, branch `claude/project-thread-odh8kt`: reading everyday papers the engine was never tuned on.** The owner reported that dates and other facts are wrong in real use. The cause: older readers find a fact only when its label is worded and placed as in our samples.
+
+- **Built so far:** `math/DateFinder.kt` (every way a full date is written), `structure/PaperFacts.kt` (each printed value with the words that name it, whatever the layout), `structure/Papers.kt` (dates, totals, sender, any labelled value), `structure/Deeds.kt` (parties, term and law of agreements). `AnswerEngine` asks `Papers` right after the invoice reader. `AnswerChecks` no longer blocks dates written with dots.
+- **Scores so far, on the sets used for tuning only (they flatter the fix):** 450 questions on 150 real shop receipts 130 → 429 right (72 → 10 wrong); 190 questions on 60 real contracts 44 → 143 (98 → 35 wrong); 142 questions on 14 made-up Indian papers 63 → 132 (16 → 3 wrong).
+- **Not run yet, so do not merge or release:** the older question sets (flip check), `./gradlew :engine:test`, and the held-out sets. Old engine on the held-out sets: receipts 123/449 with 80 wrong, contracts 67/273 with 152 wrong. Nobody should open their failures while fixing.
+- **Next:** fix the few misses left, run the flip check and engine tests, write a new set of made-up Indian papers of other kinds, measure old and new on everything unseen, add tests, then ask the owner before any release.
+- **Test bench:** `scripts/harness/papers/` (its paths assume `/tmp/work` and `/tmp/data`). `mk.py` and `india_dev.py` draw the made-up papers. `prep.py` builds the other sets from two public downloads that are not in this repository: ICDAR-2019-SROIE and kleister-nda.
+- `scripts/harness/run-all.sh` and `quick.sh` use `engine/src/main/resources`, but the word lists are now packed at build time: run `./gradlew :engine:processResources` and point them at `engine/build/resources/main`.
 
 **Update, later on 2026-12-21.** The owner asked for the branch to be merged into `main` and the engine improved. The engine tests were repaired first (all of `./gradlew :engine:test` passes; see the last entry of `docs/LEARNING-LOG.md`). Item 1 below is now built too: documents are prepared at upload, and a 26,000-row sheet answers in 0.03 to 0.7 s on the cloud test machine (it was 0.7 to 4.8 s). It has not been measured on a phone. Gradle works in Claude cloud sessions now, so run it as well as `run-all.sh`.
 
