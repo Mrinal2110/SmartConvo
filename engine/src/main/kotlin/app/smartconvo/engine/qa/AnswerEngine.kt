@@ -899,7 +899,7 @@ class AnswerEngine(
     private fun statedFigure(q: String, passages: List<Passage>): ReaderSpan? {
         fun esc(w: String) = Regex.escape(w.lowercase().removeSuffix("s")) + "s?"
         val shape = RATE_Q.find(q)?.let { m -> Regex("(?i)(?=.*\\b${esc(m.groupValues[1].ifEmpty { m.groupValues[2] })}\\b).*\\d\\s*(?:%|per ?cent)", RegexOption.DOT_MATCHES_ALL) }
-            ?: SUM_Q.find(q)?.let { m -> Regex("(?i)\\b${esc(m.groupValues[1].ifEmpty { m.groupValues[2] })}\\s+(?:amount\\s+)?of\\s+(?:Rs\\.?|INR|₹|\\$|€|£)\\s*\\d") }
+            ?: SUM_Q.find(q)?.let { m -> Regex("(?i)\\b${esc(m.groupValues.drop(1).first { it.isNotEmpty() })}\\s+(?:amount\\s+)?of\\s+(?:Rs\\.?|INR|₹|\\$|€|£)\\s*\\d") }
             ?: COUNT_Q.find(q)?.let { m -> Regex("(?i)(?<!\\b(?:after|before|within|every|first|last|than|each)\\s)\\b\\d+\\s+(?:[a-z]+\\s+)?${esc(m.groupValues[1])}\\b") }
             ?: return null
         val hits = passages.distinctBy { it.doc.docId to it.block.ordinal }.flatMap { p -> Text.sentences(p.block.text).filter { r -> shape.containsMatchIn(p.block.text.substring(r.first, r.last + 1)) }.map { p to it } }
@@ -1653,7 +1653,7 @@ class AnswerEngine(
         private val ORDINALS = linkedMapOf("first" to 0, "1st" to 0, "second" to 1, "2nd" to 1, "third" to 2, "3rd" to 2, "fourth" to 3, "last" to -1)
         private val IDENT = Regex("(?<![\\p{L}\\p{N}])[\\p{L}\\p{N}]+(?:[-–/_.][\\p{L}\\p{N}]+)+(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}])(?=[\\p{L}]*\\p{N})(?=\\p{N}*\\p{L})[\\p{L}\\p{N}]{3,}(?![\\p{L}\\p{N}])")
         private val RATE_Q = Regex("(?i)\\b([a-z]{4,}) rate\\b|\\brate of ([a-z]{4,})\\b")
-        private val SUM_Q = Regex("(?i)\\bwhat(?:'s| is| was) the ([a-z]{4,}) amount\\s*\\??$|\\bamount of (?:the )?([a-z]{4,})\\s*\\??$")
+        private val SUM_Q = Regex("(?i)\\bwhat(?:'s| is| was) the ([a-z]{4,}) amount\\s*\\??$|\\bamount of (?:the )?([a-z]{4,})\\s*\\??$|\\bhow much ([a-z]{5,}) (?:do|should|must|will|to|is|did)\\b")
         private val COUNT_Q = Regex("(?i)^\\s*how many ([a-z]{4,})\\b")
         private val LABEL_ASKED = Regex("(?i)^\\s*(?:(?:what|who)(?:'s| is| was| are)\\s+)?(?:the\\s+)?([\\p{L}][\\p{L} ]{4,40}?)\\s*[?.]*\\s*$")
         private val NOT_A_DATE_ASKED = Regex("(?i)^\\s*(?:how much|who)\\b")
