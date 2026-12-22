@@ -13,10 +13,9 @@ for i in range(80):
     if c: d["registration"]={"first_name":F[i%12],"last_name":L[i%7],"city":c,"state":"Karnataka","country":"India","mobile":"+919845012367","email":f"p{i}@example.test","completed_at":now}
     db.collection("users").document(f"p{i:02d}").set(d)
 db.collection("config").document("switches").set({"premium_gate":True}); config.invalidate()
-C="k"*40; PR=hashlib.sha256(C.encode()).hexdigest()
-be.write_blob("app/latest.json",json.dumps({"build":9,"version_name":"1.0","sha256":"a"*64,"path":"app/d.apk","community_path":"app/dc.apk","community_code":PR}).encode(),"application/json")
+be.write_blob("app/latest.json",json.dumps({"build":9,"version_name":"1.0","sha256":"a"*64,"path":"app/d.apk"}).encode(),"application/json")
 for i in range(12):
-    p=T.Person(e[0],e[1],f"inst{i}"); p.c("PUT","/me/came-by",{"code":C if i%3==0 else "plain"})
+    p=T.Person(e[0],e[1],f"inst{i}"); p.c("PUT","/me/came-by",{"code":"plain"})
     if i%4: print(p.c("PUT","/me/details",{"first_name":"Asha","last_name":"Rao","mobile":"9845012367","country":"India","state":"Karnataka","city":["","Hubli","Pune","Mysuru"][i%4]}).status_code)
 db.collection("community_checks").document(w["cid"]).set({"role":"Principal","proof":"I run it","by":w["owner"].uid,"created_at":now})
 for who in ("user","victim"):

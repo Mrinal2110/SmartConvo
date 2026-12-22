@@ -9,7 +9,7 @@ The real panel built from it is in `console/` (how to run it is in `console/READ
   disabling and erasing an account, taking away a staff role, and uploading a PDF, a text file and a picture.
 
 ## Not done
-- Bru hasn't approved the built panel yet. Nothing here is live: don't merge or deploy it before that.
+- Bru approved the built panel on 22 Dec, after the change to one QR code. Nothing here is live yet: going live needs its own yes.
 - The server work this branch contains must go live before the panel, or together with it.
 - The QR code hasn't been scanned with a phone.
 - Google sign-in was replaced by a stand-in during the checks, so the real sign-in needs one try.
@@ -23,7 +23,7 @@ The real panel built from it is in `console/` (how to run it is in `console/READ
 Nothing is merged to main, deployed or released. This branch contains `claude/project-thread-aw10cm` up to `9bf2fae`.
 
 Next steps, in order:
-1. Bru's yes on the built panel (`pictures/`, made-up people).
+1. Done: the panel works against the one QR code server (`5833659`).
 2. The app build work takes this branch in.
 3. Put the server live, then the panel (workflow `deploy-console.yml`, started by hand), only with Bru's yes.
 4. Sign in once with the real Google account, then scan the QR code with a phone.
