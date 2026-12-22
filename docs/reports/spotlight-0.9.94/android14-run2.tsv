@@ -1,0 +1,63 @@
+Android 34
+Leave.pdf	info	glyphs on page 1 and blocks with a box: (217, 3)
+Leave.pdf	info	span 0-43 of 43 box Box(x0=70.0, y0=188.4, x1=282.09995, y1=201.0) lines [Box(x0=70.0, y0=188.4, x1=278.76395, y1=201.0)]
+Leave.pdf	info	What is the notice period? -> The notice period is 60 days for all staff. | at once: lit=1 page=1 | after: lit=1 page=1 | cites [p1 The notice period is 60 days for all sta]
+Leave.pdf	info	span 0-31 of 164 box Box(x0=70.0, y0=116.4, x1=412.4679, y1=165.0) lines [Box(x0=70.0, y0=116.4, x1=233.41595, y1=129.0)]
+Leave.pdf	info	span 32-109 of 164 box Box(x0=70.0, y0=116.4, x1=412.4679, y1=165.0) lines [Box(x0=240.08795, y0=116.4, x1=412.4679, y1=129.0), Box(x0=70.0, y0=134.4, x1=292.76794, y1=147.0)]
+Leave.pdf	info	How many days of annual leave? -> Annual leave is 24 days a year. “Sick leave needs a doctor's note only when it is longer than 3 days in a row.” | at once: lit=1 page=1 | after: lit=1 page=1 | cites [p1 Annual leave is 24 days a year., p1 Sick leave needs a doctor's note only wh]
+new answers lit	info	18 of 20, missed [1, 2]
+new-answers-lit	ok	
+tapped	info	lit=1 page=1
+tap-first-answer	ok	
+reopened	info	lit=0 page=1
+reopen	ok	
+reopened, tapped	info	lit=1 page=1
+tap-after-reopen	ok	
+Leave.pdf source	info	FileView(docId=17354bf9-75f0-4efc-b3a2-92a89bcc8c71, page=1, marks=[1], unsure=false)
+Leave-source	ok	
+Leave.pdf	ok	
+Lease.pdf	info	glyphs on page 1 and blocks with a box: (1326, 77)
+Lease.pdf	info	span 0-19 of 19 box Box(x0=320.0, y0=238.3, x1=554.1332, y1=247.75) lines [Box(x0=320.0, y0=238.3, x1=423.01392, y1=247.75)]
+Lease.pdf	info	what is the rent? -> The rent is Rs 25000.00 per month. | at once: lit=1 page=1 | after: lit=1 page=1 | cites [p1 5. RENT AND CHARGES]
+Lease.pdf source	info	FileView(docId=662ac75a-6d55-4ed6-bf39-6aaa90f2bc00, page=1, marks=[12], unsure=false)
+Lease-source	ok	
+Lease.pdf	ok	
+Fridge.pdf	info	glyphs on page 1 and blocks with a box: (414, 46)
+Fridge.pdf	info	span 0-5 of 5 box Box(x0=470.0, y0=101.99997, x1=497.8369, y1=112.49997) lines [Box(x0=470.0, y0=101.99997, x1=497.8369, y1=112.49997)]
+Fridge.pdf	info	capacity of FL-310 -> The capacity of the FL-310 is 310 L. | at once: lit=0 page=0 | after: lit=0 page=1 | cites [p1 310 L]
+Fridge.pdf source	info	FileView(docId=23256e44-d6a7-4ebd-bb5a-5ee2601b4c57, page=1, marks=[7], unsure=false)
+Fridge-source	ok	
+Fridge.pdf	ok	
+Resume.pdf	info	glyphs on page 1 and blocks with a box: (1223, 25)
+Resume.pdf	info	span 0-139 of 139 box Box(x0=50.0, y0=460.8, x1=479.87744, y1=482.25) lines [Box(x0=50.0, y0=460.8, x1=479.87744, y1=470.25), Box(x0=50.0, y0=472.8, x1=237.35645, y1=482.25)]
+Resume.pdf	info	span 0-52 of 52 box Box(x0=50.0, y0=197.0, x1=562.0, y1=207.5) lines [Box(x0=50.0, y0=197.0, x1=558.2937, y1=207.5)]
+Resume.pdf	info	does he know python -> Yes, Python: it's listed under skills and used at Orbit Logistics. | at once: lit=1 page=1 | after: lit=1 page=1 | cites [p1 SQL | Python | Power BI | Tableau | Exce, p1 Data Analyst | Orbit Logistics [Mar 2020]
+Resume.pdf source	info	FileView(docId=8a01e7de-89d6-4d89-bb29-321eae0e4d33, page=1, marks=[24, 8], unsure=false)
+Resume-source	ok	
+Resume.pdf	ok	
+Wallet.pdf	info	glyphs on page 1 and blocks with a box: (2061, 139)
+Wallet.pdf	info	span 0-11 of 11 box Box(x0=393.479, y0=286.8, x1=440.00003, y1=296.25) lines [Box(x0=398.97803, y0=286.8, x1=440.00003, y1=296.25)]
+Wallet.pdf	info	span 0-11 of 11 box Box(x0=393.479, y0=466.79996, x1=440.00003, y1=476.24997) lines [Box(x0=398.97803, y0=466.79996, x1=440.00003, y1=476.24997)]
+Wallet.pdf	info	span 0-11 of 11 box Box(x0=393.479, y0=646.8, x1=440.00003, y1=656.25) lines [Box(x0=398.97803, y0=646.8, x1=440.00003, y1=656.25)]
+Wallet.pdf	info	payments to Anil Kumar -> 3 transactions (money out, Anil Kumar): 3 out (Rs 1,029.00). • 6 Mar 2024, 11:53 AM, sent to Anil Kumar, −Rs 560.00 • 7  | at once: lit=1 page=1 | after: lit=1 page=1 | cites [p2 - Rs.560.00, p2 - Rs.349.00, p2 - Rs.120.00]
+Wallet.pdf source	info	FileView(docId=ad8017c1-1846-4f62-af4c-e30985ec56cf, page=2, marks=[75, 87, 99], unsure=false)
+Wallet-source	ok	
+Wallet.pdf	ok	
+Long.pdf	info	glyphs on page 1 and blocks with a box: (89, 0)
+Long.pdf	info	span 0-60 of 113 box null lines null
+Long.pdf	info	How long is the pump warranty? -> The pump warranty lasts 36 months from the date of purchase. | at once: lit=1 page=1 | after: lit=1 page=1 | cites [p250 The pump warranty lasts 36 months from t]
+Long.pdf source	info	FileView(docId=ef00f6b5-4e8d-49be-b6bf-457decaddafc, page=250, marks=[499], unsure=false)
+Long-source	ok	
+Long.pdf	ok	
+Scan.pdf	info	glyphs on page 1 and blocks with a box: (0, 16)
+Scan.pdf	info	span 0-11 of 11 box Box(x0=385.24582, y0=298.96912, x1=469.79333, y1=310.17648) lines null
+Scan.pdf	info	What is the total? -> The total is Rs 5,550.00. | at once: lit=0 page=0 | after: lit=0 page=1 | cites [p1 Rs 5,550.00]
+Scan.pdf source	info	FileView(docId=39cd4b9c-d750-483e-8780-69c8360551eb, page=1, marks=[17], unsure=false)
+Scan-source	ok	
+Scan.pdf	ok	
+Tilted.pdf	info	glyphs on page 1 and blocks with a box: (0, 15)
+Tilted.pdf	info	span 0-11 of 11 box Box(x0=385.24582, y0=298.6172, x1=469.79333, y1=310.18604) lines null
+Tilted.pdf	info	What is the total? -> The total is Rs 5,550.00. | at once: lit=0 page=1 | after: lit=0 page=1 | cites [p1 Rs 5,550.00]
+Tilted.pdf source	info	FileView(docId=3caeaf5e-7c11-45ba-81b1-d6b3059adef6, page=1, marks=[16], unsure=false)
+Tilted-source	ok	
+Tilted.pdf	ok	
