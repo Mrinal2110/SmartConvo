@@ -416,3 +416,18 @@ Known misses, all answered "not found": prose bills ("Tax invoice from X"), a nu
 4. **Other Indian layouts.** The second blind set scored 15 / 30 before fixes, so expect about half of brand-new wording to miss the first time. Each new hospital or lab should get a blind round, and the fix should go into `medical.json` words first, code second.
 6. **Type packs.** Medical is the first "pack": detection words, vocabulary, readers, answer rules. Other types (insurance policy wording, bank, legal) can follow the same shape once medical holds up on phone OCR.
 5. **Tap-to-choose (parked, needs UI).** `options` is already filled when papers disagree. The app shows options only for clarifications, as text.
+
+## Comparing files in a tag, and words inside pictures (22 Dec 2026)
+
+Made-up files only. Unseen tag questions, first run: 21 / 35, then 22 / 30, then 17 / 24. After fixing each set: 33, 29 and 23.
+Unseen picture questions, first run: 14 / 14. Details and limits: `docs/WIP-tag-compare-and-picture-text.md`.
+
+| What went wrong | Rule now in the engine |
+|---|---|
+| One file's answer hid the other's | Every file in the tag is asked on its own (`TagAnswers`) |
+| Text under a table was read as part of its last row | The table ends at its last row (`Regions.tableEnd`) |
+| "Which school is cheaper?" compared the bus fee | Several prices and none named: it asks which one (`FolderHops`) |
+| "How much is one chair?" gave the price of 12 | "One" means the unit price (`TableQuestions`) |
+| "Can I bring my own caterer?" gave only the hall that allows it | Another file using the same telling word shows its closest line (`TagAnswers.closest`) |
+| "Does it come with a landline?" answered "Prices include tax" | A yes/no question whose main word is in no file is "not found" |
+| Words in a picture were skipped when the page had typed text | Each picture is read on its own and placed where it stands (`PictureText`) |

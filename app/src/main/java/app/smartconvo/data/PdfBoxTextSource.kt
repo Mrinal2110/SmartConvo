@@ -4,12 +4,20 @@ import app.smartconvo.engine.extract.ImportException
 import app.smartconvo.engine.extract.PdfText
 import app.smartconvo.engine.extract.PdfTextSource
 import app.smartconvo.engine.index.Text
+import com.tom_roush.pdfbox.contentstream.operator.Operator
+import com.tom_roush.pdfbox.contentstream.operator.text.SetTextRenderingMode
+import com.tom_roush.pdfbox.cos.COSBase
+import com.tom_roush.pdfbox.cos.COSDictionary
+import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.cos.COSObject
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
+import com.tom_roush.pdfbox.pdmodel.graphics.state.RenderingMode
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
 import app.smartconvo.engine.layout.Glyph
 import app.smartconvo.engine.layout.PageGlyphs
+import app.smartconvo.engine.layout.Picture
 import app.smartconvo.engine.layout.Words
 
 /**
@@ -53,7 +61,32 @@ class PdfBoxTextSource(private val maxPages: Int = 2000, private val maxLayoutPa
         val text = mutableListOf<String>()
         for (p in 1..d.numberOfPages) {
             val glyphs = ArrayList<Glyph>(2048)
+            val pictures = ArrayList<Picture>()
+            var hidden = 0
+            val crop = d.getPage(p - 1).cropBox
+            val turn = d.getPage(p - 1).rotation
             val s = object : PDFTextStripper() {
+                init { addOperator(SetTextRenderingMode()) }
+
+                // Text laid invisibly over a scan: its words are read already.
+                override fun processTextPosition(tp: TextPosition) {
+                    if (graphicsState.textState.renderingMode == RenderingMode.NEITHER) hidden++
+                    super.processTextPosition(tp)
+                }
+
+                // Where each picture is drawn; its words are read later, on the phone. The picture itself is not loaded here.
+                override fun processOperator(operator: Operator, operands: MutableList<COSBase>) {
+                    val name = operands.firstOrNull() as? COSName
+                    val inline = operator.name == "BI"
+                    if (inline || operator.name == "Do" && name != null && resources?.isImageXObject(name) == true) {
+                        val key = if (inline) "inline-$p-${pictures.size}"
+                        else ((resources.cosObject.getDictionaryObject(COSName.XOBJECT) as? COSDictionary)?.getItem(name) as? COSObject)?.let { "${it.objectNumber} ${it.generationNumber}" } ?: "$p-${name!!.name}"
+                        val m = graphicsState.currentTransformationMatrix
+                        pictures += Picture(Picture.placed(floatArrayOf(m.scaleX, m.shearY, m.shearX, m.scaleY, m.translateX, m.translateY), crop.lowerLeftX, crop.lowerLeftY, crop.width, crop.height, turn), key)
+                    }
+                    super.processOperator(operator, operands)
+                }
+
                 override fun writeString(t: String?, positions: MutableList<TextPosition>) {
                     for (tp in positions) glyphs += Glyph(
                         tp.unicode?.takeIf { it.isNotEmpty() && it != "\u0000" } ?: Words.UNKNOWN,
@@ -63,8 +96,7 @@ class PdfBoxTextSource(private val maxPages: Int = 2000, private val maxLayoutPa
             }
             s.sortByPosition = false; s.startPage = p; s.endPage = p
             text += s.getText(d)
-            val box = d.getPage(p - 1).cropBox
-            pages += PageGlyphs(box.width, box.height, glyphs)
+            pages += PageGlyphs(crop.width, crop.height, glyphs, pictures, hidden)
         }
         return PdfText(text, glyphs = pages)
     }

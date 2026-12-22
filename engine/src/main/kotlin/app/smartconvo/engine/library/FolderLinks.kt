@@ -34,6 +34,9 @@ object FolderLinks {
     private val REFERENCE = Regex("(?<![\\w/-])(?=[A-Za-z0-9/-]*\\d)(?=[A-Za-z0-9/-]*[A-Za-z])[A-Za-z][A-Za-z0-9]*(?:[-/][A-Za-z0-9]+)+(?![\\w/-])|(?<![\\w])(?:[A-Z]{2,5}\\d{3,})(?![\\w])")
     private val ACCOUNT = Regex("(?i)(?:a/c|account|acct)\\s*(?:no\\.?|number|#)?\\s*[:.-]?\\s*([Xx*]*\\d[\\dXx* -]{5,20}\\d)")
     private val AMOUNT = Regex("(?:₹|Rs\\.?|INR)\\s*(\\d{1,3}(?:,\\d{2,3})+(?:\\.\\d{1,2})?|\\d{3,}(?:\\.\\d{1,2})?)")
+    private val DEAR = Regex("(?:^|\\n)\\s*Dear\\s+(?:(?:Mr|Mrs|Ms|Dr|Shri|Smt)\\.?\\s+)?((?!(?:Sir|Madam|Customer|Team|All|Parents?|Residents?|Hiring|Applicant|Candidate|Friends?)\\b)[A-Z][a-z]+(?:\\s[A-Z][a-z]+){1,2})\\s*,")
+    /** "Ms. Tara Bose" and "Tara Bose" are one person. */
+    private val TITLE_BEFORE_NAME = Regex("^(?i:(?:mr|mrs|ms|dr|shri|smt|sri)\\b\\.?\\s*)")
     private val COMPANY = Regex("\\b((?:[A-Z][\\w&.'-]*\\s){0,3}[A-Z][\\w&.'-]*)\\s+(Pvt\\.?\\s*Ltd\\.?|Private Limited|Limited|Ltd\\.?|LLP|Inc\\.?|Traders|Enterprises|Corporation|Industries|Associates|Solutions)\\b")
     private val PERSON_LABEL = Regex("(?i)\\b(?:name|tenant|landlord|lessee|lessor|employee|customer|client|candidate|bill(?:ed)? to|paid to|payee|payer|received from|issued to|student|applicant|owner|signed by)\\s*[:\\-]\\s*((?:Mr|Mrs|Ms|Dr|Shri|Smt)?\\.?\\s*[A-Z][a-z]+(?:\\s[A-Z][a-z]+){1,3})")
     private val HONORIFIC = Regex("\\b(?:Mr|Mrs|Ms|Dr|Shri|Smt)\\.?\\s+([A-Z][a-z]+(?:\\s[A-Z][a-z]+){1,2})")
@@ -73,6 +76,10 @@ object FolderLinks {
             val at = b.text.indexOf(name.substringBefore(',')).coerceAtLeast(0)
             out[k] = name to Citation(doc.docId, doc.revision, doc.name, b.ordinal, b.locator, at, (at + name.substringBefore(',').length).coerceAtMost(b.text.length), b.text)
         }
+        val agreement = app.smartconvo.engine.structure.Agreements.of(doc).prose
+        for (t in listOf(app.smartconvo.engine.structure.Agreements.Topic.OWNER, app.smartconvo.engine.structure.Agreements.Topic.TENANT)) agreement[t]?.let { record(Kind.PERSON, it.value.replace(TITLE_BEFORE_NAME, ""), it.block) }
+        // "Dear Gopal Reddy,": who a letter is written to.
+        for (b in doc.blocks.take(20)) DEAR.find(b.text)?.let { record(Kind.PERSON, it.groupValues[1], b) }
         val resume = app.smartconvo.engine.structure.Resume.of(doc)
         if (resume.isResume()) resume.name?.let { n -> resume.nameBlock?.let { record(Kind.PERSON, n, it) } }
         if (app.smartconvo.engine.structure.Parties.isBill(doc)) for (p in app.smartconvo.engine.structure.Parties.of(doc)) {

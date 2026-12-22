@@ -43,6 +43,12 @@ class FolderHops {
         val topic = Text.contentTokens(m.groupValues[3]).map { Text.stem(it) }
         val cues = (topic + (ADJ_CUES[adj] ?: emptyList())).toSet()
         val wantsMin = adj in SMALLER
+        // "Which school is cheaper?" when each file states several prices (tuition, bus): naming one of them would be a guess.
+        if (adj in MONEY_ADJ && topic.isEmpty() && docs.any { d -> prices(d).size > 1 } && docs.none { d -> d.blocks.any { PRICE_LABEL.containsMatchIn(it.text) || it.header?.let(PRICE_LABEL::containsMatchIn) == true } }) {
+            val some = docs.flatMap { prices(it) }.distinctBy { it.lowercase() }.take(3)
+            val t = "These files state more than one price. Which should I compare" + (if (some.size > 1) ", for example: ${some.joinToString("; ")}?" else "?")
+            return AnswerRecord(Outcome.CLARIFICATION, t, t)
+        }
         val found = docs.mapNotNull { d -> valueIn(d, cues, money = adj in MONEY_ADJ, time = adj in TIME_ADJ) }
         if (found.size < 2 || found.map { it.doc.docId }.distinct().size < 2) return null
         val sorted = found.sortedBy { it.value }
@@ -55,6 +61,10 @@ class FolderHops {
         val t = "${party(best.doc)}, at ${best.shown}, against ${others.joinToString(" and ") { "${it.shown} from ${party(it.doc)}" }}."
         return AnswerRecord(Outcome.ANSWERED, t, t, citations = listOf(cite(best)) + others.map { cite(it) }, subject = what)
     }
+
+    /** What each price in the running text is for: the words before it ("The tuition fee is Rs 84,000" → "the tuition fee"). */
+    private fun prices(d: DocumentRevision): List<String> = d.blocks.filter { it.kind != BlockKind.CELL && it.kind != BlockKind.FURNITURE }
+        .flatMap { b -> PRICED.findAll(b.text).map { it.groupValues[1].replaceFirstChar { c -> c.lowercase() } } }.distinct()
 
     /** The first number on the line that best matches [cues] (a price, a number of days, a length of warranty). */
     private fun valueIn(d: DocumentRevision, cues: Set<String>, money: Boolean, time: Boolean): Found? {
@@ -69,6 +79,8 @@ class FolderHops {
                 if (DATE_LIKE.containsMatchIn(sent) && !time) continue
                 val amount = Units.amounts(sent).firstOrNull { a ->
                     when {
+                        // "2. The Lessee shall pay…": the clause's own number is not a value.
+                        CLAUSE_NO.find(sent)?.let { a.range.first <= it.range.last } == true -> false
                         time -> a.unit?.def?.dim == "time"
                         money -> a.unit == null && Regex("(?:rs\\.?|inr|₹|\\$)\\s*$", RegexOption.IGNORE_CASE).containsMatchIn(sent.substring(0, a.range.first))
                         else -> true
@@ -196,7 +208,7 @@ class FolderHops {
     /** Who a document is from: the name after "Quotation - ", else its first organisation name, else its title. */
     private fun party(d: DocumentRevision): String {
         val title = d.blocks.firstOrNull()?.text?.trim().orEmpty()
-        Regex("^[^-–:]{2,40}\\s[-–:]\\s(.{2,60})$").find(title)?.groupValues?.get(1)?.trim()?.let { if (ORG.containsMatchIn(it) || it.split(' ').size <= 4) return it }
+        Regex("^[^-–:]{2,40}\\s[-–:]\\s(.{2,60})$").find(title)?.groupValues?.get(1)?.trim()?.let { if (PAPER_KIND.containsMatchIn(it)) return title.split(Regex("\\s[-–:]\\s"))[0].trim() else if (ORG.containsMatchIn(it) || it.split(' ').size <= 4) return it }
         d.blocks.firstNotNullOfOrNull { ORG.find(it.text)?.value?.trim() }?.let { return it }
         return d.name.substringBeforeLast('.').replace(Regex("[-_]"), " ")
     }
@@ -204,7 +216,7 @@ class FolderHops {
     private fun cite(f: Found) = Citation(f.doc.docId, f.doc.revision, f.doc.name, f.block.ordinal, f.block.locator, f.range.first, f.range.last + 1, f.block.text)
 
     companion object {
-        private val COMPARE = Regex("^which (\\w+(?: \\w+)?)\\s+(?:\\w+\\s+)?(?:the )?(cheaper|cheapest|costlier|lower|lowest|higher|highest|faster|fastest|quicker|quickest|sooner|slower|slowest|longer|longest|shorter|shortest|bigger|biggest|larger|largest|smaller|smallest|more|less|fewer)\\b(.*)$")
+        private val COMPARE = Regex("^(?:which (\\w+(?: \\w+)?)|who)\\s+(?:\\w+\\s+)?(?:the )?(cheaper|cheapest|costlier|lower|lowest|higher|highest|faster|fastest|quicker|quickest|sooner|slower|slowest|longer|longest|shorter|shortest|bigger|biggest|larger|largest|smaller|smallest|more|less|fewer)\\b(.*)$")
         private val SMALLER = setOf("cheaper", "cheapest", "lower", "lowest", "faster", "fastest", "quicker", "quickest", "sooner", "shorter", "shortest", "smaller", "smallest", "less", "fewer")
         private val MONEY_ADJ = setOf("cheaper", "cheapest", "costlier")
         private val TIME_ADJ = setOf("faster", "fastest", "quicker", "quickest", "sooner", "slower", "slowest")
@@ -223,6 +235,11 @@ class FolderHops {
         private val PERSON = Regex("\\b[A-Z][a-z]+ [A-Z][a-z]+(?: [A-Z][a-z]+)?\\b")
         private val ORG = Regex("\\b(?:[A-Z][a-z]+ ){1,3}(?:Supplies|Traders|Labs?|Ltd|Limited|Inc|LLP|Pvt|Corp|Corporation|Company|Technologies|Solutions|Services|Enterprises|Industries|Bank|Group|Stores?)\\b")
         private val NOT_NAME = setOf("office", "manager", "purchase", "order", "quote", "quotation", "staff", "list", "riverside", "approved", "placed", "delivery", "warranty")
+        /** "Sunrise Public School - Admission circular": the party stands before the dash. */
+        private val PAPER_KIND = Regex("(?i)\\b(?:circular|letter|agreement|contract|quotation|quote|report|notice|policy|handbook|statement|brochure|receipt|invoice)$")
+        private val PRICED = Regex("(?i)((?:the |a )?[a-z]+(?: [a-z]+){0,2})(?: is| costs?| are|:) (?:Rs\\.?|INR|₹|\\$)\\s*\\d")
+        private val PRICE_LABEL = Regex("(?i)^\\s*(?:total|grand total|(?:unit |total )?price|amount|cost)\\b")
+        private val CLAUSE_NO = Regex("^\\s*\\(?\\d{1,2}(?:\\.\\d{1,2})*[.)]\\s")
         private val DATE_LIKE = Regex("\\b(?:dated|date)\\b", RegexOption.IGNORE_CASE)
     }
 }

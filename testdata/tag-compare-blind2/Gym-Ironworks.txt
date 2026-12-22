@@ -1,0 +1,8 @@
+Ironworks Gym membership contract
+
+Member: Latha Kumar
+Monthly fee: Rs 1,499
+Contract length: 12 months
+
+You can freeze your membership for up to 30 days a year.
+To cancel, write to us 15 days before the next payment.
