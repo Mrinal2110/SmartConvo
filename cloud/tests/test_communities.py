@@ -447,6 +447,12 @@ def test_reports_dedupe_and_auto_hide(world, env):
     assert reporters[0].get(f"/publications/{pid}/download").status_code == 404
 
 
+def test_reporting_needs_a_confirmed_email(world, env, monkeypatch):
+    monkeypatch.delenv("SC_ALLOW_UNVERIFIED")
+    a = Account(env[0], "unconfirmed", old=True)
+    assert a.post("/reports", {"target": "publication", "id": "any", "reason": "spam"}).status_code == 403
+
+
 def test_withdrawn_publication_stops_new_notes(world):
     w = world
     r = w["owner"].post(f"/communities/{w['cid']}/publications",
@@ -616,6 +622,8 @@ def test_answer_review_page_and_verdict_counts(world):
     f, m = world["follower"], world["mod"]
     page = f.client.get("/admin")
     assert page.status_code == 200 and "Answer review" in page.text and "no-store" in page.headers["cache-control"]
+    # Anyone can open the page itself, so it names nothing about how dore is built.
+    assert not any(w in page.text.lower() for w in ("github", "make-moderator", "web_api_key", "cloud/deploy", "smartconvo"))
     report = {"question": "account holder name", "answer": "0903", "outcome": "FOUND", "confidence": "SURE", "expected": "NAME",
               "reason": "Wrong number or name", "checks": [{"name": "type", "passed": False, "note": "a number"}], "app_version": "0.9.1"}
     assert f.post("/answer-reports", {"reports": [report]}).status_code == 202

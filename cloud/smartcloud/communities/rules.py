@@ -6,6 +6,8 @@ import re
 import unicodedata
 import zipfile
 
+from . import pdfread
+
 HANDLE = re.compile(r"^[a-z0-9_]{3,30}$")
 RESERVED = {
     "admin", "administrator", "dore", "docre", "smartconvo", "support", "help", "helpdesk", "official",
@@ -180,7 +182,7 @@ def sniff(data: bytes, mime: str) -> bool:
                 names = z.namelist()
                 if len(names) > 2000 or sum(i.file_size for i in z.infolist()) > 200 * 1024 * 1024:
                     return False  # zip bomb guard
-                return "word/document.xml" in names
+                return "word/document.xml" in names and z.getinfo("word/document.xml").file_size <= WORD_XML_MAX
         except zipfile.BadZipFile:
             return False
     if kind == "txt":
@@ -192,6 +194,15 @@ def sniff(data: bytes, mime: str) -> bool:
     return False
 
 
+WORD_XML_MAX = 20 * 1024 * 1024  # the text part of a Word file: a long book is about 5 MB
+
+
+def _word_xml(data: bytes) -> str:
+    """The text part of a Word file, never more than WORD_XML_MAX whatever the file says about its own size."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z, z.open("word/document.xml") as f:
+        return f.read(WORD_XML_MAX).decode("utf-8", "ignore")
+
+
 def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
     """Paragraph blocks of the publication's text, used only by the server's question check."""
     kind = MIME.get(mime)
@@ -199,22 +210,16 @@ def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
     if kind == "txt":
         texts = [(None, data.decode("utf-8"))]
     elif kind == "pdf":
-        import pypdfium2 as pdfium
-        pdf = pdfium.PdfDocument(data)
-        try:
-            for i in range(min(len(pdf), page_limit)):
-                page = pdf[i]
-                tp = page.get_textpage()
-                texts.append((i + 1, tp.get_text_range()))
-                tp.close()
-                page.close()
-        finally:
-            pdf.close()
+        texts = [(i + 1, t) for i, t in enumerate(pdfread.pages(data, "text", page_limit))]
     elif kind == "docx":
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            xml = z.read("word/document.xml").decode("utf-8", "ignore")
-        paras = re.findall(r"<w:p[ >].*?</w:p>", xml, flags=re.S)
-        texts = [(None, "\n".join("".join(re.findall(r"<w:t[^>]*>([^<]*)</w:t>", p)) for p in paras))]
+        # One pass from tag to tag, so the time grows only with the size of the file.
+        out = []
+        for part in _word_xml(data).split("<"):
+            if part.startswith(("w:t>", "w:t ")):
+                out.append(part.partition(">")[2])
+            elif part.startswith("/w:p>"):
+                out.append("\n")
+        texts = [(None, "".join(out))]
     blocks = []
     for page, text in texts:
         for para in re.split(r"\n\s*\n|\r\n\r\n", text.replace("\r\n", "\n")):
@@ -235,22 +240,10 @@ def file_facts(data: bytes, mime: str, page_limit: int = 400) -> dict:
     if kind in ("jpg", "png"):
         return {"tables": None, "pictures": 1}
     if kind == "docx":
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            xml = z.read("word/document.xml").decode("utf-8", "ignore")
+        xml = _word_xml(data)
         return {"tables": len(re.findall(r"<w:tbl[ >]", xml)), "pictures": len(re.findall(r"<(?:a:blip|v:imagedata)[ >/]", xml))}
     if kind == "pdf":
-        import pypdfium2 as pdfium
-        import pypdfium2.raw as raw
-        pdf = pdfium.PdfDocument(data)
-        try:
-            n = 0
-            for i in range(min(len(pdf), page_limit)):
-                page = pdf[i]
-                n += sum(1 for _ in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=4))
-                page.close()
-            return {"tables": None, "pictures": n}
-        finally:
-            pdf.close()
+        return {"tables": None, "pictures": sum(pdfread.pages(data, "pictures", page_limit))}
     return {"tables": None, "pictures": None}
 
 

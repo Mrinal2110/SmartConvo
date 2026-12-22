@@ -2,7 +2,7 @@
 // and that nobody can write. Run inside `firebase emulators:exec --only firestore,storage`.
 import { after, before, test } from "node:test";
 import { readFileSync } from "node:fs";
-import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { assertFails, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, doc, getDoc, getDocs, limit, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { getBytes, ref, uploadString } from "firebase/storage";
 
@@ -53,19 +53,12 @@ test("communities and publications come only through the service, which keeps th
   await assertFails(getDocs(query(collection(as("stranger"), "publications"), where("status", "==", "ready"), limit(10))));
 });
 
-test("notes: the asker and the publisher side only", async () => {
-  await assertSucceeds(getDoc(doc(as("follower"), "notes/n1")));
-  await assertSucceeds(getDoc(doc(as("owner"), "notes/n1")));
-  await assertSucceeds(getDoc(doc(as("admin"), "notes/n1")));
-  await assertFails(getDoc(doc(as("stranger"), "notes/n1")));
-  await assertFails(getDoc(doc(as("rival"), "notes/n1")));
-});
-
-test("follows and inbox: own only", async () => {
-  await assertSucceeds(getDoc(doc(as("follower"), "follows/follower_c1")));
-  await assertFails(getDoc(doc(as("stranger"), "follows/follower_c1")));
-  await assertSucceeds(getDoc(doc(as("follower"), "users/follower/inbox/r_n1")));
-  await assertFails(getDoc(doc(as("owner"), "users/follower/inbox/r_n1")));
+test("nobody reads notes, follows, profiles or an inbox directly, not even their own", async () => {
+  for (const uid of ["follower", "owner", "admin", "stranger", "rival"]) {
+    for (const path of ["notes/n1", "follows/follower_c1", "users/follower", "users/follower/inbox/r_n1"]) {
+      await assertFails(getDoc(doc(as(uid), path)));
+    }
+  }
 });
 
 test("server-only collections are closed", async () => {

@@ -266,3 +266,31 @@ def test_saves_are_counted_for_each_file(town):
 def test_the_official_link_is_a_link(town):
     r = town["reader"].post("/communities", {"name": "Proofless Club", "proof": "trust me"})
     assert r.status_code == 422 and re.search("website", r.text)
+
+
+def _nested_pdf(depth: int) -> bytes:
+    """One page whose drawing holds itself many times over, a few levels deep."""
+    n, objs = 3 + depth, [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+                          b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents 4 0 R/Resources<</XObject<</X 5 0 R>>>>>>",
+                          b"<</Length 5>>stream\n/X Do\nendstream"]
+    for i in range(depth):
+        last = i == depth - 1
+        body = b"BT /F 9 Tf (words) Tj ET " * 10 if last else b"/X Do " * 10
+        res = b"<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>" if last else b"<</XObject<</X %d 0 R>>>>" % (6 + i)
+        objs.append(b"<</Type/XObject/Subtype/Form/BBox[0 0 200 200]/Resources%s/Length %d>>stream\n%s\nendstream" % (res, len(body), body))
+    out = b"%PDF-1.4\n" + b"".join(b"%d 0 obj%s\nendobj\n" % (i + 1, o) for i, o in enumerate(objs))
+    return out + b"trailer<</Root 1 0 R/Size %d>>\n%%%%EOF\n" % (n + 2)
+
+
+def test_a_pdf_that_grows_without_end_is_stopped(monkeypatch):
+    import time
+
+    import pytest
+
+    from smartcloud.communities import pdfread, rules
+    assert "words" in rules.extract_blocks(_nested_pdf(2), "application/pdf")[0]["text"]
+    start = time.time()
+    with pytest.raises(ValueError):
+        rules.extract_blocks(_nested_pdf(9), "application/pdf")
+    assert time.time() - start < pdfread.WALL_SECONDS + 5
+    assert rules.extract_blocks(_nested_pdf(2), "application/pdf")  # the next file is read as usual

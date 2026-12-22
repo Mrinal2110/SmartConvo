@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from ..auth import require_app
+from ..auth import RateLimiter, require_app
 from . import audit, backend, config, rules
 from . import hashtags as tagrules
 
@@ -60,6 +60,10 @@ class Caller:
         self.official = official
 
 
+# Far above what a person does in the app; it only stops a script.
+_per_account = RateLimiter(per_minute=float(os.environ.get("SC_ACCOUNT_PER_MINUTE", "300")), burst=int(os.environ.get("SC_ACCOUNT_BURST", "150")))
+
+
 def caller(authorization: str | None = Header(default=None)) -> Caller:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "sign in first")
@@ -70,6 +74,8 @@ def caller(authorization: str | None = Header(default=None)) -> Caller:
         raise HTTPException(403, "this account is blocked")
     except Exception:
         raise HTTPException(401, "sign-in expired, sign in again")
+    if not _per_account.allow(claims["uid"]):
+        raise HTTPException(429, "too many requests, try again in a minute")
     provider = (claims.get("firebase") or {}).get("sign_in_provider", "")
     # Google, or email and password (0.9.0); no guests. SC_SIGN_IN_PROVIDERS can narrow it.
     allowed = {p.strip() for p in os.environ.get("SC_SIGN_IN_PROVIDERS", "google.com,password").split(",") if p.strip()}
@@ -1294,7 +1300,7 @@ class ReportIn(BaseModel):
 
 
 @router.post("/reports", status_code=201)
-def report(body: ReportIn, c: Caller = Depends(caller)) -> dict:
+def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
     """One report per person per item. Enough distinct reporters hide the item until a moderator looks."""
     db = backend.get().db
     fs = _fs()
