@@ -31,8 +31,10 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -161,10 +163,10 @@ internal fun extOf(kind: String, mime: String?): String {
 internal fun filesOf(p: Publication): List<PostFile> = p.files.ifEmpty { listOf(PostFile(0, p.title, p.mime, p.size, p.pages)) }
 
 /** "1.2 MB · 14 pages" for one file. */
-private fun fileMeta(f: PostFile): String = listOfNotNull(homeSize(f.size), f.pages?.let { if (it == 1) "1 page" else "$it pages" }).joinToString(" · ")
+internal fun fileMeta(f: PostFile): String = listOfNotNull(homeSize(f.size), f.pages?.let { if (it == 1) "1 page" else "$it pages" }).joinToString(" · ")
 
 /** A file name with its extension, for adding a downloaded file to My Space. */
-private fun nameWithExt(name: String, mime: String?): String {
+internal fun nameWithExt(name: String, mime: String?): String {
     val ext = when (mime) {
         "application/pdf" -> "pdf"; "text/plain" -> "txt"; "image/jpeg" -> "jpg"; "image/png" -> "png"
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"; else -> "bin"
@@ -224,10 +226,10 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     var picking by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(HomeCache.more) }
     var detail by remember { mutableStateOf<HomePost?>(null) }
+    var detailFile by remember { mutableIntStateOf(0) } // the file its sheet opens on
     // One filter at a time: one of the reader's keywords (an edge keyword or a tag on a post). Round 1: it shows in
     // the dock's centre pill as "#Tag ×"; tap the pill, the × at the top or the same tag again to clear it.
     var filter by DockFilter::tag
-    var saved by remember { mutableStateOf(prefs.getStringSet("saved", emptySet()).orEmpty()) }
     // The bulb (Useful) and Repost (round 1): which ones I gave, and the cloud's latest counts ("useful:<id>").
     var useful by remember { mutableStateOf(prefs.getStringSet("useful", emptySet()).orEmpty()) }
     var reposted by remember { mutableStateOf(prefs.getStringSet("reposted", emptySet()).orEmpty()) }
@@ -260,11 +262,12 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 launch { lookJob.await()?.let { l -> look = l; HomeCache.look = l; Api.lastLookRaw?.let { prefs.edit().putString("look", it).apply() } } }
                 launch { inbox.await()?.let { unread = it; HomeCache.unread = it } }
                 if (Keywords.cloud == null) launch { loadHashtags() }
+                Saves.refresh()
                 // What I marked, so a new phone lights the right icons (an older cloud has no /me/marks: keep the phone's).
                 launch {
                     runCatching { Api.marks() }.getOrNull()?.let { m ->
-                        useful = m.useful; reposted = m.repost; saved = m.saved
-                        prefs.edit().putStringSet("useful", m.useful).putStringSet("reposted", m.repost).putStringSet("saved", m.saved).apply()
+                        useful = m.useful; reposted = m.repost
+                        prefs.edit().putStringSet("useful", m.useful).putStringSet("reposted", m.repost).apply()
                     }
                 }
 
@@ -350,12 +353,6 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     // LED colours (Console led_colours) are not drawn in the handoff build: no colours anywhere (19 Dec). A lit post
     // gets a thin ink border instead and its hashtags at the edges turn solid ink.
 
-    fun toggleSave(p: Publication) {
-        val on = p.id !in saved
-        saved = if (on) saved + p.id else saved - p.id
-        prefs.edit().putStringSet("saved", saved).apply()
-        scope.work({}, { e -> error = e; saved = if (on) saved - p.id else saved + p.id }) { Api.save(p.id, on) }
-    }
     fun countOf(p: Publication, kind: String): Int = counts["$kind:${p.id}"] ?: if (kind == "useful") p.useful else p.reposts
     fun toggleMark(p: Publication, kind: String) {
         val before = if (kind == "useful") useful else reposted
@@ -432,13 +429,12 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 items(shown, key = { "p:" + it.p.id }) { h ->
                     FeedCard(
                         h, look, ink, keywords = keywords,
-                        marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost"), h.p.id in saved),
+                        marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost")),
                         inFocus = look.focusBorder && h.p.id in onScreen, lit = h.p.id in (if (look.litBy == "top") onScreen.take(1) else onScreen),
-                        onOpen = { gated { detail = h } }, onSource = { gated { host.open("community", h.p.communityId) } },
+                        onOpen = { gated { detail = h; detailFile = 0 } }, onSource = { gated { host.open("community", h.p.communityId) } },
                         onTag = { t -> filter = if (filter == t) null else t },
-                        onFile = { gated { host.open("publication", h.p.id) } }, onSave = { gated { toggleSave(h.p) } },
+                        onFile = { f -> gated { detail = h; detailFile = f.index } }, onSave = { f -> gated { Saves.toggle(h.p, f) } },
                         onUseful = { gated { toggleMark(h.p, "useful") } }, onRepost = { gated { toggleMark(h.p, "repost") } },
-                        onAsk = { gated { host.open("publication", h.p.id) } },
                     )
                 }
                 if (loaded && shown.isEmpty() && filter != null) item(key = "none") {
@@ -490,9 +486,9 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
             containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
         ) {
             DetailSheet(
-                h, look, host, ink,
-                marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost"), h.p.id in saved),
-                onSave = { toggleSave(h.p) }, onUseful = { toggleMark(h.p, "useful") }, onRepost = { toggleMark(h.p, "repost") },
+                h, detailFile, look, host, ink,
+                marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost")),
+                onUseful = { toggleMark(h.p, "useful") }, onRepost = { toggleMark(h.p, "repost") },
                 open = { r, id -> detail = null; host.open(r, id) },
             )
         }
@@ -501,7 +497,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
     if (picking) ModalBottomSheet(
         onDismissRequest = { picking = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-    ) { KeywordPicker(vm.keywords, Modifier.padding(horizontal = 20.dp)) { vm.updateKeywords(it) } }
+    ) { KeywordPicker(vm.keywords, Modifier.padding(horizontal = 20.dp), onDone = { vm.updateKeywords(it); picking = false }) }
 }
 
 /** Width of the side gutter the edge hashtags sit in; Home's posts never start inside it. */
@@ -564,21 +560,21 @@ private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLoo
     }
 }
 
-/** What the reader gave a post: the bulb (Useful) and Repost with their counts, and the bookmark. */
-private data class CardMarks(val useful: Boolean, val usefulCount: Int, val reposted: Boolean, val repostCount: Int, val saved: Boolean)
+/** What the reader gave a post: the bulb (Useful) and Repost with their counts. */
+private data class CardMarks(val useful: Boolean, val usefulCount: Int, val reposted: Boolean, val repostCount: Int)
 
 /**
  * A post (round 1, Master 20 Dec): boxless. A bigger author row (initials, name, then time and hashtags under it),
  * the title and description, then one row per file (type tag, name, size) with dotted lines between them (a post
- * carries up to 5 files), then the bulb (Useful) and Repost with their counts and the bookmark icon at the right.
- * Tap = the post sheet.
+ * carries up to 5 files), then the bulb (Useful) and Repost with their counts. Each file has its own bookmark (Bru,
+ * 21 Dec: files are saved, never posts). Tap a file for its details, or the post for all of them.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FeedCard(
     h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, marks: CardMarks, inFocus: Boolean, lit: Boolean,
-    onOpen: () -> Unit, onSource: () -> Unit, onTag: (String) -> Unit, onFile: () -> Unit, onSave: () -> Unit,
-    onUseful: () -> Unit, onRepost: () -> Unit, onAsk: () -> Unit,
+    onOpen: () -> Unit, onSource: () -> Unit, onTag: (String) -> Unit, onFile: (PostFile) -> Unit, onSave: (PostFile) -> Unit,
+    onUseful: () -> Unit, onRepost: () -> Unit,
 ) {
     val p = h.p
     val shape = RoundedCornerShape(look.cornerDp.dp)
@@ -620,20 +616,22 @@ private fun FeedCard(
         Column(Modifier.padding(top = 8.dp)) {
             filesOf(p).forEach { f ->
                 if (look.fileDots) DottedLine(ink.strong)
-                FileRow(p.kind, f, look, ink)
+                Box(Modifier.pressable(label = "Details of ${f.name}") { onFile(f) }) {
+                    FileRow(p.kind, f, look, ink) {
+                        if (look.showBookmark) FxAction(Fx.SAVE, Saves.has(p.id, f.index), null, look, ink, p.id, what = f.name) { onSave(f) }
+                    }
+                }
             }
         }
         // No hashtag chips on the post (Master, 20 Dec); the post sheet shows them.
         if (look.showCharCount) Text("${p.title.length + p.description.length}/300", fontSize = 11.sp, color = ink.muted, modifier = Modifier.padding(top = 8.dp))
-        // Only Useful, Repost and Bookmark (Master, 20 Dec): the heart (it did the same as Useful), the comment icon and
-        // the down arrow are gone, whatever Console's old show_loved / show_ask / show_file say. Useful and Repost sit
-        // together at the left, Bookmark at the right.
+        // Only Useful and Repost (Master, 20 Dec): the heart (it did the same as Useful), the comment icon and
+        // the down arrow are gone, whatever Console's old show_loved / show_ask / show_file say. They sit
+        // together at the left; the bookmark is on each file.
         Row(Modifier.padding(top = 4.dp).fillMaxWidth().offset(x = (-7).dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (look.showUseful) FxAction(Fx.USEFUL, marks.useful, if (look.showCounts) marks.usefulCount else null, look, ink, p.id, onUseful)
-            if (look.showRepost) FxAction(Fx.REPOST, marks.reposted, if (look.showCounts) marks.repostCount else null, look, ink, p.id, onRepost)
-            Spacer(Modifier.weight(1f))
-            if (look.showBookmark) FxAction(Fx.SAVE, marks.saved, null, look, ink, p.id, onSave)
+            if (look.showUseful) FxAction(Fx.USEFUL, marks.useful, if (look.showCounts) marks.usefulCount else null, look, ink, p.id, onClick = onUseful)
+            if (look.showRepost) FxAction(Fx.REPOST, marks.reposted, if (look.showCounts) marks.repostCount else null, look, ink, p.id, onClick = onRepost)
         }
     }
 }
@@ -691,7 +689,7 @@ private enum class Fx { USEFUL, REPOST, SAVE }
  * The phone's "remove animations" setting turns it off. Nothing is clipped, so the embers rise above the button.
  */
 @Composable
-private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: FeedInk, seedKey: String, onClick: () -> Unit) {
+private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: FeedInk, seedKey: String, what: String = "", onClick: () -> Unit) {
     val reduce = app.smartconvo.ui.LocalReduceMotion.current
     val play = look.fxOn && !reduce
     val t = remember { androidx.compose.animation.core.Animatable(1f) } // 1 = at rest
@@ -708,7 +706,7 @@ private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: Fe
     val label = when (kind) {
         Fx.USEFUL -> if (on) "Useful, tap to take back" else "Useful"
         Fx.REPOST -> if (on) "Reposted, tap to take back" else "Repost"
-        Fx.SAVE -> if (on) "Bookmarked" else "Bookmark"
+        Fx.SAVE -> (if (on) "Remove the bookmark on" else "Bookmark") + " $what"
     }
     val icon = when (kind) {
         Fx.USEFUL -> if (on) R.drawable.nk_bulb_on else R.drawable.nk_bulb
@@ -835,26 +833,17 @@ private fun EndText(title: String, body: String, ink: FeedInk, boxed: Boolean = 
 }
 
 /**
- * The post sheet (round 1, Master's upgrade file): the author row (tap opens the community), title, description and
- * hashtags, then the files with checkboxes and Select all, then the bulb, Repost, Ask and the bookmark icon. The
- * button reads Download (n), or Download all (n) when every file is picked, and a bar fills while it downloads.
- * Downloaded files go into My Space on this phone, only when the publisher allows keeping a copy (as before).
+ * The post sheet: the author row (tap opens the community), the description and hashtags, the post's files with the
+ * details of the one picked ([PostFiles]: Read, Save, and Download when the owner allows it), then the bulb and Repost.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailSheet(
-    h: HomePost, look: HomeLook, host: CommunitiesHost, ink: FeedInk, marks: CardMarks,
-    onSave: () -> Unit, onUseful: () -> Unit, onRepost: () -> Unit, open: (String, String) -> Unit,
+    h: HomePost, start: Int, look: HomeLook, host: CommunitiesHost, ink: FeedInk, marks: CardMarks,
+    onUseful: () -> Unit, onRepost: () -> Unit, open: (String, String) -> Unit,
 ) {
     val p = h.p
-    val files = filesOf(p)
-    val scope = rememberCoroutineScope()
-    var picked by remember(p.id) { mutableStateOf(files.map { it.index }.toSet()) }
-    var got by remember(p.id) { mutableIntStateOf(0) }          // files downloaded so far in this run
-    var running by remember(p.id) { mutableStateOf(false) }
-    var done by remember(p.id) { mutableStateOf(false) }
-    var problem by remember(p.id) { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         Row(Modifier.fillMaxWidth().pressable(label = "Open ${p.communityName}") { open("community", p.communityId) }.padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Monogram(p.communityName, 34)
@@ -867,99 +856,22 @@ private fun DetailSheet(
                 Text(ago(p.publishedAt), fontSize = 12.sp, color = Muted)
             }
         }
-        Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextHi, modifier = Modifier.padding(top = 12.dp))
-        if (p.description.isNotBlank()) Text(p.description, fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, modifier = Modifier.padding(top = 6.dp))
+        if (p.description.isNotBlank()) Text(p.description, fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, modifier = Modifier.padding(top = 12.dp))
         val tags = tagsOf(h)
         if (tags.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             tags.forEach { t -> Text(Keywords.tag(t), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted,
                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) }
         }
-        // The files, each with a checkbox; Select all / Clear.
-        Row(Modifier.padding(top = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (files.size == 1) "File" else "${files.size} files", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
-            if (files.size > 1) {
-                val all = picked.size == files.size
-                Text(if (all) "Clear" else "Select all", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextHi,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable(enabled = !running) { picked = if (all) emptySet() else files.map { it.index }.toSet(); done = false }.padding(6.dp))
-            }
-        }
-        files.forEachIndexed { i, f ->
-            if (i > 0 && look.fileDots) DottedLine(ink.strong)
-            val on = f.index in picked
-            Box(Modifier.pressable(enabled = !running, label = if (on) "Don't download ${f.name}" else "Download ${f.name}") {
-                picked = if (on) picked - f.index else picked + f.index; done = false
-            }) {
-                FileRow(p.kind, f, look, ink) {
-                    Box(
-                        Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (on) TextHi else Color.Transparent)
-                            .border(1.5.dp, if (on) TextHi else Muted, RoundedCornerShape(6.dp))
-                            .semantics { role = Role.Checkbox; contentDescription = if (on) "Picked" else "Not picked" },
-                        contentAlignment = Alignment.Center,
-                    ) { if (on) Icon(painterResource(R.drawable.nk_check), null, Modifier.size(14.dp), tint = Card) }
-                }
-            }
-        }
-        // Bulb, Repost, Ask, and the bookmark at the right.
-        Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            FxAction(Fx.USEFUL, marks.useful, if (look.showCounts) marks.usefulCount else null, look, ink, p.id, onUseful)
-            FxAction(Fx.REPOST, marks.reposted, if (look.showCounts) marks.repostCount else null, look, ink, p.id, onRepost)
-            Row(Modifier.clip(RoundedCornerShape(8.dp)).pressable(label = "Ask or comment") { open("publication", p.id) }.padding(horizontal = 7.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(18.dp), tint = TextHi)
-                Text("Ask", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(start = 5.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            FxAction(Fx.SAVE, marks.saved, null, look, ink, p.id, onSave)
-        }
-        val k = picked.size
-        if (running || done) androidx.compose.material3.LinearProgressIndicator(
-            progress = { if (k == 0) 1f else got / k.toFloat() },
-            modifier = Modifier.padding(top = 10.dp).fillMaxWidth().height(3.dp).clip(CircleShape), color = Pill, trackColor = Card2,
-        )
-        problem?.let { Text(it, fontSize = 13.sp, color = app.smartconvo.ui.Danger, modifier = Modifier.padding(top = 8.dp)) }
-        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Open file", primary = false, modifier = Modifier.weight(1f)) { open("publication", p.id) }
-            if (!p.allowSaving) SheetButton("Online only", primary = false, modifier = Modifier.weight(1f)) {
-                problem = "${p.communityName} keeps this online only, so it can't be added to My Space."
-            } else SheetButton(
-                when {
-                    done -> "In My Space ✓"
-                    running -> "Downloading ${got + 1} of $k"
-                    k == 0 -> "Select files"
-                    k == files.size && k > 1 -> "Download all ($k)"
-                    else -> "Download ($k)"
-                },
-                primary = true, modifier = Modifier.weight(1f),
-            ) {
-                if (running || done || k == 0) return@SheetButton
-                running = true; got = 0; problem = null
-                val want = files.filter { it.index in picked }
-                scope.launch {
-                    try {
-                        for (f in want) {
-                            if (p.kind == "text") host.vm.importText(p.title, Api.download(p).decodeToString()) { }
-                            else {
-                                val file = Api.downloadFile(p, f.index)
-                                host.vm.importBytes(nameWithExt(file.name, file.mime), file.bytes) { docId ->
-                                    // The main file is linked to the post, as Save on the post page does.
-                                    if (docId != null && f.index == 0) Links.save(Link(p.id, docId, p.sha256, p.title, p.communityName))
-                                }
-                            }
-                            got++
-                        }
-                        done = true
-                    } catch (e: kotlinx.coroutines.CancellationException) { throw e
-                    } catch (e: ApiError) { problem = e.message ?: "The download failed. Try again."
-                    } catch (_: Exception) { problem = "Can't reach DoRe right now. Check your connection and try again."
-                    } finally { running = false }
-                }
-            }
+        PostFiles(host, p, Modifier.padding(top = 16.dp), start) { file -> open("read", "${p.id}|$file") }
+        Row(Modifier.padding(top = 12.dp).fillMaxWidth().offset(x = (-7).dp), verticalAlignment = Alignment.CenterVertically) {
+            FxAction(Fx.USEFUL, marks.useful, if (look.showCounts) marks.usefulCount else null, look, ink, p.id, onClick = onUseful)
+            FxAction(Fx.REPOST, marks.reposted, if (look.showCounts) marks.repostCount else null, look, ink, p.id, onClick = onRepost)
         }
     }
 }
 
 @Composable
-private fun SheetButton(label: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun SheetButton(label: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (primary) Pill else Card2)
             .border(1.dp, if (primary) Pill else Line, RoundedCornerShape(12.dp)).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),

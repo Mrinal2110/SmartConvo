@@ -323,10 +323,10 @@ def my_saves(c: Caller = Depends(caller)) -> dict:
     fs = _fs()
     rows = [s.to_dict() for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(300).stream()]
     rows.sort(key=lambda r: _iso(r.get("created_at")) or "", reverse=True)
-    refs = [db.collection("publications").document(r["publication_id"]) for r in rows[:100]]
+    refs = [db.collection("publications").document(r["publication_id"]) for r in rows]
     got = {s.id: s.to_dict() for s in (db.get_all(refs) if refs else []) if s.exists}
     items = [{**publication_out(r["publication_id"], got[r["publication_id"]]),
-              "saved_files": saved_files(r, got[r["publication_id"]]), "saved_at": _iso(r.get("created_at"))} for r in rows[:100]
+              "saved_files": saved_files(r, got[r["publication_id"]]), "saved_at": _iso(r.get("created_at"))} for r in rows
              if r["publication_id"] in got and got[r["publication_id"]].get("status") == "ready"]
     return {"items": items}
 

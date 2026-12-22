@@ -1,0 +1,225 @@
+package app.smartconvo.communities
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.smartconvo.R
+import app.smartconvo.engine.DocumentRevision
+import app.smartconvo.engine.qa.AnswerEngine
+import app.smartconvo.ui.AppViewModel
+import app.smartconvo.ui.Card2
+import app.smartconvo.ui.CommunitiesHost
+import app.smartconvo.ui.Danger
+import app.smartconvo.ui.Keywords
+import app.smartconvo.ui.KitIconButton
+import app.smartconvo.ui.KitTop
+import app.smartconvo.ui.Muted
+import app.smartconvo.ui.Pill
+import app.smartconvo.ui.PillButton
+import app.smartconvo.ui.Serif
+import app.smartconvo.ui.TextHi
+import app.smartconvo.ui.pressable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/** Words an adult reads in a minute, for the reading time in a file's details. */
+private const val WORDS_A_MINUTE = 200
+
+/**
+ * Copies of files being brought to this phone. They run here and not in the sheet that started them, so closing the
+ * sheet doesn't stop one half-way. Keys are "post|file".
+ */
+internal object Downloads {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val running = mutableStateMapOf<String, Boolean>()
+    val problems = mutableStateMapOf<String, String>()
+
+    fun start(vm: AppViewModel, p: Publication, f: PostFile) {
+        val key = "${p.id}|${f.index}"
+        if (key in running) return
+        running[key] = true
+        problems.remove(key)
+        scope.launch {
+            try {
+                val done: (String?) -> Unit = { docId ->
+                    running.remove(key)
+                    if (docId == null) problems[key] = "This file couldn't be kept on this phone."
+                    else Links.save(Link(p.id, docId, p.sha256, f.name, p.communityName, f.index))
+                }
+                if (p.kind == "text") vm.importText(p.title, Api.download(p).decodeToString(), done)
+                else Api.downloadFile(p, f.index).let { vm.importBytes(nameWithExt(it.name, it.mime), it.bytes, done) }
+            } catch (e: Exception) {
+                running.remove(key)
+                problems[key] = (e as? ApiError)?.message ?: "Can't reach DoRe right now. Check your connection and try again."
+            }
+        }
+    }
+}
+
+/**
+ * A post's files. Each has its own bookmark, and the one picked shows its details: how many people opened it, comments,
+ * words, reading time and keywords, then Read, Save, and Download only when the owner allows it. [start] is picked first.
+ */
+@Composable
+internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier = Modifier, start: Int = 0, onRead: (Int) -> Unit) {
+    val files = filesOf(p)
+    var at by remember(p.id, start) { mutableIntStateOf(start) }
+    val f = files.firstOrNull { it.index == at } ?: files.first()
+    Column(modifier.fillMaxWidth()) {
+        files.forEach { x ->
+            val on = x.index == f.index
+            val many = files.size > 1
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (many && on) Card2 else Color.Transparent)
+                    .then(if (many) Modifier.pressable(label = "Details of ${x.name}") { at = x.index }.semantics { selected = on }.padding(start = 12.dp) else Modifier)
+                    .heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Text(x.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = if (many) 15.sp else 20.sp, color = TextHi)
+                    Text("${extOf(p.kind, x.mime)} · ${fileMeta(x)}", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
+                }
+                if (many) Saves.has(p.id, x.index).let { saved ->
+                    KitIconButton(if (saved) R.drawable.nk_save_on else R.drawable.nk_save, (if (saved) "Remove the bookmark on " else "Bookmark ") + x.name, size = 18) { Saves.toggle(p, x) }
+                }
+            }
+        }
+        Column(Modifier.padding(top = 10.dp)) {
+            Fact("Opened by", if (f.views == 1) "1 person" else "${f.views} people")
+            Fact("Comments", "${f.comments}")
+            f.words?.let { w ->
+                Fact("Words", "%,d".format(w))
+                Fact("Reading time", "${((w + WORDS_A_MINUTE - 1) / WORDS_A_MINUTE).coerceAtLeast(1)} min")
+            }
+            if (f.keywords.isNotEmpty()) Fact("Keywords", f.keywords.take(5).joinToString("  ") { Keywords.tag(it) })
+        }
+        val key = "${p.id}|${f.index}"
+        val running = key in Downloads.running
+        val onPhone = Links.forFile(p.id, f.index)?.let { host.vm.document(it.docId) } != null
+        val saved = Saves.has(p.id, f.index)
+        if (running) LinearProgressIndicator(Modifier.padding(top = 12.dp).fillMaxWidth().height(3.dp).clip(CircleShape), color = Pill, trackColor = Card2)
+        Downloads.problems[key]?.let { Text(it, fontSize = 13.sp, color = Danger, modifier = Modifier.padding(top = 8.dp)) }
+        Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SheetButton("Read", primary = true, modifier = Modifier.weight(1f)) { onRead(f.index) }
+            SheetButton(if (saved) "Saved" else "Save", primary = false, modifier = Modifier.weight(1f)) { Saves.toggle(p, f) }
+            // Not there at all when the owner keeps the file online only.
+            if (p.allowSaving) SheetButton(if (onPhone) "On phone" else if (running) "Getting it" else "Download", primary = false, modifier = Modifier.weight(1f)) {
+                if (!onPhone) Downloads.start(host.vm, p, f)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Fact(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(label, fontSize = 14.sp, color = Muted, modifier = Modifier.width(112.dp))
+        Text(value, fontSize = 14.sp, color = TextHi, modifier = Modifier.weight(1f))
+    }
+}
+
+/** What a page that opens one file needs: the post, the file's text, and what went wrong. */
+private class OpenFile(arg: String) {
+    val pid = arg.substringBefore('|')
+    val file = arg.substringAfter('|', "0").toIntOrNull() ?: 0
+    var post by mutableStateOf(Seen.publications[pid])
+    var doc by mutableStateOf<Pair<DocumentRevision, AnswerEngine>?>(null)
+    var error by mutableStateOf<String?>(null)
+    var tries by mutableIntStateOf(0)
+
+    val name get() = post?.let { p -> filesOf(p).firstOrNull { it.index == file }?.name ?: p.title }.orEmpty()
+
+    suspend fun load() {
+        error = null
+        try {
+            val p = Seen.keep(Api.publication(pid)).also { post = it }
+            doc = openInMemory(p, file)
+            runCatching { Api.view(pid, file) }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: ApiError) { error = if (e.code == 404) "This file isn't there any more." else e.message
+        } catch (e: app.smartconvo.engine.extract.ImportException) { error = e.message ?: "This file couldn't be read."
+        } catch (_: Exception) { error = "Can't reach DoRe right now. Check your connection." }
+    }
+}
+
+@Composable
+private fun rememberOpenFile(arg: String): OpenFile {
+    val o = remember(arg) { OpenFile(arg) }
+    LaunchedEffect(o, o.tries) { if (o.doc == null) o.load() }
+    return o
+}
+
+@Composable
+private fun Opening(o: OpenFile, back: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        KitTop(o.name, back)
+        if (o.error == null) Spinner() else { Status(o.error, true); PillButton("Try again") { o.tries++ } }
+    }
+}
+
+/** The reader for one file of a post, by "post|file". The file is read in memory and nothing is kept on the phone. */
+@Composable
+internal fun ReadPage(host: CommunitiesHost, arg: String) {
+    val o = rememberOpenFile(arg)
+    val p = o.post
+    val doc = o.doc?.first
+    if (p == null || doc == null) Opening(o, host.back) else Reader(p, o.file, doc, 0, host.back)
+}
+
+/**
+ * A bookmarked file opened from My Space, by "post|file": its chat, as for any My Space file, with Read at the top.
+ * dore answers from the copy in memory. When the owner doesn't allow asking, it opens in the reader instead.
+ */
+@Composable
+internal fun SavedFilePage(host: CommunitiesHost, arg: String) {
+    val o = rememberOpenFile(arg)
+    val p = o.post
+    val open = o.doc
+    var privately by remember { mutableStateOf<String?>(null) }
+    if (p == null || open == null) { Opening(o, host.back); return }
+    if (!p.allowAsk) { Reader(p, o.file, open.first, 0, host.back); return }
+    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+        Box(Modifier.padding(horizontal = 20.dp)) {
+            KitTop(o.name, host.back, subtitle = p.communityName) { KitIconButton(R.drawable.nk_read, "Read") { host.open("read", arg) } }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+            AskInMemory(p, open.first, open.second) { privately = it }
+        }
+    }
+    privately?.let { q -> AskPublisherDialog(Link(p.id, "", p.sha256, p.title, p.communityName), q) { privately = null } }
+}

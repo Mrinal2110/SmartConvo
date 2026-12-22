@@ -299,6 +299,7 @@ fun MainScreen(vm: AppViewModel) {
             },
         )
     }
+    UndoBar()
     source?.let { a ->
         ModalBottomSheet(
             onDismissRequest = { source = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

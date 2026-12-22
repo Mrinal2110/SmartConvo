@@ -66,50 +66,60 @@ private val KIND_NAMES = mapOf("school" to "Schools", "books" to "Books", "socie
  * The hashtag picker: a search box, the ones you picked, then groups of chips (Schools, Books, Societies, Coaching,
  * Other, most used first; how many uploads carry each is shown only in DoRe Console), a count and the limit. Used on Home (#), in Settings and
  * at the end of the welcome guide.
+ *
+ * With [onDone] the picks are only kept when the tick at the top is tapped: closing the sheet leaves them as they were.
+ * Without it (the welcome guide, which has its own button) every tap is kept at once through [onChange].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun KeywordPicker(picked: List<String>, modifier: Modifier = Modifier, onChange: (List<String>) -> Unit) {
+internal fun KeywordPicker(kept: List<String>, modifier: Modifier = Modifier, onDone: ((List<String>) -> Unit)? = null, onChange: (List<String>) -> Unit = {}) {
+    var draft by remember { mutableStateOf(kept) }
+    val picked = if (onDone != null) draft else kept
+    val pick: (List<String>) -> Unit = if (onDone != null) { l -> draft = l } else onChange
     var find by remember { mutableStateOf("") }
     val want = find.trim().lowercase().removePrefix("#")
     val fromCloud = Keywords.cloud
     val groups: List<Pair<String, List<Pair<String, Int?>>>> = fromCloud?.filter { it.second.isNotEmpty() }?.map { (kind, tags) -> (KIND_NAMES[kind] ?: kind.replaceFirstChar(Char::uppercaseChar)) to tags.map { it.first to it.second } }
         ?: Keywords.GROUPS.map { (g, l) -> g to l.map { it to null } }
     fun matches(k: String) = want.isEmpty() || k.contains(want) || k.replace(" ", "").contains(want.replace(" ", ""))
-    Column(modifier.verticalScroll(rememberScrollState())) {
-        Row(verticalAlignment = Alignment.Bottom) {
+    Column(modifier) {
+        // The title, the count and the tick stay put while the hashtags scroll.
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Hashtags", style = Type.title, modifier = Modifier.weight(1f))
             Text("${picked.size}/${Keywords.MAX}", color = Muted, fontSize = 14.sp)
+            if (onDone != null) KitIconButton(app.smartconvo.R.drawable.nk_check, "Save hashtags") { onDone(draft) }
         }
         Text("Uploads that carry them come to Home. Saved on this phone; used only to find uploads.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
         KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(top = 12.dp))
-        @Composable
-        fun Chips(list: List<Pair<String, Int?>>) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                list.forEach { (k, _) ->
-                    val on = k in picked
-                    val full = !on && picked.size >= Keywords.MAX
-                    Row(
-                        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Pill else androidx.compose.ui.graphics.Color.Transparent)
-                            .border(1.dp, if (on) Pill else Line, RoundedCornerShape(18.dp))
-                            .pressable(label = Keywords.tag(k)) { if (!full) onChange(if (on) picked - k else picked + k) }
-                            .semantics { role = Role.Checkbox; selected = on }
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(Keywords.tag(k), color = if (on) OnPill else if (full) Muted else TextHi, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            @Composable
+            fun Chips(list: List<Pair<String, Int?>>) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    list.forEach { (k, _) ->
+                        val on = k in picked
+                        val full = !on && picked.size >= Keywords.MAX
+                        Row(
+                            Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Pill else androidx.compose.ui.graphics.Color.Transparent)
+                                .border(1.dp, if (on) Pill else Line, RoundedCornerShape(18.dp))
+                                .pressable(label = Keywords.tag(k)) { if (!full) pick(if (on) picked - k else picked + k) }
+                                .semantics { role = Role.Checkbox; selected = on }
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(Keywords.tag(k), color = if (on) OnPill else if (full) Muted else TextHi, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                        }
                     }
                 }
             }
+            val mine = picked.filter(::matches)
+            if (mine.isNotEmpty()) { Overline("Yours"); Chips(mine.map { it to null }) }
+            var any = mine.isNotEmpty()
+            groups.forEach { (group, list) ->
+                val shown = list.filter { (k, _) -> k !in picked && matches(k) }
+                if (shown.isNotEmpty()) { any = true; Overline(group); Chips(shown) }
+            }
+            if (!any && want.isNotEmpty()) Text("No hashtag like \"${find.trim()}\" yet.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
+            Spacer(Modifier.height(24.dp))
         }
-        val mine = picked.filter(::matches)
-        if (mine.isNotEmpty()) { Overline("Yours"); Chips(mine.map { it to null }) }
-        var any = mine.isNotEmpty()
-        groups.forEach { (group, list) ->
-            val shown = list.filter { (k, _) -> k !in picked && matches(k) }
-            if (shown.isNotEmpty()) { any = true; Overline(group); Chips(shown) }
-        }
-        if (!any && want.isNotEmpty()) Text("No hashtag like \"${find.trim()}\" yet.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
-        Spacer(Modifier.height(24.dp))
     }
 }

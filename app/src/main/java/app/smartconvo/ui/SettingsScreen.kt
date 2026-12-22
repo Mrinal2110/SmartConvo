@@ -254,7 +254,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
         onDismissRequest = { pickingKeywords = false },
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-    ) { KeywordPicker(vm.keywords, Modifier.padding(horizontal = 20.dp)) { vm.updateKeywords(it) } }
+    ) { KeywordPicker(vm.keywords, Modifier.padding(horizontal = 20.dp), onDone = { vm.updateKeywords(it); pickingKeywords = false }) }
 }
 
 private fun readable(bytes: Long): String = when {

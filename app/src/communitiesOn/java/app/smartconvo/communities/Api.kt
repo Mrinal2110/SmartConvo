@@ -45,8 +45,17 @@ data class HomeLook(
     val fileDots: Boolean = true,
 )
 
-/** One file of a post (a post carries 1 to 5). [index] 0 is the main file; its name is the post's title. */
-data class PostFile(val index: Int, val name: String, val mime: String?, val size: Long, val pages: Int?)
+/**
+ * One file of a post (a post carries 1 to 5). [index] 0 is the main file; its name is the post's title. [views]: how
+ * many people opened it. [words] is null for a scan and for posts from before the cloud counted them.
+ */
+data class PostFile(
+    val index: Int, val name: String, val mime: String?, val size: Long, val pages: Int?,
+    val views: Int = 0, val comments: Int = 0, val words: Int? = null, val keywords: List<String> = emptyList(),
+)
+
+/** A post I bookmarked files of. [files]: which ones; null = all of them (an older cloud saves whole posts). */
+data class SavedPost(val publication: Publication, val files: Set<Int>?, val at: Long)
 
 /** A file picked on the Upload page: its name, type and bytes. */
 class PickedFile(val name: String, val mime: String, val bytes: ByteArray)
@@ -87,10 +96,12 @@ data class Publication(
     val reposts: Int = 0,
     /** The post's files, main file first (empty for a text update or an older cloud: then it is one file). */
     val files: List<PostFile> = emptyList(),
+    /** The publisher lets readers ask dore about it. */
+    val allowAsk: Boolean = true,
 )
 
-/** Which uploads I marked Useful, reposted or bookmarked (GET /me/marks), for the icons on a new phone. */
-data class Marks(val useful: Set<String>, val repost: Set<String>, val saved: Set<String>)
+/** Which uploads I marked Useful or reposted (GET /me/marks), for the icons on a new phone. Bookmarks are in [Saves]. */
+data class Marks(val useful: Set<String>, val repost: Set<String>)
 
 /** The # picker's list from the cloud: popular hashtags of one kind of community (school, books, ...). */
 data class HashtagGroup(val kind: String, val tags: List<Pair<String, Int>>)
@@ -263,8 +274,13 @@ object Api {
         o.optJSONArray("hashtags")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } } ?: emptyList(),
         o.optInt("useful"), o.optInt("reposts"),
         o.optJSONArray("files").map { f ->
-            PostFile(f.optInt("index"), f.optString("name"), f.str("mime"), f.optLong("size"), if (!f.has("pages") || f.isNull("pages")) null else f.optInt("pages"))
+            PostFile(
+                f.optInt("index"), f.optString("name"), f.str("mime"), f.optLong("size"), if (!f.has("pages") || f.isNull("pages")) null else f.optInt("pages"),
+                f.optInt("views"), f.optInt("comments"), f.optInt("words").takeIf { it > 0 },
+                f.optJSONArray("keywords")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter(String::isNotBlank) } ?: emptyList(),
+            )
         },
+        o.optBoolean("allow_ask", true),
     )
 
     private fun discussion(o: JSONObject) = Discussion(
@@ -541,7 +557,11 @@ object Api {
     /** The cover image bytes, or null when the publication has none. */
     suspend fun cover(id: String): ByteArray? = runCatching { get(call("GET", "/publications/$id/cover").getString("url")) }.getOrNull()
 
-    suspend fun save(id: String, on: Boolean) { call(if (on) "PUT" else "DELETE", "/publications/$id/save") }
+    /** Bookmarks one file of a post, or takes the bookmark off. */
+    suspend fun save(id: String, on: Boolean, file: Int) { call(if (on) "PUT" else "DELETE", "/publications/$id/save?file=$file") }
+
+    /** I opened this file: each person counts once, and only the number is ever shown. */
+    suspend fun view(id: String, file: Int) { call("PUT", "/publications/$id/view?file=$file") }
 
     /** The bulb (Useful) or Repost, on or off; returns the upload's new count. */
     suspend fun mark(id: String, kind: String, on: Boolean): Int {
@@ -554,15 +574,19 @@ object Api {
         call("PUT", "/me/premium", JSONObject().put("name", name).put("mobile", mobile).put("city", city))
     }
 
-    /** What I marked, for the icons (bookmarks included). */
+    /** What I marked, for the icons. */
     suspend fun marks(): Marks {
         val o = call("GET", "/me/marks")
         fun set(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
-        return Marks(set("useful"), set("repost"), set("saved"))
+        return Marks(set("useful"), set("repost"))
     }
 
-    /** Profile > Saved: the uploads I saved, newest first. */
-    suspend fun saves(): List<Publication> = call("GET", "/me/saves").optJSONArray("items").map(::publication)
+    /** The posts I bookmarked files of, newest first, and which files. */
+    suspend fun saves(): List<SavedPost> = call("GET", "/me/saves").optJSONArray("items").map { o ->
+        val files = o.optJSONArray("saved_files")?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }
+        val at = o.str("saved_at") ?: o.str("published_at")
+        SavedPost(publication(o), files, at?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() } ?: 0L)
+    }
 
     suspend fun discussions(id: String, passage: String? = null): List<Discussion> =
         call("GET", "/publications/$id/discussions" + (passage?.let { "?passage=${enc(it)}" } ?: "")).optJSONArray("items").map(::discussion)
