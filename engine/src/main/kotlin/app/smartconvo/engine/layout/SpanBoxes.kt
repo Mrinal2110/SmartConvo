@@ -32,7 +32,7 @@ object SpanBoxes {
         lines.forEachIndexed { i, l -> l.forEach { lineOf[it] = i } }
         // One key character per letter or digit, remembering which glyph it came from.
         val sb = StringBuilder(); val owner = ArrayList<Int>()
-        ordered.forEachIndexed { i, g -> for (ch in key(g.text)) { sb.append(ch); owner += i } }
+        ordered.forEachIndexed { i, g -> for (ch in key(PrivateCodes.plain(g).text)) { sb.append(ch); owner += i } }
         val at = sb.indexOf(want)
         if (at < 0 || sb.indexOf(want, at + 1) >= 0) return null
         val hit = ordered.subList(owner[at], owner[at + want.length - 1] + 1)

@@ -58,7 +58,7 @@ object Importer {
             DocFormat.XLSX, DocFormat.PPTX, DocFormat.ODT, DocFormat.ODS, DocFormat.ODP, DocFormat.EPUB -> OfficeReaders.extract(fileName, bytes, FormatDetector.detect(bytes, fileName), images)
             DocFormat.PDF -> {
                 val source = pdf ?: throw ImportException("PDF support is not available in this build.")
-                val text = source.read(bytes)
+                val text = app.smartconvo.engine.layout.PrivateCodes.plain(source.read(bytes))
                 val glyphs = text.glyphs
                 val doc = try { when {
                     glyphs == null -> PdfPages.build(fileName, text.pages, text.uncertainOrderPages)
