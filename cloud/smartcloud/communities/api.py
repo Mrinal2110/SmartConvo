@@ -165,7 +165,7 @@ def community_out(cid: str, d: dict, following: bool | None = None) -> dict:
            "verified": bool(d.get("verified")), "followers": d.get("followers", 0),
            "publications": d.get("publications", 0), "created_at": _iso(d.get("created_at")),
            # The poster's upload time (None: no poster); GET /communities/{cid}/poster gives the picture.
-           "poster_at": _iso(d.get("poster_at")),
+           "poster_at": _iso(d.get("poster_at")), "poster_ratio": d.get("poster_ratio"),
            # What readers may do with new posts here, and whether the owner has promised the right to share.
            "allow_ask": d.get("allow_ask", True), "allow_saving": bool(d.get("allow_saving")),
            "rights_confirmed": bool(d.get("rights_confirmed_at"))}

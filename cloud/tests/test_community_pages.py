@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(not os.environ.get("FIRESTORE_EMULATOR_HOST"), r
 SCIENCE = ("Photosynthesis for class 9\n\nPhotosynthesis happens in the chloroplast. Chlorophyll absorbs sunlight.\n\n"
            "Photosynthesis needs carbon dioxide and water. The chloroplast makes glucose, and chlorophyll is green.\n\n"
            "Without chlorophyll there is no photosynthesis.")
-PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 40
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (1600).to_bytes(4, "big") + (900).to_bytes(4, "big") + b"0" * 40
 
 
 def _publish(w, who, cid, text=SCIENCE, **body):
@@ -111,10 +111,26 @@ def test_poster(school):
     assert send(t, b"not an image").status_code == 422
     assert send(t, PNG, "application/pdf").status_code == 422
     assert send(t, PNG).status_code == 200
-    assert school["fan"].get(f"/communities/{cid}").json()["poster_at"]
+    seen = school["fan"].get(f"/communities/{cid}").json()
+    assert seen["poster_at"] and seen["poster_ratio"] == 1.778  # wide: it goes across the top
     assert school["fan"].get(f"/communities/{cid}/poster").json()["mime"] == "image/png"
     assert t.delete(f"/communities/{cid}/poster").status_code == 200
     assert school["fan"].get(f"/communities/{cid}/poster").status_code == 404
+
+
+def test_the_size_of_every_picture_kind_is_read():
+    import io
+
+    from PIL import Image
+
+    from smartcloud.communities.pages import image_size
+    for size in ((640, 360), (300, 450), (200, 200)):
+        for kind, how in (("PNG", {}), ("JPEG", {}), ("JPEG", {"progressive": True}), ("WEBP", {}), ("WEBP", {"lossless": True})):
+            out = io.BytesIO()
+            Image.new("RGB", size, "teal").save(out, kind, **how)
+            assert image_size(out.getvalue()) == size, (kind, how, size)
+    for broken in (b"", b"hello", b"\xff\xd8\xff", b"\xff\xd8" + b"\xff" * 30, b"RIFF0000WEBPVP8X", b"\x89PNG\r\n\x1a\n"):
+        assert image_size(broken) is None
 
 
 def test_header_numbers_doubts_and_analytics(school):
