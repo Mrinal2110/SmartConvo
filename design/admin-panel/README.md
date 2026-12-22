@@ -13,7 +13,6 @@ The real panel built from it is in `console/` (how to run it is in `console/READ
 - The server work this branch contains must go live before the panel, or together with it.
 - The QR codes haven't been scanned with a phone. The Community code needs an app build that carries it.
 - Google sign-in was replaced by a stand-in during the checks, so the real sign-in needs one try.
-- The app side merged in here doesn't compile yet; `docs/handover/app-and-server.md` says why. The panel doesn't depend on it.
 
 ## Agreed with Bru
 - Only admins have Community. Everyone else gets it from an admin or from the Community QR code.
