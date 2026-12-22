@@ -294,7 +294,7 @@ def preview(pid: str, s: Staff = Depends(any_staff)) -> dict:
     audit.write(be.db, s.uid, s.role, "publication.preview", "publication", pid)
     if d.get("kind") == "text":
         return {"kind": "text", "title": d.get("title"), "text": d.get("text", "")}
-    if not d.get("storage_path") or d.get("purged_at"):
+    if not d.get("storage_path") or d.get("purged_at") or "f0" in (d.get("files_gone") or {}):
         raise HTTPException(404, "the file is no longer stored")
     return {"kind": "file", "title": d.get("title"), "mime": d.get("mime"), "size": d.get("size"),
             "url": be.download_url(d["storage_path"]), "expires_in": backend.SIGNED_URL_MINUTES * 60}

@@ -16,7 +16,7 @@ from ..auth import require_app
 from . import backend, rules
 from .api import (_community, _counter_ref, _follows, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
                   _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, KIND_PATTERN, publication_out,
-                  shown_name)
+                  shown_name, still_there)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
@@ -232,8 +232,9 @@ def _file_of(p: dict, file: int) -> int:
 
 
 def saved_files(save_row: dict, p: dict) -> list[int]:
-    """Which of the post's files are saved. A save made before files could be saved one by one covers all of them."""
-    every = list(range(1 + len(p.get("files") or [])))
+    """Which of the post's files are saved. A save made before files could be saved one by one covers all of them. A file
+    the publisher deleted is in nobody's My Space."""
+    every = [i for i in range(1 + len(p.get("files") or [])) if f"f{i}" not in (p.get("files_gone") or {})]
     return every if save_row.get("files") is None else [i for i in save_row["files"] if i in every]
 
 
@@ -248,7 +249,7 @@ def _set_save(pid: str, file: int | None, on: bool, c: Caller) -> dict:
         snap = db.collection("publications").document(pid).get()
         p = snap.to_dict() if snap.exists else {}
     every = list(range(1 + len(p.get("files") or [])))
-    change = set(every if file is None else [_file_of(p, file)])
+    change = set([i for i in every if f"f{i}" not in (p.get("files_gone") or {})] if file is None else [_file_of(p, file)])
     sref = db.collection("saves").document(f"{c.uid}_{pid}")
     pref = db.collection("publications").document(pid)
 
@@ -280,6 +281,8 @@ def _set_save(pid: str, file: int | None, on: bool, c: Caller) -> dict:
 def save(pid: str, file: int | None = None, c: Caller = Depends(caller)) -> dict:
     """Puts one file of a post in My Space (Bru, 21 Dec: files are saved, not posts). Keeping a copy offline is the
     phone's choice, and only when the publisher allowed it."""
+    if file is not None:
+        still_there(_open_to_all(backend.get().db, pid, c)[1], file)
     return _set_save(pid, file, True, c)
 
 
@@ -295,6 +298,7 @@ def view(pid: str, file: int = 0, c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     fs = _fs()
     d, p = _open_to_all(db, pid, c)
+    still_there(p, file)
     key = f"f{_file_of(p, file)}"
     pref = db.collection("publications").document(pid)
     vref = db.collection("file_views").document(f"{c.uid}_{pid}_{key}")
@@ -323,7 +327,7 @@ def my_saves(c: Caller = Depends(caller)) -> dict:
     items = [{**publication_out(r["publication_id"], got[r["publication_id"]]),
               "saved_files": saved_files(r, got[r["publication_id"]]), "saved_at": _iso(r.get("created_at"))} for r in rows
              if r["publication_id"] in got and got[r["publication_id"]].get("status") == "ready"]
-    return {"items": items}
+    return {"items": [i for i in items if i["saved_files"]]}
 
 
 # ---------------------------------------------------------------- marks: Useful (bulb) and Repost
