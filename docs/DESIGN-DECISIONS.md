@@ -1,4 +1,4 @@
-<!-- A copy of the decisions doc. Edit the doc, not this file. -->
+<!-- From 22 December this file is the main copy. The online doc it came from is in the old account. -->
 # dore design: decisions and answers
 
 
@@ -41,7 +41,7 @@ Each of these can be tried in the [clickable prototype](https://claude.ai/artifa
 | --- | --- |
 | Bookmark | Belongs to a file, never to a post. If a post has three files, only the one you pick goes to My Space, marked with the community it came from. Nothing is downloaded. Undo is offered. |
 | Download | A button in the file’s details, one file at a time. If the owner doesn’t allow it, the button isn’t there and Read and Save fill the row. There are no checkboxes on Home. |
-| Ask | Gone as a word. Chat is only in My Space, where tapping a file opens it. Home, community pages, profiles and the reader have no chat. Read is at the top of every chat. |
+| Ask | Gone as a word. Chat is only in My Space, where tapping a file opens it. Home, community pages, profiles and the reader have no chat. Read is in the chat's options menu. |
 | Camera | Removed for this release, with no photo or image uploads. Pictures inside a document are fine. |
 | File details | In My Space, the row itself grows into the details and the others move down. Everywhere else, tapping a file brings its details up from the bottom: name, pages, how many people opened it, comments, words, reading time, tables, pictures and keywords, then Save to My Space, Read and Download. On your own files it shows how many found it useful and saved it, with no Save. Facts about the file only, never amounts, names or statements. |
 | Search | The icon unrolls into a box and pushes the title aside, then folds back. |
@@ -51,19 +51,19 @@ Each of these can be tried in the [clickable prototype](https://claude.ai/artifa
 
 The bulb lights up with a glow, a ring and rising embers. Repost has its half turn and rings. Both play once when turned on, and the console can change or switch them off. The logo is always the drawn dore mark, never typed in a font.
 
-The # button opens the 150 most used hashtags across all uploads, grouped by kind of community, with a search box. People pick up to 21 and tap the tick at the top. They are on Home straight away, with no animation. They sit at both edges of Home, light up for the posts on screen, and never cover each other. Tapping one shows it in the dock, with only its posts. Tapping it there sends it back to the edge. With none picked, Home shows every post, newest first.
+The # button opens the 150 most used hashtags across all uploads, grouped by kind of community, with a search box. People pick up to 21 and tap the tick at the top. They are on Home straight away, with no animation. They sit at both edges of Home, light up for the posts on screen, and never cover each other. Tapping one shows it in the dock. Gray shapes hold the page while its posts arrive, then the posts fade in. Tapping it there sends it back to the edge. With none picked, Home shows every post, newest first.
 
 ### Sign in and the locked Home
 
-Google is the only account, and My Space opens straight after it. Home stays faded with a small lock until the person fills in “Open your feed”: name, mobile, country, state and city, asked once. The page behind the panel goes blurry, and the keyboard stays closed until a box is tapped. Community isn’t shown until an admin allows it for that person, and then the dock stretches to make room. The [lock plan](https://claude.ai/artifact/3vWK6CLvhFGJM7fcbi1f2C) has the details.
+Google is the only account, and My Space opens straight after it. The first tap on Home asks for hashtags, then shows 20 posts that can only be looked at. After the last one, or a tap on a post, “Open your feed” comes up. It shows the name and email from Google to confirm, and asks once for mobile, country, state and city. After that the app starts on Home. Signing out clears Home. The page behind the panel goes blurry, and the keyboard stays closed until a box is tapped. Community isn’t shown until an admin allows it for that person, and then the dock stretches to make room. The [lock plan](https://claude.ai/artifact/3vWK6CLvhFGJM7fcbi1f2C) has the details.
 
 ### Chat
 
 | Area | Decision |
 | --- | --- |
-| Spotlight switch | At the top of the chat. Off gives a plain chat. On keeps the page blurred behind the messages, and only the line that answers the question turns sharp. The chat screen never changes: the page behind glides to the next line. It must never show on another page, such as My Space. |
+| Spotlight switch | In the app's Settings, on by default. The chat has one options menu with Read file and Clear chat. Off gives a plain chat. On keeps the page blurred behind the messages, and only the line that answers the question turns sharp. The chat screen never changes: the page behind glides to the next line. It must never show on another page, such as My Space. |
 | Reopening a chat | Counts as a new visit. The page is blurred again and nothing is lit until the next answer. Old messages stay. |
-| Chat with a tag | One line sits under each answer: “2 files”. Tapping it springs open the details for each file: page, paragraph, line and the exact words. The other messages move down. Close, or starting to type, folds it back. The details don’t link anywhere. The files open from a button at the top. |
+| Chat with a tag | One line sits under each answer: “2 files”. Tapping it springs open the details for each file: page, paragraph, line and the exact words. The other messages move down. Close, or starting to type, folds it back. The details don’t link anywhere. The files are blocks at the top that swipe sideways. They show names only and can't be tapped. |
 
 ### Communities and publishing
 
@@ -75,7 +75,7 @@ Google is the only account, and My Space opens straight after it. Home stays fad
 | Who follows whom | Only people follow. Following a person brings posts from all their communities. Following one community brings only that community’s posts. A community can’t follow anything. |
 | Community tab | Discover, Following (people and communities), Yours (the ones you made). Content slides in the direction you move. |
 | Community page | Its own photo, then files, followers, useful and doubts. Photos are cropped to one of two shapes. A wide one goes across the top, and a tall one sits on the left with the name on its right. Three tabs: Files, Doubts, Questions. Doubts are about a file. Questions are about the community. |
-| Profile | One scrolling page with no tabs. One large photo, shown as a print, that blurs away behind while the name comes up. It starts as the Google photo and can be changed in dore without touching the Google account. Then one line on what the person shares, followers, following and useful, communities, own analytics, doubts and activity. One button (Post files, or Follow on someone else’s page), with its color taken from the photo. Following lists people and communities together. |
+| Profile | One scrolling page with no tabs. One large photo with nothing written on it, that blurs away behind while the name comes up. There is no photo until the person adds one, and the Google photo is never used. Under it come the full name, the username, one line on what the person shares, the place, followers, following and useful, communities, own analytics, doubts and activity. One button (Post files, or Follow on someone else’s page), with its color taken from the photo. Following lists people and communities together. |
 | Own analytics | Only the owner sees it. New followers, found useful, kept and doubts, this week against the week before, and the documents people react to most. Counts only, never who. |
 | Community and profile header | One scroll-away motion on every page. Each part at the top fades and blurs as it reaches the edge, then the name settles into the top bar. On Home, My Space and Community, the whole top bar leaves together on the way down and comes back together on a small scroll up. |
 | Creating a community | Two short steps. First the photo, name, kind and what it is about. Then your role (Staff, Member, Reader), what readers can do (Read, Ask, Download) and one promise to post only documents it may share. An official link is optional and only needed for the verified mark. Posts never ask these again. |
@@ -85,7 +85,7 @@ Google is the only account, and My Space opens straight after it. Home stays fad
 
 ### Admin console
 
-Plain panels in the same card style as the app, with a live phone beside the controls. App look is grouped into Posts, Buttons, Files, Motion, Chat and Access. The prototype shows Overview, App look and Reports. The other console pages would follow the same style.
+Plain panels in the same card style as the app, with a live phone beside the controls. App look is grouped into Posts, Buttons, Limits, Files, Motion, Chat and Access. Posts has the headline size. Limits has the number of posts before sign up and the communities for each account, 3 to start with. The prototype shows Overview, App look and Reports. The other console pages would follow the same style.
 
 ## Tag chat test
 
@@ -129,6 +129,23 @@ This makes adding a file slower. How much slower needs measuring on a real phone
 - Who checks a community’s proof before it gets the verified tick.
 
 **Settled on 21 December:** Repost stays a count, as it works today. The number goes up and the post ranks a little higher, and it isn’t shown to followers.
+
+## Added later on 22 December
+
+| Area | Decision |
+| --- | --- |
+| File in My Space, opened | Four icons in one line: Chat, Read, Add tag, and Delete, which works only while held. The facts fill the full width in three columns. |
+| Home | Pull down for new posts. They open above the others without a jump. |
+| Activity | Replaces Inbox. Only people who asked, commented or can post have the bell. An answer also sends a notification to the person who asked. |
+| Comments in the reader | The panel is as tall as its comments, up to a bit over half the screen. Then they scroll. |
+| Own profile | Followers, people and communities followed, and totals of files, pages, words, pictures, tables and topics, split into My Space and Community. Zeros show too. Counts only, never what a file says. |
+| My Space numbers | Only totals go to the cloud. File names, topic names and text do not. |
+| Profile without a photo | A plain gray block. |
+| Sign-in page | The drawn dore name in the middle, with "Your files, in one place." under it in the Home headline type. No app icon there. Terms and Privacy policy open from it. |
+| Phone's home screen | The name is centered under the app icon. |
+| Motion | Everything closes the way it came, nothing jumps, and nothing sits on top of another thing while it moves. |
+| Dark theme | Matte charcoal in place of black. The colors are in `DESIGN-HANDOFF.md`. |
+| Discover | Later: the most used hashtags, and popular files or posts. |
 
 ## What the server does for this design
 
