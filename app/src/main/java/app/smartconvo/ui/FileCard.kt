@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -140,7 +139,7 @@ internal fun RowScope.HoldButton(icon: Int, label: String, onHeld: () -> Unit) {
     val act by rememberUpdatedState(onHeld)
     Box(
         Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(15.dp)).background(Card2)
-            .drawBehind { drawRect(Danger, size = Size(size.width * fill.value, size.height)) }
+            .drawBehind { drawRect(Pill, size = Size(size.width * fill.value, size.height)) }
             .semantics { role = Role.Button; contentDescription = "Hold to ${label.lowercase()}"; onClick(label) { act(); true } }
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -161,5 +160,5 @@ internal fun RowScope.HoldButton(icon: Int, label: String, onHeld: () -> Unit) {
                 }
             },
         contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (fill.value > 0.5f) Color.White else TextHi) }
+    ) { Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (fill.value > 0.5f) OnPill else TextHi) }
 }

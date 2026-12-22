@@ -331,7 +331,7 @@ fun AskScreen(
                             onCheck = { checking = turn }, onReport = { reporting = turn },
                             footer = { a -> app.smartconvo.communities.CommunitiesEntry.AnswerFooter(vm, turn.question, a) },
                             bubble = single, lit = lit && turn.seq == shown?.seq, overPage = spotOn,
-                            showSource = !single || !spotOn || vm.showWherePref, whereOnly = single,
+                            showSource = !single || !spotOn || vm.showWherePref, whereOnly = single, folded = stackId != null,
                         )
                     }
                     val prev = turns.getOrNull(i - 1)
@@ -553,6 +553,8 @@ fun TurnView(
     showSource: Boolean = true,
     /** In a single file's chat the file name is the title already: show only page, paragraph and lines. */
     whereOnly: Boolean = false,
+    /** A tag's chat: one line ("2 files") that folds open to each file, where in it, and the words. */
+    folded: Boolean = false,
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -641,7 +643,8 @@ fun TurnView(
                         // again live in the long-press menu, so the chat stays clean.
                         // The source as one quiet capsule: a hairline, a small page mark and the source in gold words.
                         // Kit: the source as a card under the answer: where it is, and the words it came from on the warm tint.
-                        if (showSource && whereOnly && a.citations.isNotEmpty()) Row(
+                        if (showSource && folded && a.citations.isNotEmpty()) FoldedSources(a, onOpenSource)
+                        else if (showSource && whereOnly && a.citations.isNotEmpty()) Row(
                             Modifier.padding(top = 10.dp).clip(RoundedCornerShape(9.dp)).border(1.dp, Line, RoundedCornerShape(9.dp))
                                 .pressable(label = "Show the source") { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenSource(a) }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -671,6 +674,40 @@ fun TurnView(
                             }
                         }
                         footer(a)
+                }
+            }
+        }
+    }
+}
+
+/** The sources of an answer from several files, folded into one line (Bru, 22 Dec). A row opens its place in the file. */
+@Composable
+private fun FoldedSources(a: AnswerRecord, onOpenSource: (AnswerRecord) -> Unit) {
+    var open by remember(a) { mutableStateOf(false) }
+    val reduce = LocalReduceMotion.current
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(if (reduce) 0 else 300, easing = Motion.Sheet), label = "fold")
+    val files = a.citations.map { it.docId }.distinct().size
+    Column(Modifier.padding(top = 4.dp)) {
+        Row(
+            Modifier.clip(RoundedCornerShape(10.dp)).pressable(label = if (open) "Hide where this came from" else "Show where this came from") { open = !open }.heightIn(min = 44.dp).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (files == 1) displayTitle(a.citations.first().docName) else "$files files", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Muted, modifier = Modifier.weight(1f, fill = false))
+            Icon(painterResource(app.smartconvo.R.drawable.nk_down), null, Modifier.padding(start = 5.dp).size(15.dp).graphicsLayer { rotationZ = turn }, tint = Muted)
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            open,
+            enter = androidx.compose.animation.expandVertically(tween(if (reduce) 0 else 300, easing = Motion.Sheet), expandFrom = Alignment.Top) + fadeIn(tween(if (reduce) 0 else 180, 80)),
+            exit = androidx.compose.animation.shrinkVertically(tween(if (reduce) 0 else 220, easing = Motion.Sheet), shrinkTowards = Alignment.Top) + fadeOut(tween(if (reduce) 0 else 90)),
+        ) {
+            Column {
+                a.citations.distinctBy { it.docId to it.blockOrdinal }.forEach { c ->
+                    HorizontalDivider(color = Line)
+                    Column(Modifier.fillMaxWidth().pressable(label = "Open ${displayTitle(c.docName)}") { onOpenSource(a.copy(citations = listOf(c) + (a.citations - c))) }.padding(vertical = 8.dp)) {
+                        Text(displayTitle(c.docName), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
+                        c.locator.describe().takeIf { it.isNotBlank() }?.let { Text(it.split(", ").joinToString(" · ").replaceFirstChar { x -> x.uppercase() }, fontSize = 13.sp, color = Muted) }
+                        c.spanText.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = TextHi, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(4.dp)).background(Gold.copy(alpha = 0.22f)).padding(horizontal = 4.dp, vertical = 1.dp)) }
+                    }
                 }
             }
         }
