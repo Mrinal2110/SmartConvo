@@ -139,25 +139,33 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
     var page by remember { mutableStateOf<PersonView?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var photo by remember { mutableStateOf<Photo?>(null) }
+    var reporting by remember { mutableStateOf(false) }
+    LaunchedEffect(username) { photo = Api.photo(username) }
     LaunchedEffect(username, reload) { scope.work({}, { error = it }) { page = Api.personPage(username).also { Seen.keepAll(it.posts) } } }
     fun act(block: suspend () -> Unit) = scope.work({}, { error = it }) { block(); reload++ }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp + app.smartconvo.ui.LocalDockSpace.current)) {
-        item { KitTop("@$username", host.back) }
+        item {
+            KitTop("@$username", host.back) {
+                if (photo != null && page?.person?.me == false) app.smartconvo.ui.KitIconButton(app.smartconvo.R.drawable.nk_flag, "Report this photo") { reporting = true }
+            }
+        }
         error?.let { e -> item { Status(e, true) } }
         val v = page
         if (v == null) { if (error == null) item { Spinner() }; return@LazyColumn }
         val x = v.person
         item {
             Column(Modifier.padding(top = 8.dp, bottom = 16.dp)) {
+                photo?.let { PersonPhoto(it, x.name, Modifier.padding(bottom = 14.dp)) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Initials(x.name, 52)
-                    Spacer(Modifier.width(14.dp))
+                    if (photo == null) { Initials(x.name, 52); Spacer(Modifier.width(14.dp)) }
                     Column(Modifier.weight(1f)) {
                         Text(x.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = TextHi)
                         Text("@${x.username}" + if (x.friend) " · Friend" else if (x.followsYou) " · Follows you" else "", fontSize = 14.sp, color = Muted)
                     }
                 }
                 if (x.bio.isNotBlank()) Text(x.bio, fontSize = 15.sp, color = TextHi, modifier = Modifier.padding(top = 10.dp))
+                if (x.place.isNotBlank()) Text(x.place, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
                 Row(Modifier.padding(top = 10.dp)) {
                     Text("${x.followers}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextHi)
                     Text(if (x.followers == 1) " follower" else " followers", fontSize = 14.sp, color = Muted)
@@ -186,6 +194,7 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
             items(v.posts, key = { "p" + it.id }) { pub -> PublicationRow(pub) { host.open("publication", pub.id) } }
         }
     }
+    if (reporting) ReportDialog("photo", username) { reporting = false }
 }
 
 @Composable

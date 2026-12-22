@@ -451,7 +451,8 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
 
         // The reader's keywords at both edges, lit for the posts on screen (prototype "edge LEDs").
         if (look.keywordChips && keywords.isNotEmpty()) EdgeKeywords(
-            keywords, lit, look, ink, dots = look.edgeDots,
+            // The one that is the filter shows in the dock instead, and comes back here when it is cleared.
+            keywords.filterNot { it.equals(filter, true) }, lit, look, ink, dots = look.edgeDots,
             topPx = headBottomPx, bottomPx = dockPx, onTap = { k -> filter = if (filter == k) null else k },
         )
 
