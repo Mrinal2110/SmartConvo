@@ -118,6 +118,33 @@ def test_poster(school):
     assert school["fan"].get(f"/communities/{cid}/poster").status_code == 404
 
 
+def test_profile_photo(school):
+    """It starts as the Google photo, can be changed here, and goes back to the Google one."""
+    from firebase_admin import auth
+    t, fan, db = school["teacher"], school["fan"], school["be"].db
+
+    def send(data, mime="image/png"):
+        return school["client"].put("/v1/c/me/photo", headers={**t.h(), "Content-Type": mime}, content=data)
+
+    assert t.get("/me/photo").status_code == 404  # signed up without Google, nothing chosen
+    auth.update_user(t.uid, photo_url="https://lh3.example.org/a/abc=s96-c", app=school["be"].app)
+    google = {"source": "google", "url": "https://lh3.example.org/a/abc=s720-c", "photo_at": None, "expires_in": None}
+    assert t.get("/me/photo").json() == google == fan.get("/people/meera_teaches/photo").json()
+
+    assert send(b"not an image").status_code == 422
+    assert send(PNG, "application/pdf").status_code == 422
+    assert send(PNG).json()["source"] == "own"
+    assert fan.get("/people/meera_teaches/photo").json()["source"] == "own"
+    assert school["be"].read_blob(f"people/{t.uid}/photo", 10_000) == PNG
+    assert auth.get_user(t.uid, app=school["be"].app).photo_url.endswith("=s96-c")  # the Google account is untouched
+    assert db.collection("users").document(t.uid).get().to_dict()["name"] == "Meera Teacher"
+
+    assert t.delete("/me/photo").status_code == 200
+    assert t.get("/me/photo").json() == google
+    assert school["be"].read_blob(f"people/{t.uid}/photo", 10_000) is None
+    assert fan.get("/people/nobody_here/photo").status_code == 404
+
+
 def test_the_size_of_every_picture_kind_is_read():
     import io
 
@@ -246,8 +273,11 @@ def test_the_picker_shows_the_150_most_used_hashtags_in_groups(school):
 def test_deleting_the_account_removes_all_of_it(school):
     cid, t, db = school["science"], school["teacher"], school["be"].db
     school["client"].put(f"/v1/c/communities/{cid}/poster", headers={**t.h(), "Content-Type": "image/png"}, content=PNG)
+    school["client"].put("/v1/c/me/photo", headers={**t.h(), "Content-Type": "image/png"}, content=PNG)
+    assert school["be"].read_blob(f"people/{t.uid}/photo", 10_000) == PNG
     assert school["fan"].post(f"/communities/{cid}/questions", {"text": "Any holiday work?"}).status_code == 201
     assert t.delete("/me").status_code == 200
     assert not db.collection("community_checks").document(cid).get().exists
     assert not list(db.collection("community_questions").where("community_id", "==", cid).stream())
     assert school["be"].read_blob(f"communities/{cid}/poster", 10_000) is None
+    assert school["be"].read_blob(f"people/{t.uid}/photo", 10_000) is None
