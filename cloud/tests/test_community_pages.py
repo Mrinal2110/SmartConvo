@@ -119,28 +119,26 @@ def test_poster(school):
 
 
 def test_profile_photo(school):
-    """It starts as the Google photo, can be changed here, and goes back to the Google one."""
+    """There is none until the person adds one, and the Google account's photo is never used."""
     from firebase_admin import auth
     t, fan, db = school["teacher"], school["fan"], school["be"].db
 
     def send(data, mime="image/png"):
         return school["client"].put("/v1/c/me/photo", headers={**t.h(), "Content-Type": mime}, content=data)
 
-    assert t.get("/me/photo").status_code == 404  # signed up without Google, nothing chosen
     auth.update_user(t.uid, photo_url="https://lh3.example.org/a/abc=s96-c", app=school["be"].app)
-    google = {"source": "google", "url": "https://lh3.example.org/a/abc=s720-c", "photo_at": None, "expires_in": None}
-    assert t.get("/me/photo").json() == google == fan.get("/people/meera_teaches/photo").json()
+    assert t.get("/me/photo").status_code == 404 and fan.get("/people/meera_teaches/photo").status_code == 404
+    assert fan.post("/reports", {"target": "photo", "id": "meera_teaches", "reason": "abuse"}).status_code == 404
 
     assert send(b"not an image").status_code == 422
     assert send(PNG, "application/pdf").status_code == 422
-    assert send(PNG).json()["source"] == "own"
-    assert fan.get("/people/meera_teaches/photo").json()["source"] == "own"
+    assert send(PNG).json()["photo_at"]
+    assert fan.get("/people/meera_teaches/photo").status_code == 200
     assert school["be"].read_blob(f"people/{t.uid}/photo", 10_000) == PNG
-    assert auth.get_user(t.uid, app=school["be"].app).photo_url.endswith("=s96-c")  # the Google account is untouched
     assert db.collection("users").document(t.uid).get().to_dict()["name"] == "Meera Teacher"
 
     assert t.delete("/me/photo").status_code == 200
-    assert t.get("/me/photo").json() == google
+    assert t.get("/me/photo").status_code == 404
     assert school["be"].read_blob(f"people/{t.uid}/photo", 10_000) is None
     assert fan.get("/people/nobody_here/photo").status_code == 404
 

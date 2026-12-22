@@ -1168,7 +1168,8 @@ def report(body: ReportIn, c: Caller = Depends(caller)) -> dict:
         from .people import _uid_for
         target_id = _uid_for(db, body.id)
         tref = db.collection("users").document(target_id)
-        if (tref.get().to_dict() or {}).get("photo_hidden"):
+        person = tref.get().to_dict() or {}
+        if not person.get("photo_at") or person.get("photo_hidden"):
             raise HTTPException(404, "not found")
     else:
         target_id = body.id
@@ -1211,8 +1212,7 @@ class ModerateIn(BaseModel):
 
 
 def _moderate_photo(be, actor_uid: str, body: ModerateIn) -> tuple[str, str]:
-    """remove: the photo chosen in dore is deleted, and the Google one isn't shown to others either until the person
-    puts up a new photo. dismiss and restore: shown again."""
+    """remove: the photo is deleted; the person may put up a new one. dismiss and restore: shown again."""
     ref = be.db.collection("users").document(body.id)
     cur = ref.get().to_dict()
     if cur is None:
