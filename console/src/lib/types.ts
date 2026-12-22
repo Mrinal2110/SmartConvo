@@ -34,7 +34,10 @@ export type ReportItem = {
 export type Community = {
   id: string; handle: string; name: string; description: string; status: string; verified: boolean;
   followers: number; publications: number; reports: number; created_at: string; removed_at: string | null;
-  removed_reason: string | null; owner: string | null; admins: number; demo?: boolean;
+  removed_reason: string | null; owner: string | null; admins: number;
+  kind?: string; owner_name?: string | null;
+  /** Only sent to admins. */
+  owner_uid?: string | null;
   /** What the person who made it said for the verified tick: their role and an official website or email. */
   check?: { role: string; proof: string } | null;
 };
@@ -44,19 +47,41 @@ export type Publication = {
   community_id: string; community_handle: string | null; community_name: string | null; verified: boolean;
   reports: number; allow_saving: boolean; created_at: string; published_at: string | null; removed_at: string | null;
   removed_reason: string | null; purge_after: string | null; purged_at: string | null; author: string | null;
-  demo?: boolean; saves?: number; discussions?: number;
+  useful?: number; reposts?: number; author_name?: string | null;
+  /** Only sent to admins. */
+  author_uid?: string | null;
 };
+
+export type Space = { files: number; pages: number; words: number; pictures: number; tables: number; topics: number };
 
 export type Content = {
   totals: { communities: number; publications: number; follows: number; saves: number; reactions: number;
-    demo_communities: number; demo_publications: number };
-  top: { id: string; name: string; handle: string; followers: number; publications: number; verified: boolean; demo: boolean }[];
+    /** Everything people keep in My Space, added up. */
+    space?: Space };
 };
 
-export type DemoStatus = {
-  counts: { communities: number; publications: number; handles: number; follows: number; users?: number; people_follows?: number };
-  plan: { communities: number; publications: number };
+/** What an admin can give a person: Community, or the AI button. */
+export type What = "community" | "ai";
+export type Person = { uid: string; name: string; username: string | null; place: string; created_at: string | null; details: boolean };
+export type AccessOptions = { places: string[]; accounts: number; in_community: number; sees_ai: number };
+export type Match = {
+  what: What; on: boolean; by: "filter" | "list" | "name";
+  place?: string; joined_days?: number | null; did?: "" | "week" | "files" | "details";
+  order?: "new" | "active" | "old" | "random"; seed?: number; limit?: number; list?: string[]; q?: string;
 };
+export type Matched = { people: Person[]; matches: number; already: number; missing: string[] };
+export type Group = { id: string; name: string; count: number; community: boolean; ai: boolean;
+  /** Only on the group that fills itself: everyone who installed with the Community QR code. */
+  code?: { on: boolean } | null };
+/** The two install QR codes and how they spread. A person counts once, for the code they first came in with. */
+export type CameBy = "plain" | "community";
+type Code = { url: string | null; total: number; in_range: number };
+export type Installs = {
+  codes: { plain: Code; community: Code & { on: boolean; group_id: string } };
+  series: { day: string; plain: number; community: number }[];
+  places: { place: string; plain: number; community: number }[];
+};
+export type GroupFull = Group & { people: Person[] };
 
 export type UserRow = {
   uid: string; email_masked: string; providers: string[]; created_at: string | null; last_sign_in: string | null;
@@ -64,9 +89,10 @@ export type UserRow = {
   usage: Partial<Record<Platform, { app_version: string | null; first_seen: string | null; last_seen: string | null }>>;
   communities?: { id: string; handle: string; status: string }[]; publications?: number;
   /** 22 Dec: gave the details that open Home; an admin let them into Community (both matter while the lock is on). */
-  details_given?: boolean; community?: boolean;
+  details_given?: boolean; community?: boolean; ai?: boolean; came_by?: CameBy | null;
+  name?: string; username?: string | null; place?: string;
   /** What they added in My Space, as totals only. */
-  space?: { files: number; pages: number; words: number; pictures: number; tables: number; topics: number };
+  space?: Space;
   registration?: { first_name: string; last_name: string; country: string; state: string; city: string;
     mobile_masked: string; completed_at: string | null } | null;
   community_access?: { on: boolean; by: string | null; at: string | null };
@@ -155,7 +181,11 @@ export type Settings = {
   };
 };
 
-export type Page<T> = { items: T[]; next: string | null };
+export type Page<T> = { items: T[]; next: string | null; total?: number };
+
+export type Hashtag = {
+  id: string; tag: string; uses: number; kind: CommunityKind; pinned: boolean; hidden: boolean; last_used: string | null;
+};
 
 export type Audience = {
   days: number; small: number;
