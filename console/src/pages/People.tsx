@@ -66,7 +66,7 @@ function Give({ saveTo }: { saveTo: string }) {
   const reset = () => { setOut([]); setAll(false); };
   const change = (x: Partial<Say>) => { setSay({ ...say, ...x }); reset(); };
   const clear = () => { setPicked([]); setTyped(""); setPaste(""); reset(); };
-  const list_ = groups.data?.items.filter((g) => !g.code) ?? [];
+  const list_ = groups.data?.items ?? [];
   const target = on ? list_.find((g) => g.id === save) : undefined;
   const run = async () => {
     setBusy(true);
@@ -176,7 +176,7 @@ function Groups() {
           <div className="grps"><div className="gh meta" aria-hidden="true"><span /><span>Community</span><span>AI button</span></div></div>
           <ul className="grps">{q.data.items.map((g) => (
             <li key={g.id}><div><button className="link" onClick={() => open({ kind: "group", id: g.id })}>{g.name}</button><br />
-              <span className="meta">{plural(g.count, "person", "people")}{g.code && ` · fills by itself${g.code.on ? "" : ", now off"}`}</span></div>
+              <span className="meta">{plural(g.count, "person", "people")}</span></div>
               <GroupSwitch g={g} what="community" /><GroupSwitch g={g} what="ai" /></li>
           ))}</ul></> : <Empty>Choose people above and save them as a group.</Empty>}
       </Loaded>
@@ -203,18 +203,17 @@ export function GroupDrawer({ id, onClose }: { id: string; onClose: () => void }
   return (
     <Drawer title={g?.name ?? "Group"} sub={g && plural(g.count, "person", "people")} onClose={onClose}>
       <Loaded q={q}>{g && <>
-        {g.code && <p className="sub">Everyone who installs with the Community QR code joins here. Switch the code off on the <a className="link" href="#codes" onClick={onClose}>QR codes</a> page.</p>}
         <div className="gates"><h3>Community</h3><GroupSwitch g={g} what="community" /></div>
         <div className="gates"><h3>AI button</h3><GroupSwitch g={g} what="ai" /></div>
         <div>
           <h3>People</h3>
-          {g.people.length ? <><p className="meta">Tap a name to take that person out{g.code ? ". They stay out even if they scan the code again" : " of the group"}.</p>
+          {g.people.length ? <><p className="meta">Tap a name to take that person out of the group.</p>
             <div className="chips">
               {(all ? g.people : g.people.slice(0, 40)).map((p) => <button key={p.uid} title={p.place || "No place given"} onClick={() => change(g.id, { remove_uids: [p.uid] }, `Took ${whoIs(p)} out of ${g.name}`)}>{whoIs(p)}</button>)}
               {!all && g.people.length > 40 && <button className="more" onClick={() => setAll(true)}>Show {g.people.length - 40} more</button>}
             </div></> : <p className="meta">Nobody is in it yet.</p>}
         </div>
-        {!g.code && <div className="acts2"><a className="b" style={{ color: "inherit", textDecoration: "none" }} href={`#people?group=${g.id}`} onClick={onClose}>Add people</a><button className="b stop" onClick={remove}>Delete group</button></div>}
+        <div className="acts2"><a className="b" style={{ color: "inherit", textDecoration: "none" }} href={`#people?group=${g.id}`} onClick={onClose}>Add people</a><button className="b stop" onClick={remove}>Delete group</button></div>
       </>}</Loaded>
     </Drawer>
   );
@@ -256,7 +255,7 @@ function Directory({ start }: { start: string }) {
             <tbody>{rows.map((u) => (
               <tr key={u.uid} className={u.disabled ? "off" : ""}>
                 <td><button className="link" onClick={() => open({ kind: "person", uid: u.uid })}>{whoIs(u)}</button> {u.role && <span className="meta">{u.role === "admin" ? "Admin" : "Moderator"}</span>}<br />
-                  <span className="meta">{[u.username ? `@${u.username}` : u.email_masked, u.strikes ? plural(u.strikes, "strike") : "", u.disabled ? "disabled" : "", u.came_by === "community" ? "Community QR code" : u.came_by === "plain" ? "QR code" : ""].filter(Boolean).join(" · ")}</span></td>
+                  <span className="meta">{[u.username ? `@${u.username}` : u.email_masked, u.strikes ? plural(u.strikes, "strike") : "", u.disabled ? "disabled" : "", u.came_by ? "QR code" : ""].filter(Boolean).join(" · ")}</span></td>
                 <td className="hide">{u.place || <span className="meta">Not given</span>}</td><td className="hide">{when(u.created_at)}</td>
                 <td className="n num hide">{num(u.space?.files ?? 0)}</td>
                 <td className="n">{!u.disabled && <Switch label={`Community for ${whoIs(u)}`} on={u.role === "admin" || !!u.community} disabled={u.role === "admin"} onChange={(on) => give("community", on, [u.uid], whoIs(u))} />}</td>
@@ -310,7 +309,7 @@ export function PersonDrawer({ uid, onClose }: { uid: string; onClose: () => voi
           ["Email", seen.email ?? (u.email_masked ? <>{u.email_masked} <button className="link" onClick={() => reveal("email")}>Show</button></> : "None")],
           !!u.registration?.mobile_masked && ["Mobile", seen.mobile ?? <>{u.registration.mobile_masked} <button className="link" onClick={() => reveal("mobile")}>Show</button></>],
           ["Place", place || "Not given yet"], ["Joined", when(u.created_at)],
-          u.came_by !== undefined && ["Came by", u.came_by === "community" ? "QR code with Community" : u.came_by === "plain" ? "QR code without Community" : "Another way"],
+          u.came_by !== undefined && ["Came by", u.came_by ? "QR code" : "Another way"],
           ["Signs in with", u.providers.map((p) => SIGN_IN[p] ?? p).join(", ") || "–"],
           ["App", phone ? `${PLATFORM_LABEL[phone[0] as Platform]} ${phone[1]?.app_version ?? ""}, ${when(phone[1]?.last_seen)}` : "Doesn’t share usage"],
         ]} /></div>

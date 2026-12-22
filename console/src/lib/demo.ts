@@ -91,7 +91,7 @@ const person = (uid: string, name: string, x: Partial<U> = {}): U => {
     uid, name, username: name.toLowerCase().replace(/[^a-z]+/g, "."), email_masked: `${name[0]!.toLowerCase()}•••@example.com`, providers: ["google.com"],
     created_at: iso(day), last_sign_in: iso(seen), disabled: false, strikes: 0, role: null, exists: true, place: details ? city[0] : "", details_given: details,
     usage: { android: { app_version: "0.9.91", first_seen: iso(day), last_seen: iso(seen) } }, access: false, aiOn: false, day, seen, publications: 0, communities: [],
-    came_by: day > 25 ? null : roll(3) ? "plain" : "community",
+    came_by: day > 25 ? null : "plain",
     space: { files, pages: files * 13, words: files * 3900, pictures: files * 2, tables: files, topics: files * 3 },
     registration: details ? { first_name: name.split(" ")[0]!, last_name: name.split(" ").slice(1).join(" "), country: "India", state: city[1], city: city[0], mobile_masked: "+91•••••210", completed_at: iso(day) } : null, ...x,
   };
@@ -105,9 +105,8 @@ let users: U[] = [
 ];
 type G = Group & { uids: string[] };
 let groups: G[] = [
-  { id: "community-code", name: "Community QR code", count: 0, community: true, ai: false, code: { on: true }, uids: users.filter((u) => u.came_by === "community" && !u.role).map((u) => u.uid) },
-  { id: "g1", name: "First testers", count: 0, community: true, ai: false, code: null, uids: users.filter((u) => u.came_by !== "community" && u.details_given && !u.role).slice(0, 24).map((u) => u.uid) },
-  { id: "g2", name: "Karnataka schools", count: 0, community: false, ai: false, code: null, uids: users.filter((u) => u.registration?.state === "Karnataka" && u.came_by !== "community").slice(-12).map((u) => u.uid) },
+  { id: "g1", name: "First testers", count: 0, community: true, ai: false, uids: users.filter((u) => u.details_given && !u.role).slice(0, 24).map((u) => u.uid) },
+  { id: "g2", name: "Karnataka schools", count: 0, community: false, ai: false, uids: users.filter((u) => u.registration?.state === "Karnataka").slice(-12).map((u) => u.uid) },
 ];
 const has = (u: U, w: What) => (w === "community" ? u.access : u.aiOn) || groups.some((g) => (w === "community" ? g.community : g.ai) && g.uids.includes(u.uid));
 const full = (u: U): UserRow => ({ ...u, community: has(u, "community"), ai: has(u, "ai") });
@@ -229,13 +228,12 @@ function setOne(uids: string[], w: What, on: boolean) {
   if (!on) groups.forEach((g) => { if (w === "community" ? g.community : g.ai) g.uids = g.uids.filter((x) => !uids.includes(x)); });
 }
 function installs(n: number): Installs {
-  const on = (by: string) => users.filter((u) => u.came_by === by);
-  const rows = [...new Set(users.filter((u) => u.came_by).map((u) => u.place!))].map((place) => ({
-    place, plain: on("plain").filter((u) => u.place === place).length, community: on("community").filter((u) => u.place === place).length }));
-  const code = (by: string) => ({ url: `https://example.com/get?c=${by}`, total: on(by).length, in_range: on(by).filter((u) => u.day < n).length });
-  return { codes: { plain: code("plain"), community: { ...code("community"), on: groups.find((g) => g.code)!.code!.on, group_id: "community-code" } },
-    series: days(n).map((day, i) => ({ day, plain: on("plain").filter((u) => u.day === n - 1 - i).length, community: on("community").filter((u) => u.day === n - 1 - i).length })),
-    places: rows.sort((a, b) => b.plain + b.community - a.plain - a.community) };
+  const by = users.filter((u) => u.came_by);
+  return {
+    code: { url: "https://example.com/get", total: by.length, in_range: by.filter((u) => u.day < n).length },
+    series: days(n).map((day, i) => ({ day, count: by.filter((u) => u.day === n - 1 - i).length })),
+    places: [...new Set(by.map((u) => u.place!))].map((place) => ({ place, count: by.filter((u) => u.place === place).length })).sort((a, b) => b.count - a.count),
+  };
 }
 function moderate(b: { target: string; id: string; action: string; reason_code: string; note: string }) {
   const closed = reports.filter((r) => r.id === b.id).reduce((t, r) => t + r.count, 0);
@@ -304,16 +302,15 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     const x = b as { what: What; on: boolean; uids: string[]; group?: string; new_group?: string };
     log("people", "user.access", "user", x.uids[0]!, { after: x.on });
     return json(undoable(() => {
-      if (x.new_group) groups.push({ id: crypto.randomUUID(), name: x.new_group, count: 0, community: x.what === "community", ai: x.what === "ai", code: null, uids: x.uids });
+      if (x.new_group) groups.push({ id: crypto.randomUUID(), name: x.new_group, count: 0, community: x.what === "community", ai: x.what === "ai", uids: x.uids });
       else if (x.group) { const g = groups.find((y) => y.id === x.group)!; if (!(x.what === "community" ? g.community : g.ai)) setOne(x.uids, x.what, true); g.uids = [...new Set([...g.uids, ...x.uids])]; }
       else setOne(x.uids, x.what, x.on);
     }));
   }
   if (at[0] === "access" && at[1] === "groups") {
-    const g = groups.find((x) => x.id === at[2])!, x = (b ?? {}) as { community?: boolean; ai?: boolean; code_on?: boolean; remove_uids?: string[] };
+    const g = groups.find((x) => x.id === at[2])!, x = (b ?? {}) as { community?: boolean; ai?: boolean; remove_uids?: string[] };
     if (method === "DELETE") return json(undoable(() => { groups = groups.filter((y) => y !== g); }));
     return json(undoable(() => {
-      if (x.code_on !== undefined) g.code = { on: x.code_on };
       if (x.remove_uids) g.uids = g.uids.filter((u) => !x.remove_uids!.includes(u));
       for (const w of ["community", "ai"] as const) if (x[w] !== undefined) { g[w] = x[w]; if (!x[w]) users.filter((u) => g.uids.includes(u.uid)).forEach((u) => { if (w === "community") u.access = false; else u.aiOn = false; }); }
     }));
