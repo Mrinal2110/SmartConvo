@@ -96,6 +96,9 @@ internal object Seen {
     /** A community's photo, the same way. [at] is when it was put up, so a new photo replaces the one kept here. */
     suspend fun poster(cid: String, at: String, widthPx: Int, heightPx: Int): ImageBitmap? = picture("$cid@$at", widthPx, heightPx) { Api.poster(cid) }
 
+    /** A person's photo, the same way. */
+    suspend fun photo(p: Photo, widthPx: Int, heightPx: Int): ImageBitmap? = picture("photo@${p.at}", widthPx, heightPx) { Api.picture(p.url) }
+
     private suspend fun picture(id: String, widthPx: Int, heightPx: Int, fetch: suspend () -> ByteArray?): ImageBitmap? {
         covers.get(id)?.let { if (it.full || (it.image.width >= widthPx && it.image.height >= heightPx)) return it.image }
         val bytes = fetch() ?: return null

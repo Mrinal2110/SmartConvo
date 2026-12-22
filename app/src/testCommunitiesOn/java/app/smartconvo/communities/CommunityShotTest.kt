@@ -88,6 +88,7 @@ class CommunityShotTest {
         .put("created_at", "2026-12-16T05:00:00+00:00").apply { reply?.let { put("reply_to", it) } }
 
     private fun answer(method: String, path: String): JSONObject = when {
+        path.endsWith("/photo") -> JSONObject().put("source", "own").put("url", "http://no.photo").put("photo_at", "2026-12-20T05:00:00+00:00")
         path.startsWith("/discover") -> JSONObject()
             .put("popular", JSONArray().put(pub("p1", "The Little Prince", "book")).put(pub("p2", "Term 2 exam timetable", "notice", "Greenfield School")).put(pub("p3", "Water supply in December", "form")))
             .put("verified_new", JSONArray().put(pub("p4", "Parent–teacher meeting notes", "notes", "Greenfield School", "What was agreed on homework, fees and the January trip.")))
@@ -132,7 +133,7 @@ class CommunityShotTest {
         path.startsWith("/me/following") -> JSONObject().put("following", JSONArray().put(comm("c5", "Stats Club", "society", 520, true)).put(comm("c3", "Hyderabad Public Library", "books", 2100, true, true)))
             .put("owned", JSONArray().put(community))
         path.startsWith("/me/profile") -> JSONObject().put("name", "Arvind Bhaskar").put("username", "arvind.reads").put("bio", "Notes and study material for students.")
-            .put("setup_done", true).put("followers", 12).put("following", 4).put("communities", JSONArray().put(community))
+            .put("setup_done", true).put("place", "Hyderabad").put("useful", 386).put("posts_left", 4).put("followers", 12).put("following", 4).put("communities", JSONArray().put(community))
         path.startsWith("/me/activity") -> JSONObject()
             .put("shelf", JSONArray().put(pub("p1", "The Little Prince", "book").put("busiest", JSONObject().put("label", "what is essential…").put("discussions", 5).put("doubts", 6)))
                 .put(pub("p5", "Lease agreement guide", "notes")))
@@ -216,6 +217,23 @@ class CommunityShotTest {
         rule.onNodeWithText("Following").assertExists() // its posts come through the owner, so it can be stopped here
         tap("Questions"); rule.onRoot().captureRoboImage("build/screens/g03-questions-reader.png")
         rule.onNodeWithText("Waiting for an answer").assertExists(); rule.onNodeWithText("Answer").assertDoesNotExist()
+    }
+    /** What leaves the phone is upright and has none of the original's place or camera details. */
+    @Test fun g06PhotoIsUprightAndClean() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val file = java.io.File(app.cacheDir, "camera.jpg")
+        val wide = android.graphics.Bitmap.createBitmap(80, 40, android.graphics.Bitmap.Config.ARGB_8888)
+        file.outputStream().use { wide.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        android.media.ExifInterface(file.path).apply {
+            setAttribute(android.media.ExifInterface.TAG_ORIENTATION, "6"); setAttribute(android.media.ExifInterface.TAG_MODEL, "SECRETCAM")
+            setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE, "17/1,23/1,0/1"); setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE_REF, "N"); saveAttributes()
+        }
+        org.junit.Assert.assertTrue(file.readBytes().toString(Charsets.ISO_8859_1).contains("SECRETCAM"))
+        val sent = kotlinx.coroutines.runBlocking { uprightJpeg(app, android.net.Uri.fromFile(file)) }!!
+        val raw = sent.toString(Charsets.ISO_8859_1)
+        org.junit.Assert.assertFalse(raw.contains("SECRETCAM") || raw.contains("Exif"))
+        val size = android.graphics.BitmapFactory.decodeByteArray(sent, 0, sent.size)
+        org.junit.Assert.assertEquals(40 to 80, size.width to size.height)
     }
     // The space each photo shape takes (the picture itself needs the network).
     @Test fun g04WidePhoto() = shot("g04-photo-wide", dark = false) { CommunityPage(host, "c7") }

@@ -1,11 +1,6 @@
 package app.smartconvo.communities
 
 import android.Manifest
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -71,15 +66,12 @@ import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.Type
 import app.smartconvo.ui.pressable
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Above this width to height, a community's photo goes across the top; otherwise the name sits to its right. */
 private const val WIDE = 1.15f
-private const val POSTER_PX = 1600
 
 /** What a community's page last showed, so going back to it finds the same tab at the same place at once. */
 private class PageData {
@@ -338,33 +330,4 @@ private fun Composer(hint: String, action: String, send: suspend (String) -> Uni
             }
         }
     }
-}
-
-/** The picked picture as the cloud wants it: turned the right way up, at most [POSTER_PX] on its long side, a JPEG. */
-private suspend fun uprightJpeg(context: Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
-    runCatching {
-        val bmp = if (Build.VERSION.SDK_INT >= 28) android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver, uri)) { d, info, _ ->
-            d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE // it is read back to write the JPEG
-            val k = POSTER_PX.toFloat() / maxOf(info.size.width, info.size.height)
-            if (k < 1f) d.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1))
-        } else oldPhonePicture(context, uri)
-        bmp?.let { b -> java.io.ByteArrayOutputStream().use { out -> b.compress(Bitmap.CompressFormat.JPEG, 85, out); out.toByteArray() } }
-    }.getOrNull()
-}
-
-/** Android 8 has no ImageDecoder, so the camera's rotation is applied by hand. */
-private fun oldPhonePicture(context: Context, uri: Uri): Bitmap? {
-    fun <T> open(use: (java.io.InputStream) -> T): T? = context.contentResolver.openInputStream(uri)?.use(use)
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    open { BitmapFactory.decodeStream(it, null, bounds) }
-    var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > POSTER_PX) sample *= 2
-    val bmp = open { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
-    val turn = when (runCatching { open { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 0) } }.getOrNull()) {
-        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-        else -> return bmp
-    }
-    return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(turn) }, true)
 }

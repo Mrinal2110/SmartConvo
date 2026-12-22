@@ -134,7 +134,12 @@ data class PublishProgress(val stage: PublishStage, val file: Int = 1, val files
 data class Person(
     val username: String, val name: String, val bio: String = "", val followers: Int = 0, val following: Int = 0,
     val youFollow: Boolean = false, val followsYou: Boolean = false, val friend: Boolean = false, val me: Boolean = false,
+    /** Where they are, in their own words. */
+    val place: String = "",
 )
+
+/** A profile photo: a short-lived link to it. [own]: chosen in dore; otherwise it is the Google account's. [at] names this version. */
+data class Photo(val url: String, val own: Boolean, val at: String)
 
 data class People(val followers: List<Person>, val following: List<Person>, val friends: List<Person>)
 
@@ -145,6 +150,9 @@ data class Profile(
     val followers: Int, val following: Int, val communities: List<Community>,
     /** People (0.9.6): who follows you, and how many people you follow. */
     val peopleFollowers: Int = 0, val peopleFollowing: Int = 0,
+    val place: String = "",
+    /** How many times readers found my files useful, and how many posts I may still make today (null: an older cloud). */
+    val useful: Int? = null, val postsLeft: Int? = null,
 )
 
 data class Discussion(
@@ -528,6 +536,7 @@ object Api {
     private fun person(o: JSONObject) = Person(
         o.optString("username"), o.optString("name", "Reader"), o.optString("bio"), o.optInt("followers"), o.optInt("following"),
         o.optBoolean("you_follow"), o.optBoolean("follows_you"), o.optBoolean("friend"), o.optBoolean("me"),
+        o.str("place").orEmpty(),
     )
 
     suspend fun myPeople(): People {
@@ -550,11 +559,29 @@ object Api {
         val o = call("GET", "/me/profile")
         return Profile(o.str("name"), o.str("username"), o.str("bio").orEmpty(), o.str("keep_files"), o.optBoolean("setup_done"),
             o.optInt("followers"), o.optInt("following"), o.optJSONArray("communities").map { community(it).copy(role = "owner") },
-            o.optInt("followers_people"), o.optInt("following_people"))
+            o.optInt("followers_people"), o.optInt("following_people"), o.str("place").orEmpty(),
+            if (o.has("useful")) o.optInt("useful") else null, if (o.has("posts_left")) o.optInt("posts_left") else null)
     }
 
-    suspend fun editBio(bio: String, keepFiles: String? = null) {
-        call("POST", "/me/profile", JSONObject().put("bio", bio).apply { keepFiles?.let { put("keep_files", it) } })
+    private fun photo(o: JSONObject): Photo {
+        val own = o.optString("source") == "own"
+        return Photo(o.getString("url"), own, if (own) o.str("photo_at").orEmpty() else o.getString("url"))
+    }
+
+    /** Someone's photo ([username] null: mine); null when there is none, or it can't be reached now. */
+    suspend fun photo(username: String?): Photo? =
+        try { photo(call("GET", if (username == null) "/me/photo" else "/people/${enc(username)}/photo")) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+    suspend fun picture(url: String): ByteArray = get(url)
+    suspend fun putPhoto(jpeg: ByteArray) = putThroughApi("/me/photo", "image/jpeg", jpeg)
+    /** Back to the Google account's photo. */
+    suspend fun dropPhoto() { call("DELETE", "/me/photo") }
+
+    suspend fun editBio(bio: String, keepFiles: String? = null, place: String? = null) {
+        call("POST", "/me/profile", JSONObject().put("bio", bio).apply {
+            place?.let { put("place", it) }
+            keepFiles?.let { put("keep_files", it) }
+        })
     }
 
     /** True when free (or already yours); a reason when the name breaks the rules. */

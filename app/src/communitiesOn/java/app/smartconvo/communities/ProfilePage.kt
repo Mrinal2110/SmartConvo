@@ -77,6 +77,17 @@ internal fun ProfilePage(host: CommunitiesHost) {
     var editing by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var unread by remember { mutableIntStateOf(0) }
+    var photo by remember { mutableStateOf<Photo?>(null) }
+    var photoBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(refresh) { photo = Api.photo(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.work({ photoBusy = it }, { error = it }) {
+            error = null
+            Api.putPhoto(uprightJpeg(context, uri) ?: throw ApiError(0, "That picture couldn't be used."))
+            photo = Api.photo(null)
+        }
+    }
     LaunchedEffect(refresh) { unread = runCatching { Api.inbox().count { !it.read } }.getOrDefault(unread) }
     LaunchedEffect(refresh) {
         scope.work({}, { error = it }) {
@@ -112,9 +123,21 @@ internal fun ProfilePage(host: CommunitiesHost) {
         }
         item {
             Column(Modifier.padding(top = 13.dp)) {
+                photo?.let { PersonPhoto(it, name) }
+                // Changing it here never changes the Google account.
+                if (me != null) Row(Modifier.padding(bottom = 12.dp)) {
+                    Text(if (photoBusy) "Changing photo" else if (photo == null) "Add photo" else "Change photo", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi,
+                        modifier = Modifier.pressable(enabled = !photoBusy) {
+                            pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }.padding(vertical = 14.dp))
+                    if (photo?.own == true) Text("Use Google photo", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(start = 20.dp).pressable(enabled = !photoBusy) {
+                        scope.work({ photoBusy = it }, { error = it }) { Api.dropPhoto(); photo = Api.photo(null) }
+                    }.padding(vertical = 14.dp))
+                }
                 Text(name.ifEmpty { "You" }, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 30.sp, letterSpacing = (-0.6).sp, color = TextHi)
                 me?.username?.let { Text("@$it", color = Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 if (!me?.bio.isNullOrEmpty()) Text(me!!.bio, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                if (!me?.place.isNullOrEmpty()) Text(me!!.place, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
                 // People (0.9.6): tap a count to see followers, following and friends.
                 if (me != null) Row(Modifier.padding(top = 6.dp)) {
                     Row(Modifier.pressable(label = "Your followers") { host.open("people", "1") }) {
@@ -131,6 +154,9 @@ internal fun ProfilePage(host: CommunitiesHost) {
                         Text("Friends ›", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = app.smartconvo.ui.GoldText)
                     }
                 }
+                val today = listOfNotNull(me?.useful?.let { "Found useful $it times".takeIf { _ -> it != 1 } ?: "Found useful once" },
+                    me?.postsLeft?.let { if (it == 1) "1 post left today" else "$it posts left today" })
+                if (today.isNotEmpty()) Text(today.joinToString(" · "), fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
                 ConfirmEmailBanner()
                 Row(Modifier.fillMaxWidth().padding(top = 21.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -219,6 +245,7 @@ private fun EditProfile(host: CommunitiesHost, me: Profile?, done: () -> Unit) {
     var name by remember { mutableStateOf(me?.name ?: host.vm.displayName) }
     var username by remember { mutableStateOf(me?.username.orEmpty()) }
     var bio by remember { mutableStateOf(me?.bio.orEmpty()) }
+    var place by remember { mutableStateOf(me?.place.orEmpty()) }
     var check by remember { mutableStateOf<Pair<Boolean, String?>?>(null) }
     var saved by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -238,11 +265,13 @@ private fun EditProfile(host: CommunitiesHost, me: Profile?, done: () -> Unit) {
             trailing = { check?.let { (ok, why) -> Text(if (ok) "✓ available" else (why ?: "taken"), fontSize = 13.sp, color = if (ok) app.smartconvo.ui.Ok else app.smartconvo.ui.Danger) } })
         Overline("Bio")
         KitField(bio, { bio = it.take(160) }, "One line about you", minLines = 2)
+        Overline("Place")
+        KitField(place, { place = it.take(40) }, "Where you are")
         Status(error, true)
         PillButton("Save", modifier = Modifier.fillMaxWidth().padding(top = 14.dp), busy = busy, done = saved, enabled = !busy && name.isNotBlank() && username.length >= 3 && check?.first != false) {
             scope.work({ busy = it }, { error = it }) {
                 Api.setProfile(name.trim(), username)
-                Api.editBio(bio.trim())
+                Api.editBio(bio.trim(), place = place.trim())
                 host.vm.updateDisplayName(name.trim())
                 saved = "Saved"; kotlinx.coroutines.delay(app.smartconvo.ui.DONE_MS)
                 done()
