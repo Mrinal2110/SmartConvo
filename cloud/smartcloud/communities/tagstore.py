@@ -17,11 +17,10 @@ from fastapi import APIRouter, Depends, Query
 
 from ..auth import require_app
 from . import backend
-from .api import Caller, _fs, _now, caller
+from .api import KINDS, Caller, _fs, _now, caller
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
-KINDS = ("school", "books", "society", "coaching", "government", "company", "residents", "other")
 POPULAR_SCAN = 400       # hashtags read for the picker, most used first
 TOTAL = 150              # the phone shows this many, the most used across every upload (Bru, 21 Dec: 100 to 150)
 HIDDEN_TTL = 600         # seconds the hidden list is cached

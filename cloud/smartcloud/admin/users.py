@@ -51,7 +51,23 @@ def row(record, profile: dict, staff_doc: dict | None) -> dict:
         "usage": {p: {"app_version": u.get("app_version"), "first_seen": _iso(u.get("first_seen")),
                       "last_seen": _iso(u.get("last_seen"))} for p, u in usage.items() if isinstance(u, dict)},
         "exists": record is not None,
+        # Whether they gave the details that open Home, and whether an admin let them into Community.
+        "details_given": bool((profile.get("registration") or {}).get("completed_at")),
+        "community": bool((profile.get("community_access") or {}).get("on")),
     }
+
+
+def mask_mobile(number: str | None) -> str:
+    return f"{number[:3]}•••••{number[-3:]}" if number else ""
+
+
+def registration(profile: dict) -> dict | None:
+    """What the person registered with, the number masked; revealing it is logged like the email."""
+    d = profile.get("registration")
+    if not d:
+        return None
+    return {**{k: d.get(k) or "" for k in ("first_name", "last_name", "country", "state", "city")},
+            "mobile_masked": mask_mobile(d.get("mobile")), "completed_at": _iso(d.get("completed_at"))}
 
 
 def records(uids: list[str]) -> dict:

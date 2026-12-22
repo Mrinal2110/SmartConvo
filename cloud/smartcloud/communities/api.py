@@ -23,6 +23,7 @@ from . import hashtags as tagrules
 
 log = logging.getLogger("dore.communities")
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
+jobs = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])  # called by Google's scheduler, not by a person
 
 # Daily limits, the new-account window, strikes and the auto-hide threshold live in config.py (defaults there),
 # so staff can change them from DoRe Console without a deploy.
@@ -49,10 +50,12 @@ def _fs():
 
 class Caller:
     def __init__(self, uid: str, anonymous: bool, moderator: bool, unverified: bool = False, official: bool = False,
-                 email: str = "", role: str = ""):
+                 email: str = "", role: str = "", name: str = "", provider: str = ""):
         self.uid, self.anonymous, self.moderator, self.unverified = uid, anonymous, moderator, unverified
         # Verified email and staff role claim, only used to recognise DoRe admins for admin-only app features.
         self.email, self.role = email, role
+        # What the sign-in itself says: the account's name, and google.com or password.
+        self.name, self.provider = name, provider
         # Set only by the DoRe Console API (admin/official.py) for dore's own content: no daily limits.
         self.official = official
 
@@ -75,7 +78,7 @@ def caller(authorization: str | None = Header(default=None)) -> Caller:
     unverified = provider == "password" and not claims.get("email_verified", False)
     email = str(claims.get("email") or "").lower() if claims.get("email_verified") else ""
     return Caller(claims["uid"], provider == "anonymous", bool(claims.get("moderator")), unverified,
-                  email=email, role=str(claims.get("role") or ""))
+                  email=email, role=str(claims.get("role") or ""), name=str(claims.get("name") or ""), provider=provider)
 
 
 def full_account(c: Caller = Depends(caller)) -> Caller:
@@ -174,6 +177,9 @@ def community_out(cid: str, d: dict, following: bool | None = None) -> dict:
     return out
 
 
+# The kinds of community (Bru, 22 Dec: today's list and the new design's together).
+KINDS = ("school", "government", "company", "residents", "club", "books", "coaching", "society", "other")
+KIND_PATTERN = "^(" + "|".join(KINDS) + ")$"
 MAX_FILES = 5  # files in one post (Master, 20 Dec): the main file plus up to 4 more
 
 
@@ -191,10 +197,14 @@ def files_out(d: dict) -> list[dict]:
     rows += [{k: f.get(k, "" if k == "name" else None) for k in ("name", "mime", "size", "pages")} for f in d.get("files") or []]
     counted, talk = d.get("file_words") or {}, d.get("file_comments") or {}
     others = sum(max(0, n) for n in talk.values())  # the main file has the rest of the post's comments
+    facts, kept = d.get("file_facts") or {}, d.get("file_saves")
     # views: how many people opened the file. keywords: that file's own, best first (empty for a scan).
-    # words: how long it is (null: a scan, or a post from before they were counted).
+    # words: how long it is (null: a scan, or a post from before they were counted). tables, pictures: null when not
+    # known. saves: how many people have the file in My Space (every file of a post, for saves before 22 Dec).
     return [{"index": i, **f, "views": max(0, views.get(f"f{i}", 0)), "keywords": words.get(f"f{i}") or [],
              "words": counted.get(f"f{i}") or None,
+             **{k: (facts.get(f"f{i}") or {}).get(k) for k in ("tables", "pictures")},
+             "saves": max(0, d.get("saves", 0) if kept is None else kept.get(f"f{i}", 0)),
              "comments": max(0, talk.get(f"f{i}", 0) if i else d.get("discussions", 0) - others)}
             for i, f in enumerate(rows)]
 
@@ -266,7 +276,7 @@ class CommunityIn(BaseModel):
     handle: str = Field(default="", max_length=31)  # empty: made from the name (communities show only a name)
     name: str = Field(min_length=2, max_length=80)
     description: str = Field(default="", max_length=500)
-    kind: str = Field(default="other", pattern="^(school|books|society|coaching|government|company|residents|other)$")
+    kind: str = Field(default="other", pattern=KIND_PATTERN)
     # Asked once when the community is made (round 3, 21 Dec), so a post needs only a description and files.
     role: str = Field(default="", max_length=80)    # who this person is in the group, e.g. "teacher"
     proof: str = Field(default="", max_length=200)  # official website or email, for staff to check
@@ -295,17 +305,18 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
     name = " ".join(body.name.split())
     if rules.abusive(name) or rules.abusive(body.description) or rules.abusive(body.role):
         raise HTTPException(422, "choose a different name")
+    if body.proof.strip() and not rules.official_link(body.proof):
+        raise HTTPException(422, "the official link is a website or an email address")
     if not c.moderator:
         copied = (not named_only and rules.imitates(handle, _verified_names(db))) or rules.imitates(name, _verified_names(db))
         if copied:
             raise HTTPException(409, "too close to a verified community's name")
-    profile = _profile(db, c.uid)
-    limit = OFFICIAL_LIMIT if c.official else _limit_for(profile, "community")
+    _profile(db, c.uid)
+    limit = OFFICIAL_LIMIT if c.official else config.get("moderation")["communities_total"]
     cid = uuid.uuid4().hex[:20]
     handle_ref = db.collection("handles").document(handle)
     name_ref = _name_ref(db, name)
     community_ref = db.collection("communities").document(cid)
-    counter = _counter_ref(db, c.uid, "community")
     req = _request_ref(db, c.uid, body.request_id)
     fs = _fs()
 
@@ -318,8 +329,10 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
             raise HTTPException(409, "this handle is taken")
         if _name_taken(db, name, name_ref.get(transaction=txn).to_dict()):
             raise HTTPException(409, "another community has this name, choose a different one")
-        count_snap = counter.get(transaction=txn)
-        _take(txn, counter, count_snap, limit)
+        # Also the ones that were taken down, so removing one doesn't give a new try.
+        made = db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(limit + 1)
+        if sum(1 for _ in made.stream(transaction=txn)) >= limit:
+            raise HTTPException(429, f"you can make {limit} communities for now")
         now = _now()
         data = {"handle": handle, "name": name, "name_lc": name.lower(), "description": body.description.strip(),
                 "search_words": rules.search_words(name, handle), "owner_uid": c.uid, "admins": [], "kind": body.kind,
@@ -344,6 +357,9 @@ def get_community(cid: str, c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     d = _community(db, cid)
     out = community_out(cid, d, _follows(db, c.uid, cid))
+    if _is_admin(d, c.uid):  # "You: Staff", only for the people who run it
+        check = db.collection("community_checks").document(cid).get().to_dict() or {}
+        out["your_role"] = check.get("role", "") if check.get("by") == c.uid else ""
     out["role"] = "owner" if c.uid == d["owner_uid"] else "admin" if c.uid in d.get("admins", []) else "reader"
     # Its posts come to me because I follow the person who owns it (and I haven't stopped this one).
     from .people import follows_through_owner
@@ -557,6 +573,12 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
         return {"items": [], "next_before": None}
     db = backend.get().db
     fs = _fs()
+    from . import access
+    free = access.preview_limit(db, c)
+    if free is not None:
+        if before or not free:
+            return {"items": [], "next_before": None, "locked": True}
+        limit = min(limit, free)
     q = db.collection("publications").where(filter=fs.FieldFilter("status", "==", "ready"))
     if wanted:
         _ensure_keywords(db)
@@ -580,7 +602,10 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
             continue  # hidden or removed community
         have = set(d.get("keywords") or [])
         items.append(publication_out(s.id, d) | {"matched": [k for k in wanted if k in have]})
-    return {"items": items, "next_before": nxt}
+    if free is not None:  # "locked": there is more, and it opens with the details
+        access.remember_preview(db, c.uid, [i["id"] for i in items])
+        return {"items": items, "next_before": None, "locked": nxt is not None}
+    return {"items": items, "next_before": nxt, "locked": False}
 
 
 @router.get("/communities/{cid}/publications")
@@ -816,6 +841,14 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     if p["status"] != "draft":
         raise HTTPException(409, "this publication can't be published")
     extra_blocks: list = []
+    file_facts: dict[str, dict] = {}
+
+    def look_at(key: str, content: bytes, mime: str) -> None:
+        try:
+            file_facts[key] = rules.file_facts(content, mime)
+        except Exception:  # noqa: BLE001 - a file it can't look into: its details leave these out
+            log.info("no facts pid=%s %s", pid, key)
+
     per_file: dict[str, tuple[str, list]] = {}
     if p["kind"] == "file":
         data = be.read_blob(p["storage_path"], rules.MAX_FILE)
@@ -831,6 +864,7 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
         except Exception:
             blocks = []  # unreadable text (scan): notes still work, the check is just less sure
         per_file["f0"] = (p.get("title", ""), blocks)
+        look_at("f0", data, p["mime"])
         # Extra files of a multi-file post: each is checked the same way; their words feed hashtags and search
         # (the reader's blocks.json stays the main file's, so passage ids don't change).
         for i, f in enumerate(p.get("files") or []):
@@ -849,6 +883,7 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
                 found = []
             extra_blocks += found
             per_file[f"f{i + 1}"] = (f.get("name", ""), found)
+            look_at(f"f{i + 1}", fdata, f["mime"])
     else:
         blocks = rules.extract_blocks(p["text"].encode(), "text/plain")
     be.write_blob(f"communities/{p['community_id']}/publications/{pid}/blocks.json",
@@ -874,7 +909,7 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
         now = _now()
         txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified")),
                           "keywords": keywords, "hashtags": tags, "file_keywords": file_keywords,
-                          "file_words": file_words})
+                          "file_words": file_words, "file_facts": file_facts})
         tagstore.count(db, tags, d.get("kind", "other"), +1, batch=txn)
         txn.update(cref, {"publications": fs.Increment(1), "last_published_at": now})
         if cur.get("notify", True):
@@ -882,7 +917,7 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
                              "title": d["name"], "body": cur["title"], "created_at": now,
                              "data": {"type": "publication", "community_id": p["community_id"], "publication_id": pid}})
         cur.update(status="ready", published_at=now, keywords=keywords, hashtags=tags, file_keywords=file_keywords,
-                   file_words=file_words)
+                   file_words=file_words, file_facts=file_facts)
         return cur
 
     out = run(db.transaction())
@@ -895,6 +930,17 @@ def get_publication(pid: str, c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     p = _readable(db, pid, c)[1]
     return {"publication": publication_out(pid, p)}
+
+
+def alert(txn, db, uids: list[str], item_id: str, kind: str, community_id: str, title: str) -> None:
+    """One line in each person's Activity and a push that wakes their phone. Neither carries what was written."""
+    now = _now()
+    for uid in uids:
+        txn.set(db.collection("users").document(uid).collection("inbox").document(item_id),
+                {"kind": kind, "community_id": community_id, "title": title, "created_at": now, "read": False})
+    txn.set(db.collection("outbox").document(item_id),
+            {"kind": "users", "uids": uids, "status": "pending", "attempts": 0, "created_at": now,
+             "data": {"type": kind, "inbox_id": item_id, "community_id": community_id}})
 
 
 def _readable(db, pid: str, c: Caller) -> tuple[dict, dict]:
@@ -1108,13 +1154,17 @@ def my_questions(c: Caller = Depends(caller)) -> dict:
     return {"questions": [note_out(s.id, s.to_dict(), False) for s in q.stream()]}
 
 
+OLD_ALERTS = ("new_note", "note_reply")
+
+
 @router.get("/me/inbox")
-def inbox(c: Caller = Depends(caller)) -> dict:
+def inbox(every: bool = False, c: Caller = Depends(caller)) -> dict:
+    """[every]: also the kinds added on 22 Dec (new_question, question_answer), which apps before it show wrongly."""
     db = backend.get().db
     q = (db.collection("users").document(c.uid).collection("inbox")
          .order_by("created_at", direction=_fs().Query.DESCENDING).limit(100))
     return {"items": [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items()}}
-                      for s in q.stream()]}
+                      for s in q.stream() if every or s.to_dict().get("kind") in OLD_ALERTS]}
 
 
 @router.post("/me/inbox/{item_id}/read")
@@ -1529,7 +1579,7 @@ SCHEDULER_AUDIENCE = os.environ.get("SC_SCHEDULER_AUDIENCE", "")
 SCHEDULER_EMAIL = os.environ.get("SC_SCHEDULER_EMAIL", "")
 
 
-@router.post("/internal/outbox")
+@jobs.post("/internal/outbox")
 def outbox_job(authorization: str | None = Header(default=None)) -> dict:
     """Retry job for Cloud Scheduler (every few minutes), authenticated with a Google OIDC token."""
     if not SCHEDULER_AUDIENCE or not authorization or not authorization.startswith("Bearer "):
@@ -1567,13 +1617,14 @@ def parse_latest(raw: bytes | None) -> dict | None:
 
 @router.get("/app/look")
 def app_look(c: Caller = Depends(caller)) -> dict:
-    """Home's look, set by admins in DoRe Console (config/home), and the Free/Premium gate (config/switches),
-    with whether this person finished the dore sign-up (which opens Community while the gate is on)."""
+    """Home's look, set by admins in DoRe Console (config/home), and what is open for this person: "home" and
+    "community" in plan (see access.py). The app asks for this before its first page."""
+    from . import access
     db = backend.get().db
     me = db.collection("users").document(c.uid).get().to_dict() or {}
-    signed_up = bool((me.get("premium") or {}).get("signed_up_at"))
-    return {"home": config.get("home"), "plan": {"premium_gate": config.get("switches")["premium_gate"], "signed_up": signed_up},
-            "ink": _ink_for(db, c, me), "motion": config.get("motion")}
+    access.register(db, c, me)
+    return {"home": config.get("home"), "plan": access.plan(me),
+            "ink": _ink_for(db, c, me), "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat")}
 
 
 def _ink_for(db, c: Caller, me: dict) -> dict | None:
