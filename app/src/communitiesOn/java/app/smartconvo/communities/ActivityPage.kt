@@ -40,6 +40,8 @@ import app.smartconvo.ui.pressable
 /** One line of Activity. [Notice.title] is the file's name, or the community's for questions about a community. */
 internal fun noticeText(n: Notice): String = when (n.kind) {
     "new_comment" -> if (n.count > 1) "${n.count} new comments on ${n.title}" else "New comment on ${n.title}"
+    "useful" -> if (n.count > 1) "${n.count} people found ${n.title} useful" else "Someone found ${n.title} useful"
+    "new_follower" -> if (n.count > 1) "${n.count} new followers" else "You have a new follower"
     "comment_reply" -> "Someone answered you on ${n.title}"
     "new_question" -> "Someone asked about ${n.title}"
     "question_answer" -> "${n.title} answered your question"
@@ -52,6 +54,8 @@ internal fun noticeTarget(n: Notice): Pair<String, String>? = when (n.kind) {
     "new_comment", "comment_reply" -> n.publicationId?.let { "read" to "$it|${fileOfPassage(n.passage.orEmpty())}|${n.passage.orEmpty()}" }
     "new_question", "question_answer" -> "community" to "${n.communityId}|questions"
     "new_note" -> "notes" to n.communityId
+    "useful" -> n.publicationId?.let { "publication" to it }
+    "new_follower" -> "people" to "1"
     else -> null
 }
 

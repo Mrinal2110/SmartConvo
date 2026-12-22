@@ -962,6 +962,28 @@ def alert(txn, db, uids: list[str], item_id: str, kind: str, community_id: str, 
              "data": {"type": kind, "inbox_id": item_id, "community_id": community_id, **more}})
 
 
+def tally(db, uids: list[str], item_id: str, kind: str, who: str, community_id: str, title: str, **more) -> None:
+    """One quiet line in Activity that counts people until it is read ("5 people found Tides useful"); no push. Each person
+    counts once, so tapping on and off adds nothing. Who they are is kept only to count them and is never sent out."""
+    fs = _fs()
+    for uid in uids:
+        if uid == who:
+            continue
+        ref = db.collection("users").document(uid).collection("inbox").document(item_id)
+
+        @fs.transactional
+        def run(txn, ref=ref):
+            old = ref.get(transaction=txn).to_dict() or {}
+            seen = old.get("by") or []
+            if who in seen:
+                return
+            waiting = [] if old.get("read", True) else seen
+            txn.set(ref, {"kind": kind, "community_id": community_id, "title": title, "created_at": _now(), "read": False,
+                          "count": (old.get("count", 0) if waiting else 0) + 1, "by": [*seen, who][-500:], **more})
+
+        run(db.transaction())
+
+
 def _readable(db, pid: str, c: Caller) -> tuple[dict, dict]:
     snap = db.collection("publications").document(pid).get()
     if not snap.exists:
@@ -1184,7 +1206,7 @@ def inbox(every: bool = False, c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     q = (db.collection("users").document(c.uid).collection("inbox")
          .order_by("created_at", direction=_fs().Query.DESCENDING).limit(100))
-    items = [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items()}}
+    items = [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items() if k != "by"}}
              for s in q.stream() if every or s.to_dict().get("kind") in OLD_ALERTS]
     from .pages import _run_by
     return {"items": items, "show": bool(items) or bool(_run_by(db, c.uid))}

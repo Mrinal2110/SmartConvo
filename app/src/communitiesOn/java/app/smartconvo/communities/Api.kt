@@ -166,7 +166,7 @@ data class Photo(val url: String, val at: String)
 
 data class People(val followers: List<Person>, val following: List<Person>, val friends: List<Person>)
 
-data class PersonView(val person: Person, val communities: List<Community>, val posts: List<Publication>)
+data class PersonView(val person: Person, val communities: List<Community>, val posts: List<Publication>, val totals: Totals? = null)
 
 data class Profile(
     val name: String?, val username: String?, val bio: String, val keepFiles: String?, val setupDone: Boolean,
@@ -643,7 +643,7 @@ object Api {
 
     suspend fun personPage(username: String): PersonView {
         val o = call("GET", "/people/${enc(username)}")
-        return PersonView(person(o), o.optJSONArray("communities").map(::community), o.optJSONArray("posts").map(::publication))
+        return PersonView(person(o), o.optJSONArray("communities").map(::community), o.optJSONArray("posts").map(::publication), o.optJSONObject("totals")?.let(::totals))
     }
 
     suspend fun followPerson(username: String) = person(call("PUT", "/people/${enc(username)}/follow"))
@@ -882,17 +882,18 @@ object Api {
     }
 
     private fun totals(o: JSONObject?) = if (o == null) Totals() else
-        Totals(o.optInt("files"), o.optInt("pages"), o.optLong("words"), o.optInt("pictures"), o.optInt("tables"), o.optInt("topics"))
+        Totals(o.optInt("files"), o.optInt("pages"), o.optLong("words"), o.optInt("pictures"), o.optInt("tables"), o.optInt("topics"),
+            o.optJSONObject("types")?.let { t -> t.keys().asSequence().associateWith { t.optInt(it) } } ?: emptyMap())
 
     suspend fun myTotals(): MyTotals = call("GET", "/me/totals").let { o ->
         MyTotals(totals(o.optJSONObject("space")), totals(o.optJSONObject("community")), o.optInt("saved"), o.optInt("comments"), o.optInt("questions"),
             o.optInt("communities_run"), o.optInt("communities_following"), o.optInt("people_following"), o.optInt("followers"))
     }
 
-    /** My Space as six counts and nothing else; the server refuses anything more. */
+    /** My Space as counts and nothing else; the server refuses anything more. */
     suspend fun sendSpace(device: String, t: Totals) {
         call("PUT", "/me/space", JSONObject().put("device", device).put("files", t.files).put("pages", t.pages).put("words", t.words)
-            .put("pictures", t.pictures).put("tables", t.tables).put("topics", t.topics))
+            .put("pictures", t.pictures).put("tables", t.tables).put("topics", t.topics).put("types", JSONObject(t.types)))
     }
 
     /** The Privacy policy or the Terms. Public: no sign-in is sent. */

@@ -31,6 +31,8 @@ object CommunitiesEntry {
     /** Answer reports wait on the phone; this build has no account to send them with. */
     fun reportAnswer(report: org.json.JSONObject) {}
     val accountName: String? get() = null
+    val notifications: Boolean get() = false
+    fun setNotifications(on: Boolean) {}
     val accountEmail: String? get() = null
     val accountKind: String get() = "This phone only"
     val usageShared: Boolean get() = false

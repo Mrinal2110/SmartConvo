@@ -452,12 +452,14 @@ def test_my_space_sends_totals_and_nothing_else(club):
     row = {"device": "a" * 16, "files": 3, "pages": 40, "words": 9000, "pictures": 5, "tables": 2, "topics": 12}
     assert a.put("/me/space", row).status_code == 200
     assert a.put("/me/space", {**row, "files": 4}).json()["space"]["files"] == 4  # the same phone replaces its line
-    assert a.put("/me/space", {**row, "device": "b" * 16}).json()["space"] == {k: v * 2 + (k == "files") for k, v in row.items() if k != "device"}
+    assert a.put("/me/space", {**row, "device": "b" * 16}).json()["space"] == {k: v * 2 + (k == "files") for k, v in row.items() if k != "device"} | {"types": {}}
     assert a.put("/me/space", {**row, "names": ["Rent agreement.pdf"]}).status_code == 422
     assert a.put("/me/space", {**row, "files": -1}).status_code == 422
+    assert a.put("/me/space", {**row, "types": {"Rent agreement": 1}}).status_code == 422
+    assert a.put("/me/space", {**row, "types": {"pdf": 3}}).json()["space"]["types"] == {"pdf": 3}
     for i in range(12):
         r = a.put("/me/space", {**row, "device": f"{i:016x}"})
-    assert r.json()["space"]["files"] == 4 + 3 * 13
+    assert r.json()["space"]["files"] == 3 * 14
     t = a.get("/me/totals").json()
     assert t["space"]["pages"] == 40 * 14 and t["community"]["files"] == 0 and t["communities_following"] == 0
 
@@ -471,11 +473,30 @@ def test_totals_count_what_is_up_in_my_communities(club):
     assert s["communities_following"] == 1 and s["comments"] >= 1
 
 
+def test_useful_and_followers_are_counted_quietly(club):
+    owner, pid = club["owner"], club["post"]["id"]
+    assert owner.put("/me/profile", {"name": "Club Owner", "username": "club_owner"}).status_code == 200
+    pushes = len(list(club["be"].db.collection("outbox").stream()))
+    fans = [Account(club["client"], f"fan{i}", old=True) for i in range(2)]
+    for f in (*fans, fans[0]):
+        assert f.put(f"/publications/{pid}/useful").status_code == 200
+        assert f.delete(f"/publications/{pid}/useful").status_code == 200
+        assert f.put("/people/club_owner/follow").status_code == 200
+    owner.put(f"/publications/{pid}/useful")  # one's own bulb is no news
+    r = owner.get("/me/inbox", params={"every": "true"}).json()
+    lines = {x["kind"]: x for x in r["items"]}
+    assert lines["useful"]["count"] == 2 and lines["new_follower"]["count"] == 2
+    assert "by" not in lines["useful"] and fans[0].uid not in str(r)
+    assert len(list(club["be"].db.collection("outbox").stream())) == pushes
+    t = fans[0].get("/people/club_owner").json()["totals"]
+    assert t["files"] == 1 and t["types"] == {"text": 1} and t["words"] > 10
+
+
 def test_privacy_and_terms_are_public_and_editable(club):
     from smartcloud.communities import config
     client = club["client"]
     r = client.get("/v1/legal/privacy")
-    assert r.status_code == 200 and r.json()["title"] == "Privacy policy" and "stay on your phone" in r.json()["text"]
+    assert r.status_code == 200 and r.json()["title"] == "Privacy policy" and "text stay on your phone" in r.json()["text"]
     assert client.get("/v1/legal/other").status_code == 404
     db = club["be"].db
     db.collection("config").document("legal").set({"terms": "# Rules\n<script>x</script>"})
@@ -483,7 +504,7 @@ def test_privacy_and_terms_are_public_and_editable(club):
     try:
         page = client.get("/terms").text
         assert "<h2>Rules</h2>" in page and "&lt;script&gt;" in page and "<script>" not in page
-        assert "What dore is" in client.get("/privacy").text  # the other one keeps its text
+        assert "What this covers" in client.get("/privacy").text  # the other one keeps its text
     finally:
         db.collection("config").document("legal").delete()
         config.invalidate()

@@ -13,6 +13,7 @@ Everything is deleted with the account or the community (api.delete_me calls era
 import struct
 import uuid
 from datetime import timedelta
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -392,6 +393,7 @@ def profile_numbers(db, c: Caller, cids: list[str]) -> dict:
 # ---------------------------------------------------------------- own totals
 
 SPACE = ("files", "pages", "words", "pictures", "tables", "topics")
+TYPES = ("pdf", "word", "sheet", "slides", "book", "text", "picture", "other")
 DEVICES_MAX = 10
 
 
@@ -406,11 +408,24 @@ class SpaceIn(BaseModel):
     pictures: int = Field(ge=0, le=10_000_000)
     tables: int = Field(ge=0, le=10_000_000)
     topics: int = Field(ge=0, le=1_000_000)
+    types: dict[Literal["pdf", "word", "sheet", "slides", "book", "text", "picture", "other"], Annotated[int, Field(ge=0, le=100_000)]] = {}  # how many files of each kind
 
 
 def _add(rows) -> dict:
     rows = list(rows)
-    return {k: sum(int(r.get(k) or 0) for r in rows) for k in SPACE}
+    types = {t: sum(int((r.get("types") or {}).get(t) or 0) for r in rows) for t in TYPES}
+    return {k: sum(int(r.get(k) or 0) for r in rows) for k in SPACE} | {"types": {t: n for t, n in types.items() if n}}
+
+
+def file_type(kind: str, mime: str | None) -> str:
+    m = mime or ""
+    if kind == "text" or m.startswith("text/plain"):
+        return "text"
+    for t, words in (("pdf", ("pdf",)), ("sheet", ("sheet", "excel", "csv")), ("slides", ("presentation", "powerpoint")), ("book", ("epub",)),
+                     ("word", ("word", "rtf", "opendocument.text")), ("picture", ("image/",))):
+        if any(w in m for w in words):
+            return t
+    return "other"
 
 
 @router.put("/me/space")
@@ -423,7 +438,7 @@ def put_space(body: SpaceIn, c: Caller = Depends(caller)) -> dict:
     @fs.transactional
     def run(txn):
         space = dict((ref.get(transaction=txn).to_dict() or {}).get("space") or {})
-        space[body.device] = {k: getattr(body, k) for k in SPACE} | {"at": _now()}
+        space[body.device] = {k: getattr(body, k) for k in SPACE} | {"types": dict(body.types), "at": _now()}
         while len(space) > DEVICES_MAX:  # the two oldest phones become one line; nothing is lost from the total
             a, b = sorted(space, key=lambda k: space[k]["at"])[:2]
             space[b] = _add([space.pop(a), space[b]]) | {"at": space[b]["at"]}
@@ -439,17 +454,19 @@ def put_space(body: SpaceIn, c: Caller = Depends(caller)) -> dict:
 def community_totals(docs: dict[str, dict]) -> dict:
     """The same six counts for files that are up in communities. A number a file doesn't have (a scan's words, a PDF's
     tables) counts as none."""
-    out, topics = dict.fromkeys(SPACE, 0), set()
+    out, topics, types = dict.fromkeys(SPACE, 0), set(), {}
     for p in docs.values():
         extra = p.get("files") or []
         out["files"] += 1 + len(extra)
+        for t in [file_type(p.get("kind", ""), p.get("mime")), *(file_type("file", f.get("mime")) for f in extra)]:
+            types[t] = types.get(t, 0) + 1
         out["pages"] += sum(int(f.get("pages") or 0) for f in (p, *extra))
         out["words"] += sum(int(n or 0) for n in (p.get("file_words") or {}).values())
         for f in (p.get("file_facts") or {}).values():
             out["pictures"] += int(f.get("pictures") or 0)
             out["tables"] += int(f.get("tables") or 0)
         topics |= {t.lower() for t in p.get("hashtags") or []}
-    return {**out, "topics": len(topics)}
+    return {**out, "topics": len(topics), "types": types}
 
 
 @router.get("/me/totals")

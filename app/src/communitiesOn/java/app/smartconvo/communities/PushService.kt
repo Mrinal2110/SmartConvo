@@ -77,8 +77,20 @@ object PushTokens {
 
     /** Turns alerts on (following a community, or creating one) and registers this phone. */
     fun enable() {
+        if (prefs?.getBoolean("off", false) == true) return // turned off in Settings: following something doesn't turn it on again
         prefs?.edit()?.putBoolean("alerts", true)?.apply()
         register()
+    }
+
+    /** Settings > Notifications on this phone. Off: the phone gives up its address, so nothing is sent to it; Activity still has every line. */
+    fun set(on: Boolean) {
+        prefs?.edit()?.putBoolean("alerts", on)?.putBoolean("off", !on)?.apply()
+        scope.launch {
+            runCatching {
+                if (!on) Dore.messaging()?.deleteToken()?.await()
+                else { register(); Api.following().first.forEach { subscribe(Api.follow(it.id), true) } } // the topics went with the old address
+            }
+        }
     }
 
     fun register(token: String? = null) {

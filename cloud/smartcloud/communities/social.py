@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from ..auth import require_app
 from . import backend, rules
 from .api import (_community, _counter_ref, _follows, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
-                  _take, alert, Caller, caller, community_out, drain_outbox, full_account, KIND_PATTERN, publication_out,
+                  _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, KIND_PATTERN, publication_out,
                   shown_name)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
@@ -332,7 +332,7 @@ def _set_mark(pid: str, kind: str, on: bool, c: Caller) -> dict:
     """Adds or takes back one mark; the upload's counter changes in the same transaction, never below zero."""
     db = backend.get().db
     fs = _fs()
-    _, p = _open_to_all(db, pid, c)
+    d, p = _open_to_all(db, pid, c)
     mref = db.collection("marks").document(f"{c.uid}_{pid}_{kind}")
     pref = db.collection("publications").document(pid)
     field = MARKS[kind]
@@ -351,9 +351,13 @@ def _set_mark(pid: str, kind: str, on: bool, c: Caller) -> dict:
             if cur > 0:
                 txn.update(pref, {field: fs.Increment(-1)})
                 cur -= 1
-        return {"kind": kind, "on": on, "count": max(0, cur)}
+        return {"kind": kind, "on": on, "count": max(0, cur)}, on and not had
 
-    return run(db.transaction())
+    out, new = run(db.transaction())
+    if new and kind == "useful":
+        tally(db, list(dict.fromkeys([d["owner_uid"], *(d.get("admins") or [])]))[:20], f"u_{pid}", "useful", c.uid, p["community_id"], p.get("title", ""),
+              publication_id=pid)
+    return out
 
 
 @router.put("/publications/{pid}/useful")

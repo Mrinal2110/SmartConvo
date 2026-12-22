@@ -340,6 +340,14 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 }
                 Api.lastPostsRaw?.let { prefs.edit().putString("feed", it).apply() }
                 val got = page.items.map { (p, m) -> HomePost(Seen.keep(p), reasonFor(m), m) }.toMutableList()
+                // Pulled down with posts on screen: only what is newer goes in above them, so nothing jumps and the older
+                // pages stay. Posts taken down since then leave. A whole new page (a long time away) starts over instead.
+                val here = posts
+                val oldest = got.lastOrNull()?.p?.publishedAt
+                if (refresh > 0 && keywords == HomeCache.keywords && !page.locked && oldest != null && here.any { h -> got.any { it.p.id == h.p.id } }) {
+                    show(got + here.filter { (it.p.publishedAt ?: "") < oldest })
+                    return@coroutineScope
+                }
                 more = page.next; ended = page.locked
                 show(got)
                 for (n in 1 until look.pages) {

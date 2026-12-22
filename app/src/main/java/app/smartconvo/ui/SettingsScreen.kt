@@ -137,6 +137,15 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
 
                 CommunitiesEntry.StaffConsoleRow()
 
+                if (CommunitiesEntry.ENABLED) Section("Notifications") {
+                    var alerts by remember { mutableStateOf(CommunitiesEntry.notifications) }
+                    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+                    SwitchRow("Notifications", "Answers, comments and new posts. Activity in the app keeps every line either way.", alerts) {
+                        alerts = it; CommunitiesEntry.setNotifications(it)
+                        if (it && android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+
                 Section("Your data") {
                     // 0.9.3 keeps files on the phone only: a statement, not a choice.
                     SetRow("Your files", "Never leave this phone", chevron = false) {}
