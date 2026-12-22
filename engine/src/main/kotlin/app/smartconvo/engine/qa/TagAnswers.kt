@@ -45,6 +45,13 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         if (docs.size < 2) return null
         val q = question.trim()
         if (COMPARE_FILES.containsMatchIn(q)) { focus = null; return compareFiles(docs) }
+        // "What about the other one?" after a question on one of two files.
+        if (OTHER_FILE.containsMatchIn(q) && focus != null && docs.size == 2) {
+            val other = docs.first { it.docId != focus }
+            val own = q.replace(OTHER_FILE, "").replace(LEAD_IN, "").trim(' ', '?', '.')
+            val again = if (Text.contentTokens(own).any { it !in ABOUT_FILES }) own.replace(Regex("(?i)\\s+(?:in|of|for|from|at)$"), "") + "?" else lastBase ?: return null
+            return ask(other, again).takeIf(::ok)?.also { focus = other.docId; lastBase = again }?.let { named(other, it) }
+        }
         if (route in WHOLE_ROUTES || whole.outcome == Outcome.UNSUPPORTED) return null
         val asked = parse(q)
         // "Which agreement has the lower deposit?" already weighed the files against each other.
@@ -54,11 +61,6 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         var words = Text.contentTokens(asked.base).filter { it !in ABOUT_FILES }.distinct()
         // "How long is the agreement?": nothing but the files' own kind to go by.
         if (docs.none { d -> words.any { has(idx, d, it) } }) words = Text.contentTokens(asked.base).distinct()
-        if (OTHER_FILE.containsMatchIn(q) && focus != null && docs.size == 2) {
-            val other = docs.first { it.docId != focus }
-            val again = (words.takeIf { it.isNotEmpty() }?.let { asked.base } ?: lastBase) ?: return null
-            return ask(other, again).takeIf(::ok)?.also { focus = other.docId }?.let { named(other, it) }
-        }
         if (words.isEmpty()) return null
 
         // A file named in the question.
@@ -173,7 +175,14 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
 
     // ------------------------------------------------------------------ one file
 
-    private fun ask(d: DocumentRevision, q: String): AnswerRecord = engines.getOrPut(d.docId) { engineFor(d.docId) }.ask(q)
+    private fun ask(d: DocumentRevision, q: String): AnswerRecord {
+        val engine = engines.getOrPut(d.docId) { engineFor(d.docId) }
+        val a = engine.ask(q)
+        if (ok(a)) return a
+        // "How long is the quote valid?", put to one file: the quote is the file itself.
+        val self = q.replace(THIS_FILE, "it")
+        return if (self == q) a else engine.ask(self).takeIf(::ok) ?: a
+    }
 
     private fun ok(a: AnswerRecord) = (a.outcome == Outcome.ANSWERED || a.outcome == Outcome.CALCULATED) && a.citations.isNotEmpty()
 
@@ -315,13 +324,16 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         private val ABOUT_FILES = setOf("file", "document", "doc", "pdf", "paper", "agreement", "contract", "offer", "letter", "one", "both", "each", "all", "every", "compare", "comparison", "difference", "different", "two", "these", "tag", "folder", "other")
 
         private const val KIND = "(?:files?|documents?|docs?|pdfs?|papers?|agreements?|contracts?|letters?|offers?|invoices?|bills?|quotes?|quotations?|policies|reports?|statements?|payslips?|leases?|resumes?|ones?|them|two)"
-        private val EACH = Regex("(?i)\\s+(?:in|of|from|across|between|for|on|under)\\s+(?:each|both|all|every|either|(?:these|the|those)\\s+(?:two|three|both|$KIND))\\b(?:\\s+(?:of|the|these|those|them|two|three|$KIND))*\\s*$|\\s+(?:in|of|from|for)\\s+(?:them|each)\\s*$")
+        private const val KINDS = "(?:files|documents|docs|pdfs|papers|agreements|contracts|letters|offers|invoices|bills|quotes|quotations|policies|reports|statements|payslips|leases|resumes|ones)"
+        private val EACH = Regex("(?i)\\s+(?:in|of|from|across|between|for|on|under)\\s+(?:each|both|all|every|either|(?:these|the|those)\\s+(?:two|three|both|$KINDS))\\b(?:\\s+(?:of|the|these|those|them|two|three|$KIND))*\\s*$|\\s+(?:in|of|from|for)\\s+(?:them|each)\\s*$")
         private val COMPARE_FILES = Regex("(?i)^\\s*(?:can you |could you |please )*(?:compare|contrast)(?:\\s+(?:both|all|the|these|those|this|my|two|three|of|$KIND|with|and|each|other|together))*\\s*[?.!]*$|\\b(?:difference|differences|different)\\s+(?:between|in|about)\\s+(?:(?:both|all|the|these|those|my|two|three|of)\\s+)*$KIND\\s*[?.!]*$|^\\s*how (?:are|do) (?:(?:both|all|the|these|those|my|two)\\s+)*(?:$KIND\\s+)?differ(?:ent)?\\s*[?.!]*$|^\\s*what(?:'s| is) (?:the )?differen(?:t|ce)\\s*[?.!]*$")
         private val COMPARE = Regex("(?i)^(?:can you |could you |please )*compare\\s+(.+)$")
         private val DIFFERENCE = Regex("(?i)\\bdifference\\s+(?:in|between|of)\\s+(.+)$")
         private val WHICH = Regex("(?i)^(?:and )?which\\s+((?:\\w+\\s+)?\\w+?)\\s+(?:(has|have|is|are|gives?|offers?|pays?|charges?|asks?)\\s+)(?:for\\s+)?(?:the\\s+|a\\s+)?(higher|highest|lower|lowest|more|most|less|least|bigger|biggest|larger|largest|smaller|smallest|longer|longest|shorter|shortest|cheaper|cheapest|costlier)\\b\\s*(.*)$")
         private val LEAST = setOf("lower", "lowest", "less", "least", "smaller", "smallest", "shorter", "shortest", "cheaper", "cheapest")
         private val OTHER_FILE = Regex("(?i)\\b(?:the )?other (?:one|file|document|agreement|offer|contract)\\b")
+        private val THIS_FILE = Regex("(?i)\\b(?:the|this|my|each)\\s+(?:file|document|agreement|contract|letter|offer|invoice|bill|quote|quotation|policy|report|statement|payslip|lease)\\b(?!\\s+(?:number|no|date|amount|total|value|id)\\b)")
+        private val LEAD_IN = Regex("(?i)^(?:and |so |ok |now )*(?:what about|how about|and|what's|what is)?\\s*")
         private val FOLLOW_UP = Regex("(?i)^(?:and|what about|how about|also)\\b|\\b(?:it|its|he|she|his|her|their|they|this|that)\\b")
         private val PREPOSITION = Regex("(?i)\\s+(?:in|at|for|of|from|on|with|by)\\s+")
         private val PLACE_KINDS = listOf("flat", "house", "home", "shop", "office", "apartment", "property", "place", "unit", "room", "invoice", "bill", "quote", "quotation", "handbook", "manual", "policy", "lease", "report", "statement", "job", "company").map(Text::stem).toSet()

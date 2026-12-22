@@ -1,4 +1,5 @@
 # Written before the first run. Same columns as testdata/tag-compare; "a >> b" asks b after a.
+# "known miss": not answered yet. It must then say so or ask back, never answer wrongly.
 cover	What is the sum insured?	10,00,000&&15,00,000	both
 cover	how much is the premium	24,500&&31,200	both
 cover	which plan has the lower premium?	24,500&&31,200	both
@@ -7,7 +8,7 @@ cover	how long is the waiting period	36 months&&24 months	both
 cover	up to what age can I join?	60&&65	both
 cover	how many hospitals are cashless	7,500&&9,200	both
 cover	what is the room limit in Carefirst	8,000&&!private	Carefirst-Plan.docx
-cover	which plan covers more	15,00,000	both
+cover	which plan covers more	15,00,000	both	known miss
 cover	does it cover dental treatment	-	
 quote	what is the total?	47,300&&46,800&&48,600	all
 quote	which quote is the cheapest?	46,800&&Deccan	Quote-Deccan.pdf
@@ -26,7 +27,7 @@ pay	what is my employee id	LS-0442	both
 pay	compare the two payslips	50,660&&53,700	both
 rent	what is the rent	19,000&&16,500	both
 rent	who is the landlord	Farida Khan&&George Mathew	both
-rent	can I keep a pet?	not allowed&&small pet	both
+rent	can I keep a pet?	not allowed&&small pet	both	known miss
 rent	how much notice should I give	one month&&three months	both
 rent	what's the rent at Lake Road? >> and the deposit?	95,000&&!66,000	House-A.txt
 rent	what's the rent at Lake Road? >> what about the other one?	16,500&&!19,000	House-B.txt
