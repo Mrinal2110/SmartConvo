@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 data class MotionSettings(
     val typeOn: Boolean = true, val typeLps: Int = 45, val typeMaxMs: Int = 1800,
     val planeMs: Int = 900, val planeCloseMs: Int = 900, val hideBtnMs: Int = 2000, val spaceLines: Boolean = true,
+    /** A My Space row growing into its details, and how long Delete is held. */
+    val detailsMs: Int = 380, val deleteHoldMs: Int = 2000, val tagDriftS: Int = 14,
 )
 
 /** Chat with a file, set by admins in DoRe Console (App look > Chat). The two switches count until the person changes theirs. */

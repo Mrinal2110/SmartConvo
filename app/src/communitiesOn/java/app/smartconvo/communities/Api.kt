@@ -61,6 +61,8 @@ data class PostFile(
     val views: Int = 0, val comments: Int = 0, val words: Int? = null, val keywords: List<String> = emptyList(),
     /** How many tables and pictures it has (null: not known), and how many people keep it in My Space. */
     val tables: Int? = null, val pictures: Int? = null, val saves: Int = 0,
+    /** The person who posted it deleted this file. The post stays, and the file can't be opened, saved or downloaded. */
+    val gone: Boolean = false,
 )
 
 /** A post I bookmarked files of. [files]: which ones; null = all of them (an older cloud saves whole posts). */
@@ -357,7 +359,7 @@ object Api {
                 f.optInt("index"), f.optString("name"), f.str("mime"), f.optLong("size"), if (!f.has("pages") || f.isNull("pages")) null else f.optInt("pages"),
                 f.optInt("views"), f.optInt("comments"), f.optInt("words").takeIf { it > 0 },
                 f.optJSONArray("keywords")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter(String::isNotBlank) } ?: emptyList(),
-                f.intOrNull("tables"), f.intOrNull("pictures"), f.optInt("saves"),
+                f.intOrNull("tables"), f.intOrNull("pictures"), f.optInt("saves"), f.optBoolean("gone"),
             )
         },
         o.optBoolean("allow_ask", true),
@@ -487,6 +489,7 @@ object Api {
             typeOn = o.optBoolean("type_on", d.typeOn), typeLps = i("type_lps", d.typeLps, 10, 120), typeMaxMs = i("type_max_ms", d.typeMaxMs, 500, 5000),
             planeMs = i("plane_ms", d.planeMs, 300, 3000), planeCloseMs = i("plane_close_ms", d.planeCloseMs, 0, 3000),
             hideBtnMs = i("hide_btn_ms", d.hideBtnMs, 500, 10000), spaceLines = o.optBoolean("space_lines", d.spaceLines),
+            detailsMs = i("details_ms", d.detailsMs, 0, 1500), deleteHoldMs = i("delete_hold_ms", d.deleteHoldMs, 500, 5000), tagDriftS = i("tag_drift_s", d.tagDriftS, 4, 60),
         )
     }
 
@@ -840,6 +843,13 @@ object Api {
         call("PUT", "/me/profile", JSONObject().put("name", name).put("username", username))
 
     suspend fun withdraw(publicationId: String) { call("DELETE", "/publications/$publicationId") }
+
+    /** Deletes one file of my post. The post, its comments and its other files stay. */
+    suspend fun deleteFile(publicationId: String, file: Int): Publication =
+        Seen.keep(publication(call("DELETE", "/publications/$publicationId/files/$file").getJSONObject("publication")))
+
+    /** Which QR code this app was installed with (see BuildConfig.INSTALL_CODE). */
+    suspend fun cameBy(code: String) { call("PUT", "/me/came-by", JSONObject().put("code", code)) }
 
     /** File [index] of a post (0 = main file): its name, type and checked bytes, for the post sheet's Download. */
     suspend fun downloadFile(p: Publication, index: Int): PickedFile {

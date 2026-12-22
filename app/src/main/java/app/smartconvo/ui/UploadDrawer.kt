@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -42,11 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -61,10 +59,9 @@ import kotlinx.coroutines.delay
  * What one upload flight shows (round 1, CHANGES.md items 12 and 13). One flight per screen; the owner builds it from
  * its own progress (My Space imports or a Community upload) and clears it when the flight is over.
  *
- * [step] is plain step text, never a percentage ("Copying in", "Reading the pages", "Uploading"). [words] drift past
- * the plane: on Community the chosen category's keywords, on My Space the person's own hashtags; never words read
+ * [step] says what is happening ("Copying in", "Reading the pages", "Uploading") beside the percentage. [words] drift by: on Community the chosen category's keywords, on My Space the person's own hashtags; never words read
  * from the file (Master, 20 Dec). [failure] turns the drawer into the plain failure state: one line and up to two
- * buttons, and a tucked drawer reopens by itself. [finished]: the plane reaches the far side and the drawer closes.
+ * buttons, and a tucked drawer reopens by itself. [finished]: the bar fills and the drawer closes.
  */
 internal data class Flight(
     val title: String,
@@ -80,8 +77,11 @@ internal data class Flight(
     val secondary: Pair<String, () -> Unit>? = null,
 )
 
+/** "45%", and 100% only when it really is done. */
+private fun percent(f: Flight): String = "${if (f.finished) 100 else (f.progress * 100).toInt().coerceIn(0, 99)}%"
+
 /**
- * The paper-plane upload drawer. An ink drawer at the top of the screen; it never tucks by itself. After 2 s a Hide
+ * The upload drawer (Bru, 21 Dec: no paper plane; hashtags going by, the percentage, then done). An ink drawer at the top of the screen; it never tucks by itself. After 2 s a Hide
  * button appears (or swipe up) and it shrinks to a small pill at the top; tap the pill to reopen. Only the drawer (or
  * the pill when tucked) takes taps. Reduced motion: no drift, bob or loop, the drawer only fades.
  */
@@ -95,7 +95,7 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
     LaunchedEffect(flight?.title, running) { canHide = false; if (running) { delay(MotionGate.settings.hideBtnMs.toLong()); canHide = true } }
     // A failure, or anything dore needs from the person, is asked in the open drawer.
     LaunchedEffect(flight?.failure) { if (flight?.failure != null) tucked = false }
-    // Finished (Master, 20 Dec): the plane reaches the far side and the drawer closes. No tick, no pause.
+    // Finished: it says Done at 100% for a moment, then closes.
     LaunchedEffect(flight?.finished) { if (flight?.finished == true) { if (!reduce) delay(MotionGate.settings.planeCloseMs.toLong()); tucked = false; onGone() } }
     LaunchedEffect(flight == null) { if (flight == null) tucked = false }
 
@@ -135,13 +135,14 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
                             color = paper.copy(alpha = 0.72f), fontSize = 13.sp, lineHeight = 18.sp,
                         )
                     }
+                    if (f.failure == null) Text(percent(f), color = paper, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                     if (canHide && running) Text(
                         "Hide", color = paper, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).pressable(label = "Hide the upload") { tucked = true }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).pressable(label = "Hide the upload") { tucked = true }.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
                 if (f.failure == null) {
-                    Flightpath(if (f.finished) 1f else f.progress, f.words, paper, reduce)
+                    DriftingTags(f.words, paper, reduce)
                     val shown by animateFloatAsState(f.progress.coerceIn(0.04f, 1f), if (reduce) snap<Float>() else tween<Float>(500), label = "flight")
                     LinearProgressIndicator(
                         progress = { shown }, modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).semantics { contentDescription = f.step },
@@ -163,73 +164,41 @@ internal fun UploadDrawer(flight: Flight?, modifier: Modifier = Modifier, onGone
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Plane(paper, Modifier.size(width = 20.dp, height = 15.dp), edge = ink)
-                Spacer(Modifier.width(8.dp))
-                Text(if (f.files > 1) "${f.file} of ${f.files}" else f.step, color = paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (f.files > 1) "${f.file} of ${f.files} · ${percent(f)}" else percent(f), color = paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
     }
 }
 
-/** The plane crossing left to right, easing toward the real progress, with the words drifting past in three depths. */
+/** The hashtags drifting by from right to left on one line, each as wide as its word, with the ends fading into the drawer. */
 @Composable
-private fun Flightpath(progress: Float, words: List<String>, paper: androidx.compose.ui.graphics.Color, reduce: Boolean) {
-    val at by animateFloatAsState(progress.coerceIn(0f, 1f), if (reduce) snap<Float>() else tween<Float>(MotionGate.settings.planeMs, easing = Smooth), label = "plane")
-    val drift = if (reduce) null else rememberInfiniteTransition(label = "drift")
-    val t = drift?.animateFloat(0f, 1f, infiniteRepeatable(tween(9_000, easing = LinearEasing), RepeatMode.Restart), label = "t")
-    val bob = drift?.animateFloat(-1f, 1f, infiniteRepeatable(tween(1_400), RepeatMode.Reverse), label = "bob")
-    Box(Modifier.fillMaxWidth().height(54.dp)) {
-        if (t != null && words.isNotEmpty()) {
-            val shown = words.distinct().take(9)
-            shown.forEachIndexed { i, w ->
-                val depth = i % 3
-                val speed = 1f + depth * 0.6f
-                val x = 1f - ((t.value * speed + i / shown.size.toFloat()) % 1f)
-                Text(
-                    Keywords.tag(w), color = paper.copy(alpha = 0.18f + depth * 0.14f), fontSize = (11 + depth * 2).sp, maxLines = 1,
-                    modifier = Modifier.align(Alignment.TopStart).padding(top = (6 + depth * 14).dp)
-                        .layoutFraction(x),
+private fun DriftingTags(words: List<String>, paper: androidx.compose.ui.graphics.Color, reduce: Boolean) {
+    val shown = words.distinct().take(12)
+    if (shown.isEmpty()) return
+    val line: @Composable () -> Unit = {
+        Row { shown.forEach { w -> Text(Keywords.tag(w), color = paper.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 18.dp)) } }
+    }
+    if (reduce) { Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).clipToBounds()) { line() }; return }
+    val t = rememberInfiniteTransition(label = "drift").animateFloat(0f, 1f, infiniteRepeatable(tween(MotionGate.settings.tagDriftS * 1000, easing = LinearEasing), RepeatMode.Restart), label = "t")
+    // Two copies side by side, moved by exactly one copy's width, so the loop has no seam.
+    Box(
+        Modifier.fillMaxWidth().padding(vertical = 12.dp).clipToBounds()
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(0f to androidx.compose.ui.graphics.Color.Transparent, 0.08f to androidx.compose.ui.graphics.Color.Black,
+                        0.92f to androidx.compose.ui.graphics.Color.Black, 1f to androidx.compose.ui.graphics.Color.Transparent),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
                 )
-            }
+            },
+    ) {
+        Layout({ line(); line(); line() }) { found, limits ->
+            val each = found.map { it.measure(androidx.compose.ui.unit.Constraints()) }
+            val w = each[0].width.coerceAtLeast(1)
+            layout(limits.maxWidth, each[0].height) { each.forEachIndexed { i, p -> p.placeWithLayer((i * w), 0) { translationX = -t.value * w } } }
         }
-        Plane(
-            paper,
-            // Position first, then size: sized first, the plane was measured 0 wide and never showed (build 115).
-            Modifier.align(Alignment.CenterStart).layoutFraction(at, dy = (bob?.value ?: 0f) * 3f).size(width = 36.dp, height = 27.dp),
-        )
-    }
-}
-
-/** Places a child at a fraction of the parent's width (and a small vertical nudge in dp). */
-private fun Modifier.layoutFraction(fraction: Float, dy: Float = 0f): Modifier = this.then(
-    Modifier.layout { measurable, constraints ->
-        val p = measurable.measure(constraints.copy(minWidth = 0))
-        layout(p.width, p.height) {
-            val parent = constraints.maxWidth.takeIf { it != androidx.compose.ui.unit.Constraints.Infinity } ?: p.width
-            p.place(((parent - p.width) * fraction).toInt(), (dy * density).toInt())
-        }
-    },
-)
-
-/** The approved paper plane (upload-spines/paper-plane-upload-test.html): three folded panels on a 64 x 48 grid. */
-@Composable
-private fun Plane(color: androidx.compose.ui.graphics.Color, modifier: Modifier, edge: androidx.compose.ui.graphics.Color = TextHi) {
-    Canvas(modifier) {
-        val sx = size.width / 64f; val sy = size.height / 48f
-        fun panel(vararg pts: Float) = Path().apply {
-            moveTo(pts[0] * sx, pts[1] * sy)
-            var k = 2
-            while (k < pts.size) { lineTo(pts[k] * sx, pts[k + 1] * sy); k += 2 }
-            close()
-        }
-        val line = Stroke(width = 2.2f * sx, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-        val fold = color.copy(alpha = 0.78f)
-        listOf(
-            panel(62f, 6f, 4f, 21f, 24f, 29f) to color,
-            panel(62f, 6f, 24f, 29f, 29f, 43f, 37f, 33f) to fold,
-            panel(62f, 6f, 37f, 33f, 52f, 39f) to color,
-        ).forEach { (p, fill) -> drawPath(p, fill); drawPath(p, edge, style = line) }
     }
 }
 

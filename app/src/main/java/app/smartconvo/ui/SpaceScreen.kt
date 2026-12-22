@@ -135,6 +135,7 @@ import kotlin.math.roundToInt
 private sealed interface DocSheet {
     data class Actions(val doc: DocumentRevision) : DocSheet
     data class Nickname(val doc: DocumentRevision) : DocSheet
+    data class Rename(val doc: DocumentRevision) : DocSheet
     data class NameFolder(val docIds: Set<String>, val folderId: String? = null, val ask: Boolean = false) : DocSheet
     data class MoveTo(val docIds: Set<String>) : DocSheet
     data class FolderMenu(val folderId: String, val inside: Boolean) : DocSheet
@@ -236,7 +237,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     // A light hairline between rows, the same grey as the lines between Home posts (Master, 20 Dec).
                     if (i > 0 && MotionGate.settings.spaceLines) Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(Line))
                     if (r is SavedFile) {
-                        SavedFileRow(r, whenLabel(r.savedAtMillis), Modifier.riseIn(3 + i.coerceAtMost(8)),
+                        SavedFileRow(r, whenLabel(r.savedAtMillis), rowMotion().riseIn(3 + i.coerceAtMost(8)),
                             onRemove = { app.smartconvo.communities.CommunitiesEntry.unsave(r.id) }) { nav.push(Dest.Extra("saved-file", r.id)) }
                         return@itemsIndexed
                     }
@@ -244,7 +245,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         val p = r as Pair<*, *>
                         val f = p.first as Folder
                         val h = p.second as app.smartconvo.data.ChatSummary
-                        TagChatRow(vm, f, h, Modifier.riseIn(3 + i.coerceAtMost(8))) { onAsk(Scope.InFolder(f.id)) }
+                        TagChatRow(vm, f, h, rowMotion().riseIn(3 + i.coerceAtMost(8))) { onAsk(Scope.InFolder(f.id)) }
                         return@itemsIndexed
                     }
                     val d = r
@@ -256,8 +257,8 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         onToggle = { opened = if (opened == d.docId) null else d.docId },
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selected.isNotEmpty()) toggle(d.docId) else sheet = DocSheet.Actions(d) },
                         onTag = { sheet = DocSheet.MoveTo(setOf(d.docId)) }, onDelete = { confirmDelete = d },
-                        onSource = { ordinal -> nav.push(SourceJump.block(vm, d.docId, ordinal)) },
-                        modifier = Modifier.riseIn(3 + i.coerceAtMost(8)),
+                        onRead = { onRead(d.docId) }, onHeldDelete = { opened = null; vm.deleteWithUndo(d.docId) },
+                        modifier = rowMotion().riseIn(3 + i.coerceAtMost(8)),
                     )
                 }
             }
@@ -288,9 +289,12 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     onAsk = { sheet = null; onAsk(Scope.OneDocument(s.doc.docId)) },
                     onRemove = { sheet = null; confirmDelete = s.doc },
                     onNickname = { sheet = DocSheet.Nickname(s.doc) },
+                    onRename = { sheet = DocSheet.Rename(s.doc) },
+                    onShare = if (app.smartconvo.communities.CommunitiesEntry.canPost) ({ sheet = null; nav.push(Dest.Extra("publish", "|doc=${s.doc.docId}")) }) else null,
                     onStack = { sheet = DocSheet.MoveTo(setOf(s.doc.docId)) },
                     onSelect = { sheet = null; selected = setOf(s.doc.docId) },
                 )
+                is DocSheet.Rename -> RenameSheet(vm.titleOf(s.doc.docId)) { vm.rename(s.doc.docId, it); sheet = null }
                 is DocSheet.Nickname -> NicknameSheet(displayTitle(s.doc.name), vm.nicknames[s.doc.docId].orEmpty()) { vm.setNickname(s.doc.docId, it).also { e -> if (e == null) sheet = null } }
                 DocSheet.NewFolder -> AddDocumentsSheet(vm.documents, vm, title = "New tag: pick files", action = "Next") { ids -> sheet = if (ids.isEmpty()) null else DocSheet.NameFolder(ids) }
                 is DocSheet.NameFolder -> NameFolderSheet(
@@ -372,16 +376,10 @@ private fun dayOf(millis: Long): Long {
     return c.get(java.util.Calendar.YEAR) * 1000L + c.get(java.util.Calendar.DAY_OF_YEAR)
 }
 
-private fun metaLine(vm: AppViewModel, d: DocumentRevision): String {
-    val tables = d.blocks.asSequence().mapNotNull { b -> b.locator.table?.let { t -> (b.locator.page ?: 0) to t } }.distinct().count().takeIf { it > 0 }
-    return listOfNotNull(formatTag(d.format), d.pageCount?.let { partCount(d.format, it) }, tables?.let { if (it == 1) "1 table" else "$it tables" })
-        .joinToString(" · ")
-}
-
 /**
  * One file on the Glacier Timeline: the day on the left (Today in accent), a dot on the line, the file's @nickname
  * (or its title), its type and a chevron. Tap the file to go straight to its chat (Bru, 18 Dec). Tap the chevron to
- * open its details in place (title, tag and contents, what dore found, View source) and again to close them.
+ * open its details in place ([FileDetails]) and again to close them.
  * Long-press for its options.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -389,18 +387,20 @@ private fun metaLine(vm: AppViewModel, d: DocumentRevision): String {
 private fun TimelineEntry(
     vm: AppViewModel, d: DocumentRevision, lastChat: app.smartconvo.data.ChatSummary?, first: Boolean, last: Boolean, showDate: Boolean, expanded: Boolean,
     selecting: Boolean, selected: Boolean, onClick: () -> Unit, onToggle: () -> Unit, onLongClick: () -> Unit,
-    onTag: () -> Unit, onDelete: () -> Unit, onSource: (Int?) -> Unit, modifier: Modifier = Modifier,
+    onTag: () -> Unit, onDelete: () -> Unit, onRead: () -> Unit, onHeldDelete: () -> Unit, modifier: Modifier = Modifier,
 ) {
     val title = vm.titleOf(d.docId)
     val name = vm.nicknames[d.docId]?.let { "/$it" } ?: title
+    // One curve and one time for everything that moves when a card opens or closes, so it reads as one shape growing.
     val reduce = LocalReduceMotion.current
-    Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+    val ms = if (reduce) 0 else MotionGate.settings.detailsMs
+    val grown by androidx.compose.animation.core.animateFloatAsState(if (expanded) 1f else 0f, androidx.compose.animation.core.tween(ms, easing = Motion.Sheet), label = "card")
+    Row(modifier.fillMaxWidth()) {
         // Recent chats (handoff 19 Dec): no date column or timeline line; when a file was added is in its details.
         Column(
-            Modifier.weight(1f).padding(bottom = if (expanded) 9.dp else 0.dp).clip(RoundedCornerShape(18.dp))
-                .background(if (expanded) Card else if (selected) Tint else Color.Transparent)
-                .then(if (expanded) Modifier.border(1.dp, Pill.copy(alpha = 0.32f), RoundedCornerShape(18.dp)) else Modifier)
-                .animateContentSize(if (reduce) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntSize>(if (expanded) 220 else 175, easing = Motion.Ui)),
+            Modifier.weight(1f).padding(vertical = 8.dp * grown).clip(RoundedCornerShape(18.dp))
+                .background(if (selected) Tint else androidx.compose.ui.graphics.lerp(Bg, Card, grown))
+                .border(1.dp, Line.copy(alpha = Line.alpha * grown), RoundedCornerShape(18.dp)),
         ) {
             // Row swipe (Master, 20 Dec): swipe the row RIGHT to show Tag and Delete, so it never clashes with the left
             // swipe that changes screens. On release it springs fully open or fully closed, never half way. Nothing
@@ -422,7 +422,7 @@ private fun TimelineEntry(
             Row(
                 Modifier.fillMaxWidth().height(ROW_DP.dp)
                     .offset { androidx.compose.ui.unit.IntOffset(swipe.value.roundToInt(), 0) }
-                    .background(if (expanded) Card else if (selected) Tint else Bg)
+                    .background(if (selected) Tint else androidx.compose.ui.graphics.lerp(Bg, Card, grown))
                     // Only a rightward swipe (or closing an open row) is taken here; a leftward swipe is left for the
                     // pages, so swiping left on a row still changes the screen.
                     .pointerInput(selecting, expanded) {
@@ -472,11 +472,11 @@ private fun TimelineEntry(
                         }
                     }
                     .combinedClickable(onClick = { if (swipe.value > 0f) close {} else onClick() }, onLongClick = onLongClick, onLongClickLabel = "Options", onClickLabel = "Chat")
-                    .padding(start = if (expanded) 13.dp else 10.dp, end = 7.dp),
+                    .padding(start = 10.dp + 3.dp * grown, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (expanded) Pill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // The last question asked about this file and when, like a chat list; a file never asked shows when it came.
                     val sub = lastChat?.let { "\u201C" + vm.parseMention(it.lastQuestion).third + "\u201D" } ?: app.smartconvo.communities.CommunitiesEntry.sourceOf(d.docId) ?: "Added"
                     val at = whenLabel(lastChat?.lastAtMillis ?: d.importedAtMillis)
@@ -489,14 +489,25 @@ private fun TimelineEntry(
                 ) else Box(
                     Modifier.testTag("details-" + d.docId).size(40.dp).clip(CircleShape).clickable(onClickLabel = if (expanded) "Close details" else "Show details", onClick = onToggle),
                     contentAlignment = Alignment.Center,
-                ) { Icon(painterResource(R.drawable.nk_down), if (expanded) "Close details" else "Show details", Modifier.size(18.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f }, tint = Muted) }
+                ) { Icon(painterResource(R.drawable.nk_down), if (expanded) "Close details" else "Show details", Modifier.size(18.dp).graphicsLayer { rotationZ = 180f * grown }, tint = Muted) }
             }
             }
             vm.backgroundReading[d.docId]?.first?.let { SlimBar(it, "Reading scanned pages", Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) }
-            if (expanded) FileDetails(vm, d, title, onSource)
+            // Opening: the card grows, then the facts fade in. Closing: the facts fade first, while the card shrinks.
+            AnimatedVisibility(
+                expanded,
+                enter = expandVertically(androidx.compose.animation.core.tween(ms, easing = Motion.Sheet), expandFrom = Alignment.Top) + fadeIn(androidx.compose.animation.core.tween(ms / 2, ms / 3)),
+                exit = shrinkVertically(androidx.compose.animation.core.tween(ms, easing = Motion.Sheet), shrinkTowards = Alignment.Top) + fadeOut(androidx.compose.animation.core.tween(ms / 3)),
+            ) { FileDetails(vm, d, lastChat?.turns ?: 0, onChat = onClick, onRead = onRead, onTag = onTag, onDelete = onHeldDelete) }
         }
     }
 }
+
+/** Rows that stay slide to their new place after a delete, an undo or a filter; new ones fade in and old ones fade out. */
+@Composable
+internal fun androidx.compose.foundation.lazy.LazyItemScope.rowMotion(): Modifier = if (LocalReduceMotion.current) Modifier else Modifier.animateItem(
+    fadeInSpec = androidx.compose.animation.core.tween(220), placementSpec = androidx.compose.animation.core.tween(320, easing = Motion.Sheet), fadeOutSpec = androidx.compose.animation.core.tween(140),
+)
 
 /** My Space row height (round 1 Compact size: 58 dp, was 62). */
 private const val ROW_DP = 58
@@ -543,45 +554,6 @@ private fun SwipeAction(label: String, filled: Boolean, onClick: () -> Unit) {
             .border(1.dp, if (filled) Pill else Line, CircleShape).pressable(label = label, onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (filled) OnPill else TextHi, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1) }
-}
-
-/** The opened Timeline row (Glacier "File details"). */
-@Composable
-private fun FileDetails(vm: AppViewModel, d: DocumentRevision, title: String, onSource: (Int?) -> Unit) {
-    val facts = remember(d.docId, d.revision, vm.factsVersion) { runCatching { vm.keyFacts(d) }.getOrDefault(emptyList()).take(3) }
-    val tables = remember(d.docId, d.revision) { d.blocks.asSequence().mapNotNull { b -> b.locator.table?.let { t -> (b.locator.page ?: 0) to t } }.distinct().count() }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Line.copy(alpha = 0.5f)))
-        Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextHi, modifier = Modifier.padding(top = 12.dp))
-        val category = vm.stacksOf(d.docId).firstOrNull()?.name
-        if (category != null) FactLine("Category", category)
-        FactLine("Added", java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(d.importedAtMillis)))
-        FactLine("Contents", listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, tables.takeIf { it > 0 }?.let { if (it == 1) "1 table" else "$it tables" }).joinToString(" · ").ifEmpty { formatTag(d.format) })
-        if (facts.isNotEmpty()) {
-            Text("Key details", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextHi, modifier = Modifier.padding(top = 12.dp))
-            facts.forEachIndexed { i, f -> FactLine(f.label, f.value, last = i == facts.lastIndex) }
-        }
-        val cite = facts.firstNotNullOfOrNull { it.citation }
-        val page = cite?.locator?.page
-        Row(
-            Modifier.padding(top = 6.dp).height(36.dp).clip(RoundedCornerShape(10.dp)).clickable { onSource(cite?.blockOrdinal) },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(if (page != null) "View source · p. $page" else "View file", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Pill)
-            Spacer(Modifier.width(6.dp))
-            Icon(painterResource(R.drawable.nk_next), null, Modifier.size(14.dp), tint = Pill)
-        }
-        // No Chat or Talk buttons here (Bru, 19 Dec): tapping the file opens its chat, and Talk lives inside it.
-        Spacer(Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun FactLine(label: String, value: String, last: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 14.sp, color = Muted, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (last && value.any { it.isDigit() }) Ok else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).widthIn(max = 200.dp))
-    }
 }
 
 // ---------------------------------------------------------------------------------------------- pieces
@@ -711,17 +683,32 @@ private fun SheetTitle(title: String, subtitle: String? = null) {
 }
 
 @Composable
-private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () -> Unit, onAsk: () -> Unit, onRemove: () -> Unit, onNickname: () -> Unit, onStack: () -> Unit = {}, onSelect: () -> Unit = {}) {
+private fun DocumentActions(vm: AppViewModel, d: DocumentRevision, onRead: () -> Unit, onAsk: () -> Unit, onRemove: () -> Unit, onNickname: () -> Unit, onStack: () -> Unit = {}, onSelect: () -> Unit = {}, onRename: () -> Unit = {}, onShare: (() -> Unit)? = null) {
     // Three things to do with a document: read it, chat with it, delete it. Stacks handle organizing.
     val stacks = vm.stacksOf(d.docId)
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
         SheetTitle(displayTitle(d.name), listOfNotNull(d.pageCount?.let { partCount(d.format, it) }, stacks.takeIf { it.isNotEmpty() }?.let { st -> "in " + st.joinToString(", ") { it.name } }).joinToString(" · "))
         SheetAction(kit(app.smartconvo.R.drawable.nk_file), "View", onClick = onRead)
         SheetAction(kit(app.smartconvo.R.drawable.nk_chat), "Chat", onClick = onAsk)
+        SheetAction(kit(app.smartconvo.R.drawable.nk_rename), "Rename", onClick = onRename)
         SheetAction(kit(app.smartconvo.R.drawable.nk_tag), vm.nicknames[d.docId]?.let { "Short name: /$it" } ?: "Give it a short name", onClick = onNickname)
         SheetAction(kit(app.smartconvo.R.drawable.nk_tag), "Tag", onClick = onStack)
         SheetAction(kit(app.smartconvo.R.drawable.nk_check), "Select several", onClick = onSelect)
+        onShare?.let { SheetAction(kit(app.smartconvo.R.drawable.nk_people), "Post to Community", onClick = it) }
         SheetAction(kit(app.smartconvo.R.drawable.nk_trash), "Delete", Danger, onRemove)
+    }
+}
+
+/** The name dore shows. The file itself stays as it is. */
+@Composable
+private fun RenameSheet(initial: String, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+        Text("Rename", style = Type.title)
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(value = name, onValueChange = { name = it.take(80) }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp))
+        Spacer(Modifier.height(16.dp))
+        PillButton("Save", modifier = Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { onSave(name.trim()) }
     }
 }
 
