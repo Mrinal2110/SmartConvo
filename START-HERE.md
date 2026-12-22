@@ -34,8 +34,8 @@ Home is empty until someone posts, because the made-up posts were removed. **No 
 | Work | Where | State | Next step |
 |---|---|---|---|
 | **Wrong dates, totals and names on everyday papers** | Branch `claude/project-thread-odh8kt`. Read "Start here" in its `PROJECT_STATE.md` | Much better on the papers it was tuned on, but not yet run on the older question sets, the engine tests or unseen papers. **Don't merge yet** | Run those three, then ask the owner |
-| **Spotlight: five faults** | `docs/reports/spotlight-0.9.94/README.md` has the cause of each | Found, not fixed. The main one: about 1 new answer in 6 isn't lit until it is tapped | Fix in `AskScreen.kt` and `SpotlightBackdrop.kt` |
-| **Spotlight test helpers** | Branch `claude/project-thread-9h01xr` | Work. That branch also changes `ui-screenshots.yml` to run only the Spotlight tour | Check that file before merging the branch |
+| **Spotlight: five faults** | [PR 68](https://github.com/Mrinal2110/SmartConvo/pull/68), branch `claude/project-thread-aw10cm`. The cause of each is in `docs/reports/spotlight-0.9.94/README.md` | Three are fixed there: quick answers not lit, the false "Lit on the page behind" on PDFs over 300 pages, and light landing between two far-apart quotes. Not merged or released. Still open: answers across pages light only the first page, and tilted scans light slightly low | The owner says yes to merging, then to a release |
+| **Spotlight test helpers** | Branch `claude/project-thread-9h01xr` | The emulator tour is also in PR 68, as a choice in `ui-screenshots.yml`. Only `SpotProbeTest` is extra here | If you merge this branch, keep PR 68's version of `ui-screenshots.yml` |
 | **Questions across files in a tag** | `docs/WIP-tag-compare-and-picture-text.md` | Live, but still makes mistakes: 9 of 14 new questions were right | More general rules, tested on unseen files |
 | **Slow opening** | No branch, nothing changed | Suspected cause, not timed: every file is loaded before the first screen shows | The owner times the black screen with the eyes (see below) |
 | **"Text lines" in the admin panel** | `console/src/lib/controls.ts` | 1, 2 and 3 do nothing, because Home always allows four | Change the range or the wording |
@@ -103,7 +103,7 @@ Names only. No value is written here.
 
 ## Other branches
 
-- Already in `main`: `project-thread-aw10cm`, `-p6sg1c`, `-04kdn9`, `-pqsc9z`, `-76nbcc`, `engine-learning`, `medical-document-rules`, `console-*`, `ink-*`, `round1-build`, `speed-slow-phones`, `upload-drawer-fix`, `handoff-ui-experiment`.
+- Already in `main`: `project-thread-p6sg1c`, `-04kdn9`, `-pqsc9z`, `-76nbcc`, `engine-learning`, `medical-document-rules`, `console-*`, `ink-*`, `round1-build`, `speed-slow-phones`, `upload-drawer-fix`, `handoff-ui-experiment`. So is the 0.9.94 work on `project-thread-aw10cm`; its newer commits are PR 68.
 - `project-thread-ilnkmn`: an older version of this note, from before the release.
 - `project-thread-asrv03` and `holdout-tester`: their content is copied in together with this note.
 - `engine-learning-invoice-wip`: replaced by the invoice reader in `main`.
