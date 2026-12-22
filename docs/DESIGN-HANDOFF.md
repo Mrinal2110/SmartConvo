@@ -35,8 +35,12 @@ Run the same two lines again to get the latest version. They replace your copies
 | Questions tab | `GET`, `POST /communities/{cid}/questions` |
 | Answer or remove a question | `POST /questions/{qid}/answer`, `DELETE /questions/{qid}` |
 | Own analytics | `GET /me/analytics` |
+| Save one file of a post, or take it out | `PUT`, `DELETE /publications/{pid}/save?file=N` |
+| Count a person who opened a file (once each) | `PUT /publications/{pid}/view?file=N` |
 
 `poster_ratio` is the poster's width divided by its height. Above 1.15 the poster goes across the top. Otherwise it sits on the left with the name on its right. A post needs only a description and its files.
+
+Files are numbered from 0. Each file in a post now comes with `views` and its own `keywords` (empty for a scan). `GET /me/saves` and `GET /me/marks` say which files are saved, in `saved_files`. In `/me/marks`, `null` there means every file, for saves made before this change. Without `file`, saving still covers the whole post, so today's app keeps working.
 
 **Phone app.** One fix is on the branch and compiles, but has not been tried on a phone: pages stay solid while they slide, so the Spotlight page no longer shows through on My Space (`PageMotion` in `app/src/main/java/app/smartconvo/ui/Nav.kt`). The bulb glow and the Repost spin were already in the app.
 
@@ -49,6 +53,10 @@ Run the same two lines again to get the latest version. They replace your copies
 
 ## Rules to keep
 
+- Chat is in two places only: My Space, where tapping a file opens it, and the file's details on Home, behind a button. Community pages, profiles and the reader have no chat.
+- Files are bookmarked, never posts. Only the file someone picks goes to My Space.
+- A post's files sit in one block. Two or more fold into one line that opens in place.
+- The reader's hashtags sit at both edges of Home and light up for the posts on screen, as in the app.
 - Spotlight lives only inside the chat with one file. The chat screen stays still and the page behind it moves.
 - Reopening a chat counts as a new visit: the page is blurred until the next answer.
 - Only people follow. A community can't follow anything.

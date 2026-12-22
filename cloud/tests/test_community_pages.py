@@ -174,6 +174,54 @@ def test_questions_about_the_community(school):
     assert t.get(f"/communities/{cid}/questions").json()["total"] == 0
 
 
+def test_files_are_saved_and_counted_one_by_one(school):
+    a, b = SCIENCE.encode(), b"Fractions\n\nA numerator sits above a denominator. The denominator names the parts. A numerator counts them."
+    extra = {"name": "Fractions.txt", "mime": "text/plain", "size": len(b), "sha256": hashlib.sha256(b).hexdigest()}
+    t, fan, cid = school["teacher"], school["fan"], school["science"]
+    r = t.post(f"/communities/{cid}/publications", {"kind": "file", "mime": "text/plain", "size": len(a), "file_name": "Leaves.txt",
+                                                    "sha256": hashlib.sha256(a).hexdigest(), "files": [extra]})
+    assert r.status_code == 201, r.text
+    pid = r.json()["publication"]["id"]
+    school["be"].write_blob(f"communities/{cid}/publications/{pid}/original", a, "text/plain")
+    school["be"].write_blob(f"communities/{cid}/publications/{pid}/files/1", b, "text/plain")
+    files = t.post(f"/publications/{pid}/publish").json()["publication"]["files"]
+    assert [f["name"] for f in files] == ["Leaves", "Fractions.txt"]
+    assert "photosynthesis" in " ".join(files[0]["keywords"]) and "photosynthesis" not in " ".join(files[1]["keywords"])
+    assert "denominator" in " ".join(files[1]["keywords"])
+
+    def saves():
+        return fan.get(f"/publications/{pid}").json()["publication"]["saves"]
+
+    def mine():
+        return next((i["saved_files"] for i in fan.get("/me/saves").json()["items"] if i["id"] == pid), None)
+
+    # One file goes to My Space, not the post's other files.
+    assert fan.put(f"/publications/{pid}/save?file=1").json() == {"saved": True, "files": [1]}
+    assert mine() == [1] and saves() == 1
+    assert fan.get("/me/marks").json()["saved_files"][pid] == [1]
+    assert fan.put(f"/publications/{pid}/save?file=0").json()["files"] == [0, 1] and saves() == 1  # still one person
+    assert fan.delete(f"/publications/{pid}/save?file=1").json() == {"saved": True, "files": [0]}
+    assert fan.delete(f"/publications/{pid}/save?file=0").json() == {"saved": False, "files": []}
+    assert mine() is None and saves() == 0
+    assert fan.put(f"/publications/{pid}/save?file=2").status_code == 404
+    # Today's app names no file: the whole post, as before. So does a save made before this change.
+    assert fan.put(f"/publications/{pid}/save").json()["files"] == [0, 1]
+    school["be"].db.collection("saves").document(f"{fan.uid}_{pid}").update({"files": None})
+    assert mine() == [0, 1]
+    assert fan.delete(f"/publications/{pid}/save").json()["saved"] is False and saves() == 0
+
+    # Each person counts once for a file; the publisher doesn't count.
+    assert fan.put(f"/publications/{pid}/view?file=1").json()["views"] == 1
+    assert fan.put(f"/publications/{pid}/view?file=1").json()["views"] == 1
+    assert t.put(f"/publications/{pid}/view?file=1").json()["views"] == 1
+    assert school["visitor"].put(f"/publications/{pid}/view?file=1").json()["views"] == 2
+    assert [f["views"] for f in fan.get(f"/publications/{pid}").json()["publication"]["files"]] == [0, 2]
+    assert fan.put(f"/publications/{pid}/view?file=5").status_code == 404
+    from smartcloud.communities import social
+    social.erase(school["be"].db, school["visitor"].uid)
+    assert [f["views"] for f in fan.get(f"/publications/{pid}").json()["publication"]["files"]] == [0, 1]
+
+
 def test_deleting_the_account_removes_all_of_it(school):
     cid, t, db = school["science"], school["teacher"], school["be"].db
     school["client"].put(f"/v1/c/communities/{cid}/poster", headers={**t.h(), "Content-Type": "image/png"}, content=PNG)

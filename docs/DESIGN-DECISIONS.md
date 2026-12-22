@@ -25,11 +25,11 @@ Each of these can be tried in the [clickable prototype](https://claude.ai/artifa
 
 | Area | Decision |
 | --- | --- |
-| Bookmark | Puts the post in My Space at once, marked with the community it came from. No file is downloaded. Undo is offered. |
-| Download | The second choice. A checkbox to the right of each file, shown only if the publisher allows downloads. |
-| Ask | Gone as a word. Tapping a document opens a chat with it if the publisher allows it. Back returns to where you were. |
+| Bookmark | Belongs to a file, never to a post. If a post has three files, only the one you pick goes to My Space, marked with the community it came from. Nothing is downloaded. Undo is offered. |
+| Download | A button in the file’s details, one file at a time, shown only if the publisher allows it. There are no checkboxes on Home. |
+| Ask | Gone as a word. Chat is in two places only. In My Space, tapping a file opens its chat. On Home, Chat is a button inside the file’s details. Community pages, profiles and the reader have no chat. Read is at the top of every chat. |
 | Camera | Removed for this release, with no photo or image uploads. Pictures inside a document are fine. |
-| File details | The row itself grows into the details and the others move down. It shows facts about the file only: pages, words, letters, paragraphs, tables, pictures, reading time, words on each page, most used word, longest paragraph, typed or scanned. Never amounts, names or statements. |
+| File details | In My Space, the row itself grows into the details and the others move down. Everywhere else, tapping a file brings its details up from the bottom: name, pages, how many people opened it, comments, words, reading time, tables, pictures and keywords, then Save to My Space, Read and Download. On your own files it shows how many found it useful and saved it, with no Save. Facts about the file only, never amounts, names or statements. |
 | Search | The icon unrolls into a box and pushes the title aside, then folds back. |
 | Menus | Grow out of the button that was tapped. |
 | Delete | Press and hold, with a bar filling up. Letting go cancels. Undo follows. |
@@ -49,7 +49,7 @@ The bulb lights up with a glow, a ring and rising embers. Repost has its half tu
 
 | Area | Decision |
 | --- | --- |
-| A post | A description and its files. No separate title. Who posted it is on the left, and “2 hours ago” is on the right. |
+| A post | A description and its files. No separate title. Who posted it is on the left, and “2 hours ago” is on the right. The files sit in one block. Two or more fold into one line, such as “5 files”, that opens in place. A dotted line separates them from the bulb and Repost. Your hashtags sit at both edges of Home, and the ones in the posts on screen light up. |
 | New post | Description, files, and an image if there is one. Nothing else is asked. |
 | Uploading | No paper plane. A real percentage, then the system reads the file and its keywords appear one by one. |
 | Who follows whom | Only people follow. Following a person brings posts from all their communities. Following one community brings only that community’s posts. A community can’t follow anything. |
@@ -112,7 +112,7 @@ This makes adding a file slower. How much slower needs measuring on a real phone
 
 ## What the server does for this design
 
-The additions are written and pass their tests on a test copy of the database. They are on the branch claude/project-thread-asrv03 and are not live. The phone app doesn’t use them yet.
+The additions are written and pass their tests on a test copy of the database. They are on the branch claude/project-thread-asrv03 and are not live. The phone app doesn’t use them yet. Single files can now be saved, each person counts once when they open a file, and each file has its own keywords. Scans have no keywords yet.
 
 | Part of the design | Server |
 | --- | --- |
