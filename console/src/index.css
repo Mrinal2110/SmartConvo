@@ -3,11 +3,12 @@
 /* Direction: a records desk. White sheet, black ink, and dore's own Spotlight: one yellow highlighter that marks only
    what needs a decision or what is about to change. Depth: thin rules and tonal shifts, shadow only on what floats.
    Type: Archivo, narrow for headings and figures, normal for text. Spacing: 4px base, 40px controls. */
+/* Dark is the app's matte charcoal (docs/DESIGN-HANDOFF.md, 22 Dec). */
 :root{color-scheme:light dark;
---sheet:light-dark(#fff,#131415);--inset:light-dark(#f1f2f2,#1d1f20);--float:light-dark(#fff,#1f2122);
---ink:light-dark(#131415,#f2f2f0);--pencil:light-dark(#4d5254,#b6babb);--faint:light-dark(#666b6e,#969b9d);
---rule:light-dark(rgba(19,20,21,.11),rgba(255,255,255,.12));--edge:light-dark(rgba(19,20,21,.3),rgba(255,255,255,.32));
---mark:#ffe14d;--onmark:#131415;--stop:light-dark(#b3261e,#ff9a8f);--bar:light-dark(#131415,#e4e5e3);
+--sheet:light-dark(#fff,#1c1b1a);--inset:light-dark(#f1f2f2,#302e2c);--float:light-dark(#fff,#262523);
+--ink:light-dark(#131415,#e6e1d8);--pencil:light-dark(#4d5254,#c4beb4);--faint:light-dark(#666b6e,#aaa49b);
+--rule:light-dark(rgba(19,20,21,.11),#3b3935);--edge:light-dark(rgba(19,20,21,.3),rgba(230,225,216,.36));
+--mark:#ffe14d;--onmark:#131415;--stop:light-dark(#b3261e,#ff9a8f);--bar:light-dark(#131415,#e6e1d8);
 --lift:0 0 0 1px var(--rule),0 12px 40px rgba(0,0,0,.18);--ease:cubic-bezier(.23,1,.32,1)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -27,7 +28,7 @@ mark{background:var(--mark);color:var(--onmark);padding:.04em .28em;margin-inlin
 .b{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border-radius:8px;font-weight:600;font-size:14px;white-space:nowrap;background:var(--inset);transition:transform .14s var(--ease),opacity .14s}
 .b:active{transform:scale(.97)}.b:hover{box-shadow:inset 0 0 0 1px var(--edge)}
 .b.k{background:var(--ink);color:var(--sheet)}.b.k:hover{opacity:.86;box-shadow:none}
-.b.q{background:none;padding:0 10px}.b.stop{color:var(--stop)}.b.kstop{background:light-dark(#b3261e,#ff9a8f);color:light-dark(#fff,#131415)}
+.b.q{background:none;padding:0 10px}.b.stop{color:var(--stop)}.b.kstop{background:light-dark(#b3261e,#ff9a8f);color:light-dark(#fff,#1c1b1a)}
 .b:disabled{opacity:.42;cursor:not-allowed;box-shadow:none;transform:none}
 .link{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--edge);min-height:32px}
 .link:hover{text-decoration-color:currentColor}
