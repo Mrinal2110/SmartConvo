@@ -1,0 +1,14 @@
+# Not blind: written from misses reported by another check. Same columns as testdata/tag-compare-blind.
+meals	How much deposit do I pay?	500&&1,000	both
+meals	how much do I pay as deposit	500&&1,000	both
+meals	Which one delivers on Sunday?	Tiffin	Tiffin-Tree.docx	known miss
+meals	what is the total deposit for both	1,500	both
+repair	What is the total for both together?	6,950	both
+repair	how much did I pay in total for both repairs	6,950	both
+repair	Which repair cost more?	4,550&&August	both
+repair	Who owns the car?	Imran Sheikh	both
+repair	Which came in first?	4 March 2026&&March	Repair-March.docx
+repair	Which came in last?	19 August 2026&&August	Repair-August.docx
+repair	what is the total	2,400&&4,550	both
+meals	how much deposit should I pay at Tiffin Tree	1,000&&!500	Tiffin-Tree.docx
+meals	how much do I pay	3,200&&3,900	both	known miss

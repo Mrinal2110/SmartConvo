@@ -105,6 +105,7 @@ class FolderHops {
     // ------------------------------------------------------------------ time order
 
     private fun order(s: String, docs: List<DocumentRevision>): AnswerRecord? {
+        ARRIVED.find(s)?.let { m -> arrived(m.groupValues[1] == "first", docs)?.let { return it } }
         val m = ORDER.find(s) ?: return null
         val kind = m.groupValues[1]
         val first = m.groupValues[2] in setOf("first", "earliest", "oldest", "earlier", "older")
@@ -117,6 +118,22 @@ class FolderHops {
         val t = "The ${party(pick.first)} $kind, dated ${Dates.display(pick.second.second)}. " +
             rest.joinToString(" ") { "The ${party(it.first)} one is dated ${Dates.display(it.second.second)}." }
         return AnswerRecord(Outcome.ANSWERED, t.trim(), t.trim(), citations = (listOf(pick) + rest).map { (d, p) -> p.first })
+    }
+
+    /** "Which came in first?": every file says when it was received ("Received on: 4 March 2026"). */
+    private fun arrived(first: Boolean, docs: List<DocumentRevision>): AnswerRecord? {
+        val dated = docs.map { d ->
+            val hits = d.blocks.filter { RECEIVED.containsMatchIn(it.text) }.mapNotNull { b -> (Dates.find(b.text) as? ParsedDate.Exact)?.let { b to it } }
+            val (b, p) = hits.singleOrNull() ?: return null
+            val i = b.text.indexOf(p.raw).coerceAtLeast(0)
+            Triple(d, Citation(d.docId, d.revision, d.name, b.ordinal, b.locator, i, i + p.raw.length, b.text), p.date)
+        }.sortedBy { it.third }
+        val pick = if (first) dated.first() else dated.last()
+        if (dated.count { it.third == pick.third } > 1) return null
+        val rest = dated.filter { it !== pick }
+        fun name(d: DocumentRevision) = Templates.friendlyName(d.name).trim('“', '”')
+        val t = "${name(pick.first)} came ${if (first) "first" else "last"}, received on ${Dates.display(pick.third)}. " + rest.joinToString(" ") { "${name(it.first)} was received on ${Dates.display(it.third)}." }
+        return AnswerRecord(Outcome.ANSWERED, t, t, citations = (listOf(pick) + rest).map { it.second })
     }
 
     private fun kindMatches(d: DocumentRevision, kind: String): Boolean {
@@ -226,6 +243,8 @@ class FolderHops {
             "quicker" to listOf("deliveri", "deliver", "within", "day"), "sooner" to listOf("deliveri", "deliver", "within", "day"),
             "slower" to listOf("deliveri", "deliver", "within", "day"),
         ).mapValues { (_, v) -> v.map { Text.stem(it) } }
+        private val ARRIVED = Regex("^which (?:\\w+ )?(?:came|arrived|was received|got here)(?: in)? (first|last)$")
+        private val RECEIVED = Regex("(?i)\\b(?:received|arrived)\\b")
         private val ORDER = Regex("^which (\\w+) (?:came|come|was|is|arrived|is dated|was dated|was sent|was made)?\\s*(?:the )?(first|earliest|oldest|latest|last|newest|most recent|earlier|older|newer)\\b")
         private val KIND_SYNONYMS = mapOf("quot" to setOf("quotat", "quot", "estim"), "bill" to setOf("invoic", "bill"), "invoic" to setOf("invoic", "bill"))
         private val BRIDGE = Regex("\\b(the (person|supplier|company|vendor|firm|employee|manager|one|man|woman|seller|shop) (?:who|that|which|whom|we|i)\\s+([a-z' ]+?))(?=$|\\s+(?:in|on|at)\\s+the\\s+\\w+$)")

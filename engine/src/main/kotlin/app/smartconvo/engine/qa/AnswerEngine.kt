@@ -230,7 +230,7 @@ class AnswerEngine(
         }
         // Nothing found: maybe a typing slip. Try once more with words fixed against the documents' own words.
         if (answer.outcome == Outcome.MISSING && idx.docs.isNotEmpty()) {
-            val fixed = Typos.fix(q, idx.words)
+            val fixed = LabelAsks.plain(q, idx.fields.flatMap { it.labelTokens }.toSet(), idx.words.keys) ?: Typos.fix(q, idx.words)
             if (fixed != q) {
                 val route = lastRoute
                 val saved = state.snapshot()
