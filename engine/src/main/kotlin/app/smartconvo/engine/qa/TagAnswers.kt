@@ -35,7 +35,7 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
 
     fun reset() { engines.clear(); nameWords.clear(); focus = null; lastBase = null }
 
-    private enum class Op { NONE, EACH, DIFFERENCE, MOST, LEAST }
+    private enum class Op { NONE, EACH, DIFFERENCE, SUM, MOST, LEAST }
     private data class Asked(val base: String, val op: Op, val topic: String?)
     private data class Said(val doc: DocumentRevision, val answer: AnswerRecord, val covered: Int)
 
@@ -58,6 +58,7 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         if (route == "folder-hops" && whole.outcome == Outcome.CLARIFICATION) return null
         // "Which agreement has the lower deposit?" already weighed the files against each other.
         val weighed = route == "folder-hops" && ok(whole) && citesAll(whole, docs.map { it.docId })
+        if (weighed && COST_MORE.containsMatchIn(q)) { focus = null; return null }
         if (weighed && asked.op != Op.MOST && asked.op != Op.LEAST) { focus = null; return null }
 
         var words = Text.contentTokens(asked.base).filter { it !in ABOUT_FILES }.distinct()
@@ -123,6 +124,11 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
 
     private fun parse(q: String, docs: List<DocumentRevision>): Asked {
         val s = q.trim().trimEnd('?', '.', ' ')
+        // "The total for both together", "how much did I pay in total for both".
+        TOGETHER.find(s)?.let { m -> val t = s.removeRange(m.range).trim(); if (TOTAL.containsMatchIn(t)) sumTopic(t)?.let { return Asked("What is the $it?", Op.SUM, it) } }
+        // "Which repair cost more?": what each file comes to.
+        COST_MORE.find(s)?.takeIf { docs.all { "total" in labels(it) } }?.let { m -> return Asked("What is the total?", if (m.groupValues[1].lowercase() in LEAST) Op.LEAST else Op.MOST, "total") }
+        LabelAsks.plain(s, docs.flatMap(::labels).toSet(), docs.flatMap(::wordsOf).toSet())?.let { return Asked(it, Op.NONE, null) }
         DIFFERENCE.find(s)?.let { m -> topic(m.groupValues[1])?.let { return Asked("What is the $it?", Op.DIFFERENCE, it) } }
         COMPARE.find(s)?.let { m -> topic(m.groupValues[1])?.let { return Asked("What is the $it?", Op.EACH, it) } }
         // "Which invoice is higher?": bills are weighed by what they come to.
@@ -143,6 +149,15 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         val base = s.replace(EACH, "").trim()
         return if (base != s && Text.contentTokens(base).isNotEmpty()) Asked("$base?", Op.EACH, null) else Asked(q, Op.NONE, null)
     }
+
+    /** What to add up: "the total deposit" is the deposit of each file, "the total" is each file's total. */
+    private fun sumTopic(t: String): String? {
+        val named = SUM_OF.find(t)?.groupValues?.get(1) ?: return "total".takeIf { SUM_ALL.containsMatchIn(t) }
+        return topic(named)
+    }
+
+    /** The words of a file's printed labels ("Security deposit"). */
+    private fun labels(d: DocumentRevision): Set<String> = engines.getOrPut(d.docId) { engineFor(d.docId) }.fieldsInScope().flatMap { it.labelTokens }.toSet()
 
     private fun topic(raw: String): String? = raw.replace(EACH, "").trim().removePrefix("the ").trim()
         .takeIf { t -> Text.contentTokens(t).any { it !in ABOUT_FILES } }
@@ -241,7 +256,8 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
     private fun named(d: DocumentRevision, a: AnswerRecord) = a.copy(display = "${title(d)}: ${a.display}", speech = "${title(d)}: ${a.speech}")
 
     private fun together(asked: Asked, said: List<Said>, from: List<DocumentRevision>, unread: Int): AnswerRecord {
-        val head = headline(asked, said)
+        // A sum that leaves a file out would be a wrong total.
+        val head = if (asked.op == Op.SUM && said.size < from.size) null else headline(asked, said)
         val same = said.size > 1 && said.map { Text.normalize(it.answer.display).trim() }.distinct().size == 1
         val lines = if (same) listOf("${if (said.size == 2) "Both files" else "All ${said.size} files"} say the same: ${said[0].answer.display}")
             else said.map { s -> line(title(s.doc), s.answer.display) }
@@ -284,9 +300,15 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
 
     /** The line that settles a comparison, with its working. Null when the figures can't be set side by side. */
     private fun headline(asked: Asked, said: List<Said>): Pair<String, String?>? {
-        if (asked.op != Op.DIFFERENCE && asked.op != Op.MOST && asked.op != Op.LEAST) return null
+        if (asked.op != Op.DIFFERENCE && asked.op != Op.SUM && asked.op != Op.MOST && asked.op != Op.LEAST) return null
         val figures = said.map { it to (figure(it.answer) ?: return null) }
         if (figures.size < 2 || figures.map { it.second.unit to it.second.money }.distinct().size != 1) return null
+        if (asked.op == Op.SUM) {
+            if (!figures[0].second.money) return null
+            val sum = figures.fold(BigDecimal.ZERO) { a, f -> a + f.second.value }
+            val unit = figures[0].second
+            return "Together that's ${unit.show(sum)}." to figures.joinToString(" + ") { it.second.show() } + " = ${unit.show(sum)}"
+        }
         val sorted = figures.sortedByDescending { it.second.value }
         val (hi, lo) = sorted.first() to sorted.last()
         if (hi.second.value.compareTo(lo.second.value) == 0) return "They're the same." to null
@@ -379,6 +401,11 @@ internal class TagAnswers(private val engineFor: (docId: String) -> AnswerEngine
         private val FOLLOW_UP = Regex("(?i)^(?:and|what about|how about|also)\\b|\\b(?:it|its|he|she|his|her|their|they|this|that)\\b")
         private val PREPOSITION = Regex("(?i)\\s+(?:in|at|for|of|from|on|with|by)\\s+")
         private val PLACE_KINDS = listOf("flat", "house", "home", "shop", "office", "apartment", "property", "place", "unit", "room", "invoice", "bill", "quote", "quotation", "handbook", "manual", "policy", "lease", "report", "statement", "job", "company").map(Text::stem).toSet()
+        private val TOGETHER = Regex("(?i)\\s+(?:for|of|in|across|from)\\s+(?:the\\s+)?(?:both|all|two|three)(?:\\s+(?:of\\s+)?(?:the|them|these|those))*(?:\\s+\\w+)?(?:\\s+(?:together|combined|put together|added up))?$|\\s+(?:together|combined|put together|added up)$")
+        private val TOTAL = Regex("(?i)\\b(?:total|sum|altogether|how much)\\b")
+        private val SUM_OF = Regex("(?i)^(?:what(?:'s| is| was) )?(?:the )?(?:total|sum of(?: the)?|combined) ([a-z]{3,}(?: [a-z]{3,})?)$")
+        private val SUM_ALL = Regex("(?i)^(?:what(?:'s| is| was) )?(?:the )?(?:total|sum)$|^how much (?:did|do|will|must|should) (?:i|we) (?:pay|spend|owe)(?: in total| altogether)?$|^how much (?:is|was) (?:it|the total)$")
+        private val COST_MORE = Regex("(?i)^(?:and )?which(?: \\w+){0,2} (?:costs?|came to|comes to|was|is) (?:me |us )?(more|most|less|least)(?: expensive)?$")
         private val LIGHT = listOf("come", "get", "have", "give", "take", "make", "need", "want", "include", "included", "bring", "keep", "use", "there", "offer", "provide", "allow", "allowed").map(Text::stem).toSet()
         /** Steps that read a value by a rule of their own, whatever words the question used. */
         private val OWN_RULES = setOf("medical", "invoice", "holder", "statement-field", "tax-bill", "label", "table", "table-engine", "folder-hops", "plan")
