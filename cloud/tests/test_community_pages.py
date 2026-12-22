@@ -243,6 +243,52 @@ def test_the_picker_shows_the_150_most_used_hashtags_in_groups(school):
         s.reference.delete()
 
 
+def test_each_file_of_a_post_has_its_own_comments_and_length(school):
+    cid, t, fan = school["maths"], school["teacher"], school["fan"]
+    data = [b"Shapes\n\nA square has four equal sides.", b"Angles\n\nA right angle is ninety degrees."]
+    sums = [hashlib.sha256(d).hexdigest() for d in data]
+    r = t.post(f"/communities/{cid}/publications", {
+        "kind": "file", "mime": "text/plain", "size": len(data[0]), "sha256": sums[0], "file_name": "Shapes.txt",
+        "files": [{"name": "Angles", "mime": "text/plain", "size": len(data[1]), "sha256": sums[1]}]})
+    assert r.status_code == 201, r.text
+    pid = r.json()["publication"]["id"]
+    for i, d in enumerate(data):
+        put = school["client"].put(f"/v1/c/publications/{pid}/content?file={i}", headers={**t.h(), "Content-Type": "text/plain"}, content=d)
+        assert put.status_code == 200, put.text
+    assert [f["words"] for f in t.post(f"/publications/{pid}/publish").json()["publication"]["files"]] == [7, 7]
+
+    def comments():
+        return [f["comments"] for f in t.get(f"/publications/{pid}").json()["publication"]["files"]]
+
+    assert fan.put(f"/communities/{cid}/follow").status_code == 200
+    ids = []
+    for passage in ("b1", "f1-b1", "f1-b0"):
+        r = fan.post(f"/publications/{pid}/discussions", {"passage": passage, "text": "Is this in the exam?"})
+        assert r.status_code == 201, r.text
+        ids.append(r.json()["discussion"]["id"])
+    assert comments() == [1, 2]
+    assert fan.post(f"/publications/{pid}/discussions", {"passage": "f2-b1", "text": "No such file"}).status_code == 404
+    named = {d["passage"]: d["title"] for d in t.get(f"/communities/{cid}/doubts").json()["items"] if d["publication_id"] == pid}
+    assert named == {"b1": "Shapes", "f1-b1": "Angles", "f1-b0": "Angles"}
+    assert fan.delete(f"/discussions/{ids[1]}").status_code == 200 and comments() == [1, 1]
+    for i in (0, 2):
+        fan.delete(f"/discussions/{ids[i]}")
+    assert comments() == [0, 0] and t.delete(f"/publications/{pid}").status_code == 200
+
+
+def test_the_numbers_on_a_profile(school):
+    t = school["teacher"]
+    before = t.get("/me/profile").json()
+    assert before["files"] >= 2 and before["since"] and 0 < before["posts_left"] < before["posts_limit"]
+    r = t.post(f"/communities/{school['maths']}/publications", {"kind": "text", "text": "Maths club meets on Monday."})
+    assert r.status_code == 201 and t.get("/me/profile").json()["posts_left"] == before["posts_left"] - 1
+    assert t.client.post("/v1/c/me/profile", headers=t.h(), json={"bio": "Shares every set of notes.", "place": " Lake  Road "}).status_code == 200
+    seen = school["visitor"].get("/people/meera_teaches").json()
+    assert seen["place"] == "Lake Road" and seen["files"] == before["files"] and "posts_left" not in seen
+    t.client.post("/v1/c/me/profile", headers=t.h(), json={"bio": "Notes."})  # today's app sends no place: it stays
+    assert t.get("/me/profile").json()["place"] == "Lake Road"
+
+
 def test_deleting_the_account_removes_all_of_it(school):
     cid, t, db = school["science"], school["teacher"], school["be"].db
     school["client"].put(f"/v1/c/communities/{cid}/poster", headers={**t.h(), "Content-Type": "image/png"}, content=PNG)

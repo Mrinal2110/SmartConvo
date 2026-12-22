@@ -36,7 +36,7 @@ def person_out(db, uid: str, me: str, d: dict | None = None) -> dict:
     you_follow = _edge(db, me, uid) if uid != me else False
     follows_you = _edge(db, uid, me) if uid != me else False
     return {"username": d.get("username"), "name": name.split(" ")[0] if name else "Reader", "bio": d.get("bio", ""),
-            "followers": int(d.get("followers_people", 0)), "following": int(d.get("following_people", 0)),
+            "place": d.get("place", ""), "followers": int(d.get("followers_people", 0)), "following": int(d.get("following_people", 0)),
             "you_follow": you_follow, "follows_you": follows_you, "friend": you_follow and follows_you,
             "me": uid == me, "demo": bool(d.get("demo"))}
 
@@ -150,6 +150,8 @@ def person_profile(username: str, c: Caller = Depends(caller)) -> dict:
              .where(filter=fs.FieldFilter("status", "==", "ready"))
              .order_by("published_at", direction=fs.Query.DESCENDING).limit(20))
         posts += [(s.id, s.to_dict()) for s in q.stream()]
+    from .pages import _documents
+    out["files"] = sum(1 + len(p.get("files") or []) for p in _documents(db, ids).values())
     posts.sort(key=lambda x: x[1].get("published_at") or 0, reverse=True)
     out["posts"] = [publication_out(pid, d) for pid, d in posts[:20]]
     return out

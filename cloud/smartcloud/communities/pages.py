@@ -19,9 +19,9 @@ from pydantic import BaseModel, Field
 
 from ..auth import require_app
 from . import backend, rules
-from .api import (Caller, _community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _take, caller,
+from .api import (OFFICIAL_LIMIT, Caller, _community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _take, caller,
                   community_out, full_account)
-from .social import COVER_MAX, COVER_MIME, _person
+from .social import COVER_MAX, COVER_MIME, _person, file_no
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
@@ -163,6 +163,12 @@ def _in(db, collection: str, field: str, ids: list[str], limit: int, **equals):
             yield s.id, s.to_dict()
 
 
+def _file_title(p: dict, passage: str) -> str:
+    """The name of the file a passage is in."""
+    n, extra = file_no(passage), p.get("files") or []
+    return extra[n - 1].get("name", "") if 0 < n <= len(extra) else p.get("title", "")
+
+
 def _documents(db, cids: list[str]) -> dict[str, dict]:
     return dict(_in(db, "publications", "community_id", cids, DOCS_MAX, status="ready"))
 
@@ -203,7 +209,7 @@ def community_doubts(cid: str, c: Caller = Depends(caller)) -> dict:
     docs = _documents(db, [cid])
     rows = _doubts(db, [cid], docs)
     items = [{"id": x["id"], "publication_id": x["row"]["publication_id"],
-              "title": docs[x["row"]["publication_id"]].get("title", ""), "passage": x["row"]["passage"],
+              "title": _file_title(docs[x["row"]["publication_id"]], x["row"]["passage"]), "passage": x["row"]["passage"],
               "label": x["row"].get("label", ""), "text": x["row"]["text"], "name": x["row"].get("name", "Reader"),
               "mine": x["row"]["uid"] == c.uid, "created_at": _iso(x["row"]["created_at"]),
               "answer": x["answer"]["text"] if x["answer"] else None} for x in rows[:LIST_MAX]]
@@ -288,6 +294,19 @@ def delete_question(qid: str, c: Caller = Depends(caller)) -> dict:
         raise HTTPException(404, "question not found")
     ref.delete()
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- own profile
+
+def profile_numbers(db, c: Caller, cids: list[str]) -> dict:
+    """For the top of your own profile: files you have up, how many found them useful, how many posts are left today,
+    and when you joined."""
+    me = _profile(db, c.uid)
+    limit = OFFICIAL_LIMIT if c.official else _limit_for(me, "publication")
+    used = (_counter_ref(db, c.uid, "publication").get().to_dict() or {}).get("n", 0)
+    docs = _documents(db, cids).values()
+    return {"files": sum(1 + len(p.get("files") or []) for p in docs), "useful": sum(max(0, p.get("useful", 0)) for p in docs),
+            "posts_left": max(0, limit - used), "posts_limit": limit, "since": _iso(me.get("created_at"))}
 
 
 # ---------------------------------------------------------------- own analytics
