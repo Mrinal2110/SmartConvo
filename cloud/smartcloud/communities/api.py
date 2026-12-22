@@ -238,6 +238,24 @@ def _is_admin(d: dict, uid: str) -> bool:
     return uid == d.get("owner_uid") or uid in (d.get("admins") or [])
 
 
+def _name_ref(db, name: str):
+    """Where a community's name is held, so two can't have the same one. Capitals, spaces and punctuation don't make a
+    name different."""
+    plain = "".join(ch for ch in name.casefold() if ch.isalnum()) or name.casefold()
+    return db.collection("community_names").document(hashlib.sha256(plain.encode()).hexdigest()[:32])
+
+
+def _name_taken(db, name: str, holder: dict | None) -> bool:
+    """[holder]: what [_name_ref] holds. A community that was removed gives its name back. Communities made before
+    names were held are found by their name."""
+    if holder:
+        d = db.collection("communities").document(holder["community_id"]).get().to_dict() or {}
+        if d.get("status") in ("active", "hidden"):
+            return True
+    same = db.collection("communities").where(filter=_fs().FieldFilter("name_lc", "==", name.lower())).limit(20).stream()
+    return any((s.to_dict() or {}).get("status") in ("active", "hidden") for s in same)
+
+
 def _follows(db, uid: str, cid: str) -> bool:
     return db.collection("follows").document(f"{uid}_{cid}").get().exists
 
@@ -285,6 +303,7 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
     limit = OFFICIAL_LIMIT if c.official else _limit_for(profile, "community")
     cid = uuid.uuid4().hex[:20]
     handle_ref = db.collection("handles").document(handle)
+    name_ref = _name_ref(db, name)
     community_ref = db.collection("communities").document(cid)
     counter = _counter_ref(db, c.uid, "community")
     req = _request_ref(db, c.uid, body.request_id)
@@ -297,6 +316,8 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
             return done
         if handle_ref.get(transaction=txn).exists:  # handles are never reused, even after deletion
             raise HTTPException(409, "this handle is taken")
+        if _name_taken(db, name, name_ref.get(transaction=txn).to_dict()):
+            raise HTTPException(409, "another community has this name, choose a different one")
         count_snap = counter.get(transaction=txn)
         _take(txn, counter, count_snap, limit)
         now = _now()
@@ -307,6 +328,7 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
         if body.rights_confirmed:
             data.update(rights_confirmed_at=now, rights_confirmed_by=c.uid)
         txn.set(handle_ref, {"community_id": cid, "created_at": now})
+        txn.set(name_ref, {"community_id": cid, "created_at": now})
         txn.set(community_ref, data)
         if body.role.strip() or body.proof.strip():
             # Kept apart from the community's own record, which phones may read directly: only staff see these.
@@ -323,6 +345,9 @@ def get_community(cid: str, c: Caller = Depends(caller)) -> dict:
     d = _community(db, cid)
     out = community_out(cid, d, _follows(db, c.uid, cid))
     out["role"] = "owner" if c.uid == d["owner_uid"] else "admin" if c.uid in d.get("admins", []) else "reader"
+    # Its posts come to me because I follow the person who owns it (and I haven't stopped this one).
+    from .people import follows_through_owner
+    out["through_person"] = follows_through_owner(db, c.uid, d["owner_uid"], cid)
     return out
 
 
@@ -406,6 +431,7 @@ def follow(cid: str, body: FollowIn | None = None, c: Caller = Depends(caller)) 
         if not csnap.exists or csnap.to_dict().get("status") != "active":
             raise HTTPException(404, "community not found")
         fsnap = fref.get(transaction=txn)
+        txn.delete(db.collection("follow_skips").document(f"{c.uid}_{cid}"))
         if fsnap.exists:
             txn.update(fref, {"muted": muted})
         else:
@@ -418,7 +444,11 @@ def follow(cid: str, body: FollowIn | None = None, c: Caller = Depends(caller)) 
 
 @router.delete("/communities/{cid}/follow")
 def unfollow(cid: str, c: Caller = Depends(caller)) -> dict:
+    """Stops this community's posts, also when they come because I follow its owner: I keep following the person and
+    their other communities."""
     db = backend.get().db
+    from .people import skip_community
+    skip_community(db, c.uid, cid)
     fs = _fs()
     cref = db.collection("communities").document(cid)
     fref = db.collection("follows").document(f"{c.uid}_{cid}")
@@ -516,20 +546,21 @@ def _ensure_keywords(db) -> None:
 
 
 @router.get("/posts")
-def posts_by_keyword(keywords: str = Query(min_length=1, max_length=900),
+def posts_by_keyword(keywords: str = Query(default="", max_length=900),
                      before: str | None = Query(default=None, max_length=40),
                      limit: int = Query(default=60, ge=1, le=60), c: Caller = Depends(caller)) -> dict:
     """Keyword (hashtag) search over every published post, not only popular or verified ones: newest first, each
     with the keywords it matched, a page at a time ([before]: the previous page's next_before). The keywords come
-    from the person's own picks on the phone and are not stored."""
+    from the person's own picks on the phone and are not stored. With no keywords sent: every post, newest first."""
     wanted = rules.keyword_list(keywords)
-    if not wanted:
+    if keywords.strip() and not wanted:
         return {"items": [], "next_before": None}
     db = backend.get().db
     fs = _fs()
-    _ensure_keywords(db)
-    q = (db.collection("publications").where(filter=fs.FieldFilter("status", "==", "ready"))
-         .where(filter=fs.FieldFilter("keywords", "array_contains_any", wanted)))
+    q = db.collection("publications").where(filter=fs.FieldFilter("status", "==", "ready"))
+    if wanted:
+        _ensure_keywords(db)
+        q = q.where(filter=fs.FieldFilter("keywords", "array_contains_any", wanted))
     if before:
         try:
             q = q.where(filter=fs.FieldFilter("published_at", "<", datetime.fromisoformat(before.replace("Z", "+00:00"))))

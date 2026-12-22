@@ -72,7 +72,10 @@ def follow_person(username: str, c: Caller = Depends(caller)) -> dict:
     uid = _uid_for(db, username)
     if uid == c.uid:
         raise HTTPException(422, "you can't follow yourself")
-    _set(db, c.uid, uid, True)
+    if _set(db, c.uid, uid, True):  # a new follow brings all their communities, also any stopped before
+        for s in db.collection("follow_skips").where(filter=_fs().FieldFilter("uid", "==", c.uid)).limit(500).stream():
+            if s.to_dict().get("owner_uid") == uid:
+                s.reference.delete()
     return person_out(db, uid, c.uid)
 
 
@@ -170,21 +173,38 @@ def search_people(q: str = Query(min_length=1, max_length=40), c: Caller = Depen
     return {"people": [person_out(db, s.id, c.uid, s.to_dict()) for s in snaps if s.id != c.uid]}
 
 
+def follows_through_owner(db, uid: str, owner: str, cid: str) -> bool:
+    return (db.collection("people_follows").document(f"{uid}_{owner}").get().exists
+            and not db.collection("follow_skips").document(f"{uid}_{cid}").get().exists)
+
+
+def skip_community(db, uid: str, cid: str) -> None:
+    """[uid] follows this community's owner but not this community."""
+    owner = (db.collection("communities").document(cid).get().to_dict() or {}).get("owner_uid")
+    if owner and db.collection("people_follows").document(f"{uid}_{owner}").get().exists:
+        db.collection("follow_skips").document(f"{uid}_{cid}").set(
+            {"uid": uid, "community_id": cid, "owner_uid": owner, "created_at": _now()})
+
+
 def followed_people_communities(db, uid: str) -> list[str]:
-    """Communities owned by the people [uid] follows (their posts come into Home)."""
+    """Communities owned by the people [uid] follows, without the ones [uid] stopped."""
     fs = _fs()
+    skips = {s.to_dict()["community_id"] for s in
+             db.collection("follow_skips").where(filter=fs.FieldFilter("uid", "==", uid)).limit(500).stream()}
     people = [s.to_dict()["followee"] for s in
               db.collection("people_follows").where(filter=fs.FieldFilter("follower", "==", uid)).limit(LIST_MAX).stream()]
     out = []
     for i in range(0, len(people), 30):
         out += [s.id for s in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "in", people[i:i + 30]))
-                .limit(200).stream() if (s.to_dict() or {}).get("status") == "active"]
+                .limit(200).stream() if (s.to_dict() or {}).get("status") == "active" and s.id not in skips]
     return out
 
 
 def erase(db, uid: str) -> None:
     """Called by DELETE /me: every follow to or from this person, counters kept honest."""
     fs = _fs()
+    for s in db.collection("follow_skips").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
+        s.reference.delete()
     col = db.collection("people_follows")
     for s in col.where(filter=fs.FieldFilter("follower", "==", uid)).limit(2000).stream():
         db.collection("users").document(s.to_dict()["followee"]).set({"followers_people": fs.Increment(-1)}, merge=True)
