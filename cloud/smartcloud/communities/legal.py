@@ -3,67 +3,78 @@
 They are public, because they are read before signing in and app stores ask for a link. The app gets the text as JSON
 (/v1/legal/privacy); a browser gets a plain page (/privacy). A line starting with "# " is a heading.
 
-These defaults describe what the app does today. They are drafts: a lawyer has not read them.
+These defaults describe what the app does today. They are drafts: a lawyer has not read them, and the
+words in square brackets are for the owner to fill in.
 """
 
 import html
 
-PRIVACY = """# What dore is
-dore reads your documents and answers questions about them. It also lets communities, such as a school or a residents' group, share documents with people.
+PRIVACY = """# What this covers
+This policy says what dore collects, why, and what you can do about it.
 
-# Your own files
-Files you add to My Space are read on your phone and stay on your phone. dore does not send the files, their names or their text to us.
-We keep only totals about them with your account, such as how many files, pages, words and pictures you have added, so your profile can show them.
+# Your files
+Files you add to My Space are read on your phone. The files and their text stay on your phone. We keep only totals on our servers: how many files, of which kinds, and how many pages, words, pictures, tables and topics. File names, topic names and text are not sent.
 
-# What we keep about you
-Your name and email address from Google when you sign in.
-The details you give to open your feed: your mobile number, country, state and city.
-What you add yourself: a username, a photo, a line about you and your place.
-What you do in communities: posts, comments, questions, the people and communities you follow, and the files you save.
-The hashtags you pick, to find posts for you.
+# Your details
+From Google we take your name and email. We don't use your Google photo. You give us your mobile number, country, state and city once, to open your feed. Other people in dore never see your email or your mobile number.
 
-# What other people see
-Your name, username, photo, your line and your place, and the posts and comments you write.
-Your email address and mobile number are never shown to other people using dore.
-
-# Who can see your details
-A small number of dore staff, only when their work needs it. Each time a full email address or mobile number is opened, it is recorded.
-We do not sell your details.
-
-# Where it is kept
-On Google Cloud and Firebase, which run our servers and sign-in.
-
-# Usage information
-If you agree to share usage, we count things like how often a page is opened. We never include your questions or the text of your files.
-
-# Deleting your account
-You can delete your account in Settings at any time. Your profile, details, communities, posts, comments and totals are removed.
-
-# Contact
-Write to us from Settings if you have a question about your information."""
-
-TERMS = """# Using dore
-You may use dore to read and ask about documents, and to share documents with communities. Use it lawfully and be kind to other people.
+# What else we keep
+What you add to your profile, who and what you follow, the files you save, and your phone's address for notifications.
+The hashtags you pick are sent to find posts for you. They are not stored with your account.
+If you report an answer in a chat, that question and answer are sent to us so we can check it. Nothing else from your chats is sent.
+If you turn on sharing usage, we count which features you use. Your files, questions and answers are never part of it.
 
 # What you post
-Post only documents you wrote or have the right to share. You stay the owner of what you post.
-You let dore show your posts to people using the app until you remove them.
+Files, comments and questions you post in a community are stored on our servers and shown to other people with your full name.
+
+# How we use it
+To run the app, show you posts for your hashtags, answer you, and keep people safe. We don't sell your details.
+
+# Who sees it
+A few people who run dore can see your details when their work needs it. Opening a full email or mobile number is recorded.
+Google runs the sign-in and the servers. We share details with the authorities only when the law asks for it.
+
+# How long we keep it
+Until you delete the post or your account. Some records may be kept longer if the law asks for it.
+
+# Your choices
+You can see and correct your details, take away your photo, turn off notifications, and delete your account in Settings.
+
+# Children
+Someone under 18 needs a parent's permission to use dore.
+
+# Contact
+Write to [name] at [email] with a question or a complaint. We answer within [number] days."""
+
+TERMS = """# Using dore
+By signing in you agree to these terms. If you don't agree, please don't use dore.
+
+# Your account
+One Google account for each person. Give your real name and your own mobile number.
+
+# What you post
+Post only files you wrote or may share. You keep the rights to them. You let us store them and show them to people in dore.
 
 # What is not allowed
-Copies of books or papers you have no right to share, pretending to be a person or an organisation, spam, abuse, and private information about others.
-We can hide or remove posts and close accounts that break these rules.
+No copied books, private information about others, hate, threats, or pretending to be someone else.
 
-# Verified communities
-The verified mark means dore staff checked that a community belongs to who it says. It does not mean we checked every document.
+# Reports
+Anyone can report a post. We may hide or remove it, and close an account that keeps breaking the rules.
 
 # Answers
-dore answers from your documents and shows where the answer came from. It can be wrong. Check the document before you rely on an answer about health, money or the law.
+dore shows lines from your files. Check the page itself before you rely on an answer, above all for money, health or law.
 
-# The service
-dore is still being built. Parts of it can change or stop working for a while.
+# Verified mark
+It means we checked who runs a community. It doesn't mean every file is right.
 
-# Leaving
-You can stop using dore and delete your account in Settings at any time."""
+# Changes
+We tell you in the app before these terms change in a way that matters.
+
+# Law
+These terms follow the law of India. The courts of [city] decide a dispute.
+
+# Contact
+Write to [name] at [email]."""
 
 TITLES = {"privacy": "Privacy policy", "terms": "Terms"}
 

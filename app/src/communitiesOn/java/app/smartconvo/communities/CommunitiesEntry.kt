@@ -203,6 +203,10 @@ object CommunitiesEntry {
         runCatching { Api.reportAnswers(queue) }.onSuccess { prefs.edit().putString("answer_reports", "[]").apply() }
     }
 
+    /** Settings > Notifications, for this phone. */
+    val notifications: Boolean get() = PushTokens.enabled
+    fun setNotifications(on: Boolean) = PushTokens.set(on)
+
     val accountName: String? get() = if (Dore.configured) Dore.displayName else null
     val accountEmail: String? get() = if (Dore.configured) Dore.email else null
     val accountKind: String get() = if (Dore.isGoogle) "Google account" else "Email account"

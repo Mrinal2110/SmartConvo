@@ -58,7 +58,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /** Words an adult reads in a minute, for the reading time in a file's details. */
-private const val WORDS_A_MINUTE = 200
+internal const val WORDS_A_MINUTE = 200
 
 /**
  * Copies of files being brought to this phone. They run here and not in the sheet that started them, so closing the

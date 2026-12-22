@@ -268,15 +268,33 @@ internal fun ProfilePage(host: CommunitiesHost) {
  */
 @Composable
 private fun InNumbers(t: MyTotals) {
-    val all = t.space + t.community
     Column {
-        Overline("Your files")
-        Grid(listOf("files" to all.files.toLong(), "pages" to all.pages.toLong(), "words" to all.words, "pictures" to all.pictures.toLong(), "tables" to all.tables.toLong(), "topics" to all.topics.toLong()))
-        Text("${number(t.space.files.toLong())} in My Space, ${number(t.community.files.toLong())} in your communities, ${number(t.saved.toLong())} saved from others.", fontSize = 14.sp, lineHeight = 20.sp, color = Muted, modifier = Modifier.padding(top = 14.dp))
+        FileNumbers("Your files", t.space + t.community)
+        Text("${number(t.space.files.toLong())} in My Space, ${number(t.community.files.toLong())} in your communities, ${number(t.saved.toLong())} saved from others.", fontSize = 14.sp, lineHeight = 20.sp, color = Muted, modifier = Modifier.padding(top = 10.dp))
         Overline("People")
         Grid(listOf("followers" to t.followers.toLong(), "people you follow" to t.peopleFollowing.toLong(), "communities you follow" to t.communitiesFollowing.toLong(),
             "communities you run" to t.communitiesRun.toLong(), "comments" to t.comments.toLong(), "questions" to t.questions.toLong()))
     }
+}
+
+private val TYPE_NAMES = listOf("pdf" to "PDF", "word" to "Word", "sheet" to "Sheets", "slides" to "Slides", "book" to "Books", "text" to "Text", "picture" to "Pictures", "other" to "Other")
+
+/** Files in numbers: how many, how long, and which kinds. Also on another person's page, for what they shared in communities. */
+@Composable
+internal fun FileNumbers(title: String, t: Totals) {
+    Column {
+        Overline(title)
+        Grid(listOf("files" to t.files.toLong(), "pages" to t.pages.toLong(), "words" to t.words, "pictures" to t.pictures.toLong(), "tables" to t.tables.toLong(), "topics" to t.topics.toLong()))
+        val kinds = TYPE_NAMES.mapNotNull { (k, label) -> t.types[k]?.takeIf { it > 0 }?.let { "$label ${number(it.toLong())}" } }
+        val lines = listOfNotNull(if (t.minutes > 0) readingTime(t.minutes) else null, kinds.joinToString(", ").ifEmpty { null })
+        if (lines.isNotEmpty()) Text(lines.joinToString("\n"), fontSize = 14.sp, lineHeight = 21.sp, color = Muted, modifier = Modifier.padding(top = 14.dp))
+    }
+}
+
+private fun readingTime(minutes: Long): String = when {
+    minutes == 1L -> "About 1 minute to read"
+    minutes < 90 -> "About $minutes minutes to read"
+    else -> "About ${number((minutes + 30) / 60)} hours to read"
 }
 
 private fun number(n: Long): String = java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(n)

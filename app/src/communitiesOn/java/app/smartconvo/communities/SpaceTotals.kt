@@ -15,13 +15,16 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Six counts about files, never what is in them. */
-data class Totals(val files: Int = 0, val pages: Int = 0, val words: Long = 0, val pictures: Int = 0, val tables: Int = 0, val topics: Int = 0) {
-    operator fun plus(o: Totals) = Totals(files + o.files, pages + o.pages, words + o.words, pictures + o.pictures, tables + o.tables, topics + o.topics)
+/** Counts about files, never what is in them. [types]: how many of each kind (pdf, word, sheet, ...). */
+data class Totals(val files: Int = 0, val pages: Int = 0, val words: Long = 0, val pictures: Int = 0, val tables: Int = 0, val topics: Int = 0, val types: Map<String, Int> = emptyMap()) {
+    operator fun plus(o: Totals) = Totals(files + o.files, pages + o.pages, words + o.words, pictures + o.pictures, tables + o.tables, topics + o.topics,
+        (types.keys + o.types.keys).sorted().associateWith { (types[it] ?: 0) + (o.types[it] ?: 0) })
+    /** At the same pace as a file's own reading time. */
+    val minutes: Long get() = (words + WORDS_A_MINUTE - 1) / WORDS_A_MINUTE
 }
 
 /**
- * My Space in numbers for the profile. Everything is counted on the phone; only the six totals are sent (Bru, 22 Dec:
+ * My Space in numbers for the profile. Everything is counted on the phone; only the totals are sent (Bru, 22 Dec:
  * "Send only the totals"), and only when they changed. What is kept here per file is its counts and its topics as number
  * codes, so no word of a file is written outside the encrypted library.
  */
@@ -59,7 +62,7 @@ internal object SpaceTotals {
         var t = Totals()
         for (k in all.keys()) {
             val o = all.getJSONObject(k)
-            t += Totals(1, o.optInt("p"), o.optLong("w"), o.optInt("i"), o.optInt("t"))
+            t += Totals(1, o.optInt("p"), o.optLong("w"), o.optInt("i"), o.optInt("t"), types = mapOf(o.optString("f", "other") to 1))
             o.optJSONArray("k")?.let { a -> for (i in 0 until a.length()) topics += a.getInt(i) }
         }
         return t.copy(topics = topics.size)
@@ -67,10 +70,21 @@ internal object SpaceTotals {
 
     private fun facts(d: DocumentRevision, originals: Originals): JSONObject = JSONObject()
         .put("p", d.pageCount ?: 0)
+        .put("f", typeOf(d.format))
         .put("w", d.blocks.sumOf { b -> WORD.findAll(b.text).count().toLong() })
         .put("t", d.blocks.mapNotNullTo(HashSet()) { it.locator.table }.size)
         .put("i", if (d.format == DocFormat.PDF || d.format == DocFormat.DOCX) pictures(d, originals) else 0)
         .put("k", JSONArray(topicsOf(d.blocks.asSequence().map { it.text }).map(String::hashCode)))
+
+    /** The same names the server uses for community files. */
+    private fun typeOf(f: DocFormat) = when (f) {
+        DocFormat.PDF -> "pdf"
+        DocFormat.DOCX, DocFormat.DOC, DocFormat.ODT, DocFormat.RTF -> "word"
+        DocFormat.XLSX, DocFormat.XLS, DocFormat.ODS -> "sheet"
+        DocFormat.PPTX, DocFormat.PPT, DocFormat.ODP -> "slides"
+        DocFormat.EPUB -> "book"
+        DocFormat.TXT -> "text"
+    }
 
     private val WORD = Regex("[\\p{L}\\p{N}]+(?:['’.-][\\p{L}\\p{N}]+)*")
     private val STOP = ("about above after again also because been before being below between both could does doing down during each else even every " +

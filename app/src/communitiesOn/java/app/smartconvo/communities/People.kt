@@ -185,6 +185,7 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
                 }
             }
         }
+        v.totals?.let { t -> item(key = "totals") { FileNumbers("Shared files", t) } }
         if (v.communities.isNotEmpty()) {
             item { app.smartconvo.ui.Overline("Communities") }
             items(v.communities, key = { "c" + it.id }) { c -> CommunityRow(c) { host.open("community", c.id) } }

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import require_app
 from . import backend, rules
-from .api import Caller, _fs, _now, caller, community_out, publication_out, shown_name
+from .api import Caller, _fs, _now, caller, community_out, publication_out, shown_name, tally
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 LIST_MAX = 500
@@ -75,6 +75,7 @@ def follow_person(username: str, c: Caller = Depends(caller)) -> dict:
         for s in db.collection("follow_skips").where(filter=_fs().FieldFilter("uid", "==", c.uid)).limit(500).stream():
             if s.to_dict().get("owner_uid") == uid:
                 s.reference.delete()
+        tally(db, [uid], "followers", "new_follower", c.uid, "", "")
     return person_out(db, uid, c.uid)
 
 
@@ -151,8 +152,9 @@ def person_profile(username: str, c: Caller = Depends(caller)) -> dict:
              .where(filter=fs.FieldFilter("status", "==", "ready"))
              .order_by("published_at", direction=fs.Query.DESCENDING).limit(20))
         posts += [(s.id, s.to_dict()) for s in q.stream()]
-    from .pages import _documents
-    out["files"] = sum(1 + len(p.get("files") or []) for p in _documents(db, ids).values())
+    from .pages import _documents, community_totals
+    out["totals"] = community_totals(_documents(db, ids))  # counts of what they shared in communities, never My Space
+    out["files"] = out["totals"]["files"]
     posts.sort(key=lambda x: x[1].get("published_at") or 0, reverse=True)
     out["posts"] = [publication_out(pid, d) for pid, d in posts[:20]]
     return out

@@ -109,7 +109,7 @@ class CommunityShotTest {
                 .put("hashtags", JSONArray().put("admissions").put("forms")).put("matched", JSONArray().put("admissions"))))
         path.startsWith("/search") -> JSONObject().put("results", JSONArray().put(comm("c2", "Green Valley School", "school", 312)))
         path.startsWith("/people?") -> JSONObject().put("people", JSONArray().put(person("adm_office", "Admissions Desk", 40)))
-        path == "/me/totals" -> JSONObject().put("space", JSONObject().put("files", 34).put("pages", 512).put("words", 148200).put("pictures", 61).put("tables", 18).put("topics", 96))
+        path == "/me/totals" -> JSONObject().put("space", JSONObject().put("files", 34).put("pages", 512).put("words", 148200).put("pictures", 61).put("tables", 18).put("topics", 96).put("types", JSONObject().put("pdf", 20).put("word", 9).put("sheet", 5)))
             .put("community", JSONObject().put("files", 6).put("pages", 41).put("words", 9100).put("pictures", 12).put("tables", 3).put("topics", 22))
             .put("saved", 9).put("comments", 14).put("questions", 2).put("communities_run", 1).put("communities_following", 0).put("people_following", 5).put("followers", 12)
         path.startsWith("/me/analytics") -> JSONObject().apply { for ((k, n) in listOf("followers" to 2, "community_followers" to 6, "useful" to 5, "saves" to 1, "doubts" to 3)) put(k, JSONObject().put("this_week", n).put("last_week", 1)) }
@@ -290,12 +290,12 @@ class CommunityShotTest {
             listOf(block(0, "Landlord and tenant agree on rent."), block(1, "The landlord repairs the house. The tenant's rent is due monthly.")), app.smartconvo.engine.ExtractionNotes(), 90, 0, 2)
         val originals = app.smartconvo.security.Originals(phone)
         kotlinx.coroutines.runBlocking {
-            org.junit.Assert.assertEquals(Totals(1, 2, 17, 0, 0, 2), SpaceTotals.update(phone, "u1", listOf(doc), originals))
+            org.junit.Assert.assertEquals(Totals(1, 2, 17, 0, 0, 2, mapOf("text" to 1)), SpaceTotals.update(phone, "u1", listOf(doc), originals))
             SpaceTotals.update(phone, "u1", listOf(doc), originals)
             SpaceTotals.update(phone, "u1", emptyList(), originals)
         }
         org.junit.Assert.assertEquals(2, sent.size)
-        org.junit.Assert.assertEquals(setOf("device", "files", "pages", "words", "pictures", "tables", "topics"), sent[0].keys().asSequence().toSet())
+        org.junit.Assert.assertEquals(setOf("device", "files", "pages", "words", "pictures", "tables", "topics", "types"), sent[0].keys().asSequence().toSet())
         org.junit.Assert.assertEquals(0, sent[1].getInt("files"))
         val kept = phone.getSharedPreferences("dore_space_totals", 0).all.toString()
         org.junit.Assert.assertFalse(kept.contains("landlord", true) || kept.contains("Rent"))
