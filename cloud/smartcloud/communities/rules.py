@@ -226,6 +226,40 @@ def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
     return blocks
 
 
+def file_facts(data: bytes, mime: str, page_limit: int = 400) -> dict:
+    """How many tables and pictures a file has, for its details. None: not known. A PDF only draws lines and words, so
+    its tables can't be counted this way."""
+    kind = MIME.get(mime)
+    if kind == "txt":
+        return {"tables": 0, "pictures": 0}
+    if kind in ("jpg", "png"):
+        return {"tables": None, "pictures": 1}
+    if kind == "docx":
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            xml = z.read("word/document.xml").decode("utf-8", "ignore")
+        return {"tables": len(re.findall(r"<w:tbl[ >]", xml)), "pictures": len(re.findall(r"<(?:a:blip|v:imagedata)[ >/]", xml))}
+    if kind == "pdf":
+        import pypdfium2 as pdfium
+        import pypdfium2.raw as raw
+        pdf = pdfium.PdfDocument(data)
+        try:
+            n = 0
+            for i in range(min(len(pdf), page_limit)):
+                page = pdf[i]
+                n += sum(1 for _ in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=4))
+                page.close()
+            return {"tables": None, "pictures": n}
+        finally:
+            pdf.close()
+    return {"tables": None, "pictures": None}
+
+
+def official_link(text: str) -> bool:
+    """A website or an email address, the two things staff can check a community by."""
+    t = text.strip()
+    return bool(re.fullmatch(r"(?:https?://)?(?:[\w-]+\.)+[a-zA-Z]{2,}(?:[/?#]\S*)?", t) or _EMAIL.fullmatch(t))
+
+
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
 _PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
 _AADHAAR = re.compile(r"(?<!\d)\d{4}[\s-]?\d{4}[\s-]?\d{4}(?!\d)")

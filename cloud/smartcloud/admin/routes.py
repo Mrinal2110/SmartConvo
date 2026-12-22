@@ -11,8 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..auth import RateLimiter, limiter, require_app
-from ..communities import audit, backend, config
-from ..communities.api import ModerateIn, apply_moderation, blob_paths
+from ..communities import access, audit, backend, config
+from ..communities.api import KIND_PATTERN, ModerateIn, apply_moderation, blob_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
 from . import analytics, audience, demo, official, users
 from .auth import Staff, admin_fresh, admin_only, any_staff, scheduler_job
@@ -292,6 +292,9 @@ def get_user(uid: str, s: Staff = Depends(admin_only)) -> dict:
     out["communities"] = [{"id": c.id, "handle": (c.to_dict() or {}).get("handle"), "status": (c.to_dict() or {}).get("status")}
                           for c in db.collection("communities").where(
                               filter=fs.FieldFilter("owner_uid", "==", uid)).limit(50).stream()]
+    out["registration"] = users.registration(prof.to_dict() or {})
+    given = (prof.to_dict() or {}).get("community_access") or {}
+    out["community_access"] = {"on": bool(given.get("on")), "by": _short(given.get("by")), "at": _iso(given.get("at"))}
     out["publications"] = sum(1 for _ in db.collection("publications").where(
         filter=fs.FieldFilter("author_uid", "==", uid)).select([]).limit(1000).stream())
     return out
@@ -308,6 +311,34 @@ def reveal_email(uid: str, body: ReasonIn, s: Staff = Depends(admin_only)) -> di
     rec = _user_or_404(uid)
     audit.write(backend.get().db, s.uid, s.role, "user.reveal_email", "user", uid, body.reason)
     return {"email": rec.email}
+
+
+@router.post("/users/{uid}/reveal-mobile")
+def reveal_mobile(uid: str, body: ReasonIn, s: Staff = Depends(admin_only)) -> dict:
+    if not body.reason.strip():
+        raise HTTPException(422, "say why you need the number")
+    db = backend.get().db
+    d = db.collection("users").document(uid).get().to_dict() or {}
+    audit.write(db, s.uid, s.role, "user.reveal_mobile", "user", uid, body.reason)
+    return {"mobile": (d.get("registration") or {}).get("mobile") or None}
+
+
+class AccessIn(BaseModel):
+    community: bool
+    reason: str = Field(default="", max_length=300)
+
+
+@router.post("/users/{uid}/access")
+def set_access(uid: str, body: AccessIn, s: Staff = Depends(admin_only)) -> dict:
+    """Lets a person into Community, or takes it away. It matters while the lock is on."""
+    if not body.reason.strip():
+        raise HTTPException(422, "say why")
+    _user_or_404(uid)
+    db = backend.get().db
+    before = bool(((db.collection("users").document(uid).get().to_dict() or {}).get("community_access") or {}).get("on"))
+    access.set_community(db, uid, body.community, s.uid)
+    audit.write(db, s.uid, s.role, "user.access", "user", uid, body.reason, before=before, after=body.community)
+    return {"ok": True, "community": body.community}
 
 
 @router.post("/users/{uid}/disable")
@@ -460,7 +491,8 @@ def get_settings(s: Staff = Depends(any_staff)) -> dict:
     config.invalidate()
     return {"moderation": config.get("moderation"), "switches": config.get("switches"), "home": config.get("home"),
             "ink_button": config.get("ink_button"),
-            "motion": config.get("motion"),
+            "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat"),
+            "access": config.get("access"),
             "bounds": config.BOUNDS, "editable": s.admin,
             "info": {"usage_retention_days": RETENTION_DAYS, "audit_retention_days": audit.RETENTION_DAYS,
                      "removed_hold_days": 30, "ga4_forwarding": bool(GA4_ID and GA4_SECRET),
@@ -475,6 +507,9 @@ class SettingsIn(BaseModel):
     home: dict | None = None
     ink_button: dict | None = None
     motion: dict | None = None
+    files: dict | None = None
+    chat: dict | None = None
+    access: dict | None = None
     reason: str = Field(default="", max_length=300)
 
 
@@ -482,7 +517,7 @@ class SettingsIn(BaseModel):
 def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
     changed = {}
-    for name in ("moderation", "switches", "home", "ink_button", "motion"):
+    for name in ("moderation", "switches", "home", "ink_button", "motion", "files", "chat", "access"):
         value = getattr(body, name)
         if value is None:
             continue
@@ -493,6 +528,8 @@ def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
         except ValueError as e:
             raise HTTPException(422, str(e))
         if after != before:
+            if name == "switches" and after["premium_gate"] and not before["premium_gate"]:
+                access.allow_publishers(db, s.uid)  # people who run a community must not be locked out of it
             db.collection("config").document(name).set(after)
             audit.write(db, s.uid, s.role, "settings.update", "config", name, body.reason, before=before, after=after)
             changed[name] = after
@@ -503,7 +540,7 @@ def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
 # ------------------------------------------------------------------ hashtags
 
 @router.get("/hashtags")
-def admin_hashtags(kind: str = Query(default="all", pattern="^(all|school|books|society|coaching|other)$"),
+def admin_hashtags(kind: str = Query(default="all", pattern=KIND_PATTERN.replace("^(", "^(all|")),
                    q: str = Query(default="", max_length=60), show: str = Query(default="all", pattern="^(all|pinned|hidden)$"),
                    s: Staff = Depends(any_staff)) -> dict:
     """Every hashtag with its use count (most used first), the kind of community using it most, and its pin and

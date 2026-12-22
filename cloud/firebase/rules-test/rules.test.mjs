@@ -44,19 +44,13 @@ test("guest (anonymous) accounts read nothing, not even their own follows", asyn
   await assertFails(getDoc(doc(asGuest("follower"), "follows/follower_c1")));
 });
 
-test("active communities and ready publications are readable when signed in", async () => {
-  await assertSucceeds(getDoc(doc(as("stranger"), "communities/c1")));
-  await assertSucceeds(getDoc(doc(as("stranger"), "publications/p1")));
-  await assertSucceeds(getDocs(query(collection(as("stranger"), "publications"), where("status", "==", "ready"), limit(10))));
-  await assertFails(getDoc(doc(as("stranger"), "communities/c2")));
-});
-
-test("drafts: only the community's owner and admins", async () => {
-  await assertSucceeds(getDoc(doc(as("owner"), "publications/p2")));
-  await assertSucceeds(getDoc(doc(as("admin"), "publications/p2")));
-  await assertFails(getDoc(doc(as("follower"), "publications/p2")));
-  await assertFails(getDoc(doc(as("rival"), "publications/p2")));
-  await assertFails(getDocs(query(collection(as("follower"), "publications"), limit(10))));
+test("communities and publications come only through the service, which keeps the lock on Home", async () => {
+  for (const uid of ["stranger", "follower", "owner"]) {
+    await assertFails(getDoc(doc(as(uid), "communities/c1")));
+    await assertFails(getDoc(doc(as(uid), "publications/p1")));
+    await assertFails(getDoc(doc(as(uid), "publications/p2")));
+  }
+  await assertFails(getDocs(query(collection(as("stranger"), "publications"), where("status", "==", "ready"), limit(10))));
 });
 
 test("notes: the asker and the publisher side only", async () => {

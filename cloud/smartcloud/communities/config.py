@@ -17,16 +17,20 @@ DEFAULTS = {
         "auto_hide_reports": 5,      # distinct reporters before an item is hidden for review
         "new_account_days": 30,      # accounts younger than this get the lower daily limits
         "strict_after_strikes": 2,   # upheld reports before an account gets the lower limits again
-        "limits_new": {"community": 1, "publication": 5, "note": 10, "report": 10},
-        "limits_old": {"community": 3, "publication": 30, "note": 30, "report": 30},
+        "communities_total": 3,      # communities one account can make in all (Bru, 22 Dec: three to start with)
+        "limits_new": {"publication": 5, "note": 10, "comment": 20, "report": 10},
+        "limits_old": {"publication": 30, "note": 30, "comment": 60, "report": 30},
     },
     "switches": {
         "usage_paused": False,       # analytics intake: accept and drop
         "publishing_paused": False,  # no new communities or publications
-        # Free/Premium (round 1, Master 20 Dec): off = free for all, everyone gets Community. On = the app dims
-        # Community with a lock and shows the Premium sheet. No billing yet, so the cloud does not refuse anyone.
+        # The lock (22 Dec; it was "Free/Premium" on 20 Dec). Off = everything is open. On = Home opens once the
+        # person gave their details, Community for people an admin allowed, and the cloud refuses the rest: access.py.
         "premium_gate": False,
     },
+    # With the lock on: how many of the newest posts Home shows before the person gives their details (Bru, 22 Dec).
+    # 0 = none, Home stays closed until then.
+    "access": {"preview_posts": 20},
     # The AI ink button (Master 20 Dec, design "Ink button studio"): bottom left on the dock row, the mirror of the +.
     # Tapping it floods the screen in ink and opens a placeholder screen. Hidden for everyone except DoRe admins and
     # the usernames listed here; the cloud sends these settings only to people allowed to see the button.
@@ -61,6 +65,24 @@ DEFAULTS = {
         "plane_close_ms": 900,       # after a successful upload, the drawer closes this long after the plane lands
         "hide_btn_ms": 2000,         # the drawer's Hide button appears this long after an upload starts
         "space_lines": True,         # thin grey lines between My Space rows
+        "row_delay_ms": 55,          # My Space rows drop in one after another, only when the app has just opened
+        "details_ms": 380,           # a row growing into the file's details
+        "delete_hold_ms": 2000,      # how long Delete is held
+        "tag_drift_s": 14,           # the found hashtags drifting by while a file uploads
+    },
+    # What a file's details show (App look > Files, 22 Dec).
+    "files": {
+        "expand_in_space": True,     # in My Space the row itself grows into the details
+        "show_opened": True,         # how many people opened it
+        "show_keywords": True,
+        "show_top_word": True,       # the word used most (My Space)
+        "show_picture_text": True,   # words read inside pictures (My Space)
+    },
+    # Chat with a file (App look > Chat, 22 Dec).
+    "chat": {
+        "text_sp": 14,
+        "spotlight": True,           # on until the person turns it off
+        "source_line": True,         # "Page 2, line 4" under an answer
     },
     # Home (Bru 18 Dec: his "ARCHIVE" monochrome file feed replaces the 3D deck, which is deleted). A plain scroll:
     # the top bar hides after a short scroll down and comes back on a small scroll up; no row under it; the reader's
@@ -91,6 +113,7 @@ DEFAULTS = {
         "tile_dp": 46,           # width of the file-type icon in the panel
         "post_box": "lines",     # lines = full-width posts with a thin line between them; boxes = each post in a box (Master 19 Dec)
         "corner_dp": 22,         # card corners (the app's cards)
+        "headline_sp": 21,       # a post's headline (22 Dec: its description in short bold type; 23 in the prototype was a little big)
         "title_sp": 17,          # title text size (Nunito, like every title in the app)
         "body_sp": 13,           # description text size
         "desc_lines": 2,         # description lines on a card (0 = none)
@@ -131,6 +154,8 @@ BOUNDS = {
     "new_account_days": (0, 365),
     "strict_after_strikes": (1, 50),
     "limit": (0, 1000),
+    "communities_total": (0, 100),
+    "preview_posts": (0, 60),
     "page_size": (5, 50),
     "pages": (1, 10),
     "preload": (1, 15),
@@ -147,6 +172,7 @@ BOUNDS = {
     "tile_dp": (32, 80),
     "corner_dp": (0, 40),
     "title_sp": (11, 30),
+    "headline_sp": (14, 32),
     "body_sp": (9, 20),
     "desc_lines": (0, 12),
     "card_min_dp": (0, 600),
@@ -169,6 +195,11 @@ BOUNDS = {
     "plane_ms": (300, 3000),
     "plane_close_ms": (0, 3000),
     "hide_btn_ms": (500, 10000),
+    "row_delay_ms": (0, 120),
+    "details_ms": (150, 700),
+    "delete_hold_ms": (1000, 3000),
+    "tag_drift_s": (6, 30),
+    "text_sp": (12, 18),
 }
 
 # Settings that are one word from a fixed list.
@@ -250,7 +281,7 @@ def validate(name: str, value: dict) -> dict:
         raise ValueError("unknown settings")
     merged = _merge(DEFAULTS[name], value)
     if name == "moderation":
-        for key in ("auto_hide_reports", "new_account_days", "strict_after_strikes"):
+        for key in ("auto_hide_reports", "new_account_days", "strict_after_strikes", "communities_total"):
             lo, hi = BOUNDS[key]
             if not lo <= merged[key] <= hi:
                 raise ValueError(f"{key} must be between {lo} and {hi}")
@@ -259,7 +290,7 @@ def validate(name: str, value: dict) -> dict:
             for kind, n in merged[group].items():
                 if not lo <= n <= hi:
                     raise ValueError(f"{group}.{kind} must be between {lo} and {hi}")
-    if name in ("home", "ink_button", "motion"):
+    if name in ("home", "ink_button", "motion", "files", "chat", "access"):
         for key, v in DEFAULTS[name].items():
             if isinstance(v, int) and not isinstance(v, bool):
                 lo, hi = BOUNDS[key]

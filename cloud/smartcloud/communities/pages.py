@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from ..auth import require_app
 from . import backend, rules
 from .api import (OFFICIAL_LIMIT, Caller, _community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _take, caller,
-                  community_out, full_account)
+                  community_out, alert, drain_outbox, full_account)
 from .people import _uid_for
 from .social import COVER_MAX, COVER_MIME, _person, file_no
 
@@ -265,13 +265,26 @@ def community_doubts(cid: str, c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     _community(db, cid)
     docs = _documents(db, [cid])
-    rows = _doubts(db, [cid], docs)
-    items = [{"id": x["id"], "publication_id": x["row"]["publication_id"],
+    return _doubt_list(_doubts(db, [cid], docs), docs, c)
+
+
+def _doubt_list(rows: list[dict], docs: dict[str, dict], c: Caller) -> dict:
+    items = [{"id": x["id"], "community_id": x["row"]["community_id"], "publication_id": x["row"]["publication_id"],
               "title": _file_title(docs[x["row"]["publication_id"]], x["row"]["passage"]), "passage": x["row"]["passage"],
               "label": x["row"].get("label", ""), "text": x["row"]["text"], "name": x["row"].get("name", "Reader"),
               "mine": x["row"]["uid"] == c.uid, "created_at": _iso(x["row"]["created_at"]),
               "answer": x["answer"]["text"] if x["answer"] else None} for x in rows[:LIST_MAX]]
     return {"items": items, "total": len(rows), "answered": sum(1 for x in rows if x["answer"])}
+
+
+@router.get("/me/doubts")
+def my_doubts(c: Caller = Depends(caller)) -> dict:
+    """On your own profile: what readers asked on the documents of every community you run, waiting ones first."""
+    db = backend.get().db
+    cids = list(_run_by(db, c.uid))
+    docs = _documents(db, cids)
+    rows = _doubts(db, cids, docs)
+    return _doubt_list(sorted(rows, key=lambda x: x["answer"] is not None), docs, c)
 
 
 # ---------------------------------------------------------------- questions about the community
@@ -304,7 +317,7 @@ def ask_community(cid: str, body: QuestionIn, c: Caller = Depends(full_account))
     """Anyone signed in may ask before following. Personal details are removed; shares the daily limit for notes."""
     db = backend.get().db
     fs = _fs()
-    _community(db, cid)
+    d = _community(db, cid)
     if rules.abusive(body.text):
         raise HTTPException(422, "please keep it kind")
     limit = _limit_for(_profile(db, c.uid), "note")
@@ -317,8 +330,12 @@ def ask_community(cid: str, body: QuestionIn, c: Caller = Depends(full_account))
     def run(txn):
         _take(txn, counter, counter.get(transaction=txn), limit)
         txn.set(db.collection("community_questions").document(qid), data)
+        runs_it = [u for u in dict.fromkeys([d["owner_uid"], *(d.get("admins") or [])]) if u != c.uid]
+        if runs_it:
+            alert(txn, db, runs_it, f"q_{qid}", "new_question", cid, d["name"])
 
     run(db.transaction())
+    drain_outbox(limit=5)
     return {"question": _question_out(qid, data, c.uid)}
 
 
@@ -340,7 +357,12 @@ def answer_question(qid: str, body: AnswerIn, c: Caller = Depends(full_account))
     if rules.abusive(body.text):
         raise HTTPException(422, "please keep it kind")
     patch = {"answer": body.text.strip(), "answered_at": _now(), "answered_by": c.uid}
-    ref.update(patch)
+    batch = db.batch()
+    batch.update(ref, patch)
+    if not q.get("answer") and q["uid"] != c.uid:  # the first answer tells the person who asked; an edit doesn't
+        alert(batch, db, [q["uid"]], f"a_{qid}", "question_answer", q["community_id"], d["name"])
+    batch.commit()
+    drain_outbox(limit=5)
     return {"question": _question_out(qid, {**q, **patch}, c.uid)}
 
 
@@ -369,6 +391,17 @@ def profile_numbers(db, c: Caller, cids: list[str]) -> dict:
 
 # ---------------------------------------------------------------- own analytics
 
+def _run_by(db, uid: str) -> dict[str, dict]:
+    """The communities this person owns or helps run."""
+    fs = _fs()
+    mine: dict[str, dict] = {}
+    for q in (("owner_uid", "=="), ("admins", "array_contains")):
+        for s in db.collection("communities").where(filter=fs.FieldFilter(*q, uid)).limit(50).stream():
+            if s.to_dict().get("status") == "active":
+                mine[s.id] = s.to_dict()
+    return mine
+
+
 def _weeks(times: list, now) -> dict:
     """How many happened in the last 7 days, and in the 7 days before that."""
     week, two = now - timedelta(days=7), now - timedelta(days=14)
@@ -383,11 +416,7 @@ def my_analytics(c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     fs = _fs()
     now = _now()
-    mine: dict[str, dict] = {}
-    for q in (("owner_uid", "=="), ("admins", "array_contains")):
-        for s in db.collection("communities").where(filter=fs.FieldFilter(*q, c.uid)).limit(50).stream():
-            if s.to_dict().get("status") == "active":
-                mine[s.id] = s.to_dict()
+    mine = _run_by(db, c.uid)
     cids = list(mine)
     docs = _documents(db, cids)
     follows = [d for _, d in _in(db, "follows", "community_id", cids, ROWS_MAX)]
@@ -407,6 +436,7 @@ def my_analytics(c: Caller = Depends(caller)) -> dict:
             per_doc[r["publication_id"]][key] += 1
     top = sorted(docs, key=lambda pid: (-sum(per_doc[pid].values()), docs[pid].get("title", "")))[:10]
     communities = [{"id": cid, "name": d["name"], "followers": max(0, d.get("followers", 0)),
+                    "joined": _weeks([f.get("created_at") for f in follows if f["community_id"] == cid], now),
                     "documents": sum(1 for p in docs.values() if p["community_id"] == cid),
                     "useful": sum(1 for m in useful if m["community_id"] == cid),
                     "doubts": sum(1 for x in doubts if x["row"]["community_id"] == cid)} for cid, d in mine.items()]

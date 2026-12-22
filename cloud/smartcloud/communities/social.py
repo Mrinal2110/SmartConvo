@@ -14,8 +14,8 @@ from pydantic import BaseModel, Field
 
 from ..auth import require_app
 from . import backend, rules
-from .api import (Caller, _community, _follows, _fs, _iso, _is_admin, _now, _readable, caller, community_out,
-                  full_account, publication_out)
+from .api import (_community, _counter_ref, _follows, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
+                  _take, Caller, caller, community_out, full_account, KIND_PATTERN, publication_out)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
@@ -104,7 +104,7 @@ def username_available(username: str, c: Caller = Depends(caller)) -> dict:
 # ---------------------------------------------------------------- discover
 
 @router.get("/discover")
-def discover(kind: str = Query(default="all", pattern="^(all|school|books|society|coaching|government|company|residents|other)$"),
+def discover(kind: str = Query(default="all", pattern=KIND_PATTERN.replace("^(", "^(all|")),
              c: Caller = Depends(caller)) -> dict:
     """Popular this week (saves, discussions and reactions in the last 7 days), new from verified
     communities, and communities to follow. Readable by any signed-in person, like search."""
@@ -217,18 +217,9 @@ def get_cover(pid: str, c: Caller = Depends(caller)) -> dict:
 
 # ---------------------------------------------------------------- saves
 
-def _reader_of(db, pid: str, c: Caller) -> tuple[dict, dict]:
-    d, p = _readable(db, pid, c)
-    if p["status"] != "ready":
-        raise HTTPException(404, "publication not found")
-    if not (_is_admin(d, c.uid) or c.moderator or _follows(db, c.uid, p["community_id"])):
-        raise HTTPException(403, "follow this community first")
-    return d, p
-
-
 def _open_to_all(db, pid: str, c: Caller) -> tuple[dict, dict]:
     """Any signed-in reader may open, like and bookmark a ready upload (Bru, 19 Dec: Home shows uploads by hashtag,
-    mostly from communities the reader doesn't follow). Writing in discussions stays for followers."""
+    mostly from communities the reader doesn't follow), and comment on it (22 Dec)."""
     d, p = _readable(db, pid, c)
     if p["status"] != "ready":
         raise HTTPException(404, "publication not found")
@@ -265,6 +256,7 @@ def _set_save(pid: str, file: int | None, on: bool, c: Caller) -> dict:
     @fs.transactional
     def run(txn):
         snap = sref.get(transaction=txn)
+        post = (pref.get(transaction=txn).to_dict() or {}) if p else {}
         had = set(saved_files(snap.to_dict(), p)) if snap.exists else set()
         now = sorted(had | change if on else had - change)
         if now and not snap.exists:
@@ -274,8 +266,12 @@ def _set_save(pid: str, file: int | None, on: bool, c: Caller) -> dict:
             txn.update(sref, {"files": now})
         elif snap.exists:
             txn.delete(sref)
-        if p and bool(now) != snap.exists:
-            txn.update(pref, {"saves": fs.Increment(1 if now else -1)})
+        if p and set(now) != had:
+            # Every save made before files were counted one by one was of the whole post.
+            each = post.get("file_saves") or {f"f{i}": max(0, post.get("saves", 0)) for i in every}
+            step = {i: (i in now) - (i in had) for i in every}
+            txn.update(pref, {"file_saves": {f"f{i}": max(0, each.get(f"f{i}", 0) + step[i]) for i in every},
+                              "saves": fs.Increment(bool(now) - snap.exists)})
         return {"saved": bool(now), "files": now}
 
     return run(db.transaction())
@@ -419,7 +415,7 @@ class DiscussionIn(BaseModel):
 def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_account)) -> dict:
     db = backend.get().db
     fs = _fs()
-    d, p = _reader_of(db, pid, c)
+    d, p = _open_to_all(db, pid, c)  # anyone whose Home is open (Bru, 22 Dec); it was followers only
     if not p.get("allow_discussions", True):
         raise HTTPException(403, "discussions are off for this publication")
     _file_of(p, file_no(body.passage))
@@ -438,13 +434,17 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
     sref = _passage_ref(db, pid, body.passage)
     who = _person(db, c.uid)
     now = _now()
+    runs_it = _is_admin(d, c.uid)  # publishers answer as often as they need
+    counter, limit = _counter_ref(db, c.uid, "comment"), _limit_for(_profile(db, c.uid), "comment")
     data = {"publication_id": pid, "community_id": p["community_id"], "passage": body.passage,
             "quote": body.quote.strip()[:QUOTE_MAX], "label": body.label.strip(), "text": text, "uid": c.uid,
             "name": who["name"], "reply_to": body.reply_to, "reply_to_uid": parent_uid,
-            "publisher": _is_admin(d, c.uid), "status": "visible", "created_at": now}
+            "publisher": runs_it, "status": "visible", "created_at": now}
 
     @fs.transactional
     def run(txn):
+        if not runs_it:
+            _take(txn, counter, counter.get(transaction=txn), limit)
         txn.set(dref, data)
         txn.update(pref, {**_talk(body.passage, 1), "last_activity_at": now})
         txn.set(sref, {"publication_id": pid, "passage": body.passage, "discussions": fs.Increment(1), "updated_at": now,
@@ -593,8 +593,13 @@ def erase(db, uid: str) -> None:
         except Exception:  # noqa: BLE001
             pass
 
+    db.collection("previews").document(uid).delete()
     for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", uid)).limit(1000).stream():
-        bump(db.collection("publications").document(s.to_dict()["publication_id"]), {"saves": fs.Increment(-1)})
+        r = s.to_dict()
+        pref = db.collection("publications").document(r["publication_id"])
+        post = pref.get().to_dict() or {}
+        each = {f"file_saves.f{i}": fs.Increment(-1) for i in saved_files(r, post)} if post.get("file_saves") else {}
+        bump(pref, {"saves": fs.Increment(-1), **each})
         s.reference.delete()
     for s in db.collection("file_views").where(filter=fs.FieldFilter("uid", "==", uid)).limit(2000).stream():
         v = s.to_dict()

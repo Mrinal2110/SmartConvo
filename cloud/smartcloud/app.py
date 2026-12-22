@@ -53,16 +53,10 @@ class SignalIn(BaseModel):
 
 
 if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off until the project exists
-    from .communities.api import router as communities_router
-    app.include_router(communities_router)
-    from .communities.social import router as social_router
-    app.include_router(social_router)
-    from .communities.people import router as people_router
-    app.include_router(people_router)
-    from .communities.pages import router as pages_router
-    app.include_router(pages_router)
-    from .communities.tagstore import router as hashtags_router
-    app.include_router(hashtags_router)
+    from .communities import access, api, pages, people, social, tagstore
+    app.include_router(api.jobs)
+    for part in (api, access, social, people, pages, tagstore):
+        app.include_router(part.router, dependencies=[Depends(access.check)])
     from .answer_review import router as admin_router  # kit 23: Answer review page for moderators
     app.include_router(admin_router)
 

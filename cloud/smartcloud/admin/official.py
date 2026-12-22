@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..communities import audit, backend, rules
-from ..communities.api import (Caller, CommunityIn, PublicationIn, community_out, create_community,
+from ..communities.api import (KIND_PATTERN, Caller, CommunityIn, PublicationIn, community_out, create_community,
                                create_publication, publication_out, publish)
 from .auth import Staff, admin_only, any_staff
 
@@ -61,7 +61,7 @@ class OfficialCommunityIn(BaseModel):
     handle: str = Field(max_length=31)
     name: str = Field(min_length=2, max_length=80)
     description: str = Field(default="", max_length=500)
-    kind: str = Field(default="other", pattern="^(school|books|society|coaching|other)$")
+    kind: str = Field(default="other", pattern=KIND_PATTERN)
 
 
 @router.post("/communities", status_code=201)
