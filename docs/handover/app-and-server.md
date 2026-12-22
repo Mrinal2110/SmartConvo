@@ -3,6 +3,22 @@
 Branch `claude/project-thread-aw10cm`, pull request 66. Written 22 December 2026 and updated with each push.
 Read `docs/DESIGN-HANDOFF.md` on the design branch (`claude/project-thread-asrv03`) first: it says what every screen must do.
 
+## Where it stopped
+
+The owner paused all work on 22 December 2026. Start nothing until the owner says to continue.
+
+The app does not compile at this commit. One error is known: `Account.kt` uses `app.smartconvo.ui.Headline`, which doesn't
+exist yet. Nothing in "Written" below has been built or tested, so more errors may follow. The last commit where the app
+compiled and its Community tests passed is `46a2801`.
+
+Next steps, in order:
+
+1. Make the typeface: take `ofl/archivo/Archivo[wdth,wght].ttf` from github.com/google/fonts, fix it at width 76 and weight 750
+   with fontTools (`fontTools.varLib.instancer`), subset it to the same characters as `res/font/geist_bold.ttf`, save it as
+   `res/font/archivo_headline.ttf`, add `Archivo-OFL.txt` to `docs/third-party/`, and define `Headline` in `Theme.kt`.
+2. Compile with and without `-Pdore.communities=true`, fix what comes up, and run the tests.
+3. Carry on with "Left to do".
+
 ## Rules the owner set
 
 - The design is confirmed for Git. Merging, putting the server live and releasing a build each need the owner's yes.
