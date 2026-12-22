@@ -1,6 +1,6 @@
 # dore design: handoff note
 
-Last updated: 22 December 2026, design round 5. **All dore work is paused** while the owner moves to another account. See "Where it stopped" below.
+Last updated: 22 December 2026, design round 5. The pause of 22 December is over, and every screen was checked again. See "Where it stands" below.
 
 Read this first if you work on dore in another project. It says what the design is now, what is built and what isn't.
 
@@ -25,10 +25,10 @@ git checkout origin/claude/project-thread-asrv03 -- docs/DESIGN-HANDOFF.md docs/
 
 Run the same two lines again to get the latest version. They replace your copies of these three files and touch nothing else.
 
-## Where it stopped
+## Where it stands
 
 - **Confirmed:** on 22 December the owner answered "yes. go ahead" to a message with two open points: confirm the design so it can go to Git, and change the dark theme to a softer matte charcoal. That was read as yes to both.
-- **Dark theme:** the prototype has it on every phone screen, and text on 18 pages passed a contrast check of 4.5 to 1. The owner has not seen it yet. The app and the admin panel don't have it.
+- **Dark theme:** the prototype has it on every phone screen, and text on 18 pages with their open panels and menus, passed a contrast check of 4.5 to 1. The owner has not seen it yet. The app and the admin panel don't have it.
 - **The prototype file is the source.** Edit `dore-prototype.html` directly and copy it over `versions/dore-1-current.html`, so the two stay the same.
 
 Next steps, in order:
@@ -138,6 +138,7 @@ Set on 22 December. They win over anything older in this note.
 - **Lists:** after a delete, an undo or a filter, the rows that stay slide to their new place in 320 ms, and new rows fade in.
 - **Tabs:** the old list fades in 110 ms, then the new one comes in from the side that was tapped in 260 ms. They never show on top of each other.
 - **Notes** sit above an open panel, never on it.
+- While a panel is open, the hashtags at the edges of Home fade out, so no name shows through the blur.
 - With reduced motion on, all of this happens at once with no movement.
 
 ## The profile page
