@@ -159,3 +159,4 @@ main{padding:24px 16px 150px}h1{font-size:32px}#side a{min-height:44px}.b{min-he
 .onoff{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-weight:600;font-size:14px}
 /* the change slip has the bottom of the page, so say things at the top */
 body:has(#slip) #toast{inset:20px 0 auto}
+.chips{align-items:center}
