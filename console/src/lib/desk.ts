@@ -17,6 +17,9 @@ export function useRoom(): Room {
   return r;
 }
 
+/** The start of the id dore's own posts and communities carry ("dore-official"). It is no person, so there is no account to open. */
+export const DORE = "dore-off";
+
 export const REASONS = [
   ["copyright", "Copyright"], ["impersonation", "Pretending to be someone"], ["spam", "Spam"], ["abuse", "Abuse or hate"],
   ["privacy", "Private information"], ["other", "Something else"],

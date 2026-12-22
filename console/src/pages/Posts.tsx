@@ -3,7 +3,7 @@ import { useState } from "react";
 import { File } from "../components/File";
 import { Drawer, Empty, Find, Head, KV, Loaded, Seg, useSettled } from "../components/ui";
 import { get, qs } from "../lib/api";
-import { reasonText, useModeration, useRoom } from "../lib/desk";
+import { DORE, reasonText, useModeration, useRoom } from "../lib/desk";
 import { bytes, fileType, num, when } from "../lib/format";
 import type { Page, Publication } from "../lib/types";
 import { stateName } from "./Communities";
@@ -49,14 +49,15 @@ export function Posts({ find }: { find: string }) {
 export function PostDrawer({ p, onClose }: { p: Publication; onClose: () => void }) {
   const { admin, open } = useRoom();
   const m = useModeration();
-  const author = p.author_name || p.author || "–";
+  const ours = p.author === DORE;
+  const author = ours ? "dore" : p.author_name || p.author || "–";
   const gone = !!p.purged_at;
   return (
     <Drawer title={p.title || "No title"} sub={`${fileType(p.kind, p.mime)}${p.size ? ` · ${bytes(p.size)}` : ""} · ${stateName(p.status)}`} onClose={onClose}>
       {gone ? <p className="meta">The file was deleted {when(p.purged_at)}.</p> : p.status !== "draft" && <File pid={p.id} />}
       <KV rows={[
         ["Community", p.community_name ? <a className="link" href={`#communities?q=${encodeURIComponent(p.community_name)}`} onClick={onClose}>{p.community_name}</a> : "–"],
-        ["Posted by", admin && p.author_uid ? <button className="link" onClick={() => open({ kind: "person", uid: p.author_uid! })}>{author}</button> : author],
+        ["Posted by", admin && p.author_uid && !ours ? <button className="link" onClick={() => open({ kind: "person", uid: p.author_uid! })}>{author}</button> : author],
         ["Posted", when(p.published_at ?? p.created_at)],
         ["Useful", num(p.useful ?? 0)], ["Reposted", num(p.reposts ?? 0)], ["Reports", num(p.reports)],
         ["Saving", p.allow_saving ? "Readers may keep a copy" : "Off"],
