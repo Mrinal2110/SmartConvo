@@ -1,7 +1,7 @@
 # Comparing files in a tag, and words inside pictures
 
 **State on 22 Dec 2026:** both parts work in the tests and can be combined with the app build. They have not been run on a phone.
-Picture reading does nothing on a phone until the one line under "What the app must add" is in. All test files are made up.
+Picture reading does nothing on a phone until the changes under "What the app must add" is in. All test files are made up.
 
 ## 1. Comparing files in a tag
 
@@ -34,23 +34,37 @@ Known misses, all "not found" or a question back: which plan covers more, can I 
 
 Before, a page with typed text and a picture was never read for the picture's words. Now each picture on a typed page is read on its own
 (`extract/PictureText.kt`, app `PdfBoxTextSource`, `PageOcr`), and its words go in where the picture stands, marked as read from an image.
+In Word (.docx) and PowerPoint (.pptx) files the image files themselves are read (`extract/OfficePictures.kt`, app `PageOcr.withImages`).
+A picture's source is the slide, or in Word the paragraph it stands in or after. Turned pictures are turned back, and a part hidden by cropping is left out.
 Skipped: scans that already have hidden text, tiny icons, repeats of the same logo, words already typed.
 
 | Set | Questions about picture words | Before | First run | Now |
 |---|---|---|---|---|
 | `picture-text` | 11 | 0 | not blind | 10 |
 | `picture-text-blind` (background slide, turned page, bill as a picture) | 14 | - | 14 | 14 |
+| `picture-office` (Word and PowerPoint) | 11 | 0 | not blind | 11 |
+| `picture-office-blind` | 8 | - | 5 (3 wrong answers) | 7 |
+| `picture-office-blind2` | 11 | - | 11 | 11 |
+
+The Word and PowerPoint sets also ask about typed text: first run 3 of 4 and 5 of 5. Known misses, both "not found": the total of the hotel bill, who approved the claim.
 
 The tests use Tesseract in place of the phone's ML Kit reader, and are skipped where Tesseract isn't installed.
 
 Limits: PDFs over 300 pages; more than 40 pictures or 30 scanned pages in one file (it says what wasn't read); words drawn as shapes;
-pictures inside Word and PowerPoint files. A file already in the library must be added again.
+old .doc and .ppt files, OpenDocument and Excel; pictures in a Word header or footer or on a slide's master; drawings in EMF, WMF or SVG
+(it says how many weren't read). More than 40 pictures in one Word or PowerPoint file: the rest are named as not read. A file already in the library must be added again.
 
 ### What the app must add
-`AppViewModel.kt`, where `scanLater` is set:
+`AppViewModel.kt`, three places. Where `scanLater` is set:
 
 ```kotlin
 val scanLater = plain != null && (plain.notes.skippedPages.isNotEmpty() || plain.notes.picturePages.isNotEmpty()) && replaceDocId == null
+```
+
+And where `Importer.extract(name, bytes, source)` is called, once in the import and once in `readScansLater`, with the same progress call as `fill`:
+
+```kotlin
+pageOcr.withImages({ done, total -> /* progress */ }) { images -> Importer.extract(name, bytes, source, images) }
 ```
 
 `replaceDocId == null` also means a replaced file never gets its scans or pictures read. `ReaderScreen.kt` calls a page scanned if any block

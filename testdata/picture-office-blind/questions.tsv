@@ -1,0 +1,13 @@
+# Written before the first run. Same columns as testdata/picture-office.
+Travel-Claim.docx	what is the PNR	4417702385	1	picture
+Travel-Claim.docx	which coach is it	B2	1	picture
+Travel-Claim.docx	what is the total of the hotel bill	7,100	2	picture	known miss
+Travel-Claim.docx	how much was breakfast	700&&!6,400	2	picture
+Travel-Claim.docx	who approved the claim	Sunil Mathew	2	typed	known miss
+Travel-Claim.docx	who is the employee	Hema Rao	1	typed
+Science-Fair.pptx	who is the chief guest	Omar Farooqi	1	picture
+Science-Fair.pptx	which hall is it in	North Block	1	picture
+Science-Fair.pptx	what won first prize	Solar cooker&&!Rain alarm	2	picture
+Science-Fair.pptx	what won second prize	Rain alarm&&!Solar cooker	2	picture
+Science-Fair.pptx	when were the results announced	14 December 2026	2	typed
+Science-Fair.pptx	when is the next fair	December 2027	3	typed

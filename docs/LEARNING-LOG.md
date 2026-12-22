@@ -420,7 +420,7 @@ Known misses, all answered "not found": prose bills ("Tax invoice from X"), a nu
 ## Comparing files in a tag, and words inside pictures (22 Dec 2026)
 
 Made-up files only. Unseen tag questions, first run: 21 / 35, then 22 / 30, then 17 / 24. After fixing each set: 33, 29 and 23.
-Unseen picture questions, first run: 14 / 14. Details and limits: `docs/WIP-tag-compare-and-picture-text.md`.
+Unseen picture questions, first run: 14 / 14 in PDFs; in Word and PowerPoint files 8 / 12, then 16 / 16 on a second set (typed-text questions included). Details and limits: `docs/WIP-tag-compare-and-picture-text.md`.
 
 | What went wrong | Rule now in the engine |
 |---|---|
@@ -431,3 +431,6 @@ Unseen picture questions, first run: 14 / 14. Details and limits: `docs/WIP-tag-
 | "Can I bring my own caterer?" gave only the hall that allows it | Another file using the same telling word shows its closest line (`TagAnswers.closest`) |
 | "Does it come with a landline?" answered "Prices include tax" | A yes/no question whose main word is in no file is "not found" |
 | Words in a picture were skipped when the page had typed text | Each picture is read on its own and placed where it stands (`PictureText`) |
+| Pictures in Word and PowerPoint files were never read | Each image file is read on its own; its words go in where it stands (`OfficePictures`) |
+| A two-column bill ("Charge", "Amount") was read as two labels with all rows under each | Names on the left with an amount against each are a table (`Regions.gridOf`) |
+| "Coach: B2" came out as "Coach B : 2" when two word boxes overlapped | A word's box ends before the next word starts (`OcrPages.glyphs`) |
