@@ -1,0 +1,36 @@
+# Written before the first run. Same columns as testdata/tag-compare; "a >> b" asks b after a.
+cover	What is the sum insured?	10,00,000&&15,00,000	both
+cover	how much is the premium	24,500&&31,200	both
+cover	which plan has the lower premium?	24,500&&31,200	both
+cover	what is the difference in premium	6,700	both
+cover	how long is the waiting period	36 months&&24 months	both
+cover	up to what age can I join?	60&&65	both
+cover	how many hospitals are cashless	7,500&&9,200	both
+cover	what is the room limit in Carefirst	8,000&&!private	Carefirst-Plan.docx
+cover	which plan covers more	15,00,000	both
+cover	does it cover dental treatment	-	
+quote	what is the total?	47,300&&46,800&&48,600	all
+quote	which quote is the cheapest?	46,800&&Deccan	Quote-Deccan.pdf
+quote	how much is one waiting chair	2,400&&2,150&&2,650	all
+quote	who delivers fastest	Vertex&&7 days	Quote-Vertex.pdf
+quote	what warranty do they give	1 year&&2 years&&3 years	all
+quote	which has the longest warranty	3 years&&Vertex	Quote-Vertex.pdf
+quote	how long is the quote valid	30 days&&15 days&&45 days	all
+quote	delivery time for Bansal	10 days&&!21 days	Quote-Bansal.pdf
+quote	what is the total from Vertex? >> and the warranty?	3 years&&!1 year	Quote-Vertex.pdf
+pay	what is my net pay	50,660&&53,700	both
+pay	how much tax was cut	3,100&&3,900	both
+pay	net pay in September	53,700&&!50,660	Payslip-Sep.pdf
+pay	what's the difference in net pay	3,040	both
+pay	what is my employee id	LS-0442	both
+pay	compare the two payslips	50,660&&53,700	both
+rent	what is the rent	19,000&&16,500	both
+rent	who is the landlord	Farida Khan&&George Mathew	both
+rent	can I keep a pet?	not allowed&&small pet	both
+rent	how much notice should I give	one month&&three months	both
+rent	what's the rent at Lake Road? >> and the deposit?	95,000&&!66,000	House-A.txt
+rent	what's the rent at Lake Road? >> what about the other one?	16,500&&!19,000	House-B.txt
+rent	compare rent in both files	19,000&&16,500	both
+rent	compare these files	19,000&&16,500&&95,000&&66,000	both
+rent	are these two files linked?	Dev Menon	both
+rent	who pays for painting	-	

@@ -44,6 +44,8 @@ class AnswerEngine(
     private val recovery = Recovery()
     private val followUps = FollowUps()
     private val folderHops = FolderHops()
+    /** In a chat with a tag, every file is asked on its own too. */
+    private val tag = TagAnswers { id -> AnswerEngine(library, today, reader, corrections).also { it.setScope(setOf(id)) } }
     private val stemCache = java.util.WeakHashMap<LibraryIndex, Set<String>>()
 
     /** The documents' words as stems, for choosing synonyms they actually use. */
@@ -57,13 +59,17 @@ class AnswerEngine(
     /** This conversation as role + typed-part messages (oldest first), for history, voice and the device. */
     @Synchronized fun messages(): List<ChatMessage> = state.turns.flatMap { (q, a) -> ChatMessages.turn(q, a) }
 
-    @Synchronized fun newConversation() { state.reset(); tableQuestions.reset(); structure.reset() }
+    /** The labelled values of the files in scope. */
+    @Synchronized internal fun fieldsInScope(): List<Field> = scopeIndex().fields
+
+    @Synchronized fun newConversation() { state.reset(); tableQuestions.reset(); structure.reset(); tag.reset() }
 
     /** Limits answers to [docIds] (null = all documents). A different scope starts a new conversation. */
     @Synchronized fun setScope(docIds: Set<String>?) {
         if (docIds == scope) return
         scope = docIds
         state.reset()
+        tag.reset()
         tableQuestions.reset()
         structure.reset()
     }
@@ -173,6 +179,25 @@ class AnswerEngine(
             // Not both found: answer the question as one, as before.
             state.restore(saved)
         }
+        if ((scope?.size ?: 0) < 2) return askWhole(question)
+        // A chat with a tag: the files read as one, then each file on its own, so that none is left out.
+        if (state.libraryGeneration != library.generation) tag.reset()
+        val before = state.snapshot()
+        val chosen = state.pending != null
+        val whole = askWhole(question)
+        // "The controller" answers dore's own question back; it is not a new question for every file.
+        if (chosen && state.pending == null && resolvedQuestion != null) return whole
+        val every = tag.answer(rawQuestion, scopeIndex(), whole, lastRoute) ?: return whole
+        state.restore(before)
+        state.lastField = null; state.pending = null
+        state.turns.removeLastOrNull()
+        state.remember(question, every)
+        lastRoute = "every-file"
+        return every
+    }
+
+    /** One question answered from everything in scope, read as one. */
+    private fun askWhole(question: String): AnswerRecord {
         val listedLast = lastRoute == "table"
         lastRoute = ""
         // "Quote the bill date" is an instruction: "quote" is not a price, nor the "Quote validity" line.
@@ -966,14 +991,15 @@ class AnswerEngine(
             val blocks = doc.blocks
             // Only short section names ("Risks", "Pricing", "CORE SKILLS"); a longer slide heading such as
             // "Open in about 28 weeks" is itself an answer sentence, which the reader finds.
-            val i = blocks.indexOfFirst { b ->
+            val named = blocks.indices.filter { n -> val b = blocks[n]
                 (Text.isSectionTitle(b.text) || (b.kind == app.smartconvo.engine.BlockKind.HEADING && b.text.trim().split(' ').size <= 3)) && Text.tokens(b.text).let { tt ->
                     // Most of what was asked must be in the title: "encash leave" is not the "LEAVE POLICY" section.
                     val specific = asked.filter { it !in GENERIC_SECTION_WORDS }
                     specific.count { t -> Synonyms.expand(t).any { it in tt } } * 2 > specific.size
                 }
             }
-            if (i < 0) continue
+            // "How long is parental leave?": of "Sick leave" and "Parental leave", the title with more of the question's words.
+            val i = named.maxByOrNull { n -> val tt = Text.tokens(blocks[n].text); Text.contentTokens(c.q).count { it in tt } } ?: continue
             // Short headings inside a section (degree lines under EDUCATION, a slide subtitle) belong to it;
             // the section ends at the next SECTION TITLE, a dated entry, or a heading after some body text.
             val body = mutableListOf<app.smartconvo.engine.Block>()

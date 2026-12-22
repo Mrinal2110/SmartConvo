@@ -168,7 +168,7 @@ object AnswerChecks {
     private val PHONE_Q = Regex("\\b(?:phone|mobile|(?<!blood |white |red |packed |sickle )cell(?!s| count| volume)|telephone)(?: ?(?:no|number|num))?\\b|\\bcontact number\\b")
     private val NAME_Q = Regex("^(?:what(?:'s| is) )?(?:the |my |his |her )?(?:account ?holder(?:'s)?|holder(?:'s)?|customer|candidate|applicant|student|employee|tenant|nominee)?\\s*name\\??$|\\bwhose (?:statement|account|document|file|bill)\\b|\\b(?:account )?holder name\\b")
     private val DATE_Q = Regex("^(?:and |so |ok,? )?(?:when|what date|which date|by when)\\b|\\b(?:due date|date of)\\b")
-    private val AMOUNT_Q = Regex("\\bhow much\\b|\\b(?:what(?:'s| is| was| were) the )?(?:total|balance|amount|price|cost|fee|fees|charge|charges|salary|rent|deposit|withdrawals?)\\b(?! (?:type|number|no|id|name|date)\\b)")
+    private val AMOUNT_Q = Regex("\\bhow much\\b(?! (?:(?:prior|advance|written|more|extra|longer) )?(?:notice|time|leave|warranty)\\b)|\\b(?:what(?:'s| is| was| were) the )?(?:total|balance|amount|price|cost|fee|fees|charge|charges|salary|rent|deposit|withdrawals?)\\b(?! (?:type|number|no|id|name|date)\\b)")
     private val TOTAL_Q = Regex("\\btotal\\b|\\bhow much (?:did i|was|were|have i)\\b|\\b(?:all|sum of) (?:the )?(?:withdrawals|deposits|debits|credits|spends?|spent)\\b")
     private val DEBIT_WORDS = Regex("withdraw|debit|spen[dt]|paid|out\\b|sent")
     private val PRINTED_DEBIT = Regex("(?i)total\\s+(?:withdrawals?|debits?|dr)\\s*[:\\-]?\\s*((?:rs\\.?|inr|₹)?\\s*[\\d,]+(?:\\.\\d{1,2})?)")

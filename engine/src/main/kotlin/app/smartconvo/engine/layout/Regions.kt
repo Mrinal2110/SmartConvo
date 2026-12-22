@@ -312,6 +312,11 @@ object Regions {
         if (labelRow < 0) return null
         val valueRows = grid.indices.filter { it != labelRow && grid[it].any { c -> c != null } }
         if (valueRows.isEmpty()) return null
+        // Two or more rows of figures under one header row ("Item | Qty | Rate | Amount") are a short table: each row
+        // keeps its own figures. As labels over values, all the amounts would run together under "Amount".
+        if (n >= 3 && labelRow == 0 && valueRows.size >= 2 && valueRows.count { grid[it].count { c -> c != null } == n } >= 2 &&
+            (0 until n).count { k -> valueRows.mapNotNull { grid[it][k] }.let { c -> c.size >= 2 && c.all { Values.isFigure(text(it)) } } } >= 2
+        ) return null
         val valueCells = valueRows.flatMap { grid[it].filterNotNull() }.map { text(it) }
         val labelStyled = grid[labelRow].filterNotNull().flatten().all { w -> w.text == w.text.uppercase() || BOLD_FONT.containsMatchIn(w.font) }
         val figures = valueCells.count { v -> v.any { it.isDigit() } || '@' in v }

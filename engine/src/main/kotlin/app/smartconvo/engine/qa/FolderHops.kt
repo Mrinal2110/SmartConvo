@@ -69,6 +69,8 @@ class FolderHops {
                 if (DATE_LIKE.containsMatchIn(sent) && !time) continue
                 val amount = Units.amounts(sent).firstOrNull { a ->
                     when {
+                        // "2. The Lessee shall pay…": the clause's own number is not a value.
+                        CLAUSE_NO.find(sent)?.let { a.range.first <= it.range.last } == true -> false
                         time -> a.unit?.def?.dim == "time"
                         money -> a.unit == null && Regex("(?:rs\\.?|inr|₹|\\$)\\s*$", RegexOption.IGNORE_CASE).containsMatchIn(sent.substring(0, a.range.first))
                         else -> true
@@ -223,6 +225,7 @@ class FolderHops {
         private val PERSON = Regex("\\b[A-Z][a-z]+ [A-Z][a-z]+(?: [A-Z][a-z]+)?\\b")
         private val ORG = Regex("\\b(?:[A-Z][a-z]+ ){1,3}(?:Supplies|Traders|Labs?|Ltd|Limited|Inc|LLP|Pvt|Corp|Corporation|Company|Technologies|Solutions|Services|Enterprises|Industries|Bank|Group|Stores?)\\b")
         private val NOT_NAME = setOf("office", "manager", "purchase", "order", "quote", "quotation", "staff", "list", "riverside", "approved", "placed", "delivery", "warranty")
+        private val CLAUSE_NO = Regex("^\\s*\\(?\\d{1,2}(?:\\.\\d{1,2})*[.)]\\s")
         private val DATE_LIKE = Regex("\\b(?:dated|date)\\b", RegexOption.IGNORE_CASE)
     }
 }
