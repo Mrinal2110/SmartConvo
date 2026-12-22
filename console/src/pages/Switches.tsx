@@ -19,7 +19,8 @@ export function Switches() {
   const s = q.data;
   const save = async (key: Key, on: boolean, reason: string) => {
     const now = await get<Settings>("/settings");
-    return put("/settings", { switches: { ...now.switches, [key]: on }, reason });
+    await put("/settings", { switches: { ...now.switches, [key]: on }, reason });
+    await q.refetch(); // the switch shows its new side before anyone can tap it again
   };
   const turn = (r: (typeof ROWS)[number], on: boolean) => ask({
     title: `${on ? "Turn on" : "Turn off"}: ${r.name}?`, body: `${on ? r.on : r.off} It reaches every phone within a minute.`, note: "Reason", noteNeeded: true, yes: on ? "Turn on" : "Turn off",
