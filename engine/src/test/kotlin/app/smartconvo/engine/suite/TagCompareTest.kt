@@ -33,6 +33,13 @@ class TagCompareTest {
         "rent" to listOf("House-A.txt", "House-B.txt"),
     ))
 
+    @Test fun `more kinds of file, unseen`() = run("tag-compare-blind2", mapOf(
+        "school" to listOf("Sunrise-School.docx", "Riverbank-School.docx"),
+        "loan" to listOf("Loan-Northfield.pdf", "Loan-Eastgate.pdf"),
+        "phone" to listOf("Aero-5.pdf", "Bolt-X.pdf", "Cedar-Mini.pdf"),
+        "gym" to listOf("Gym-Ironworks.txt", "Gym-Pulse.txt"),
+    ))
+
     private fun run(set: String, tags: Map<String, List<String>>) {
         val dir = dir(set)
         val failed = mutableListOf<String>()

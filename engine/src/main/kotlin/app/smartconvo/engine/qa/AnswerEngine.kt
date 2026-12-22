@@ -451,6 +451,8 @@ class AnswerEngine(
         // 0.9.3: arithmetic and comparisons over values stated in prose (computed, never copied from text).
         if (forced == null && Claims.statement(q) == null) app.smartconvo.engine.plan.PlanExecutor.answer(q, idx.docs)?.let { return routed("plan", it) }
 
+        // "What is the receipt number?", "who is the contact person": the words are a label of the document, letter for letter.
+        if (forced == null) namedLabel(rawQuestion.ifEmpty { q }, idx)?.let { return routed("label", it) }
         // Structure: numbered sections, definitions, letter sender/recipient, contacts, limits, lists under a label.
         if (forced == null) structure.answer(q, idx.docs)?.let { a ->
             // An answer about one dated entry (a job) keeps the conversation's place for "before that?" and "there".
@@ -718,8 +720,19 @@ class AnswerEngine(
         return names.size in 2..MAX_CHOICES && names.all { n -> n.count { it.isLetter() } >= 2 }
     }
 
+    /** The one value printed under exactly the label asked for (two words or more); null when none or several differ. */
+    private fun namedLabel(q: String, idx: LibraryIndex): AnswerRecord? {
+        val asked = LABEL_ASKED.find(q)?.groupValues?.get(1)?.let { Text.normalize(it).trim() }?.takeIf { ' ' in it && it.substringAfterLast(' ') !in setOf("to", "by", "on", "from", "for", "of") } ?: return null
+        val f = idx.fields.filter { it.value.length <= 60 && realValue(it.value) && Text.normalize(it.label).trim() == asked }.distinctBy { it.value }.singleOrNull() ?: return null
+        state.lastField = f
+        state.lastQuestion = q
+        return Templates.fact(null, null, f)
+    }
+
     private fun fieldOrProse(c: Ctx): AnswerRecord {
-        val matches = bestFields(c.idx, c.entity, c.fieldTokens, impliedLabelWords(c.q)).takeUnless { m -> m.isNotEmpty() && proseSaysMore(c, m.first().first) }
+        val matches = bestFields(c.idx, c.entity, c.fieldTokens, impliedLabelWords(c.q))
+            // "How much was paid?", "who paid?": "Paid on: 3 June 2026" is neither an amount nor a person.
+            .let { m -> if (NOT_A_DATE_ASKED.containsMatchIn(c.q)) m.filter { !BARE_DATE.matches(it.first.value.trim()) } else m }.takeUnless { m -> m.isNotEmpty() && proseSaysMore(c, m.first().first) }
             ?: emptyList()
         if (matches.isNotEmpty()) {
             val bySubject = matches.groupBy { m -> c.idx.subject(m.first.subjectKey)?.let { Text.normalize(it.name).trim() } }
@@ -860,6 +873,7 @@ class AnswerEngine(
      * a figure for "how much", a time for "when" ("Open in about 28 weeks" over "₹2 Cr opens the first site").
      */
     private fun readPreferring(q: String, asked: List<String>, passages: List<Passage>, idx: LibraryIndex): ReaderSpan? {
+        statedFigure(q, passages)?.let { return it }
         val who = WHO_ASKED.containsMatchIn(q)
         val wants: ((String) -> Boolean)? = when {
             AMOUNT.containsMatchIn(q) -> { s -> FIGURE.containsMatchIn(s) }
@@ -875,6 +889,22 @@ class AnswerEngine(
         }
         return reader.read(asked, passages, idx)?.takeIf { validSpan(it, idx) }
             ?: (if (WHEN_ASKED.containsMatchIn(q)) timeLine(asked, idx) else null)
+    }
+
+    /**
+     * The one sentence that states the figure asked for, by how such figures are written: "interest will be charged at
+     * 11.5%" for the interest rate, "a loan of Rs 5,00,000" for the loan amount (not a fee "taken from the loan amount"),
+     * "48 monthly instalments" for how many (not "free after 12 instalments"). Null unless exactly one sentence does.
+     */
+    private fun statedFigure(q: String, passages: List<Passage>): ReaderSpan? {
+        fun esc(w: String) = Regex.escape(w.lowercase().removeSuffix("s")) + "s?"
+        val shape = RATE_Q.find(q)?.let { m -> Regex("(?i)(?=.*\\b${esc(m.groupValues[1].ifEmpty { m.groupValues[2] })}\\b).*\\d\\s*(?:%|per ?cent)", RegexOption.DOT_MATCHES_ALL) }
+            ?: SUM_Q.find(q)?.let { m -> Regex("(?i)\\b${esc(m.groupValues[1].ifEmpty { m.groupValues[2] })}\\s+(?:amount\\s+)?of\\s+(?:Rs\\.?|INR|₹|\\$|€|£)\\s*\\d") }
+            ?: COUNT_Q.find(q)?.let { m -> Regex("(?i)(?<!\\b(?:after|before|within|every|first|last|than|each)\\s)\\b\\d+\\s+(?:[a-z]+\\s+)?${esc(m.groupValues[1])}\\b") }
+            ?: return null
+        val hits = passages.distinctBy { it.doc.docId to it.block.ordinal }.flatMap { p -> Text.sentences(p.block.text).filter { r -> shape.containsMatchIn(p.block.text.substring(r.first, r.last + 1)) }.map { p to it } }
+        val (p, r) = hits.singleOrNull() ?: return null
+        return ReaderSpan(Citation(p.doc.docId, p.doc.revision, p.doc.name, p.block.ordinal, p.block.locator, r.first, r.last + 1, p.block.text), 1.0)
     }
 
     /**
@@ -1622,6 +1652,12 @@ class AnswerEngine(
         private val OTHER = Regex("\\b(the other|other one|other model|the second one)\\b", RegexOption.IGNORE_CASE)
         private val ORDINALS = linkedMapOf("first" to 0, "1st" to 0, "second" to 1, "2nd" to 1, "third" to 2, "3rd" to 2, "fourth" to 3, "last" to -1)
         private val IDENT = Regex("(?<![\\p{L}\\p{N}])[\\p{L}\\p{N}]+(?:[-–/_.][\\p{L}\\p{N}]+)+(?![\\p{L}\\p{N}])|(?<![\\p{L}\\p{N}])(?=[\\p{L}]*\\p{N})(?=\\p{N}*\\p{L})[\\p{L}\\p{N}]{3,}(?![\\p{L}\\p{N}])")
+        private val RATE_Q = Regex("(?i)\\b([a-z]{4,}) rate\\b|\\brate of ([a-z]{4,})\\b")
+        private val SUM_Q = Regex("(?i)\\bwhat(?:'s| is| was) the ([a-z]{4,}) amount\\s*\\??$|\\bamount of (?:the )?([a-z]{4,})\\s*\\??$")
+        private val COUNT_Q = Regex("(?i)^\\s*how many ([a-z]{4,})\\b")
+        private val LABEL_ASKED = Regex("(?i)^\\s*(?:(?:what|who)(?:'s| is| was| are)\\s+)?(?:the\\s+)?([\\p{L}][\\p{L} ]{4,40}?)\\s*[?.]*\\s*$")
+        private val NOT_A_DATE_ASKED = Regex("(?i)^\\s*(?:how much|who)\\b")
+        private val BARE_DATE = Regex("(?i)\\d{1,2}(?:st|nd|rd|th)?[ ./-](?:\\d{1,2}|[a-z]{3,9})\\.?,?[ ./-]\\d{2,4}|[a-z]{3,9}\\.? \\d{1,2},? \\d{4}")
         private val AGE = Regex("\\b(how old|what age(?!.*\\b(?:can|may|must|should|limit|maximum|minimum|allowed|join|apply|eligible|enter)\\b)|his age|her age|their age|age of|current age|years old)\\b", RegexOption.IGNORE_CASE)
         private val TENURE = Regex("\\b(how long has .* (worked|been (here|with|employed))|years of service|tenure|length of service)\\b", RegexOption.IGNORE_CASE)
         private val PERCENT_OF = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:%|percent)\\s+of\\b", RegexOption.IGNORE_CASE)
