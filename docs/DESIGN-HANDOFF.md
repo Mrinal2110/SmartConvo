@@ -9,6 +9,7 @@ Read this first if you work on dore in another project. It says what the design 
 | File | What it is |
 |---|---|
 | `design/prototypes/dore-prototype.html` | The clickable prototype. Open it in a browser. It has the phone in light and dark, and the admin console. |
+| `design/prototypes/versions/` | Four looks for the same app: 1 Current (the same as the prototype above), 2 Headline, 3 Paper, 4 Blocks. **Build from version 1 until one is picked.** Only the look differs. |
 | `docs/DESIGN-DECISIONS.md` | Every design decision, with the reasons and the open questions. |
 | `docs/DESIGN-HANDOFF.md` | This note. |
 | `design/brand/glacier/identity/` | The real logo files. Always use these. Never type the name in a font. |
