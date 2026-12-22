@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Bg
@@ -117,6 +118,16 @@ class CommunityShotTest {
         path.startsWith("/publications/") -> JSONObject().put("publication", pub(path.split('/')[2], "The Little Prince", "book", desc = "A short, beautiful book about friendship. Chapters 1 to 27, with notes for class 8.")
             .put("hashtags", JSONArray().put("little prince").put("friendship").put("asteroid").put("pilot").put("rose")))
         path.startsWith("/communities/c1/publications") -> JSONObject().put("items", JSONArray().put(pub("p2", "Term 2 exam timetable", "notice", "Greenfield School"))).put("drafts", JSONArray())
+        path.endsWith("/stats") -> JSONObject().put("documents", 23).put("followers", 1412).put("useful", 386).put("doubts", 9)
+        path.endsWith("/doubts") -> JSONObject().put("items", JSONArray()
+            .put(JSONObject().put("id", "x1").put("publication_id", "h1").put("title", "Formula sheet").put("passage", "f2-b4").put("text", "Is the t table allowed in the exam?").put("name", "Ravi").put("created_at", "2026-12-20T05:00:00+00:00"))
+            .put(JSONObject().put("id", "x2").put("publication_id", "h1").put("title", "Statistics revision guide").put("passage", "b9").put("text", "Why divide by n minus 1?").put("name", "Asha").put("created_at", "2026-12-18T05:00:00+00:00").put("answer", "It corrects the bias from using the sample mean.")))
+        path.endsWith("/questions") && method == "GET" -> JSONObject().put("items", JSONArray()
+            .put(JSONObject().put("id", "y1").put("text", "When do admissions open?").put("name", "Leela").put("created_at", "2026-12-20T05:00:00+00:00")))
+        path.startsWith("/questions/") -> JSONObject().put("question", JSONObject().put("id", "y1").put("text", "When do admissions open?").put("name", "Leela").put("answer", "On 5 January."))
+        path == "/communities/c7" || path == "/communities/c8" -> JSONObject(community.toString()).put("id", path.takeLast(2)).put("name", "Government Higher Secondary School, Lake Road")
+            .put("poster_at", "2026-12-20T05:00:00+00:00").put("poster_ratio", if (path.endsWith("7")) 1.6 else 0.75)
+        path.startsWith("/communities/c9") -> JSONObject(community.toString()).put("id", "c9").put("role", "reader").put("following", false).put("through_person", true)
         path.startsWith("/communities/") -> community
         path.startsWith("/me/following") -> JSONObject().put("following", JSONArray().put(comm("c5", "Stats Club", "society", 520, true)).put(comm("c3", "Hyderabad Public Library", "books", 2100, true, true)))
             .put("owned", JSONArray().put(community))
@@ -167,10 +178,7 @@ class CommunityShotTest {
     @Test fun profile() = shot("07-profile") { ProfilePage(host) }
     @Test fun activity() = shot("14-activity") { ActivityPage(host) }
     @Test fun reader() {
-        shot("13-reader") { PublicationPage(host, "p1") }
-        rule.onNodeWithText("Read").performClick()
-        repeat(40) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(30) }
-        rule.onRoot().captureRoboImage("build/screens/13-reader.png")
+        shot("13-reader") { ReadPage(host, "p1|0") }
         rule.onNodeWithText("A blue line", substring = true).performClick()
         repeat(40) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(30) }
         rule.onRoot().captureRoboImage("build/screens/13-discussion.png")
@@ -196,6 +204,22 @@ class CommunityShotTest {
     @Test fun r11Following() { shot("r11-community-following", dark = false) { CommunityHome(host) }; tap("Following"); rule.onRoot().captureRoboImage("build/screens/r11-community-following.png") }
     @Test fun r12Yours() { shot("r12-community-yours", dark = false) { CommunityHome(host) }; tap("Yours"); rule.onRoot().captureRoboImage("build/screens/r12-community-yours.png") }
     @Test fun r13CommunityPage() = shot("r13-community-page", dark = false) { CommunityPage(host, "c1") }
+    @Test fun g01Doubts() { shot("g01-doubts", dark = false) { CommunityPage(host, "c1") }; rule.onAllNodesWithText("Doubts")[1].performClick(); settle(); rule.onNodeWithText("Is the t table allowed in the exam?").assertExists(); rule.onRoot().captureRoboImage("build/screens/g01-doubts.png") }
+    @Test fun g02OwnerAnswersAQuestion() {
+        shot("g02-questions-owner", dark = true) { CommunityPage(host, "c1") }; tap("Questions"); tap("Answer")
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("On 5 January."); settle()
+        rule.onRoot().captureRoboImage("build/screens/g02-questions-owner.png")
+        tap("Send"); rule.onNodeWithText("On 5 January.").assertExists(); rule.onNodeWithText("Your answer").assertDoesNotExist()
+    }
+    @Test fun g03ReaderWaits() {
+        shot("g03-questions-reader", dark = false) { CommunityPage(host, "c9") }
+        rule.onNodeWithText("Following").assertExists() // its posts come through the owner, so it can be stopped here
+        tap("Questions"); rule.onRoot().captureRoboImage("build/screens/g03-questions-reader.png")
+        rule.onNodeWithText("Waiting for an answer").assertExists(); rule.onNodeWithText("Answer").assertDoesNotExist()
+    }
+    // The space each photo shape takes (the picture itself needs the network).
+    @Test fun g04WidePhoto() = shot("g04-photo-wide", dark = false) { CommunityPage(host, "c7") }
+    @Test fun g05TallPhoto() = shot("g05-photo-tall", dark = true) { CommunityPage(host, "c8") }
     @Test fun r14Create() = shot("r14-create-community", dark = false) { CreatePage(host) }
     @Test fun r15Upload() = shot("r15-upload-a-file", dark = false) { PublishPage(host, "c1") }
     @Test fun r16Upload() = shot("r16-upload-page-detail", dark = false) { PublicationPage(host, "p1") }

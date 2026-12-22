@@ -91,9 +91,14 @@ internal object Seen {
     }
 
     /** The cover, just big enough to fill a [widthPx] x [heightPx] tile. Downloads and decodes off the main thread. */
-    suspend fun cover(id: String, widthPx: Int, heightPx: Int): ImageBitmap? {
+    suspend fun cover(id: String, widthPx: Int, heightPx: Int): ImageBitmap? = picture(id, widthPx, heightPx) { Api.cover(id) }
+
+    /** A community's photo, the same way. [at] is when it was put up, so a new photo replaces the one kept here. */
+    suspend fun poster(cid: String, at: String, widthPx: Int, heightPx: Int): ImageBitmap? = picture("$cid@$at", widthPx, heightPx) { Api.poster(cid) }
+
+    private suspend fun picture(id: String, widthPx: Int, heightPx: Int, fetch: suspend () -> ByteArray?): ImageBitmap? {
         covers.get(id)?.let { if (it.full || (it.image.width >= widthPx && it.image.height >= heightPx)) return it.image }
-        val bytes = Api.cover(id) ?: return null
+        val bytes = fetch() ?: return null
         return withContext(Dispatchers.Default) {
             // Read the size first, then decode at the smallest halving that still fills the tile (it is cropped to fit).
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
