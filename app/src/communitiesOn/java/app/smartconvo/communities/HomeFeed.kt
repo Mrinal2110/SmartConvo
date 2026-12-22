@@ -501,6 +501,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 }
                 if (Dore.configured && keywords.isEmpty() && loaded) item(key = "pick") {
                     EndText("Pick your hashtags", if (homeLocked) "Home shows the newest posts for the ones you choose."
+                        else if (posts.isEmpty()) "Tap # at the top to choose what Home shows. There are no posts yet."
                         else "Tap # at the top to choose what Home shows. Until then, here is every post, newest first.", ink, boxed = true) { picking = true }
                 }
                 items(shown, key = { "p:" + it.p.id }) { h ->
@@ -516,6 +517,10 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                 }
                 if (loaded && shown.isEmpty() && applied != null) item(key = "none") {
                     EndText("No files match \"$applied\" yet.", "Tap the tag in the dock to show all documents.", ink, boxed = true) { filter = null }
+                }
+                // Hashtags are picked and nothing carries them yet: say so, never a blank page.
+                if (loaded && !busy && keywords.isNotEmpty() && posts.isEmpty() && applied == null && error == null && !(homeLocked && ended)) item(key = "empty") {
+                    EndText("No posts yet", "New posts with your hashtags show here. Tap # to pick more.", ink) { picking = true }
                 }
                 if (more != null && shown.isNotEmpty()) item(key = "more") {
                     if (more == failedAt) EndText("Couldn't load more", "Tap to try again.", ink, boxed = true) { failedAt = null }
@@ -690,7 +695,7 @@ private fun FeedCard(
         // files' own names are under it, so nothing is said twice.
         Text(if (p.description.isBlank() || look.descLines == 0) androidx.compose.ui.text.AnnotatedString(p.title) else marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.text),
             fontFamily = app.smartconvo.ui.Headline, fontSize = look.headlineSp.sp, lineHeight = (look.headlineSp * 1.12f).sp, fontWeight = FontWeight.Bold, color = ink.text,
-            maxLines = look.descLines.coerceAtLeast(2), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            maxLines = look.descLines.coerceAtLeast(4), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
         // The files: no grey box (round 1). A dotted line between the post's text and its first file and between files
         // (Master, 20 Dec: it didn't show before), in a grey dark enough to see; the solid light line stays between posts.
         Column(Modifier.padding(top = 8.dp)) {

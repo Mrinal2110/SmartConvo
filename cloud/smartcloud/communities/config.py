@@ -119,7 +119,7 @@ DEFAULTS = {
         "headline_sp": 21,       # a post's headline (22 Dec: its description in short bold type; 23 in the prototype was a little big)
         "title_sp": 17,          # title text size (Nunito, like every title in the app)
         "body_sp": 13,           # description text size
-        "desc_lines": 2,         # description lines on a card (0 = none)
+        "desc_lines": 4,         # headline lines before it is cut; the app never cuts it below 4 (0 = the post's name instead)
         "card_min_dp": 0,        # least card height; 0 = as tall as its content (round 1, 20 Dec: was 210, posts are boxless)
         "focus_border": True,    # cards on screen get a stronger border
         "show_source": True,     # card: @handle and its letter
