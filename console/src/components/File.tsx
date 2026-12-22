@@ -1,29 +1,40 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { get } from "../lib/api";
-import { ErrorBox, Loading } from "./ui";
+import { Problem, Wait } from "./ui";
 
 type P = { kind: "text"; title: string; text: string } | { kind: "file"; title: string; mime: string; size: number; url: string };
 
-/** Shows a reported publication inside the console: PDFs drawn to canvas with PDF.js (no scripts, no
- *  forms, no live links), images as images, text as plain text. Each preview is written to the audit log. */
-export function Preview({ pid }: { pid: string }) {
-  const q = useQuery({ queryKey: ["preview", pid], queryFn: () => get<P>(`/publications/${pid}/preview`), staleTime: 8 * 60_000 });
-  if (q.isLoading) return <Loading label="Fetching the file" />;
-  if (q.error) return <ErrorBox error={q.error} />;
+/** A posted file, opened only when staff ask for it, because every opening is written in Record. */
+export function File({ pid }: { pid: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <h3 style={{ marginBottom: 8 }}>The file</h3>
+      {open ? <Contents pid={pid} /> : <button className="b" onClick={() => setOpen(true)}>Open it here</button>}
+      <p className="meta" style={{ marginTop: 6 }}>Opening a file is written in Record.</p>
+    </div>
+  );
+}
+
+/** PDFs drawn to canvas with PDF.js (no scripts, no forms, no live links), images as images, text as plain text. */
+function Contents({ pid }: { pid: string }) {
+  const q = useQuery({ queryKey: ["preview", pid], queryFn: () => get<P>(`/publications/${pid}/preview`), staleTime: Infinity });
+  if (q.isLoading) return <Wait>Fetching the file</Wait>;
+  if (q.error) return <Problem error={q.error} />;
   const p = q.data!;
-  if (p.kind === "text") return <pre className="whitespace-pre-wrap text-sm bg-base-200 rounded-box p-4 max-h-[60vh] overflow-y-auto">{p.text}</pre>;
+  if (p.kind === "text") return <pre className="quote pre">{p.text}</pre>;
   if (p.mime === "application/pdf") return <Pdf url={p.url} />;
-  if (p.mime.startsWith("image/")) return <img src={p.url} alt={`Reported image: ${p.title}`} className="max-w-full rounded-box border hairline" referrerPolicy="no-referrer" />;
+  if (p.mime.startsWith("image/")) return <div className="pages"><img src={p.url} alt={p.title} referrerPolicy="no-referrer" /></div>;
   if (p.mime === "text/plain") return <RemoteText url={p.url} />;
-  return <p className="text-sm muted">This file type can't be shown here. Its title and report details are above.</p>;
+  return <p className="meta">This type of file can’t be shown here.</p>;
 }
 
 function RemoteText({ url }: { url: string }) {
-  const q = useQuery({ queryKey: ["text", url], queryFn: async () => (await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" })).text() });
-  if (q.isLoading) return <Loading />;
-  if (q.error) return <ErrorBox error={q.error} />;
-  return <pre className="whitespace-pre-wrap text-sm bg-base-200 rounded-box p-4 max-h-[60vh] overflow-y-auto">{q.data}</pre>;
+  const q = useQuery({ queryKey: ["text", url], staleTime: Infinity, queryFn: async () => (await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" })).text() });
+  if (q.isLoading) return <Wait />;
+  if (q.error) return <Problem error={q.error} />;
+  return <pre className="quote pre">{q.data}</pre>;
 }
 
 const MAX_PAGES = 20;
@@ -52,7 +63,6 @@ function Pdf({ url }: { url: string }) {
           canvas.width = viewport.width;
           canvas.height = viewport.height;
           canvas.style.width = "100%";
-          canvas.className = "rounded-[8px] border hairline mb-3 bg-white";
           canvas.setAttribute("aria-label", `Page ${i}`);
           await page.render({ canvas, canvasContext: canvas.getContext("2d")!, viewport }).promise;
           box.current?.appendChild(canvas);
@@ -68,10 +78,10 @@ function Pdf({ url }: { url: string }) {
   }, [url]);
   return (
     <div>
-      {err ? <ErrorBox error={err} /> : null}
-      {!state && !err && <Loading label="Drawing the pages" />}
-      <div ref={box} />
-      {state && state.pages > state.shown && <p className="text-xs muted">Showing the first {state.shown} of {state.pages} pages.</p>}
+      {err ? <Problem error={err} /> : null}
+      {!state && !err && <Wait>Drawing the pages</Wait>}
+      <div className="pages" ref={box} />
+      {state && state.pages > state.shown && <p className="meta">Showing the first {state.shown} of {state.pages} pages.</p>}
     </div>
   );
 }
