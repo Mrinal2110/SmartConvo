@@ -373,9 +373,10 @@ fun AskScreen(
         Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = if (imeVisible) 8.dp else (if (embedded) 14.dp else NAV_SPACE - 8.dp) + (if (home) LocalDockSpace.current else 0.dp)).navigationBarsPadding()) {
             if (token != null) MentionList(token.sigil, suggestions, type = { t -> (t as? Scope.OneDocument)?.let { d -> vm.document(d.docId)?.format?.let(::formatTag) } ?: (t as? Scope.InFolder)?.let { "STACK" } }, onPick = ::pick)
             target?.let { t -> if (token == null) ScopeChip(vm.mentionLabel(t) ?: "", t is Scope.InFolder) { target = null } }
+            val askHint = stackId?.let { id -> val n = vm.folders.firstOrNull { it.id == id }?.docIds?.size ?: 0; if (n == 2) "Ask both files" else if (n > 2) "Ask all $n files" else null } ?: "Ask this file"
             // The message bar: one slim row, like any chat app: add, the text, voice, send.
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(30.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(30.dp))
+                Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(18.dp))
                     .padding(start = 6.dp, end = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -388,7 +389,7 @@ fun AskScreen(
                 TextField(
                     value = input, onValueChange = { if (speaking) speaker.stop(); if (speakAnswers) { speakAnswers = false; listenAfterSpeech = false }; input = it },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).focusRequester(composer),
-                    placeholder = { Text(if (listening) "Listening…" else if (!home) "Ask dore…" else "Ask dore, or type / for a file", color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text(if (listening) "Listening…" else if (!home) askHint else "Ask dore, or type / for a file", color = Muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     maxLines = 4,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
@@ -496,7 +497,7 @@ private fun ScopeChip(label: String, stack: Boolean, onClear: () -> Unit) {
 @Composable
 private fun RoundAction(icon: ImageVector, description: String, background: Color, tint: Color, enabled: Boolean = true, size: Dp = 48.dp, outlined: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(background).then(if (outlined) Modifier.border(1.dp, Line, CircleShape) else Modifier)
+        Modifier.size(size).clip(RoundedCornerShape(14.dp)).background(background).then(if (outlined) Modifier.border(1.dp, Line, RoundedCornerShape(14.dp)) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
@@ -526,7 +527,7 @@ private fun scopeIcon(s: Scope): ImageVector = when (s) {
     is Scope.OneDocument -> kit(app.smartconvo.R.drawable.nk_file)
 }
 
-internal fun countLabel(n: Int) = if (n == 1) "1 document" else "$n documents"
+internal fun countLabel(n: Int) = if (n == 1) "1 file" else "$n files"
 
 /**
  * One question and its answer: the question in a soft grey bubble on the right with its time, the answer

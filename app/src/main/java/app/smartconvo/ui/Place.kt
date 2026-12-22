@@ -154,11 +154,11 @@ private fun StackHeader(vm: AppViewModel, stack: app.smartconvo.engine.library.F
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(stack?.name?.let { "#$it" } ?: "Tag", fontFamily = Serif, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Tag · " + (stack?.docIds?.size ?: 0).let { if (it == 1) "1 file" else "$it files" }, fontSize = 14.sp, color = Muted, maxLines = 1)
+            Text((stack?.docIds?.size ?: 0).let { if (it == 1) "1 file" else "$it files" }, fontSize = 14.sp, color = Muted, maxLines = 1)
         }
         if (stack != null) Box {
             Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable { menu = true }.semantics { contentDescription = "Stack menu"; role = Role.Button },
+                Modifier.size(48.dp).clip(CircleShape).clickable { menu = true }.semantics { contentDescription = "Tag menu"; role = Role.Button },
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.nk_more), null, Modifier.size(22.dp), tint = TextHi) }
             DropdownMenu(menu, { menu = false }, containerColor = Card, shape = RoundedCornerShape(22.dp)) {

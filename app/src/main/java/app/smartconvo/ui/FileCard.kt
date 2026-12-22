@@ -109,6 +109,7 @@ internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, asked: Int, onCh
                         Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
                     }
                 }
+                repeat(3 - row.size) { Box(Modifier.weight(1f)) } // the last row keeps the same three columns
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

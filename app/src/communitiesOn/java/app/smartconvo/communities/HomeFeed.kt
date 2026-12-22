@@ -222,7 +222,7 @@ internal fun nameWithExt(name: String, mime: String?): String {
     return if (clean.lowercase().endsWith(".$ext")) clean else "$clean.$ext"
 }
 
-private fun homeSize(bytes: Long): String = if (bytes < 1_000_000) "${(bytes / 1024).coerceAtLeast(1)} KB" else "%.1f MB".format(bytes / 1_000_000.0)
+internal fun homeSize(bytes: Long): String = if (bytes < 1_000_000) "${(bytes / 1024).coerceAtLeast(1)} KB" else "%.1f MB".format(bytes / 1_000_000.0)
 
 /** "notes · 1.2 MB · 14 pages" */
 private fun metaLine(p: Publication): String = listOfNotNull(p.category.takeIf { it.isNotBlank() }, homeSize(p.size), p.pages?.let { "$it pages" }).joinToString(" · ")
@@ -533,11 +533,14 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
         }
 
         // The reader's keywords at both edges, lit for the posts on screen (prototype "edge LEDs").
-        if (look.keywordChips && keywords.isNotEmpty()) EdgeKeywords(
+        // They fade out while a panel is up, so they never stand beside it.
+        if (look.keywordChips && keywords.isNotEmpty()) androidx.compose.animation.AnimatedVisibility(
+            app.smartconvo.ui.BehindPanel.open == 0, Modifier.zIndex(2f), enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
+        ) { EdgeKeywords(
             // The one that is the filter shows in the dock instead, and comes back here when it is cleared.
             keywords.filterNot { it.equals(filter, true) }, lit, look, ink, dots = look.edgeDots,
             topPx = headBottomPx, bottomPx = dockPx, onTap = { k -> filter = if (filter == k) null else k },
-        )
+        ) }
 
         // The head: the top bar. It slides up out of sight (its bottom edge stays with the shrinking space) and back.
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().zIndex(4f).background(Bar).statusBarsPadding()) {
@@ -554,7 +557,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                         // Not everybody has an Activity (Bru, 22 Dec): people who post, and people who asked something.
                         if (hasActivity) Box {
                             PlaceAction(R.drawable.nk_bell, "Activity") { host.open("activity", "") }
-                            if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(GoldText))
+                            if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(app.smartconvo.ui.Gold))
                         }
                     }
                 }
@@ -706,7 +709,7 @@ private fun FeedCard(
                 Icon(painterResource(R.drawable.nk_next), null, Modifier.size(20.dp), tint = ink.muted)
             }
             else Box(Modifier.pressable(label = "Details of ${f.name}") { onFile(f) }) {
-                FileRow(p.kind, f, look, ink) {
+                FileRow(p.kind, f, look, ink, named = f.name.trim() != p.title.trim() || (p.description.isNotBlank() && look.descLines > 0)) {
                     if (look.showBookmark && !f.gone) FxAction(Fx.SAVE, Saves.has(p.id, f.index), null, look, ink, p.id, what = f.name) { onSave(f) }
                 }
             }
@@ -728,10 +731,11 @@ private fun FeedCard(
 
 /** One file of a post: its name, then its type, pages and comments. */
 @Composable
-private fun FileRow(kind: String, f: PostFile, look: HomeLook, ink: FeedInk, trailing: @Composable () -> Unit = {}) {
+private fun FileRow(kind: String, f: PostFile, look: HomeLook, ink: FeedInk, named: Boolean = true, trailing: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 20.sp, color = ink.text)
+            // The headline is the file's name when nothing was written about it: then it isn't said twice.
+            if (named) Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 20.sp, color = ink.text)
             val facts = if (f.gone) GONE else listOfNotNull(if (look.showTypeTag) extOf(kind, f.mime) else null, f.pages?.let { if (it == 1) "1 page" else "$it pages" }, if (f.comments > 0) count(f.comments, "comment") else null).joinToString(" · ")
             if (f.gone || look.showFileSize) Text(facts, fontSize = 13.sp, color = ink.muted, modifier = Modifier.padding(top = 2.dp))
         }
@@ -785,7 +789,7 @@ private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: Fe
         }
         was = on
     }
-    val tint = if (look.fxTint == "colour") runCatching { Color(android.graphics.Color.parseColor(look.fxHex)) }.getOrDefault(ink.text) else ink.text
+    val tint = if (look.fxTint == "colour") runCatching { Color(android.graphics.Color.parseColor(look.fxHex)) }.getOrDefault(ink.text) else if (kind == Fx.USEFUL) app.smartconvo.ui.Lit else ink.text
     val ring = if (kind == Fx.REPOST && look.fxTint != "colour") ink.muted else tint
     val label = when (kind) {
         Fx.USEFUL -> if (on) "Useful, tap to take back" else "Useful"
@@ -870,7 +874,7 @@ private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: Fe
                     }
                     alpha = if (on) 1f else 0.75f
                 },
-                tint = ink.text,
+                tint = if (kind == Fx.USEFUL && on && look.fxTint != "colour") app.smartconvo.ui.Lit else tint,
             )
         }
         if (count != null) Text("$count", fontSize = 11.sp, color = ink.muted, modifier = Modifier.padding(start = 4.dp))
@@ -880,10 +884,7 @@ private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: Fe
 /** Boxes: rounded box with a border. Lines: full width, no box and no fill, one hairline under the post (ink when lit). */
 private fun postFrame(look: HomeLook, shape: RoundedCornerShape, bg: Color, edge: Color, line: Color): Modifier =
     if (look.postBox == "boxes") Modifier.clip(shape).background(bg).border(1.dp, edge, shape)
-    else Modifier.drawBehind { // no fill: the page shows through (Master 19 Dec: pure lines)
-        val w = if (edge != line) 1.5.dp.toPx() else 1.dp.toPx()
-        drawLine(edge, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), strokeWidth = w)
-    }
+    else Modifier // no line between posts (Bru, 22 Dec): space parts them, and the one line left is above the buttons
 
 /** A still grey card the size of a post (no shimmer: nothing animates while the phone waits on the network). */
 @Composable
@@ -930,8 +931,7 @@ private fun DetailSheet(
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         Row(Modifier.fillMaxWidth().pressable(label = "Open ${p.communityName}") { open("community", p.communityId) }.padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Monogram(p.communityName, 34)
-            Column(Modifier.padding(start = 10.dp).weight(1f)) {
+            Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(p.communityName, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false))

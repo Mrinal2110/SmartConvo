@@ -399,7 +399,7 @@ private fun SpaceBar(open: Boolean, query: String, onQuery: (String) -> Unit, on
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).graphicsLayer { alpha = (1f - 2f * k).coerceAtLeast(0f); clip = true }) { if (k < 1f) PlaceTitle("My Space") }
             Row(
-                Modifier.width(BAR_BUTTON + (whole - BAR_BUTTON) * k).height(BAR_BUTTON).clip(CircleShape).background(Card)
+                Modifier.width(BAR_BUTTON + (whole - BAR_BUTTON) * k).height(BAR_BUTTON).clip(RoundedCornerShape(14.dp)).background(Card2)
                     .then(if (open) Modifier else Modifier.pressable(label = "Search", onClick = onOpen).semantics { contentDescription = "Search"; role = Role.Button }),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -649,7 +649,7 @@ internal fun PillButton(text: String, icon: ImageVector? = null, modifier: Modif
         contentAlignment = Alignment.Center, propagateMinConstraints = true,
     ) {
         Row(
-            Modifier.height(visual).pressFeel(source).clip(CircleShape).background(if (enabled || busy || done != null) Pill else Card2)
+            Modifier.height(visual).pressFeel(source).clip(RoundedCornerShape(14.dp)).background(if (enabled || busy || done != null) Pill else Card2)
                 .indication(source, androidx.compose.material3.ripple()).padding(horizontal = 22.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
@@ -806,7 +806,7 @@ private fun AddDocumentsSheet(candidates: List<DocumentRevision>, vm: AppViewMod
     var picked by remember { mutableStateOf(setOf<String>()) }
     Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
         SheetTitle(title)
-        if (candidates.isEmpty()) Text("Every document is already in this stack.", color = Muted, modifier = Modifier.padding(12.dp))
+        if (candidates.isEmpty()) Text("Every file already has this tag.", color = Muted, modifier = Modifier.padding(12.dp))
         candidates.forEach { d ->
             val on = d.docId in picked
             Row(

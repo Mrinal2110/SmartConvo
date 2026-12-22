@@ -106,6 +106,11 @@ val Pink get() = Colors.p.pink
 val Danger get() = Colors.p.danger
 /** The one jewel tone: small marks only (the current place, a live state). Never a fill behind text. */
 val Gold get() = Colors.p.gold
+/** The paper in the reader and the words on it. */
+val ReaderPaper get() = if (Colors.p.dark) Color(0xFF242321) else Color(0xFFFFFFFF)
+val ReaderText get() = if (Colors.p.dark) Color(0xFFDDD8CF) else Colors.p.textHi
+/** A lit bulb (Useful): the one warm color in the app. */
+val Lit get() = if (Colors.p.dark) Color(0xFFE2AB4A) else Color(0xFFF5B83D)
 /** Gold that may carry words (passes WCAG AA on the canvas). Keep gold to 5% of a screen or less. */
 val GoldText get() = Colors.p.goldText
 val Accents get() = listOf(Yellow, Green, Blue, Pink)
