@@ -175,7 +175,7 @@ internal fun CommunityPage(host: CommunitiesHost, id: String, openTab: Int = 0) 
                     }
                 }
             }
-            KitTabs(listOf("Files", "Doubts", "Questions"), tab) { tab = it; error = null }
+            KitTabs(listOf("Files", "Doubts", "Questions"), tab, Modifier.padding(bottom = 8.dp)) { tab = it; error = null }
         }
         if (error != null) item(key = "error") { Status(error, true) }
         if (busy && cur == null) item(key = "wait") { Spinner() }

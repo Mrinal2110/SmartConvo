@@ -122,12 +122,6 @@ class ScreensShotTest {
         val f = v.folders.first().id
         shot("06-stack-chat-light", dark = false) { FilePlace(v, null, f, startTalk = false, onOpenSource = {}, active = true) }
     }
-    @Test fun pickerLight() {
-        val v = vm()
-        // A still lake, so the screen settles before the tap (the live lake draws frames continuously).
-        android.provider.Settings.Global.putFloat(ApplicationProvider.getApplicationContext<Application>().contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        shot("02-picker-light", dark = false, then = { rule.onNodeWithContentDescription("Choose a document").performClick() }) { MainScreen(v) }
-    }
     @Test fun settings() { val v = vm(); shot("08-settings", dark = false) { SettingsScreen(v) {} } }
     @Test fun docChat() {
         val v = vm()

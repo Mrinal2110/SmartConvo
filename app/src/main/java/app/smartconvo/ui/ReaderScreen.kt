@@ -548,7 +548,7 @@ private fun TestingHead(doc: DocumentRevision, items: List<ReadItem>) {
     val pages = (doc.pageCount ?: doc.blocks.mapNotNull { it.locator.page }.distinct().size).coerceAtLeast(if (doc.blocks.isEmpty()) 0 else 1)
     val fields = doc.blocks.count { it.kind == BlockKind.FIELD }
     val tables = items.count { it is ReadItem.Table }
-    val scanned = (doc.blocks.filter { it.origin != app.smartconvo.engine.Origin.TYPED }.mapNotNull { it.locator.page } + doc.notes.skippedPages).distinct().size
+    val scanned = (doc.blocks.filter { it.locator.page != null }.groupBy { it.locator.page!! }.filterValues { bs -> bs.all { it.origin != app.smartconvo.engine.Origin.TYPED } }.keys + doc.notes.skippedPages).size
     val stats = listOf("$pages ${if (pages == 1) "page" else "pages"} read", "$fields fields", "$tables ${if (tables == 1) "table" else "tables"}", "$scanned scanned")
     androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
