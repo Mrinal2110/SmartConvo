@@ -5,8 +5,8 @@ import { del, get, post, put } from "../lib/api";
 import { when } from "../lib/format";
 import type { Settings as S, StaffRow } from "../lib/types";
 
-const KINDS = ["community", "publication", "note", "report"] as const;
-const KIND_LABEL = { community: "Communities", publication: "Publications", note: "Questions", report: "Reports" } as const;
+const KINDS = ["publication", "note", "comment", "report"] as const;
+const KIND_LABEL = { publication: "Publications", note: "Questions", comment: "Comments", report: "Reports" } as const;
 
 export function Settings({ toast, me }: { toast: (m: string) => void; me: string }) {
   const q = useQuery({ queryKey: ["settings"], queryFn: () => get<S>("/settings") });
@@ -18,6 +18,7 @@ export function Settings({ toast, me }: { toast: (m: string) => void; me: string
       {q.data && (
         <div className="grid gap-3">
           <Switches s={q.data} toast={toast} />
+          <Preview s={q.data} toast={toast} />
           {q.data.editable && <Staff toast={toast} me={me} />}
           <More title="Moderation thresholds" sub="Auto-hide, new-account limits, strikes">
             <Thresholds s={q.data} toast={toast} />
@@ -34,7 +35,7 @@ export function Settings({ toast, me }: { toast: (m: string) => void; me: string
 export function useSave(toast: (m: string) => void) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: Partial<Pick<S, "moderation" | "switches" | "home" | "ink_button" | "motion">> & { reason?: string }) => put<{ changed: string[] }>("/settings", body),
+    mutationFn: (body: Partial<Pick<S, "moderation" | "switches" | "home" | "ink_button" | "motion" | "files" | "chat" | "access">> & { reason?: string }) => put<{ changed: string[] }>("/settings", body),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["settings"] });
       qc.invalidateQueries({ queryKey: ["audit"] });
@@ -49,7 +50,7 @@ function Switches({ s, toast }: { s: S; toast: (m: string) => void }) {
   const rows: { key: keyof S["switches"]; title: string; body: string }[] = [
     { key: "publishing_paused", title: "Pause publishing", body: "No new communities or publications. Reading, following and questions keep working." },
     { key: "usage_paused", title: "Pause analytics intake", body: "The apps' usage events are accepted and dropped. Nothing new is stored." },
-    { key: "premium_gate", title: "Premium gate (Free / Premium)", body: "Off = free for all, everyone gets Community. On = the app dims Community with a lock and shows the Premium sheet. Home and My Space stay free. No billing yet." },
+    { key: "premium_gate", title: "Lock Home and Community", body: "Off: everyone signed in gets both. On: Home shows a few posts, then asks for the person's details. Community opens only for people you allow in Users. Owners and admins of a community are allowed when you turn this on. My Space is never locked." },
   ];
   return (
     <Card title="Pause switches">
@@ -73,12 +74,38 @@ function Switches({ s, toast }: { s: S; toast: (m: string) => void }) {
   );
 }
 
+/** How much of Home a person sees before giving their details (Bru, 22 Dec). The server stops there, not only the app. */
+function Preview({ s, toast }: { s: S; toast: (m: string) => void }) {
+  const save = useSave(toast);
+  const [n, setN] = useState(s.access.preview_posts);
+  useEffect(() => setN(s.access.preview_posts), [s.access.preview_posts]);
+  const [lo, hi] = s.bounds.preview_posts ?? [0, 60];
+  const ok = Number.isInteger(n) && n >= lo && n <= hi;
+  return (
+    <Card title="Before registration">
+      <label className="block max-w-sm">
+        <span className="text-sm font-medium">Posts shown on Home</span>
+        <input type="number" className="input input-sm w-full mt-1 tabular-nums" min={lo} max={hi} value={n} disabled={!s.editable}
+          onChange={(e) => setN(Number(e.target.value))} />
+        <span className="text-xs muted">The newest posts for the hashtags they picked, {lo} to {hi}. 0 keeps Home closed. This matters only while the lock is on.</span>
+      </label>
+      {save.error && <div className="mt-3"><ErrorBox error={save.error} /></div>}
+      {s.editable && (
+        <div className="flex justify-end mt-4">
+          <button className="btn btn-primary btn-sm" disabled={!ok || n === s.access.preview_posts || save.isPending}
+            onClick={() => save.mutate({ access: { preview_posts: n } })}>Save</button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function Thresholds({ s, toast }: { s: S; toast: (m: string) => void }) {
   const save = useSave(toast);
   const [m, setM] = useState(s.moderation);
   useEffect(() => setM(s.moderation), [s.moderation]);
   const dirty = JSON.stringify(m) !== JSON.stringify(s.moderation);
-  const field = (key: "auto_hide_reports" | "new_account_days" | "strict_after_strikes", label: string, help: string) => (
+  const field = (key: "auto_hide_reports" | "new_account_days" | "strict_after_strikes" | "communities_total", label: string, help: string) => (
     <label className="block">
       <span className="text-sm font-medium">{label}</span>
       <input type="number" className="input input-sm w-full mt-1 tabular-nums" min={s.bounds[key][0]} max={s.bounds[key][1]}
@@ -88,10 +115,11 @@ function Thresholds({ s, toast }: { s: S; toast: (m: string) => void }) {
   );
   return (
     <Card title="Moderation thresholds">
-      <div className="grid md:grid-cols-3 gap-5">
+      <div className="grid md:grid-cols-2 gap-5">
         {field("auto_hide_reports", "Hide after reports", "Distinct reporters before an unverified item is hidden for review.")}
         {field("new_account_days", "New account period (days)", "Accounts younger than this get the lower daily limits.")}
         {field("strict_after_strikes", "Strikes before lower limits", "Upheld reports before an account gets the lower limits again.")}
+        {field("communities_total", "Communities for each account", "In all, not each day. Ones that were removed count too.")}
       </div>
       <div className="overflow-x-auto mt-6">
         <table className="table table-sm">

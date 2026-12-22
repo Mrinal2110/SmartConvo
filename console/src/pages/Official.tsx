@@ -5,9 +5,10 @@ import { useState } from "react";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader } from "../components/ui";
 import { get, post, putBytes } from "../lib/api";
 import { when } from "../lib/format";
+import { COMMUNITY_KINDS, type CommunityKind } from "../lib/types";
 import type { OfficialCommunity, OfficialItem, OfficialPost, Role } from "../lib/types";
 
-const KINDS = ["books", "school", "society", "coaching", "other"] as const;
+const KINDS = Object.keys(COMMUNITY_KINDS) as CommunityKind[];
 const CATEGORIES = ["notes", "book", "notice", "form", "other"] as const;
 const FILE_TYPES: Record<string, string> = {
   pdf: "application/pdf", txt: "text/plain", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png",
@@ -58,7 +59,7 @@ function NewCommunity({ toast }: { toast: (t: string) => void }) {
             onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
         <label className="grid gap-1 text-sm">Kind
           <select className="select select-sm w-full" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
-            {KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
+            {KINDS.map((k) => <option key={k} value={k}>{COMMUNITY_KINDS[k]}</option>)}
           </select></label>
         <div className="flex items-end">
           <button className="btn btn-primary btn-sm" disabled={m.isPending}>

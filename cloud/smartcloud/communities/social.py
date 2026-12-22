@@ -15,7 +15,8 @@ from pydantic import BaseModel, Field
 from ..auth import require_app
 from . import backend, rules
 from .api import (_community, _counter_ref, _follows, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
-                  _take, Caller, caller, community_out, full_account, KIND_PATTERN, publication_out)
+                  _take, Caller, caller, community_out, full_account, KIND_PATTERN, publication_out,
+                  shown_name)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
@@ -44,8 +45,7 @@ def _talk(passage: str, step: int) -> dict:
 
 def _person(db, uid: str) -> dict:
     d = db.collection("users").document(uid).get().to_dict() or {}
-    name = (d.get("name") or "").strip()
-    return {"name": name.split(" ")[0] if name else "Reader", "username": d.get("username")}
+    return {"name": shown_name(d), "username": d.get("username")}
 
 
 # ---------------------------------------------------------------- profile
@@ -169,9 +169,8 @@ def _people_to_follow(db, me: str, limit: int = 12) -> list[dict]:
     for uid, d in cands:
         if f"{me}_{uid}" in edges:
             continue
-        name = (d.get("name") or "").strip()
         follows_you = f"{uid}_{me}" in edges
-        out.append({"username": d.get("username"), "name": name.split(" ")[0] if name else "Reader", "bio": d.get("bio", ""),
+        out.append({"username": d.get("username"), "name": shown_name(d), "bio": d.get("bio", ""),
                     "followers": int(d.get("followers_people", 0)), "following": int(d.get("following_people", 0)),
                     "you_follow": False, "follows_you": follows_you, "friend": False, "me": False, "demo": bool(d.get("demo"))})
         if len(out) >= limit:

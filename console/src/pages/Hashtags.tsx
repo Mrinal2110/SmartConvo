@@ -4,13 +4,14 @@ import { useState } from "react";
 import { Ranked } from "../components/Ranked";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, Segmented } from "../components/ui";
 import { get, put, qs } from "../lib/api";
+import { COMMUNITY_KINDS, type CommunityKind } from "../lib/types";
 import { num, when } from "../lib/format";
 
-type Kind = "all" | "school" | "books" | "society" | "coaching" | "other";
+type Kind = "all" | CommunityKind;
 type Show = "all" | "pinned" | "hidden";
 type Tag = { id: string; tag: string; uses: number; kind: Exclude<Kind, "all">; kinds: Record<string, number>; pinned: boolean; hidden: boolean; last_used: string | null };
 
-const KIND_LABEL: Record<Kind, string> = { all: "All", school: "Schools", books: "Books", society: "Societies", coaching: "Coaching", other: "Other" };
+const KIND_LABEL: Record<Kind, string> = { all: "All", ...COMMUNITY_KINDS };
 /** How the phone writes a hashtag: "central limit theorem" -> #CentralLimitTheorem. */
 export const hashtag = (t: string) => "#" + t.split(" ").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("");
 

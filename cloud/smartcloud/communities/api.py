@@ -125,6 +125,11 @@ def _profile(db, uid: str) -> dict:
 OFFICIAL_LIMIT = 500  # dore's own content, posted by staff from the Console
 
 
+def shown_name(d: dict) -> str:
+    """The name others see on a profile, comments and questions: the full one (Bru, 22 Dec; it was the first name)."""
+    return " ".join((d.get("name") or "").split()) or "Reader"
+
+
 def _limit_for(profile: dict, kind: str) -> int:
     created = profile.get("created_at") or _now()
     m = config.get("moderation")
@@ -578,7 +583,7 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
     if free is not None:
         if before or not free:
             return {"items": [], "next_before": None, "locked": True}
-        limit = min(limit, free)
+        limit = free
     q = db.collection("publications").where(filter=fs.FieldFilter("status", "==", "ready"))
     if wanted:
         _ensure_keywords(db)
@@ -603,8 +608,19 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
         have = set(d.get("keywords") or [])
         items.append(publication_out(s.id, d) | {"matched": [k for k in wanted if k in have]})
     if free is not None:  # "locked": there is more, and it opens with the details
-        access.remember_preview(db, c.uid, [i["id"] for i in items])
-        return {"items": items, "next_before": None, "locked": nxt is not None}
+        seen = access.take_preview(db, c.uid, [i["id"] for i in items], free)
+        shown = [i for i in items if i["id"] in seen]
+        cut = len(shown) < len(items) or nxt is not None
+        # Newer posts may have pushed the ones they were already shown out of the page above: those stay.
+        for pid in seen - {i["id"] for i in shown}:
+            d = db.collection("publications").document(pid).get().to_dict() or {}
+            have = set(d.get("keywords") or [])
+            if d.get("status") != "ready" or (wanted and not have & set(wanted)):
+                continue
+            if (db.collection("communities").document(d["community_id"]).get().to_dict() or {}).get("status") == "active":
+                shown.append(publication_out(pid, d) | {"matched": [k for k in wanted if k in have]})
+        shown.sort(key=lambda i: i["published_at"] or "", reverse=True)
+        return {"items": shown, "next_before": None, "locked": cut}
     return {"items": items, "next_before": nxt, "locked": False}
 
 

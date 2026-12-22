@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Card, ErrorBox, Loading, PageHeader } from "../components/ui";
 import { get } from "../lib/api";
-import type { Home, InkButton, Motion, Settings as S } from "../lib/types";
+import type { Chat, Files, Home, InkButton, Motion, Settings as S } from "../lib/types";
 import { useSave } from "./Settings";
 import { HomeDemo } from "../components/HomeDemo";
 
@@ -17,7 +17,7 @@ export function Look({ toast }: { toast: (m: string) => void }) {
       {q.error && <ErrorBox error={q.error} />}
       {q.data && (
         <div className="flex flex-wrap gap-2 mb-4 text-xs" aria-label="Jump to">
-          {[["look-home", "Home feed"], ["look-ai", "AI button"], ["look-motion", "Motion"]].map(([id, label]) => (
+          {[["look-home", "Home feed"], ["look-ai", "AI button"], ["look-motion", "Motion"], ["look-files", "Files"], ["look-chat", "Chat"]].map(([id, label]) => (
             <button key={id} className="btn btn-sm" onClick={() => document.getElementById(id!)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{label}</button>
           ))}
         </div>
@@ -25,12 +25,14 @@ export function Look({ toast }: { toast: (m: string) => void }) {
       {q.data && <div id="look-home" className="scroll-mt-20"><HomeLook s={q.data} toast={toast} /></div>}
       {q.data && <div id="look-ai" className="mt-6 scroll-mt-20"><InkCard s={q.data} toast={toast} /></div>}
       {q.data && <div id="look-motion" className="mt-6 scroll-mt-20"><MotionCard s={q.data} toast={toast} /></div>}
+      {q.data && <div id="look-files" className="mt-6 scroll-mt-20"><FilesCard s={q.data} toast={toast} /></div>}
+      {q.data && <div id="look-chat" className="mt-6 scroll-mt-20"><ChatCard s={q.data} toast={toast} /></div>}
     </>
   );
 }
 
 type Num = "page_size" | "pages" | "preload" | "pull_dp" | "hide_after_dp" | "show_again_dp" | "chip_sp" | "chip_opacity" | "chip_lit_scale"
-  | "side_dp" | "gap_dp" | "card_pad_dp" | "corner_dp" | "title_sp" | "body_sp" | "desc_lines" | "card_min_dp" | "panel_pad_dp" | "tile_dp"
+  | "side_dp" | "gap_dp" | "card_pad_dp" | "corner_dp" | "headline_sp" | "title_sp" | "body_sp" | "desc_lines" | "card_min_dp" | "panel_pad_dp" | "tile_dp"
   | "fx_particles" | "fx_speed";
 type Flag = "pull_refresh" | "hide_head" | "keyword_chips" | "edge_dots" | "focus_border" | "show_source" | "show_date" | "show_verified"
   | "show_pinned" | "show_type_tag" | "show_file_size" | "show_card_keywords" | "show_reason" | "mark_keywords" | "show_file"
@@ -83,6 +85,7 @@ export function HomeLook({ s, toast }: { s: S; toast: (m: string) => void }) {
           </div>
           <div className="grid md:grid-cols-2 gap-5">
             {slider("card_min_dp", "Least post height", "Every post is at least this tall (0 = as tall as its content).", " dp")}
+            {slider("headline_sp", "Headline size", "The short bold line that opens a post in the new design. Needs the next app build.", " sp")}
             {slider("title_sp", "Title size", "The post's title (the app's heading font).", " sp")}
             {slider("body_sp", "Description size", "The description under the title.", " sp")}
             {slider("desc_lines", "Description lines", "Lines before it cuts off. 0 hides it.")}
@@ -314,7 +317,7 @@ function InkCard({ s, toast }: { s: S; toast: (m: string) => void }) {
   );
 }
 
-type MotionNum = "type_lps" | "type_max_ms" | "plane_ms" | "plane_close_ms" | "hide_btn_ms";
+type MotionNum = "type_lps" | "type_max_ms" | "plane_ms" | "plane_close_ms" | "hide_btn_ms" | "row_delay_ms" | "details_ms" | "delete_hold_ms" | "tag_drift_s";
 
 /** Motion outside Home (Master, 20 Dec): dore's chat answers, the paper-plane upload drawer and My Space rows. */
 function MotionCard({ s, toast }: { s: S; toast: (m: string) => void }) {
@@ -354,9 +357,13 @@ function MotionCard({ s, toast }: { s: S; toast: (m: string) => void }) {
         {slider("plane_ms", "Plane glide", "How long the plane takes to glide from one step to the next.", " ms")}
         {slider("plane_close_ms", "Close after success", "How long the drawer stays after the plane lands. Failures stay until tapped.", " ms")}
         {slider("hide_btn_ms", "Hide button appears after", "How long after an upload starts the Hide button shows.", " ms")}
+        {slider("tag_drift_s", "Hashtag drift", "How long a found hashtag takes to drift across while a file uploads.", " s")}
       </>)}
       {group("My Space", <>
         {toggle("space_lines", "Lines between files", "Thin grey lines between My Space rows.")}
+        {slider("row_delay_ms", "Rows drop in", "The wait between one file and the next when the app opens. 0 shows them together.", " ms")}
+        {slider("details_ms", "Details open", "How long a row takes to grow into the file's details.", " ms")}
+        {slider("delete_hold_ms", "Hold to delete", "How long Delete is held before the file goes.", " ms")}
       </>)}
       <p className="text-xs muted">Every user gets these. Phones with animations turned off skip the motion either way. Needs the app build after 116.</p>
       {save.error && <div className="mt-3"><ErrorBox error={save.error} /></div>}
@@ -369,3 +376,63 @@ function MotionCard({ s, toast }: { s: S; toast: (m: string) => void }) {
     </Card>
   );
 }
+
+/** On or off settings and one Save, for the smaller groups (22 Dec). */
+function Group<T extends Record<string, boolean | number>>({ s, toast, name, title, note, flags, children }: {
+  s: S; toast: (m: string) => void; name: "files" | "chat"; title: string; note: string;
+  flags: [keyof T & string, string, string][]; children?: (d: T, set: (d: T) => void) => React.ReactNode;
+}) {
+  const save = useSave(toast);
+  const live = s[name] as unknown as T;
+  const [d, setD] = useState<T>(live);
+  useEffect(() => setD(live), [live]);
+  const dirty = JSON.stringify(d) !== JSON.stringify(live);
+  return (
+    <Card title={title}>
+      <div className="grid md:grid-cols-2 gap-5 mb-4">
+        {children?.(d, setD)}
+        {flags.map(([key, label, help]) => (
+          <label className="flex items-start gap-3" key={key}>
+            <input type="checkbox" className="toggle toggle-sm mt-0.5" checked={!!d[key]} disabled={!s.editable} aria-label={label}
+              onChange={(e) => setD({ ...d, [key]: e.target.checked })} />
+            <span className="text-sm"><span className="font-medium">{label}</span><span className="text-xs muted block">{help}</span></span>
+          </label>
+        ))}
+      </div>
+      <p className="text-xs muted">{note}</p>
+      {save.error && <div className="mt-3"><ErrorBox error={save.error} /></div>}
+      {s.editable && (
+        <div className="flex justify-end gap-2 mt-4">
+          <button className="btn btn-ghost btn-sm" disabled={!dirty} onClick={() => setD(live)}>Undo changes</button>
+          <button className="btn btn-primary btn-sm" disabled={!dirty || save.isPending} onClick={() => save.mutate({ [name]: d })}>Save</button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+const FilesCard = (p: { s: S; toast: (m: string) => void }) => (
+  <Group<Files> {...p} name="files" title="File details" note="Needs the next app build." flags={[
+    ["expand_in_space", "Open details in the list", "In My Space the row itself grows into the file's details. Off: they open on a page."],
+    ["show_opened", "Times opened", "How many people opened the file."],
+    ["show_keywords", "Hashtags", "The hashtags found in the file."],
+    ["show_top_word", "Top word", "The word the file uses most (My Space only)."],
+    ["show_picture_text", "Words in pictures", "Words dore read inside the file's pictures (My Space only)."],
+  ]} />
+);
+
+const ChatCard = (p: { s: S; toast: (m: string) => void }) => (
+  <Group<Chat> {...p} name="chat" title="Chat with a file" note="Needs the next app build." flags={[
+    ["spotlight", "Spotlight", "On until the person turns it off in the chat or in Settings."],
+    ["source_line", "Source line", "\"Page 2, line 4\" under an answer."],
+  ]}>
+    {(d, set) => (
+      <label className="block">
+        <span className="text-sm font-medium flex justify-between">Text size<span className="tabular-nums muted">{d.text_sp} sp</span></span>
+        <input type="range" className="range range-xs w-full mt-2 block" min={p.s.bounds.text_sp?.[0] ?? 12} max={p.s.bounds.text_sp?.[1] ?? 18}
+          value={d.text_sp} disabled={!p.s.editable} aria-label="Chat text size" onChange={(e) => set({ ...d, text_sp: Number(e.target.value) })} />
+        <span className="text-xs muted block mt-1">Questions and answers.</span>
+      </label>
+    )}
+  </Group>
+);
