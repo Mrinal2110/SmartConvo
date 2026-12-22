@@ -378,16 +378,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { app.deleteDatabase("vectors.db") }
     }
 
+    /** Files taken out of My Space whose Undo is still up: hidden now, deleted when it is gone (or never, after an Undo). */
+    private val leaving = mutableSetOf<String>()
+
     private fun refresh() {
         val lib = library ?: return
-        documents = lib.documents
+        documents = lib.documents.filter { it.docId !in leaving }
         textBytes = lib.textBytes
         folderBook?.let { book ->
-            book.sync(documents.map { it.docId }.toSet())
+            book.sync(lib.documents.map { it.docId }.toSet())
             folders = book.all
         }
         nicknameBook?.let { book ->
-            book.sync(documents.map { it.docId }.toSet())
+            book.sync(lib.documents.map { it.docId }.toSet())
             nicknames = book.all
         }
         applyScope()
@@ -874,7 +877,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         app.smartconvo.communities.CommunitiesEntry.reportAnswer(report)
     }
 
+    /**
+     * Takes a file out of My Space at once and deletes it a little later. Returns what puts it back, which works until
+     * then. Closing the app in between keeps the file: nothing is lost by accident.
+     */
+    fun hide(docId: String): () -> Unit {
+        leaving += docId
+        refresh()
+        val job = viewModelScope.launch { kotlinx.coroutines.delay(UNDO_MS + 1_500); erase(docId); leaving -= docId }
+        return { if (job.isActive) { job.cancel(); leaving -= docId; refresh() } }
+    }
+
+    /** Hold to delete. A file that came from a post leaves its bookmark too, or it would come straight back as one. */
+    fun deleteWithUndo(docId: String) {
+        val name = titleOf(docId)
+        val rebookmark = app.smartconvo.communities.CommunitiesEntry.dropBookmark(docId)
+        val back = hide(docId)
+        UndoNote.show("Deleted $name") { back(); rebookmark?.invoke() }
+    }
+
     fun delete(docId: String) {
+        app.smartconvo.communities.CommunitiesEntry.dropBookmark(docId)
+        erase(docId)
+    }
+
+    private fun erase(docId: String) {
         val lib = library ?: return
         viewModelScope.launch(Dispatchers.IO) {
             lib.delete(docId)

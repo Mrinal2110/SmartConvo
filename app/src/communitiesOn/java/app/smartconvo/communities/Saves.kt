@@ -88,6 +88,16 @@ internal object Saves {
 
     fun toggle(p: Publication, f: PostFile) = set(rowOf(p, f), !has(p.id, f.index))
 
+    /** Takes a file's downloaded copy out of My Space and returns what puts it back (the app's own library does it). */
+    var hideCopy: ((docId: String) -> () -> Unit)? = null
+
+    /** Takes a bookmark out without its own message. Returns what puts it back, null when there was none. */
+    fun drop(pid: String, file: Int): (() -> Unit)? {
+        val row = rows.firstOrNull { it.pid == pid && it.file == file } ?: return null
+        set(row, on = false, offerUndo = false)
+        return { set(row, on = true, offerUndo = false) }
+    }
+
     fun remove(id: String) { rows.firstOrNull { it.id == id }?.let { set(it, false) } }
 
     private fun rowOf(p: Publication, f: PostFile, at: Long = System.currentTimeMillis()) =
@@ -99,7 +109,9 @@ internal object Saves {
         waiting[row.id] = on
         changes++
         keep()
-        if (offerUndo) UndoNote.show(if (on) "Saved to My Space" else "Taken out of My Space") { set(row, !on, offerUndo = false) }
+        // Without its bookmark the file leaves My Space, so a copy downloaded to this phone goes with it.
+        val copyBack = if (!on && offerUndo) Links.forFile(row.pid, row.file)?.docId?.let { hideCopy?.invoke(it) } else null
+        if (offerUndo) UndoNote.show(if (on) "Saved to My Space" else "Taken out of My Space") { copyBack?.invoke(); set(row, !on, offerUndo = false) }
         send()
     }
 

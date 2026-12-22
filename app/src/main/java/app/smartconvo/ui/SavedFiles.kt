@@ -48,7 +48,7 @@ object UndoNote {
     fun clear() { now = null }
 }
 
-private const val UNDO_MS = 5_000L
+internal const val UNDO_MS = 5_000L
 
 /** Draws [UndoNote] above the dock, over whatever page is open. */
 @Composable
