@@ -492,7 +492,7 @@ def get_settings(s: Staff = Depends(any_staff)) -> dict:
     return {"moderation": config.get("moderation"), "switches": config.get("switches"), "home": config.get("home"),
             "ink_button": config.get("ink_button"),
             "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat"),
-            "access": config.get("access"),
+            "access": config.get("access"), "legal": config.get("legal"),
             "bounds": config.BOUNDS, "editable": s.admin,
             "info": {"usage_retention_days": RETENTION_DAYS, "audit_retention_days": audit.RETENTION_DAYS,
                      "removed_hold_days": 30, "ga4_forwarding": bool(GA4_ID and GA4_SECRET),
@@ -510,6 +510,7 @@ class SettingsIn(BaseModel):
     files: dict | None = None
     chat: dict | None = None
     access: dict | None = None
+    legal: dict | None = None
     reason: str = Field(default="", max_length=300)
 
 
@@ -517,7 +518,7 @@ class SettingsIn(BaseModel):
 def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
     changed = {}
-    for name in ("moderation", "switches", "home", "ink_button", "motion", "files", "chat", "access"):
+    for name in ("moderation", "switches", "home", "ink_button", "motion", "files", "chat", "access", "legal"):
         value = getattr(body, name)
         if value is None:
             continue

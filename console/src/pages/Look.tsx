@@ -86,7 +86,7 @@ export function HomeLook({ s, toast }: { s: S; toast: (m: string) => void }) {
           <div className="grid md:grid-cols-2 gap-5">
             {slider("card_min_dp", "Least post height", "Every post is at least this tall (0 = as tall as its content).", " dp")}
             {slider("headline_sp", "Headline size", "The short bold line that opens a post in the new design. Needs the next app build.", " sp")}
-            {slider("title_sp", "Title size", "The post's title (the app's heading font).", " sp")}
+            {slider("title_sp", "Title size", "Older app builds only. New builds use the headline size.", " sp")}
             {slider("body_sp", "Description size", "The description under the title.", " sp")}
             {slider("desc_lines", "Description lines", "Lines before it cuts off. 0 hides it.")}
             <div>

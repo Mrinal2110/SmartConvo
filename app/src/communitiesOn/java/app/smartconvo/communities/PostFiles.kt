@@ -120,13 +120,17 @@ internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier
             }
         }
         Column(Modifier.padding(top = 10.dp)) {
-            Fact("Opened by", if (f.views == 1) "1 person" else "${f.views} people")
+            val look = HomeCache.look ?: HomeLook()
+            if (look.showOpened) Fact("Opened by", if (f.views == 1) "1 person" else "${f.views} people")
             Fact("Comments", "${f.comments}")
             f.words?.let { w ->
                 Fact("Words", "%,d".format(w))
                 Fact("Reading time", "${((w + WORDS_A_MINUTE - 1) / WORDS_A_MINUTE).coerceAtLeast(1)} min")
             }
-            if (f.keywords.isNotEmpty()) Fact("Keywords", f.keywords.take(5).joinToString("  ") { Keywords.tag(it) })
+            f.tables?.takeIf { it > 0 }?.let { Fact("Tables", "$it") }
+            f.pictures?.takeIf { it > 0 }?.let { Fact("Pictures", "$it") }
+            if (Seen.communities[p.communityId]?.isAdmin == true) Fact("Saved by", if (f.saves == 1) "1 person" else "${f.saves} people") // only on your own files
+            if (look.showFileKeywords && f.keywords.isNotEmpty()) Fact("Keywords", f.keywords.take(5).joinToString("  ") { Keywords.tag(it) })
         }
         val key = "${p.id}|${f.index}"
         val running = key in Downloads.running
@@ -156,7 +160,9 @@ private fun Fact(label: String, value: String) {
 /** What a page that opens one file needs: the post, the file's text, and what went wrong. */
 private class OpenFile(arg: String) {
     val pid = arg.substringBefore('|')
-    val file = arg.substringAfter('|', "0").toIntOrNull() ?: 0
+    val file = arg.split('|').getOrNull(1)?.toIntOrNull() ?: 0
+    /** The passage a line of Activity is about: the reader opens there with its comments up. */
+    val passage = arg.split('|').getOrNull(2)?.ifBlank { null }
     var post by mutableStateOf(Seen.publications[pid])
     var doc by mutableStateOf<Pair<DocumentRevision, AnswerEngine>?>(null)
     var error by mutableStateOf<String?>(null)
@@ -198,7 +204,7 @@ internal fun ReadPage(host: CommunitiesHost, arg: String) {
     val o = rememberOpenFile(arg)
     val p = o.post
     val doc = o.doc?.first
-    if (p == null || doc == null) Opening(o, host.back) else Reader(p, o.file, doc, 0, host.back)
+    if (p == null || doc == null) Opening(o, host.back) else Reader(p, o.file, doc, 0, host.back, o.passage)
 }
 
 /**

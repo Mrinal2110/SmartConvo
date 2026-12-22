@@ -126,6 +126,14 @@ function UserDrawer({ uid, me, onClose, toast }: { uid: string; me: string; onCl
               <dt className="muted">Completed</dt><dd>{u.registration.completed_at ? when(u.registration.completed_at) : "Not yet"}</dd>
             </dl>
           ) : <p className="text-sm muted">No details yet.</p>}
+          {u.space && (
+            <>
+              <h3 className="eyebrow mt-6 mb-2">My Space</h3>
+              <p className="text-sm tabular-nums">{([["files", "files"], ["pages", "pages"], ["words", "words"], ["pictures", "pictures"], ["tables", "tables"], ["topics", "topics"]] as const)
+                .map(([k, label]) => `${u.space![k].toLocaleString("en-IN")} ${label}`).join(", ")}</p>
+              <p className="text-xs muted mt-1">Totals only. File names and text stay on the phone.</p>
+            </>
+          )}
           <h3 className="eyebrow mt-6 mb-2">In the apps</h3>
           {Object.keys(u.usage).length ? (
             <table className="table table-sm">

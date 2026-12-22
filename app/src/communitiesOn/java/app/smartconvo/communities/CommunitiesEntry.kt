@@ -22,6 +22,7 @@ import app.smartconvo.engine.Outcome
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Blue
 import app.smartconvo.ui.CommunitiesHost
+import app.smartconvo.ui.PlanGate
 import app.smartconvo.ui.Scope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -94,16 +95,25 @@ object CommunitiesEntry {
     /** Communities in the app's one Search page. */
     @Composable
     fun SearchResults(host: CommunitiesHost, query: String, withPeople: Boolean = false) {
-        if (Dore.configured && Dore.signedIn.value) CommunitySearchResults(host, query, withPeople)
+        if (Dore.configured && Dore.signedIn.value && !PlanGate.communityLocked) CommunitySearchResults(host, query, withPeople)
     }
+
+    private val COMMUNITY_PAGES = setOf("community", "publish", "create", "notes", "person")
+    private val FEED_PAGES = setOf("publication", "read", "activity")
 
     /** Community pages opened full screen over the places, by route. */
     @Composable
     fun Route(host: CommunitiesHost, route: String, arg: String) {
+        // A page the lock covers never opens, whichever button or alert led here (the server refuses it too).
+        val closed = PlanGate.communityLocked && route in COMMUNITY_PAGES
+        if (closed || (PlanGate.homeLocked && route in FEED_PAGES)) {
+            androidx.compose.runtime.LaunchedEffect(route) { if (PlanGate.homeLocked) PlanGate.ask = true; host.back() }
+            return
+        }
         when (route) {
             "publication" -> PublicationPage(host, arg)
-            "community" -> CommunityPage(host, arg)
-            "publish" -> PublishPage(host, arg)
+            "community" -> CommunityPage(host, arg.substringBefore('|'), if (arg.endsWith("|questions")) 2 else 0)
+            "publish" -> NewPostPage(host, arg)
             "create" -> CreatePage(host)
             "notes" -> {
                 val c = Seen.communities[arg]
@@ -115,7 +125,8 @@ object CommunitiesEntry {
             "people" -> PeoplePage(host, arg.toIntOrNull() ?: 0)
             "person" -> PersonPage(host, arg)
             "search" -> androidx.compose.runtime.LaunchedEffect(route) { host.back(); host.openSearch() }
-            "inbox" -> InboxPage(host)
+            "inbox" -> ActivityPage(host)
+            "legal" -> LegalPage(arg, host.back)
             "saved" -> SavedPage(host)
             "read" -> ReadPage(host, arg)
             "saved-file" -> SavedFilePage(host, arg)
@@ -134,6 +145,13 @@ object CommunitiesEntry {
         val signed = Dore.signedIn.value
         val uid = if (signed) Dore.uid else null
         var restoring by remember(uid) { mutableStateOf(uid != null && !Dore.setupDone.value) }
+        // What is open for this account decides the first place and the dock, so it is known before they show: the last
+        // answer kept on the phone (dore still opens offline), or the server's the first time.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        var asking by remember(uid) { mutableStateOf(!HomeCache.use(context, uid) && uid != null) }
+        androidx.compose.runtime.LaunchedEffect(uid) {
+            if (asking) { kotlinx.coroutines.withTimeoutOrNull(8_000) { HomeCache.refreshLook(context) }; asking = false }
+        }
         // The welcome guide is for a new account or a first sign-in on this phone: someone who opened the app
         // already signed in and set up (an existing tester after an update) doesn't see it.
         val fresh = remember { !signed || !Dore.setupDone.value }
@@ -153,10 +171,17 @@ object CommunitiesEntry {
         when {
             !Dore.configured -> SignInMissingScreen()
             !signed -> SignInScreen()
-            restoring -> app.smartconvo.ui.LaunchHold()
+            restoring || (asking && Dore.setupDone.value) -> app.smartconvo.ui.LaunchHold()
             !Dore.setupDone.value -> SetupScreen(vm)
             (fresh || vm.welcomeReplay) && !vm.welcomed -> app.smartconvo.ui.WelcomeGuide(vm, slides = vm.welcomeReplay)
-            else -> content()
+            else -> {
+                // My Space in numbers for the profile: counted here, only the totals are sent.
+                androidx.compose.runtime.LaunchedEffect(uid, vm.documents) {
+                    kotlinx.coroutines.delay(3_000) // several files added together are counted once
+                    if (uid != null) runCatching { SpaceTotals.update(context, uid, vm.documents, vm.originals) }
+                }
+                content()
+            }
         }
     }
 

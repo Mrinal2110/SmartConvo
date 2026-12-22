@@ -10,7 +10,11 @@ data class MotionSettings(
     val planeMs: Int = 900, val planeCloseMs: Int = 900, val hideBtnMs: Int = 2000, val spaceLines: Boolean = true,
 )
 
-/** Filled from the Home look the cloud sends (Community builds); a build without Community keeps the defaults. */
+/** Chat with a file, set by admins in DoRe Console (App look > Chat). The two switches count until the person changes theirs. */
+data class ChatSettings(val textSp: Int = 14, val spotlight: Boolean = true, val sourceLine: Boolean = true)
+
+/** Filled from the Home look the cloud sends (Community builds) the cloud sends (Community builds); a build without Community keeps the defaults. */
 object MotionGate {
     var settings by mutableStateOf(MotionSettings())
+    var chat by mutableStateOf(ChatSettings())
 }

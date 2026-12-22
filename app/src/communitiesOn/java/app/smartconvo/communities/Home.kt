@@ -84,6 +84,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
     var owned by remember { mutableStateOf<List<Community>>(emptyList()) }
     var mine by remember { mutableStateOf<List<Publication>>(emptyList()) }
     var drafts by remember { mutableStateOf<List<Publication>>(emptyList()) }
+    var made by remember { mutableStateOf<Pair<Int, Int>?>(null) } // communities made, and the most allowed
     var unread by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -93,7 +94,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
     LaunchedEffect(tab, refresh) {
         error = null
         // The bell's unread count on its own, so the spinner no longer waits for the whole inbox.
-        launch { runCatching { Api.inbox().count { !it.read } }.getOrNull()?.let { unread = it } }
+        launch { runCatching { Api.inbox().unread }.getOrNull()?.let { unread = it } }
         scope.work({ busy = it }, { error = it }) {
             when (tab) {
                 0 -> discover = Api.discover("all").also { Seen.keepAll(it.popular + it.verifiedNew) }
@@ -106,6 +107,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
                 }
                 else -> kotlinx.coroutines.coroutineScope {
                     owned = Api.following().second
+                    launch { runCatching { Api.communityCount() }.getOrNull()?.let { made = it } }
                     val lists = owned.map { c -> async { runCatching { Api.publications(c.id) }.getOrNull() } }.map { it.await() }
                     mine = Seen.keepAll(lists.flatMap { it?.first.orEmpty() }.sortedByDescending { it.publishedAt.orEmpty() })
                     drafts = Seen.keepAll(lists.flatMap { it?.second.orEmpty() })
@@ -184,7 +186,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
                     }
                 }
                 else -> {
-                    item { YoursRow(owned, host) }
+                    item { YoursRow(owned, made, host) }
                     if (busy && owned.isEmpty() && mine.isEmpty()) item { Spinner() }
                     if (drafts.isNotEmpty()) {
                         item { Overline("Unfinished uploads") }
@@ -238,7 +240,7 @@ internal fun PageMark(name: String, size: Int) {
 }
 
 /** Discover's rows of communities, one per kind, in this order (the cloud sends up to 12 of each). */
-private val KIND_ROWS = listOf("school" to "Schools", "books" to "Books", "society" to "Societies", "coaching" to "Coaching", "other" to "More communities")
+private val KIND_ROWS = COMMUNITY_KINDS.map { it.first to it.third }
 
 @Composable
 private fun CoverRow(title: String, list: List<Publication>, host: CommunitiesHost) {
@@ -304,11 +306,11 @@ private fun PeopleRow(title: String, list: List<Person>, host: CommunitiesHost, 
 
 /** Yours: the Create a community tile first, then your communities. */
 @Composable
-private fun YoursRow(owned: List<Community>, host: CommunitiesHost) {
+private fun YoursRow(owned: List<Community>, made: Pair<Int, Int>?, host: CommunitiesHost) {
     Column {
-        Overline("Your communities")
+        Overline(if (made == null) "Your communities" else "Your communities, ${made.first} of ${made.second}")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            item(key = "new") {
+            if (made == null || made.first < made.second) item(key = "new") {
                 RowCard(label = "Create a community", accent = true, onClick = { host.open("create", "") }) {
                     Box(Modifier.size(48.dp).clip(CircleShape).background(app.smartconvo.ui.Tint), contentAlignment = Alignment.Center) {
                         androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.nk_plus), null, Modifier.size(22.dp), tint = GoldText)
@@ -409,76 +411,3 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
         if (query.length >= 2 && results.isEmpty() && people.isEmpty() && tags.isEmpty()) Status(error ?: if (withPeople) "No communities, people or hashtags match." else "No communities match.", error != null)
     }
 }
-
-/** Inbox: new private questions for publishers, replies for readers, and the questions you sent. */
-@Composable
-internal fun InboxPage(host: CommunitiesHost) {
-    val scope = rememberCoroutineScope()
-    var inbox by remember { mutableStateOf<List<Notice>>(emptyList()) }
-    var questions by remember { mutableStateOf<List<Note>>(emptyList()) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { scope.work({ busy = it }, { error = it }) { inbox = Api.inbox(); questions = Api.myQuestions() } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
-        item { KitTop("Inbox", host.back) }
-        if (busy && inbox.isEmpty() && questions.isEmpty()) item { Spinner() }
-        val unread = inbox.filterNot { it.read }
-        if (unread.isNotEmpty()) item { Overline("New") }
-        items(unread, key = { "i" + it.id }) { n ->
-            Row(
-                Modifier.fillMaxWidth().pressable {
-                    scope.work({ busy = it }, { error = it }) {
-                        Api.readNotice(n.id)
-                        inbox = inbox.filterNot { it.id == n.id }
-                        if (n.kind == "new_note") host.open("notes", n.communityId)
-                    }
-                }.padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(GoldText))
-                Spacer(Modifier.width(12.dp))
-                Text((if (n.kind == "new_note") "New question on " else "Reply about ") + n.title, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Hairline()
-        }
-        item { Overline("Questions you sent") }
-        if (!busy && questions.isEmpty()) item { Status("Questions you send privately to publishers, and their replies, show up here.") }
-        items(questions, key = { "q" + it.id }) { NoteCard(it) }
-        item { Status(error, true) }
-    }
-}
-
-/** Start a community: just a name (no @handle), what kind it is (Discover's rows) and a line about it. */
-@Composable
-internal fun CreatePage(host: CommunitiesHost) {
-    val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf("") }
-    var about by remember { mutableStateOf("") }
-    var kind by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
-    var created by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val kinds = listOf("school" to "School", "books" to "Books", "society" to "Society", "coaching" to "Coaching", "other" to "Other")
-    val ok = name.trim().length >= 2 && Dore.verified.value
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        KitTop("New community", host.back) {
-            PillButton("Create", enabled = ok && !busy, visual = 38.dp, busy = busy, done = created) {
-                scope.work({ busy = it }, { error = it }) {
-                    val c = Seen.keep(Api.create("", name.trim(), about.trim(), kinds[kind].first))
-                    PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_CREATE)
-                    created = "Created"; kotlinx.coroutines.delay(app.smartconvo.ui.DONE_MS)
-                    host.back(); host.open("community", c.id)
-                }
-            }
-        }
-        ConfirmEmailBanner()
-        Overline("Name")
-        KitField(name, { name = it.take(80) }, "Greenfield School")
-        Overline("Kind")
-        KitChips(kinds.map { it.second }, kind) { kind = it }
-        Overline("About (optional)")
-        KitField(about, { about = it.take(500) }, "What readers will find here", minLines = 3)
-        Status(error, true)
-    }
-}
-

@@ -501,9 +501,11 @@ def following(c: Caller = Depends(caller)) -> dict:
             item = community_out(snap.id, snap.to_dict(), True)
             item["muted"] = f.get("muted", False)
             out.append(item)
-    owned = db.collection("communities").where(filter=_fs().FieldFilter("owner_uid", "==", c.uid)).limit(50).stream()
+    owned = list(db.collection("communities").where(filter=_fs().FieldFilter("owner_uid", "==", c.uid)).limit(50).stream())
     return {"following": out, "owned": [community_out(s.id, s.to_dict()) for s in owned
-                                        if s.to_dict().get("status") == "active"]}
+                                        if s.to_dict().get("status") == "active"],
+            # "2 of 3": every community this account made counts, also ones that were taken down.
+            "made": len(owned), "communities_total": config.get("moderation")["communities_total"]}
 
 
 # ---------------------------------------------------------------- feed
@@ -581,7 +583,7 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
     from . import access
     free = access.preview_limit(db, c)
     if free is not None:
-        if before or not free:
+        if before:
             return {"items": [], "next_before": None, "locked": True}
         limit = free
     q = db.collection("publications").where(filter=fs.FieldFilter("status", "==", "ready"))
@@ -948,15 +950,16 @@ def get_publication(pid: str, c: Caller = Depends(caller)) -> dict:
     return {"publication": publication_out(pid, p)}
 
 
-def alert(txn, db, uids: list[str], item_id: str, kind: str, community_id: str, title: str) -> None:
-    """One line in each person's Activity and a push that wakes their phone. Neither carries what was written."""
+def alert(txn, db, uids: list[str], item_id: str, kind: str, community_id: str, title: str, **more) -> None:
+    """One line in each person's Activity and a push that wakes their phone. Neither carries what was written.
+    [more]: what the line opens (publication_id, passage)."""
     now = _now()
     for uid in uids:
         txn.set(db.collection("users").document(uid).collection("inbox").document(item_id),
-                {"kind": kind, "community_id": community_id, "title": title, "created_at": now, "read": False})
+                {"kind": kind, "community_id": community_id, "title": title, "created_at": now, "read": False, **more})
     txn.set(db.collection("outbox").document(item_id),
             {"kind": "users", "uids": uids, "status": "pending", "attempts": 0, "created_at": now,
-             "data": {"type": kind, "inbox_id": item_id, "community_id": community_id}})
+             "data": {"type": kind, "inbox_id": item_id, "community_id": community_id, **more}})
 
 
 def _readable(db, pid: str, c: Caller) -> tuple[dict, dict]:
@@ -1175,12 +1178,16 @@ OLD_ALERTS = ("new_note", "note_reply")
 
 @router.get("/me/inbox")
 def inbox(every: bool = False, c: Caller = Depends(caller)) -> dict:
-    """[every]: also the kinds added on 22 Dec (new_question, question_answer), which apps before it show wrongly."""
+    """Activity. [every]: also the kinds added on 22 Dec (questions, answers, comments and replies), which apps before
+    it show wrongly. "show": whether this person has an Activity at all: something happened to them, or they run a
+    community where something can (Bru, 22 Dec: not everybody needs one)."""
     db = backend.get().db
     q = (db.collection("users").document(c.uid).collection("inbox")
          .order_by("created_at", direction=_fs().Query.DESCENDING).limit(100))
-    return {"items": [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items()}}
-                      for s in q.stream() if every or s.to_dict().get("kind") in OLD_ALERTS]}
+    items = [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items()}}
+             for s in q.stream() if every or s.to_dict().get("kind") in OLD_ALERTS]
+    from .pages import _run_by
+    return {"items": items, "show": bool(items) or bool(_run_by(db, c.uid))}
 
 
 @router.post("/me/inbox/{item_id}/read")

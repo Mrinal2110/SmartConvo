@@ -65,6 +65,8 @@ export type UserRow = {
   communities?: { id: string; handle: string; status: string }[]; publications?: number;
   /** 22 Dec: gave the details that open Home; an admin let them into Community (both matter while the lock is on). */
   details_given?: boolean; community?: boolean;
+  /** What they added in My Space, as totals only. */
+  space?: { files: number; pages: number; words: number; pictures: number; tables: number; topics: number };
   registration?: { first_name: string; last_name: string; country: string; state: string; city: string;
     mobile_masked: string; completed_at: string | null } | null;
   community_access?: { on: boolean; by: string | null; at: string | null };
@@ -143,6 +145,8 @@ export type Settings = {
   chat: Chat;
   /** With the lock on: how many posts Home shows before the details are given. */
   access: { preview_posts: number };
+  /** Read before signing in and in Settings. A line starting with "# " is a heading. */
+  legal: { privacy: string; terms: string };
   bounds: Record<string, [number, number]>;
   editable: boolean;
   info: {

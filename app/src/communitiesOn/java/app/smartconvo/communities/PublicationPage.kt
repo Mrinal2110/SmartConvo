@@ -1,6 +1,7 @@
 package app.smartconvo.communities
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -266,11 +267,12 @@ internal fun AskInMemory(p: Publication, doc: DocumentRevision, engine: AnswerEn
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int, back: () -> Unit) {
+internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int, back: () -> Unit, passage: String? = null) {
     val blocks = remember(doc) { readable(doc) }
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = start.coerceIn(0, (blocks.size - 1).coerceAtLeast(0)))
+    val asked = remember(doc) { blocks.indexOfFirst { passageId(file, it.ordinal) == passage } }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (if (asked >= 0) asked else start).coerceIn(0, (blocks.size - 1).coerceAtLeast(0)))
     var stats by remember { mutableStateOf<Map<String, PassageStats>>(emptyMap()) }
-    var open by remember { mutableStateOf<app.smartconvo.engine.Block?>(null) }
+    var open by remember { mutableStateOf(blocks.getOrNull(asked)) }
     var reload by remember { mutableStateOf(0) }
     LaunchedEffect(p.id, reload) { runCatching { stats = Api.passages(p.id) } }
     val at by remember { derivedStateOf { list.firstVisibleItemIndex } }
@@ -361,9 +363,11 @@ private fun PassageSheet(p: Publication, passage: String, b: app.smartconvo.engi
             Status("${p.communityName} turned discussions off for this upload.")
             return@Column
         }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp).padding(top = 12.dp)) {
+        // As tall as its comments, up to under half the screen; after that only the comments scroll (Bru, 22 Dec).
+        val most = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp
+        LazyColumn(Modifier.fillMaxWidth().animateContentSize().heightIn(max = most).padding(top = 12.dp)) {
             if (busy && items.isEmpty()) item { Spinner() }
-            if (!busy && items.isEmpty()) item { Status("No one has talked about this passage yet. Start the discussion.") }
+            if (!busy && items.isEmpty()) item { Status("No comments yet.") }
             items(items.filter { it.replyTo == null }, key = { it.id }) { d ->
                 DiscussionItem(d, indent = false, onReply = { replyTo = d }, onDelete = {
                     scope.work({}, { error = it }) { Api.deleteDiscussion(d.id); items = items.filterNot { it.id == d.id || it.replyTo == d.id } }

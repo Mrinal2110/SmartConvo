@@ -60,7 +60,8 @@ object Keywords {
 }
 
 /** The kinds of community, as the # list groups them. */
-private val KIND_NAMES = mapOf("school" to "Schools", "books" to "Books", "society" to "Societies", "coaching" to "Coaching", "other" to "Other")
+private val KIND_NAMES = mapOf("school" to "Schools", "government" to "Government", "company" to "Companies", "residents" to "Residents", "club" to "Clubs", "books" to "Books",
+    "society" to "Societies", "coaching" to "Coaching", "other" to "Other")
 
 /**
  * The hashtag picker: a search box, the ones you picked, then groups of chips (Schools, Books, Societies, Coaching,

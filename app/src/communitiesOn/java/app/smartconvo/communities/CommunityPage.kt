@@ -71,7 +71,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** Above this width to height, a community's photo goes across the top; otherwise the name sits to its right. */
-private const val WIDE = 1.15f
+internal const val WIDE = 1.15f
 
 /** What a community's page last showed, so going back to it finds the same tab at the same place at once. */
 private class PageData {
@@ -92,7 +92,7 @@ private val pages = object : LinkedHashMap<String, PageData>(8, 0.75f, true) {
  * here; everyone else sees "Waiting for an answer".
  */
 @Composable
-internal fun CommunityPage(host: CommunitiesHost, id: String) {
+internal fun CommunityPage(host: CommunitiesHost, id: String, openTab: Int = 0) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val kept = remember(id) { pages.getOrPut(id) { PageData() } }
@@ -102,7 +102,7 @@ internal fun CommunityPage(host: CommunitiesHost, id: String) {
     var stats by remember { mutableStateOf(kept.stats) }
     var doubts by remember { mutableStateOf(kept.doubts) }
     var questions by remember { mutableStateOf(kept.questions) }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(openTab) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -292,7 +292,7 @@ private fun Numbers(s: CommunityStats) {
 
 /** A doubt or a question with its answer; whoever may answer gets a box under it. */
 @Composable
-private fun Asked(
+internal fun Asked(
     name: String, at: String?, text: String, answer: String?, canAnswer: Boolean, about: String? = null, onAbout: () -> Unit = {},
     onDelete: (() -> Unit)? = null, send: suspend (String) -> Unit,
 ) {

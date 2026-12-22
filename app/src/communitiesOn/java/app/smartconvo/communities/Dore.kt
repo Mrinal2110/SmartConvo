@@ -148,6 +148,7 @@ object Dore {
                 .clearCredentialState(androidx.credentials.ClearCredentialStateRequest())
         }
         FirebaseAuth.getInstance(fb).signOut()
+        HomeCache.clear(context)
         syncState()
     }
 

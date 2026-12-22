@@ -400,3 +400,90 @@ def test_deleting_the_account_removes_all_of_it(school):
     assert not list(db.collection("community_questions").where("community_id", "==", cid).stream())
     assert school["be"].read_blob(f"communities/{cid}/poster", 10_000) is None
     assert school["be"].read_blob(f"people/{t.uid}/photo", 10_000) is None
+
+
+# ---------------------------------------------------------------- Activity, totals, privacy (Bru, 22 Dec)
+
+@pytest.fixture(scope="module")
+def club(env):  # noqa: F811
+    """Its own people: the tests above end by deleting theirs."""
+    client, be, _ = env
+    w = {"owner": Account(client, "club_owner", old=True), "reader": Account(client, "club_reader", old=True), "be": be, "client": client}
+    r = w["owner"].post("/communities", {"name": "Science club", "kind": "club", "role": "Staff", "rights_confirmed": True})
+    assert r.status_code == 201, r.text
+    w["cid"] = r.json()["community"]["id"]
+    assert w["reader"].put(f"/communities/{w['cid']}/follow").status_code == 200
+    w["post"] = _publish(w, w["owner"], w["cid"], file_name="Leaves.txt")
+    return w
+
+
+def _lines(who):
+    r = who.get("/me/inbox", params={"every": "true"}).json()
+    return r["show"], [(x["kind"], x.get("count")) for x in r["items"]]
+
+
+def test_activity_tells_the_poster_and_the_person_answered(club):
+    owner, reader = club["owner"], club["reader"]
+    p = _publish(club, owner, club["cid"], text="Tides\n\nThe moon pulls the sea.", file_name="Tides.txt")
+    for text in ("Why twice a day?", "Does the sun pull too?"):
+        r = reader.post(f"/publications/{p['id']}/discussions", {"passage": "b1", "text": text})
+        assert r.status_code == 201, r.text
+    mine = [x for x in owner.get("/me/inbox", params={"every": "true"}).json()["items"] if x.get("publication_id") == p["id"]]
+    assert [(x["kind"], x["count"], x["title"], x["read"]) for x in mine] == [("new_comment", 2, "Tides", False)]
+    assert "Why twice" not in str(mine)
+    pushes = [d.to_dict() for d in club["be"].db.collection("outbox").stream() if (d.to_dict().get("data") or {}).get("publication_id") == p["id"]]
+    assert sum(1 for d in pushes if d["data"]["type"] == "new_comment") == 1  # one push until it is read
+    owner.post(f"/me/inbox/{mine[0]['id']}/read")
+    assert owner.post(f"/publications/{p['id']}/discussions", {"passage": "b1", "text": "The earth turns.", "reply_to": r.json()["discussion"]["id"]}).status_code == 201
+    line = reader.get("/me/inbox", params={"every": "true"}).json()["items"][0]
+    assert (line["kind"], line["title"], line["passage"]) == ("comment_reply", "Tides", "b1")
+    assert all(x["kind"] in ("new_note", "note_reply") for x in reader.get("/me/inbox").json()["items"])  # older apps
+    assert owner.delete(f"/publications/{p['id']}").status_code == 200
+
+
+def test_only_people_with_something_to_see_have_an_activity(club):
+    nobody = Account(club["client"], "nobody22", old=True)
+    assert _lines(nobody) == (False, [])
+    assert club["owner"].get("/me/inbox").json()["show"] is True
+
+
+def test_my_space_sends_totals_and_nothing_else(club):
+    a = Account(club["client"], "space22", old=True)
+    row = {"device": "a" * 16, "files": 3, "pages": 40, "words": 9000, "pictures": 5, "tables": 2, "topics": 12}
+    assert a.put("/me/space", row).status_code == 200
+    assert a.put("/me/space", {**row, "files": 4}).json()["space"]["files"] == 4  # the same phone replaces its line
+    assert a.put("/me/space", {**row, "device": "b" * 16}).json()["space"] == {k: v * 2 + (k == "files") for k, v in row.items() if k != "device"}
+    assert a.put("/me/space", {**row, "names": ["Rent agreement.pdf"]}).status_code == 422
+    assert a.put("/me/space", {**row, "files": -1}).status_code == 422
+    for i in range(12):
+        r = a.put("/me/space", {**row, "device": f"{i:016x}"})
+    assert r.json()["space"]["files"] == 4 + 3 * 13
+    t = a.get("/me/totals").json()
+    assert t["space"]["pages"] == 40 * 14 and t["community"]["files"] == 0 and t["communities_following"] == 0
+
+
+def test_totals_count_what_is_up_in_my_communities(club):
+    t = club["owner"].get("/me/totals").json()
+    assert t["communities_run"] == 1 and t["community"]["files"] == 1
+    assert t["community"]["words"] > 30 and t["community"]["topics"] > 0
+    assert "photosynthesis" not in str(t).lower()
+    s = club["reader"].get("/me/totals").json()
+    assert s["communities_following"] == 1 and s["comments"] >= 1
+
+
+def test_privacy_and_terms_are_public_and_editable(club):
+    from smartcloud.communities import config
+    client = club["client"]
+    r = client.get("/v1/legal/privacy")
+    assert r.status_code == 200 and r.json()["title"] == "Privacy policy" and "stay on your phone" in r.json()["text"]
+    assert client.get("/v1/legal/other").status_code == 404
+    db = club["be"].db
+    db.collection("config").document("legal").set({"terms": "# Rules\n<script>x</script>"})
+    config.invalidate()
+    try:
+        page = client.get("/terms").text
+        assert "<h2>Rules</h2>" in page and "&lt;script&gt;" in page and "<script>" not in page
+        assert "What dore is" in client.get("/privacy").text  # the other one keeps its text
+    finally:
+        db.collection("config").document("legal").delete()
+        config.invalidate()

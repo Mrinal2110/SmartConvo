@@ -32,6 +32,10 @@ class PushService : FirebaseMessagingService() {
         val (title, body) = when (type) {
             "note_reply" -> "dore" to "A publisher replied to your question"
             "new_note" -> "dore" to "A reader asked about one of your uploads"
+            "new_comment" -> "dore" to "New comment on your post"
+            "comment_reply" -> "dore" to "Someone answered your comment"
+            "new_question" -> "dore" to "Someone asked about your community"
+            "question_answer" -> "dore" to "A community answered your question"
             "publication" -> (message.notification?.title ?: "dore") to (message.notification?.body ?: "New publication")
             else -> return
         }

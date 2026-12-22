@@ -78,6 +78,8 @@ internal object Seen {
     fun keep(p: Publication) = p.also { publications[it.id] = it }
     fun keepAll(ps: List<Publication>) = ps.onEach { publications[it.id] = it }
     fun keep(c: Community) = c.also { communities[it.id] = it }
+    /** Signing out: the next person starts with nothing of this one's. */
+    fun clear() { publications.clear(); communities.clear(); covers.evictAll() }
 
     /** A shown cover and whether it is the picture at its own full size (so a bigger tile can't get more out of it). */
     private class Shown(val image: ImageBitmap, val full: Boolean)

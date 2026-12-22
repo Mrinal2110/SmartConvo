@@ -77,7 +77,7 @@ class ScreensShotTest {
                 SpaceScreen(v) {}
                 AddButton(true, {}, listOf(
                     AddAction(app.smartconvo.R.drawable.nk_file, "Add a file") {}, AddAction(app.smartconvo.R.drawable.nk_paste, "Paste text") {},
-                    AddAction(app.smartconvo.R.drawable.nk_camera, "Camera") {}, AddAction(app.smartconvo.R.drawable.nk_folder, "Follow a folder") {}))
+                    AddAction(app.smartconvo.R.drawable.nk_folder, "Follow a folder") {}))
             }
         }
     }

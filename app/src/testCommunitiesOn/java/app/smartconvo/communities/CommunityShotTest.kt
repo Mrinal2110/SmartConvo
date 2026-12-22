@@ -11,6 +11,9 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -106,6 +109,13 @@ class CommunityShotTest {
                 .put("hashtags", JSONArray().put("admissions").put("forms")).put("matched", JSONArray().put("admissions"))))
         path.startsWith("/search") -> JSONObject().put("results", JSONArray().put(comm("c2", "Green Valley School", "school", 312)))
         path.startsWith("/people?") -> JSONObject().put("people", JSONArray().put(person("adm_office", "Admissions Desk", 40)))
+        path == "/me/totals" -> JSONObject().put("space", JSONObject().put("files", 34).put("pages", 512).put("words", 148200).put("pictures", 61).put("tables", 18).put("topics", 96))
+            .put("community", JSONObject().put("files", 6).put("pages", 41).put("words", 9100).put("pictures", 12).put("tables", 3).put("topics", 22))
+            .put("saved", 9).put("comments", 14).put("questions", 2).put("communities_run", 1).put("communities_following", 0).put("people_following", 5).put("followers", 12)
+        path.startsWith("/me/analytics") -> JSONObject().apply { for ((k, n) in listOf("followers" to 2, "community_followers" to 6, "useful" to 5, "saves" to 1, "doubts" to 3)) put(k, JSONObject().put("this_week", n).put("last_week", 1)) }
+            .put("top_documents", JSONArray().put(JSONObject().put("id", "p1").put("title", "Application form").put("useful", 19)))
+        path.startsWith("/me/doubts") -> JSONObject().put("items", JSONArray().put(JSONObject().put("id", "q9").put("publication_id", "p1").put("community_id", "c1")
+            .put("title", "Application form").put("passage", "b2").put("text", "Which page has the last date?").put("name", "Kabir Rao").put("created_at", "2026-12-21T05:00:00+00:00").put("answer", JSONObject.NULL)))
         path.startsWith("/me/saves") -> JSONObject().put("items", JSONArray().put(pub("p1", "The Little Prince", "book").put("saved_at", "2026-12-20T05:00:00+00:00"))
             .put(threeFiles().put("saved_files", JSONArray().put(1)).put("saved_at", "2026-12-19T05:00:00+00:00")))
         path.startsWith("/me/people") -> JSONObject().put("followers", JSONArray().put(person("greenreader", "Gita Rao", 210, true)))
@@ -242,6 +252,87 @@ class CommunityShotTest {
     @Test fun r15Upload() = shot("r15-upload-a-file", dark = false) { PublishPage(host, "c1") }
     @Test fun r16Upload() = shot("r16-upload-page-detail", dark = false) { PublicationPage(host, "p1") }
     @Test fun r20Profile() = shot("r20-profile", dark = false) { ProfilePage(host) }
+    /** Your own profile: the week's numbers and the doubts on your files, answered right there. */
+    @Test fun n05OwnNumbersAndDoubts() {
+        var sent: JSONObject? = null
+        Api.fake = { m, p, body -> if (m == "POST" && p.endsWith("/discussions")) { sent = body; JSONObject().put("discussion", discussion("d1", "Arvind", "Page 2")) } else answer(m, p).apply { if (p == "/me/profile") put("communities", JSONArray().put(community)) } }
+        shot("n05-own-profile", dark = false) { ProfilePage(host) }
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Which page has the last date?")); settle()
+        rule.onNodeWithText("Which page has the last date?").assertExists()
+        rule.onRoot().captureRoboImage("build/screens/n05-own-profile-week.png")
+        rule.onNodeWithText("Answer").performClick(); settle()
+        rule.onNodeWithContentDescription("Your answer").performTextInput("Page 2"); settle()
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Which page has the last date?")); rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performTouchInput { swipeUp() }; settle(); tap("Send")
+        org.junit.Assert.assertEquals("q9", sent!!.getString("reply_to"))
+    }
+    @Test fun n06InboxQuestions() {
+        fun row(id: String, kind: String) = JSONObject().put("id", id).put("title", "Greenfield School").put("community_id", "c1").put("kind", kind).put("read", false)
+        Api.fake = { m, p, _ -> if (p.startsWith("/me/inbox?every=true")) JSONObject().put("items", JSONArray().put(row("q_1", "new_question")).put(row("a_1", "question_answer"))) else answer(m, p) }
+        shot("n06-inbox-questions", dark = false) { ActivityPage(host) }
+        rule.onNodeWithText("Someone asked about Greenfield School").assertExists(); rule.onNodeWithText("Greenfield School answered your question").assertExists()
+    }
+    /** Every line of Activity says what happened and opens the right place. */
+    @Test fun n07ActivityLines() {
+        fun n(kind: String, count: Int = 1) = Notice("x", "Tides", "c1", kind, false, "p1", "f1-b4", count)
+        org.junit.Assert.assertEquals("3 new comments on Tides", noticeText(n("new_comment", 3)))
+        org.junit.Assert.assertEquals("Someone answered you on Tides", noticeText(n("comment_reply")))
+        org.junit.Assert.assertEquals("read" to "p1|1|f1-b4", noticeTarget(n("comment_reply")))
+        org.junit.Assert.assertEquals("community" to "c1|questions", noticeTarget(n("question_answer")))
+        org.junit.Assert.assertNull(noticeTarget(n("note_reply")))
+    }
+    /** Six numbers leave the phone and nothing else, once for each change; no word of a file is kept outside the library. */
+    @Test fun n08SpaceTotals() {
+        val phone = org.robolectric.RuntimeEnvironment.getApplication()
+        val sent = mutableListOf<JSONObject>()
+        Api.fake = { m, p, b -> if (m == "PUT" && p == "/me/space") sent += b!!; JSONObject() }
+        fun block(i: Int, t: String) = app.smartconvo.engine.Block(i, app.smartconvo.engine.BlockKind.PARAGRAPH, t, app.smartconvo.engine.SourceLocator())
+        val doc = app.smartconvo.engine.DocumentRevision("d1", 1, "Rent agreement.txt", app.smartconvo.engine.DocFormat.TXT,
+            listOf(block(0, "Landlord and tenant agree on rent."), block(1, "The landlord repairs the house. The tenant's rent is due monthly.")), app.smartconvo.engine.ExtractionNotes(), 90, 0, 2)
+        val originals = app.smartconvo.security.Originals(phone)
+        kotlinx.coroutines.runBlocking {
+            org.junit.Assert.assertEquals(Totals(1, 2, 17, 0, 0, 2), SpaceTotals.update(phone, "u1", listOf(doc), originals))
+            SpaceTotals.update(phone, "u1", listOf(doc), originals)
+            SpaceTotals.update(phone, "u1", emptyList(), originals)
+        }
+        org.junit.Assert.assertEquals(2, sent.size)
+        org.junit.Assert.assertEquals(setOf("device", "files", "pages", "words", "pictures", "tables", "topics"), sent[0].keys().asSequence().toSet())
+        org.junit.Assert.assertEquals(0, sent[1].getInt("files"))
+        val kept = phone.getSharedPreferences("dore_space_totals", 0).all.toString()
+        org.junit.Assert.assertFalse(kept.contains("landlord", true) || kept.contains("Rent"))
+    }
+    @Test fun n09Comments() {
+        shot("n09-comments", dark = false) { Reader(Seen.publications["p1"] ?: return@shot, 0, app.smartconvo.engine.DocumentRevision("d1", 1, "x", app.smartconvo.engine.DocFormat.TXT,
+            listOf(app.smartconvo.engine.Block(0, app.smartconvo.engine.BlockKind.PARAGRAPH, "Science and maths papers are in the first week.", app.smartconvo.engine.SourceLocator())), app.smartconvo.engine.ExtractionNotes(), 9, 0), 0, {}, "b0") }
+    }
+    @Test fun n10Privacy() {
+        Api.fake = { _, p, _ -> JSONObject().put("text", if (p == "/legal/privacy") "# Your own files\nFiles you add to My Space stay on your phone." else "") }
+        shot("n10-privacy", dark = false) { LegalPage("privacy") {} }
+        rule.onNodeWithText("Your own files").assertExists()
+    }
+    /** Two steps, what is missing is said in words, and what is sent. */
+    @Test fun n01NewCommunity() {
+        var sent: JSONObject? = null
+        Api.fake = { m, p, b -> if (m == "POST" && p == "/communities") { sent = b; JSONObject().put("community", community) } else answer(m, p) }
+        shot("n01-new-community", dark = false) { CreatePage(host) }
+        tap("Next"); rule.onNodeWithText("Give it a name first").assertExists()
+        rule.onNodeWithContentDescription("Name").performTextInput("Lake Road Residents")
+        tap("Residents"); rule.onRoot().captureRoboImage("build/screens/n01-new-community.png"); tap("Next")
+        tap("Staff"); tap("Download"); tap("Create"); rule.onNodeWithText("Tick the promise first").assertExists(); org.junit.Assert.assertNull(sent)
+        rule.onNodeWithText("I'll post only", substring = true).performClick(); settle()
+        rule.onRoot().captureRoboImage("build/screens/n02-new-community-2.png"); tap("Create")
+        val o = sent!!
+        org.junit.Assert.assertEquals(listOf("residents", "Staff", "true", "true", "true"), listOf("kind", "role", "allow_ask", "allow_saving", "rights_confirmed").map { o.getString(it) })
+    }
+    @Test fun n03ThreeCommunitiesMade() {
+        Api.fake = { m, p, _ -> answer(m, p).apply { if (p == "/me/following") put("made", 3).put("communities_total", 3) } }
+        shot("n03-communities-full", dark = false) { CreatePage(host) }
+        rule.onNodeWithText("You have made 3 of 3 communities", substring = true).assertExists(); rule.onNodeWithText("Next").assertDoesNotExist()
+    }
+    @Test fun n04NewPost() {
+        shot("n04-new-post", dark = false) { NewPostPage(host, "c1") }
+        tap("Post"); rule.onNodeWithText("Add a file first").assertExists()
+        org.junit.Assert.assertEquals("term 2-timetable", titleOf("term_2-timetable.pdf"))
+    }
     // Each file of a post has its own bookmark, its own details, and Download only when the owner allows it.
     @Test fun f01HomeFileBookmarks() {
         Saves.use("a"); vm.updateKeywords(listOf("central limit theorem", "admissions"))
@@ -270,7 +361,7 @@ class CommunityShotTest {
         org.junit.Assert.assertEquals(listOf("admissions", "neet"), kept)
     }
     @Test fun r21Saved() { Saves.use("a"); shot("r21-saved", dark = false) { SavedPage(host) } }
-    @Test fun r22Inbox() = shot("r22-inbox", dark = false) { InboxPage(host) }
+    @Test fun r22Inbox() = shot("r22-inbox", dark = false) { ActivityPage(host) }
     @Test fun r23Activity() = shot("r23-activity", dark = false) { ActivityPage(host) }
     @Test fun r24People() = shot("r24-people", dark = false) { PeoplePage(host, 2) }
     @Test fun r25Person() = shot("r25-person", dark = false) { PersonPage(host, "greenreader") }

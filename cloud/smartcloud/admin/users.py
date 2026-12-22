@@ -54,6 +54,9 @@ def row(record, profile: dict, staff_doc: dict | None) -> dict:
         # Whether they gave the details that open Home, and whether an admin let them into Community.
         "details_given": bool((profile.get("registration") or {}).get("completed_at")),
         "community": bool((profile.get("community_access") or {}).get("on")),
+        # My Space, as totals only: the app never sends file names or text.
+        "space": {k: sum(int(d.get(k) or 0) for d in (profile.get("space") or {}).values())
+                  for k in ("files", "pages", "words", "pictures", "tables", "topics")},
     }
 
 
