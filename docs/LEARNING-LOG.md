@@ -437,9 +437,9 @@ Unseen picture questions, first run: 14 / 14 in PDFs; in Word and PowerPoint fil
 | "How much deposit do I pay?" looked for a salary | A printed label with the asked word wins over "pay" (`LabelAsks`) |
 | "The total for both together" was called a disagreement | Each file's total is added, only when every file has one (`TagAnswers`) |
 
-## Everyday papers the engine was never tuned on (2026-12-22, unfinished)
+## Everyday papers the engine was never tuned on (2026-12-22)
 
-Scores and next steps are in `PROJECT_STATE.md`, "Start here". Held-out sets are not measured with the new engine yet.
+Scores, first run and now, are in `PROJECT_STATE.md`, "Start here".
 
 | What went wrong | Rule now in the engine |
 |---|---|
@@ -449,3 +449,8 @@ Scores and next steps are in `PROJECT_STATE.md`, "Start here". Held-out sets are
 | A right answer like 05.11.2026 was blocked as "not in the document" | A value printed word for word is evidence (`AnswerChecks`) |
 | The total before rounding was given instead of the amount paid | The printed sum after rounding wins (`Papers.settled`) |
 | "Who are the parties?" was answered with an unrelated clause | Parties, term and law come from the clause that states them, or are "not found" (`Deeds`) |
+| Two sets of label and value side by side were read as columns | They are paired across (`Regions.sideBySide`); a row of titles over figures opens its own table (`Regions.titlesOver`) |
+| "Valid for 90 days from the date of issue" gave no end date | The end is worked out from the date it runs from, and the working is shown (`Papers.endFromTerm`) |
+| "When was it booked?" gave "can be booked after 04-12-2026" | A date still to come never answers a question about the past (`Papers.named`) |
+| "Closing balance" was answered with the opening one; "how was it paid?" with a refund rule | A sentence that misses the point of the question is "not found" (`Papers.offPoint`) |
+| "31 May 2027: 11 months" was not seen as a date | A colon after the year is allowed unless digits follow (`DateFinder`) |

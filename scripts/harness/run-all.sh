@@ -8,11 +8,14 @@
 #   and pdfbox-app.jar (pdfbox-app-2.0.27.jar from archive.apache.org/dist/pdfbox/2.0.27/).
 set -e
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"; WORK="${WORK:-/tmp/work}"; cd "$WORK"
+export JAVA_OPTS="${JAVA_OPTS:--Xmx3g}"
+# The word lists are packed at build time: run ./gradlew :engine:processResources once first.
+[ -d "$REPO/engine/build/resources/main" ] || { echo "Run ./gradlew :engine:processResources first"; exit 1; }
 S="$REPO/engine/src"
 ./kotlinc/bin/kotlinc -nowarn -jvm-target 17 -cp pdfbox-app.jar $(find $S/main/kotlin -name '*.kt') \
   $S/test/kotlin/app/smartconvo/engine/suite/{ConversationSuite,JvmPdfGlyphs,TesseractPdf,AnswerChecks}.kt \
   "$REPO"/scripts/harness/{Checks,Dev,Probe,Reg,PlanCheck}.kt -d engine-test.jar 2>&1 | grep -i "error" && exit 1 || true
-CP="engine-test.jar:pdfbox-app.jar:kotlinc/lib/kotlin-stdlib.jar:$S/main/resources"; J="java -Dstdout.encoding=UTF-8 -cp $CP"
+CP="engine-test.jar:pdfbox-app.jar:kotlinc/lib/kotlin-stdlib.jar:$REPO/engine/build/resources/main"; J="java -Dstdout.encoding=UTF-8 -cp $CP"
 rm -rf runs/new; mkdir -p runs/new
 for d in "$REPO"/testdata/*/ "$@"; do
   [ -f "$d/questions.tsv" ] || continue

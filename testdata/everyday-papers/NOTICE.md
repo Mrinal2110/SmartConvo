@@ -1,0 +1,1 @@
+Made-up papers. Every name, number, company and address is invented. Drawn by `scripts/harness/papers/india_*.py` and `mk.py`; the scans are left out because the engine tests have no text recognition.

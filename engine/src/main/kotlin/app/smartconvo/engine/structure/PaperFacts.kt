@@ -57,9 +57,11 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
         for ((_, col) in cells) {
             // Three or more dates, or lines of amounts, under one another in one column: a list of things that happened or were bought.
             val rows = col.groupBy { it.block.locator.row }.values
-            if (rows.count { r -> DateFinder.all(r.first().text).size == 1 && r.first().text.length < 24 && !named(r.first(), out) } >= 3) {
+            // "Issue Date : 03.02.2022" carries its own label: a fact beside the list, not an entry of it.
+            fun entry(r: List<Line>) = COLON.find(r.first().text)?.let { labelish(it.groupValues[1]) } != true
+            if (rows.count { r -> entry(r) && DateFinder.all(r.first().text).size == 1 && r.first().text.length < 24 && !named(r.first(), out) } >= 3) {
                 val t = col.first().block.locator
-                out.filter { it.page == col.first().page && it.block.locator.table == t.table && (it.block.locator.row ?: 0) >= rows.first { r -> DateFinder.all(r.first().text).isNotEmpty() && !named(r.first(), out) }.first().block.locator.row!! }.forEach { it.listed = true }
+                out.filter { it.page == col.first().page && it.block.locator.table == t.table && (it.block.locator.row ?: 0) >= rows.first { r -> entry(r) && DateFinder.all(r.first().text).isNotEmpty() && !named(r.first(), out) }.first().block.locator.row!! }.forEach { it.listed = true }
             }
         }
         return out
@@ -139,6 +141,8 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
             else if (REFERENCE.containsMatchIn(before)) before = DATE_WORD.find(before)?.value.orEmpty()
             // "Blood Group: B+   DOI: 12-05-2015": the last name on the line is the date's.
             else COLON.findAll(before).lastOrNull()?.takeIf { it.range.first > 0 && it.range.last >= before.trimEnd().length - 1 && labelish(it.groupValues[1]) }?.let { before = it.groupValues[1] }
+            // "Certificate No. INC/2026/77410 Date: 08/08/2026": the words after the number are the date's.
+            if (before.length < 60) Regex("^.*\\d\\S*\\s+([A-Z][A-Za-z]*(?: [A-Za-z]+){0,2}\\W*)$").find(before)?.let { before = it.groupValues[1] }
             var label = tidy(before); var near: Near? = Near.INLINE
             if (label.none(Char::isLetter)) {
                 near = null
@@ -173,7 +177,7 @@ class PaperFacts private constructor(val doc: DocumentRevision) {
     /** In a plain text file every line is a block: a sentence goes on while the lines are full and unfinished. */
     private fun joined(l: Line): Pair<String, Int> {
         var a = l.index; var z = l.index
-        fun runsOn(x: Line, y: Line) = x.text.length > 50 && !x.text.trimEnd().endsWith('.') && y.block.ordinal - x.block.ordinal <= 1
+        fun runsOn(x: Line, y: Line) = x.text.length > 50 && !Regex("\\S\\s{4,}\\S").containsMatchIn(x.text) && !x.text.trimEnd().endsWith('.') && y.block.ordinal - x.block.ordinal <= 1
         while (a > 0 && l.index - a < 3 && runsOn(lines[a - 1], lines[a])) a--
         while (z < lines.size - 1 && z - l.index < 3 && runsOn(lines[z], lines[z + 1])) z++
         val head = lines.subList(a, l.index).joinToString("") { it.text + "\n" }

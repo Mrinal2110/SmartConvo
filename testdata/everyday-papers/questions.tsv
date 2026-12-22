@@ -1,0 +1,432 @@
+# file, question, expected answer (D: a date, N: a number, - not in the paper), "known miss" when the engine still says it cannot find it
+power-bill.pdf	What is the bill date?	D:04-11-2026
+power-bill.pdf	When is the due date?	D:19-11-2026
+power-bill.pdf	When should I pay this by?	D:19-11-2026
+power-bill.pdf	When was the meter last read before this bill?	D:03-10-2026
+power-bill.pdf	When was the last payment made?	D:14-10-2026
+power-bill.pdf	How much do I have to pay?	N:1923
+power-bill.pdf	What are the energy charges?	N:1391
+power-bill.pdf	How many units were used?	214
+power-bill.pdf	Whose electricity bill is this?	Lakshmi Narayana
+power-bill.pdf	What is the late payment fee?	-
+mobile-bill.pdf	When was this bill made?	D:12-11-2026
+mobile-bill.pdf	What is the last date to pay?	D:28-11-2026
+mobile-bill.pdf	What is the due date?	D:28-11-2026
+mobile-bill.pdf	What period does the bill cover?	11 Oct&&10 Nov 2026
+mobile-bill.pdf	How much is due?	N:588.82
+mobile-bill.pdf	What was the previous balance?	N:706.82
+mobile-bill.pdf	What is the late fee?	N:100
+mobile-bill.pdf	What is the bill number?	MB2611004417
+mobile-bill.pdf	Who is the customer?	Farhan Qureshi
+rent-agreement.pdf	What is the date of the agreement?	D:05-06-2026
+rent-agreement.pdf	When was the agreement signed?	D:05-06-2026
+rent-agreement.pdf	When does the tenancy start?	D:01-07-2026
+rent-agreement.pdf	When does the rent agreement end?	D:31-05-2027||D:01-06-2027
+rent-agreement.pdf	When was the deposit paid?	D:02-06-2026
+rent-agreement.pdf	By which day of the month is rent due?	5th
+rent-agreement.pdf	How much is the rent?	N:18500
+rent-agreement.pdf	How much is the security deposit?	N:55500
+rent-agreement.pdf	Who is the tenant?	Tanya
+rent-agreement.pdf	Who is the owner?	Venkat Rao
+rent-agreement.pdf	What is the notice period?	two months||2 months
+rent-agreement.pdf	What is the maintenance charge?	-
+offer-letter.pdf	What is the date of this letter?	D:18-08-2026
+offer-letter.pdf	When do I have to join?	D:15-09-2026
+offer-letter.pdf	What is the joining date?	D:15-09-2026
+offer-letter.pdf	Until when is the offer valid?	D:25-08-2026
+offer-letter.pdf	When was the interview?	D:10-08-2026
+offer-letter.pdf	What is the salary offered?	N:1440000
+offer-letter.pdf	What is the job title?	Senior Data Engineer
+offer-letter.pdf	How long is the probation?	six months||6 months
+offer-letter.pdf	Who signed the letter?	Meenakshi
+offer-letter.pdf	Which company sent this offer?	Brightpath
+offer-letter.pdf	What is the joining bonus?	-
+train-ticket.pdf	When is the journey?	D:22-12-2026
+train-ticket.pdf	What is the travel date?	D:22-12-2026
+train-ticket.pdf	When was the ticket booked?	D:28-11-2026
+train-ticket.pdf	When does the train arrive?	D:23-12-2026||04:35
+train-ticket.pdf	What time does the train leave?	22:40
+train-ticket.pdf	What is the total fare?	N:1345.40
+train-ticket.pdf	What is the PNR number?	4521837760
+train-ticket.pdf	Which train is it?	12658||CHENNAI MAIL
+train-ticket.pdf	Who are the passengers?	NIKHIL&&DIVYA
+train-ticket.pdf	What is the refund amount?	-
+car-insurance.pdf	When does the policy expire?	D:02-03-2027
+car-insurance.pdf	When does the insurance start?	D:03-03-2026
+car-insurance.pdf	What is the policy period?	D:03-03-2026&&D:02-03-2027
+car-insurance.pdf	When was the policy issued?	D:27-02-2026
+car-insurance.pdf	When was the car registered?	D:15-02-2020
+car-insurance.pdf	What is the total premium?	N:11007
+car-insurance.pdf	What is the IDV?	N:486000
+car-insurance.pdf	Who is the insured?	HEMA
+car-insurance.pdf	Who is the nominee?	Chandrasekhar P
+car-insurance.pdf	What is the policy number?	3001/88124567
+car-insurance.pdf	What is the car number?	KL 07 CJ 4412
+car-insurance.pdf	What is the no claim bonus?	-
+card-statement.pdf	What is the statement date?	D:20-11-2026
+card-statement.pdf	When is the payment due?	D:08-12-2026
+card-statement.pdf	What is the due date?	D:08-12-2026
+card-statement.pdf	When did I shop at Croma?	D:09-11-2026
+card-statement.pdf	How much do I owe?	N:32418.55
+card-statement.pdf	What is the minimum payment?	N:1621
+card-statement.pdf	What is my credit limit?	N:300000
+card-statement.pdf	How much did I spend at Big Bazaar?	N:4312.40
+card-statement.pdf	Whose card is this?	ROHIT KHANNA
+card-statement.pdf	What are the reward points?	-
+salary-slip.pdf	When did he join?	D:17-01-2018
+salary-slip.pdf	What is the date of joining?	D:17-01-2018
+salary-slip.pdf	When was the salary credited?	D:31-10-2026
+salary-slip.pdf	Which month is this payslip for?	October 2026
+salary-slip.pdf	What is the net pay?	N:29110
+salary-slip.pdf	What is the gross salary?	N:33150
+salary-slip.pdf	How much is the HRA?	N:7800
+salary-slip.pdf	How much PF was deducted?	N:2340
+salary-slip.pdf	What is the employee's name?	Suresh Babu
+salary-slip.pdf	What is his designation?	Shift Supervisor
+salary-slip.pdf	What is the PAN number?	AXKPB4417L
+salary-slip.pdf	What is the bonus?	-
+loan-sanction.pdf	When was the loan sanctioned?	D:09-09-2026
+loan-sanction.pdf	What is the letter date?	D:09-09-2026
+loan-sanction.pdf	When is the first EMI?	D:05-11-2026
+loan-sanction.pdf	When did they apply for the loan?	D:21-08-2026
+loan-sanction.pdf	How much loan was sanctioned?	N:2800000
+loan-sanction.pdf	What is the EMI?	N:24560
+loan-sanction.pdf	What is the interest rate?	8.65
+loan-sanction.pdf	What is the loan tenure?	240 months||20 years
+loan-sanction.pdf	What is the processing fee?	N:7000
+loan-sanction.pdf	Who are the borrowers?	Prakash&&Anita
+loan-sanction.pdf	What is the prepayment penalty?	-
+hall-ticket.pdf	When is the exam?	D:09-05-2027
+hall-ticket.pdf	What is the exam date?	D:09-05-2027
+hall-ticket.pdf	What is the candidate's date of birth?	D:14-01-2009
+hall-ticket.pdf	When will the results come out?	D:11-06-2027
+hall-ticket.pdf	What time should I reach the centre?	8:00
+hall-ticket.pdf	Where is the exam centre?	Polytechnic
+hall-ticket.pdf	What is the roll number?	2704118
+hall-ticket.pdf	What is the candidate's name?	IRFAN
+hall-ticket.pdf	What is the father's name?	ABDUL
+fd-receipt.pdf	When does the FD mature?	D:01-04-2028
+fd-receipt.pdf	What is the maturity date?	D:01-04-2028
+fd-receipt.pdf	When was the deposit made?	D:01-04-2025
+fd-receipt.pdf	How much was deposited?	N:200000
+fd-receipt.pdf	How much will I get at maturity?	N:247012
+fd-receipt.pdf	What is the interest rate?	7.10||7.1
+fd-receipt.pdf	Who is the nominee?	Rakesh
+fd-receipt.pdf	Who is the depositor?	Kamala
+fd-receipt.pdf	What is the TDS amount?	-
+society-notice.txt	When is the meeting?	D:25-10-2026
+society-notice.txt	What is the date of the notice?	D:03-10-2026
+society-notice.txt	When was the last AGM?	D:28-09-2025
+society-notice.txt	When will the new maintenance charges start?	D:01-01-2027
+society-notice.txt	By when should members clear their dues?	D:20-10-2026
+society-notice.txt	What time is the meeting?	10.30
+society-notice.txt	What is the new maintenance charge?	N:4750
+society-notice.txt	Where will the meeting be held?	clubhouse
+society-notice.txt	Who is the secretary?	Joaquim
+water-bill.pdf	What is the date of this bill?	D:07-12-2026
+water-bill.pdf	What is the last date for payment?	D:22-12-2026
+water-bill.pdf	When was the previous payment received?	D:19-10-2026
+water-bill.pdf	How much do I have to pay before the due date?	N:561
+water-bill.pdf	How much will it be if I pay late?	N:617
+water-bill.pdf	How much are the sewerage charges?	N:144.20
+water-bill.pdf	In whose name is the bill?	USHA RANI
+water-bill.pdf	What is the meter number?	WM-778120
+water-bill.pdf	What is the security deposit?	-
+broadband.pdf	When was the invoice raised?	D:01-12-2026
+broadband.pdf	By when must I pay?	D:10-12-2026
+broadband.pdf	Until when is the service paid for?	D:31-12-2026
+broadband.pdf	What is the total bill amount?	N:943
+broadband.pdf	What is the invoice number?	SF/26-27/90817
+broadband.pdf	What is my user ID?	deepak.p_4471
+broadband.pdf	Which company sent the bill?	SkyFibre
+broadband.pdf	Who is the customer?	Deepak Pillai
+broadband.pdf	What is the router rent?	-
+flight.pdf	When is the flight?	D:03-01-2027
+flight.pdf	When was the ticket issued?	D:14-11-2026
+flight.pdf	What time does the flight leave?	06:15
+flight.pdf	What time does it land?	08:55
+flight.pdf	What is the total amount paid?	N:5973
+flight.pdf	What is the base fare?	N:4850
+flight.pdf	What is the PNR?	QX7L2M
+flight.pdf	Who is the passenger?	Ritika Bose
+flight.pdf	What is the seat number?	-
+hotel.pdf	When do I check in?	D:25-12-2026
+hotel.pdf	What is the check-out date?	D:28-12-2026
+hotel.pdf	When did I pay the advance?	D:02-12-2026
+hotel.pdf	Until when can I cancel for free?	D:20-12-2026
+hotel.pdf	How much is the room per night?	N:6400
+hotel.pdf	What is the total?	N:19200
+hotel.pdf	How much advance was paid?	N:5000
+hotel.pdf	What is the confirmation number?	HLP-55291
+hotel.pdf	Which hotel is this?	Lake Palace
+hotel.pdf	What is the wifi password?	-
+rc-card.pdf	When was the car registered?	D:19-06-2021
+rc-card.pdf	Till when is the registration valid?	D:18-06-2036
+rc-card.pdf	Who is the owner?	MURUGESAN
+rc-card.pdf	What is the chassis number?	MA3EJKD1S00482215
+rc-card.pdf	What is the colour of the car?	PEARL WHITE
+rc-card.pdf	What is the registration number?	TN 09 BZ 3307
+rc-card.pdf	What is the insurance expiry date?	-	known miss
+sale-deed.pdf	When was the sale deed executed?	D:21-09-2026
+sale-deed.pdf	When was the agreement to sell signed?	D:02-07-2026
+sale-deed.pdf	When will possession be handed over?	D:15-10-2026
+sale-deed.pdf	What is the sale consideration?	N:9250000
+sale-deed.pdf	How much advance was paid?	N:1000000
+sale-deed.pdf	Who is the purchaser?	SHALINI
+sale-deed.pdf	Who is the vendor?	RAMESH
+sale-deed.pdf	What is the stamp duty?	-
+relieving.pdf	What is the date of the letter?	D:30-09-2026
+relieving.pdf	When did she join the company?	D:04-02-2022
+relieving.pdf	What was her last working day?	D:30-09-2026
+relieving.pdf	When did she resign?	D:01-08-2026
+relieving.pdf	Who signed this letter?	Rajat Malhotra
+relieving.pdf	Which company issued this letter?	Nimbus
+relieving.pdf	What was her designation?	Lead QA Analyst
+relieving.pdf	What is the employee ID?	NS-2291
+relieving.pdf	What was her salary?	-
+health-policy.pdf	When does the policy start?	D:16-08-2026
+health-policy.pdf	When does the cover end?	D:15-08-2027
+health-policy.pdf	What is Neha's date of birth?	D:22-10-1986
+health-policy.pdf	What is the total premium?	N:25346
+health-policy.pdf	What is the sum insured?	N:1000000
+health-policy.pdf	Who is the proposer?	Vikas Chauhan
+health-policy.pdf	What is the policy number?	AS/FH/2026/0099812
+health-policy.pdf	How long is the waiting period?	36 months
+health-policy.pdf	What is the room rent limit?	-
+admission.txt	When was this letter issued?	D:24-06-2026
+admission.txt	When do classes begin?	D:20-07-2026
+admission.txt	What is the last date to pay the fee?	D:03-07-2026
+admission.txt	When should I report to the college?	D:08-07-2026
+admission.txt	How much is the first year fee?	N:112500
+admission.txt	Who is the principal?	Lalitha
+admission.txt	Which college is this from?	SARASWATI
+admission.txt	What is the hostel fee?	-
+birth-cert.pdf	When was she born?	D:17-08-2024
+birth-cert.pdf	When was the birth registered?	D:26-08-2024
+birth-cert.pdf	When was the certificate issued?	D:02-09-2024
+birth-cert.pdf	What is the mother's name?	MOUMITA
+birth-cert.pdf	What is the child's name?	ANANYA
+birth-cert.pdf	Where was she born?	HOWRAH
+birth-cert.pdf	What is the registration number?	B-2024/19-00871
+birth-cert.pdf	What is the blood group?	-
+amc.pdf	When was the contract signed?	D:06-04-2026
+amc.pdf	When does the AMC end?	D:09-04-2027
+amc.pdf	From when is it valid?	D:10-04-2026
+amc.pdf	When is the next service visit?	D:12-07-2026
+amc.pdf	What is the total amount?	N:6750
+amc.pdf	Who is the customer?	Farida
+amc.pdf	What is the contract number?	CC-AMC-3310
+amc.pdf	What is the discount?	-
+gas-refill.pdf	When was the cylinder delivered?	D:19-11-2026
+gas-refill.pdf	When was the refill booked?	D:15-11-2026
+gas-refill.pdf	When can I book the next refill?	D:04-12-2026
+gas-refill.pdf	How much did the refill cost in total?	N:905.50
+gas-refill.pdf	Who is the consumer?	Kavita Meena
+gas-refill.pdf	What is the consumer number?	6104472
+gas-refill.pdf	What is the subsidy amount?	-
+bus-ticket.pdf	What is the date of journey?	D:14-02-2027
+bus-ticket.pdf	What time does the bus leave?	21:30
+bus-ticket.pdf	When will I reach Hyderabad?	D:15-02-2027||06:45
+bus-ticket.pdf	How much was paid?	N:1050
+bus-ticket.pdf	What is the seat number?	L7
+bus-ticket.pdf	Where do I board the bus?	Sitabuldi
+bus-ticket.pdf	What is the booking ID?	SB88120473
+bus-ticket.pdf	What is the driver's phone number?	-
+rent-receipt.txt	What is the date of the receipt?	D:02-11-2026
+rent-receipt.txt	When was the rent paid?	D:01-11-2026
+rent-receipt.txt	Which month's rent is this?	October 2026
+rent-receipt.txt	How much rent was paid?	N:14000
+rent-receipt.txt	Who is the landlord?	Sudesh Kohli
+rent-receipt.txt	Who paid the rent?	Mohan Lal
+rent-receipt.txt	What is the PAN?	ABCPK5521H
+rent-receipt.txt	What is the electricity charge?	-
+property-tax.pdf	When was this notice issued?	D:12-06-2026
+property-tax.pdf	By when should the tax be paid?	D:30-09-2026
+property-tax.pdf	Till when can I get the rebate?	D:31-07-2026
+property-tax.pdf	What is the total tax to be paid?	N:4956
+property-tax.pdf	How much are the arrears?	N:1205
+property-tax.pdf	Who is the property owner?	Imtiaz Alam
+property-tax.pdf	What is the property ID?	07-114-0092-A
+property-tax.pdf	What is the water tax?	-
+noc.pdf	When was this NOC issued?	D:05-12-2026
+noc.pdf	When was the loan closed?	D:28-11-2026
+noc.pdf	When was the loan taken?	D:12-06-2024
+noc.pdf	Until when is the certificate valid?	D:05-03-2027||D:04-03-2027
+noc.pdf	How much was the loan amount?	N:78000
+noc.pdf	Which company issued it?	Sarvoday
+noc.pdf	Who signed it?	Ketan Trivedi
+noc.pdf	What is the loan account number?	TW-5567120
+noc.pdf	What is the interest rate?	-
+salary-letter.pdf	What is the date of this letter?	D:10-04-2026
+salary-letter.pdf	From when does the new salary apply?	D:01-04-2026
+salary-letter.pdf	When was the appointment letter dated?	D:03-08-2021
+salary-letter.pdf	What is the revised salary?	N:68500
+salary-letter.pdf	Who signed the letter?	Sunil Bhargava
+salary-letter.pdf	Who is the employee?	Lakshmi Prabha
+salary-letter.pdf	What is the employee code?	40876
+salary-letter.pdf	What is the bonus amount?	-
+courier.pdf	When will the parcel be delivered?	D:13-12-2026
+courier.pdf	When was it picked up?	D:09-12-2026
+courier.pdf	What is the declared value?	N:4500
+courier.pdf	How much is the freight?	N:310
+courier.pdf	What is the weight?	2.4
+courier.pdf	What is inside the parcel?	Embroidered bags
+courier.pdf	Who sent it?	Meera
+courier.pdf	What is the insurance charge?	-
+warranty.pdf	When was the fridge bought?	D:22-10-2026
+warranty.pdf	When does the product warranty end?	D:21-10-2027||D:22-10-2027
+warranty.pdf	What is the customer's name?	Thomas Kurian
+warranty.pdf	Who is the dealer?	Royal Electronics
+warranty.pdf	What is the model number?	FK-265DX
+warranty.pdf	What is the serial number?	2609FK118834
+warranty.pdf	How long is the compressor warranty?	10 years
+warranty.pdf	What was the price?	-
+mutual-fund.pdf	What is the transaction date?	D:07-12-2026
+mutual-fund.pdf	When is the next SIP due?	D:07-01-2027
+mutual-fund.pdf	When does the SIP end?	D:07-02-2030
+mutual-fund.pdf	How much was invested?	N:5000
+mutual-fund.pdf	What is the NAV?	43.2160||43.216
+mutual-fund.pdf	How many units did I get?	115.698
+mutual-fund.pdf	What is the folio number?	9912047/33
+mutual-fund.pdf	Who is the investor?	Smita
+mutual-fund.pdf	What is the exit load?	-
+meeting-letter.pdf	When is the parent teacher meeting?	D:23-01-2027
+meeting-letter.pdf	When is sports day?	D:06-02-2027
+meeting-letter.pdf	What is the last date to submit the consent form?	D:28-01-2027
+meeting-letter.pdf	What is the date of the letter?	D:16-01-2027
+meeting-letter.pdf	On which day is the school closed?	D:26-01-2027
+meeting-letter.pdf	Who is the principal?	Anjana Sinha
+meeting-letter.pdf	Which school sent this?	Gyan Deep
+meeting-letter.pdf	What is the bus fee?	-
+challan.pdf	When did the offence happen?	D:11-11-2026
+challan.pdf	When was the challan issued?	D:12-11-2026
+challan.pdf	What is the last date to pay the fine?	D:10-01-2027
+challan.pdf	How much is the fine?	N:500
+challan.pdf	What was the offence?	helmet
+challan.pdf	Where did it happen?	Board Office
+challan.pdf	Who is the violator?	Deepak Raikwar
+challan.pdf	What is the vehicle number?	MP 04 SK 7719
+challan.pdf	What is the officer's phone number?	-
+gold-loan.pdf	When was the gold loan taken?	D:03-09-2026
+gold-loan.pdf	By when do I have to redeem the gold?	D:02-09-2027
+gold-loan.pdf	What is the loan amount?	N:145000
+gold-loan.pdf	What is the interest rate?	1.10
+gold-loan.pdf	Who took the loan?	Fathima
+gold-loan.pdf	What is the ticket number?	GL/HSR/20981
+gold-loan.pdf	What is the net weight of the chain?	11.75
+gold-loan.pdf	What is the processing fee?	-
+wedding.pdf	When is the wedding?	D:12-02-2027
+wedding.pdf	When is the reception?	D:14-02-2027
+wedding.pdf	What time does the baraat arrive?	7 pm
+wedding.pdf	Where is the wedding?	Raj Mahal
+wedding.pdf	Who is the groom?	Siddharth	known miss
+wedding.pdf	What is the RSVP number?	94251 66778
+wedding.pdf	What is the dress code?	-
+interview.pdf	When is the interview?	D:21-12-2026
+interview.pdf	What time is the interview?	10.30
+interview.pdf	What is the date of this letter?	D:02-12-2026
+interview.pdf	When did the candidate apply?	D:05-10-2026
+interview.pdf	Which post is the interview for?	Assistant Engineer
+interview.pdf	Who signed the letter?	Sujatha
+interview.pdf	Who is the candidate?	Raghavendra
+interview.pdf	What is the salary offered?	-
+cheque-return.pdf	What is the date of the cheque?	D:15-11-2026
+cheque-return.pdf	When was the cheque deposited?	D:17-11-2026
+cheque-return.pdf	When was this memo issued?	D:19-11-2026
+cheque-return.pdf	What is the cheque amount?	N:62300
+cheque-return.pdf	How much is the return charge?	N:354
+cheque-return.pdf	Why was the cheque returned?	insufficient
+cheque-return.pdf	What is the cheque number?	004518
+cheque-return.pdf	What is the account holder's name?	-
+timetable.pdf	When is the maths exam?	D:04-03-2027
+timetable.pdf	When is the Hindi paper?	D:15-03-2027
+timetable.pdf	Which exam is on 8 March?	=Science	known miss
+timetable.pdf	When will the results be declared?	D:29-03-2027
+timetable.pdf	When does the new session start?	D:05-04-2027
+timetable.pdf	Which school is this?	VIVEKANANDA
+timetable.pdf	What is the exam fee?	-
+legal-notice.pdf	What is the date of the notice?	D:07-10-2026
+legal-notice.pdf	When was the flat booked?	D:18-01-2025
+legal-notice.pdf	By when was possession promised?	D:31-03-2026
+legal-notice.pdf	How much was the booking amount?	N:300000
+legal-notice.pdf	Who sent the notice?	Rukhsana
+legal-notice.pdf	Who is the client?	Ajit Deshpande
+legal-notice.pdf	What is the flat number?	703
+legal-notice.pdf	What is the flat's total price?	-
+gym.txt	When does the membership expire?	D:08-02-2027
+gym.txt	When did the membership start?	D:09-11-2026
+gym.txt	How much was paid?	N:4700
+gym.txt	How much discount was given?	N:300
+gym.txt	Who is the member?	Tanvi
+gym.txt	Which plan is it?	Quarterly
+gym.txt	How was it paid?	UPI
+gym.txt	What is the trainer's name?	-
+rd-letter.pdf	When does the RD mature?	D:10-01-2027
+rd-letter.pdf	When was the RD opened?	D:10-01-2024
+rd-letter.pdf	When was this letter written?	D:21-12-2026
+rd-letter.pdf	What is the maturity amount?	N:121640
+rd-letter.pdf	How much is the monthly deposit?	N:3000
+rd-letter.pdf	What is the RD number?	RD-20877
+rd-letter.pdf	What is the member number?	6190
+rd-letter.pdf	Who signed the letter?	Sangeeta
+rd-letter.pdf	What is the interest rate?	-
+landline.pdf	When is the bill due?	D:24-12-2026
+landline.pdf	What is the bill date?	D:04-12-2026
+landline.pdf	When was the last payment received?	D:16-11-2026
+landline.pdf	How much do I have to pay?	N:632.72
+landline.pdf	What are the call charges?	N:37.20
+landline.pdf	Whose bill is this?	Anand Kulkarni
+landline.pdf	What is the bill number?	TB-55190267
+landline.pdf	What is the customer's email?	-
+blood-donor.pdf	When was the blood donated?	D:26-09-2026
+blood-donor.pdf	When can he donate again?	D:25-12-2026
+blood-donor.pdf	What is the blood group?	O Positive
+blood-donor.pdf	Who is the donor?	Imran Pasha
+blood-donor.pdf	What is the donor ID?	JBC-14420
+blood-donor.pdf	Who signed the certificate?	Lavanya
+blood-donor.pdf	What is the haemoglobin level?	-
+scooter-quote.pdf	Till when is the quotation valid?	D:31-12-2026
+scooter-quote.pdf	What is the quotation date?	D:09-12-2026
+scooter-quote.pdf	What is the on-road price?	N:122600
+scooter-quote.pdf	How much is the insurance?	N:7860
+scooter-quote.pdf	What is the booking amount?	N:5000
+scooter-quote.pdf	Who is the customer?	Falguni
+scooter-quote.pdf	Which colour?	Teal
+scooter-quote.pdf	How long will delivery take?	3 weeks	known miss
+scooter-quote.pdf	What is the battery warranty?	-
+camp-notice.txt	When is the eye camp?	D:10-01-2027
+camp-notice.txt	What is the last date to register?	D:05-01-2027
+camp-notice.txt	What is the date of the notice?	D:15-12-2026
+camp-notice.txt	What time does the camp start?	9 am
+camp-notice.txt	Where will the camp be held?	Panchayat Bhavan	known miss
+camp-notice.txt	Who is the contact person?	Mangal Uikey
+camp-notice.txt	What is the entry fee?	-
+pf-statement.pdf	When did he join?	D:11-06-2019
+pf-statement.pdf	When was this statement printed?	D:02-07-2026
+pf-statement.pdf	What is the UAN?	100482217730
+pf-statement.pdf	Who is the member?	KARTHIK	known miss
+pf-statement.pdf	What is the establishment name?	Zenflow
+pf-statement.pdf	What is the employee closing balance?	N:305620	known miss
+pf-statement.pdf	What is the nominee's name?	-
+movie.pdf	When is the show?	D:19-12-2026	known miss
+movie.pdf	What time is the movie?	06:45||6:45	known miss
+movie.pdf	When were the tickets booked?	D:17-12-2026
+movie.pdf	How much did I pay in total?	N:536.64
+movie.pdf	What are the seat numbers?	H11
+movie.pdf	Which screen?	3
+movie.pdf	What is the parking charge?	-
+fuel.txt	When was the fuel filled?	D:06-12-2026	known miss
+fuel.txt	At what time was it filled?	08:14	known miss
+fuel.txt	What was the amount?	N:2000.40
+fuel.txt	How many litres?	21.64
+fuel.txt	What is the vehicle number?	TN29 AK 6021
+fuel.txt	Which petrol pump is it?	GANESH	known miss
+fuel.txt	What is the driver's name?	-
+caste-cert.pdf	When was the certificate issued?	D:08-08-2026
+caste-cert.pdf	Until when is the certificate valid?	D:31-03-2027
+caste-cert.pdf	What is the annual income?	N:96000
+caste-cert.pdf	Who is the certificate for?	Vithal
+caste-cert.pdf	What is the certificate number?	INC/2026/77410
+caste-cert.pdf	What is it issued for?	scholarship
+caste-cert.pdf	Which village is he from?	Rajur
+caste-cert.pdf	What is the Aadhaar number?	-

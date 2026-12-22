@@ -59,6 +59,15 @@ object Papers {
         val q = question.trim().trimEnd('?', '.', ' ').replace('’', '\'')
         if (!fits(q, doc)) return false
         val value = Regex("(?i)^the [a-z .]{2,40}? (?:is|are|was):? (.+)$").find(given.trim())?.groupValues?.get(1)
+        // "Closing balance" is never the opening one.
+        for ((a, b) in OPPOSITES) for ((x, y) in listOf(a to b, b to a)) if (Regex("(?i)\\b$x\\b").containsMatchIn(q) && !Regex("(?i)\\b$y\\b").containsMatchIn(q) && Regex("(?i)\\b$y\\b").containsMatchIn(given) && !Regex("(?i)\\b$x\\b").containsMatchIn(given)) return true
+        // "When was it issued?" is not answered by "valid up to 31/03/2027".
+        if (Regex("(?i)^when (was|were|did)\\b.*\\b(issued?|made|signed|dated|printed)$").containsMatchIn(q) && Regex("(?i)\\b(valid|expir\\w*) (up ?to|till|until|on)\\b").containsMatchIn(given)) return true
+        // "What is the hostel fee?" on a paper that speaks of the hostel, answered by a sentence about another fee.
+        Regex("(?i)^(?:what (?:is|was)|how much (?:is|was)) the ([a-z]{4,}) (?:fees?|charges?|deposit|penalty|fine)$").find(q)?.groupValues?.get(1)?.let { w ->
+            val t = Text.stem(w.lowercase())
+            if (inPaper(t, PaperFacts.of(doc)) && Text.tokens(given).none { alike(it, t) }) return true
+        }
         val figure = value != null && value.count(Char::isLetter) <= 3
         return when {
             Regex("(?i)^(who|whom|why)\\b").containsMatchIn(q) -> figure
@@ -92,11 +101,11 @@ object Papers {
         "sanction" to "sanctioned|sanction|approved|approval",
         "apply" to "applied|apply|application",
         "admit" to "admitted|admission", "discharge" to "discharged?",
-        "register" to "registered|registration|regn", "deliver" to "deliver\\w*|ready|dispatch\\w*|despatch\\w*|shipped",
+        "register" to "register|registered|registration|regn", "deliver" to "deliver\\w*|ready|dispatch\\w*|despatch\\w*|shipped",
         "order" to "ordered|order", "declare" to "declared?|results?|announced|come out",
         "hold" to "held|scheduled|take place|takes place",
         "exam" to "exam\\w*",
-        "check-in" to "check[- ]?in", "check-out" to "check[- ]?out", "previous" to "previous|prev|last|earlier", "next" to "next|coming|forthcoming", "avail" to "availed|taken|took|borrowed|disbursed|disbursal", "close" to "closed|closure|repaid|cleared", "pick" to "pick(?:ed)?[- ]?up",
+        "check-in" to "check[- ]?in", "check-out" to "check[- ]?out", "previous" to "previous|prev|last|earlier", "next" to "next|again|coming|forthcoming", "avail" to "availed|taken|took|borrowed|disbursed|disbursal", "close" to "closed|closure|repaid|cleared", "pick" to "pick(?:ed)?[- ]?up",
         "present" to "present|current", "read" to "reading|read", "print" to "print(?:ed|ing)?",
     ).map { (k, v) -> k to Regex("(?i)(?<![\\w])(?:$v)(?![\\w])") }
 
@@ -147,7 +156,9 @@ object Papers {
         val own = ideas - setOf("previous", "present")
         val ownDate = (rest.isEmpty() || own.isNotEmpty() && rest.all { about(it, p) }) && (own.isEmpty() || own.all { it in WRITTEN } || (receipt && own.all { it in WRITTEN || it == "buy" || it == "paid" })) && "previous" !in ideas
         val best = if (ownDate && own.none { it == "paid" || it == "sanction" }) null else named(q, ideas, rest, papers, p)
-        val at = best ?: (if (own.all { it in WEAK || it == "arrive" }) invited(rest, p) else null) ?: when {
+        // "When can he donate again?" beside "Next eligible date": the one date still to come of its kind.
+        val again = if ("next" in ideas && Regex("(?i)\\bagain\\b").containsMatchIn(q)) p.dates.filter { d -> !d.line.listed && "next" in said(d.label).ideas }.singleOrNull() else null
+        val at = best ?: again ?: (if (own.all { it in WEAK || it == "arrive" }) invited(rest, p) else null) ?: when {
             ownDate || (own == setOf("start") && rest.isEmpty() && isDeed(p)) || (own == setOf("paid") && rest.all { it in THINGS } && receipt) || (own == setOf("sanction") && rest.all { it in THINGS } && p.lines.any { Regex("(?i)\\bsanction(ed)?\\b").containsMatchIn(it.text) }) -> paperDate(papers, p, buying = "buy" in own || "paid" in own)
             else -> null
         } ?: if ("end" in own && rest.all { r -> !inPaper(r, p) || r in PAPER_WORDS || r in THINGS || p.lines.any { l -> sentenceOf(l).let { s -> RUNS_FROM.containsMatchIn(s) && s.contains(r.take(5), true) } } }) return endFromTerm(p, rest) else return null
@@ -322,7 +333,7 @@ object Papers {
                 val own = p.pairs.filter { it.line === l && it.near != Near.INLINE }
                 val side = own.firstOrNull { l.start + m.range.first in it.from until it.from + it.value.length }?.label?.takeIf { own.size > 1 } ?: if (near.any(Char::isLetter)) near else own.firstOrNull()?.label.orEmpty()
                 val s = said(side + " " + if (l.block.kind == BlockKind.CELL) "" else sentenceOf(l))
-                val label = said(side)
+                val label = said(side + if ("start" in asked.ideas && Regex("(?i)\\bfrom\\W*$").containsMatchIn(l.text.substring(0, m.range.first))) " starts" else "")
                 val hitsI = asked.ideas.count { it in label.ideas } * 2.0 + asked.ideas.count { it !in label.ideas && it in s.ideas }
                 val hitsW = rest.count { w -> s.words.any { alike(it, w) } }
                 val lost = asked.ideas.count { it !in s.ideas && it !in WEAK } + rest.count { w -> s.words.none { alike(it, w) } && inPaper(w, p) && w !in THINGS }
@@ -499,7 +510,7 @@ object Papers {
     /** "Where is the exam centre?", "Where will the meeting be held?": a labelled place, or the sentence that says where. */
     private fun where(q: String, p: PaperFacts): AnswerRecord? {
         val asked = ideaWords(q.replace(WHERE_Q, " ").replace(Regex("(?i)\\bborn\\b"), "birth"))
-        val held = Regex("(?i)\\b(happen(ed)?|occur(red)?|took place|wedding|marriage|offence|accident|interview|exam|held|take place|meeting|event|function|ceremony|venue)\\b").containsMatchIn(q)
+        val held = Regex("(?i)\\b(happen(ed)?|occur(red)?|took place|wedding|marriage|offence|accident|interview|exam|held|take place|organi[sz]ed|conducted|camp|meeting|event|function|ceremony|venue)\\b").containsMatchIn(q)
         val at = p.pairs.filter { f -> !f.line.listed && f.value.count(Char::isLetter) >= 4 && f.value.length <= 100 && ideaWords(f.label).let { l -> l.isNotEmpty() && (l - PLACE_TOKENS).let { w -> w.all { o -> asked.any { same(it, o) } } && (w.isNotEmpty() || l.all { it in asked }) } && PLACE_LABEL.containsMatchIn(f.label) || held && Regex("(?i)^(venue|place|location)$").matches(f.label.trim()) } }
         at.firstOrNull()?.takeIf { f -> at.all { norm(it.value) == norm(f.value) || it.near.ordinal > f.near.ordinal } }?.let { return pair(it, p) }
         if (!held) return null
@@ -554,6 +565,9 @@ object Papers {
 
     private fun person(q: String, p: PaperFacts): AnswerRecord? {
         SIGNED_Q.find(q)?.let { return signer(p) }
+        // "Contact: Shri Mangal Uikey, 70001 22984"
+        if (Regex("(?i)^(who is the contact( person)?|who (should|do|can) (i|we) contact|what is the name of the contact person)$").containsMatchIn(q)) p.pairs.filter { Regex("(?i)(contact|contact person|contact name|for (queries|details),? contact)").matches(it.label.trim()) }
+            .mapNotNull { f -> f.value.split(Regex("[,(]|\\s(?=[+\\d])")).first().trim().takeIf(::isPerson)?.let { f to it } }.let { cs -> cs.firstOrNull()?.takeIf { c -> cs.all { it.second == c.second } }?.let { (f, n) -> return answered("$n.", listOf(cite(p.doc, f.line.block))) } }
         // "Who took the loan?" is the borrower, "who booked it?" the customer.
         Regex("(?i)^who (?:has )?(?:took|taken|borrowed|availed)\\b.*\\bloan$").find(q)?.let { return person("who is the borrower", p) }
         // "From: Meera Handicrafts" on a parcel or a money slip.
@@ -660,6 +674,7 @@ object Papers {
     private val REASON = Regex("(?i)(reason|cause|reasons?( for| of)?( \\w+){0,2}|remarks?|return reason)")
     private val INVITED_AT = Regex("^(?:on\\b.{8,50}?\\d{4},? )?(?:at|At|AT|Venue)\\W+([A-Z][A-Za-z]+ .*[A-Za-z])")
     private val WHEN_WORD = Regex("(?i)\\b(jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)[a-z]*\\b|\\b(mon|tues|wednes|thurs|fri|satur|sun)days?\\b|\\b(one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|thirty|sixty|ninety|first|second|third|last|annual(ly)?|month(ly|s)?|week(ly|s)?|dai?ly|days?|years?|yearly|quarter(ly)?|hours?|immediate(ly)?|now|today|tomorrow|noon|midnight|morning|evening|afternoon|once|when|after|before|upon|until|till|during)\\b")
+    private val OPPOSITES = listOf("opening" to "closing", "minimum" to "maximum", "previous" to "current", "debit" to "credit", "gross" to "net", "sender" to "receiver")
     private val METHOD = Regex("(?i)\\b(cash|upi|card|cheque|check|neft|rtgs|imps|transfer|online|net ?banking|wallet|draft|dd|visa|master ?card|rupay|gpay|google pay|phonepe|paytm|paypal|ach|wire|debit|credit|bank|instal+ments?|emi)\\b")
     private const val MAX_BLOCKS = 1500
     private val NOT_HERE = Regex("(?i)\\b(how many (days|weeks|months|years|dates|times|transactions)|how (old|often|long)|compare|difference|summar\\w*|explain|average|list all|what does .* mean|what happens)\\b|^(is|are|was|were|did|do|does|can|could|should|has|have|will) ")
@@ -711,7 +726,7 @@ object Papers {
     private val TURNS = stems("previous minimum maximum available late first second mother father nominee agent spouse branch net gross sub max min opening closing taxable next")
     private val ONE_NAME = listOf(
         "contents?|inside|contains?" to "contents", "kilomet(?:re|er)s?|kms?|odometer" to "km",
-        "vehicle registration|registration no\\.?|registration number|regn\\.? no\\.?|(?:car|vehicle|bike) (?:number|no\\.?)|reg\\.? no\\.?" to "registration number",
+        "veh(?:icle)?\\.? no\\.?|vehicle registration|registration no\\.?|registration number|regn\\.? no\\.?|(?:car|vehicle|bike) (?:number|no\\.?)|reg\\.? no\\.?" to "registration number",
         "designation|position|job title|job role|post held" to "designation", "tenure|loan term|loan period|repayment period" to "tenure",
         "rate of interest|interest rate|roi|rate % ?(?:p\\.?a\\.?)?" to "interest rate", "d\\.?l\\.? no\\.?|licen[cs]e (?:number|no\\.?)" to "licencenumber",
         "cost to company|ctc|annual package" to "salary", "consumed|consumption" to "", "a/c|acct" to "account", "\\b(?:no|nos|num|nr)\\b\\.?|#" to "number", "test centre|exam(?:ination)? centre|centre of exam" to "exam centre", "provident fund" to "pf",

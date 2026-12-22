@@ -13,7 +13,7 @@ object DateFinder {
     private const val S = "[\\s\\u00a0]"
     private val NUMERIC = Regex("(?<![\\d/.:-])(\\d{1,2})$S?([-/.])$S?(\\d{1,2})$S?\\2$S?(\\d{4}|\\d{2})(?!\\d|[-/.]\\d|$S?%)")
     private val YEAR_FIRST = Regex("(?<![\\d/.-])((?:19|20)\\d{2})([-/.])(\\d{1,2})\\2(\\d{1,2})(?!\\d|[-/.]\\d)")
-    private val DAY_MONTH = Regex("(?i)(?<![\\d/.-])(\\d{1,2})$S*(?:st|nd|rd|th)?$S*(?:day$S+)?(?:of$S+)?[-/.,]?$S*$MON\\b\\.?$S*[-/.,'’]?$S*((?:19|20)\\d{2}|\\d{2})(?![\\d:]|$S?(?:am|pm|hrs)\\b)")
+    private val DAY_MONTH = Regex("(?i)(?<![\\d/.-])(\\d{1,2})$S*(?:st|nd|rd|th)?$S*(?:day$S+)?(?:of$S+)?[-/.,]?$S*$MON\\b\\.?$S*[-/.,'’]?$S*((?:19|20)\\d{2}|\\d{2})(?!\\d|:\\d|$S?(?:am|pm|hrs)\\b)")
     private val MONTH_DAY = Regex("(?i)\\b$MON\\.?$S*[-/.]?$S*(\\d{1,2})(?:st|nd|rd|th)?$S*[-/.,]?$S*((?:19|20)\\d{2})(?!\\d)")
     private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 

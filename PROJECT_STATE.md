@@ -7,14 +7,18 @@ Last updated: 2026-12-22. **New session: read "Start here" first.**
 
 ## Start here
 
-**UNFINISHED, 2026-12-22, branch `claude/project-thread-odh8kt`: reading everyday papers the engine was never tuned on.** The owner reported that dates and other facts are wrong in real use. The cause: older readers find a fact only when its label is worded and placed as in our samples.
+**Everyday papers, 2026-12-22, branch `claude/project-thread-odh8kt`: engine work finished, not merged, not released.** The owner reported that dates and other facts are wrong in real use. The cause: older readers find a fact only when its label is worded and placed as in our samples.
 
-- **Built so far:** `math/DateFinder.kt` (every way a full date is written), `structure/PaperFacts.kt` (each printed value with the words that name it, whatever the layout), `structure/Papers.kt` (dates, totals, sender, any labelled value), `structure/Deeds.kt` (parties, term and law of agreements). `AnswerEngine` asks `Papers` right after the invoice reader. `AnswerChecks` no longer blocks dates written with dots.
-- **Scores so far, on the sets used for tuning only (they flatter the fix):** 450 questions on 150 real shop receipts 130 → 429 right (72 → 10 wrong); 190 questions on 60 real contracts 44 → 143 (98 → 35 wrong); 142 questions on 14 made-up Indian papers 63 → 132 (16 → 3 wrong).
-- **Not run yet, so do not merge or release:** the older question sets (flip check), `./gradlew :engine:test`, and the held-out sets. Old engine on the held-out sets: receipts 123/449 with 80 wrong, contracts 67/273 with 152 wrong. Nobody should open their failures while fixing.
-- **Next:** fix the few misses left, run the flip check and engine tests, write a new set of made-up Indian papers of other kinds, measure old and new on everything unseen, add tests, then ask the owner before any release.
-- **Test bench:** `scripts/harness/papers/` (its paths assume `/tmp/work` and `/tmp/data`). `mk.py` and `india_dev.py` draw the made-up papers. `prep.py` builds the other sets from two public downloads that are not in this repository: ICDAR-2019-SROIE and kleister-nda.
-- `scripts/harness/run-all.sh` and `quick.sh` use `engine/src/main/resources`, but the word lists are now packed at build time: run `./gradlew :engine:processResources` and point them at `engine/build/resources/main`.
+- **Built:** `math/DateFinder.kt` (every way a full date is written), `structure/PaperFacts.kt` (each printed value with the words that name it, whatever the layout), `structure/Papers.kt` (dates, times, totals, people, places, any labelled value), `structure/Deeds.kt` (parties, term and law of agreements). `Papers.answer` runs right after the invoice reader. `Papers.labelledAnswer` runs last, when the older readers found nothing or matched loosely. `Papers.offPoint` turns a sentence that only shares words with the question into "not found".
+- **First run on papers the engine had never seen (old engine → new engine, right answers, confident wrong in brackets).** The engine was frozen before each set:
+  - 449 questions on real shop receipts (public set, corrected text): 123 (80) → 417 (15)
+  - 273 questions on real contracts (public set): 67 (152) → 208 (42)
+  - four sets of made-up Indian papers, each written after a freeze: 52/116 (16) → 83 (14); 59/98 (10) → 65 (12); 51/95 (7) → 72 (7); 40/76 (6) → 58 (5)
+- **So on new Indian papers about 7 of 10 questions are answered rightly (278 of 385; 3 of 4 on the last two sets), against about half before (202), and confident wrong answers barely fell (39 → 38 of 385).** Each Indian set was used for fixing after its first run, so its present score (511 of 527 with the tuning set, none wrong) says nothing about new papers. Any further claim needs a fifth set.
+- **Older questions:** 2,053 → 2,087 of 2,584, none worse, confident wrong 108 → 102. `./gradlew :engine:test` passes.
+- **Not checked:** a real phone (its text reader is ML Kit, tests use Tesseract), and the owner's own papers.
+- **Permanent test:** `EverydayPapersTest` on `testdata/everyday-papers` (made up). Test bench: `scripts/harness/papers/` (paths assume `/tmp/work` and `/tmp/data`); `mk.py` and `india_*.py` draw the papers; `prep.py` builds the other sets from two public downloads that are not in this repository: ICDAR-2019-SROIE and kleister-nda. Nobody who fixes the engine opens the failures of `sroie-held` or `nda-held`.
+- **Next:** the owner's yes before any merge, APK or release. The cheapest useful check is the owner's own papers on the owner's own phone.
 
 **Update, later on 2026-12-21.** The owner asked for the branch to be merged into `main` and the engine improved. The engine tests were repaired first (all of `./gradlew :engine:test` passes; see the last entry of `docs/LEARNING-LOG.md`). Item 1 below is now built too: documents are prepared at upload, and a 26,000-row sheet answers in 0.03 to 0.7 s on the cloud test machine (it was 0.7 to 4.8 s). It has not been measured on a phone. Gradle works in Claude cloud sessions now, so run it as well as `run-all.sh`.
 
