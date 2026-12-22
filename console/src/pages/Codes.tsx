@@ -1,47 +1,36 @@
-// The two install QR codes: one gives Community, one doesn't. Anyone may pass them on; this page shows how they spread.
+// The install QR code: the same app for everyone, without Community. Anyone may pass it on; this page shows how it spreads.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { renderSVG } from "uqr";
 import { DayBars } from "../components/plots";
-import { Empty, Head, Loaded, Seg, Switch, useDesk } from "../components/ui";
-import { get, post, put } from "../lib/api";
-import { useRoom } from "../lib/desk";
+import { Empty, Head, Loaded, Seg } from "../components/ui";
+import { get } from "../lib/api";
 import { num } from "../lib/format";
-import type { CameBy, Installs } from "../lib/types";
+import type { Installs } from "../lib/types";
 
-const CODES: { id: CameBy; name: string; about: string; file: string }[] = [
-  { id: "community", name: "With Community", about: "Whoever installs with it gets Community.", file: "dore-with-community" },
-  { id: "plain", name: "Without Community", about: "Home and My Space. They don’t see Community at all.", file: "dore-without-community" },
-];
 const PLACES = 8;
 
 export function Codes() {
   const [days, setDays] = useState(30);
   const q = useQuery({ queryKey: ["installs", days], queryFn: () => get<Installs>(`/installs?days=${days}`), placeholderData: keepPreviousData });
   const d = q.data;
-  const max = Math.max(1, ...(d?.series ?? []).flatMap((r) => [r.plain, r.community]));
+  const most = Math.max(0, ...(d?.series ?? []).map((r) => r.count));
   return (
     <>
-      <Head title="QR codes" sub="Two codes to install dore. People can pass them on, and you can see here how far each one goes.">
+      <Head title="QR code" sub="One code to install dore. People can pass it on, and you can see here how far it goes.">
         <Seg label="Range" value={days} onChange={setDays} options={[[7, "7 days"], [30, "30 days"], [90, "90 days"]]} />
       </Head>
       <Loaded q={q}>{d && <>
-        <div className="codes">{CODES.map((c) => <CodeCard key={c.id} c={c} d={d} days={days} />)}</div>
-        <section className="two">{CODES.map((c) => (
-          <DayBars key={c.id} title={c.name} note={`New people a day, most ${num(Math.max(0, ...d.series.map((r) => r[c.id])))}`} unit="people" max={max} data={d.series.map((r) => ({ day: r.day, value: r[c.id] }))} />
-        ))}</section>
+        <CodeCard code={d.code} days={days} />
+        <section><DayBars title="How it grows" note={`New people a day, most ${num(most)}`} unit="people" max={Math.max(1, most)} data={d.series.map((r) => ({ day: r.day, value: r.count }))} /></section>
         <Places rows={d.places} />
       </>}</Loaded>
     </>
   );
 }
 
-function CodeCard({ c, d, days }: { c: (typeof CODES)[number]; d: Installs; days: number }) {
-  const { open } = useRoom();
-  const { ask, act } = useDesk();
-  const x = d.codes[c.id];
-  const com = d.codes.community;
-  const svg = x.url ? renderSVG(x.url, { ecc: "M", border: 2 }) : null;
+function CodeCard({ code, days }: { code: Installs["code"]; days: number }) {
+  const svg = code.url ? renderSVG(code.url, { ecc: "M", border: 2 }) : null;
   const src = svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : "";
   const save = async () => {
     const img = new Image();
@@ -51,30 +40,15 @@ function CodeCard({ c, d, days }: { c: (typeof CODES)[number]; d: Installs; days
     const g = canvas.getContext("2d")!;
     g.imageSmoothingEnabled = false;
     g.drawImage(img, 0, 0, 1200, 1200);
-    Object.assign(document.createElement("a"), { href: canvas.toDataURL("image/png"), download: `${c.file}.png` }).click();
-  };
-  const turn = (on: boolean) => {
-    let undo = "";
-    const run = async () => { undo = (await put<{ undo: string }>(`/access/groups/${com.group_id}`, { code_on: on })).undo; };
-    if (on) return void act(run, "Turned the Community code on", () => post("/access/undo", { undo }));
-    ask({ title: "Turn the Community code off?", yes: "Turn off", stop: true,
-      body: "New people who install with it don’t get Community. People already in keep it.",
-      run: async () => { if (!(await act(run, "Turned the Community code off", () => post("/access/undo", { undo })))) throw new Error("It is still on. Try again."); } });
+    Object.assign(document.createElement("a"), { href: canvas.toDataURL("image/png"), download: "dore-qr-code.png" }).click();
   };
   return (
     <section className="code">
-      {svg ? <img src={src} alt={`QR code: ${c.name}`} width={148} height={148} style={c.id === "community" && !com.on ? { opacity: 0.25 } : undefined} /> : <div className="noqr meta">No install link yet</div>}
+      {svg ? <img src={src} alt="QR code to install dore" width={148} height={148} /> : <div className="noqr meta">No install link yet</div>}
       <div>
-        <h2>{c.name}</h2>
-        <p className="sub">{c.id === "community" && !com.on ? "Off. It still installs dore, without Community." : c.about}</p>
-        <p className="count num"><b>{num(x.total)}</b> {x.total === 1 ? "person" : "people"} <span className="meta">{num(x.in_range)} in the last {days} days</span></p>
-        <div className="acts2" style={{ alignItems: "center" }}>
-          {svg && <button className="b" onClick={save}>Save picture</button>}
-          {c.id === "community" && <>
-            <button className="b" onClick={() => open({ kind: "group", id: com.group_id })}>See people</button>
-            <span className="onoff"><Switch label="Community code" on={com.on} onChange={turn} />{com.on ? "On" : "Off"}</span>
-          </>}
-        </div>
+        <p className="count num"><b>{num(code.total)}</b> {code.total === 1 ? "person" : "people"} <span className="meta">{num(code.in_range)} in the last {days} days</span></p>
+        <p className="sub">Whoever installs with it gets Home and My Space. They see Community only after you give it to them in <a className="link" href="#people">People</a>.</p>
+        {svg && <div className="acts2"><button className="b" onClick={save}>Save picture</button></div>}
       </div>
     </section>
   );
@@ -87,9 +61,9 @@ function Places({ rows }: { rows: Installs["places"] }) {
     <section>
       <div className="sh"><h2>Where they are</h2><span className="meta">The city people gave when they signed up</span></div>
       {rows.length ? (
-        <table className="num"><thead><tr><th>Place</th><th className="n">With Community</th><th className="n">Without</th></tr></thead>
-          <tbody>{list.map((p) => <tr key={p.place}><td>{p.place || <span className="meta">Not known yet</span>}</td><td className="n">{num(p.community)}</td><td className="n">{num(p.plain)}</td></tr>)}</tbody></table>
-      ) : <Empty>Nobody has installed with a code yet.</Empty>}
+        <table className="num"><thead><tr><th>Place</th><th className="n">People</th></tr></thead>
+          <tbody>{list.map((p) => <tr key={p.place}><td>{p.place || <span className="meta">Not known yet</span>}</td><td className="n">{num(p.count)}</td></tr>)}</tbody></table>
+      ) : <Empty>Nobody has installed with the code yet.</Empty>}
       {rows.length > PLACES && <div className="more"><button className="b" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length}`}</button></div>}
     </section>
   );

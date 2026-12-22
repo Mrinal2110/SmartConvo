@@ -70,16 +70,12 @@ export type Match = {
   order?: "new" | "active" | "old" | "random"; seed?: number; limit?: number; list?: string[]; q?: string;
 };
 export type Matched = { people: Person[]; matches: number; already: number; missing: string[] };
-export type Group = { id: string; name: string; count: number; community: boolean; ai: boolean;
-  /** Only on the group that fills itself: everyone who installed with the Community QR code. */
-  code?: { on: boolean } | null };
-/** The two install QR codes and how they spread. A person counts once, for the code they first came in with. */
-export type CameBy = "plain" | "community";
-type Code = { url: string | null; total: number; in_range: number };
+export type Group = { id: string; name: string; count: number; community: boolean; ai: boolean };
+/** The install QR code and how it spreads. A person counts once. */
 export type Installs = {
-  codes: { plain: Code; community: Code & { on: boolean; group_id: string } };
-  series: { day: string; plain: number; community: number }[];
-  places: { place: string; plain: number; community: number }[];
+  code: { url: string | null; total: number; in_range: number };
+  series: { day: string; count: number }[];
+  places: { place: string; count: number }[];
 };
 export type GroupFull = Group & { people: Person[] };
 
@@ -89,7 +85,7 @@ export type UserRow = {
   usage: Partial<Record<Platform, { app_version: string | null; first_seen: string | null; last_seen: string | null }>>;
   communities?: { id: string; handle: string; status: string }[]; publications?: number;
   /** 22 Dec: gave the details that open Home; an admin let them into Community (both matter while the lock is on). */
-  details_given?: boolean; community?: boolean; ai?: boolean; came_by?: CameBy | null;
+  details_given?: boolean; community?: boolean; ai?: boolean; came_by?: "plain" | null;
   name?: string; username?: string | null; place?: string;
   /** What they added in My Space, as totals only. */
   space?: Space;

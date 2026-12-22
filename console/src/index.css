@@ -149,15 +149,12 @@ main{padding:24px 16px 150px}h1{font-size:32px}#side a{min-height:44px}.b{min-he
 .stack thead{display:none}.stack tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-top:1px solid var(--rule)}.stack td,.stack tr:last-child td{border:0;padding:0;text-align:start}.stack td.hide{display:none}.stack td.wide{grid-column:1/-1}}
 @media(max-width:460px){.desk aside{grid-template-columns:minmax(0,1fr)}.reg .acts{width:100%}.reg .acts .b{flex:1}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important;animation:none!important}}
-/* install codes */
-.codes{display:grid;grid-template-columns:1fr 1fr;gap:20px 40px;border-block:1px solid var(--rule);padding:22px 0;margin-bottom:44px}
-.codes section{margin:0}.code{display:grid;grid-template-columns:148px minmax(0,1fr);gap:20px;align-items:start}.code>div:last-child{display:grid;gap:8px}
+/* install code */
+.code{display:grid;grid-template-columns:148px minmax(0,1fr);gap:24px;align-items:center;border-block:1px solid var(--rule);padding:22px 0}.code>div:last-child{display:grid;gap:8px}
 .code img,.noqr{width:148px;height:148px;border-radius:6px;background:#fff;box-shadow:0 0 0 1px var(--rule);image-rendering:pixelated}.noqr{display:grid;place-items:center;text-align:center;padding:16px;background:var(--inset)}
 .count b{font-size:30px;line-height:1.1;font-weight:650;font-stretch:74%}.count .meta{display:block}
-@media(max-width:1180px){.codes{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:460px){.code{grid-template-columns:112px minmax(0,1fr);gap:14px}.code img,.noqr{width:112px;height:112px}}
 @media(max-width:780px){.form.staffadd{grid-template-columns:minmax(0,1fr)}}
-.onoff{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-weight:600;font-size:14px}
 /* the change slip has the bottom of the page, so say things at the top */
 body:has(#slip) #toast{inset:20px 0 auto}
 .chips{align-items:center}
