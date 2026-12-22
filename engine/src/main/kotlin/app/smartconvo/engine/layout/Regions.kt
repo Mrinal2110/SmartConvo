@@ -265,7 +265,11 @@ object Regions {
                 (numericCols >= 1 && multiCellLines >= 2) ||
                 (n >= 3 && avgWords <= 3.5 && multiCellLines * 3 >= band.size)
             ) && !looksLikeProse(cellTexts)
-        if (table) return splitSideBySide(tableOf(band, grid, cuts))
+        if (table) {
+            val end = tableEnd(band, grid)
+            if (end < band.size) return splitSideBySide(tableOf(band.take(end), grid.take(end), cuts)) + bands(band.drop(end), depth)
+            return splitSideBySide(tableOf(band, grid, cuts))
+        }
 
         // Dates set flush right on the same line as a title ("Data Analyst | Orbit   [Mar 2020 – Jul 2023]") belong
         // to that line, not to a column of their own read after everything else.
@@ -279,6 +283,22 @@ object Regions {
             }
             if (depth >= 2) listOf(Region.Text(colLines)) else of(colLines, depth + 1)
         }
+    }
+
+    /**
+     * Where the table stops and the lines under it begin ("Net pay: Rs 50,660", "Delivery: within 10 days"). Short lines
+     * under a table's first column leave its gutters open, so they would be read as more of the last row's first cell.
+     * They are text of their own when the last row is the total, or when they stand further off than a wrapped line does
+     * and no row above wraps in that column.
+     */
+    private fun tableEnd(band: List<Line>, grid: List<List<MutableList<Word>?>>): Int {
+        fun lone(i: Int) = grid[i][0] != null && grid[i].count { it != null } == 1
+        val last = grid.indices.lastOrNull { !lone(it) } ?: return band.size
+        if (last == band.size - 1 || last == 0) return band.size
+        val total = Values.TOTAL_ROW.containsMatchIn(grid[last][0]?.joinToString(" ") { it.text }.orEmpty())
+        val apart = band[last + 1].y - band[last].y > 1.5f * band[last].size
+        val wraps = (1 until last).any { lone(it) }
+        return if (apart && (total || !wraps)) last + 1 else band.size
     }
 
     private val SIDE_DATE = Regex("(?i)\\b(?:19|20)\\d{2}\\b|\\b(?:present|current|now|till date|to date)\\b")
@@ -312,6 +332,16 @@ object Regions {
         if (labelRow < 0) return null
         val valueRows = grid.indices.filter { it != labelRow && grid[it].any { c -> c != null } }
         if (valueRows.isEmpty()) return null
+        // Two or more rows of figures under one header row ("Item | Qty | Rate | Amount") are a short table: each row
+        // keeps its own figures. As labels over values, all the amounts would run together under "Amount".
+        if (n >= 3 && labelRow == 0 && valueRows.size >= 2 && valueRows.count { grid[it].count { c -> c != null } == n } >= 2 &&
+            (0 until n).count { k -> valueRows.mapNotNull { grid[it][k] }.let { c -> c.size >= 2 && c.all { Values.isFigure(text(it)) } } } >= 2
+        ) return null
+        // The same with two columns: things on the left, an amount against each on the right ("Charge | Amount").
+        if (n == 2 && labelRow == 0 && valueRows.size >= 2 && valueRows.all { r ->
+                val a = grid[r][0]?.let(::text); val b = grid[r][1]?.let(::text)
+                a != null && b != null && !Values.isFigure(a) && a.any(Char::isLetter) && Values.isFigure(b)
+            }) return null
         val valueCells = valueRows.flatMap { grid[it].filterNotNull() }.map { text(it) }
         val labelStyled = grid[labelRow].filterNotNull().flatten().all { w -> w.text == w.text.uppercase() || BOLD_FONT.containsMatchIn(w.font) }
         val figures = valueCells.count { v -> v.any { it.isDigit() } || '@' in v }

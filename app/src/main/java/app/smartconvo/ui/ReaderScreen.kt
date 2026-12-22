@@ -276,7 +276,7 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, highlight
         }
 
         menuFor?.let { b ->
-            androidx.compose.material3.ModalBottomSheet(onDismissRequest = { menuFor = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
+            app.smartconvo.ui.Panel(onDismissRequest = { menuFor = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
                 Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                     Text(b.text, fontSize = 14.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
                     SheetAction(app.smartconvo.R.drawable.nk_listen, "Listen from here") { menuFor = null; listen(b.ordinal) }
@@ -290,10 +290,10 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, highlight
             }
         }
         when (sheet) {
-            "look" -> androidx.compose.material3.ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
+            "look" -> app.smartconvo.ui.Panel(onDismissRequest = { sheet = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
                 LookSheet(vm)
             }
-            "marks" -> androidx.compose.material3.ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
+            "marks" -> app.smartconvo.ui.Panel(onDismissRequest = { sheet = null }, containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
                 Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                     Text("Bookmarks", style = Type.title.copy(fontSize = 20.sp))
                     val list = doc.blocks.filter { it.ordinal in marks }
@@ -548,7 +548,7 @@ private fun TestingHead(doc: DocumentRevision, items: List<ReadItem>) {
     val pages = (doc.pageCount ?: doc.blocks.mapNotNull { it.locator.page }.distinct().size).coerceAtLeast(if (doc.blocks.isEmpty()) 0 else 1)
     val fields = doc.blocks.count { it.kind == BlockKind.FIELD }
     val tables = items.count { it is ReadItem.Table }
-    val scanned = (doc.blocks.filter { it.origin != app.smartconvo.engine.Origin.TYPED }.mapNotNull { it.locator.page } + doc.notes.skippedPages).distinct().size
+    val scanned = (doc.blocks.filter { it.locator.page != null }.groupBy { it.locator.page!! }.filterValues { bs -> bs.all { it.origin != app.smartconvo.engine.Origin.TYPED } }.keys + doc.notes.skippedPages).size
     val stats = listOf("$pages ${if (pages == 1) "page" else "pages"} read", "$fields fields", "$tables ${if (tables == 1) "table" else "tables"}", "$scanned scanned")
     androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),

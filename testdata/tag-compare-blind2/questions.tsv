@@ -1,0 +1,31 @@
+# Written before the first run. Same columns as testdata/tag-compare-blind.
+school	what is the tuition fee?	84,000&&96,500	both
+school	which school is cheaper?	more than one price	
+school	how much is the bus	2,200&&1,800	both
+school	what is the last date to apply	15 January 2027&&31 January 2027	both
+school	school timings	8:00 am&&8:45 am	both
+school	what is the uniform at Riverbank	plain clothes&&!navy	Riverbank-School.docx
+school	difference in tuition fee	12,500	both
+school	is there a swimming pool	-	
+loan	what is the interest rate	11.5&&12.75	both
+loan	which loan has the lower interest rate?	11.5&&Northfield	both
+loan	what is the processing fee	4,999&&2,500	both
+loan	how many instalments	48&&36	both
+loan	how much is each instalment	13,045&&16,786	both
+loan	can I pay off early	12 instalments&&3%	both
+loan	how are these two letters linked	Gopal Reddy	both
+loan	what is the loan amount	5,00,000	both
+phone	what is the battery size	5,000&&5,500&&4,200	all
+phone	which phone is the lightest	162&&Cedar	Cedar-Mini.pdf
+phone	which one has the biggest battery	5,500&&Bolt	Bolt-X.pdf
+phone	what is the price of Bolt X	22,499&&!18,999	Bolt-X.pdf
+phone	what's the weight of the Aero 5? >> and the storage?	128 GB&&!256	Aero-5.pdf
+phone	compare the prices	18,999&&22,499&&20,990	all
+phone	do they have wireless charging	-	
+gym	what is the monthly fee	1,499&&1,899	both
+gym	how long is the contract	12 months&&6 months	both
+gym	how long can I freeze it	30 days&&60 days	both
+gym	how early must I cancel	15 days&&7 days	both	known miss
+gym	who is the member	Latha Kumar	both
+gym	compare these two	1,499&&1,899&&12 months&&6 months	both
+gym	which gym has the longer contract	12 months&&Ironworks	both

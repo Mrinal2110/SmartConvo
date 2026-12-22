@@ -37,6 +37,7 @@ object TableEngine {
     private val YEARS = Regex("\\b(?:19|20)\\d{2}\\b")
     private val COMPARE = Regex("(?i)\\bcompare\\b|\\bdifference between\\b|\\bversus\\b|\\bvs\\.?\\b")
     private val COUNT_GENERIC = setOf("rows", "entries", "records", "items", "lines", "listings", "properties", "places", "times", "people", "ones")
+    private val HOW_MUCH = Regex("(?i)\\bhow much\\b|\\bcosts?\\b")
     private val STOP_COUNT = setOf("are", "were", "is", "was", "the", "there", "does", "did", "have", "has", "in", "of", "for", "with", "from", "and")
     private val WHO = Regex("(?i)^\\s*(?:who|whom|which|name|list|show)\\b")
     private val NUMBER_WORDS = mapOf("three" to 3, "five" to 5, "ten" to 10)
@@ -247,9 +248,22 @@ object TableEngine {
             val left = qWords.filter { it !in used && it !in ASK_WORDS && it.length > 2 }
             if (left.isNotEmpty()) {
                 val who = name(rows.single())
+                // "How much is the Regular plan?": the table's one price column is what "how much" asks for.
+                val heads = t.columns.flatMap { words(it) }.toSet()
+                val price = t.columns.indices.filter { k -> words(t.columns[k]).any { it in CONCEPTS.getValue("cost") || it == "fee" || it == "charge" } && rows.single().text(k)?.any(Char::isDigit) == true }.singleOrNull()
+                if (price != null && HOW_MUCH.containsMatchIn(ql) && left.all { it in heads || it == "much" })
+                    return rec("$who: ${t.columns[price]} ${rows.single().text(price)!!.trim()}.", listOf(cite(rows.single(), price), cite(rows.single(), label.k)))
                 val msg = "I couldn't find that for $who. ${t.title ?: t.doc.name} has: ${t.columns.joinToString(", ")}."
                 return AnswerRecord(Outcome.MISSING, msg, msg, citations = listOfNotNull(cite(rows.single(), label.k)))
             }
+        }
+        // "How much was breakfast?": one row, and the table has one column of amounts ("Charge | Amount").
+        if (op == Op.LIST && cmp == null && rows.size == 1 && pinsOneRow(t, filters, label) && HOW_MUCH.containsMatchIn(ql)) {
+            val used = filters.flatMap { f -> f.shown.flatMap { words(it) } }.toSet()
+            val amount = cols.filter { it.numeric && !it.year }.singleOrNull()?.takeIf { c -> c.tokens.any { it in setOf("amount", "price", "cost", "fee", "charge", "total") } }
+            val value = amount?.let { rows.single().text(it.k) }?.trim()
+            if (amount != null && value != null && value.any(Char::isDigit) && qWords.all { it in used || it in ASK_WORDS || it == "much" || it.length <= 2 })
+                return rec("${name(rows.single())}: ${amount.name} $value.", listOf(cite(rows.single(), amount.k), cite(rows.single(), label.k)))
         }
         if (rows.isEmpty()) return AnswerRecord(Outcome.MISSING, "No ${noun} in ${t.title ?: "the table"} match$where.", "No ${noun} match$where.")
         return when (op) {

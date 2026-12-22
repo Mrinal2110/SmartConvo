@@ -66,8 +66,8 @@ jobs:
           task=assembleRelease; [ "$BUILD_TYPE" = debug ] && task=assembleDebug
           # Sideloaded tester builds skip Play Integrity (it only vouches for Google Play installs): -Pdore.appCheck=off.
           props=(--console=plain -Pdore.communities=true -Pdore.appCheck=off -Pdore.buildNumber="$GITHUB_RUN_NUMBER" -Pdore.webClientId="${{ vars.DORE_WEB_CLIENT_ID || '27191889478-69nan5dml1kd8jk319s31nvoqj79bt7k.apps.googleusercontent.com' }}" -Pdore.apiUrl="${{ inputs.api_url || vars.DORE_API_URL || 'https://dore-api-27191889478.us-central1.run.app' }}")
-          printf '%s\n' "${props[@]}" > "$RUNNER_TEMP/props.txt"
-          ./gradlew ":app:$task" "${props[@]}"
+          # "plain": this app came from the QR code. It only counts installs; nothing in the app opens Community.
+          ./gradlew ":app:$task" "${props[@]}" -Pdore.installCode=plain
           apk=$(ls app/build/outputs/apk/$BUILD_TYPE/*.apk | head -1)
           [ -f app/build/outputs/mapping/release/mapping.txt ] && cp app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/mapping.txt"
           # A release build must not be debuggable (that is what made the old tester builds slow).
@@ -94,7 +94,7 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dore.jks"; export DORE_KEYSTORE_FILE="$RUNNER_TEMP/dore.jks"
           task=assembleRelease; [ "$BUILD_TYPE" = debug ] && task=assembleDebug
           mapfile -t props < "$RUNNER_TEMP/props.txt"
-          ./gradlew ":app:$task" "${props[@]}" -Psmartconvo.abis=x86_64
+          ./gradlew ":app:$task" "${props[@]}" -Pdore.installCode=plain -Psmartconvo.abis=x86_64
           cp "$(ls app/build/outputs/apk/$BUILD_TYPE/*.apk | head -1)" smoke.apk
       - name: Smoke test on an emulator (opens, survives 30 s, no crash) before anyone is offered the build
         uses: reactivecircus/android-emulator-runner@v2
@@ -170,7 +170,6 @@ jobs:
           print(json.dumps({"build": int(os.environ["GITHUB_RUN_NUMBER"]), "version_name": ver, "commit": os.environ["GITHUB_SHA"],
                             "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest(), "size": os.path.getsize(apk), "path": path}))
           PY
-          cat latest.json
           # Written last, so testers are only offered a build whose APK is already there.
           gcloud storage cp latest.json "gs://${BUCKET}/app/latest.json" --content-type=application/json --cache-control=no-store
           echo "Testers can now update to build ${GITHUB_RUN_NUMBER} from Settings." >> "$GITHUB_STEP_SUMMARY"

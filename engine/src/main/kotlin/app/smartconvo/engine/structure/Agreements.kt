@@ -22,6 +22,14 @@ object Agreements {
     /** The lease term as written ("begins on the 8th day of December, 2026, and ends ... the 7th day of July, 2027"). */
     data class Term(val start: java.time.LocalDate, val end: java.time.LocalDate, val block: Block)
 
+    /** The points nearly every rent agreement settles, and the name each is shown under when two files are compared. */
+    enum class Topic(val label: String) { OWNER("Owner"), TENANT("Tenant"), RENT("Rent"), DEPOSIT("Deposit"), MAINTENANCE("Maintenance"), TERM("Term"), NOTICE("Notice") }
+
+    /** The sentence that settles a topic ([range] of [block]) and the short value in it ("Rs 28,000", "two months"). */
+    data class Clause(val block: Block, val range: IntRange, val value: String) {
+        val sentence: String get() = block.text.substring(range.first, range.last + 1).replace(Regex("\\s+"), " ").trim()
+    }
+
     data class Agreement(
         val doc: DocumentRevision,
         val residents: List<Person>,
@@ -31,8 +39,10 @@ object Agreements {
         val rent: Pair<String, Block>?,
         val date: Pair<String, Block>?,
         val term: Term? = null,
+        /** What a rent agreement written in plain sentences says, topic by topic. */
+        val prose: Map<Topic, Clause> = emptyMap(),
     ) {
-        val isAgreement: Boolean get() = residents.isNotEmpty() || signatures.isNotEmpty()
+        val isAgreement: Boolean get() = residents.isNotEmpty() || signatures.isNotEmpty() || prose.isNotEmpty()
 
         /** Each signer once, with the first time they signed. */
         val signers: List<Signature> get() = signatures.groupBy { norm(it.name) }.values.map { g -> g.first() }
@@ -62,6 +72,28 @@ object Agreements {
             UNIT_Q.containsMatchIn(s) -> a.unit?.let { (v, b) -> answered("$v.", listOf(cite(a.doc, b))) }
             DATE_Q.containsMatchIn(s) -> a.date?.let { (v, b) -> answered("It's dated $v.", listOf(cite(a.doc, b))) }
             else -> null
+        } ?: prose(a, s)
+    }
+
+    /** A plain-sentence agreement answers with its own sentence. */
+    private fun prose(a: Agreement, s: String): AnswerRecord? {
+        if (a.prose.isEmpty() || LATE_Q.containsMatchIn(s)) return null
+        val topic = when {
+            DEPOSIT_Q.containsMatchIn(s) -> Topic.DEPOSIT
+            NOTICE_Q.containsMatchIn(s) -> Topic.NOTICE
+            MAINTENANCE_Q.containsMatchIn(s) -> Topic.MAINTENANCE
+            TERM_Q.containsMatchIn(s) -> Topic.TERM
+            OWNER_Q.containsMatchIn(s) -> Topic.OWNER
+            TENANT_Q.containsMatchIn(s) -> Topic.TENANT
+            RENT_PROSE_Q.containsMatchIn(s) -> Topic.RENT
+            else -> return null
+        }
+        val c = a.prose[topic] ?: return null
+        val cites = listOf(cite(a.doc, c.block, c.range.first, c.range.last + 1))
+        return when (topic) {
+            Topic.OWNER -> answered("The owner is ${c.value}.", cites)
+            Topic.TENANT -> answered("The tenant is ${c.value}.", cites)
+            else -> answered(StructureQuestions.short(c.sentence, 260), cites)
         }
     }
 
@@ -127,11 +159,13 @@ object Agreements {
 
     private fun term(a: Agreement, s: String): AnswerRecord {
         val t = a.term!!
-        val c = listOf(cite(a.doc, t.block))
+        val c = a.prose[Topic.TERM]?.let { p -> listOf(cite(a.doc, p.block, p.range.first, p.range.last + 1)) } ?: listOf(cite(a.doc, t.block))
+        val word = if (Topic.TERM in a.prose) "agreement" else "lease"
         val len = length(t)
         return when {
-            START_Q.containsMatchIn(s) -> answered("The lease starts on ${pretty(t.start)}.", c)
-            END_Q.containsMatchIn(s) -> answered("The lease ends on ${pretty(t.end)}.", c)
+            START_Q.containsMatchIn(s) -> answered("The $word starts on ${pretty(t.start)}.", c)
+            END_Q.containsMatchIn(s) -> answered("The $word ends on ${pretty(t.end)}.", c)
+            a.prose[Topic.TERM] != null -> a.prose.getValue(Topic.TERM).let { p -> answered(p.sentence, listOf(cite(a.doc, p.block, p.range.first, p.range.last + 1))) }
             else -> answered("The lease runs from ${pretty(t.start)} to ${pretty(t.end)}" + (len?.let { ", $it" } ?: "") + ".", c)
         }
     }
@@ -215,7 +249,42 @@ object Agreements {
                 if (start != null && end != null && end.isAfter(start)) term = Term(start, end, b)
             }
         }
-        return Agreement(doc, residents, owner, signatures(doc), unit, rent, date, term)
+        val clauses = clauses(text)
+        if (term == null) clauses[Topic.TERM]?.let { c -> term = proseTerm(c) }
+        return Agreement(doc, residents, owner, signatures(doc), unit, rent, date, term, clauses)
+    }
+
+    /** The settled points of a rent agreement written in sentences; empty for any other document. */
+    private fun clauses(text: List<Block>): Map<Topic, Clause> {
+        if (text.take(8).none { RENT_DEED.containsMatchIn(it.text) }) return emptyMap()
+        val out = LinkedHashMap<Topic, Clause>()
+        for (b in text) {
+            if (b.kind == BlockKind.HEADING || b.kind == BlockKind.FURNITURE) continue
+            for (r in app.smartconvo.engine.index.Text.sentences(b.text)) {
+                val s = b.text.substring(r.first, r.last + 1).replace(Regex("\\s+"), " ")
+                fun put(t: Topic, value: String?) { if (value != null && t !in out) out[t] = Clause(b, r, clean(value)) }
+                put(Topic.OWNER, PARTY_OWNER.find(s)?.groupValues?.get(1))
+                put(Topic.TENANT, PARTY_TENANT.find(s)?.groupValues?.get(1))
+                val late = LATE_Q.containsMatchIn(s.lowercase())
+                if (!late) {
+                    put(Topic.DEPOSIT, DEPOSIT_IS.find(s)?.groupValues?.get(1))
+                    if (!DEPOSIT_Q.containsMatchIn(s.lowercase())) put(Topic.RENT, RENT_IS.find(s)?.groupValues?.get(1))
+                    if (MAINTENANCE_SAYS.containsMatchIn(s)) put(Topic.MAINTENANCE, MONEY.find(s)?.value ?: if (Regex("(?i)\\binclu").containsMatchIn(s)) "included in the rent" else s)
+                }
+                put(Topic.NOTICE, NOTICE_IS.find(s)?.let { m -> m.groupValues.drop(1).first { it.isNotEmpty() } })
+                if (TERM_IS.containsMatchIn(s)) put(Topic.TERM, TERM_IS.find(s)!!.value)
+            }
+        }
+        return out
+    }
+
+    /** "… from 1 April 2026 to 28 February 2027": the two dates of the term sentence. */
+    private fun proseTerm(c: Clause): Term? {
+        val m = FROM_TO.find(c.sentence) ?: return null
+        fun date(t: String) = (app.smartconvo.engine.math.Dates.find(t) as? app.smartconvo.engine.math.ParsedDate.Exact)?.date
+        val start = date(m.groupValues[1]) ?: return null
+        val end = date(m.groupValues[2]) ?: return null
+        return if (end.isAfter(start)) Term(start, end, c.block) else null
     }
 
     /** Rows of every table that has a "Signer" column and a date column. */
@@ -269,6 +338,29 @@ object Agreements {
     // "begins on the 8th day of December , 2026 , and ends at 11:59 p.m. the 7th day of July , 2027"
     private val TERM = Regex("(?i)\\bterm\\b[^.]{0,60}?\\bbegins? on (?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?: day)?(?: of)? ([A-Za-z]{3,9})\\s*,?\\s*(\\d{4})\\s*,?\\s*and ends?(?: at \\d{1,2}:\\d{2}\\s*[ap]\\.?\\s?m\\.?)?(?: on)? (?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?: day)?(?: of)? ([A-Za-z]{3,9})\\s*,?\\s*(\\d{4})")
     private val DATED = Regex("(?i)\\bdate of (?:this |the )?(?:lease|rental|tenancy)?\\s*(?:contract|agreement)\\s*:\\s*((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.? \\d{1,2},? \\d{4}|\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4})")
+    // Rent agreements written in plain sentences, as most Indian ones are.
+    private val RENT_DEED = Regex("(?i)\\b(?:rent(?:al)?|lease|tenancy|leave and licen[cs]e|house rent)\\s+(?:agreement|deed|contract)\\b")
+    private const val PERSON = "((?:(?:Mr|Mrs|Ms|Dr|Shri|Smt|Sri)\\.?\\s+)?[A-Z][\\w.'-]*(?:\\s+[A-Z][\\w.'-]*){1,4})"
+    private const val CALLED = "(?:(?!\\b(?:and|AND)\\b)[^.;]){0,160}?\\(?\\s*(?:here(?:in)?after\\s+)?(?:called|referred to as|known as)?\\s*[\"“']?the [\"“']?"
+    private val PARTY_OWNER = Regex("(?:between|BETWEEN|and|AND)\\s+$PERSON(?:$CALLED|\\s*,?\\s*(?:\\((?:the )?|the )[\"“']?)(?:[Oo]wner|[Ll]andlord|[Ll]andlady|[Ll]essor|[Ll]icensor|OWNER|LANDLORD|LESSOR|LICENSOR)\\b")
+    private val PARTY_TENANT = Regex("(?:between|BETWEEN|and|AND)\\s+$PERSON(?:$CALLED|\\s*,?\\s*(?:\\((?:the )?|the )[\"“']?)(?:[Tt]enant|[Ll]essee|[Ll]icensee|TENANT|LESSEE|LICENSEE)\\b")
+    private const val CASH = "(?:Rs\\.?|INR|₹|\\$)\\s*\\d+(?:,\\d+)*(?:\\.\\d{1,2})?"
+    private val MONEY = Regex("(?i)$CASH")
+    private val RENT_IS = Regex("(?i)\\b(?:rent|licen[cs]e fee)\\b[^.;]{0,70}?($CASH)")
+    private val DEPOSIT_IS = Regex("(?i)\\b(?:deposit(?:ed|s)?|(?<!\\bin )advance)\\b(?:[^.;]|\\bRs\\.){0,90}?($CASH)")
+    private val MAINTENANCE_SAYS = Regex("(?i)\\bmaintenance\\b[^.;]*\\b(?:paid|pay|payable|borne|included?|includes|inclusive|charges?|$CASH)")
+    private const val SPAN = "(?:\\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|thirty|sixty|ninety)(?:\\s*\\([\\w -]{1,15}\\))?[\\s-]+(?:calendar\\s+)?(?:days?|weeks?|months?|years?)"
+    private val NOTICE_IS = Regex("(?i)($SPAN)['’]?s?['’]?\\s+(?:of\\s+)?(?:prior\\s+|advance\\s+|written\\s+|clear\\s+){0,3}notice|\\bnotice(?:\\s+period)?\\b[^.;]{0,30}?($SPAN)")
+    private val TERM_IS = Regex("(?i)\\b(?:agreement|lease|tenancy|licen[cs]e|term|period)\\b[^.;]{0,60}?\\b$SPAN\\b(?!['’])(?!\\s+(?:of\\s+)?(?:prior|advance|written|notice))")
+    private const val DAY = "(\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?[A-Za-z]{3,9}\\.?,?\\s+\\d{4}|[A-Za-z]{3,9}\\s+\\d{1,2},?\\s+\\d{4}|\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4})"
+    private val FROM_TO = Regex("(?i)\\b(?:from|on|commencing|starting|beginning|w\\.?e\\.?f\\.?)\\s+(?:the\\s+)?$DAY\\s*,?\\s*(?:to|till|until|up to|and (?:end(?:s|ing)?|expir(?:es|ing)) on)\\s+(?:the\\s+)?$DAY")
+    private val LATE_Q = Regex("\\b(?:late|delay\\w*|overdue|penalty|interest(?![ -]free)|default\\w*|not paid|don't pay|increase\\w*|hike|escalat\\w*)\\b")
+    private val DEPOSIT_Q = Regex("\\b(?:deposit(?:s|ed)?|(?<!\\bin )advance(?! notice))\\b")
+    private val NOTICE_Q = Regex("\\bnotice\\b")
+    private val MAINTENANCE_Q = Regex("\\bmaintenance\\b")
+    private val OWNER_Q = Regex("^(?:and )?(?:who(?:'s| is| are)?|what(?:'s| is)|name|tell me)\\b.*\\b(?:owner|landlord|landlady|lessor|licensor)\\b(?!.*\\b(?:allow|pay|consent|repair)\\w*)")
+    private val TENANT_Q = Regex("^(?:and )?(?:who(?:'s| is| are)?|what(?:'s| is)|name|tell me)\\b.*\\b(?:tenants?|lessee|licensee)\\b(?!.*\\b(?:allow|pay|consent|repair)\\w*)")
+    private val RENT_PROSE_Q = Regex("\\b(?:what|how much)\\b(?!.*\\b(?:include\\w*|due|date|day|when)\\b).*\\brent\\b|^(?:and |the )*(?:monthly )?rent\\s*\\??$")
     private val SIGNER_HEAD = Regex("(?i)signer(?:'s)?(?: name)?|signed by|signatory")
     private val DATE_HEAD = Regex("(?i)\\bdate\\b|\\bsigned (?:on|at)\\b|\\btime\\b")
     private val NOT_NAME = Regex("(?i)\\b(list|people|signing|contract|lease|agreement|owner|resident|residents|tenant|you|us|date|signed|signature|initials|name|here)\\b")

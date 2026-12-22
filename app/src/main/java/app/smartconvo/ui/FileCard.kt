@@ -52,6 +52,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Delete filling up while it is held: the one red in the app, as drawn in the design. */
+private val HOLD_RED = Color(0xFFB4473F)
+
 /** Counted once for each file and kept while the app runs, so a card opens with its numbers in place. */
 private val counted = java.util.concurrent.ConcurrentHashMap<String, FileNumbers>()
 
@@ -90,9 +93,14 @@ internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, asked: Int, onCh
             "Tables" to (f?.let { if (it.tables == 0) "None" else "${it.tables}" } ?: "\u2026"),
             "Pictures" to (f?.let { if (it.pictures == 0) "None" else "${it.pictures}" } ?: "\u2026"),
             "Topics" to num(f?.topics),
+            "Top word" to (f?.let { it.topWord?.let { w -> "\u201C$w\u201D" } ?: "None" } ?: "\u2026"),
+            "Used" to (f?.let { if (it.topWord == null) "None" else "${it.topUses} times" } ?: "\u2026"),
+            "Longest part" to (f?.let { it.longest?.let { p -> if (sheet) "sheet $p" else "page $p" } ?: "The only one" } ?: "\u2026"),
+            "Made as" to (f?.let { when { it.scanned == 0 -> "Typed"; it.scanned >= (d.pageCount ?: 1) -> "Scanned"; else -> "${it.scanned} scanned" } } ?: "\u2026"),
             "Tag" to (tag?.let { "#$it" } ?: "None"),
             "Asked" to when (asked) { 0 -> "Not yet"; 1 -> "1 time"; else -> "$asked times" },
-            "Added" to shortDate(d.importedAtMillis),
+            "Added" to sayDay(d.importedAtMillis),
+            "Type" to formatTag(d.format),
         ).chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { (label, value) ->
@@ -101,6 +109,7 @@ internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, asked: Int, onCh
                         Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
                     }
                 }
+                repeat(3 - row.size) { Box(Modifier.weight(1f)) } // the last row keeps the same three columns
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -140,7 +149,7 @@ internal fun RowScope.HoldButton(icon: Int, label: String, onHeld: () -> Unit) {
     val act by rememberUpdatedState(onHeld)
     Box(
         Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(15.dp)).background(Card2)
-            .drawBehind { drawRect(Danger, size = Size(size.width * fill.value, size.height)) }
+            .drawBehind { drawRect(HOLD_RED, size = Size(size.width * fill.value, size.height)) }
             .semantics { role = Role.Button; contentDescription = "Hold to ${label.lowercase()}"; onClick(label) { act(); true } }
             .pointerInput(Unit) {
                 awaitEachGesture {

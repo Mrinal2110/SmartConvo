@@ -215,7 +215,7 @@ class CommunityShotTest {
     @Test fun r11Following() { shot("r11-community-following", dark = false) { CommunityHome(host) }; tap("Following"); rule.onRoot().captureRoboImage("build/screens/r11-community-following.png") }
     @Test fun r12Yours() { shot("r12-community-yours", dark = false) { CommunityHome(host) }; tap("Yours"); rule.onRoot().captureRoboImage("build/screens/r12-community-yours.png") }
     @Test fun r13CommunityPage() = shot("r13-community-page", dark = false) { CommunityPage(host, "c1") }
-    @Test fun g01Doubts() { shot("g01-doubts", dark = false) { CommunityPage(host, "c1") }; rule.onAllNodesWithText("Doubts")[1].performClick(); settle(); rule.onNodeWithText("Is the t table allowed in the exam?").assertExists(); rule.onRoot().captureRoboImage("build/screens/g01-doubts.png") }
+    @Test fun g01Doubts() { shot("g01-doubts", dark = false) { CommunityPage(host, "c1") }; tap("Doubts"); rule.onNodeWithText("Is the t table allowed in the exam?").assertExists(); rule.onRoot().captureRoboImage("build/screens/g01-doubts.png") }
     @Test fun g02OwnerAnswersAQuestion() {
         shot("g02-questions-owner", dark = true) { CommunityPage(host, "c1") }; tap("Questions"); tap("Answer")
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("On 5 January."); settle()
@@ -337,8 +337,10 @@ class CommunityShotTest {
     @Test fun f01HomeFileBookmarks() {
         Saves.use("a"); vm.updateKeywords(listOf("central limit theorem", "admissions"))
         shot("f01-home-file-bookmarks", dark = false) { HomeFeed(host) {}; app.smartconvo.ui.UndoBar() }
-        rule.onAllNodesWithContentDescription("Bookmark Formula sheet").onFirst().performClick()
-        settle(); rule.onRoot().captureRoboImage("build/screens/f01-home-file-bookmarks.png")
+        // A post with several files shows one number; its files open from the bottom, and each is saved from there.
+        rule.onAllNodesWithText("files").onFirst().performClick(); settle()
+        rule.onAllNodesWithText("Formula sheet").onFirst().performClick(); settle()
+        rule.onNodeWithText("Save").performClick(); settle()
         org.junit.Assert.assertTrue(Saves.has("h1", 2)); org.junit.Assert.assertFalse(Saves.has("h1", 0))
         tap("Undo"); org.junit.Assert.assertFalse(Saves.has("h1", 2))
     }

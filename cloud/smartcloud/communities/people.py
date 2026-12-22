@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import require_app
 from . import backend, rules
-from .api import Caller, _fs, _now, caller, community_out, publication_out, shown_name, tally
+from .api import Caller, _fs, _iso, _now, caller, community_out, publication_out, shown_name, tally
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 LIST_MAX = 500
@@ -35,7 +35,7 @@ def person_out(db, uid: str, me: str, d: dict | None = None) -> dict:
     you_follow = _edge(db, me, uid) if uid != me else False
     follows_you = _edge(db, uid, me) if uid != me else False
     return {"username": d.get("username"), "name": shown_name(d), "bio": d.get("bio", ""),
-            "place": d.get("place", ""), "followers": int(d.get("followers_people", 0)), "following": int(d.get("following_people", 0)),
+            "place": d.get("place", ""), "since": _iso(d.get("created_at")), "followers": int(d.get("followers_people", 0)), "following": int(d.get("following_people", 0)),
             "you_follow": you_follow, "follows_you": follows_you, "friend": you_follow and follows_you,
             "me": uid == me, "demo": bool(d.get("demo"))}
 

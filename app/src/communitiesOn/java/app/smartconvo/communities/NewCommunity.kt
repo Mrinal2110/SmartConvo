@@ -162,16 +162,16 @@ internal fun CreatePage(host: CommunitiesHost) {
                     }
                 }
                 Overline("Name")
-                KitField(name, { name = it.take(80); error = null }, "Name")
+                KitField(name, { name = it.take(80); error = null }, "Name", labelled = true)
                 Overline("Kind")
                 Choices(COMMUNITY_KINDS.map { it.second }, COMMUNITY_KINDS.indexOfFirst { it.first == kind }) { kind = COMMUNITY_KINDS[it].first; error = null }
                 Overline("About")
-                KitField(about, { about = it.take(500) }, "About", minLines = 2)
+                KitField(about, { about = it.take(500) }, "About", minLines = 2, labelled = true)
             } else {
                 Overline("Your role")
                 Choices(ROLES, ROLES.indexOf(role)) { role = ROLES[it]; error = null }
                 Overline("Official link")
-                KitField(link, { link = it.take(200); error = null }, "Official link")
+                KitField(link, { link = it.take(200); error = null }, "Official link", labelled = true)
                 Text("A website or an email. Only needed for the verified mark.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
                 Overline("Readers can")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
