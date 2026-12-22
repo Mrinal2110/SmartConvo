@@ -126,6 +126,20 @@ def moderate(body: ConsoleModerateIn, s: Staff = Depends(any_staff)) -> dict:
                             via="console")
 
 
+def _reported_photo(db, uid: str) -> dict:
+    """What staff need to judge a reported profile photo: the photo itself and whose it is."""
+    from ..communities.pages import _photo
+    d = db.collection("users").document(uid).get().to_dict() or {}
+    try:
+        url = _photo(backend.get(), uid, uid)["url"]
+    except HTTPException:
+        url = None
+    return {"title": d.get("name") or d.get("username"), "community": None, "community_id": None,
+            "status": "hidden" if d.get("photo_hidden") else "shown", "verified": False, "kind": None, "mime": None,
+            "allow_saving": False, "auto_hidden": d.get("photo_hidden") == "reports", "owner": _short(uid),
+            "owner_strikes": int(d.get("strikes", 0)), "photo_url": url}
+
+
 @router.get("/reports")
 def reports(s: Staff = Depends(any_staff)) -> dict:
     """Open reports grouped by item, oldest first. Reporter identity never leaves the server."""
@@ -143,6 +157,9 @@ def reports(s: Staff = Depends(any_staff)) -> dict:
         g["first_at"], g["last_at"] = min(g["first_at"], r["created_at"]), max(g["last_at"], r["created_at"])
     out = []
     for g in groups.values():
+        if g["target"] == "photo":
+            out.append({**{k: _iso(v) for k, v in g.items()}, **_reported_photo(db, g["id"])})
+            continue
         col = "communities" if g["target"] == "community" else "publications"
         snap = db.collection(col).document(g["id"]).get()
         d = snap.to_dict() if snap.exists else {}

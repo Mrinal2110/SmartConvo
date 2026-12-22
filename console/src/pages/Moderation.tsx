@@ -58,7 +58,7 @@ export function Moderation({ toast }: { toast: (m: string) => void }) {
                       {r.auto_hidden && <Badge tone="warn">Auto-hidden</Badge>}
                     </div>
                     <div className="text-xs muted mt-1">
-                      {r.target === "community" ? "Community" : `Publication in ${r.community ?? "a community"}`} · first reported {when(r.first_at)}
+                      {r.target === "photo" ? "Profile photo" : r.target === "community" ? "Community" : `Publication in ${r.community ?? "a community"}`} · first reported {when(r.first_at)}
                     </div>
                     <div className="flex flex-wrap gap-1 mt-2">
                       {Object.entries(r.reasons).map(([k, n]) => <Badge key={k}>{REASON_LABEL[k] ?? k} · {n}</Badge>)}
@@ -92,7 +92,7 @@ function ReportDrawer({ item, onClose, toast }: { item: ReportItem; onClose: () 
       </>
     }>
       <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
-        <dt className="muted">Type</dt><dd>{item.target === "community" ? "Community" : "Publication"}</dd>
+        <dt className="muted">Type</dt><dd>{item.target === "photo" ? "Profile photo" : item.target === "community" ? "Community" : "Publication"}</dd>
         {item.target === "publication" && <><dt className="muted">Community</dt><dd>{item.community ?? "–"}</dd></>}
         <dt className="muted">Status</dt><dd><Badge tone={statusTone(item.status)}>{item.status ?? "–"}</Badge></dd>
         <dt className="muted">Reports</dt><dd>{item.count}, first {when(item.first_at)}, latest {when(item.last_at)}</dd>
@@ -106,6 +106,13 @@ function ReportDrawer({ item, onClose, toast }: { item: ReportItem; onClose: () 
       {item.details.length ? (
         <ul className="space-y-2">{item.details.map((d, i) => <li key={i} className="text-sm bg-base-200 rounded-field px-3 py-2">“{d}”</li>)}</ul>
       ) : <p className="text-sm muted">No notes were added.</p>}
+      {item.target === "photo" && (
+        <>
+          <h3 className="eyebrow mt-6 mb-2">Photo</h3>
+          {item.photo_url ? <img src={item.photo_url} alt="The reported profile photo" referrerPolicy="no-referrer" className="max-h-80 rounded-field" />
+            : <p className="text-sm muted">There is no photo now.</p>}
+        </>
+      )}
       {item.target === "publication" && (
         <>
           <h3 className="eyebrow mt-6 mb-2">Content</h3>
@@ -118,6 +125,7 @@ function ReportDrawer({ item, onClose, toast }: { item: ReportItem; onClose: () 
       <ReasonDialog open={ask === "remove"} danger title="Remove this item?" confirm="Remove"
         body={item.target === "publication"
           ? "It disappears for everyone now. The file is kept for 30 days so this can be undone, then deleted."
+          : item.target === "photo" ? "The photo is deleted now and can't be brought back. Nobody else sees a photo until this person puts up a new one."
           : "The community and its page disappear for everyone now. It can be restored from Library."}
         reasons={REASONS} busy={m.isPending} onCancel={() => setAsk(null)}
         onConfirm={({ reason, note }) => m.mutate({ target: item.target, id: item.id, action: "remove", reason_code: reason, note, strike: true })} />

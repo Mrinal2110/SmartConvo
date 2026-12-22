@@ -95,6 +95,7 @@ def erase(uid: str) -> dict:
     the person's own notes and reports, push tokens, and the communities they own with all their
     publications and files. Communities they help run as an admin lose them as an admin. Counters and
     replay records expire by TTL within a week. The audit log keeps the uid only."""
+    from ..communities import pages, people, social
     be = backend.get()
     db = be.db
     fs = _fs()
@@ -126,9 +127,16 @@ def erase(uid: str) -> dict:
         handle = (c.to_dict() or {}).get("handle")
         if handle:
             db.collection("handles").document(handle).delete()
+        pages.erase_community(be, c.id)
         c.reference.delete()
     counts["communities"], counts["publications"] = len(owned), pubs
+    people.erase(db, uid)
+    social.erase(db, uid)
+    pages.erase(be, uid)  # the questions they asked communities, and their photo
     user = db.collection("users").document(uid)
+    username = (user.get().to_dict() or {}).get("username")
+    if username:
+        db.collection("handles").document(username).delete()
     counts["inbox"] = _delete_query(db, user.collection("inbox"))
     user.delete()
     from firebase_admin import auth

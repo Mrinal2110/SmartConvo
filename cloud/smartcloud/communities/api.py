@@ -1152,7 +1152,7 @@ def drop_push_token(body: TokenIn, c: Caller = Depends(caller)) -> dict:
 # ---------------------------------------------------------------- reports and moderation
 
 class ReportIn(BaseModel):
-    target: str = Field(pattern="^(community|publication)$")
+    target: str = Field(pattern="^(community|publication|photo)$")  # photo: a person's profile photo, id = username
     id: str = Field(max_length=40)
     reason: str = Field(pattern="^(copyright|impersonation|spam|abuse|privacy|other)$")
     detail: str = Field(default="", max_length=500)
@@ -1163,25 +1163,38 @@ def report(body: ReportIn, c: Caller = Depends(caller)) -> dict:
     """One report per person per item. Enough distinct reporters hide the item until a moderator looks."""
     db = backend.get().db
     fs = _fs()
-    col = "communities" if body.target == "community" else "publications"
-    tref = db.collection(col).document(body.id)
-    snap = tref.get()
-    if not snap.exists or snap.to_dict().get("status") not in ("active", "ready"):
-        raise HTTPException(404, "not found")
+    photo = body.target == "photo"
+    if photo:
+        from .people import _uid_for
+        target_id = _uid_for(db, body.id)
+        tref = db.collection("users").document(target_id)
+        if (tref.get().to_dict() or {}).get("photo_hidden"):
+            raise HTTPException(404, "not found")
+    else:
+        target_id = body.id
+        tref = db.collection("communities" if body.target == "community" else "publications").document(target_id)
+        snap = tref.get()
+        if not snap.exists or snap.to_dict().get("status") not in ("active", "ready"):
+            raise HTTPException(404, "not found")
     limit = _limit_for(_profile(db, c.uid), "report")
     counter = _counter_ref(db, c.uid, "report")
-    rref = db.collection("reports").document(hashlib.sha256(f"{c.uid}:{body.target}:{body.id}".encode()).hexdigest()[:40])
+    rref = db.collection("reports").document(hashlib.sha256(f"{c.uid}:{body.target}:{target_id}".encode()).hexdigest()[:40])
 
     @fs.transactional
     def run(txn):
         if rref.get(transaction=txn).exists:
             return {"ok": True, "duplicate": True}
-        cur = tref.get(transaction=txn).to_dict()
+        cur = tref.get(transaction=txn).to_dict() or {}
         _take(txn, counter, counter.get(transaction=txn), limit)
-        txn.set(rref, {"reporter_uid": c.uid, "target": body.target, "target_id": body.id, "reason": body.reason,
+        txn.set(rref, {"reporter_uid": c.uid, "target": body.target, "target_id": target_id, "reason": body.reason,
                        "detail": body.detail, "status": "open", "created_at": _now()})
+        enough = config.get("moderation")["auto_hide_reports"]
+        if photo:
+            hide = cur.get("photo_reports", 0) + 1 >= enough
+            txn.set(tref, {"photo_reports": fs.Increment(1), **({"photo_hidden": "reports"} if hide else {})}, merge=True)
+            return {"ok": True}
         update = {"reports": fs.Increment(1)}
-        if cur.get("reports", 0) + 1 >= config.get("moderation")["auto_hide_reports"] and not cur.get("verified"):
+        if cur.get("reports", 0) + 1 >= enough and not cur.get("verified"):
             update["status"] = "hidden"
         txn.update(tref, update)
         return {"ok": True}
@@ -1190,11 +1203,32 @@ def report(body: ReportIn, c: Caller = Depends(caller)) -> dict:
 
 
 class ModerateIn(BaseModel):
-    target: str = Field(pattern="^(community|publication)$")
+    target: str = Field(pattern="^(community|publication|photo)$")  # photo: id = the person's uid
     id: str = Field(max_length=40)
     action: str = Field(pattern="^(remove|restore|dismiss|verify|unverify)$")
     strike: bool = False  # count against the owner: new-account limits come back
     reason: str = Field(default="", max_length=300)
+
+
+def _moderate_photo(be, actor_uid: str, body: ModerateIn) -> tuple[str, str]:
+    """remove: the photo chosen in dore is deleted, and the Google one isn't shown to others either until the person
+    puts up a new photo. dismiss and restore: shown again."""
+    ref = be.db.collection("users").document(body.id)
+    cur = ref.get().to_dict()
+    if cur is None:
+        raise HTTPException(404, "not found")
+    if body.action in ("verify", "unverify"):
+        raise HTTPException(422, "only communities carry the badge")
+    before = "hidden" if cur.get("photo_hidden") else "shown"
+    if body.action != "remove":
+        ref.update({"photo_hidden": None, "photo_reports": 0})
+        return before, "shown"
+    from .pages import photo_path
+    ref.update({"photo_hidden": "staff", "photo_reports": 0, "photo_at": None, "photo_removed_by": actor_uid})
+    be.delete_blob(photo_path(body.id))
+    if body.strike:
+        ref.update({"strikes": _fs().Increment(1)})
+    return before, "removed"
 
 
 def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> dict:
@@ -1206,6 +1240,9 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
     written to the audit log."""
     be = backend.get()
     db = be.db
+    if body.target == "photo":
+        before, after = _moderate_photo(be, actor_uid, body)
+        return _close_reports(db, actor_uid, role, body, before, after, via)
     fs = _fs()
     col = "communities" if body.target == "community" else "publications"
     ref = db.collection(col).document(body.id)
@@ -1247,8 +1284,13 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
         owner = cur.get("owner_uid") or cur.get("author_uid")
         if owner:
             db.collection("users").document(owner).set({"strikes": fs.Increment(1)}, merge=True)
+    return _close_reports(db, actor_uid, role, body, before, after, via)
+
+
+def _close_reports(db, actor_uid: str, role: str, body: ModerateIn, before: str, after: str, via: str) -> dict:
+    """Closes the item's open reports and writes the action to the audit log."""
     closed = 0
-    for r in db.collection("reports").where(filter=fs.FieldFilter("target_id", "==", body.id)).limit(200).stream():
+    for r in db.collection("reports").where(filter=_fs().FieldFilter("target_id", "==", body.id)).limit(200).stream():
         if (r.to_dict() or {}).get("status") == "open":
             r.reference.update({"status": "closed", "closed_by": actor_uid, "closed_at": _now(),
                                 "outcome": body.action})
@@ -1397,7 +1439,7 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
     from . import pages
     from .people import erase as erase_people
     erase_people(db, c.uid)
-    pages.erase(db, c.uid)
+    pages.erase(be, c.uid)
     for t in db.collection("push_tokens").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(50).stream():
         t.reference.delete()
     user = db.collection("users").document(c.uid)

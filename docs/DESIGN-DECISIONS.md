@@ -51,7 +51,7 @@ Each of these can be tried in the [clickable prototype](https://claude.ai/artifa
 
 The bulb lights up with a glow, a ring and rising embers. Repost has its half turn and rings. Both play once when turned on, and the console can change or switch them off. The logo is always the drawn dore mark, never typed in a font.
 
-The # button opens the 150 most used hashtags across all uploads, grouped by kind of community, with a search box. People pick up to 21 and tap the tick at the top. The new ones drop into Home, the way a bookmark drops into My Space. They sit at both edges of Home, light up for the posts on screen, and never cover each other. Tapping one drops it into the dock and shows only those posts. With none picked, Home shows every post, newest first.
+The # button opens the 150 most used hashtags across all uploads, grouped by kind of community, with a search box. People pick up to 21 and tap the tick at the top. They are on Home straight away, with no animation. They sit at both edges of Home, light up for the posts on screen, and never cover each other. Tapping one shows it in the dock, with only its posts. Tapping it there sends it back to the edge. With none picked, Home shows every post, newest first.
 
 ### Sign in and the locked Home
 
@@ -69,13 +69,13 @@ Google is the only account, and My Space opens straight after it. Home stays fad
 
 | Area | Decision |
 | --- | --- |
-| A post | A description and its files. No separate title. Who posted it is on the left, and “2 hours ago” is on the right. The files sit in one block, with a dotted line before the bulb and Repost. Several files show as a small fan of pages. Tapping it opens them all from the bottom, in one strip to swipe through, and the post never changes size. Whatever opens this way blurs the page behind it. |
+| A post | A description and its files. No separate title. Who posted it is on the left, and “2 hours ago” is on the right. The description reads as a short bold headline. The files come under it, then one thin line before the bulb and Repost. Several files show as one big number. Tapping it opens them all from the bottom, in one strip to swipe through, and the post never changes size. Whatever opens this way blurs the page behind it. |
 | New post | Description and files. Files can be added, reordered and taken out. Nothing else is asked, except which community when the person has more than one. |
 | Uploading | No paper plane. A real percentage, then the system reads the file and its keywords appear one by one. |
 | Who follows whom | Only people follow. Following a person brings posts from all their communities. Following one community brings only that community’s posts. A community can’t follow anything. |
 | Community tab | Discover, Following (people and communities), Yours (the ones you made). Content slides in the direction you move. |
 | Community page | Its own photo, then files, followers, useful and doubts. Photos are cropped to one of two shapes. A wide one goes across the top, and a tall one sits on the left with the name on its right. Three tabs: Files, Doubts, Questions. Doubts are about a file. Questions are about the community. |
-| Profile | One scrolling page with no tabs. One large photo with the name behind its subject, one line on what the person shares, then followers, following and useful, communities, own analytics, doubts and activity. One button (Post files, or Follow on someone else’s page), with its color taken from the photo. Following lists people and communities together. |
+| Profile | One scrolling page with no tabs. One large photo, shown as a print, that blurs away behind while the name comes up. It starts as the Google photo and can be changed in dore without touching the Google account. Then one line on what the person shares, followers, following and useful, communities, own analytics, doubts and activity. One button (Post files, or Follow on someone else’s page), with its color taken from the photo. Following lists people and communities together. |
 | Own analytics | Only the owner sees it. New followers, found useful, kept and doubts, this week against the week before, and the documents people react to most. Counts only, never who. |
 | Community and profile header | One scroll-away motion on every page. Each part at the top fades and blurs as it reaches the edge, then the name settles into the top bar. On Home, My Space and Community, the whole top bar leaves together on the way down and comes back together on a small scroll up. |
 | Creating a community | Two short steps. First the photo, name, kind and what it is about. Then your role (Staff, Member, Reader), what readers can do (Read, Ask, Download) and one promise to post only documents it may share. An official link is optional and only needed for the verified mark. Posts never ask these again. |
