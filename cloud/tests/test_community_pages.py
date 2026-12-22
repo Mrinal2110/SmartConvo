@@ -289,6 +289,47 @@ def test_the_numbers_on_a_profile(school):
     assert t.get("/me/profile").json()["place"] == "Lake Road"
 
 
+def test_two_communities_cannot_have_the_same_name(school):
+    for name in ("Science with Meera", "science  WITH meera", "Science, with Meera!"):
+        r = school["fan"].post("/communities", {"name": name})
+        assert r.status_code == 409 and "name" in r.json()["detail"], name
+    # A community from before names were held is found by its name; a removed one gives its name back.
+    db = school["be"].db
+    old = db.collection("communities").document("oldroom")
+    old.set({"name": "Old Room", "name_lc": "old room", "owner_uid": "x", "handle": "old", "status": "active"})
+    assert school["fan"].post("/communities", {"name": "Old Room"}).status_code == 409
+    old.delete()
+    assert school["fan"].post("/communities", {"name": "Old Room"}).status_code == 201
+
+
+def test_stopping_one_community_of_a_person_you_follow(school):
+    fan, maths, science = school["fan"], school["maths"], school["science"]
+
+    def seen():
+        return {i["community_id"] for i in fan.get("/feed").json()["items"]}
+
+    assert fan.put("/people/meera_teaches/follow").status_code == 200
+    assert {maths, science} <= seen() and fan.get(f"/communities/{science}").json()["through_person"] is True
+    assert fan.delete(f"/communities/{science}/follow").status_code == 200
+    assert science not in seen() and maths in seen()
+    assert fan.get(f"/communities/{science}").json()["through_person"] is False
+    assert fan.get("/people/meera_teaches").json()["you_follow"] is True
+    fan.put(f"/communities/{science}/follow")
+    assert science in seen()
+    fan.delete(f"/communities/{science}/follow")
+    fan.delete("/people/meera_teaches/follow"), fan.put("/people/meera_teaches/follow")  # a fresh follow brings all
+    assert {maths, science} <= seen()
+
+
+def test_home_without_hashtags_shows_every_post_newest_first(school):
+    items = school["visitor"].get("/posts").json()["items"]
+    assert {school["sci"]["id"], school["mat"]["id"]} <= {i["id"] for i in items}
+    when = [i["published_at"] for i in items]
+    assert when == sorted(when, reverse=True)
+    first = school["visitor"].get("/posts", params={"limit": 1}).json()
+    assert len(first["items"]) == 1 and first["next_before"]
+
+
 def test_deleting_the_account_removes_all_of_it(school):
     cid, t, db = school["science"], school["teacher"], school["be"].db
     school["client"].put(f"/v1/c/communities/{cid}/poster", headers={**t.h(), "Content-Type": "image/png"}, content=PNG)
