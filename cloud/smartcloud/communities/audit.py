@@ -12,8 +12,17 @@ ACTIONS = (
     "publication.preview", "user.reveal_email", "user.disable", "user.enable", "user.strikes_reset", "user.delete",
     "staff.grant", "staff.revoke", "settings.update", "job.rollup", "job.purge",
     "official.community_create", "official.publication_create", "official.publish", "demo.load", "demo.remove", "demo.link", "demo.people",
+    "access.apply", "access.undo", "access.group", "access.group_delete", "library.tick_later",
     "hashtag.pin", "hashtag.unpin", "hashtag.hide", "hashtag.unhide",
 )
+
+# The Record page's four filters.
+GROUPS = {
+    "app": tuple(a for a in ACTIONS if a.split(".")[0] in ("settings", "hashtag", "job", "demo")),
+    "content": tuple(a for a in ACTIONS if a.split(".")[0] in ("moderation", "publication", "official", "library")),
+    "people": tuple(a for a in ACTIONS if a.split(".")[0] in ("user", "access")),
+    "staff": tuple(a for a in ACTIONS if a.split(".")[0] == "staff"),
+}
 
 
 def write(db, actor_uid: str, role: str, action: str, target_kind: str = "", target_id: str = "",

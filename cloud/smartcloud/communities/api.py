@@ -107,8 +107,9 @@ def _profile(db, uid: str) -> dict:
     """users/{uid}: account age (from Firebase Auth, read once) and strikes from upheld reports."""
     ref = db.collection("users").document(uid)
     snap = ref.get()
-    if snap.exists:
-        return snap.to_dict()
+    have = snap.to_dict() or {}
+    if have.get("created_at"):
+        return have
     from firebase_admin import auth
     created = _now()
     try:
@@ -117,9 +118,9 @@ def _profile(db, uid: str) -> dict:
             created = datetime.fromtimestamp(ms / 1000, timezone.utc)
     except Exception:
         pass
-    data = {"created_at": created, "strikes": 0}
+    data = {"created_at": created, "strikes": have.get("strikes", 0)}
     ref.set(data, merge=True)
-    return data
+    return {**have, **data}
 
 
 OFFICIAL_LIMIT = 500  # dore's own content, posted by staff from the Console
@@ -1354,7 +1355,7 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
         ref.update({"verified": body.action == "verify"})
     elif body.action == "remove":
         update = {"status": "removed", "removed_at": _now(), "removed_by": actor_uid, "removed_reason": body.reason,
-                  "status_before_removal": before}
+                  "status_before_removal": before, "removal_strike": body.strike}
         if body.target == "publication" and cur.get("storage_path"):
             update["purge_after"] = _now() + timedelta(days=REMOVED_HOLD_DAYS)
         ref.update(update)
@@ -1365,7 +1366,11 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
         after = cur.get("status_before_removal") or live
         if after in ("removed", "hidden"):
             after = live
-        ref.update({"status": after, "purge_after": fs.DELETE_FIELD, "reports": 0})
+        ref.update({"status": after, "purge_after": fs.DELETE_FIELD, "removal_strike": fs.DELETE_FIELD, "reports": 0})
+        owner = cur.get("owner_uid") or cur.get("author_uid")
+        if before == "removed" and cur.get("removal_strike") and owner:  # taken down by mistake: the strike goes too
+            oref = db.collection("users").document(owner)
+            oref.set({"strikes": max(0, int((oref.get().to_dict() or {}).get("strikes") or 0) - 1)}, merge=True)
     else:  # dismiss
         if before == "hidden":
             after = live
@@ -1654,10 +1659,13 @@ def parse_latest(raw: bytes | None) -> dict | None:
         build, path, sha = int(d["build"]), str(d["path"]), str(d["sha256"]).lower()
     except (ValueError, KeyError, TypeError):
         return None
+    other = str(d.get("community_path") or "")  # the same build carrying the Community code (see access.came_by)
+    if other and (not other.startswith("app/") or ".." in other):
+        other = ""
     if build <= 0 or not path.startswith("app/") or ".." in path or len(sha) != 64:
         return None
     return {"build": build, "version_name": str(d.get("version_name", "")), "commit": str(d.get("commit", ""))[:12],
-            "sha256": sha, "size": int(d.get("size") or 0), "notes": str(d.get("notes", ""))[:500], "path": path}
+            "sha256": sha, "size": int(d.get("size") or 0), "notes": str(d.get("notes", ""))[:500], "path": path, "community_path": other}
 
 
 @router.get("/app/look")
@@ -1668,17 +1676,21 @@ def app_look(c: Caller = Depends(caller)) -> dict:
     db = backend.get().db
     me = db.collection("users").document(c.uid).get().to_dict() or {}
     access.register(db, c, me)
-    return {"home": config.get("home"), "plan": access.plan(me),
-            "ink": _ink_for(db, c, me), "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat")}
+    admin = _dore_admin(db, c)
+    return {"home": config.get("home"), "plan": access.plan(me, admin, db),
+            "ink": _ink_for(db, me, admin), "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat")}
 
 
-def _ink_for(db, c: Caller, me: dict) -> dict | None:
-    """The AI ink button's settings, only for DoRe admins and the usernames Console lists; None hides the button."""
+def _ink_for(db, me: dict, admin: bool) -> dict | None:
+    """The AI ink button's settings, for DoRe admins and the people Console allows (one by one, in a group, or on the
+    older list of usernames); None hides the button."""
+    from . import access
     ink = config.get("ink_button")
-    if not ink["enabled"] or c.anonymous:
+    if not ink["enabled"]:
         return None
-    allowed = (me.get("username") or "").lower() in ink["allow_usernames"] or _dore_admin(db, c)
-    return {k: v for k, v in ink.items() if k != "allow_usernames"} if allowed else None
+    listed = (me.get("username") or "").lower() in ink["allow_usernames"] and (me.get("ai_access") or {}).get("on") is not False
+    return {k: v for k, v in ink.items() if k != "allow_usernames"} \
+        if admin or listed or access.allowed(me, "ai", access.groups(db)) else None
 
 
 def _dore_admin(db, c: Caller) -> bool:
@@ -1727,6 +1739,7 @@ def app_latest(c: Caller = Depends(caller)) -> dict:
     if latest is None:
         raise HTTPException(404, "no tester build yet")
     path = latest.pop("path")
+    latest.pop("community_path")
     return {**latest, "url": be.download_url(path), "expires_in": backend.SIGNED_URL_MINUTES * 60}
 
 

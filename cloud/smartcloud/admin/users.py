@@ -35,8 +35,12 @@ def mask(email: str | None) -> str:
     return f"{name[:1]}•••@{domain}"
 
 
-def row(record, profile: dict, staff_doc: dict | None) -> dict:
-    """One account as the console lists it. record: firebase_admin.auth.UserRecord (or None)."""
+def row(record, profile: dict, staff_doc: dict | None, known: dict | None = None) -> dict:
+    """One account as the console lists it. record: firebase_admin.auth.UserRecord (or None); known: the saved groups."""
+    from ..communities import access
+    from . import grants
+    known = access.groups(backend.get().db) if known is None else known
+    admin = bool((staff_doc or {}).get("active")) and (staff_doc or {}).get("role") == "admin"
     usage = profile.get("usage") or {}
     return {
         "uid": record.uid if record else profile.get("_uid"),
@@ -53,7 +57,10 @@ def row(record, profile: dict, staff_doc: dict | None) -> dict:
         "exists": record is not None,
         # Whether they gave the details that open Home, and whether an admin let them into Community.
         "details_given": bool((profile.get("registration") or {}).get("completed_at")),
-        "community": bool((profile.get("community_access") or {}).get("on")),
+        "community": admin or access.allowed(profile, "community", known),
+        "ai": admin or access.allowed(profile, "ai", known),
+        "came_by": profile.get("came_by"),
+        **{k: v for k, v in grants.person("", profile).items() if k in ("name", "username", "place")},
         # My Space, as totals only: the app never sends file names or text.
         "space": {k: sum(int(d.get(k) or 0) for d in (profile.get("space") or {}).values())
                   for k in ("files", "pages", "words", "pictures", "tables", "topics")},
