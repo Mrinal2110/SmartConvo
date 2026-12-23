@@ -28,8 +28,10 @@ import app.smartconvo.ui.SmartConvoTheme
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -44,9 +46,10 @@ class SealedDeviceTest {
     private var grown by mutableFloatStateOf(0f)
     private var attempt by mutableStateOf<String?>(null)
 
+    /** Under this rule the screen changes only when its clock is moved, so waiting moves it. */
     private fun until(what: String, seconds: Int = 20, done: () -> Boolean) {
         val end = System.currentTimeMillis() + seconds * 1000
-        while (!done()) { check(System.currentTimeMillis() < end) { "waited $seconds seconds for: $what" }; Thread.sleep(150) }
+        while (!done()) { check(System.currentTimeMillis() < end) { "waited $seconds seconds for: $what" }; rule.mainClock.advanceTimeBy(160); Thread.sleep(150) }
     }
 
     private fun web(v: View): WebView? = v as? WebView ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { web(g.getChildAt(it)) } }
@@ -80,11 +83,11 @@ class SealedDeviceTest {
     }
 
     @Test fun aWebPageWorksSmallAndBig() {
-        val f = open("html", "<body style='background:#dcebdf'><b id=n>0</b><button onclick='n.textContent=+n.textContent+1'>One more</button>".toByteArray())
+        val f = open("html", "<meta name=viewport content='width=device-width'><body style='background:#dcebdf;font-size:40px'><b id=n>0</b><button onclick='n.textContent=+n.textContent+1'>One more</button>".toByteArray())
         assertEquals(null, f.problem)
         until("the page") { js("n.textContent") == "\"0\"" }
         js("document.querySelector('button').click()"); shot("page-small")
-        rule.runOnUiThread { grown = 1f }; Thread.sleep(700); shot("page-big")
+        rule.runOnUiThread { grown = 1f }; rule.mainClock.advanceTimeBy(160); Thread.sleep(700); shot("page-big")
         assertEquals("it keeps its place when it grows", "\"1\"", js("n.textContent"))
     }
 
@@ -124,8 +127,10 @@ class SealedDeviceTest {
     /** The mini picture on Home and on the shared page. */
     @Test fun aPageAndCodeGetTheirPicture() {
         rule.setContent { SmartConvoTheme(false) { StillPage(); Box(Modifier.fillMaxSize().background(Color.White)) } }
-        for ((ending, data) in listOf("html" to "<body style='margin:0;background:#fde8d7'><h1 style='color:#5a1f2b'>Seven</h1>", "py" to "print('a lamp')\n")) {
-            val picture = runBlocking { withTimeoutOrNull(40_000) { StillMaker.make(Picked("a.$ending", "text/plain", data.toByteArray(), null, emptyList(), data)) } }
+        for ((ending, data) in listOf("html" to "<meta name=viewport content='width=device-width'><body style='margin:0;background:#fde8d7'><h1 style='color:#5a1f2b'>Seven</h1>", "py" to "print('a lamp')\n")) {
+            val asked = CoroutineScope(Dispatchers.Main).async { StillMaker.make(Picked("a.$ending", "text/plain", data.toByteArray(), null, emptyList(), data)) }
+            until("the $ending picture", 40) { asked.isCompleted }
+            val picture = runBlocking { asked.await() }
             assertNotNull("a picture of the $ending file", picture)
             val b = BitmapFactory.decodeByteArray(picture, 0, picture!!.size)
             assertEquals(480 to 640, b.width to b.height); assertTrue(!oneColour(b)); shot("still-$ending", b)
