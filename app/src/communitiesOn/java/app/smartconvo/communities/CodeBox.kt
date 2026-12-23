@@ -179,10 +179,13 @@ internal object CodeBox {
             (if (module) names(code, emptyMap()) else "") + "<script${if (module) " type=\"module\"" else ""}>\n" + code.replace(SHEET, "").replace("</script", "<\\/script", true) + "\n</script>\n"
     }
 
-    /** Short names of libraries in the code ("recharts") lead to a site that has them ready for a browser. */
+    /**
+     * Short names of libraries in the code ("recharts") lead to a site that has them ready for a browser. "standalone": as one
+     * file, because a library in its parts can be more files than a post holds.
+     */
     private fun names(code: String, known: Map<String, String>): String {
         val all = LinkedHashMap(known)
-        BARE.findAll(code).map { it.groupValues[1] }.filter { it !in all }.forEach { all[it] = "https://esm.sh/$it?external=react,react-dom" }
+        BARE.findAll(code).map { it.groupValues[1] }.filter { it !in all }.forEach { all[it] = "https://esm.sh/$it?standalone&external=react,react-dom" }
         return "<script type=\"importmap\">" + org.json.JSONObject().put("imports", org.json.JSONObject(all as Map<*, *>)) + "</script>\n"
     }
 

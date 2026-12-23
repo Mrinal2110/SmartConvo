@@ -126,4 +126,10 @@ class SuppliesTest {
         }
         assertTrue("${s.addresses}", s.answer(part) != null && s.missing.isEmpty())
     }
+
+    @Test fun whatIsLeftBehindIsAlwaysTold() {
+        val page = (1..Supplies.MOST_FILES + 5).joinToString("") { "<img src='https://cdn.example.com/$it.png'>" }
+        val s = kotlinx.coroutines.runBlocking { Gatherer { a -> Fetched(a, "image/png", ByteArray(1)) }.gather(page) }
+        assertEquals(Supplies.MOST_FILES, s.addresses.size); assertEquals(5, s.missing.size)
+    }
 }

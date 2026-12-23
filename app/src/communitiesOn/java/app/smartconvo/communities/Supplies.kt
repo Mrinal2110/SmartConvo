@@ -144,7 +144,9 @@ internal class Gatherer(private val inTime: () -> Boolean = { true }, private va
         var room = Supplies.MOST_BYTES
         var next = named(page, names)
         while (next.isNotEmpty()) {
-            val now = next.filter { seen.add(Supplies.sameAs(it.name)) }.take(Supplies.MOST_FILES - held.size)
+            val fresh = next.filter { seen.add(Supplies.sameAs(it.name)) }
+            val now = fresh.take(Supplies.MOST_FILES - held.size)
+            fresh.drop(now.size).forEach { missing += it.name }
             next = emptyList()
             for (some in now.chunked(AT_ONCE)) {
                 val got = coroutineScope { some.map { w -> async { w to (if (inTime() && Supplies.outside(w.name) && Supplies.outside(w.real)) fetch(w.real) else null) } }.awaitAll() }
