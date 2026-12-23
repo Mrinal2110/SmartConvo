@@ -80,7 +80,7 @@ const val TAB_COMMUNITY = 2
 
 /** Room the floating dock and its dots take at the bottom of each place; 0 while the keyboard is open. */
 internal val LocalDockSpace = androidx.compose.runtime.compositionLocalOf { 0.dp }
-internal val DOCK_SPACE = 84.dp
+internal val DOCK_SPACE = 72.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -114,6 +114,7 @@ fun MainScreen(vm: AppViewModel) {
     val communityTab = if (places.size > TAB_COMMUNITY) TAB_COMMUNITY else -1
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
+    var pinning by remember { mutableStateOf(false) } // the same box, opened to post a code pin
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.importShared(uris) }
     val top = backStack.lastOrNull()
     LaunchedEffect(top) {
@@ -134,8 +135,14 @@ fun MainScreen(vm: AppViewModel) {
     val nav = Navigator(::push, ::pop, ::go)
     val host = CommunitiesHost(
         vm, back = { pop() },
-        open = { r, a -> push(Dest.Extra(r, a)) }, openSettings = { push(Dest.Settings) },
+        open = { r, a -> if (!app.smartconvo.communities.CommunitiesEntry.opensHere(r, a)) push(Dest.Extra(r, a)) }, openSettings = { push(Dest.Settings) },
         openSearch = { push(Dest.Search("community")) },
+    )
+    // The one + for posting, the same three on Home and Community (Mrinal, 23 Dec). In My Space it adds from the phone.
+    fun newPosts(to: String, pin: () -> Unit) = listOf(
+        AddAction(app.smartconvo.R.drawable.nk_up, "New post") { PlanGate.gated { host.open("publish", to) } },
+        AddAction(app.smartconvo.R.drawable.nk_rename, "New article") { PlanGate.gated { host.open("article", "") } },
+        AddAction(app.smartconvo.R.drawable.nk_code, "New code pin") { PlanGate.gated(pin) },
     )
     CompositionLocalProvider(
         LocalNav provides nav,
@@ -201,9 +208,8 @@ fun MainScreen(vm: AppViewModel) {
                             LaunchedEffect(place) { plusOpen = false }
                             if (!typing && !DockFilter.covered && !vm.busy && vm.loadError == null) AddButton(
                                 plusOpen, { plusOpen = it },
-                                if (HOME_DECK && place == TAB_HOME) listOf(AddAction(app.smartconvo.R.drawable.nk_plus, "New article") { PlanGate.gated { host.open("article", "") } })
-                                else if (place == communityTab) listOf(
-                                    AddAction(app.smartconvo.R.drawable.nk_up, "New post") { host.open("publish", "|here") },
+                                if (HOME_DECK && place == TAB_HOME) newPosts("") { pinning = true }
+                                else if (place == communityTab) newPosts("|here") { pinning = true } + listOf(
                                     AddAction(app.smartconvo.R.drawable.nk_people, "New community") { host.open("create", "") },
                                 ) else listOf(
                                     AddAction(app.smartconvo.R.drawable.nk_file, "Add file") { picker.launch(ADD_MIMES) },
@@ -224,13 +230,14 @@ fun MainScreen(vm: AppViewModel) {
                     if (doc == null) LaunchedEffect(Unit) { pop() }
                     else ReaderScreen(vm, doc, testing = vm.showWhatDoreRead) { pop() }
                 }
-                entry<Dest.Settings> { FullScreen { SettingsScreen(vm, onBack = { pop() }, onLegal = { push(Dest.Extra("legal", it)) }, onHashtags = { push(Dest.Extra("hashtags", "")) }) } }
+                entry<Dest.Settings> { FullScreen { SettingsScreen(vm, onBack = { pop() }, onLegal = { push(Dest.Extra("legal", it)) }, onHashtags = { push(Dest.Extra("hashtags", "")) }, onAnalytics = { push(Dest.Extra("analytics", "")) }) } }
                 entry<Dest.Search> { d -> FullScreen { SearchScreen(vm, host, d.scope, onBack = { pop() }) } }
                 // Community pages (publication, profile, publish, …) open full screen over the places.
                 entry<Dest.Extra> { d -> FullScreen { Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Route(host, d.route, d.arg) } } }
             },
         )
     }
+    app.smartconvo.communities.CommunitiesEntry.OpenedHere(host)
     Covers()
     UndoBar()
     if (adding) {
@@ -255,8 +262,8 @@ fun MainScreen(vm: AppViewModel) {
         onDismissRequest = { feedSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
     ) { FeedSheet(onClose = { feedSheet = false }) { feedSheet = false; backStack.retainAll { it == Dest.Tabs }; go(TAB_HOME) } }
-    if (pasting && app.smartconvo.communities.CommunitiesEntry.ENABLED) app.smartconvo.communities.CommunitiesEntry.CodeBoxSheet(
-        vm, onClose = { pasting = false }, onKept = { go(TAB_SPACE) }, onPost = { id -> host.open("publish", "|space=$id") },
+    if ((pasting || pinning) && app.smartconvo.communities.CommunitiesEntry.ENABLED) app.smartconvo.communities.CommunitiesEntry.CodeBoxSheet(
+        vm, if (pinning) "New code pin" else PASTE, onClose = { pasting = false; pinning = false }, onKept = { go(TAB_SPACE) }, onPost = { id -> host.open("publish", "|space=$id") },
     )
     else if (pasting) PasteSheet(onClose = { pasting = false }) { _, name, body ->
         pasting = false

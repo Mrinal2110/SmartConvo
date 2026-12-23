@@ -193,10 +193,6 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
         KitTop("New article", { host.back() }, edge = 18.dp)
         Column(Modifier.weight(1f).verticalScroll(writing)) {
             ConfirmEmailBanner()
-            Row(Modifier.heightIn(min = 44.dp).pressable(label = "Open My Space") { host.vm.pendingPlace = app.smartconvo.ui.TAB_SPACE }, verticalAlignment = Alignment.CenterVertically) {
-                Text("Posting a file? ", fontSize = 13.5.ds, color = Muted)
-                Text("Open My Space", fontSize = 13.5.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
-            }
             val big = TextStyle(fontFamily = Headline, fontWeight = FontWeight.Bold, fontSize = 32.ds, lineHeight = 35.ds, color = TextHi)
             BasicTextField(
                 a.title, { a.title = it.replace("\n", " ").take(120) }, Modifier.fillMaxWidth().padding(top = 8.dp).semantics { contentDescription = "Title" }, textStyle = big, cursorBrush = SolidColor(TextHi),
@@ -233,7 +229,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
                 ArticleText.write(parts).toByteArray().size > ArticleText.MAX -> UndoNote.show("This is too long. An article holds about 3,000 words")
                 else -> {
                     focus.clearFocus(); UndoNote.clear()
-                    a.tags = (a.own + Hashtags.pick(a.title, "", parts.joinToString(" ") { it.text }, emptyList(), Keywords::offered).filter { it !in a.cut }).distinct().take(Hashtags.MAX_ON_POST)
+                    a.tags = (a.own + Hashtags.pick(a.title, "", parts.joinToString("\n") { it.text }, emptyList(), Keywords::offered).filter { it !in a.cut }).distinct().take(Hashtags.MAX_ON_POST)
                     preview = parts
                 }
             }

@@ -70,6 +70,11 @@ internal fun CommunityHome(host: CommunitiesHost) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Search unrolls in the bar, as in My Space, and what it finds takes the place of the tabs.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    fun endSearch() { searching = false; query = "" }
+    androidx.activity.compose.BackHandler(searching) { endSearch() }
     var discover by remember { mutableStateOf<Discover?>(null) }
     var following by remember { mutableStateOf<List<Community>?>(null) }
     var people by remember { mutableStateOf<List<Person>>(emptyList()) }
@@ -133,12 +138,13 @@ internal fun CommunityHome(host: CommunitiesHost) {
             line("top") {
                 // A dot on the profile button says Activity has news.
                 Column {
-                    app.smartconvo.ui.PlaceTopBar(edge = 20.dp, searchScope = "community", profileDot = unread > 0, start = { app.smartconvo.ui.PlaceTitle("Community") })
-                    KitTabs(listOf("Discover", "Following", "Yours"), tab, Modifier.padding(top = 4.dp)) { tab = it }
-                    ConfirmEmailBanner()
+                    app.smartconvo.ui.PlaceSearchBar("Community", "Communities, people, hashtags", 20.dp, searching, query, { query = it.take(60) }, dot = unread > 0, onOpen = { searching = true }, onClose = ::endSearch)
+                    if (!searching) KitTabs(listOf("Discover", "Following", "Yours"), tab, Modifier.padding(top = 4.dp)) { tab = it }
+                    if (!searching) ConfirmEmailBanner()
                 }
             }
-            when (tab) {
+            if (searching) line("found") { CommunitySearchResults(host, query.trim(), withPeople = true) }
+            else when (tab) {
                 0 -> {
                     val d = discover
                     if (d == null) { if (busy) line { Spinner() } }
@@ -189,8 +195,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
                         mine.forEach { c -> line("y" + c.id) { FollowRow(c, onOpen = { host.open("community", c.id) }, onFollow = null) } }
                         line {
                             val full = made?.let { it.first >= it.second } == true
-                            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (mine.isNotEmpty()) SheetButton("New post", primary = true, modifier = Modifier.weight(1f)) { host.open("publish", "|here") }
+                            Row(Modifier.padding(top = 14.dp)) {
                                 SheetButton("New community", primary = mine.isEmpty(), modifier = Modifier.weight(1f)) {
                                     if (full) android.widget.Toast.makeText(context, "You can have ${made?.second} communities for now", android.widget.Toast.LENGTH_SHORT).show()
                                     else host.open("create", "")
@@ -204,7 +209,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
                     }
                 }
             }
-            line("error") { Status(error, true) }
+            if (!searching) line("error") { Status(error, true) }
         }
     }
 }
@@ -281,9 +286,10 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
         catch (_: Exception) { results = emptyList(); error = "Community search failed. Check your connection." }
     }
     val want = query.trim().lowercase().removePrefix("#").replace(" ", "")
+    val same = remember(query) { app.smartconvo.engine.library.Hashtags.typed(query) } // "tech" is #Technology
     val typed = app.smartconvo.ui.foundHashtags(if (withPeople) query else "")
     val tags = if (!withPeople || want.length < 2) emptyList() else (app.smartconvo.ui.Keywords.groups
-        .flatMap { it.second }.filter { t -> t.replace(" ", "").contains(want) } + typed).distinct().take(12)
+        .flatMap { it.second }.filter { t -> t == same || t.replace(" ", "").contains(want) } + typed).distinct().sortedByDescending { it == same }.take(12)
     Column {
         if (results.isNotEmpty()) Overline("Communities")
         results.forEach { c -> CommunityRow(c) { Seen.keep(c); host.open("community", c.id) } }
@@ -291,12 +297,15 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
         people.forEach { x -> PersonRow(x, if (x.youFollow) "Following" else "Follow", primary = !x.youFollow, onOpen = { host.open("person", x.username) }) { host.open("person", x.username) } }
         if (tags.isNotEmpty()) {
             Overline("Hashtags")
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tags.forEach { t ->  // no use counts for users: those are Console-only (Bru, 19 Dec)
-                    val on = t in host.vm.keywords
-                    app.smartconvo.ui.KitChip(app.smartconvo.ui.Keywords.tag(t), on) {
-                        host.vm.updateKeywords(if (on) host.vm.keywords - t else (host.vm.keywords + t).distinct())
-                    }
+            tags.forEach { t ->  // no use counts for users: those are Console-only (Bru, 19 Dec)
+                val on = t in host.vm.keywords
+                val tag = app.smartconvo.ui.Keywords.tag(t)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // Its posts, on Home.
+                    Text(tag, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f).pressable(label = "See posts with $tag") {
+                        app.smartconvo.ui.DockFilter.tag = t; host.vm.pendingPlace = app.smartconvo.ui.TAB_HOME
+                    }.padding(vertical = 14.dp))
+                    SmallButton(if (on) "Following" else "Follow", primary = !on) { host.vm.updateKeywords(if (on) host.vm.keywords - t else (host.vm.keywords + t).distinct()) }
                 }
             }
         }

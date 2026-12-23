@@ -222,7 +222,7 @@ internal object NewPost {
 
 /** The hashtags dore picks from a post's files: up to [Hashtags.PICKED], without the ones an admin hid. */
 internal fun picked(files: List<Picked>, description: String): List<String> =
-    Hashtags.pick(files.joinToString(" . ") { titleOf(it.name) }, description, files.joinToString(" ") { it.text }, files.map { it.ending }, app.smartconvo.ui.Keywords::offered)
+    Hashtags.pick(files.joinToString(" . ") { titleOf(it.name) }, description, files.joinToString("\n") { it.text }, files.map { it.ending }, app.smartconvo.ui.Keywords::offered)
 
 /**
  * Code that was added together acts as one: the files a page or script uses go into it, and whatever it doesn't name stays

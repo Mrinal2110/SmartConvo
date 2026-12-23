@@ -131,9 +131,25 @@ internal object Alarm {
 internal fun onPhone(host: CommunitiesHost, p: Publication, f: PostFile): Boolean =
     SpaceFiles.forFile(p.id, f.index) != null || Links.forFile(p.id, f.index)?.let { host.vm.document(it.docId) } != null
 
-/** "3 pages, 198 words", "Web page", "Python" or "Picture": what the file is, under its name. */
+/** A post whose main file runs: web pages and programs. */
+internal fun isCodePin(p: Publication): Boolean = p.kind != "text" && filesOf(p).let { l -> l.firstOrNull { it.index == p.mainFile } ?: l.firstOrNull() }?.let { runsCode(endingOf(it.mime)) } == true
+
+/** A code pin opened away from Home: from a profile, a community, search or an alert. */
+internal object OpenHere {
+    var post by mutableStateOf<Publication?>(null)
+    var file by mutableIntStateOf(0)
+
+    @Composable
+    fun Sheet(host: CommunitiesHost, p: Publication) {
+        var reporting by remember { mutableStateOf(false) }
+        app.smartconvo.ui.Cover { OpenPost(host, p, file, open = { r, a -> host.open(r, a) }, onReport = { reporting = true }) { post = null } }
+        if (reporting) ReportPost(p) { reporting = false }
+    }
+}
+
+/** "3 pages, 198 words", "Code pin" or "Picture": what the file is, under its name. */
 internal fun whatItIs(kind: String, f: PostFile, open: OpenedFile?): String = when (val e = if (kind == "text") "txt" else endingOf(f.mime)) {
-    "py" -> "Python"; "js", "html" -> "Web page"
+    "py", "js", "html" -> "Code pin"
     else -> if (isPicture(e)) "Picture" else {
         val pages = open?.takeIf { it.done && it.shown != null }?.pageCount ?: f.pages
         val one = if (e == "pptx" || e == "ppsx") "slide" else "page"
@@ -147,7 +163,7 @@ internal fun whatItIs(kind: String, f: PostFile, open: OpenedFile?): String = wh
  * it is the same view, so nothing starts again. It opens over the whole app, on file [start].
  */
 @Composable
-internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open: (route: String, arg: String) -> Unit, onClose: () -> Unit) {
+internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open: (route: String, arg: String) -> Unit, onReport: (() -> Unit)? = null, onClose: () -> Unit) {
     val p = Seen.publications[post.id] ?: post // the newest known, so a file deleted here shows as gone at once
     val files = filesOf(p)
     var at by remember(p.id) { mutableIntStateOf(start) }
@@ -231,12 +247,13 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
                         Box(Modifier.fillMaxWidth().height(30.dp).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close") { close() }.semantics { contentDescription = "Close"; role = Role.Button }, contentAlignment = Alignment.Center) {
                             Box(Modifier.size(36.dp, 4.dp).clip(RoundedCornerShape(9.dp)).background(Muted.copy(alpha = 0.45f)))
                         }
-                        NameLine(host, p, f, file, alone = files.size == 1)
+                        NameLine(host, p, f, file, alone = files.size == 1, onReport)
                     }
                     Spacer(Modifier.fillMaxWidth().height(SMALL_HIGH).onPlaced { slotPx = it.positionInParent().y.toInt() })
                     if (paged) PageNumber(file, Modifier.padding(top = 4.dp))
                     if (files.size > 1) OtherFiles(host, p, files, f) { at = it }
                     Downloads.problems["${p.id}|${f.index}"]?.let { Text(it, fontSize = 13.ds, color = Danger, modifier = Modifier.padding(horizontal = 18.dp).padding(top = 8.dp)) }
+                    if (onReport != null) About(p) // on Home the post itself says it
                     Maker(p, f, Modifier.padding(horizontal = 18.dp), { talking = true }) { r, a -> close { open(r, a) } }
                 }
                 // ---- the whole screen: back, the name, download
@@ -275,7 +292,7 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
 private val BAR = app.smartconvo.ui.BAR_HEIGHT
 
 @Composable
-private fun NameLine(host: CommunitiesHost, p: Publication, f: PostFile, open: OpenedFile, alone: Boolean) {
+private fun NameLine(host: CommunitiesHost, p: Publication, f: PostFile, open: OpenedFile, alone: Boolean, onReport: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(extOf(p.kind, f.mime), fontSize = 10.5.ds, fontWeight = FontWeight.Bold, color = TextHi, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Card2).padding(horizontal = 6.dp, vertical = 4.dp))
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -287,7 +304,15 @@ private fun NameLine(host: CommunitiesHost, p: Publication, f: PostFile, open: O
             KitIconButton(if (saved) R.drawable.nk_save_on else R.drawable.nk_save, (if (saved) "Remove the bookmark on " else "Bookmark ") + f.name, size = 20) { Saves.toggle(p, f) }
             if (alone) DownloadIcon(host, p, f)
         }
+        if (onReport != null) PostDots(p, onReport)
     }
+}
+
+/** What its maker wrote about it, and its hashtags. */
+@Composable
+private fun About(p: Publication) {
+    if (p.description.isNotBlank()) Text(p.description, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp).padding(top = 10.dp))
+    if (p.hashtags.isNotEmpty()) Text(p.hashtags.joinToString(" ") { app.smartconvo.ui.Keywords.tag(it) }, fontSize = 13.ds, lineHeight = 19.ds, color = Muted, modifier = Modifier.padding(horizontal = 18.dp).padding(top = 6.dp))
 }
 
 /** One file's download: an arrow, a turning ring while it comes, then a tick. Not there when the owner keeps it online. */

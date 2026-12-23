@@ -190,6 +190,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) { KitTop("", host.back); if (error == null) Spinner() else Status(error, true) }
         return
     }
+    if (isCodePin(pub)) { LaunchedEffect(pub.id) { host.back(); CommunitiesEntry.opensHere("publication", pub.id) }; return }
     if (pub.kind == "text") { ArticleView(pub, open = host.open, onClose = host.back); return }
     val link = Links.forFile(pub.id, 0)?.takeIf { it.sha256 == pub.sha256 && host.vm.document(it.docId) != null }
 

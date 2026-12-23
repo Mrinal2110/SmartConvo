@@ -162,7 +162,6 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
                         ), Modifier.padding(top = 20.dp))
                     }
                 }
-                v.totals?.let { t -> item(key = "totals") { SharedSoFar(t) } }
                 if (v.communities.isNotEmpty()) {
                     item { Head("Communities") }
                     items(v.communities, key = { "c" + it.id }) { c -> CommunityRow(c) { host.open("community", c.id) } }

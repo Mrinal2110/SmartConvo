@@ -29,13 +29,16 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.tappableElement
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -99,6 +102,17 @@ private val SLOT_GAP = 6.dp
 /** The bar: a circle of the same size as the + with 4 dp around it. */
 private val DOCK_HIGH = 52.dp
 
+/**
+ * How far the bar and the + stay from the bottom of the screen: as near as they can (Mrinal, 23 Dec). Just over the
+ * gesture line, or just over Android's three buttons where a phone has them, so neither is tapped by mistake.
+ */
+@Composable
+private fun dockFoot(): androidx.compose.ui.unit.Dp {
+    val bars = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val buttons = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding() > 0.dp // 0 with the gesture line
+    return if (buttons) bars + 4.dp else (bars - 8.dp).coerceAtLeast(if (bars > 0.dp) 14.dp else 8.dp)
+}
+
 /** What one slot of the bar shows. */
 private sealed interface Held {
     data object Place : Held
@@ -141,7 +155,7 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
     }
     val widths = wants.map { want -> animateDpAsState(want, if (reduce) snap() else tween(STRETCH_MS, easing = Settle), label = "slot").value }
 
-    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 18.dp).height(DOCK_HIGH), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = dockFoot()).height(DOCK_HIGH), contentAlignment = Alignment.Center) {
         // A long hashtag makes the bar wide: it then moves left a little, so it never touches the +.
         val all = wants.fold(8.dp + SLOT_GAP * places.lastIndex) { a, w -> a + w }
         val nudge by animateDpAsState((all / 2 - maxWidth / 2 + 76.dp).coerceAtLeast(0.dp), if (reduce) snap() else tween(STRETCH_MS, easing = Settle), label = "nudge")
@@ -253,8 +267,8 @@ internal class AddAction(val icon: Int, val label: String, val run: () -> Unit)
 
 /**
  * The round + at the bottom right, beside the dock (Bru, 19 Dec), on My Space and Community. Tap it and its
- * choices open above it in one card (My Space: add a file, paste text, follow a folder; Community: upload a
- * file, create a community); tap anywhere else, the ✕ or Back to close. On Home it goes straight to a new post. Draw it last in a
+ * choices open above it in one card (My Space: add a file, code, link a folder; Home and Community: a new post, article
+ * or code pin); tap anywhere else, the ✕ or Back to close. Draw it last in a
  * full-screen Box so a tap anywhere closes it.
  */
 @Composable
@@ -274,7 +288,7 @@ internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<A
             )
         }
         Column(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 22.dp),
+            Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = dockFoot() + (DOCK_HIGH - SLOT) / 2),
             horizontalAlignment = Alignment.End,
         ) {
             // One white card, as in the design: it grows out of the +.

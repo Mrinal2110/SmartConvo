@@ -28,7 +28,7 @@ object CommunitiesEntry {
     suspend fun keepLinked(parts: List<Pair<String, android.net.Uri>>, main: String, local: String?): String? = null
     fun dropLinked(id: String) {}
     fun keepAnyFile(uris: List<android.net.Uri>): List<android.net.Uri> = uris
-    @Composable internal fun CodeBoxSheet(vm: AppViewModel, onClose: () -> Unit, onKept: () -> Unit, onPost: (id: String) -> Unit) {}
+    @Composable internal fun CodeBoxSheet(vm: AppViewModel, title: String, onClose: () -> Unit, onKept: () -> Unit, onPost: (id: String) -> Unit) {}
     internal suspend fun editing(id: String): app.smartconvo.ui.Editing? = null
     fun saveEdit(id: String, name: String, body: String?) {}
     /** Only text can be pasted here, so it is shown as it is. */
@@ -39,6 +39,8 @@ object CommunitiesEntry {
     fun dropBookmark(docId: String): (() -> Unit)? = null
     val canPost: Boolean get() = false
     fun sourceOf(docId: String): String? = null
+    fun opensHere(route: String, arg: String): Boolean = false
+    @Composable fun OpenedHere(host: CommunitiesHost) {}
     @Composable fun Screen(host: CommunitiesHost) {}
     /** No Home deck without Community: the offline build has My Space alone. */
     @Composable fun Home(host: CommunitiesHost) {}

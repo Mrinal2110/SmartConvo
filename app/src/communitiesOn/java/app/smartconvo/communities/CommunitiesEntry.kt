@@ -151,7 +151,7 @@ object CommunitiesEntry {
     fun dropLinked(id: String) { if (!isPosted(id)) SpaceFiles.hide(id) }
 
     /** The one code box, opened from My Space. */
-    @Composable internal fun CodeBoxSheet(vm: AppViewModel, onClose: () -> Unit, onKept: () -> Unit, onPost: (id: String) -> Unit) {
+    @Composable internal fun CodeBoxSheet(vm: AppViewModel, title: String, onClose: () -> Unit, onKept: () -> Unit, onPost: (id: String) -> Unit) {
         fun keep(m: MadeCode, then: (String) -> Unit) {
             onClose()
             scope.launch {
@@ -159,7 +159,7 @@ object CommunitiesEntry {
                     .onSuccess { then(it.id) }.onFailure { app.smartconvo.ui.UndoNote.show("This file couldn't be kept on this phone.") }
             }
         }
-        CodeSheet(onClose, canPost = canPost,
+        CodeSheet(onClose, title = title, canPost = canPost,
             onKeep = { m -> if (m.ending == "txt") { onClose(); vm.importText(m.name, m.bytes.decodeToString()); onKept() } else keep(m) { app.smartconvo.ui.UndoNote.show("In My Space"); onKept() } },
             onPost = { m -> keep(m, onPost) })
     }
@@ -210,6 +210,17 @@ object CommunitiesEntry {
     private val COMMUNITY_PAGES = setOf("community", "create", "notes")
     private val FEED_PAGES = setOf("publication", "read", "activity", "publish", "article", "person")
 
+    /** A code pin never opens as a page to read: it runs in its own sheet, over whichever page it was tapped on. True when it did. */
+    fun opensHere(route: String, arg: String): Boolean {
+        val p = Seen.publications[arg.substringBefore('|')]?.takeIf { route == "publication" || route == "read" } ?: return false
+        if (PlanGate.homeLocked || !isCodePin(p)) return false
+        OpenHere.post = p; OpenHere.file = arg.substringAfter('|', "").toIntOrNull() ?: p.mainFile
+        return true
+    }
+
+    /** The code pin [opensHere] opened. */
+    @Composable fun OpenedHere(host: CommunitiesHost) { OpenHere.post?.let { p -> androidx.compose.runtime.key(p.id) { OpenHere.Sheet(host, p) } } }
+
     /** Community pages opened full screen over the places, by route. */
     @Composable
     fun Route(host: CommunitiesHost, route: String, arg: String) {
@@ -233,6 +244,7 @@ object CommunitiesEntry {
             }
             "profile" -> ProfilePage(host)
             "activity" -> ActivityPage(host)
+            "analytics" -> FilesAnalyticsPage(host)
             "people" -> PeoplePage(host, arg.toIntOrNull() ?: 0)
             "person" -> PersonPage(host, arg)
             "search" -> androidx.compose.runtime.LaunchedEffect(route) { host.back(); host.openSearch() }

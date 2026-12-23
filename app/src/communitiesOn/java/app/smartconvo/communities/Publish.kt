@@ -86,12 +86,15 @@ internal class Picked(
 
 private const val FILE_MAX = 25 * 1024 * 1024
 
-private fun startOf(blocks: List<app.smartconvo.engine.Block>) = blocks.asSequence().take(400).joinToString(" ") { it.text }.take(20_000)
+/** What a document says, all of it unless it is very long. */
+private fun startOf(blocks: List<app.smartconvo.engine.Block>) = buildString {
+    for (b in blocks) { if (length > 200_000) break; append(b.text).append("\n") }
+}
 
-/** Hashtags from the shared list that fit what is being posted. */
-internal fun suggestTags(title: String, description: String, files: List<Picked>): List<String> = app.smartconvo.engine.library.Hashtags.suggest(
-    (listOf(title) + files.map { titleOf(it.name) }).joinToString(" . "), description, files.joinToString(" ") { it.text }, files.firstOrNull()?.name?.substringAfterLast('.', "").orEmpty(),
-).filter(app.smartconvo.ui.Keywords::offered)
+/** Hashtags that fit what is being posted. */
+internal fun suggestTags(title: String, description: String, files: List<Picked>): List<String> = app.smartconvo.engine.library.Hashtags.pick(
+    (listOf(title) + files.map { titleOf(it.name) }).joinToString(" . "), description, files.joinToString("\n") { it.text }, files.map { it.ending }, app.smartconvo.ui.Keywords::offered,
+)
 
 private fun headings(blocks: List<app.smartconvo.engine.Block>): List<Pair<String, Int?>> =
     blocks.filter { it.kind == app.smartconvo.engine.BlockKind.HEADING && (it.level ?: 1) <= 2 && it.text.length in 3..90 }
@@ -161,9 +164,7 @@ internal suspend fun anyFileFrom(context: android.content.Context, uri: android.
 
 /** Reads what a document says, for its pages and hashtags. One that can't be read can still be posted. */
 internal suspend fun looked(name: String, mime: String, bytes: ByteArray, spaceId: String? = null): Picked {
-    if (endingOf(mime) == "html") return Picked(name, mime, bytes, null, emptyList(), withContext(Dispatchers.Default) {
-        bytes.decodeToString().take(200_000).replace(Regex("(?is)<(script|style)\\b.*?</\\1>"), " ").replace(Regex("<[^>]*>"), " ").take(20_000)
-    }, spaceId)
+    if (runsCode(endingOf(mime))) return Picked(name, mime, bytes, null, emptyList(), withContext(Dispatchers.Default) { app.smartconvo.engine.library.Hashtags.saidInCode(bytes.decodeToString(), endingOf(mime)) }, spaceId)
     val doc = if (endingOf(mime) !in setOf("pdf", "docx", "pptx", "ppsx", "txt", "md")) null else withContext(Dispatchers.Default) {
         runCatching {
             app.smartconvo.engine.extract.Importer.extract(

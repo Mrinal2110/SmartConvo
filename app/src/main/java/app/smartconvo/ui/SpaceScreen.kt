@@ -183,7 +183,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
             item {
                 // The shared place bar: Search (files only) and Profile at the same spot as on Community.
                 // Round 1 (20 Dec): the dock has icons only, so the place's name is the title at the top left.
-                SpaceBar(searching, query, { query = it.take(60) }, onOpen = { searching = true }, onClose = { searching = false; query = "" })
+                PlaceSearchBar("My Space", "Files", 18.dp, searching, query, { query = it.take(60) }, onOpen = { searching = true }, onClose = { searching = false; query = "" })
             }
             if (vm.imports.any { it.ok == false && !it.auto }) item { ImportList(vm) }
             if (vm.documents.isEmpty() && saved.isEmpty() && items.isEmpty() && vm.watchedFolders.isEmpty()) item { EmptyLibrary { shell.onAdd() } } else {
@@ -409,19 +409,25 @@ private fun FolderHead(name: String, modifier: Modifier = Modifier, onUnlink: ()
     }
 }
 
-/** My Space's bar: the title, Search and Profile. Tapping Search unrolls the box from its button, which pushes the title aside. */
+/**
+ * The bar of My Space and Community: the title, Search and Profile. [hint] says what Search looks through; [edge] is the
+ * page's own side space. [dot]: news in Activity, which the profile leads to. Tapping Search unrolls the box from its button,
+ * which pushes the title aside; what it finds shows on the same page.
+ */
 @Composable
-private fun SpaceBar(open: Boolean, query: String, onQuery: (String) -> Unit, onOpen: () -> Unit, onClose: () -> Unit) {
+internal fun PlaceSearchBar(
+    title: String, hint: String, edge: androidx.compose.ui.unit.Dp, open: Boolean, query: String, onQuery: (String) -> Unit, dot: Boolean = false, onOpen: () -> Unit, onClose: () -> Unit,
+) {
     val shell = LocalShell.current
     val reduce = LocalReduceMotion.current
     val k by androidx.compose.animation.core.animateFloatAsState(if (open) 1f else 0f, androidx.compose.animation.core.tween(if (reduce) 0 else 340, easing = Motion.Sheet), label = "search")
     val focus = remember { FocusRequester() }
     val keys = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(open) { if (open) runCatching { focus.requestFocus() } else keys.clearFocus() }
-    BoxWithConstraints(Modifier.fillMaxWidth().bleed(18.dp).padding(horizontal = PLACE_INSET).height(BAR_HEIGHT)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().bleed(edge).padding(horizontal = PLACE_INSET).height(BAR_HEIGHT)) {
         val whole = maxWidth - BAR_BUTTON - BAR_GAP
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).graphicsLayer { alpha = (1f - 2f * k).coerceAtLeast(0f); clip = true }) { if (k < 1f) PlaceTitle("My Space") }
+            Box(Modifier.weight(1f).graphicsLayer { alpha = (1f - 2f * k).coerceAtLeast(0f); clip = true }) { if (k < 1f) PlaceTitle(title) }
             Row(
                 Modifier.width(BAR_BUTTON + (whole - BAR_BUTTON) * k).height(BAR_BUTTON).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(Pill, Card, k))
                     .then(if (open) Modifier else Modifier.pressable(label = "Search", onClick = onOpen).semantics { contentDescription = "Search"; role = Role.Button }),
@@ -430,14 +436,18 @@ private fun SpaceBar(open: Boolean, query: String, onQuery: (String) -> Unit, on
                 Box(Modifier.size(BAR_BUTTON), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(BAR_GLYPH), tint = androidx.compose.ui.graphics.lerp(OnPill, TextHi, k)) }
                 if (open) {
                     BasicTextField(
-                        query, onQuery, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search My Space" }, singleLine = true,
+                        query, onQuery, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search $title" }, singleLine = true,
                         textStyle = TextStyle(color = TextHi, fontSize = 16.sp, fontFamily = Sans), cursorBrush = SolidColor(TextHi),
+                        decorationBox = { field -> Box { if (query.isEmpty()) Text(hint, fontSize = 16.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis); field() } },
                     )
                     KitIconButton(R.drawable.nk_close, "Close search", size = 18, onClick = onClose)
                 }
             }
             Spacer(Modifier.width(BAR_GAP))
-            PlaceAction(R.drawable.nk_person, if (app.smartconvo.communities.CommunitiesEntry.ENABLED) "Profile" else "Settings") { shell.onProfile() }
+            Box {
+                PlaceAction(R.drawable.nk_person, if (!app.smartconvo.communities.CommunitiesEntry.ENABLED) "Settings" else if (dot) "Profile, new in your activity" else "Profile") { shell.onProfile() }
+                if (dot) Box(Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape).background(Bg).padding(2.dp).clip(CircleShape).background(Gold))
+            }
         }
     }
 }

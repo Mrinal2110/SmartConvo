@@ -1,5 +1,6 @@
 package app.smartconvo.ui
 
+import app.smartconvo.engine.library.Hashtags as HomeTags
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -73,7 +74,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var showWhatDoreRead by mutableStateOf(prefs.getBoolean("show_what_dore_read", false)); private set
     fun updateShowWhatDoreRead(on: Boolean) { showWhatDoreRead = on; prefs.edit().putBoolean("show_what_dore_read", on).apply() }
     /** Home keywords, saved on this phone and sent only to search posts (see Keywords). Empty until the person picks some. */
-    var keywords by mutableStateOf(prefs.getString("keywords", "").orEmpty().split('\n').filter { it.isNotBlank() }); private set
+    var keywords by mutableStateOf(prefs.getString("keywords", "").orEmpty().split('\n').filter { it.isNotBlank() }.map { HomeTags.typed(it) ?: it }.distinct()); private set // an older "tech" is #Technology
     fun updateKeywords(list: List<String>) { keywords = list.take(Keywords.MAX); prefs.edit().putString("keywords", keywords.joinToString("\n")).apply() }
     /** The welcome guide has been seen on this phone (new accounts and first sign-in here see it once). */
     var welcomed by mutableStateOf(prefs.getBoolean("welcomed", false)); private set

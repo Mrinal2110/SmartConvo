@@ -99,7 +99,7 @@ object Hashtags {
      */
     fun typed(raw: String): String? {
         val spaced = raw.trim().trimStart('#').replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), " ")
-        main(spaced).takeIf { it in listed }?.let { return it }
+        words(spaced).let { w -> byWords[w.joinToString(" ")] ?: byWords[w.joinToString("")] }?.let { return it }
         val plain = java.text.Normalizer.normalize(spaced.lowercase(), java.text.Normalizer.Form.NFKD).replace(Regex("\\p{M}+"), "")
         val tag = plain.replace(Regex("[\\s_-]+"), " ").trim()
         if (tag.replace(" ", "") in closed) return null
@@ -114,36 +114,96 @@ object Hashtags {
     }
 
     /**
-     * Up to [PICKED] hashtags for a post being written, the same in the app and in the admin panel (hashtags.for_new in the cloud;
-     * both are checked with testdata/hashtags-examples.txt). The content leads: the list's hashtags that fit [text], then the words
-     * it keeps coming back to; then what the title and description add. [text] of a code pin is [sayings].
-     * [endings]: its files' endings ("html", "py"), the one that opens first in front.
+     * Up to [PICKED] hashtags for a post, best first. What is in it leads (Mrinal, 23 Dec): the list's that its [text] is about,
+     * then the words it keeps coming back to. Its [name] and [description] have a few places at the end, then its kind of file.
+     * Code always gets [FOR_CODE]. Fewer when fewer fit: one that fits any file (#Sharing) connects nothing.
+     * [endings]: its files' endings ("html", "py"), the one that opens first in front. For code, [text] is [saidInCode].
      * One that isn't [offered] (an admin hid it) is passed over and the next one takes its place.
      */
     fun pick(title: String, description: String, text: String, endings: List<String>, offered: (String) -> Boolean = { true }): List<String> {
         val out = LinkedHashSet<String>()
-        val inside = HashSet<String>()
-        fun add(raw: String) {
-            if (out.size == PICKED) return
-            val t = typed(raw)?.takeIf { offered(it) && it !in out } ?: return
-            // A word already inside a hashtag ("pitch" beside #PitchDecks) adds nothing.
-            if (t !in listed && words(raw).any { it in inside }) return
-            out += t
-            inside += words(t)
-        }
-        fun fits(name: String, about: String) = suggest(name, about, text, limit = Int.MAX_VALUE).filter(offered).take(PICKED).forEach(::add)
-        val first = endings.firstOrNull()?.lowercase().orEmpty()
-        if (first in CODE) CODE_PIN.forEach(::add)
-        if (first == "py") add("python")
-        val telling = telling(text)
-        fits("", "")
-        telling.take(4).forEach(::add)
-        fits(title, description)
-        telling.drop(4).forEach(::add)
-        WORD.findAll(Text.normalize("$title $description")).map { it.value }.distinct().filter(::saysSomething).take(OWN_WORDS).forEach(::add)
-        endings.forEach { KINDS[it.lowercase()]?.let(::add) }
+        val seen = HashSet<String>()
+        fun add(raw: String) { if (out.size < PICKED) typed(raw)?.takeIf(offered)?.let { t -> if (seen.add(words(t).joinToString(" "))) out += t } }
+        fun fresh(raw: String): Boolean { val inside = out.flatMap { words(it) }.toSet(); return words(raw).none { it in inside } } // "pitch" beside #PitchDecks adds nothing
+        if (endings.any { it.lowercase() in CODE }) FOR_CODE.forEach(::add)
+        val head = suggest(name, description, "", endings.firstOrNull().orEmpty(), PICKED)
+        val own = WORD.findAll(Text.normalize("$name $description")).map { it.value }.filter { it.length >= 4 && it !in PLAIN && !it.any(Char::isDigit) }.toList()
+        val told = telling(text)
+        suggest("", "", text, "", FROM_LIST).forEach(::add)
+        val places = PICKED - minOf(FROM_HEAD, (head + own).distinct().size)
+        for (t in told.often) if (out.size < places && fresh(t)) add(t)
+        head.forEach(::add)
+        own.filter(::fresh).take(OWN_WORDS).forEach { if (fresh(it)) add(it) }
+        for (t in told.often) if (fresh(t)) add(t)
+        for (t in told.once) if (out.size < ENOUGH && fresh(t)) add(t)
+        endings.forEach { KINDS[it.lowercase()].orEmpty().forEach(::add) }
         return out.toList()
     }
+    private const val FROM_LIST = 3
+    private const val FROM_HEAD = 2
+    /** Words said only once fill up to this many. */
+    private const val ENOUGH = 5
+    private val CODE = setOf("html", "htm", "js", "mjs", "jsx", "tsx", "ts", "py")
+    private val FOR_CODE = listOf("technology", "code")
+
+    /** [often]: the words and pairs of words a text keeps using, most used first. [once]: the others that say something. */
+    private class Told(val often: List<String>, val once: List<String>)
+
+    private fun telling(text: String): Told {
+        // Words on two sides of a full stop don't belong together: "" keeps them apart.
+        val said = text.take(MOST_READ).replace(LINK, " ").split(APART).flatMap { part -> WORD.findAll(Text.normalize(part)).map { it.value } + "" }
+        fun tells(w: String) = w.length in 4..18 && w !in PLAIN && singular(w) !in PLAIN && w !in SMALL && w.none(Char::isDigit)
+        val count = LinkedHashMap<String, Int>()
+        val spelled = HashMap<String, HashMap<String, Int>>() // the way it is written most: "stories" or "story"
+        val pairs = LinkedHashMap<String, Int>()
+        said.forEachIndexed { i, w ->
+            if (!tells(w)) return@forEachIndexed
+            val k = singular(w)
+            count.merge(k, 1, Int::plus); spelled.getOrPut(k) { HashMap() }.merge(w, 1, Int::plus)
+            val next = said.getOrNull(i + 1)
+            if (next != null && next != w && tells(next) && w.length + next.length < 24) pairs.merge("$w $next", 1, Int::plus)
+        }
+        fun word(k: String) = spelled.getValue(k).maxBy { it.value }.key
+        // A word has to come up more often in a long text, so a passing one doesn't count.
+        val least = when { said.size < 400 -> 2; said.size < 3_000 -> 3; else -> 5 }
+        val together = pairs.filter { (p, n) -> n >= least && p.split(' ').all { n * 2 >= count.getValue(singular(it)) } }
+        val inPairs = together.keys.flatMap { it.split(' ') }.map(::singular).toSet()
+        val often = (together.toList() + count.filter { (k, n) -> n >= least && k !in inPairs }.map { word(it.key) to it.value }).sortedByDescending { it.second }.map { it.first }
+        return Told(often.take(PICKED * 2), if (said.size < 400) count.filter { it.value < least && it.key.length > 4 }.keys.map(::word) else emptyList())
+    }
+    private val APART = Regex("[.!?;:,|()\\[\\]\\n\"]+")
+    private const val MOST_READ = 200_000
+
+    /**
+     * What a piece of code says to the people who use it: its title, headings, buttons and other words on the page, the
+     * sentences in its script and its comments. Not its names, tags, colours or addresses.
+     */
+    fun saidInCode(code: String, ending: String): String {
+        val raw = code.take(MOST_READ * 2)
+        val out = StringBuilder()
+        fun script(t: String) {
+            COMMENT.findAll(t).forEach { m -> m.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.let { out.append(it).append(" . ") } }
+            STRING.findAll(t).map { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }.orEmpty().replace(TAG, " ").replace(Regex("\\$\\{[^\\}]*\\}|\\\\."), " ") }
+                .filter { s -> SENTENCE.matches(s.trim()) }.forEach { out.append(it).append(" . ") }
+            JSX.findAll(t).forEach { out.append(it.groupValues[1]).append(" . ") }
+        }
+        if (ending.lowercase() !in setOf("html", "htm")) script(raw)
+        else {
+            SCRIPT.findAll(raw).forEach { if (it.groupValues[1].length < MOST_READ && !it.groupValues[1].startsWith("data:")) script(it.groupValues[1]) }
+            SHOWN.findAll(raw).forEach { out.append(it.groupValues[1]).append(" . ") }
+            out.append(raw.replace(SCRIPT, " ").replace(STYLE, " ").replace(TAG, " ").replace(Regex("&[a-z#0-9]+;"), " "))
+        }
+        return out.toString()
+    }
+    private val SCRIPT = Regex("(?is)<script\\b[^>]*>(.*?)</script>")
+    private val STYLE = Regex("(?is)<style\\b.*?</style>")
+    private val TAG = Regex("(?s)<[^>]*>")
+    private val SHOWN = Regex("(?i)\\b(?:alt|title|placeholder|aria-label|content)\\s*=\\s*\"([^\"]{4,200})\"")
+    private val COMMENT = Regex("(?s)/\\*(.{4,600}?)\\*/|(?m)(?:^|\\s)//([^\\n]{4,200})|(?m)^\\s*#([^\\n]{4,200})")
+    private val STRING = Regex("\"([^\"\\n]{4,300})\"|'([^'\\n]{4,300})'|`([^`]{4,2000})`")
+    /** Words as people write them: a capital at the start or a space inside, and nothing that belongs to code. */
+    private val SENTENCE = Regex("(?s)(?=[A-Z]|\\S+\\s)[^{}=;<>_#/\\\\]*[A-Za-z]{3}[^{}=;<>_#/\\\\]*")
+    private val JSX = Regex(">\\s*([A-Z][A-Za-z ,.!?']{3,120})\\s*</")
     private const val OWN_WORDS = 3
     /** Every code pin starts with these (Master, 23 Dec). */
     private val CODE_PIN = listOf("technology", "code")
@@ -198,15 +258,37 @@ object Hashtags {
         "html" to "web pages", "htm" to "web pages", "jpg" to "pictures", "jpeg" to "pictures", "png" to "pictures", "webp" to "pictures", "gif" to "pictures",
         "json" to "data", "csv" to "data", "xlsx" to "spreadsheets", "pptx" to "presentations", "ppsx" to "presentations",
     )
-
-    private val listed: Set<String> by lazy { all.toSet() }
-    /** Every hashtag of the list by its letters alone, however it is spaced, and by the words that mean it (hashtags-same.txt). */
-    private val byLetters: Map<String, String> by lazy {
-        lines("hashtags-same.txt").flatMap { line -> line.substringAfter(':').split(',').map { words(it).joinToString("") to line.substringBefore(':').trim() } }.toMap() +
-            all.associateBy { words(it).joinToString("") }
+    /** Words that say nothing about what a file is about. */
+    private val PLAIN = """about above after again against almost along already also although always among another anything around asked
+        away back because been before began behind being below best better between both came cannot come comes could does doing done down
+        during each either else enough even ever every everything file files find first found from full gave getting give given goes
+        going gone good great have having here hers himself however into itself just keep kept knew know known large last later least left less
+        like little long look looked made make makes making many maybe mean might more most much must myself name near need needs never
+        next nothing often once only onto open opened other others ourselves over page pages part people perhaps please quite rather really
+        right said same says section should show shows since small some someone something sometimes soon still such sure take taken takes
+        tell than that their theirs them themselves then there these they thing things think this those though thought through time times
+        together told took toward tried turn turned under until upon used using very want wanted wants well went were what whatever when where
+        whether which while whole whom whose will with within without work would write year years your yours yourself untitled document
+        download final copy draft scan image picture chapter figure table
+        screenshot photo unit index main test early late report slide deck first second third three four five six seven eight nine""".split(Regex("\\s+")).toSet()
+    /** Every hashtag by its folded words, and the other words for some of them (hashtags-same.txt): "tech" is "technology". */
+    /** The words of buttons, code and everyday talk: they come up in any file. */
+    private val SMALL = """able across actually added adding address agree allow allowed always amount answer appear apply area available bold bottom browser button
+        buttons cancel case center change changed changes check choose class clear click clicked close closed color colors colour column complete contains content continue
+        copied correct count create created current data date dates days default delete details different display does doesn don drag drop each easy edit empty enter error
+        errors especially exactly example export failed false field fields fill fixed flex follow following font form free function generated goal grid group happen hello help
+        helps hide hidden high higher hold home hour hours important include included includes including info input inside instead item items itself label language layout learn less let level line lines
+        link links list lists load loaded loading lower main mark message method middle minute minutes mode month more move moved moving none normal note null number numbers object often okay online
+        option options order output pass past people person place play please point points possible press pressed previous product provide question random range ready reason refresh remove
+        reset result results return round rows run running save saved screen script scroll search second seconds select selected send sent serif server service setting settings
+        several shape share short should side simple single size smooth solid sorry sort source space special speed square stack stand stands start started state status step steps stop string strong style submit success
+        support sure swipe switch system talk task text thank thanks today toggle tomorrow total touch true type types understand undefined update updated user users value values version
+        view visible wait walk warning watch ways week weeks welcome width window word words working works world wrong yes yesterday yellow green blue black white orange purple pink grey gray transparent""".split(Regex("\\s+")).toSet()
+    private val byWords: Map<String, String> by lazy {
+        val same = lines("hashtags-same.txt").flatMap { line -> line.substringAfter(':').split(',').map { words(it).joinToString(" ") to line.substringBefore(':').trim() } }.toMap()
+        val by = same + all.associateBy { words(it).joinToString(" ") }
+        by.mapKeys { it.key.replace(" ", "") } + by // "studynotes" is "study notes"
     }
-    /** The hashtag a word stands for: "tech" is "technology", "studynotes" is "study notes". Any other stays as it is. */
-    fun main(tag: String): String = byLetters[words(tag).joinToString("")] ?: byLetters[words(tag.filterNot { it.isWhitespace() }).joinToString("")] ?: tag
 
     private val WORD = Regex("[a-z0-9]+")
     private fun words(s: String): List<String> = WORD.findAll(Text.normalize(s)).map { singular(it.value) }.toList()
