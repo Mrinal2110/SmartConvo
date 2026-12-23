@@ -430,6 +430,8 @@ svg.lok .sh{transform-origin:17px 11px;transform:translateY(-4px) rotate(28deg);
 [data-do=upd] .two{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}[data-do=upd] small{white-space:normal;text-align:left;max-width:none}
 .phone .pf3 .nums{display:flex;justify-content:space-between;gap:6px}.phone .pf3 .nums b{font-size:30px}
 
+/* the page underneath keeps its full height while another slides over it */
+.phone>.gone{position:absolute;inset:0;isolation:isolate;background:var(--bg)}
 </style></head><body>
 <header class="head"><h1>Dory 0.9.95 design</h1>
 <div class="seg" id="mode" role="group" aria-label="What to show"><button data-v="app" aria-pressed="true">App</button><button data-v="console" aria-pressed="false">Console</button></div>
