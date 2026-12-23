@@ -4,10 +4,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
 from smartcloud import app as appmod
-from smartcloud.auth import check_app
+from smartcloud.auth import RateLimiter, check_app, limiter
 
 client = TestClient(appmod.app)
-DOC = {"X-SC-Consent": "document,question"}
 
 
 def test_health():
@@ -15,37 +14,34 @@ def test_health():
     assert client.get("/health").json() == {"ok": True}
 
 
-def test_consent_required():
-    body = {"schema_version": 1, "app_version": "0.9.3", "question": "what is the total rent"}
-    assert client.post("/v1/interpret", json=body).status_code == 403
-    assert client.post("/v1/interpret", json=body, headers=DOC).json()["operation"] == "SUM"
-
-
 def test_removed_routes_are_gone():
-    for path in ("/v1/expand", "/v1/research", "/v1/read", "/v1/verify", "/v1/solve", "/v1/simplify", "/v1/recover", "/v1/knowledge"):
-        assert client.post(path, json={}, headers=DOC).status_code == 404
+    for path in ("/v1/expand", "/v1/research", "/v1/read", "/v1/verify", "/v1/solve", "/v1/simplify", "/v1/recover", "/v1/knowledge",
+                 "/v1/interpret", "/v1/signal", "/v1/c/answer-reports"):
+        assert client.post(path, json={}).status_code == 404
+    for path in ("/admin", "/v1/packs/latest/manifest.json", "/v1/c/answer-reports"):
+        assert client.get(path).status_code == 404
 
 
-def test_signal_needs_learning_consent():
-    body = {"install": "abcdef123456", "kind": "recovered", "question": "rent for Priya?", "strategy": "wordnet:a->b"}
-    assert client.post("/v1/signal", json=body, headers=DOC).status_code == 403
-    assert client.post("/v1/signal", json=body, headers={"X-SC-Consent": "learning"}).status_code == 202
-    stored = appmod.store().recent()[-1]
-    assert stored.question == "rent for <name>?"
+def _limited():
+    """An address behind the same limit as the public pages (30 a minute, 10 at once)."""
+    from fastapi import Depends, FastAPI
+    app = FastAPI()
+    app.get("/x", dependencies=[Depends(limiter(RateLimiter(per_minute=30, burst=10)))])(lambda: {"ok": True})
+    return TestClient(app)
 
 
 def test_rate_limit():
-    codes = [client.post("/v1/interpret", json={"schema_version": 1, "app_version": "0.9.3", "question": "rent"},
-                         headers={**DOC, "X-SC-Install": "rl-test"}).status_code
-             for _ in range(15)]
+    c = _limited()
+    codes = [c.get("/x", headers={"X-SC-Install": "rl-test"}).status_code for _ in range(15)]
     assert 429 in codes
 
 
 def test_a_new_install_id_does_not_reset_the_limit():
     """The address the platform adds last counts, not what the caller writes before it."""
+    c = _limited()
+
     def call(i, last):
-        return client.post("/v1/interpret", json={"schema_version": 1, "app_version": "0.9.3", "question": "rent"},
-                           headers={**DOC, "X-SC-Install": f"new-{i}", "X-Forwarded-For": f"10.0.0.{i % 250}, {last}"}).status_code
+        return c.get("/x", headers={"X-SC-Install": f"new-{i}", "X-Forwarded-For": f"10.0.0.{i % 250}, {last}"}).status_code
     codes = [call(i, "203.0.113.7") for i in range(140)]
     assert codes[0] != 429 and codes[-1] == 429
     assert call(1, "203.0.113.8") != 429

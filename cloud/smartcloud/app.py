@@ -1,64 +1,23 @@
-"""SmartConvo cloud helper: the "secondary intelligence". CPU only, no generative model.
+"""dore's server: accounts, posts and files, hashtags, saving, following, comments and reports.
 
-0.9.3: the phone answers every question itself, from documents that never leave it. This service
-interprets a redacted question into a plan the phone runs (/v1/interpret), takes scrubbed learning
-signals (/v1/signal) and serves signed update packs. Communities routes load when enabled. Nothing
-a user sends is stored, except scrubbed learning signals when the user has agreed to "learning".
+CPU only, no AI model. The files in My Space stay on the phone; only what a person posts comes here. Answering
+questions about files is parked on the branch parked/question-answering, with its server parts.
 """
 
 import os
-from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
 
-from . import packs
-from .auth import RateLimiter, consent, limiter, require_app
-from .interpret import OPERATIONS, NotRedacted, interpret
-from .signals import Signal, open_store
-
-PUBLISHED_PACK = Path(os.environ.get("SC_PUBLISHED_PACK", Path(__file__).resolve().parent.parent / "packs" / "published"))
+from .auth import RateLimiter, limiter
 
 app = FastAPI(title="dore", version="0.9.4", docs_url=None, redoc_url=None, openapi_url=None)
 light = limiter(RateLimiter(per_minute=30, burst=10))
-_store = None
-
-
-def store():
-    global _store
-    if _store is None:
-        _store = open_store()
-    return _store
-
-
-class InterpretIn(BaseModel):
-    schema_version: int = Field(ge=1, le=1)
-    app_version: str = Field(max_length=20)
-    locale: str = Field(default="en-IN", max_length=12)
-    question: str = Field(min_length=1, max_length=300)
-    supported_operations: list[str] = Field(default_factory=list, max_length=len(OPERATIONS))
-
-
-class SignalIn(BaseModel):
-    install: str = Field(max_length=64)
-    kind: str = Field(max_length=20)
-    question: str = Field(max_length=300)
-    strategy: str = Field(default="", max_length=80)
-    doc_kind: str = Field(default="other", max_length=20)
-    lang: str = Field(default="en", max_length=8)
-    app_version: int = 0
-    intent: str = Field(default="", max_length=30)
-    confidence: float = -1.0
-
 
 if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off until the project exists
     from .communities import access, api, config, legal, pages, people, social, tagstore
     app.include_router(api.jobs)
     for part in (api, access, social, people, pages, tagstore):
         app.include_router(part.router, dependencies=[Depends(access.check)])
-    from .answer_review import router as admin_router  # kit 23: Answer review page for moderators
-    app.include_router(admin_router)
 
     # The testers' QR code (Master, 20 Dec): scan, and the newest tester APK downloads straight away. No sign-in,
     # no GitHub: a redirect to a 10-minute link to the APK CI put in the Community bucket (app/latest.json).
@@ -97,37 +56,3 @@ if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off 
 @app.get("/healthz")
 def health() -> dict:
     return {"ok": True}
-
-
-@app.post("/v1/interpret", dependencies=[Depends(require_app), Depends(light), Depends(consent("question"))])
-def interpret_route(body: InterpretIn) -> dict:
-    """One call: operation plan, conditions, aliases, search variants and the checks the phone must run.
-    Only a redacted question is accepted ([AMOUNT_1], [NAME_1], ...); nothing is stored or logged."""
-    try:
-        return interpret(body.question, body.supported_operations or None)
-    except NotRedacted:
-        raise HTTPException(422, "not_redacted")
-
-
-@app.post("/v1/signal", status_code=202,
-          dependencies=[Depends(require_app), Depends(light), Depends(consent("learning"))])
-def signal_route(body: SignalIn) -> dict:
-    """What failed and what fixed it, scrubbed. Feeds the reviewed update packs."""
-    try:
-        s = Signal.from_request(body.model_dump())
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-    store().add(s)
-    return {"accepted": True}
-
-
-@app.get("/v1/packs/latest/{name}", dependencies=[Depends(light)])
-def pack_file(name: str):
-    """The current reviewed pack. Public data (no user content), signed; the app checks the signature."""
-    if name not in packs.PACK_FILES + ("manifest.json", "manifest.sig"):
-        raise HTTPException(404, "no such file")
-    path = PUBLISHED_PACK / name
-    if not path.exists():
-        raise HTTPException(404, "no pack published yet")
-    return FileResponse(path, media_type="application/json" if name.endswith(".json") else "text/plain",
-                        headers={"Cache-Control": "public, max-age=3600"})

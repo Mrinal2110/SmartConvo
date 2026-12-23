@@ -222,9 +222,9 @@ OPEN = {
     "DELETE /communities/{cid}/follow", "DELETE /people/{username}/follow", "DELETE /people/{username}/friend",
     "DELETE /publications/{pid}", "DELETE /publications/{pid}/files/{file}", "DELETE /questions/{qid}", "DELETE /discussions/{did}", "DELETE /publications/{pid}/useful",
     "DELETE /publications/{pid}/repost", "DELETE /communities/{cid}/poster",
-    "POST /reports", "POST /answer-reports",
+    "POST /reports",
     # Staff only, checked on their own.
-    "POST /moderation", "GET /moderation/reports", "GET /answer-reports", "POST /answer-reports/{rid}/review", "GET /usage/summary",
+    "POST /moderation", "GET /moderation/reports", "GET /usage/summary",
 }
 # Before the details are given the person may only look at Home's first posts (Bru, 22 Dec; GET /posts keeps to the limit
 # itself) and the pictures on them. Opening a file, saving, the bulb, Repost and comments all ask for the details.
