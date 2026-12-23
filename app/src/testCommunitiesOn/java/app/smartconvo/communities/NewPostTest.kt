@@ -69,6 +69,7 @@ class NewPostTest {
 
     @Before fun setUp() {
         FakeAndroidKeyStore.install()
+        app.smartconvo.ui.Keywords.cloud = null  // another test may have left its own list
         Dore.verified.value = true
         val app = ApplicationProvider.getApplicationContext<Application>()
         HomeCache.clear(app); SpaceFiles.init(app); SpaceFiles.use("me"); Posted.init(app); Posted.use("me"); NewPost.use("me"); NewPost.clear(); Posting.forget()
@@ -199,6 +200,9 @@ class NewPostTest {
     @Test fun aPostThatDidntGoOutComesBack() {
         refuse = ApiError(503, "dore is busy reading other files, try again in a minute")
         show(); page(); NewPost.add(file("a.txt", notes)); wait(5); upload(); NewPost.description = "Notes"; wait(2)
+        assertTrue("nothing in the file says what it is about", NewPost.tags.isEmpty())
+        tap("Post"); rule.onNodeWithText("Keep at least one hashtag").assertExists()
+        NewPost.addTag("ShopNotes"); wait(2)
         tap("Post"); wait(10); shot("failed"); rule.onNodeWithText("Couldn't post").assertExists()
         tap("Open it again")
         assertEquals("Notes", NewPost.description); assertEquals(PostStep.READY, NewPost.step)
