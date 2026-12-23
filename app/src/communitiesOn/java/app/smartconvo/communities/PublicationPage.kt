@@ -5,7 +5,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -74,12 +73,9 @@ import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Overline
 import app.smartconvo.ui.Pill
-import app.smartconvo.ui.PillButton
-import app.smartconvo.ui.QuietButton
 import app.smartconvo.ui.SHEET_SHAPE
 import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
-import app.smartconvo.ui.Tint
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

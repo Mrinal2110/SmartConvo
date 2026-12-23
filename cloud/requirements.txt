@@ -3,7 +3,6 @@ fastapi==0.168.0
 uvicorn==0.40.0
 httpx==0.28.1
 pypdfium2==5.15.2           # Communities: text of published PDFs (Apache-2.0 / BSD-3)
-symspellpy==6.10.2          # spelling correction (MIT)
 nltk==3.10.4                # WordNet reader only (Apache-2.0); WordNet data is fetched at image build
 pynacl==1.6.2               # Ed25519 signing of update packs (Apache-2.0)
 pyjwt[crypto]==2.15.1       # Firebase App Check token check

@@ -338,7 +338,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun createFolder(name: String, docIds: Collection<String>) = editFolders { it.create(name, docIds) }
     fun renameFolder(id: String, name: String) = editFolders { it.rename(id, name) }
     fun addToFolder(id: String, docIds: Collection<String>) = editFolders { it.add(id, docIds) }
-    fun removeFromFolder(id: String, docIds: Collection<String>) = editFolders { it.remove(id, docIds) }
     fun deleteFolder(id: String) = editFolders { it.delete(id) }
 
     /** A place to open when the app is brought up from outside (Share or Open with: My Space). */

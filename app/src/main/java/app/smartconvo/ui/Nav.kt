@@ -5,25 +5,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -187,9 +180,6 @@ fun MainScreen(vm: AppViewModel) {
                             UploadDrawer(spaceFlight(vm, goneBatch, { goneBatch = it }, { picker.launch(PICK_MIMES) }), Modifier.align(Alignment.TopCenter)) {
                                 goneBatch = batchKey(vm)
                             }
-                            // The AI ink button (Master, 20 Dec): bottom left on the dock row, only for admins and the
-                            // usernames picked in Console. Hidden while typing, like the dock and the +; not on pages opened on top.
-                            InkGate.settings?.let { ink -> InkButton(ink, show = !typing && !vm.busy && vm.loadError == null) }
                             // The round + beside the dock on My Space and Community (Bru, 19 Dec): what can be added there.
                             var plusOpen by remember { mutableStateOf(false) }
                             val place = pager.targetPage

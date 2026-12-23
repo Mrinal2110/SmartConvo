@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Nocturne kit icon (Assets/Icons/end.svg): 24-unit grid, rounded 1.7 stroke, tinted by the caller. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M 2 14 q 10 -10 20 0 l -3 4 -5 -3 v -2 h -4 v 2 l -5 3 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-</vector>
