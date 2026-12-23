@@ -14,7 +14,7 @@ from ..auth import RateLimiter, limiter, require_app
 from ..communities import access, audit, backend, config
 from ..communities.api import KIND_PATTERN, ModerateIn, apply_moderation, all_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
-from . import analytics, audience, demo, grants, official, users
+from . import analytics, audience, demo, grants, official, safety, users
 from .auth import Staff, admin_fresh, admin_only, any_staff, scheduler_job
 
 LIMIT = RateLimiter(per_minute=120, burst=40)  # per client address; staff are few, this only stops runaway loops
@@ -22,6 +22,7 @@ router = APIRouter(prefix="/v1/admin", dependencies=[Depends(require_app), Depen
 router.include_router(official.router)
 router.include_router(demo.router)
 router.include_router(grants.router)
+router.include_router(safety.router)
 PAGE = 50
 
 
@@ -262,7 +263,7 @@ def tick_later(cid: str, s: Staff = Depends(any_staff)) -> dict:
 
 
 @router.get("/library/publications")
-def library_publications(status: str | None = Query(default=None, pattern="^(draft|ready|hidden|removed|withdrawn|failed)$"),
+def library_publications(status: str | None = Query(default=None, pattern="^(draft|waiting|ready|hidden|removed|withdrawn|failed)$"),
                          q: str | None = Query(default=None, max_length=60),
                          community_id: str | None = Query(default=None, max_length=40),
                          cursor: str | None = Query(default=None, max_length=40),
@@ -405,11 +406,9 @@ def disable_user(uid: str, body: ReasonIn, s: Staff = Depends(admin_only)) -> di
     users.require_target(uid, s.uid)
     if not body.reason.strip():
         raise HTTPException(422, "say why")
-    from firebase_admin import auth
     be = backend.get()
     _user_or_404(uid)
-    auth.update_user(uid, disabled=True, app=be.app)
-    auth.revoke_refresh_tokens(uid, app=be.app)
+    users.close_account(be, uid)
     audit.write(be.db, s.uid, s.role, "user.disable", "user", uid, body.reason, before=False, after=True)
     return {"ok": True, "disabled": True}
 
@@ -421,6 +420,7 @@ def enable_user(uid: str, body: ReasonIn, s: Staff = Depends(admin_only)) -> dic
     be = backend.get()
     _user_or_404(uid)
     auth.update_user(uid, disabled=False, app=be.app)
+    be.db.collection("users").document(uid).set({"posting_paused": []}, merge=True)  # an alarm may have closed it
     audit.write(be.db, s.uid, s.role, "user.enable", "user", uid, body.reason, before=True, after=False)
     return {"ok": True, "disabled": False}
 

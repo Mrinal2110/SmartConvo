@@ -26,7 +26,8 @@ function Contents({ pid }: { pid: string }) {
   if (p.kind === "text") return <pre className="quote pre">{p.text}</pre>;
   if (p.mime === "application/pdf") return <Pdf url={p.url} />;
   if (p.mime.startsWith("image/")) return <div className="pages"><img src={p.url} alt={p.title} referrerPolicy="no-referrer" /></div>;
-  if (p.mime === "text/plain") return <RemoteText url={p.url} />;
+  // Web pages and code are only ever shown as their text here, never run.
+  if (p.mime.startsWith("text/") || CODE.has(p.mime)) return <RemoteText url={p.url} />;
   return <p className="meta">This type of file can’t be shown here.</p>;
 }
 
@@ -37,6 +38,7 @@ function RemoteText({ url }: { url: string }) {
   return <pre className="quote pre">{q.data}</pre>;
 }
 
+const CODE = new Set(["application/json", "application/javascript", "application/x-python"]);
 const MAX_PAGES = 20;
 
 function Pdf({ url }: { url: string }) {
