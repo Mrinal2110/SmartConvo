@@ -132,11 +132,15 @@ internal object NewPost {
     }
 
     /** The small picture of the post's main file, as it looks when it is opened. A web page or code is drawn by [StillMaker]. */
-    private suspend fun stillOf(first: Picked): ByteArray? = runCatching {
-        if (runsCode(first.ending)) StillMaker.make(first) else stillOf(lead!!.open)
+    private suspend fun stillOf(first: Picked, supplies: Supplies): ByteArray? = runCatching {
+        if (runsCode(first.ending)) StillMaker.make(first, supplies) else stillOf(lead!!.open)
     }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
-    fun upload() {
+    /** What the web pages among [files] name, by the file's place in the post. */
+    private suspend fun suppliesOf(context: Context, files: List<Picked>): Map<Int, Supplies> = files.withIndex().filter { it.value.ending in setOf("html", "htm", "js") }
+        .associate { (i, f) -> i to Suppliers.gather(context, withContext(Dispatchers.Default) { OpenedFile.livePage(context, f.ending, f.bytes) }) }
+
+    fun upload(context: Context) {
         if (step != PostStep.FILES || items.isEmpty() || needsMain) return
         if (askRights && !rights) { UndoNote.show("Tick the promise first"); return }
         step = PostStep.SENDING; progress = 0f; says = "Uploading 0%"
@@ -144,12 +148,15 @@ internal object NewPost {
             try {
                 val files = withContext(Dispatchers.Default) { sending() }
                 val first = files.first()
-                val still = scope.async { stillOf(first) }
+                val supplies = suppliesOf(context.applicationContext, files)
+                val still = scope.async { stillOf(first, supplies[0] ?: Supplies.NONE) }
                 val draft = Api.startPost(
                     community, titleOf(first.name), files.map { PickedFile(titleOf(it.name), it.mime, it.bytes) },
                     PublishOptions(description = description.trim(), pages = first.pages, contents = first.contents, allowSaving = null), rights,
                 ) { p -> scope.launch { if (step == PostStep.SENDING && p.sent > progress) { progress = p.sent; says = "Uploading ${(p.sent * 100).toInt()}%" } } }
                 sent = draft
+                // Without them the page would open broken for everyone else, so a failure here is a failed upload.
+                supplies.filterValues { !it.isEmpty }.forEach { (i, s) -> Api.putSupplies(draft.id, i, withContext(Dispatchers.Default) { s.pack() }) }
                 askRights = false
                 kotlinx.coroutines.withTimeoutOrNull(STILL_WAIT) { still.await() }?.let { Api.putCover(draft.id, it, "image/webp") }
                 still.cancel(); StillMaker.done()
@@ -163,6 +170,7 @@ internal object NewPost {
                 step = PostStep.READY
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) {
+                sent?.let { p -> scope.launch { Api.drop(p.id) } }
                 sent = null; step = PostStep.FILES; progress = 0f
                 if (e is ApiError && e.code == 422 && !rights && e.message.orEmpty().startsWith("confirm that you own")) askRights = true
                 else UndoNote.show((e as? ApiError)?.message ?: "Can't reach dore right now. Check your connection.")

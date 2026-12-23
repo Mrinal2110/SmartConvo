@@ -282,7 +282,7 @@ object CommunitiesEntry {
     val usageShared: Boolean get() = analytics
     suspend fun signOut(context: android.content.Context) = Dore.signOut(context)
     /** Deletes the account on the server, then [wipe] clears this account's data on the phone, then signs out. */
-    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Dore.deleteAccount(context) { Saves.erase(); SpaceFiles.erase(); Posted.erase(); NewPost.clear(); wipe() }
+    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Dore.deleteAccount(context) { Saves.erase(); SpaceFiles.erase(); Posted.erase(); NewPost.clear(); Suppliers.erase(context); wipe() }
 
     /**
      * Settings row for DoRe staff only: opens DoRe Console in the browser, where the person signs in with

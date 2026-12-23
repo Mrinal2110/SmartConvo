@@ -101,11 +101,11 @@ private fun fitted(wide: Int, high: Int, draw: (Canvas, Int, Int) -> Unit): Bitm
 
 /** Draws a web page, or code wrapped in one, in the sealed box and takes its picture. */
 internal object StillMaker {
-    internal class Ask(val file: Picked, val answer: CompletableDeferred<ByteArray?> = CompletableDeferred())
+    internal class Ask(val file: Picked, val supplies: Supplies, val answer: CompletableDeferred<ByteArray?> = CompletableDeferred())
     var now by mutableStateOf<Ask?>(null)
         private set
 
-    suspend fun make(file: Picked): ByteArray? = Ask(file).also { now = it }.answer.await()
+    suspend fun make(file: Picked, supplies: Supplies = Supplies.NONE): ByteArray? = Ask(file, supplies).also { now = it }.answer.await()
     fun done() { now?.answer?.complete(null); now = null }
 }
 
@@ -138,7 +138,7 @@ private fun StillPage(ask: StillMaker.Ask) {
     }
     Box(Modifier.fillMaxSize().clipToBounds().clearAndSetSemantics {}, contentAlignment = Alignment.TopCenter) {
         AndroidView(
-            factory = { c -> SealedWeb(c, page, opened = { there = true }, stopped = { _, _ -> ask.answer.complete(null) }).also { it.big = true; web = it } },
+            factory = { c -> SealedWeb(c, page, ask.supplies, opened = { there = true }, stopped = { _, _ -> ask.answer.complete(null) }).also { it.big = true; web = it } },
             onRelease = { it.close() }, modifier = Modifier.requiredSize(330.dp, 440.dp).background(androidx.compose.ui.graphics.Color.White),
         )
     }

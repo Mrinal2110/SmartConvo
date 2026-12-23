@@ -235,7 +235,7 @@ OPEN = {
 PREVIEW = {"GET /posts", "GET /hashtags"}
 PREVIEW_POST = {"GET /publications/{pid}/cover"}
 HOME = {
-    "GET /feed", "GET /me/activity", "GET /publications/{pid}", "GET /publications/{pid}/download",
+    "GET /feed", "GET /me/activity", "GET /publications/{pid}", "GET /publications/{pid}/download", "GET /publications/{pid}/supplies",
     "PUT /publications/{pid}/save", "PUT /publications/{pid}/view", "GET /publications/{pid}/passages",
     "GET /publications/{pid}/discussions", "PUT /publications/{pid}/useful", "PUT /publications/{pid}/repost",
     # Posting is open to everyone who gave their details (Mrinal, 23 Dec), on their own page; and a poster can be looked
@@ -246,7 +246,7 @@ HOME = {
 # The steps after a post is started. On a person's own page they open with the details, in a community with Community.
 FINISH = {
     "POST /publications/{pid}/upload-error", "PUT /publications/{pid}/content", "POST /publications/{pid}/publish",
-    "PUT /publications/{pid}/cover",
+    "PUT /publications/{pid}/cover", "PUT /publications/{pid}/supplies",
 }
 COMMUNITY = {
     "GET /discover", "GET /search", "POST /communities", "GET /communities/{cid}", "GET /handles/{handle}",

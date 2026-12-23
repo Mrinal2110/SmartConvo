@@ -198,7 +198,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
                     }
                     post.items.isEmpty() -> UndoNote.show("Add a file first")
                     post.needsMain -> UndoNote.show("Tap the main file first")
-                    else -> { UndoNote.clear(); post.upload() }
+                    else -> { UndoNote.clear(); post.upload(host.vm.getApplication()) }
                 }
             }
             if (post.step == PostStep.SENDING) Box(
@@ -273,7 +273,7 @@ private fun FilesRow(host: CommunitiesHost, busy: Boolean, reading: Boolean, onP
     Row(Modifier.fillMaxWidth().bleed(18.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         post.items.forEach { item ->
             androidx.compose.runtime.key(item) {
-                LaunchedEffect(item) { item.open.open(context, measurer, density) { item.file.bytes } }
+                LaunchedEffect(item) { item.open.open(context, measurer, density, { Suppliers.gather(context, it) }) { item.file.bytes } }
                 val main = post.several && post.main === item
                 val edge = TextHi
                 val shape = RoundedCornerShape(13.dp)
@@ -308,6 +308,17 @@ private fun FilesRow(host: CommunitiesHost, busy: Boolean, reading: Boolean, onP
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(R.drawable.nk_plus), null, Modifier.size(24.dp), tint = Muted); add() }
     }
+    stillMissing(post.items)?.let { Text(it, fontSize = 13.ds, lineHeight = 18.ds, color = Muted, modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
+}
+
+/** What a page asks for that it won't have in dore, so its maker knows before posting. A file added beside it by the same name counts as there. */
+internal fun stillMissing(items: List<PostItem>): String? {
+    val here = items.map { it.file.name.lowercase() }.toSet()
+    val gone = items.flatMap { (it.open.shown as? Shown.Live)?.supplies?.missing.orEmpty() }.distinct()
+        .filter { it.substringBefore('?').trimEnd('/').substringAfterLast('/').lowercase() !in here }
+    if (gone.isEmpty()) return null
+    val names = gone.take(2).joinToString(" and ") { a -> a.substringAfter("://").substringBefore('?').let { if (it.length > 60) it.substringBefore('/') + "/\u2026/" + it.substringAfterLast('/').takeLast(40) else it } }
+    return "This page also asks for $names" + (if (gone.size > 2) " and ${gone.size - 2} more" else "") + ". dore doesn't have that, so that part won't show."
 }
 
 /** From the phone, or one of the person's own My Space files that isn't posted yet: the six newest. */

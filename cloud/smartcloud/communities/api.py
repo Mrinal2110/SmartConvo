@@ -7,10 +7,12 @@ leaks), 409 conflict or duplicate, 422 invalid, 429 limit reached.
 """
 
 import hashlib
+import io
 import json
 import logging
 import os
 import uuid
+import zipfile
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
@@ -212,9 +214,11 @@ def blob_paths(p: dict) -> list[str]:
 
 
 def all_paths(pid: str, p: dict) -> list[str]:
-    """Everything stored for a post: its files, the text read from them (blocks.json) and the cover picture."""
+    """Everything stored for a post: its files, the text read from them (blocks.json), the cover picture and what its web
+    pages bring along (supplies)."""
     base = f"communities/{p['community_id']}/publications/{pid}"
-    return list(dict.fromkeys([*blob_paths(p), f"{base}/blocks.json", p.get("cover_path") or f"{base}/cover"]))
+    return list(dict.fromkeys([*blob_paths(p), f"{base}/blocks.json", p.get("cover_path") or f"{base}/cover",
+                               *(f"{base}/supplies-{k[1:]}" for k in sorted(p.get("supplies") or {}))]))
 
 
 def files_out(d: dict) -> list[dict]:
@@ -900,6 +904,59 @@ async def upload_content(pid: str, request: Request, file: int = Query(default=0
     return {"ok": True}
 
 
+SUPPLIES_MAX = 13 * 1024 * 1024
+RUNS = {"text/html", "text/javascript", "application/javascript", "application/x-javascript"}
+
+
+def _supplies_ok(data: bytes) -> bool:
+    """The packet the app makes: a list and at most 300 files. Nothing here opens or runs what is in it; a phone does, in
+    its sealed box, and only for the page it belongs to."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            rows = z.infolist()
+            return ("list.json" in z.namelist() and len(rows) <= 301 and sum(r.file_size for r in rows) <= SUPPLIES_MAX
+                    and all(r.filename == "list.json" or r.filename.isdigit() for r in rows))
+    except (zipfile.BadZipFile, ValueError, NotImplementedError):
+        return False
+
+
+@router.put("/publications/{pid}/supplies", max_body_size=MAX_FILE_BODY)
+async def put_supplies(pid: str, request: Request, file: int = Query(default=0, ge=0, le=MAX_FILES - 1),
+                       c: Caller = Depends(full_account)) -> dict:
+    """The common tools (design, fonts, charts) a web page in the post names, fetched once by its maker's phone, so readers'
+    phones never go to those sites. The page itself stays as it was made. Only while the post is a draft."""
+    be = backend.get()
+    db = be.db
+    ref = db.collection("publications").document(pid)
+    p = ref.get().to_dict()
+    if p is None or not _is_admin(_community(db, p["community_id"]), c.uid):
+        raise HTTPException(404, "publication not found")
+    if p["status"] != "draft" or p["kind"] != "file":
+        raise HTTPException(409, "this publication isn't waiting for a file")
+    extra = p.get("files") or []
+    if file > len(extra):
+        raise HTTPException(404, "this post has no such file")
+    if (extra[file - 1] if file else p)["mime"] not in RUNS:
+        raise HTTPException(422, "only a web page brings anything along")
+    data = await request.body()
+    if len(data) > SUPPLIES_MAX or not _supplies_ok(data):
+        raise HTTPException(422, "that isn't what a page brings along")
+    ref.update({f"supplies.f{file}": len(data)})  # first, so it is found again when the post is taken down
+    be.write_blob(f"communities/{p['community_id']}/publications/{pid}/supplies-{file}", data, "application/zip")
+    return {"ok": True}
+
+
+@router.get("/publications/{pid}/supplies")
+def get_supplies(pid: str, file: int = Query(default=0, ge=0, le=MAX_FILES - 1), c: Caller = Depends(caller)) -> dict:
+    be = backend.get()
+    _, p = _readable(be.db, pid, c)
+    still_there(p, file)
+    if f"f{file}" not in (p.get("supplies") or {}):
+        raise HTTPException(404, "this file brings nothing along")
+    return {"url": be.download_url(f"communities/{p['community_id']}/publications/{pid}/supplies-{file}"),
+            "expires_in": backend.SIGNED_URL_MINUTES * 60}
+
+
 class PublishIn(BaseModel):
     """What the person settled after the files went up. Left out: as the post was started with."""
     description: str | None = Field(default=None, max_length=600)
@@ -1164,8 +1221,10 @@ def delete_file(pid: str, file: int, c: Caller = Depends(full_account)) -> dict:
     base = f"communities/{p['community_id']}/publications/{pid}"
     ref.update({f"files_gone.f{file}": _now()})  # first: nothing hands out a link to a file that is going
     be.delete_blob(p["storage_path"] if file == 0 else extra[file - 1]["storage_path"])
-    change = {f"{k}.f{file}": fs.DELETE_FIELD for k in ("file_words", "file_facts", "file_keywords", "file_saves")
+    change = {f"{k}.f{file}": fs.DELETE_FIELD for k in ("file_words", "file_facts", "file_keywords", "file_saves", "supplies")
               if f"f{file}" in (p.get(k) or {})}
+    if f"f{file}" in (p.get("supplies") or {}):
+        be.delete_blob(f"{base}/supplies-{file}")
     if file == 0:  # its stored text and the picture of its first page go too
         be.delete_blob(f"{base}/blocks.json")
         if p.get("cover_path"):

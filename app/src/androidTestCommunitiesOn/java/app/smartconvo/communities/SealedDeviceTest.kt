@@ -69,12 +69,12 @@ class SealedDeviceTest {
         android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP).chunked(3000).forEachIndexed { i, part -> Log.i("DEVICESHOT", "$name $i $part") }
     }
 
-    private fun open(ending: String, data: ByteArray): OpenedFile {
+    private fun open(ending: String, data: ByteArray, supplies: suspend (ByteArray) -> Supplies = { Supplies.NONE }): OpenedFile {
         val file = OpenedFile("k", ending) { attempt = it }
         rule.setContent {
             SmartConvoTheme(false) {
                 val context = LocalContext.current; val density = LocalDensity.current; val measurer = rememberTextMeasurer()
-                LaunchedEffect(file) { file.open(context, measurer, density) { data } }
+                LaunchedEffect(file) { file.open(context, measurer, density, supplies) { data } }
                 Box(Modifier.fillMaxSize()) { FileStage(file, grown, 360.dp, 640.dp, "Sample") }
             }
         }
@@ -111,6 +111,48 @@ class SealedDeviceTest {
              t.textContent='got out: '+(out.concat(bridge).join(',')||'nothing')})()</script>""".toByteArray())
         until("the tries", 40) { "got out" in js("t.textContent") }
         shot("sealed"); assertEquals("\"got out: nothing\"", js("t.textContent")); assertEquals(null, f.problem)
+    }
+
+    /** Nine of the ten tools at once, from their own sites, in a page nobody changed. */
+    private val toolPage = """<!doctype html><meta name=viewport content='width=device-width'>
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&amp;display=swap" rel="stylesheet">
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous">
+        <script src="https://cdn.tailwindcss.com"></script><script src="https://code.jquery.com/jquery-3.7.1.min.js"></script><script src="https://unpkg.com/lucide@latest"></script>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+        <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script><script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+        <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+        <body class="bg-slate-900 text-white p-6" style="font-family:Inter"><h1 id=h class="text-3xl font-bold flex gap-2"><i class="fa-solid fa-mug-hot"></i> Tea <i data-lucide="coffee"></i></h1><canvas id=c height=160></canvas><div id=r></div>
+        <script>lucide.createIcons();new Chart(c,{type:'bar',data:{labels:['a','b'],datasets:[{data:[3,5]}]}});ReactDOM.createRoot(r).render(React.createElement('b',null,'React'))</script>
+        <script type=module>import * as T from 'three';import {OrbitControls} from 'three/addons/controls/OrbitControls.js';window.three=T.REVISION+typeof OrbitControls</script>""".toByteArray()
+
+    @Test fun aPageGetsTheToolsItNames() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Suppliers.erase(context)
+        var brought = Supplies.NONE
+        val f = open("html", toolPage) { page -> Suppliers.gather(context, page).also { brought = it } }
+        assertEquals(null, f.problem); assertEquals(emptyList<String>(), brought.missing)
+        val asks = "[getComputedStyle(h).display,!!document.querySelector('svg.lucide'),window.three,jQuery.fn.jquery,gsap.version,typeof p5,Chart.getChart(c)?.config.type,r.textContent," +
+            "[...document.fonts].filter(f=>f.status=='loaded').map(f=>f.family.replace(/\"/g,'')).filter((x,i,a)=>a.indexOf(x)==i).sort().join('+')].join(' ')"
+        rule.runOnUiThread { grown = 1f }
+        runCatching { until("the tools") { js(asks).let { "flex true 160function 3.7.1 3.12.5 function bar React" in it && "Font Awesome 6 Free+Inter" in it } } }.onFailure { throw AssertionError("page says ${js(asks)}, brought ${brought.addresses}", it) }
+        Thread.sleep(800); shot("tools")
+        Log.i("DEVICESHOT", "tools-size ${brought.pack().size}")
+    }
+
+    /** Having tools must not give a page a way out through the sites they came from. */
+    @Test fun toolsAreNoWayOut() {
+        val address = "https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"
+        val held = Supplies(mapOf(address to Supply("text/javascript", "window.got=1".toByteArray()), "https://fonts.googleapis.com/css2?family=Inter" to Supply("text/css", "b{color:red}".toByteArray())))
+        val f = open("html", """<p id=t></p><script src="$address"></script><script>
+            const load=(n,u,k='src')=>new Promise((y,x)=>{const e=document.createElement(n);e.onload=y;e.onerror=x;if(n=='link')e.rel='stylesheet';e[k]=u;document.head.append(e);setTimeout(x,3000)});
+            const tries={fetchHeld:()=>fetch('$address'),fetchSite:()=>fetch('https://cdn.jsdelivr.net/npm/x',{mode:'no-cors'}),post:()=>fetch('$address',{method:'POST',body:'secret',mode:'no-cors'}),
+             query:()=>load('script','$address?secret=1'),other:()=>load('script','https://cdn.jsdelivr.net/npm/lodash@4/lodash.min.js'),picture:()=>load('img','https://cdn.jsdelivr.net/a.png?secret'),
+             sheet:()=>load('link','https://fonts.googleapis.com/css2?family=secret','href').then(()=>{if(![...document.styleSheets].some(s=>{try{return s.cssRules[0]?.styleSheet?.cssRules.length}catch(e){return false}}))throw 0}),
+             socket:()=>new Promise((y,x)=>{const s=new WebSocket('wss://cdn.jsdelivr.net/x');s.onopen=y;s.onerror=x}),
+             frame:()=>new Promise((y,x)=>{const i=document.createElement('iframe');i.onload=()=>{try{i.contentDocument===null?x():x()}catch(e){x()}};i.src='$address';document.body.append(i);setTimeout(x,1500)})};
+            (async()=>{const out=[];for(const k in tries)try{await tries[k]();out.push(k)}catch(e){}t.textContent='tool '+window.got+', got out: '+(out.join(',')||'nothing')})()</script>""".toByteArray()) { held }
+        until("the tries", 60) { "got out" in js("t.textContent") }
+        assertEquals("\"tool 1, got out: nothing\"", js("t.textContent")); assertEquals(null, f.problem)
     }
 
     @Test fun aPageThatWantsThePhonesFilesIsClosed() {
