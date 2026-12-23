@@ -1,6 +1,6 @@
 # dore: start here
 
-Written 22 December 2026, updated 23 December. This is the way in, from any computer or a new Claude session. It says what is live, what is unfinished, what is undecided, and how to build and release. If another note disagrees with this one, this one is newer.
+Written 22 December 2026, updated 23 December. This is the way in, from any computer or a new Claude session. It says what is live, what is unfinished, what is undecided, and how to build and release. `main` is changing quickly: for anything after 23 December, 03:00 UTC, trust the [merged and open pull requests](https://github.com/Mrinal2110/SmartConvo/pulls?q=is%3Apr+sort%3Aupdated-desc) over this note.
 
 ## Continue in a new Claude session
 
@@ -29,7 +29,9 @@ On 23 December the owner parked **answering questions about files** until there 
 
 **Version 0.9.94, since 22 December 2026, from `main` at `bd1160c`.** App (build 118), server, admin panel and database rules all come from that commit, security fixes included. The Community lock (`premium_gate`) is on: only admins and people an admin chooses see Community.
 
-**`main` is ahead of it: 0.9.95, in progress, not released.** Since [PR 72](https://github.com/Mrinal2110/SmartConvo/pull/72) it has no chat, Spotlight, voice questions or answering engine. Phones still have 0.9.94, which does. The server and admin panel keep their answering parts, unchanged and unused by 0.9.95. Not checked yet: a real phone, Community against the live server, and updating over an installed 0.9.94.
+**`main` is ahead of it: 0.9.95, in progress, not released.** Since [PR 72](https://github.com/Mrinal2110/SmartConvo/pull/72) it has no chat, Spotlight, voice questions or answering engine. Phones still have 0.9.94, which does. The server code in `main` has dropped its answering parts too ([PR 73](https://github.com/Mrinal2110/SmartConvo/pull/73)), and hashtags now come from one short shared list ([PR 74](https://github.com/Mrinal2110/SmartConvo/pull/74)). The admin panel still shows some answering numbers.
+
+**The live server was last deployed on 22 December, from `bd1160c`.** Deploying `main` changes it for phones that still have 0.9.94: their requests for word packs and their answer reports will get "not found". So decide on the server and the app release together. Not checked yet: a real phone, Community against the live server, and updating over an installed 0.9.94.
 
 Home is empty until someone posts, because the made-up posts were removed. **No result from a real phone is recorded yet.** The six-step phone test is at the end of `docs/reports/testing-report-0.9.94.md`. It was written for 0.9.94, so its steps about asking questions don't apply to 0.9.95. Do it before sharing the install QR code.
 
@@ -37,8 +39,10 @@ Home is empty until someone posts, because the made-up posts were removed. **No 
 
 | Work | Where | State | Next step |
 |---|---|---|---|
-| **0.9.95: files and hashtags** | `main` | Question answering is out. Not tried on a real phone | Try it as an update over 0.9.94, then the owner decides on a release |
-| **Missing digits in some PDF prices** | [PR 71](https://github.com/Mrinal2110/SmartConvo/pull/71), branch `claude/fix-missing-price-digits` | Fixes how prices are read, so it still matters. It merges into `main` without conflict, but was tested before question answering was removed, and not on a phone | Run the engine tests on top of `main`, try one price list on a phone, then ask the owner |
+| **0.9.95: files and hashtags** | `main` | Question answering is out and the hashtag list is short. Not deployed, released or tried on a real phone | Try it as an update over 0.9.94, then the owner decides on a release |
+| **Files waiting for a check, and break-out alarms** | [PR 75](https://github.com/Mrinal2110/SmartConvo/pull/75), branch `claude/project-thread-95huei` | Server and admin panel side. The phone doesn't send alarms yet | Merge before PR 76, after the owner's yes |
+| **Anybody can post, with their own hashtags** | [PR 76](https://github.com/Mrinal2110/SmartConvo/pull/76), branch `claude/project-thread-tpdkq5` | Server side. Its author says it must not go live without PR 75. Three tests failed when tried together with PR 74 and 75 | Merge PR 75, fix those tests, then ask the owner |
+| **Missing digits in some PDF prices** | [PR 71](https://github.com/Mrinal2110/SmartConvo/pull/71), branch `claude/fix-missing-price-digits` | Fixes how prices are read, so it still matters. It conflicts with `main`, because `SpanBoxes.kt` (Spotlight) was removed | Keep the reading fix, leave out the `SpanBoxes.kt` change, test, then ask the owner |
 | **Phone test app** | Branch `claude/project-thread-400fnr` | A small separate app that tries opening real files. Not in `main` | See the notes on that branch |
 | **Slow opening** | No branch, nothing changed. Seen in the 0.9.94 code | Suspected cause, not timed: every file is loaded before the first screen shows | The owner times the black screen with the eyes (see below) |
 | **"Text lines" in the admin panel** | `console/src/lib/controls.ts` | 1, 2 and 3 do nothing, because Home always allows four | Change the range or the wording |
@@ -121,7 +125,7 @@ Names only. No value is written here.
 
 ## Other branches
 
-- Already in `main`: `project-thread-p6sg1c`, `-04kdn9`, `-pqsc9z`, `-76nbcc`, `engine-learning`, `medical-document-rules`, `console-*`, `ink-*`, `round1-build`, `speed-slow-phones`, `upload-drawer-fix`, `handoff-ui-experiment`. So are `project-thread-co4p35` (0.9.95) and the 0.9.94 work on `project-thread-aw10cm`.
+- Already in `main`: `project-thread-p6sg1c`, `-04kdn9`, `-pqsc9z`, `-76nbcc`, `engine-learning`, `medical-document-rules`, `console-*`, `ink-*`, `round1-build`, `speed-slow-phones`, `upload-drawer-fix`, `handoff-ui-experiment`. So are `project-thread-co4p35`, `-c1mtzm` and `-nc62vk` (0.9.95) and the 0.9.94 work on `project-thread-aw10cm`.
 - `project-thread-ilnkmn`: an older version of this note, from before the release.
 - `project-thread-asrv03` ([PR 65](https://github.com/Mrinal2110/SmartConvo/pull/65)): its content is copied in together with this note.
 - `holdout-tester`: its content is in `parked/qa-reports`.

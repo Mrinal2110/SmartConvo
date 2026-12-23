@@ -21,8 +21,7 @@ back. The unfinished answering work is on the other `parked/qa-*` branches.
 | My Space | Files, tags, short names, search, reader, Listen, bookmarks | None |
 | Home and Community (build flag) | Posts by hashtag, publishers, comments and questions to people | Accounts, feeds, notes and moderation (Firebase) |
 
-The server and the console still have their answering parts (`/v1/interpret`, packs, answer reports, the "readers may
-ask" setting). Nothing in this version of the app uses them.
+The console still shows some answering numbers and settings. Nothing in this version of the app uses them.
 
 ## Repository
 
@@ -30,7 +29,7 @@ ask" setting). Nothing in this version of the app uses them.
 |---|---|
 | `engine/` | Pure Kotlin/JVM engine: reads files into text, tables and pages, and prepares text for Listen. Tests run on any JVM |
 | `app/` | Android app (Jetpack Compose). `src/communitiesOn` holds Communities; `src/communitiesOff` holds no-op stubs |
-| `cloud/` | Python FastAPI service (`smartcloud/`), Firebase rules, deploy scripts, packs, tests. See `cloud/README.md` |
+| `cloud/` | Python FastAPI service (`smartcloud/`), Firebase rules, deploy scripts, tests. See `cloud/README.md` |
 | `testdata/` | Made-up look-alike documents. Real user documents are never committed |
 | `design/` | Brand, tokens and `version.json` (one version for every dore app) |
 | `docs/HANDOFF.md` | Full handoff: build, cloud setup, CI, product rules |

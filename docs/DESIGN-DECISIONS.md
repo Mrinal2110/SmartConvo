@@ -51,7 +51,7 @@ Each of these can be tried in the [clickable prototype](https://claude.ai/artifa
 
 The bulb lights up with a glow, a ring and rising embers. Repost has its half turn and rings. Both play once when turned on, and the console can change or switch them off. The logo is always the drawn dore mark, never typed in a font.
 
-The # button opens the 150 most used hashtags across all uploads, grouped by kind of community, with a search box. People pick up to 21 and tap the tick at the top. They are on Home straight away, with no animation. They sit at both edges of Home, light up for the posts on screen, and never cover each other. Tapping one shows it in the dock. Gray shapes hold the page while its posts arrive, then the posts fade in. Tapping it there sends it back to the edge. With none picked, Home shows every post, newest first.
+The # button opens the shared hashtag list, in groups, with a search box. People pick up to 21 and tap the tick at the top. They are on Home straight away, with no animation. They sit at both edges of Home, light up for the posts on screen, and never cover each other. Tapping one shows it in the dock, with only its posts. Gray shapes hold the page while its posts arrive, then the posts fade in. Tapping it there sends it back to the edge. With none picked, Home shows every post, newest first.
 
 ### Sign in and the locked Home
 

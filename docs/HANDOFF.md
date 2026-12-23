@@ -13,12 +13,11 @@ Read `START-HERE.md` first. It has the present state, the unfinished branches an
 
 DoRe is an Android app that answers questions about your own documents, fully on the phone. It reads PDF, Office and text files, runs OCR on scans, and answers in chat or by voice. It is extractive: answers come from the document's own words, and no generative AI model runs, on the phone or in the cloud.
 
-On top of that, two optional parts:
+On top of that, one optional part:
 
 - **Communities** (behind a build flag). Publishers such as schools, coaching centres and housing societies create a community with a unique @handle and publish documents. Readers follow, get a feed and push notifications, and can Read, Listen to or Ask about each publication on the phone. A relevant question that the document can't answer goes privately to the publisher as a note.
-- **Cloud helper** ("secondary intelligence"). This is CPU-only and non-AI. Since 0.9.3 it never receives documents: it turns a redacted question into a plan the phone runs (`/v1/interpret`), takes scrubbed learning signals and serves signed update packs. The older document routes (OCR recovery, research, verify, solve, simplify, knowledge) were removed in 0.9.3 and are recorded in the parked-components register.
 
-The helper and Communities run as one Cloud Run service, `dore-api`, on Firebase/GCP project `dore-2b071`.
+The server runs as one Cloud Run service, `dore-api`, on Firebase/GCP project `dore-2b071`.
 
 ## 2. Repository layout
 
@@ -26,7 +25,7 @@ The helper and Communities run as one Cloud Run service, `dore-api`, on Firebase
 |---|---|
 | `engine/` | Pure Kotlin/JVM question-answering engine: extraction, layout, tables, OCR clean-up, search, answers. Tests run on any JVM. |
 | `app/` | Android app (Jetpack Compose). `src/main` is the offline app. `src/communitiesOff` holds no-op stubs and `src/communitiesOn` holds the Communities code (Firebase Auth, FCM, App Check, screens). |
-| `cloud/` | Python FastAPI service: `smartcloud/` (helper endpoints plus `communities/`), `firebase/` (Firestore/Storage rules, indexes, rules tests), `deploy/setup-gcp.sh` (one-time GCP setup), `packs/`, `tools/`, `tests/`. |
+| `cloud/` | Python FastAPI service: `smartcloud/`, `firebase/` (Firestore/Storage rules, indexes, rules tests), `deploy/setup-gcp.sh` (one-time GCP setup), `tools/`, `tests/`. |
 | `testdata/` | Made-up look-alike documents and question sets. Real user documents are never committed. |
 | `scripts/` | APK size and security checks, document check script, look-alike generator. |
 | `.github/workflows/` | CI. See section 6. |
@@ -65,7 +64,7 @@ Communities tests against the Firebase emulators:
 npm i -g firebase-tools
 cd cloud/firebase
 firebase emulators:exec --project demo-dore --only auth,firestore,storage \
-  "cd .. && SC_READER_DIR=$HOME/reader python -m pytest -q tests/test_communities.py"   # reader model: see cloud/README.md
+  "cd .. && python -m pytest -q tests"
 (cd rules-test && npm install)
 firebase emulators:exec --project demo-dore-rules --only firestore,storage "cd rules-test && npm test"
 ```

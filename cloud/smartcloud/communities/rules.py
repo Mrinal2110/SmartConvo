@@ -1,5 +1,5 @@
 """Plain rules with no Firebase in them, so they are tested on their own: handles, look-alike names,
-search words, file checks, question clean-up, and the server's own decision on a forwarded question."""
+search words, file checks and question clean-up."""
 
 import io
 import re
@@ -204,7 +204,7 @@ def _word_xml(data: bytes) -> str:
 
 
 def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
-    """Paragraph blocks of the publication's text, used only by the server's question check."""
+    """Paragraph blocks of the publication's text, used for hashtags, search words and counts."""
     kind = MIME.get(mime)
     texts: list[tuple[int | None, str]] = []
     if kind == "txt":
@@ -274,40 +274,3 @@ def redact(question: str) -> str:
 
 def abusive(text: str) -> bool:
     return any(w in _ABUSE for w in re.findall(r"[a-z]+", text.lower()))
-
-
-def judge_question(question: str, title: str, blocks: list[dict], read=None) -> dict:
-    """The server's own check before a note reaches a publisher; the phone's verdict is only advisory.
-
-    found     -> the publication does answer it (the answer goes back to the asker, no note)
-    related   -> it shares meaningful words with the publication or its title: note allowed
-    unclear   -> no shared words: no note unless the asker confirms it is about this publication
-    """
-    from ..expand import expand
-    from ..research import Block, Index, research
-    from ..text import stems
-
-    q_stems = set(stems(question))
-    if not q_stems:
-        return {"verdict": "unclear"}
-    doc_blocks = [Block(b["id"], b["text"], b.get("page")) for b in blocks]
-    if doc_blocks and read is not None:
-        hits = research(question, doc_blocks, top_k=3, nearby=0)
-        if hits:
-            by_id = {b.id: b for b in doc_blocks}
-            result = read(question, [by_id[h.block_id].text[:4000] for h in hits])
-            ans = result.get("answer")
-            # Only a clear reader answer stops the note: low confidence alone never proves "found".
-            if ans and ans.get("margin", 0) >= 2.0 and len(ans.get("text", "")) >= 1:
-                hit = hits[ans["passage"]]
-                return {"verdict": "found", "answer": ans["text"], "block_id": hit.block_id,
-                        "page": by_id[hit.block_id].page}
-    vocab: set[str] = set(stems(title))
-    if doc_blocks:
-        idx = Index(doc_blocks)
-        vocab |= set(idx.idf)
-    asked = set(q_stems)
-    for v in expand(question)[:8]:
-        asked |= set(stems(v.query))
-    shared = {w for w in asked & vocab if len(w) > 2}
-    return {"verdict": "related" if shared else "unclear", "shared": sorted(shared)[:10]}

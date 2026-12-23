@@ -77,7 +77,7 @@ Shadows are soft, and nothing glows except the bulb when it is turned on. The ap
 | Answer or remove a question | `POST /questions/{qid}/answer`, `DELETE /questions/{qid}` |
 | Own analytics | `GET /me/analytics` |
 | Save one file of a post, or take it out | `PUT`, `DELETE /publications/{pid}/save?file=N` |
-| The 150 most used hashtags, in groups | `GET /hashtags` |
+| The shared hashtag list, in groups | `GET /hashtags` |
 | Count a person who opened a file (once each) | `PUT /publications/{pid}/view?file=N` |
 
 `poster_ratio` is the poster's width divided by its height. Above 1.15 the poster is cropped to 8:5 and goes across the top. Otherwise it is cropped to 4:5 and sits on the left with the name on its right. A post needs only a description and its files.
@@ -101,7 +101,7 @@ These were decided on 18 to 20 December and are in the app's code, mostly in the
 - The top bar on Home is #, the logo and the bell. It hides as one piece on the way down and returns on a small scroll up.
 - With a hashtag filter on, # becomes a cross and the dock shows the filter.
 - People pick up to 21 hashtags. Use counts are shown only in the console.
-- Posts carry no hashtags of their own. Double tap does nothing.
+- A post carries 1 to 5 hashtags from the shared list, confirmed by the person posting. The post in Home does not show them. Double tap does nothing.
 - My Space has no Chat button, because tapping the file opens its chat.
 - Swiping a My Space row to the right shows Tag and Delete. The prototype doesn't show this swipe.
 

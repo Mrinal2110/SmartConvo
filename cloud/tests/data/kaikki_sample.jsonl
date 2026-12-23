@@ -1,7 +1,0 @@
-{"word": "tenant", "lang_code": "en", "pos": "noun", "senses": [{"glosses": ["One who holds or possesses lands or tenements by any kind of title."], "tags": ["law"]}, {"glosses": ["One who pays a fee (rent) in return for the use of land, buildings, or other property owned by others."], "examples": [{"text": "The tenant paid the rent on time."}], "synonyms": [{"word": "renter"}, {"word": "lessee"}]}], "forms": [{"form": "tenants", "tags": ["plural"]}], "translations": [{"lang_code": "hi", "word": "किरायेदार"}, {"lang_code": "te", "word": "అద్దెదారు"}, {"lang_code": "fr", "word": "locataire"}]}
-{"word": "inertia", "lang_code": "en", "pos": "noun", "senses": [{"glosses": ["The property of a body that resists any change to its uniform motion."], "examples": [{"text": "A bus passenger lurches forward because of inertia."}]}, {"glosses": ["Old sense."], "tags": ["obsolete"]}], "translations": [{"lang_code": "hi", "word": "जड़त्व"}]}
-{"word": "zymurgy", "lang_code": "en", "pos": "noun", "senses": [{"glosses": ["The chemistry of fermentation."]}]}
-{"word": "child", "lang_code": "en", "pos": "noun", "senses": [{"glosses": ["A young person."]}], "forms": [{"form": "children", "tags": ["plural"]}, {"form": "en-noun", "tags": ["inflection-template"]}]}
-{"word": "किराया", "lang_code": "hi", "pos": "noun", "senses": [{"glosses": ["rent"]}]}
-{"word": "Tenant", "lang_code": "de", "pos": "noun", "senses": [{"glosses": ["not English"]}]}
-not json
