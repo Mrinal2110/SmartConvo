@@ -42,7 +42,8 @@ class MainActivity : ComponentActivity() {
     class Result(var millis: Long? = null, var fine: Boolean? = null, var note: String? = null)
 
     val items = listOf(
-        sample("Arvind-Resume.pdf", "A PDF. It should look exactly like the paper."),
+        sample("The-cat-minds-the-shop.pdf", "A comic in a PDF, three pages."),
+        sample("Two-boats.jpg", "A painting. You should see all of it."),
         sample("Invoice-INV-2026-0417.docx", "A Word file with a table."),
         sample("Split-the-bill.html", "A small tool. Change the numbers, then go full screen: they should stay."),
         sample("Rain.html", "An animation. Is it smooth? Tap it to make ripples."),
@@ -53,7 +54,7 @@ class MainActivity : ComponentActivity() {
     ).toMutableList()
     val results = LinkedHashMap<String, Result>()
 
-    /** What is open now: a [SealedWeb], [PdfPages] or a message. */
+    /** What is open now: a [SealedWeb], [PdfPages], [Picture] or a message. */
     var content: View? = null
         private set
     var isFull = false
@@ -172,14 +173,14 @@ class MainActivity : ComponentActivity() {
                 val data = item.load()
                 val ext = item.name.substringAfterLast('.', "").lowercase()
                 val html = when {
-                    ext == "pdf" -> null
+                    ext == "pdf" || ext in Picture.ENDINGS -> null
                     ext == "py" -> assets.open("python.html").use { it.readBytes() }.decodeToString()
                         .replace("/*SRC*/\"\"", JSONObject.quote(data.decodeToString()).replace("<", "\\u003c")).toByteArray()
                     ext == "html" || ext == "htm" -> data
                     ext == "js" -> ("<!doctype html><meta charset=\"utf-8\"><body><script>" + data.decodeToString() + "</script>").toByteArray()
                     else -> ReadingPage.of(item.name, data).toByteArray()
                 }
-                val pdf = if (html == null) File(cacheDir, "open.pdf").apply { writeBytes(data) } else null
+                val pdf = if (ext == "pdf") File(cacheDir, "open.pdf").apply { writeBytes(data) } else null
                 Triple(data, html, pdf)
             }
             runOnUiThread {
@@ -192,7 +193,11 @@ class MainActivity : ComponentActivity() {
                     lateinit var web: SealedWeb
                     web = SealedWeb(this, html, code, { opened(kind(item.name), SystemClock.elapsedRealtime() - began) }, { if (content === web) sorry(it) })
                     show(web)
-                } else runCatching { PdfPages(this, pdf!!) }.onSuccess {
+                } else if (pdf == null) runCatching { Picture(this, data) }.onSuccess {
+                    show(it)
+                    it.post { opened("Picture", SystemClock.elapsedRealtime() - began) }
+                }.onFailure { sorry("This picture couldn't be opened. ${it.message.orEmpty()}") }
+                else runCatching { PdfPages(this, pdf) }.onSuccess {
                     show(it)
                     it.post { opened(if (it.count == 1) "PDF, 1 page" else "PDF, ${it.count} pages", SystemClock.elapsedRealtime() - began) }
                 }.onFailure { sorry("This PDF couldn't be opened. ${it.message.orEmpty()}") }

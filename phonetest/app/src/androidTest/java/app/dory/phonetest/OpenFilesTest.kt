@@ -54,9 +54,14 @@ class OpenFilesTest {
     private fun full(on: Boolean) { on { it.full(on) }; Thread.sleep(700) }
 
     @Test fun pdf() {
-        open("Arvind-Resume.pdf"); shot("pdf-preview"); full(true); shot("pdf-full")
+        open("The-cat-minds-the-shop.pdf"); shot("pdf-preview"); full(true); shot("pdf-full")
         assertTrue(on { (it.content as RecyclerView).childCount } > 0)
         full(false); assertEquals(false, on { it.isFull })
+    }
+
+    @Test fun picture() {
+        open("Two-boats.jpg"); shot("picture-preview"); full(true); shot("picture-full")
+        assertTrue(on { it.content is Picture })
     }
 
     @Test fun word() {
