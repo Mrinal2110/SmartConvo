@@ -142,6 +142,8 @@ ROUTES = [  # (method, path, body, roles allowed)
     ("GET", "/alarms", None, {"admin"}),
     ("GET", "/ticks", None, {"admin", "moderator"}),
     ("GET", "/capacity", None, {"admin"}),
+    ("GET", "/hashtags/list", None, {"admin", "moderator"}),
+    ("GET", "/hashtags/backlog", None, {"admin", "moderator"}),
     ("GET", "/speed", None, {"admin"}),
     ("POST", "/official/bring", {"addresses": ["https://example.com/a.js"]}, {"admin"}),
 ]
@@ -670,11 +672,13 @@ def test_hashtags_are_picked_from_the_content(w):
     page = b"""<!doctype html><title>Explorer</title><h1>Planets</h1><p>Tap a planet to see its orbit.</p>
 <script>const planets=[{info:"Smallest planet, closest orbit"}]; document.querySelector("div.chess")</script>"""
     got = _said(w, w["boss"], page, "text/html", title="My thing").json()["items"]
-    assert got[:2] == ["technology", "code"] and {"planets", "orbit"} <= set(got) and "ai" not in got and len(got) <= 8
+    assert got[:2] == ["technology", "code"] and {"planets", "science"} <= set(got) and "ai" not in got and len(got) <= 7
     talk = b"<h1>Ask the chatbot</h1><p>It uses artificial intelligence and machine learning.</p>"
     assert "ai" in _said(w, w["boss"], talk, "text/html").json()["items"]
     text = b"Mangroves protect the coast. Fish hide in the mangrove roots. When a storm comes, mangroves slow the waves."
-    assert "mangroves" in _said(w, w["boss"], text, "text/plain", title="Page one").json()["items"]
+    text += b" In the monsoon the forests shelter them."
+    got = _said(w, w["boss"], text, "text/plain", title="Page one", article=True).json()["items"]
+    assert {"forests", "nature"} <= set(got) and got[-1] == "articles" and "mangroves" not in got
     assert "chess" in _said(w, w["boss"], b"", "image/png", title="Chess for beginners").json()["items"]
     assert _said(w, w["boss"], b"%PDF-1.4 broken", "application/pdf", title="Chess").json()["items"][0] == "chess"
     assert _said(w, w["mod"], b"", "text/plain").status_code == 403
@@ -716,6 +720,29 @@ def test_an_old_tech_pin_is_found_by_who_follows_technology(w):
         assert "technology" in w["user"].c("GET", f"/hashtags/find?q={typed}").json()["tags"]
         assert "tech" not in w["user"].c("GET", f"/hashtags/find?q={typed}").json()["tags"]
     assert tagrules.main_name("tech") == "technology"
+
+
+def test_a_word_waits_in_the_backlog_until_an_admin_puts_it_in_the_list(w):
+    boss, mod, user, db = w["boss"], w["mod"], w["user"], w["be"].db
+    text = "Mangroves at work\nThe mangroves hold the mud. Fish hide below, and the mangroves slow the waves."
+    r = w["owner"].c("POST", f"/communities/{w['cid']}/publications", {"title": "Our shore", "kind": "text", "text": text, "hashtags": ["nature"], "rights_confirmed": True})
+    assert w["owner"].c("POST", f"/publications/{r.json()['publication']['id']}/publish").status_code == 200
+    waiting = lambda show="open": [x["tag"] for x in mod.get(f"/hashtags/backlog?show={show}").json()["items"]]  # noqa: E731
+    assert "mangroves" in waiting() and "nature" not in waiting()
+    put = lambda who, body: w["api"].put("/v1/admin/hashtags/backlog/mangroves", headers=who.h(), json=body).status_code  # noqa: E731
+    assert put(mod, {"state": "ignored"}) == 403 and put(boss, {}) == 422 and put(boss, {"group": "No such"}) == 422
+    assert put(boss, {"state": "ignored"}) == 200 and "mangroves" not in waiting() and "mangroves" in waiting("ignored")
+    picked = lambda: _said(w, boss, text.encode(), "text/plain").json()["items"]  # noqa: E731
+    assert "mangroves" not in picked()
+    assert put(boss, {"group": "Farming and nature"}) == 200 and "mangroves" not in waiting() + waiting("ignored")
+    assert picked()[0] == "mangroves"
+    assert "mangroves" in [t for g in mod.get("/hashtags/list").json()["groups"] if g["name"] == "Farming and nature" for t in g["tags"]]
+    out = user.c("GET", "/hashtags?active=true").json()
+    assert {"tag": "mangroves", "group": "Farming and nature", "parent": "farming"} in out["added"]
+    assert "mangroves" not in str(out["groups"])  # no post carries it yet
+    assert put(boss, {"group": "Farming and nature"}) == 409
+    assert put(boss, {"state": "open"}) == 200 and "mangroves" in waiting() and "mangroves" not in picked()
+    db.collection("hashtag_words").document("mangroves").delete()
 
 
 class _Monitoring:

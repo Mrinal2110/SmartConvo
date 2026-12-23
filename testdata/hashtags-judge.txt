@@ -1,6 +1,6 @@
 # Files, articles and code pins of many kinds, with the hashtags that fit each one, to count how many picks are good. Written or
 # chosen by hand and judged before any picking. * marks one that should not be missed. "tune" ones are for improving the
-# picker; "check" ones only count at the end. Each starts with "=== tune or check | ending | title | description | hashtags".
+# picker; "check" and "own" ones only count at the end; "own" ones were written after the picker was done. Each starts with "=== tune or check | ending | title | description | hashtags".
 === tune | pdf | Forest Cafe Pitch Deck |  | *pitch decks, *business, startups, restaurants, coffee, *hyderabad, investing, remote work, small business, presentations, business plans, food, entrepreneurship, telangana, freelancing
 Investor deck · Hyderabad · 2026 Forest Café & Co-Working Work, eat and gather in a forest garden — a calm third place for Hyderabad’s builders.
 The problem Hyderabad’s builders have nowhere calm to work and meet Home is isolating Cafés don’t want Co-working Hybrid and remote workers laptops feels sterile want people around them, Few plug points, table-turn Office towers with desks, but without an office commute. pressure, noise. Fine for an no garden, no food culture hour, not for a day. and no evening community. Forest Café & Co-Working · 2
@@ -193,3 +193,64 @@ Drill
 Put a coin on a good length. Ask the bowler to hit it for six overs. Your job is to play every ball either before it bounces or well after.
 In a match
 Take singles. A spinner hates bowling to a new batter every ball, and the runs come without a risk.
+=== own | article | Why my tomatoes kept dying | | *vegetables, *gardening tips, soil, kitchen gardens, compost, pest control, farming, nature, horticulture, terrace gardens, articles, tutorials, guides, seeds
+Yellow leaves and black spots
+Every June I planted tomatoes on the terrace and every August I pulled out dead stems. The leaves turned yellow first, then curled.
+A neighbour asked me one question: when do you water? I watered at night. Wet leaves and warm nights bring fungus.
+I changed three things. I water the soil in the morning, never the leaves. I mix compost into each pot before planting the seedlings. I pinch off the lowest leaves so mud does not splash on them.
+This year I picked four kilos of tomatoes and two of chillies from six pots.
+=== own | pdf | Newton's laws | class nine | *physics, *science, study notes, class nine, class notes, education, exams, maths, equations, board exams
+Laws of motion
+An object at rest stays at rest unless a force acts on it. This is inertia.
+Force equals mass times acceleration. The unit of force is the newton.
+For every action there is an equal and opposite reaction. A rocket pushes gas down and the gas pushes the rocket up.
+Example: a car of mass 900 kg speeds up at 2 metres per second squared. Find the force.
+Friction acts against motion. Momentum is mass times velocity and stays the same when no outside force acts.
+=== own | html | Typing race | | *technology, *code, *games, *typing, web pages, browser games, educational games, mini tools, word games
+<!doctype html><title>Typing race</title><h1>Typing race</h1><p>Type the words before the car reaches the end. Your speed shows in words per minute.</p><button>Start race</button><p>High score: <b id=s>0</b></p>
+<script>const words=["monsoon","window","planet"];let score=0; // new word after each correct one
+function end(){show("Game over. You typed "+score+" words")}</script>
+=== own | article | Asking for a raise without shaking | | *career advice, *jobs, negotiation, communication skills, salary, business, confidence, money, articles, tips, guides, soft skills, public speaking
+Know your number
+I had worked at the same company for three years before I asked my manager for more salary. I wrote down what I had done: two clients kept, one new hire trained.
+I practised the first sentence aloud. I said the number and then I stopped talking.
+My manager said no the first time and yes four months later. Ask for a date to talk again. Keep a list of your work every month.
+=== own | docx | Rent agreement | | *contracts, *real estate, law, legal templates, home buying, money, business, official letters
+Rental agreement
+This agreement is made between the landlord and the tenant for the house at 14 Temple Road.
+The tenant shall pay a monthly rent of Rs 14,000 on or before the fifth of each month. A deposit of two months rent is paid on signing.
+The landlord shall repair the roof and plumbing. The tenant shall not sublet the house. Either party may end the agreement with two months notice.
+Signed by both parties in the presence of two witnesses.
+=== own | py | Expense splitter | | *technology, *code, *python, *money, calculators, budgeting, mini tools, personal finance, friends, travel
+# Split the cost of a trip between friends
+expenses = [("Asha", 1200, "hotel"), ("Ravi", 300, "food")]
+def settle(items):
+    """Work out who owes money to whom"""
+    total = sum(x[1] for x in items)
+    return total / 2
+print("Each person pays", settle(expenses))
+print("Ravi owes Asha money for the hotel")
+=== own | article | The moon landing in ten minutes | | *space, *moon, *science, history, astronomy, rockets, nasa, articles, world history, technology, modern history
+Eagle has landed
+On 20 July 1969 Neil Armstrong and Buzz Aldrin landed on the moon. Michael Collins stayed in orbit in the command module.
+The lander had fuel for less than a minute more when it touched down. The computer had less memory than a musical greeting card.
+They walked for two and a half hours, set up a flag and collected rocks. The astronauts splashed down in the Pacific four days later. The Saturn V rocket that carried them is still the tallest to fly people.
+=== own | pdf | Diabetes diet chart | | *diabetes care, *health, diet plans, nutrition, healthy eating, recipes, meal plans, medicine, exercise, food, breakfast, charts
+Diet chart for type 2 diabetes
+Breakfast: two idlis with sambar, or oats with milk without sugar.
+Lunch: one cup of brown rice or two rotis, dal, vegetables, curd.
+Dinner: two rotis, sabzi, salad. Eat before eight.
+Avoid sweets, fruit juice and white bread. Check blood sugar before breakfast and two hours after lunch. Walk for thirty minutes a day. Ask your doctor before you change your insulin or tablets.
+=== own | article | A letter to my daughter on her wedding day | | *letters, family, *weddings, marriage, culture, parenting, fatherhood, love stories, family stories, articles, memoirs, relationships, motherhood
+My dear Meena,
+Tonight the house is full of marigolds and cousins, and you are somewhere upstairs with mehndi on your hands.
+I remember the morning you were born. It rained. I was so afraid to hold you that the nurse laughed at me.
+Be kind to each other on ordinary days. The wedding is one day. The marriage is all the Tuesdays after it.
+Your father
+=== own | pptx | Save our lake | school project | *environment, *pollution, nature, water saving, conservation, presentations, science, education, waste management, school, sustainability, speeches, projects
+Save our lake
+Our lake was clean in 1990. Today foam floats on it and the fish are dying.
+Where does the dirt come from?
+Sewage from three colonies and plastic waste from the market flow into the lake every day.
+What can we do?
+Stop throwing plastic. Ask the city to treat the sewage. Plant trees around the bank. Join the clean-up on Sunday.

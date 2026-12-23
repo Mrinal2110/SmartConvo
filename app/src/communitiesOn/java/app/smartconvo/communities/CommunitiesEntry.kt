@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.PlanGate
+import app.smartconvo.ui.Keywords as HomeTags
 import kotlinx.coroutines.launch
 
 /** DoRe Communities, built into this APK (-Pdore.communities=true). */
@@ -57,6 +58,8 @@ object CommunitiesEntry {
     }
 
     fun init(app: Application) {
+        // The first pick comes before Home, so it asks for the hashtags itself.
+        HomeTags.load = { kotlinx.coroutines.coroutineScope { launch { HashtagNumbers.refresh() }; loadHashtags() } }
         context = app
         Links.init(app)
         Saves.init(app)

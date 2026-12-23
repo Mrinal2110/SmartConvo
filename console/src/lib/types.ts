@@ -195,6 +195,9 @@ export type Settings = {
 
 export type Page<T> = { items: T[]; next: string | null; total?: number };
 
+export type HashtagGroup = { name: string; tags: string[] };
+/** A word outside the list, waiting for an admin. */
+export type Word = { id: string; tag: string; posts: number; typed: number; last: string | null };
 export type Hashtag = {
   id: string; tag: string; uses: number; kind: CommunityKind; pinned: boolean; hidden: boolean; last_used: string | null;
 };

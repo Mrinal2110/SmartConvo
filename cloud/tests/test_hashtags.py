@@ -7,7 +7,7 @@ ENGINE = Path(__file__).parents[2] / "engine/src/main/resources"
 
 
 def test_the_app_has_the_same_lists():
-    for name in ("hashtags.txt", "hashtags-more.txt", "hashtags-dark.txt", "hashtags-same.txt", "hashtags-plain.txt"):
+    for name in ("hashtags.txt", "hashtags-more.txt", "hashtags-dark.txt", "hashtags-same.txt", "hashtags-plain.txt", "hashtags-parents.txt", "hashtags-cues.txt"):
         assert (ENGINE / name).read_bytes() == Path(H.__file__).with_name(name).read_bytes()
 
 
@@ -50,7 +50,9 @@ def test_a_hashtag_brings_the_broader_one():
     assert "sports" not in H.pick("Kabaddi rules", "", [], hidden={"sports"})
     short = H.short()
     groups = {g for g, _ in H.more()}
-    assert all(g in groups and b in short for g, b in H.BROADER.items())
+    assert all(g in groups for g in H._tree()[1])
+    every = short | {t for _, tags in H.more() for t in tags}
+    assert all(t in every and p in every for t, p in H._tree()[0].items() if p != "none") and all(p in every for p in H._tree()[1].values())
 
 
 def test_a_web_address_in_a_file_is_not_its_subject():
@@ -129,3 +131,13 @@ def test_the_app_and_the_panel_pick_the_same():
     for (kind, title, about, want), content in examples():
         text = rules.said_in_code(content, kind) if kind in H.CODE else content
         assert ", ".join(H.for_new(title, about, text, kind)) == want, title
+
+
+def test_a_word_an_admin_added_is_picked_and_the_rest_waits():
+    text = "Bees at work\nThe bees came back in the evening, all of them. The kettle was on, and the kettle sang."
+    assert H.for_new("", "", text) == []
+    assert H.for_new("", "", text, added={"bees": "Farming and nature"}) == ["bees", "farming"]
+    assert H.for_new("Cricket", "", "", hidden={"cricket"}) == ["sports"]
+    assert "bees" in H.outside(text) and "kettle" in H.outside(text)
+    assert "bees" not in H.outside(text, {"bees": "Farming and nature"})
+    assert H.own(["#Bee"], added={"bees": "Farming and nature"}) == ["bees"]

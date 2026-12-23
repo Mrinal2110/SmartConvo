@@ -12,14 +12,16 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
+from collections.abc import Iterable, Mapping
 from functools import lru_cache
 from pathlib import Path
 
 from . import rules
 
-MAX_ON_POST = 30  # what the phone picked (up to 8) and plenty of the person's own
+MAX_ON_POST = 30  # phones before build 120 let people add this many; newer ones and the panel stop at PICKED
 SUGGESTED = 3
-PICKED = 8        # what is picked for a new post, for the person to take out or add to
+PICKED = 7        # what is picked for a new post, for the person to take out or add to; and the most a new post carries
 DARK = False   # the dark side (hashtags-dark.txt): off until the owner decides on a light and dark feed
 
 _WORD = re.compile(r"[a-z0-9]+")
@@ -90,10 +92,34 @@ def _deep_dark() -> frozenset[str]:
     return frozenset(w for name, tags in dark() if name.startswith("[deep dark]") for t in tags for w in _run_together(t))
 
 
-# Groups of the longer list whose hashtags all belong under one of the short list ("cricket" -> "sports"). The other
-# groups are too mixed.
-BROADER = {"Art and drawing": "art", "Science": "science", "Maths": "maths", "Languages": "languages", "Business and work": "business",
-           "Money": "money", "Health and wellbeing": "health", "Food": "recipes", "Sports and games": "sports"}
+@lru_cache(maxsize=1)
+def _tree() -> tuple[dict[str, str], dict[str, str]]:
+    """({hashtag: the one it falls under}, {group of the longer list: the same}), from hashtags-parents.txt."""
+    own_line: dict[str, str] = {}
+    by_group: dict[str, str] = {}
+    for line in Path(__file__).with_name("hashtags-parents.txt").read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("#"):
+            top, _, under = line.partition(":")
+            for t in (x.strip() for x in under.split(",")):
+                (by_group if t.startswith("[") else own_line)[t.strip("[]")] = top.strip()
+    return own_line, by_group
+
+
+@lru_cache(maxsize=1)
+def _parents() -> dict[str, str]:
+    own_line, by_group = _tree()
+    under = {t: by_group[name] for name, tags in more() if name in by_group for t in tags} | own_line
+    return {t: p for t, p in under.items() if p != "none" and p != t}
+
+
+def parent(tag: str) -> str | None:
+    """The hashtag this one falls under ("cricket" -> "sports")."""
+    return _parents().get(tag)
+
+
+def group_parent(name: str) -> str | None:
+    """The hashtag that a word an admin adds to this group falls under."""
+    return _tree()[1].get(name)
 
 
 def off_limits(tag: str) -> bool:
@@ -154,14 +180,24 @@ def problem(tag: str) -> str | None:
     return None
 
 
-def own(raw: list[str], hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
+def known(raw: str, added: Mapping[str, str] = {}) -> str | None:
+    """The hashtag of the list a word or phrase stands for, or None. [added]: words an admin put in the list since
+    ({hashtag: group}, tagstore.added)."""
+    t = main_name(raw)
+    if t in _by_words().values():
+        return t
+    letters = "".join(_words(raw))
+    return next((a for a in added if "".join(_words(a)) == letters), None)
+
+
+def own(raw: list[str], hidden: frozenset[str] | set[str] = frozenset(), added: Mapping[str, str] = {}) -> list[str]:
     """The hashtags the person posting confirmed or typed: the list's own spelling when it has one, none an admin hid, at
     most MAX_ON_POST. "#StudyNotes", "study-notes" and "study notes" are the same; one that can't be used is left out."""
     out: list[str] = []
     for r in raw:
         spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(r).strip())
-        t = main_name(spaced)
-        if t not in _by_words().values():
+        t = known(spaced, added)
+        if not t:
             typed = fold(str(r))
             t = None if problem(typed) else typed
         if t and t not in hidden and t not in out:
@@ -174,7 +210,6 @@ def _count(words: list[str], want: list[str]) -> int:
     return sum(words[i:i + n] == want for i in range(len(words) - n + 1)) if n else 0
 
 
-_BY_KIND = {"html": ("web pages",), "py": ("python", "code")}
 SPREAD, ALONE, ALONE_SPREAD, SHORT = 300, 5, 150, 30
 _LINK = re.compile(r"https?://\S+|www\.\S+|\S+\.html?\b", re.IGNORECASE)
 
@@ -191,11 +226,11 @@ def _about(body: list[str], at: dict[str, list[int]], cues: list[list[str]]) -> 
 
 
 def pick(title: str, description: str, blocks: list[dict], hidden: frozenset[str] | set[str] = frozenset(),
-         limit: int = SUGGESTED, kind: str = "") -> list[str]:
+         limit: int = SUGGESTED) -> list[str]:
     """Up to [limit] hashtags from the list that fit, best first: for a post that came without any, and for one file
     of a post. A word in the title or description counts most; the file's own text counts when it keeps coming back to the
     subject. On equal terms the short list goes first. A hashtag of the longer list that the title or description says
-    brings the broader one it belongs under. [kind], its ending ("html", "py"), speaks for itself."""
+    brings the broader one it belongs under."""
     head = _words(f"{title} . {description}")
     body = _words(_LINK.sub(" ", "\n".join(str(b.get("text", "")) for b in blocks)))
     at: dict[str, list[int]] = {}
@@ -205,13 +240,14 @@ def pick(title: str, description: str, blocks: list[dict], hidden: frozenset[str
     for _, tags in _list():
         for tag, hints in tags.items():
             cues = list({tuple(h): h for h in hints if h}.values())
-            score[tag] = 3 * sum(_count(head, h) > 0 for h in cues) + _about(body, at, cues) + (4 if tag in _BY_KIND.get(kind, ()) else 0)
-    for group, tags in more():
+            score[tag] = 3 * sum(_count(head, h) > 0 for h in cues) + _about(body, at, cues)
+    for _, tags in more():
         for tag in tags:
             cue = _words(tag)
             score[tag] = (3 if _count(head, cue) else 0) + _about(body, at, [cue])
-            if group in BROADER and score[tag] >= 3:
-                score[BROADER[group]] = max(score[BROADER[group]], score[tag] - 0.01)
+            top = parent(tag)
+            if top and score[tag] >= 3:
+                score[top] = max(score[top], score[tag] - 0.01)
     return [t for t in sorted(score, key=lambda t: -score[t]) if score[t] > 0 and t not in hidden][:limit]
 
 
@@ -287,44 +323,133 @@ def _telling(text: str) -> tuple[list[str], list[str]]:
     return [w for w, _ in sorted(often, key=lambda x: -x[1])][:PICKED * 2], once
 
 
-FROM_LIST, FROM_HEAD, OWN_WORDS, ENOUGH = 3, 2, 3, 5
 CODE_PIN = ("technology", "code")  # every code pin starts with these (Master, 23 Dec)
 CODE = ("html", "py", "js")
 CODE_MIME = {m for m, kind in rules.MIME.items() if kind in CODE}
-# What is true of any file of its kind. It only fills up what is left.
-_KIND = {"py": ("python", "code"), "html": ("web pages",), "css": ("web pages",), "js": ("code",), "jpg": ("pictures",), "png": ("pictures",),
-         "webp": ("pictures",), "gif": ("pictures",), "json": ("data",), "pptx": ("presentations",), "ppsx": ("presentations",)}
+_FIRST = {"html": CODE_PIN, "js": CODE_PIN, "py": (*CODE_PIN, "python")}
+# The kind of post it is, where it isn't the subject: one place is kept for it, after what fits the content.
+_KIND = {"article": "articles", "html": "web pages", "pptx": "presentations", "ppsx": "presentations"}
+_FEW, _HINT = 400, 2  # words of a short text; what the title or description adds
 
 
-def for_new(title: str, description: str, text: str, kind: str = "", hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
+def _lines(text: str) -> list[tuple[str, int]]:
+    """A text's lines, each with how much its words count: three times in a heading (a short line that says something, first of
+    all or before a longer one). What comes back on page after page is read once."""
+    lines = [x.strip() for x in _LINK.sub(" ", text[:_MOST_READ]).split("\n")]
+    lines = [x for x in lines if x]
+    same_but_numbers = [re.sub(r"[0-9]+", "", x) for x in lines]
+    times = Counter(same_but_numbers)
+    seen: set[str] = set()
+    kept = []
+    for x, key in zip(lines, same_but_numbers):
+        if times[key] < 3 or key not in seen:
+            kept.append(x)
+            seen.add(key)
+
+    def heading(i: int) -> bool:
+        x = kept[i]
+        said = rules._WORD.findall(rules._fold(x))
+        return (len(said) <= 9 and len(x) <= 80 and x[-1] not in ".,;:?" and any(map(_says_something, said))
+                and (i == 0 or i + 1 < len(kept) and len(kept[i + 1]) > len(x)))
+
+    return [(x, 3 if heading(i) else 1) for i, x in enumerate(kept)]
+
+
+@lru_cache(maxsize=1)
+def _signs() -> list[tuple[str, list[list[str]], list[list[str]]]]:
+    """[(hashtag, the words and phrases that mean it, those that only point to it)]: the second from hashtags.txt and
+    hashtags-cues.txt ("cricket: wicket, innings"). Everyday words are no sign of a subject."""
+    def signs(raw: Iterable[list[str]], but: Iterable[list[str]] = ()) -> list[list[str]]:
+        no = {tuple(c) for c in but}
+        return [list(c) for c in dict.fromkeys(map(tuple, raw)) if c and c not in no and not (len(c) == 1 and c[0] in _plain())]
+
+    names = {t: [_words(t)] for _, tags in [*groups(), *more()] for t in tags}
+    for other, t in same().items():
+        names[t].append(_words(other))
+    point: dict[str, list[list[str]]] = {t: [] for t in names}
+    for _, tags in _list():
+        for t, hints in tags.items():
+            point[t] += hints
+    for line in Path(__file__).with_name("hashtags-cues.txt").read_text(encoding="utf-8").splitlines():
+        if ":" in line and not line.startswith("#"):
+            t, _, words = line.partition(":")
+            point[t.strip()] += [_words(w) for w in words.split(",")]
+    return [(t, signs(names[t]), signs(point[t], names[t])) for t in names]
+
+
+@lru_cache(maxsize=1)
+def _pointing() -> Counter[tuple[str, ...]]:
+    """How many hashtags each word points to."""
+    return Counter(tuple(c) for _, _, points in _signs() for c in points)
+
+
+def _fitting(title: str, description: str, text: str, added: Mapping[str, str]) -> list[str]:
+    """The hashtags of the list that a post is about, the best fit first. A hashtag counts when its own name comes up often
+    enough for the length of the text, more in a heading, or when several different words that point to it do: one alone is not
+    enough. In a short text its name once is enough when another one of its family is there too. The title and description are
+    hints: they add, and never lead."""
+    body: list[str] = []
+    weight: list[int] = []
+    for line, counts in _lines(text):
+        ws = _words(line)
+        body += ws
+        weight += [counts] * len(ws)
+    at: dict[str, list[int]] = {}
+    for i, w in enumerate(body):
+        at.setdefault(w, []).append(i)
+    head = _words(f"{title} . {description}")
+    titled: set[str] = set()  # those the title or description names
+    short_text = len(body) < _FEW
+    least = 2 if short_text else max(3, len(body) // 1000)
+
+    def hits(cue: list[str]) -> list[int]:
+        return [i for i in at.get(cue[0], ()) if body[i:i + len(cue)] == cue]
+
+    found: list[tuple[str, str, int, int, int, int, bool]] = []
+    family: dict[str, int] = {}
+    for tag, names, points in [*_signs(), *((t, [_words(t)], []) for t in added)]:
+        named = {i for c in names for i in hits(c)}
+        there = [(c, h) for c in points if (h := hits(c))]
+        # Words that point to other hashtags as well prove nothing without one that points only here.
+        pointed = [h for _, h in there] if named or any(_pointing()[tuple(c)] == 1 for c, _ in there) else []
+        if any(_count(head, c) for c in names):
+            titled.add(tag)
+        # A pointing word in the title helps only what the content points to as well, with its name or a second word
+        # ("Shop opening" isn't #Chess).
+        hint = tag in titled or bool(named or pointed) and any(_count(head, c) for c in points)
+        if named or pointed or hint:
+            top = parent(tag) or group_parent(added.get(tag, "")) or tag
+            first = min([*named, *(h[0] for h in pointed)], default=len(body))
+            found.append((tag, top, sum(weight[i] for i in named), sum(min(3, sum(weight[i] for i in h)) for h in pointed), len(pointed), first, hint))
+            family[top] = family.get(top, 0) + (tag != top and bool(named))
+    fits = [(n + p * (d > 1 or n > 0 or hint) + (d if d > 1 else 0) + _HINT * hint, first, tag) for tag, top, n, p, d, first, hint in found
+            if n >= least or tag in titled or hint and (n or d > 1) or d >= (3 if short_text else 4) or n and (d or short_text and family[top] > 1)]
+    best = max((n for n, _, _ in fits), default=0)
+    return [tag for n, _, tag in sorted(fits, key=lambda x: (-x[0], x[1], x[2])) if n * 5 >= best or tag in titled]
+
+
+def for_new(title: str, description: str, text: str, kind: str = "", hidden: frozenset[str] | set[str] = frozenset(),
+            added: Mapping[str, str] = {}) -> list[str]:
     """Up to PICKED hashtags for a post being written, the same as in the app (Hashtags.pick; both are checked with
-    testdata/hashtags-examples.txt). [kind]: its file's ending. For code, [text] is rules.said_in_code. The content leads: the
-    list's hashtags it is about, then the words it keeps using; the title and description only add to them."""
+    testdata/hashtags-examples.txt). Only hashtags of the list and [added], fewer when fewer fit: the best fit first, each
+    followed by the hashtag it falls under. [kind]: its file's ending, or "article". For code, [text] is rules.said_in_code."""
     out: list[str] = []
+    last = _KIND.get(kind, "")
 
-    def add(raw: str, new: bool = False, most: int = PICKED) -> None:
-        # A word already inside a hashtag ("pitch" beside #PitchDecks) adds nothing.
-        if len(out) >= most or new and {w for t in out for w in _words(t)} & set(_words(raw)):
-            return
-        out.extend(t for t in own([raw], hidden) if t not in out)
+    def add(tag: str, most: int) -> None:
+        for t in (tag, parent(tag) or group_parent(added.get(tag, ""))):
+            if t and t not in hidden and t not in out and len(out) < most:
+                out.append(t)
 
-    head = pick(title, description, [], hidden, PICKED, kind)
-    said = [w for w in rules._WORD.findall(rules._fold(f"{title} {description}")) if _says_something(w)]
-    often, once = _telling(text)
-    for t in [*(CODE_PIN if kind in CODE else ()), *pick("", "", [{"text": text}], hidden, FROM_LIST)]:
-        add(t)
-    places = PICKED - min(FROM_HEAD, len({*head, *said}))
-    for t in often:
-        add(t, new=True, most=places)
-    for t in head:
-        add(t)
-    inside = {w for t in out for w in _words(t)}
-    for t in [w for w in said if not set(_words(w)) & inside][:OWN_WORDS]:
-        add(t, new=True)
-    for t in often:
-        add(t, new=True)
-    for t in once:
-        add(t, new=True, most=ENOUGH)
-    for t in _KIND.get(kind, ()):
-        add(t)
+    for t in _FIRST.get(kind, ()):
+        add(t, PICKED)
+    for t in _fitting(title, description, text, added):
+        add(t, PICKED - (bool(last) and last not in hidden and last not in out))
+    if last:
+        add(last, PICKED)
     return out
+
+
+def outside(text: str, added: Mapping[str, str] = {}) -> list[str]:
+    """The words a text keeps using that are not in the list: they wait in the backlog for an admin (tagstore.waiting)."""
+    return [t for t in _telling(text)[0] if not known(t, added) and own([t])][:5]

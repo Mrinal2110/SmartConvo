@@ -59,6 +59,7 @@ class PhoneFeedbackTest {
         Api.fake = { _, path, _ ->
             when {
                 path.startsWith("/app/look") -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", true).put("community", true).put("preview_posts", 20))
+                path.startsWith("/hashtags?") -> JSONObject().put("groups", JSONArray().put(JSONObject().put("kind", "Code").put("tags", JSONArray().put(JSONObject().put("tag", "technology")))))
                 path.startsWith("/posts") -> JSONObject().put("items", JSONArray().put(pin("h1", "Planet clock").put("matched", JSONArray())))
                 path.startsWith("/publications/") -> JSONObject().put("publication", pin(path.split('/')[2]))
                 path == "/me/profile" -> JSONObject().put("name", "Arvind Bhaskar").put("username", "arvind").put("people_followers", 0).put("people_following", 0)

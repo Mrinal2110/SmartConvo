@@ -107,7 +107,7 @@ class OfficialPostIn(BaseModel):
     title: str = Field(min_length=2, max_length=140)
     kind: str = Field(pattern="^(file|text)$")
     file_name: str = Field(default="", max_length=200)
-    hashtags: list[str] = Field(default_factory=list, max_length=8)
+    hashtags: list[str] = Field(default_factory=list, max_length=tagrules.PICKED)
     files: list[FileIn] = Field(default_factory=list, max_length=MAX_FILES - 1)
     text: str | None = Field(default=None, max_length=rules.MAX_TEXT_UPDATE)
     mime: str | None = Field(default=None, max_length=100)
@@ -173,22 +173,23 @@ def _publish(db, pid: str, who: Caller, s: Staff) -> dict:
 
 
 @router.post("/hashtags", max_body_size=MAX_FILE_BODY)
-async def suggest(request: Request, mime: str = Query(max_length=100), title: str = Query(default="", max_length=140),
+async def suggest(request: Request, mime: str = Query(max_length=100), article: bool = Query(default=False), title: str = Query(default="", max_length=140),
                   description: str = Query(default="", max_length=600), s: Staff = Depends(admin_only)) -> dict:
-    """Up to eight hashtags for what is being posted, picked from its own content (the body: the article, the file or the
+    """Up to seven hashtags for what is being posted, picked from its own content (the body: the article, the file or the
     code) with the title and description helping. The panel puts them in, and staff take out what doesn't fit."""
-    return await run_in_threadpool(_suggest, await request.body(), mime, title, description)
+    return await run_in_threadpool(_suggest, await request.body(), mime, "article" if article else rules.MIME.get(mime, ""), title, description)
 
 
-def _suggest(data: bytes, mime: str, title: str, description: str) -> dict:
+def _suggest(data: bytes, mime: str, kind: str, title: str, description: str) -> dict:
     try:
         text = (rules.said_in_code(data.decode("utf-8", "ignore"), rules.MIME[mime]) if mime in tagrules.CODE_MIME
-                else "\n".join(str(b.get("text", "")) for b in rules.extract_blocks(data, mime)) if data else "")
+                else "\n".join(str(b.get("text", "")) for b in rules.extract_blocks(data, mime, lines=True)) if data else "")
     except pdfread.Busy:
         raise HTTPException(503, "dore is busy reading other files, try again in a minute")
     except Exception:  # noqa: BLE001 - damaged, or locked with a password: the title still says something
         text = ""
-    return {"items": tagrules.for_new(title, description, text, rules.MIME.get(mime, ""), tagstore.hidden(backend.get().db))}
+    db = backend.get().db
+    return {"items": tagrules.for_new(title, description, text, kind, tagstore.hidden(db), tagstore.added(db))}
 
 
 # Where the libraries, styles and fonts of a code pin may be fetched from. Exact names, never anything else a page names.

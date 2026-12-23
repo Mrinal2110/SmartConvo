@@ -422,6 +422,8 @@ def html_text(page: bytes) -> str:
 _SCRIPT = re.compile(r"<script\b[^>]*>(.*?)</script>", re.I | re.S | re.A)
 _STYLE = re.compile(r"<style\b.*?</style>", re.I | re.S | re.A)
 _TAGS = re.compile(r"<[^>]*>")
+# A tag that starts or ends a line of its own on the page.
+_BLOCK = re.compile(r"</?(?:title|h[1-6]|p|div|li|button|br|section|header|footer|nav|tr|td|th|label|option)\b[^>]*>", re.I | re.A)
 _SHOWN = re.compile(r"\b(?:alt|title|placeholder|aria-label|content)\s*=\s*\"([^\"]{4,200})\"", re.I | re.A)
 _COMMENT = re.compile(r"/\*([\s\S]{4,600}?)\*/|(?:^|\s)//([^\n]{4,200})|^\s*#([^\n]{4,200})", re.M | re.A)
 _STRING = re.compile(r"\"([^\"\n]{4,300})\"|'([^'\n]{4,300})'|`([^`]{4,2000})`")
@@ -451,12 +453,13 @@ def said_in_code(code: str, kind: str) -> str:
             if len(m.group(1)) < _CODE_READ // 2 and not m.group(1).startswith("data:"):
                 script(m.group(1))
         out.extend(m.group(1) for m in _SHOWN.finditer(code))
-        out.append(re.sub(r"&[a-z#0-9]+;", " ", _TAGS.sub(" ", _STYLE.sub(" ", _SCRIPT.sub(" ", code)))))
-    return " . ".join(out)
+        out.append(re.sub(r"&[a-z#0-9]+;", " ", _TAGS.sub(" ", _BLOCK.sub("\n", _STYLE.sub(" ", _SCRIPT.sub(" ", code))))))
+    return "\n".join(out)
 
 
-def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
-    """Paragraph blocks of the publication's text, used for hashtags, search words and counts."""
+def extract_blocks(data: bytes, mime: str, page_limit: int = 400, lines: bool = False) -> list[dict]:
+    """Paragraph blocks of the publication's text, used for hashtags, search words and counts. [lines]: a paragraph keeps its
+    line ends, so a heading stays a line of its own."""
     kind = MIME.get(mime)
     texts: list[tuple[int | None, str]] = []
     if kind in ("txt", "md"):
@@ -490,7 +493,7 @@ def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
     blocks = []
     for page, text in texts:
         for para in re.split(r"\n\s*\n|\r\n\r\n", text.replace("\r\n", "\n")):
-            para = " ".join(para.split())
+            para = "\n".join(filter(None, (" ".join(x.split()) for x in para.split("\n")))) if lines else " ".join(para.split())
             if len(para) >= 3:
                 blocks.append({"id": f"b{len(blocks)}", "text": para[:4000], "page": page})
             if len(blocks) >= 5000:

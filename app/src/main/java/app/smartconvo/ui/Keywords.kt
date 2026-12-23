@@ -52,8 +52,8 @@ object Keywords {
     var cloud by mutableStateOf<List<Pair<String, List<String>>>?>(null)
     /** Hashtags an admin hid: never offered, picked or shown. */
     var hidden by mutableStateOf<Set<String>>(emptySet())
-    /** Words an admin added to the list since this app was made: hashtag to the broader one it belongs under. */
-    var added by mutableStateOf<Map<String, String?>>(emptyMap())
+    /** Words an admin added to the list since this app was made: hashtag to its group. */
+    var added by mutableStateOf<Map<String, String>>(emptyMap())
 
     /**
      * What people choose and browse: only hashtags somebody posted with (Mrinal, 23 Dec), so none of them opens an empty
@@ -71,9 +71,10 @@ object Keywords {
     /** Asks the cloud for hashtags that hold what was typed, people's own ones too (Community fills it in). */
     var search: (suspend (String) -> List<String>)? = null
 
-    /** How many posts each hashtag has, once [loadPosts] has asked the cloud (Community fills it in). */
+    /** How many posts each hashtag has, once the cloud has said (Community fills it in). */
     var posts by mutableStateOf<Map<String, Int>>(emptyMap())
-    var loadPosts: (suspend () -> Unit)? = null
+    /** Asks the cloud for [cloud] and [posts] (Community fills it in). */
+    var load: (suspend () -> Unit)? = null
 
     fun offered(k: String): Boolean = k !in hidden
 

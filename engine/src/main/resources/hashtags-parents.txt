@@ -1,0 +1,36 @@
+# The tree: "hashtag: what falls under it". A post that gets one of the hashtags on the right gets the one on the left too.
+# A [group] is every hashtag of that group in hashtags-more.txt that no other line names. "none" is for hashtags that stand alone.
+# The app has the same file (engine/src/main/resources); cloud/tests/test_hashtags.py keeps the two equal.
+art: drawings, paintings, [Art and drawing]
+comics: comic strips, manga, graphic novels
+designs: typography, fonts, logos, posters, book covers, graphic design, web design, app design, icons, wireframes, branding, packaging, fashion design, interior design, product design, banners
+stories: short stories, novels, novellas, flash fiction, micro fiction, fan fiction, [Stories and genres]
+poems: haiku, shayari, ghazals, limericks, love poems, nature poems, childrens poems, free verse, sonnets
+articles: essays, opinions, reviews, book reviews, film reviews, interviews, case studies
+guides: manuals, tutorials, how to, tips, cheat sheets
+templates: checklists, planners, calendars, trackers, certificates, invitations
+printables: worksheets, flashcards, greeting cards, bookmarks, stickers
+games: puzzles, crosswords, sudoku, quizzes, browser games, card games, board games, word games, maths games, memory games, role playing games, strategy games, chess, carrom, indoor games, video games, game guides, esports, educational games
+code: python, web pages, javascript, typescript, java, kotlin, swift, rust, golang, php, ruby, css, sql, bash, scratch coding, web development, app development, game development, algorithms, data structures, open source, debugging, code snippets, coding for beginners, coding challenges
+ai: claude, openai, machine learning, deep learning, chatbots, prompts, prompt engineering, gemini
+technology: ai, [Code and computers]
+study notes: class notes, lecture notes
+exams: board exams, entrance exams, neet, jee, upsc, ssc, clat, bank exams, railway exams, police exams, teaching exams, defence exams, ielts, toefl, gre, previous papers, mock tests, sample papers, solved papers, question banks
+education: [Studying and teaching]
+history: ancient history, medieval history, modern history, world history, indian history, indus valley, mauryan empire, gupta empire, chola dynasty, vijayanagara, mughal empire, maratha empire, british india, freedom fighters, independence, ancient egypt, ancient rome, ancient greece, renaissance, industrial revolution, silk road, archaeology, monuments, forts, local history, oral history, women in history, temples, palaces, museums, heritage
+nature: forests, trees, wildlife, tigers, elephants, butterflies, birdwatching, national parks, conservation, biodiversity, endangered animals, environment, sustainability, recycling, waste management, pollution, clean energy, solar power, wind power, beaches, monsoon, rivers, mountains, deserts, islands, houseplants, gardening tips
+farming: [Farming and nature]
+travel: travel guides, itineraries, road trips, train travel, budget travel, solo travel, backpacking, camping, hiking, trekking, pilgrimage, city guides, travel tips, packing lists, travel stories
+jobs: resumes, cover letters, job interviews, career advice, job search, remote work, freelancing, internships
+music: music theory, sheet music, guitar, guitar chords, piano, violin, flute, tabla, veena, sitar, drums, singing, carnatic music, hindustani music, folk music, devotional songs, rap, songwriting, lyrics, songs
+culture: folk tales, folk art, [Culture and belief]
+science: experiments, lab reports, [Science]
+maths: [Maths]
+languages: [Languages]
+business: [Business and work]
+money: [Money]
+books: libraries, reading lists, book clubs, book summaries
+health: [Health and wellbeing]
+recipes: [Food]
+sports: [Sports and games]
+none: pets, dogs, cats, pet care, aquariums, veterinary care, non fiction, literature, indian literature, shakespeare, tagore, premchand, classics, hymns, writing tips, self publishing, editing, proofreading, astrology, etiquette, food history, food science

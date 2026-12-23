@@ -86,14 +86,14 @@ internal class Picked(
 
 private const val FILE_MAX = 25 * 1024 * 1024
 
-/** What a document says, all of it unless it is very long. */
+/** What a document says, all of it unless it is very long, without the lines that repeat at the top and foot of its pages. */
 private fun startOf(blocks: List<app.smartconvo.engine.Block>) = buildString {
-    for (b in blocks) { if (length > 200_000) break; append(b.text).append("\n") }
+    for (b in blocks) { if (length > 200_000) break; if (b.kind != app.smartconvo.engine.BlockKind.FURNITURE) append(b.text).append("\n") }
 }
 
 /** Hashtags that fit what is being posted. */
 internal fun suggestTags(title: String, description: String, files: List<Picked>): List<String> = app.smartconvo.engine.library.Hashtags.pick(
-    (listOf(title) + files.map { titleOf(it.name) }).joinToString(" . "), description, files.joinToString("\n") { it.text }, files.map { it.ending }, app.smartconvo.ui.Keywords::offered,
+    (listOf(title) + files.map { titleOf(it.name) }).joinToString(" . "), description, files.joinToString("\n") { it.text }, files.map { it.ending }, app.smartconvo.ui.Keywords::offered, app.smartconvo.ui.Keywords.added,
 )
 
 private fun headings(blocks: List<app.smartconvo.engine.Block>): List<Pair<String, Int?>> =

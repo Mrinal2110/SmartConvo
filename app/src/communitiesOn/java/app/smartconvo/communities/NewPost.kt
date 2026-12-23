@@ -386,7 +386,7 @@ internal fun TagsSection(tags: List<String>, still: Boolean, where: String, onCu
                     }
                 }
             }
-            if (!full) TagField(typed, { typed = it }, onAdd)
+            if (!full) TagField({ typed }, { typed = it }, onAdd)
         }
         // While typing, the whole list is there to choose from, also hashtags nobody has posted with.
         val found = if (full) emptyList() else (Keywords.listed(typed) + app.smartconvo.ui.foundHashtags(typed)).distinct().filter { it !in tags }.take(8)
@@ -401,23 +401,24 @@ internal fun TagsSection(tags: List<String>, still: Boolean, where: String, onCu
 }
 
 @Composable
-private fun TagField(typed: String, onType: (String) -> Unit, onAdd: (String) -> Boolean) {
+private fun TagField(now: () -> String, onType: (String) -> Unit, onAdd: (String) -> Boolean) {
     var on by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(13.dp)
     val style = TextStyle(fontSize = 16.ds, color = TextHi, fontFamily = app.smartconvo.ui.Serif)
     fun put() {
-        if (typed.isBlank()) return
-        if (onAdd(typed)) onType("") else UndoNote.show("One to three words in English letters and numbers")
+        // Read here, not when drawn: Done can come right after the last letter.
+        if (now().isBlank()) return
+        if (onAdd(now())) onType("") else UndoNote.show("One to three words in English letters and numbers")
     }
     BasicTextField(
-        typed, { onType(it.replace("\n", "").take(24)) },
+        now(), { onType(it.replace("\n", "").take(24)) },
         Modifier.width(176.dp).onFocusChanged { on = it.isFocused }.semantics { contentDescription = "Add your own hashtag" },
         textStyle = style, singleLine = true, cursorBrush = SolidColor(TextHi),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false), keyboardActions = KeyboardActions(onDone = { put() }),
         decorationBox = { field ->
             Row(Modifier.height(44.dp).border(if (on) 2.dp else 1.dp, if (on) TextHi else Line, shape).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("#", style = style, color = Muted)
-                Box(Modifier.padding(start = 2.dp)) { if (typed.isEmpty()) Text("Add your own", style = style, color = Muted, maxLines = 1); field() }
+                Box(Modifier.padding(start = 2.dp)) { if (now().isEmpty()) Text("Add your own", style = style, color = Muted, maxLines = 1); field() }
             }
         },
     )

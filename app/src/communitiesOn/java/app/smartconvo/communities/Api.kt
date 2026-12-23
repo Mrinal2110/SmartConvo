@@ -766,7 +766,7 @@ object Api {
         val o = call("GET", "/hashtags?active=true")
         val k = app.smartconvo.ui.Keywords
         k.hidden = o.optJSONArray("hidden")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty().toSet()
-        k.added = o.optJSONArray("added").map { it.getString("tag") to it.str("parent") }.toMap()
+        k.added = o.optJSONArray("added").map { it.getString("tag") to it.optString("group") }.toMap()
         k.cloud = o.optJSONArray("groups").map { g -> g.optString("kind") to g.optJSONArray("tags").map { it.getString("tag") } }
     }
 

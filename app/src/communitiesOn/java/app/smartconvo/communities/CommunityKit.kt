@@ -287,7 +287,6 @@ private var hashtagsAt = 0L
 /** The hashtags with posts, from the cloud: asked again after a minute, so a first post's hashtag shows soon after it. */
 internal suspend fun loadHashtags() {
     app.smartconvo.ui.Keywords.search = Api::findHashtags
-    app.smartconvo.ui.Keywords.loadPosts = HashtagNumbers::refresh
     if (app.smartconvo.ui.Keywords.cloud != null && System.currentTimeMillis() - hashtagsAt < 60_000) return
     try { Api.hashtags(); hashtagsAt = System.currentTimeMillis() }
     catch (e: kotlinx.coroutines.CancellationException) { throw e }

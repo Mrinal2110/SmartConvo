@@ -1,20 +1,20 @@
 # The app and the panel have to pick the same hashtags for the same content. Both are checked with these examples: the engine's
 # HashtagsTest and cloud/tests/test_hashtags.py. Each starts with "=== ending | title | description | hashtags", then its content.
-=== html | My thing |  | technology, code, planets, moon, orbit, gravity, web pages
+=== html | My thing |  | technology, code, planets, science, web pages
 <!doctype html><html><head><title>Solar System Explorer</title><style>.planet{color:red}</style></head><body>
 <h1>Planets</h1><p>Tap a planet to see its orbit, moons &amp; distance from the Sun.</p><button>Pause</button><canvas id="c"></canvas>
 <script>// draw every planet on its orbit
 const planets=[{name:"Mercury",info:"Smallest planet, closest orbit"},{name:"Jupiter",info:"Largest planet. It has many moons"}];
 document.addEventListener("click",e=>{});/* gravity keeps each moon in orbit */ const g="gravity pulls"; ctx.fillStyle="rgba(1,2,3)";</script></body></html>
-=== html | Ball |  | technology, code, web pages, ball
+=== html | Ball |  | technology, code, web pages
 <!doctype html><canvas id=c></canvas><script>const c=document.getElementById("c");let x=0;requestAnimationFrame(function f(){x++})</script>
-=== html | Helper | Ask it anything | technology, code, ai, web pages, helper
+=== html | Helper | Ask it anything | technology, code, ai, chatbots, web pages
 <h1>Ask the chatbot</h1><p>It answers with artificial intelligence and machine learning.</p><button>Send</button>
-=== js | Budget Tracker |  | technology, code, expenses, templates, money, trackers, budget
+=== js | Budget Tracker |  | technology, code, budgeting, money, trackers, templates, saving
 import React,{useState} from "react";
 export default function App(){const [t,setT]=useState("");return <div className="p-4 flex"><h1>Budget Tracker</h1>
 <p>Add your monthly expenses and see your savings</p><button onClick={()=>setT("x")}>Add expense</button><span>Expenses this month</span></div>}
-=== py | Station |  | technology, code, temperature, humidity, python, station
+=== py | Station |  | technology, code, python, weather, science
 # Weather station: reads temperature and humidity
 import math
 def f(x):
@@ -22,26 +22,26 @@ def f(x):
     return x
 print("Temperature today is", 3)
 print("Humidity and temperature report")
-===  | Page one |  | mangroves, fish, protect, coast, shelter
+===  | Page one |  | nature, forests
 Mangroves protect the coast. The mangrove roots hold mud, and mangroves shelter young fish. When a cyclone comes, mangrove
 forests slow the waves. Villages near the Sundarbans plant mangroves every monsoon. Fish, crabs and birds live there.
-=== pdf | Class 10 revision | My notes for the exam | science, photosynthesis, chlorophyll, sugar, study notes, exams, revision
+=== pdf | Class 10 revision | My notes for the exam | science, photosynthesis, exams
 Photosynthesis happens in the leaves. Chlorophyll takes in light. In photosynthesis the plant makes sugar from water and
 carbon dioxide. Without chlorophyll there is no photosynthesis. The Café near school sells sugar cane juice.
-=== docx | Rain rules | How our house keeps dry | bucket, rain, rules, house
+=== docx | Rain rules | How our house keeps dry | 
 The bucket stands by the door. Empty the bucket.
-=== jpg | Sunset at the lake |  | sunset, lake, pictures
+=== jpg | Sunset at the lake |  | 
 
-=== pptx | Pitch deck | For tech investors | farming, crops, technology, pitch decks, business, investors, presentations
+=== pptx | Pitch deck | For tech investors | farming, technology, crops, pitch decks, business, presentations
 Our tech helps farmers sell their crops. Farmers lose a third of the crop. Our app finds a buyer for the crop in a day.
 === txt |  |  | 
 See https://a.example/one.html and two.html.
-=== pdf | Garden talk |  | flowers, bees, pollination, orchards, hive, nature, garden
+=== pdf | Garden talk |  | nature, beekeeping, farming, flowers
 Bees visit flowers for nectar. Pollination happens when bees carry pollen from flower to flower. Without bees, pollination stops and orchards lose their fruit.
 Farmers keep hives beside orchards. A hive needs water and shade. Pollination feeds us.
-=== txt |  |  | water cycle
+=== txt |  |  | 
 The water cycle has four steps. Rain is part of the water cycle. The water cycle never ends.
-=== html | x |  | technology, code, planets, gravity, slow, orbit, web pages
+=== html | x |  | technology, code, planets, science, web pages
 <!doctype html><html><head><title>Orbit</title><meta name="description" content="See the planets turn"></head><body><h1>Solar system explorer</h1>
 <p>Drag to turn the planets. Tap a planet to read about its gravity.</p><button aria-label="Slow the orbit down">Slow</button>
 <script>// Every planet keeps its real distance from the sun

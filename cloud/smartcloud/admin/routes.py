@@ -702,8 +702,64 @@ def admin_hashtag(tag_id: str, body: HashtagIn, s: Staff = Depends(admin_only)) 
             audit.write(db, s.uid, s.role, f"hashtag.{action}", "hashtag", tag_id, body.reason)
     if update:
         ref.update(update)
-        tagstore.forget_hidden()
+        tagstore.look_again(db)
     return {"ok": True, "pinned": update.get("pinned", bool(d.get("pinned"))), "hidden": update.get("hidden", bool(d.get("hidden")))}
+
+
+@router.get("/hashtags/list")
+def whole_list(s: Staff = Depends(any_staff)) -> dict:
+    """Every hashtag of the list by group, with or without posts: to search while posting, and to choose a group."""
+    from ..communities import hashtags, tagstore
+    db = backend.get().db
+    gone, new = tagstore.hidden(db), tagstore.added(db)
+    return {"groups": [{"name": name, "tags": [t for t in [*tags, *(a for a, g in new.items() if g == name)] if t not in gone]}
+                       for name, tags in hashtags.groups() + hashtags.more()]}
+
+
+@router.get("/hashtags/backlog")
+def backlog(show: str = Query(default="open", pattern="^(open|ignored)$"), s: Staff = Depends(any_staff)) -> dict:
+    """Words outside the list that posts keep using or people typed as hashtags, the most used first."""
+    db = backend.get().db
+    found = [(x.id, x.to_dict() or {}) for x in
+             db.collection("hashtag_words").order_by("posts", direction=_fs().Query.DESCENDING).limit(1000).stream()]
+    items = [{"id": i, "tag": d["tag"], "posts": int(d.get("posts", 0)), "typed": int(d.get("typed", 0)), "last": _iso(d.get("last"))}
+             for i, d in found if d.get("state", "open") == show]
+    items.sort(key=lambda x: (-x["typed"] - x["posts"], x["tag"]))
+    return {"items": items[:500], "total": len(items), "editable": s.admin}
+
+
+class WordIn(BaseModel):
+    group: str | None = Field(default=None, max_length=60)  # put it in the list, in this group
+    state: str | None = Field(default=None, pattern="^(open|ignored)$")
+
+
+@router.put("/hashtags/backlog/{word_id}")
+def decide_word(word_id: str, body: WordIn, s: Staff = Depends(admin_only)) -> dict:
+    """Adds a word to the list everyone picks from, ignores it, or puts it back in the backlog."""
+    from ..communities import hashtags, tagstore
+    db = backend.get().db
+    ref = db.collection("hashtag_words").document(word_id[:120])
+    d = ref.get().to_dict()
+    if not d:
+        raise HTTPException(404, "no such word")
+    if (body.group is None) == (body.state is None):
+        raise HTTPException(422, "choose a group, or ignore it")
+    tag = db.collection("hashtags").document(tagstore.doc_id(d["tag"]))
+    if body.group is not None:
+        if body.group not in {name for name, _ in hashtags.groups() + hashtags.more()}:
+            raise HTTPException(422, "no such group")
+        if hashtags.known(d["tag"], tagstore.added(db)):
+            raise HTTPException(409, "it is in the list already")
+        tag.set({"tag": d["tag"], "listed_in": body.group, "uses": _fs().Increment(0)}, merge=True)
+        ref.update({"state": "added"})
+    else:
+        if d.get("state") == "added":
+            tag.update({"listed_in": _fs().DELETE_FIELD})
+        ref.update({"state": body.state})
+    action = "add" if body.group is not None else "ignore" if body.state == "ignored" else "reopen"
+    audit.write(db, s.uid, s.role, f"hashtag.{action}", "hashtag", word_id, after=body.group)
+    tagstore.look_again(db)
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ audit log

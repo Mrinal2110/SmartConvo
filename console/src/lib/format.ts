@@ -82,6 +82,7 @@ const ACTION_LABELS: Record<string, string> = {
   "access.group_delete": "Deleted a group", "library.tick_later": "Left a community without the tick",
   "review.post": "Let a waiting file go live", "alarm.attack": "Confirmed a break-out attempt", "alarm.false": "Closed a false alarm",
   "hashtag.pin": "Pinned a hashtag", "hashtag.unpin": "Unpinned a hashtag", "hashtag.hide": "Hid a hashtag", "hashtag.unhide": "Showed a hashtag",
+  "hashtag.add": "Added a hashtag to the list", "hashtag.ignore": "Ignored a word", "hashtag.reopen": "Put a word back in the backlog",
 };
 /** Moderation actions are about something, so say what: "Removed a post". */
 const TARGET: Record<string, string> = { publication: "a post", community: "a community", photo: "a profile photo" };

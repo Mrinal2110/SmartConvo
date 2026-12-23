@@ -6,10 +6,10 @@ import { Empty, Head, Loaded, Pager, Tick, useDesk, useSettled } from "../compon
 import { get, post, putBytes } from "../lib/api";
 import { useModeration, useRoom } from "../lib/desk";
 import { ago, hashtag, plural } from "../lib/format";
-import { repick, same } from "../lib/tags";
+import { holding, repick, same } from "../lib/tags";
 import { joined, type Loose, type Pin, pasted, posted, shown, skipped } from "../lib/pin";
 import { type Brought, gather, pack } from "../lib/supplies";
-import { COMMUNITY_KINDS, type Official, type OfficialCommunity, type OfficialPost } from "../lib/types";
+import { COMMUNITY_KINDS, type HashtagGroup, type Official, type OfficialCommunity, type OfficialPost } from "../lib/types";
 
 type Kind = "article" | "file" | "code";
 const KINDS: [Kind, string, string, LucideIcon][] = [
@@ -20,7 +20,7 @@ const MIME: Record<string, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   ppsx: "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
 };
-const MAX = 25 * 1024 * 1024, ME = "me", MOST_TAGS = 8, SIZE = 10;
+const MAX = 25 * 1024 * 1024, ME = "me", MOST_TAGS = 7, SIZE = 10;
 
 /** What is being written. Kept while staff look at other pages. */
 export type Writing = {
@@ -165,7 +165,7 @@ async function content(c: Content): Promise<{ data: ArrayBuffer; mime: string } 
 const PICKING = new WeakMap<Content, number>(); // files are too big for a name in the cache, so each content gets a number
 let last = 0;
 
-/** dore reads the content and puts in up to eight hashtags. The person takes out what doesn't fit and adds their own. */
+/** dore reads the content and puts in up to seven hashtags of the list. The person takes out what doesn't fit and adds their own. */
 function Tags({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writing) => void }) {
   const [typed, setTyped] = useState("");
   const { kind, title, text, about, code, given, pin, file } = w;
@@ -176,7 +176,7 @@ function Tags({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writing) => v
     queryFn: async () => {
       const c = await content(now);
       if (!c) return { items: [] };
-      const about = new URLSearchParams({ mime: c.mime, title: now.title.trim(), description: now.kind === "article" ? "" : now.about.trim() });
+      const about = new URLSearchParams({ mime: c.mime, article: String(now.kind === "article"), title: now.title.trim(), description: now.kind === "article" ? "" : now.about.trim() });
       return putBytes<{ items: string[] }>(`/official/hashtags?${about}`, c.data, c.mime, "POST");
     },
   });
@@ -188,13 +188,16 @@ function Tags({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writing) => v
     setTyped("");
   };
   const takeOut = (t: string) => setW((v) => ({ ...v, tags: v.tags.filter((x) => x !== t), picked: v.picked.filter((x) => x !== t), refused: v.picked.includes(t) ? [...v.refused, t] : v.refused }));
-  const more = (items ?? []).filter((t) => !w.tags.some((x) => same(x, t)));
+  const list = useQuery({ queryKey: ["hashtag list"], queryFn: () => get<{ groups: HashtagGroup[] }>("/hashtags/list"), staleTime: 600_000 });
+  // While someone types, the list's hashtags that hold it. Otherwise what dore picked and isn't on the post.
+  const all = list.data?.groups.flatMap((g) => g.tags) ?? [];
+  const more = (typed.trim() ? holding(all, typed) : items ?? []).filter((t) => !w.tags.some((x) => same(x, t)));
   return (
-    <div><label className="lb" htmlFor="post-tag">Hashtags, 1 to 8</label>
+    <div><label className="lb" htmlFor="post-tag"><span>Hashtags <span className="num">{w.tags.length}/{MOST_TAGS}</span></span></label>
       <div className="tagin">{w.tags.map((t) => <button key={t} type="button" className="tg on" aria-label={`Take out ${hashtag(t)}`} onClick={() => takeOut(t)}>{hashtag(t)} ×</button>)}
         <input className="f" id="post-tag" maxLength={30} autoComplete="off" placeholder="Type one, press Enter" value={typed} disabled={w.tags.length >= MOST_TAGS} onChange={(e) => (e.target.value.endsWith(",") ? add(e.target.value) : setTyped(e.target.value))}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(typed); } }} onBlur={() => add(typed)} /></div>
-      {!!more.length && w.tags.length < MOST_TAGS && <div className="tagin">{more.map((t) => <button key={t} type="button" className="tg" onClick={() => add(t)}>{hashtag(t)}</button>)}</div>}
+      {!!more.length && w.tags.length < MOST_TAGS && <div className="tagin">{more.map((t) => <button key={t} type="button" className="tg" onMouseDown={(e) => e.preventDefault()} onClick={() => add(t)}>{hashtag(t)}</button>)}</div>}
       <p className="meta" role="status">{fit.isFetching ? "Reading it to pick hashtags" : fit.isError ? "Couldn’t pick hashtags this time. Type your own." : w.picked.length ? "Picked from what is inside. Tap one to take it out, or type your own." : ""}</p>
     </div>
   );

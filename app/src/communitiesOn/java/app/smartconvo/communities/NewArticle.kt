@@ -229,7 +229,7 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
                 ArticleText.write(parts).toByteArray().size > ArticleText.MAX -> UndoNote.show("This is too long. An article holds about 3,000 words")
                 else -> {
                     focus.clearFocus(); UndoNote.clear()
-                    a.tags = (a.own + Hashtags.pick(a.title, "", parts.joinToString("\n") { it.text }, emptyList(), Keywords::offered).filter { it !in a.cut }).distinct().take(Hashtags.MAX_ON_POST)
+                    a.tags = (a.own + Hashtags.pick(a.title, "", parts.joinToString("\n") { it.text }, listOf("article"), Keywords::offered, Keywords.added).filter { it !in a.cut }).distinct().take(Hashtags.MAX_ON_POST)
                     preview = parts
                 }
             }

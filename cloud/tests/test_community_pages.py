@@ -349,6 +349,29 @@ def test_the_picker_shows_the_shared_list_in_groups(school, monkeypatch):
     tagstore.forget_hidden()
 
 
+def test_a_hashtag_shows_from_its_first_live_post_until_its_last_one_goes(school):
+    from smartcloud.communities import tagstore
+    fan, teacher, db = school["fan"], school["teacher"], school["be"].db
+    def shown():  # noqa: E306
+        return {t["tag"] for g in fan.get("/hashtags?active=true").json()["groups"] for t in g["tags"]}
+    db.collection("hashtags").document("travel").set({"tag": "travel", "pinned": True}, merge=True)
+    tagstore.look_again(db)
+    assert "travel" not in shown() and "astronomy" not in shown()  # pinned, and still empty
+    def post():  # noqa: E306
+        pid = teacher.post(f"/communities/{school['maths']}/publications", {
+            "kind": "text", "text": "Look up tonight.", "hashtags": ["Astronomy", "Our Club Night"]}).json()["publication"]["id"]
+        assert teacher.post(f"/publications/{pid}/publish").status_code == 200
+        return pid
+    one, two = post(), post()
+    assert "astronomy" in shown() and "our club night" not in shown()  # a typed word waits for an admin
+    assert "our club night" in fan.get("/hashtags/find?q=club").json()["tags"]
+    assert teacher.delete(f"/publications/{one}").status_code == 200 and "astronomy" in shown()
+    assert teacher.delete(f"/publications/{two}").status_code == 200 and "astronomy" not in shown()
+    word = db.collection("hashtag_words").document("our-club-night").get().to_dict()
+    assert word["typed"] == 2 and word["posts"] == 0
+    assert "astronomy" not in {d.id for d in db.collection("hashtag_words").stream()}
+
+
 def test_a_hashtag_somebody_typed_is_found_once_a_live_post_carries_it(school):
     from smartcloud.communities import tagstore
     db, fan = school["be"].db, school["fan"]

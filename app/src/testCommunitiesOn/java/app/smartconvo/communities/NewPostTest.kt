@@ -143,7 +143,7 @@ class NewPostTest {
         hold = java.util.concurrent.CountDownLatch(1)
         tap("Upload"); shot("uploading"); rule.onNodeWithText("Cancel").assertExists()
         hold!!.countDown(); hold = null; wait(20); shot("uploaded"); later(800)
-        val found = NewPost.tags.size; assertTrue("${NewPost.tags}", found in 2..8 && "web pages" in NewPost.tags); shot("ready")
+        val found = NewPost.tags.size; assertTrue("${NewPost.tags}", found in 2..7 && "web pages" in NewPost.tags); shot("ready")
         // The style and the script travel inside the page, so two files go up: the page and the notes.
         assertEquals(2, sent.size)
         val (page, own) = OwnFiles.split(sent[0])
@@ -173,7 +173,8 @@ class NewPostTest {
     @Test fun darkAndOneFile() {
         show(dark = true); page()
         NewPost.add(file("Shop opening notes.txt", notes)); wait(15); upload(); shot("dark")
-        assertTrue("${NewPost.tags}", NewPost.tags.size in 1..8 && "shop" in NewPost.tags)
+        // Nothing in the list fits a note like this, so none is guessed ("opening" once gave #Chess) and the person adds one.
+        assertEquals(emptyList<String>(), NewPost.tags); rule.onNodeWithText("Add at least one, so people can find it.").assertExists()
     }
 
     /** Every kind of post gets hashtags from dore, and the person can take them out or add their own: an article too. */
@@ -183,7 +184,7 @@ class NewPostTest {
         assertEquals("Baking bread at home", NewArticle.title); wait(3); shot("article")
         rule.onNodeWithText("Preview").performClick(); wait(8); shot("article-preview")
         val found = NewArticle.tags
-        assertTrue("$found", found.size in 2..8 && "recipes" in found)
+        assertTrue("$found", found.size in 2..7 && "recipes" in found)
         rule.onNode(hasLabel("Take out ${app.smartconvo.ui.Keywords.tag(found.first())}")).performScrollTo().performClick(); wait(3)
         rule.onNodeWithContentDescription("Add your own hashtag").performScrollTo().performTextInput("SundayLoaf")
         rule.onNodeWithContentDescription("Add your own hashtag").performImeAction(); wait(3)
@@ -202,7 +203,7 @@ class NewPostTest {
         show(); page()
         NewPost.add(file("Snake game.html", "<title>Snake game</title><h1>Snake</h1><canvas></canvas>".toByteArray())); wait(15); upload()
         val found = NewPost.tags
-        assertTrue("$found", found.size in 2..8 && "web pages" in found && found.any { "game" in it || "snake" in it })
+        assertTrue("$found", found.size in 2..7 && "web pages" in found && found.any { "game" in it || "snake" in it })
         NewPost.cutTag(found.first()); assertTrue(NewPost.addTag("RetroArcade"))
         assertEquals(found.drop(1) + "retro arcade", NewPost.tags)
         NewPost.clear(); wait(3)

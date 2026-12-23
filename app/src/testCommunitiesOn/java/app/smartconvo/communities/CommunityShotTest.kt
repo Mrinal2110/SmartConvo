@@ -326,7 +326,7 @@ class CommunityShotTest {
         app.smartconvo.ui.Keywords.cloud = null
         val file = Picked("Water_Cycle.pdf", "application/pdf", ByteArray(1), 1, emptyList(), "A tutorial.")
         val suggested = suggestTags("", "A comic for the science exam", listOf(file))
-        org.junit.Assert.assertEquals(listOf("comics", "science", "exams"), suggested.take(3))
+        org.junit.Assert.assertEquals(setOf("comics", "science", "exams"), suggested.take(3).toSet())
         var picked by androidx.compose.runtime.mutableStateOf(emptyList<String>())
         shot("n05-post-hashtags", dark = false) { androidx.compose.foundation.layout.Column { app.smartconvo.ui.PostHashtags(suggested, picked) { picked = it } } }
         org.junit.Assert.assertEquals(emptyList<String>(), picked)

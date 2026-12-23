@@ -71,7 +71,7 @@ class ActiveTagsTest {
         app.smartconvo.ui.PlanGate.run { gate = true; details = true; community = true; previewPosts = 20 }
     }
     @After fun tearDown() { forget(); Api.fake = null; HomeCache.clear(ApplicationProvider.getApplicationContext()) }
-    private fun forget() { Keywords.cloud = null; Keywords.hidden = emptySet(); Keywords.added = emptyMap(); Keywords.posts = emptyMap() }
+    private fun forget() { Keywords.cloud = null; Keywords.hidden = emptySet(); Keywords.added = emptyMap(); Keywords.posts = emptyMap(); Keywords.load = null }
 
     private fun wait(n: Int = 25) = repeat(n) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(15) }
     private fun shot(name: String) { rule.onRoot().captureRoboImage("build/screens/active/$name.png") }
@@ -86,7 +86,7 @@ class ActiveTagsTest {
         assertEquals(setOf("exams", "code", "own word"), shown.toSet()); assertEquals("each once", shown.size, shown.toSet().size)
         assertTrue(Keywords.groups.none { it.second.isEmpty() })
         // Someone posting still finds the whole list, with what an admin added and without what was hidden.
-        assertTrue("water" in Keywords.listed("water")); assertEquals("kite making", Keywords.listed("#KiteMaking").first()); assertFalse("gossip" in Keywords.listed("gossip"))
+        assertTrue("cricket" in Keywords.listed("crick")); assertEquals("kite making", Keywords.listed("#KiteMaking").first()); assertFalse("gossip" in Keywords.listed("gossip"))
     }
 
     @Test fun oneOfWhatThereIsOpensHome() {
@@ -106,6 +106,15 @@ class ActiveTagsTest {
         rule.onNodeWithText("Open Home").performClick(); wait(3); assertTrue(done)
     }
 
+    /** The first pick opens before Home has asked for anything, so it asks itself, and waits for the answer. */
+    @Test fun theFirstPickAsksForTheHashtags() {
+        live = JSONArray().put(group("School", "exams")); val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        Keywords.load = { gate.await(); loadHashtags() }
+        show { FirstHashtags(emptyList(), {}) {} }
+        rule.onNodeWithText("Open Home").assertIsNotEnabled(); gate.complete(Unit); wait()
+        rule.onNodeWithText("#Exams").assertExists(); rule.onNodeWithText("Pick at least one").assertIsNotEnabled()
+    }
+
     @Test fun homeIsNeverBlankWhileOthersPost() {
         vm.updateKeywords(listOf("tax")); show { HomeFeed(CommunitiesHost(vm, {})) }; shot("home-every")
         rule.onNodeWithText("No posts for your hashtags yet").assertExists(); rule.onNodeWithText("Water will be off", substring = true).assertExists()
@@ -115,8 +124,8 @@ class ActiveTagsTest {
         NewPost.clear(); var tags by mutableStateOf(listOf("exams"))
         show { androidx.compose.foundation.layout.Column { TagsSection(tags, true, "text", { tags = tags - it }, { tags = tags + it.trim().lowercase(); true }) } }
         rule.onNodeWithText("1/${app.smartconvo.engine.library.Hashtags.MAX_ON_POST}").assertExists()
-        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetText)).performTextInput("wate"); wait(8); shot("post-typing")
-        rule.onNode(SemanticsMatcher("Add #Water") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Add #Water" }).performClick(); wait(3)
-        assertEquals(listOf("exams", "water"), tags)
+        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetText)).performTextInput("crick"); wait(8); shot("post-typing")
+        rule.onNode(SemanticsMatcher("Add #Cricket") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Add #Cricket" }).performClick(); wait(3)
+        assertEquals(listOf("exams", "cricket"), tags)
     }
 }
