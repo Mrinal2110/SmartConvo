@@ -56,7 +56,7 @@ def test_a_post_needs_only_a_description_and_a_file(school):
 
 
 def test_publishing_answers_with_the_words_it_found(school):
-    assert school["sci"]["hashtags"] == ["science", "study notes", "photosynthesis"]  # from the shared list only
+    assert school["sci"]["hashtags"] == ["science", "photosynthesis", "study notes"]  # from the shared list only
     assert school["sci"]["keywords"]
     found = school["visitor"].get("/posts", params={"keywords": "chlorophyll"}).json()["items"]
     assert school["sci"]["id"] in [i["id"] for i in found]
@@ -246,7 +246,7 @@ def test_files_are_saved_and_counted_one_by_one(school):
     school["be"].write_blob(f"communities/{cid}/publications/{pid}/files/1", b, "text/plain")
     files = t.post(f"/publications/{pid}/publish").json()["publication"]["files"]
     assert [f["name"] for f in files] == ["Leaves", "Fractions.txt"]
-    assert files[0]["keywords"] == ["science"] and files[1]["keywords"] == ["maths", "fractions"]  # each file's own, from the shared list
+    assert files[0]["keywords"] == ["science", "photosynthesis"] and files[1]["keywords"] == ["maths", "fractions"]  # each file's own, from the shared list
 
     def saves():
         return fan.get(f"/publications/{pid}").json()["publication"]["saves"]
@@ -297,6 +297,26 @@ def test_the_picker_shows_the_shared_list_in_groups(school, monkeypatch):
     assert "uses" not in str(fan.get("/hashtags").json())  # the numbers stay in the console
     for t in ("recipes", "games", "cricket"):
         db.collection("hashtags").document(t).delete()
+    tagstore.forget_hidden()
+
+
+def test_a_hashtag_somebody_typed_is_found_once_a_live_post_carries_it(school):
+    from smartcloud.communities import tagstore
+    db, fan = school["be"].db, school["fan"]
+    rows = {"zebra-comics": {"tag": "zebra comics", "uses": 1}, "zebra-drafts": {"tag": "zebra drafts", "uses": 0},
+            "zebra-hidden": {"tag": "zebra hidden", "uses": 3, "hidden": True}, "big-zebra": {"tag": "big zebra", "uses": 2},
+            "zebra-murder": {"tag": "murder", "uses": 1}}
+    tagstore.forget_hidden()
+    find = lambda q: fan.get("/hashtags/find", params={"q": q}).json()["tags"]  # noqa: E731
+    assert find("zebra") == []  # and the used list is cached from here on
+    for i, d in rows.items():
+        db.collection("hashtags").document(i).set(d, merge=True)
+    assert find("#Zebra") == ["zebra comics"]  # at once, and not the hidden one
+    tagstore.forget_hidden()
+    assert find("zebra") == ["zebra comics", "big zebra"]
+    assert find("zebracom") == ["zebra comics"] and find("murder") == [] and find("z") == []
+    for i in rows:
+        db.collection("hashtags").document(i).delete()
     tagstore.forget_hidden()
 
 

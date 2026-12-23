@@ -22,9 +22,13 @@ class HashtagsTest {
         assertEquals("money", Hashtags.suggest("Household budget", "").first())
     }
 
-    @Test fun theLongerListNeedsTheNameOrDescriptionAndTheDarkOneIsOff() {
+    @Test fun theLongerListCountsWhenTheFileIsAboutItAndTheDarkOneIsOff() {
         assertTrue("cricket" in Hashtags.suggest("Cricket scorebook", ""))
-        assertTrue("cricket" !in Hashtags.suggest("Letter", "", "cricket ".repeat(9)))
+        assertTrue("cricket" in Hashtags.suggest("Letter", "", "cricket ".repeat(9)))
+        assertTrue("cricket" !in Hashtags.suggest("Letter", "", "cricket ".repeat(4) + "We met on Sunday. ".repeat(40)))
+        assertTrue("cricket" !in Hashtags.suggest("Letter", "", "cricket ".repeat(6) + "We met on Sunday. ".repeat(400)))
+        assertEquals(listOf("kabaddi", "sports"), Hashtags.suggest("Kabaddi rules", ""))
+        assertEquals(listOf("letters"), Hashtags.suggest("Letter", "", "See https://a.example/one.html and two.html. ".repeat(9)))
         assertTrue("murder" !in Hashtags.all && "murder" !in Hashtags.suggest("Murder", "murder"))
     }
 
@@ -38,14 +42,17 @@ class HashtagsTest {
         assertEquals(listOf("farming"), Hashtags.suggest("Untitled", "", "The crop was good. The farmer sold the crop. Irrigation helped."))
     }
 
-    @Test fun everyPostGetsEight() {
-        val rain = Hashtags.pick("Rain rules", "How our house keeps dry", "The bucket stands by the door. Empty the bucket. Lamps stay on when thunder comes, and thunder comes often.", listOf("docx"))
-        assertTrue(rain.containsAll(listOf("bucket", "thunder", "rain")), "$rain")
-        for (post in listOf(rain, Hashtags.pick("1", "", "", listOf("jpg")), Hashtags.pick("index", "", "", listOf("html", "css", "js")), Hashtags.pick("x", "", "", listOf("py")),
-            Hashtags.pick("", "", "", listOf("zip")), Hashtags.pick("Guide", "python game code tutorial quiz recipe travel art book story poem", "", listOf("pdf")))) {
-            assertEquals(Hashtags.PICKED, post.size, "$post")
-            assertEquals(post, post.map { Hashtags.typed(it) })
-        }
+    @Test fun aPostGetsUpToEightAndNoFiller() {
+        val rain = Hashtags.pick("Rain rules", "How our house keeps dry", "The bucket stands by the door. Empty the bucket.", listOf("docx"))
+        assertEquals(listOf("rain", "rules", "house"), rain)
+        assertEquals(listOf("pictures"), Hashtags.pick("1", "", "", listOf("jpg")))
+        assertEquals(listOf("web pages", "code"), Hashtags.pick("index", "", "", listOf("html", "css", "js")))
+        assertEquals(listOf("python", "code"), Hashtags.pick("x", "", "", listOf("py")).sortedDescending())
+        assertEquals(emptyList(), Hashtags.pick("", "", "", listOf("zip")))
+        val full = Hashtags.pick("Guide", "python game code tutorial quiz recipe travel art book story poem", "", listOf("pdf"))
+        assertEquals(Hashtags.PICKED, full.size, "$full")
+        for (post in listOf(rain, full)) assertEquals(post, post.map { Hashtags.typed(it) })
+        assertTrue("rain" !in Hashtags.pick("Rain rules", "", "", listOf("docx")) { it != "rain" })
         assertTrue("murder" !in Hashtags.pick("Murder", "murder", "murder murder", listOf("txt")))
     }
 

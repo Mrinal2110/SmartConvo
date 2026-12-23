@@ -37,10 +37,24 @@ def test_nobody_makes_a_deep_dark_hashtag_while_it_is_off(monkeypatch):
     assert not H.off_limits("murder")
 
 
-def test_the_longer_list_needs_the_title_or_description():
+def test_the_longer_list_counts_when_the_file_is_about_it():
     assert "cricket" in H.pick("Cricket scorebook", "", [])
-    assert "cricket" not in H.pick("Letter", "", [{"text": "cricket " * 9}])
+    assert "cricket" in H.pick("Letter", "", [{"text": "cricket " * 9}])
+    assert "cricket" not in H.pick("Letter", "", [{"text": "cricket " * 4 + "We met on Sunday. " * 40}])
+    assert "cricket" not in H.pick("Letter", "", [{"text": "cricket " * 6 + "We met on Sunday. " * 400}])
     assert H.own(["#MughalEmpire"]) == ["mughal empire"]
+
+
+def test_a_hashtag_brings_the_broader_one():
+    assert H.pick("Kabaddi rules", "", []) == ["kabaddi", "sports"]
+    assert "sports" not in H.pick("Kabaddi rules", "", [], hidden={"sports"})
+    short = H.short()
+    groups = {g for g, _ in H.more()}
+    assert all(g in groups and b in short for g, b in H.BROADER.items())
+
+
+def test_a_web_address_in_a_file_is_not_its_subject():
+    assert H.pick("Letter", "", [{"text": "See https://a.example/one.html and two.html. " * 9}]) == ["letters"]
 
 
 def test_the_list_is_short_and_folded_like_search_keywords():
