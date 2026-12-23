@@ -85,10 +85,11 @@ internal val DOCK_SPACE = 84.dp
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(vm: AppViewModel) {
-    // Community is there only for people who may open it (Console's lock).
+    // Community is there for everyone who gave their details: Discover has dore's own posts for all of them, and the rest
+    // of it is only for people who may open it (Console's lock).
     val places = when {
         !HOME_DECK -> listOf("My Space")
-        PlanGate.communityLocked -> listOf("My Space", "dore")
+        PlanGate.homeLocked -> listOf("My Space", "dore")
         else -> listOf("My Space", "dore", "Community")
     }
     // The place dore opens on: Home, or My Space until the person has given their details (Bru, 22 Dec).
@@ -197,10 +198,10 @@ fun MainScreen(vm: AppViewModel) {
                             LaunchedEffect(place) { plusOpen = false }
                             if (!typing && !DockFilter.covered && !vm.busy && vm.loadError == null) AddButton(
                                 plusOpen, { plusOpen = it },
-                                if (HOME_DECK && place == TAB_HOME) listOf(AddAction(app.smartconvo.R.drawable.nk_plus, "New post") { PlanGate.gated { host.open("publish", "") } })
-                                else if (place == communityTab) listOf(
+                                if (HOME_DECK && place == TAB_HOME) listOf(AddAction(app.smartconvo.R.drawable.nk_plus, "New article") { PlanGate.gated { host.open("article", "") } })
+                                else if (place == communityTab) listOfNotNull(
                                     AddAction(app.smartconvo.R.drawable.nk_up, "New post") { host.open("publish", "|here") },
-                                    AddAction(app.smartconvo.R.drawable.nk_people, "New community") { host.open("create", "") },
+                                    if (PlanGate.communityLocked) null else AddAction(app.smartconvo.R.drawable.nk_people, "New community") { host.open("create", "") },
                                 ) else listOf(
                                     AddAction(app.smartconvo.R.drawable.nk_file, "Add file") { picker.launch(ADD_MIMES) },
                                     AddAction(PASTE_ICON, PASTE) { pasting = true },
@@ -220,7 +221,7 @@ fun MainScreen(vm: AppViewModel) {
                     if (doc == null) LaunchedEffect(Unit) { pop() }
                     else ReaderScreen(vm, doc, testing = vm.showWhatDoreRead) { pop() }
                 }
-                entry<Dest.Settings> { FullScreen { SettingsScreen(vm, onBack = { pop() }, onLegal = { push(Dest.Extra("legal", it)) }) } }
+                entry<Dest.Settings> { FullScreen { SettingsScreen(vm, onBack = { pop() }, onLegal = { push(Dest.Extra("legal", it)) }, onHashtags = { push(Dest.Extra("hashtags", "")) }) } }
                 entry<Dest.Search> { d -> FullScreen { SearchScreen(vm, host, d.scope, onBack = { pop() }) } }
                 // Community pages (publication, profile, publish, …) open full screen over the places.
                 entry<Dest.Extra> { d -> FullScreen { Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Route(host, d.route, d.arg) } } }

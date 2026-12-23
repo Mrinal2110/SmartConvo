@@ -144,7 +144,7 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             ProfileBar(x?.name ?: "@$username", list, photo != null, host.back) {
-                if (photo != null && x?.me == false) app.smartconvo.ui.KitIconButton(app.smartconvo.R.drawable.nk_flag, "Report this photo") { reporting = true }
+                if (photo != null && x?.me == false) app.smartconvo.ui.CircleButton(app.smartconvo.R.drawable.nk_flag, "Report this photo") { reporting = true }
             }
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 128.dp + app.smartconvo.ui.LocalDockSpace.current)) {
                 error?.let { e -> item { Status(e, true) } }
@@ -176,7 +176,7 @@ internal fun PersonPage(host: CommunitiesHost, username: String) {
         if (x != null && !x.me) {
             val last = page?.posts?.mapNotNull { it.publishedAt }?.maxOrNull()
             ProfileStrip(last?.let { "Last post\n" + ago(it) } ?: "No posts yet", if (x.youFollow) "Following" else if (x.followsYou) "Follow back" else "Follow",
-                portrait.tint, Modifier.align(Alignment.BottomCenter), quiet = x.youFollow) { act { if (x.youFollow) Api.unfollowPerson(x.username) else Api.followPerson(x.username) } }
+                Modifier.align(Alignment.BottomCenter), quiet = x.youFollow) { act { if (x.youFollow) Api.unfollowPerson(x.username) else Api.followPerson(x.username) } }
         }
     }
     if (reporting) ReportDialog("photo", username) { reporting = false }

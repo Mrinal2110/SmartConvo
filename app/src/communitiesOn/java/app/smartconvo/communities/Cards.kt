@@ -145,6 +145,13 @@ internal fun PostFace(p: Publication, size: Int = 40) {
     val px = with(LocalDensity.current) { size.dp.roundToPx() }
     val at = p.photoAt
     if (p.personal && at != null) LaunchedEffect(p.communityHandle, at) { picture = runCatching { Seen.face(p.communityHandle, at, px) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() }
+    if (p.official) {
+        // dore's own mark, or a plain circle on a post without a name.
+        Box(Modifier.size(size.dp).clip(CircleShape).background(if (p.communityName.isBlank()) app.smartconvo.ui.Card2 else Color(0xFF0A0A0A)).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+            if (p.communityName.isNotBlank()) app.smartconvo.ui.Monogram(size * 0.42f, color = Color.White, dot = Color.White)
+        }
+        return
+    }
     val (paper, ink) = cardInk(p.card?.colour ?: colourOf(p.communityName))
     Box(Modifier.size(size.dp).clip(CircleShape).background(paper).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         val pic = picture

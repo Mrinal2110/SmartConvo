@@ -20,6 +20,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,43 +73,104 @@ private fun SlidePage(s: Slide, iconDp: Int = 96, modifier: Modifier = Modifier)
 }
 
 /**
- * The welcome guide, once, after a new account's profile or a first sign-in on this phone. Since the 19 Dec handoff
- * the four slides live on the Sign in page, so a new account goes straight to the hashtag picker; [slides] = true
- * (Settings > Welcome guide > Show again) still shows the four swipes first. Skip goes straight to the picker.
+ * The first hashtags, once, right after a new account's details (round 4). [slides] = true (Settings > Welcome guide >
+ * Show again) shows three short pages about dore first.
  */
 @Composable
 internal fun WelcomeGuide(vm: AppViewModel, slides: Boolean = true) {
-    val shown = if (slides) SLIDES else emptyList()
-    val pages = shown.size + 1
-    val pager = rememberPagerState { pages }
+    var told by remember { mutableStateOf(!slides) }
+    if (told) { FirstHashtags(vm.keywords, { vm.updateKeywords(it) }) { vm.finishWelcome() }; return }
+    val pager = rememberPagerState { SLIDES.size }
     val scope = rememberCoroutineScope()
-    val last = pager.currentPage == pages - 1
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
-            if (!last) TextButton(onClick = { scope.launch { pager.animateScrollToPage(pages - 1) } }) { Text("Skip", color = Muted) }
+            TextButton(onClick = { told = true }) { Text("Skip", color = Muted) }
         }
-        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i ->
-            if (i < shown.size) SlidePage(shown[i], modifier = Modifier.fillMaxSize()) else KeywordPicker(vm.keywords, Modifier.fillMaxSize().padding(horizontal = 20.dp)) { vm.updateKeywords(it) }
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i -> SlidePage(SLIDES[i], modifier = Modifier.fillMaxSize()) }
+        Dots(SLIDES.size, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
+        PillButton(if (pager.currentPage == SLIDES.lastIndex) "Pick hashtags" else "Next", modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), visual = 52.dp) {
+            if (pager.currentPage == SLIDES.lastIndex) told = true else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
         }
-        if (pages > 1) Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
-            repeat(pages) { i ->
-                Box(Modifier.padding(horizontal = 4.dp).size(if (i == pager.currentPage) 18.dp else 7.dp, 7.dp).clip(CircleShape).background(if (i == pager.currentPage) Pill else Line))
+    }
+}
+
+/** Which page of several this is; a dot opens its page. */
+@Composable
+private fun Dots(pages: Int, now: Int, onOpen: (Int) -> Unit) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+    repeat(pages) { i ->
+        Box(Modifier.size(24.dp, 44.dp).pressable(label = "Page ${i + 1} of $pages") { onOpen(i) }.semantics { selected = i == now }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(if (i == now) 9.dp else 6.dp).clip(CircleShape).background(if (i == now) Pill else Line))
+        }
+    }
+}
+
+/** How many hashtags of a category show before "Show more", and with each tap on it. */
+private const val STEP = 16
+
+/**
+ * "What do you want to see?": swiped pages, the busiest hashtags first and then one page for each category. Home opens
+ * after [Keywords.MIN] picks.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun FirstHashtags(picked: List<String>, onChange: (List<String>) -> Unit, onDone: () -> Unit) {
+    var find by remember { mutableStateOf("") }
+    val topics = remember(Keywords.cloud) { hashtagTopics() }
+    val busy = Keywords.posts
+    LaunchedEffect(Unit) { Keywords.loadPosts?.invoke() }
+    val pages = remember(topics, busy) {
+        fun sorted(l: List<String>) = l.sortedByDescending { busy[it] ?: 0 }
+        // Before anybody has posted, the first of every category stand in for the busiest.
+        val top = (sorted(topics.flatMap { it.second }.filter { (busy[it] ?: 0) > 0 }) + topics.map { it.second.first() }).distinct().take(14)
+        listOf("Popular" to top) + topics.map { (n, l) -> n to sorted(l) }
+    }
+    val pager = rememberPagerState { pages.size }
+    val scope = rememberCoroutineScope()
+    val more = remember { mutableStateMapOf<String, Int>() }
+    val want = find.trim().lowercase().removePrefix("#").replace(" ", "")
+    val cloud = foundHashtags(find)
+    val need = (Keywords.MIN - picked.size).coerceAtLeast(0)
+
+    @Composable
+    fun Chips(list: List<String>, tail: (@Composable () -> Unit)? = null) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        list.forEach { k ->
+            val on = k in picked
+            Box(
+                Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(if (on) Pill else Card2).pressable(label = Keywords.tag(k)) {
+                    if (on) onChange(picked - k) else if (picked.size >= Keywords.MAX) UndoNote.show("You can pick up to ${Keywords.MAX}") else onChange(picked + k)
+                }.semantics { role = Role.Checkbox; selected = on }.padding(horizontal = 13.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(Keywords.tag(k), color = if (on) OnPill else TextHi, fontSize = 14.ds, fontWeight = FontWeight.Medium, maxLines = 1) }
+        }
+        tail?.invoke()
+    }
+
+    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Text("What do you want to see?", style = Type.title.copy(fontSize = 27.ds, lineHeight = 33.ds), color = TextHi, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 40.dp))
+        KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
+        if (want.isNotEmpty()) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
+            val found = (topics.flatMap { it.second } + cloud).distinct().filter { it.replace(" ", "").contains(want) }.sortedByDescending { it.replace(" ", "").startsWith(want) }.take(24)
+            if (found.isEmpty()) Text("No hashtag like that yet.", fontSize = 15.ds, color = Muted) else Chips(found)
+        } else {
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i ->
+                val (name, list) = pages[i]
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, fontSize = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f))
+                        list.count { it in picked }.let { if (it > 0) Text("$it picked", fontSize = 13.ds, color = Muted) }
+                    }
+                    val show = more[name] ?: STEP
+                    Chips(list.take(show), tail = if (list.size <= show) null else ({
+                        Box(Modifier.height(44.dp).pressable(label = "Show more") { more[name] = show + STEP }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { Text("Show more", fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi) }
+                    }))
+                }
             }
+            Dots(pages.size, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
         }
-        // Round 1 (Master, 20 Dec): at least Keywords.MIN hashtags before Continue. A meter fills as they are picked.
-        val need = (Keywords.MIN - vm.keywords.size).coerceAtLeast(0)
-        if (last) androidx.compose.material3.LinearProgressIndicator(
-            progress = { (vm.keywords.size / Keywords.MIN.toFloat()).coerceAtMost(1f) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp).height(4.dp).clip(CircleShape),
-            color = Pill, trackColor = Line,
-        )
-        PillButton(
-            when { last -> if (need > 0) "Pick $need more" else "Continue"; pager.currentPage == shown.size - 1 -> "Pick hashtags"; else -> "Next" },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).height(52.dp),
-            enabled = !last || need == 0,
-        ) {
-            if (last) vm.finishWelcome() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (need > 0) "${picked.size} of ${Keywords.MIN}" else "${picked.size} picked", fontSize = 15.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.width(92.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            PillButton(if (need > 0) "Pick $need more" else "Open Home", modifier = Modifier.weight(1f), visual = 52.dp, enabled = need == 0, onClick = onDone)
         }
     }
 }

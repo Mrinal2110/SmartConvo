@@ -68,8 +68,9 @@ internal fun ProfilePage(host: CommunitiesHost) {
     var editing by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var week by remember { mutableStateOf<MyWeek?>(null) }
-    var doubts by remember { mutableStateOf<List<Doubt>>(emptyList()) }
+    var posts by remember { mutableStateOf<List<Publication>>(emptyList()) }
     var unread by remember { mutableIntStateOf(0) }
+    var allPosts by remember { mutableStateOf(false) }
     var hasActivity by remember { mutableStateOf(HomeCache.hasActivity) }
     var totals by remember { mutableStateOf<MyTotals?>(null) }
     var photo by remember { mutableStateOf<Photo?>(null) }
@@ -92,9 +93,9 @@ internal fun ProfilePage(host: CommunitiesHost) {
         scope.work({}, { error = it }) {
             kotlinx.coroutines.coroutineScope {
                 val me = Api.myProfile(); profile = me
+                launch { runCatching { Api.myPosts() }.onSuccess { l -> posts = Seen.keepAll(l) } }
                 if (me.communities.isNotEmpty()) {
                     launch { runCatching { Api.myWeek() }.onSuccess { week = it } }
-                    launch { runCatching { Api.myDoubts() }.onSuccess { doubts = it } }
                 }
                 val d = me.communities.take(3).map { c -> async { runCatching { Seen.keepAll(Api.publications(c.id).second) }.getOrDefault(emptyList()) } }
                 draftList = d.flatMap { it.await() }
@@ -112,7 +113,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             ProfileBar(name.ifEmpty { "You" }, list, photo != null, host.back) {
-                app.smartconvo.ui.KitIconButton(R.drawable.nk_gear, "Settings") { host.openSettings() }
+                app.smartconvo.ui.CircleButton(R.drawable.nk_gear, "Settings") { host.openSettings() }
             }
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 40.dp + (if (canPost) 88.dp else 0.dp) + app.smartconvo.ui.LocalDockSpace.current)) {
                 item(key = "top") {
@@ -120,12 +121,12 @@ internal fun ProfilePage(host: CommunitiesHost) {
                         ProfileTop(name.ifEmpty { "You" }, me?.username, portrait, photo != null, list, pencil = {
                             // No photo until the person adds one; it is up to them (Bru, 22 Dec). With one: choose another, or take it away.
                             Box(
-                                Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).background(app.smartconvo.ui.Pill)
+                                Modifier.size(app.smartconvo.ui.BAR_BUTTON).clip(androidx.compose.foundation.shape.CircleShape).background(if (photo == null) app.smartconvo.ui.Pill else ON_PICTURE)
                                     .pressable(label = if (photo == null) "Add photo" else "Change photo", enabled = me != null && !photoBusy) { if (photo == null) choosePhoto() else photoMenu = true },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (photoBusy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = app.smartconvo.ui.OnPill, strokeWidth = 2.dp)
-                                else Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(20.dp), tint = app.smartconvo.ui.OnPill)
+                                else Icon(painterResource(R.drawable.nk_rename), null, Modifier.size(20.dp), tint = if (photo == null) app.smartconvo.ui.OnPill else androidx.compose.ui.graphics.Color.White)
                                 androidx.compose.material3.DropdownMenu(photoMenu, { photoMenu = false }, containerColor = Card, shape = RoundedCornerShape(18.dp)) {
                                     androidx.compose.material3.DropdownMenuItem({ Text("Choose photo") }, { photoMenu = false; choosePhoto() })
                                     androidx.compose.material3.DropdownMenuItem({ Text("Remove photo") }, { photoMenu = false; scope.work({ photoBusy = it }, { error = it }) { Api.dropPhoto(); photo = Api.photo(null) } })
@@ -142,6 +143,20 @@ internal fun ProfilePage(host: CommunitiesHost) {
                             Triple(number(me.peopleFollowing.toLong()), "people\nyou follow") { host.open("people", "2") },
                             Triple(number((totals?.communitiesFollowing ?: me.following).toLong()), "communities\nyou follow", null),
                         ), Modifier.padding(top = 8.dp))
+                    }
+                }
+                if (me != null) {
+                    item(key = "posts") {
+                        Column {
+                            Head("Your posts")
+                            app.smartconvo.ui.QuietButton("Write an article", Modifier.fillMaxWidth()) { PlanGate.gated { host.open("article", "") } }
+                        }
+                    }
+                    items(posts.filter { it.status != "draft" && it.id !in PostActs.deleted }.take(if (allPosts) 30 else 5), key = { "o" + it.id }) { p ->
+                        PublicationRow(p, note = when (p.status) { "waiting" -> "We look at this before it goes up"; "private" -> "Only you see this"; "hidden", "removed" -> "Taken down"; else -> null }) { host.open("publication", p.id) }
+                    }
+                    if (!allPosts && posts.size > 5) item(key = "moreposts") {
+                        Text("Show more", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.pressable(label = "Show more of your posts") { allPosts = true }.padding(vertical = 13.dp))
                     }
                 }
                 totals?.let { t ->
@@ -180,16 +195,6 @@ internal fun ProfilePage(host: CommunitiesHost) {
                     }
                 }
                 week?.let { w -> item(key = "week") { ThisWeek(w) { host.open("publication", it) } } }
-                if (doubts.isNotEmpty()) {
-                    item(key = "doubts") { Head("Doubts") }
-                    items(doubts, key = { "d" + it.id }) { d ->
-                        Asked(d.name, d.createdAt, d.text, d.answer, canAnswer = d.answer == null, about = d.fileName,
-                            onAbout = { host.open("read", "${d.publicationId}|${fileOfPassage(d.passage)}") }) { text ->
-                            Api.discuss(d.publicationId, d.passage, "", "", text, replyTo = d.id)
-                            doubts = doubts.map { if (it.id == d.id) it.copy(answer = text) else it }
-                        }
-                    }
-                }
                 if (me != null) item(key = "more") {
                     Column(Modifier.padding(top = 22.dp)) {
                         if (hasActivity) MenuRow(R.drawable.nk_bell, "Activity", if (unread > 0) "$unread new" else null) { host.open("activity", "") }
@@ -199,7 +204,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
             }
         }
         if (canPost) (me?.postsLeft).let { left ->
-            ProfileStrip(left?.let { if (it == 1) "1 post\nleft today" else "$it posts\nleft today" } ?: "Post to your\ncommunities", "Post files", portrait.tint, Modifier.align(Alignment.BottomCenter), enabled = left != 0) { host.open("publish", "|here") }
+            ProfileStrip(left?.let { if (it == 1) "1 post\nleft today" else "$it posts\nleft today" } ?: "Post to your\ncommunities", "Post files", Modifier.align(Alignment.BottomCenter), enabled = left != 0) { host.open("publish", "|here") }
         }
     }
     if (editing) app.smartconvo.ui.Panel({ editing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {

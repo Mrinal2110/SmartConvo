@@ -190,6 +190,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) { KitTop("", host.back); if (error == null) Spinner() else Status(error, true) }
         return
     }
+    if (pub.kind == "text") { ArticleView(pub, over = false, open = host.open, onClose = host.back); return }
     val link = Links.forFile(pub.id, 0)?.takeIf { it.sha256 == pub.sha256 && host.vm.document(it.docId) != null }
 
     /** The text, from My Space when saved there, else opened in memory once. */
@@ -216,12 +217,12 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
                 Box {
                     KitIconButton(R.drawable.nk_more, "More") { menu = true }
                     DropdownMenu(menu, { menu = false }, containerColor = Card) {
-                        DropdownMenuItem({ Text("Open ${pub.byline}") }, { menu = false; host.open("community", pub.communityId) })
+                        if (pub.hasPage) DropdownMenuItem({ Text("Open ${pub.byline}") }, { menu = false; host.open("community", pub.communityId) })
                         DropdownMenuItem({ Text(if (listener.speaking) "Stop listening" else "Listen") }, {
                             menu = false
                             if (listener.speaking) listener.stop() else withDoc { d -> listener.play(readable(d).map { it.text }) }
                         })
-                        DropdownMenuItem({ Text("Ask ${pub.byline} privately") }, { menu = false; privately = "" })
+                        if (pub.hasPage) DropdownMenuItem({ Text("Ask ${pub.byline} privately") }, { menu = false; privately = "" })
                         if (community?.isAdmin == true) DropdownMenuItem({ Text("Remove upload", color = Danger) }, {
                             menu = false
                             scope.work({ busy = it }, { error = it }) { Api.withdraw(pub.id); host.back() }
@@ -237,7 +238,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
                 Text(pub.title, style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 22.dp))
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     val bits = listOfNotNull(pub.byline, if (pub.verified) "verified" else null, pub.pages?.let { "$it pages" } ?: categoryName(pub.category).lowercase())
-                    Text(bits.joinToString(" · "), fontSize = 15.sp, color = Muted, modifier = Modifier.pressable { host.open("community", pub.communityId) })
+                    Text(bits.joinToString(" · "), fontSize = 15.sp, color = Muted, modifier = Modifier.pressable(enabled = pub.hasPage) { host.open("community", pub.communityId) })
                 }
             }
         }

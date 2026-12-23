@@ -63,10 +63,13 @@ import app.smartconvo.ui.Pill
 import app.smartconvo.ui.Serif
 import app.smartconvo.ui.Tint
 import app.smartconvo.ui.pressable
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
 
 // ------------------------------------------------------------------ sign in (kit 18)
 
-/** First launch: files drifting, the dore name, one line, and Continue with Google. Documents stay on the phone. */
+/** First launch: the dore name, two lines, and Continue with Google. Documents stay on the phone. */
 @Composable
 internal fun SignInScreen() {
     val context = LocalContext.current
@@ -78,23 +81,19 @@ internal fun SignInScreen() {
     if (email) { EmailScreen(onBack = { email = false }); return }
     reading?.let { name -> androidx.activity.compose.BackHandler { reading = null }; Box(Modifier.fillMaxSize().background(app.smartconvo.ui.Bg).statusBarsPadding()) { LegalPage(name) { reading = null } }; return }
     val dark = app.smartconvo.ui.Colors.p.dark
-    // Round 2: five files drift above, then the drawn name, one line and Google (Bru, 22 Dec).
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(app.smartconvo.ui.Bg)) {
-    val tall = maxHeight
-    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-    // The files take the room the words leave: smaller together on a short phone, gone when there is none.
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-        val scale = minOf(maxWidth / 390.dp, maxHeight / 420.dp, 1.3f)
-        if (scale > 0.35f) DriftingFiles(scale, Modifier.size((390 * scale).dp, (420 * scale).dp))
-    }
-    Column(Modifier.heightIn(max = tall).statusBarsPadding().verticalScroll(rememberScrollState())) {
-        app.smartconvo.ui.BrandMark(40f, Modifier.padding(start = 22.dp))
-        Text(
-            "Your files can have fun too.", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 38.ds, lineHeight = 39.5.ds, letterSpacing = (-0.035).em, color = TextHi,
-            style = androidx.compose.ui.text.TextStyle(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
-            modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 16.dp),
-        )
-        Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp)) {
+    // Words only for now (round 4): the name, two lines, and Google at the foot. On a short phone it scrolls.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(app.smartconvo.ui.Bg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 22.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Spacer(Modifier.height(24.dp))
+        Column {
+            app.smartconvo.ui.BrandMark(40f)
+            Text(
+                "Your files can\nhave fun too.", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 32.ds, lineHeight = 35.ds, letterSpacing = (-0.03).em, color = TextHi,
+                modifier = Modifier.padding(top = 18.dp),
+            )
+            Text("Keep your files in one place. Post the ones you want to share.", fontSize = 16.ds, lineHeight = 23.ds, color = app.smartconvo.ui.Muted, modifier = Modifier.padding(top = 14.dp, end = 24.dp))
+        }
+        Column(Modifier.padding(top = 32.dp, bottom = 12.dp)) {
             val line = app.smartconvo.ui.Line
             Row(
                 Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(Color.White)
@@ -122,7 +121,7 @@ internal fun SignInScreen() {
                         append(label); pop()
                     }
                     append("By continuing you agree to the "); link("Terms", "terms"); append(" and "); link("Privacy policy", "privacy")
-                    append(".\nYou can delete your account and data at any time.")
+                    append(".")
                 },
                 color = app.smartconvo.ui.Muted, fontSize = 13.ds, lineHeight = 19.ds,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -133,7 +132,6 @@ internal fun SignInScreen() {
                 modifier = Modifier.fillMaxWidth().pressable(enabled = !busy) { email = true }.padding(vertical = 12.dp),
             )
         }
-    }
     }
     }
 }
@@ -193,95 +191,112 @@ private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$")
 // ------------------------------------------------------------------ setup after sign-in (kit 20)
 
 /**
- * Kit 20, once per account: photo, name, a @username (checked as you type; shared with community handles), and
- * a plain statement that files stay on the phone (0.9.3 has no cloud copy, so there is no choice to make).
+ * Check your details (round 4), once per account: what Google gave is filled in, and only the rest is asked. It takes the
+ * place of the old profile page and of the form on Home. Hashtags come right after.
  */
 @Composable
 internal fun SetupScreen(vm: AppViewModel) {
     val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf(vm.displayName.ifEmpty { Dore.displayName.orEmpty() }) }
+    val scroll = rememberScrollState()
+    var have by remember { mutableStateOf<app.smartconvo.ui.FeedDetails?>(null) }
+    var values by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var username by remember { mutableStateOf(suggestUsername(Dore.displayName ?: Dore.email.orEmpty())) }
+    var wrong by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var check by remember { mutableStateOf<Pair<Boolean, String?>?>(null) }
+    var tries by remember { mutableStateOf(0) }
+    var free by remember { mutableStateOf<Pair<Boolean, String?>?>(null) }
     val handle = username.trim().removePrefix("@").lowercase()
     val handleOk = Regex("^[a-z0-9_]{3,30}$").matches(handle)
     androidx.compose.runtime.LaunchedEffect(handle) {
-        check = null
+        free = null
         if (!handleOk) return@LaunchedEffect
         kotlinx.coroutines.delay(350)
-        check = runCatching { Api.usernameAvailable(handle) }.getOrNull()
+        free = try { Api.usernameAvailable(handle) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
     }
+    androidx.compose.runtime.LaunchedEffect(tries) {
+        error = null
+        try {
+            val d = Api.details()
+            have = d
+            val (first, last) = (vm.displayName.ifEmpty { Dore.displayName.orEmpty() }).trim().let { it.substringBefore(' ') to it.substringAfter(' ', "").trim() }
+            values = d.values + mapOf("first_name" to d.values["first_name"].orEmpty().ifEmpty { first }, "last_name" to d.values["last_name"].orEmpty().ifEmpty { last }) + values
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { error = "Can't reach dore right now. Check your connection." }
+    }
+    fun set(k: String, v: String) { values = values + (k to v); wrong = wrong - k; error = null }
+    val d = have
+    @Composable fun box(k: String, name: String, modifier: Modifier = Modifier, note: String? = null, field: @Composable () -> Unit) = Column(modifier) {
+        Text(androidx.compose.ui.text.buildAnnotatedString {
+            append(name.substringBefore(" ("))
+            if ("(" in name) { pushStyle(androidx.compose.ui.text.SpanStyle(color = Muted, fontWeight = FontWeight.Normal)); append(" (" + name.substringAfter("(")); pop() }
+        }, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(bottom = 6.dp))
+        field()
+        wrong[k]?.let { Text(it, fontSize = 13.ds, color = Danger, modifier = Modifier.padding(top = 5.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
+            ?: note?.let { Text(it, fontSize = 13.ds, color = Muted, modifier = Modifier.padding(top = 5.dp)) }
+    }
+    val words = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words)
+    @Composable fun text(k: String, hint: String, most: Int = 40, keyboard: KeyboardOptions = words) = KitField(values[k].orEmpty(), { set(k, it.take(most)) }, hint, keyboard = keyboard, labelled = true)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(3) { i -> Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(if (i < 2) Pill else Card2)) }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Text("Set up your profile", style = Type.title.copy(fontSize = 30.sp, lineHeight = 36.sp), modifier = Modifier.padding(top = 22.dp))
-            Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(64.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
-                    Text(if (name.isBlank()) "Photo" else initials(name), color = GoldText, fontWeight = FontWeight.Bold, fontSize = if (name.isBlank()) 14.sp else 20.sp, maxLines = 1)
+        Column(Modifier.weight(1f).verticalScroll(scroll)) {
+            Text("Check your details", style = Type.title.copy(fontSize = 27.ds, lineHeight = 33.ds), modifier = Modifier.padding(top = 40.dp))
+            Text("You do this once. Then you pick your hashtags.", fontSize = 15.ds, lineHeight = 21.ds, color = Muted, modifier = Modifier.padding(top = 6.dp))
+            if (d == null) { if (error == null) Spinner() }
+            else {
+                Row(Modifier.padding(top = 24.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (Dore.isGoogle) { androidx.compose.foundation.Image(painterResource(R.drawable.google_g), null, Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)) }
+                    Text(if (Dore.isGoogle) "From Google" else "Your name", fontSize = 16.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
                 }
-                Text(
-                    "You can add a photo later in your profile.",
-                    fontSize = 15.sp, color = Muted, modifier = Modifier.padding(start = 14.dp),
-                )
-            }
-            Overline("Your name")
-            KitField(name, { name = it.take(60) }, "Your name")
-            Text("Others see this name.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
-            Overline("Username")
-            KitField(
-                username, { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' }.take(30) }, "username", prefix = "@",
-                trailing = {
-                    when {
-                        username.isNotEmpty() && !handleOk -> Text("3 to 30", color = Danger, fontSize = 14.sp)
-                        check?.first == true -> Text("✓ available", color = Ok, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        check?.first == false -> Text(check?.second ?: "taken", color = Danger, fontSize = 14.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    box("first_name", "First name", Modifier.weight(1f)) { text("first_name", "First name") }
+                    box("last_name", "Last name", Modifier.weight(1f)) { text("last_name", "Last name") }
+                }
+                values["email"].orEmpty().ifEmpty { Dore.email.orEmpty() }.takeIf { it.isNotEmpty() }?.let { mail ->
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(mail, fontSize = 14.5.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("Not shown to others", fontSize = 13.ds, color = Muted, modifier = Modifier.padding(start = 10.dp))
                     }
-                },
-            )
-            // 0.9.3: files stay on the phone; there is no cloud copy, so there is nothing to choose here.
-            Row(
-                Modifier.fillMaxWidth().padding(top = 24.dp).clip(RoundedCornerShape(18.dp)).background(Tint).padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(R.drawable.nk_phone), null, Modifier.size(24.dp), tint = GoldText)
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text("Your files never leave your phone", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(
-                        "dore reads them on this phone, offline. They are never uploaded unless you post them.",
-                        fontSize = 14.sp, color = Muted, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp),
-                    )
+                }
+                Text("Add the rest", fontSize = 16.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 26.dp, bottom = 14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    val taken = if (username.isNotEmpty() && !handleOk) "Use 3 to 30 small letters, numbers or _" else free?.takeIf { !it.first }?.let { it.second?.replaceFirstChar(Char::uppercase) ?: "This one is taken" }
+                    box("username", "Username", note = taken ?: if (free?.first == true) "This one is free. Others see it." else "Others see this one.") {
+                        KitField(username, { username = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(30); wrong = wrong - "username" }, "Username", prefix = "@", labelled = true)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        box("country", "Country", Modifier.weight(1f)) { app.smartconvo.ui.Choice("Country", values["country"].orEmpty(), app.smartconvo.ui.COUNTRIES, labelled = true) { if (it != values["country"]) set("state", ""); set("country", it) } }
+                        box("state", "State", Modifier.weight(1f)) {
+                            if (values["country"] == app.smartconvo.ui.INDIA) app.smartconvo.ui.Choice("State", values["state"].orEmpty(), d.states, labelled = true) { set("state", it) } else text("state", "State")
+                        }
+                    }
+                    box("city", "City") { text("city", "City") }
+                    box("mobile", "Mobile (optional)", note = "Not shown to others.") { text("mobile", "Mobile", 20, KeyboardOptions(keyboardType = KeyboardType.Phone)) }
                 }
             }
-            Text(
-                "What does go to dore: your account and profile, what you upload or ask in Community, " +
-                    "and usage stats if you turn them on.",
-                fontSize = 13.sp, color = Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 12.dp),
-            )
             Status(error, true)
+            Spacer(Modifier.height(20.dp))
         }
-        PillButton(
-            if (busy) "One moment" else "Continue", modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            enabled = !busy && name.isNotBlank() && handleOk && check?.first != false,
-        ) {
+        if (d == null) { if (error != null) PillButton("Try again", modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), visual = 52.dp) { tries++ } }
+        else PillButton("Save and pick hashtags", modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), visual = 52.dp, enabled = !busy, busy = busy) {
+            wrong = app.smartconvo.ui.detailProblems(values, app.smartconvo.ui.DETAILS) + when {
+                !handleOk -> mapOf("username" to "Use 3 to 30 small letters, numbers or _")
+                free?.first == false -> mapOf("username" to (free?.second?.replaceFirstChar(Char::uppercase) ?: "This one is taken"))
+                else -> emptyMap()
+            }
+            if (wrong.isNotEmpty()) { scope.launch { scroll.animateScrollTo(if (wrong.keys.any { it.endsWith("_name") }) 0 else scroll.maxValue) }; return@PillButton }
             scope.work({ busy = it }, { error = it }) {
-                try { Api.setProfile(name.trim(), handle) } catch (e: ApiError) {
-                    // An older server without profiles (404) doesn't stop setup; a taken username does.
-                    if (e.code != 404) throw e
+                val name = "${values["first_name"].orEmpty().trim()} ${values["last_name"].orEmpty().trim()}"
+                try { Api.setProfile(name, handle) } catch (e: ApiError) {
+                    if (e.code == 409) { wrong = mapOf("username" to (e.message ?: "This one is taken")); return@work }
+                    throw e
                 }
+                try { Api.saveDetails(app.smartconvo.ui.DETAILS.associateWith { values[it].orEmpty().trim() }) } catch (e: app.smartconvo.ui.DetailsProblem) { wrong = e.fields; return@work }
                 runCatching { Api.editBio("", "phone") }
+                app.smartconvo.ui.PlanGate.details = true
                 vm.updateDisplayName(name)
                 vm.updateKeepFiles("phone")
                 Dore.finishSetup()
             }
         }
-        Text(
-            "You can change your name later in Profile",
-            fontSize = 14.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-        )
     }
 }
 

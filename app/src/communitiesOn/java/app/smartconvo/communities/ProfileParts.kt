@@ -56,36 +56,15 @@ import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.pressable
 
-/** What a photo gives its page: the picture, and its own color for the one button (null without a photo). */
-internal class Portrait(val picture: ImageBitmap?, val tint: Color?)
-
-/** Loads [photo] once, big enough for the page, with the color its button takes. */
+/** Loads [photo] once, big enough for the page. */
 @Composable
-internal fun rememberPortrait(photo: Photo?): Portrait {
-    var out by remember(photo?.at) { mutableStateOf(Portrait(null, null)) }
+internal fun rememberPortrait(photo: Photo?): ImageBitmap? {
+    var out by remember(photo?.at) { mutableStateOf<ImageBitmap?>(null) }
     val px = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * androidx.compose.ui.platform.LocalDensity.current.density).toInt()
     LaunchedEffect(photo?.at, px) {
-        val p = photo?.let { runCatching { Seen.photo(it, px, px) }.getOrNull() }
-        out = Portrait(p, p?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { colorOf(it) } })
+        out = photo?.let { runCatching { Seen.photo(it, px, px) }.getOrNull() }
     }
     return out
-}
-
-/** The photo's strongest color, kept between too dark and too pale to read a label on; null for a gray photo. */
-internal fun colorOf(picture: ImageBitmap): Color? {
-    val small = android.graphics.Bitmap.createScaledBitmap(picture.asAndroidBitmap(), 24, 24, true)
-    val hues = FloatArray(12); val sat = FloatArray(12); val light = FloatArray(12); val hueSum = FloatArray(12)
-    val hsv = FloatArray(3)
-    for (y in 0 until 24) for (x in 0 until 24) {
-        android.graphics.Color.colorToHSV(small.getPixel(x, y), hsv)
-        val w = hsv[1] * hsv[2]
-        if (w < 0.12f) continue
-        val i = (hsv[0] / 30f).toInt().coerceIn(0, 11)
-        hues[i] += w; hueSum[i] += hsv[0] * w; sat[i] += hsv[1] * w; light[i] += hsv[2] * w
-    }
-    val i = hues.indices.maxBy { hues[it] }
-    if (hues[i] < 6f) return null
-    return Color(android.graphics.Color.HSVToColor(floatArrayOf(hueSum[i] / hues[i], (sat[i] / hues[i]).coerceIn(0.35f, 0.75f), (light[i] / hues[i]).coerceIn(0.6f, 0.88f))))
 }
 
 /**
@@ -94,7 +73,7 @@ internal fun colorOf(picture: ImageBitmap): Color? {
  * [pencil] is the button in the corner on your own page.
  */
 @Composable
-internal fun ProfileTop(name: String, username: String?, portrait: Portrait, hasPhoto: Boolean, list: LazyListState, pencil: (@Composable () -> Unit)? = null) {
+internal fun ProfileTop(name: String, username: String?, portrait: ImageBitmap?, hasPhoto: Boolean, list: LazyListState, pencil: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth()) {
         if (hasPhoto) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -106,7 +85,7 @@ internal fun ProfileTop(name: String, username: String?, portrait: Portrait, has
                         .graphicsLayer { if (!still) translationY = gone * side * 0.55f; alpha = 1f - gone }
                         .then(if (gone > 0.02f && !still) Modifier.blur((22 * gone).dp) else Modifier)
                         .clip(RoundedCornerShape(18.dp)).background(Card2),
-                ) { portrait.picture?.let { Image(it, "Photo of $name", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
+                ) { portrait?.let { Image(it, "Photo of $name", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
                 pencil?.let { Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) { it() } }
             }
             Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.7).sp, color = TextHi, modifier = Modifier.padding(top = 14.dp))
@@ -149,7 +128,7 @@ internal fun ProfileBar(name: String, list: LazyListState, hasPhoto: Boolean, ba
     ) {
         app.smartconvo.ui.BackButton(back)
         Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextHi, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 8.dp).graphicsLayer { alpha = k; translationY = (1f - k) * 12.dp.toPx() })
+            modifier = Modifier.weight(1f).padding(horizontal = app.smartconvo.ui.BAR_GAP).graphicsLayer { alpha = k; translationY = (1f - k) * 12.dp.toPx() })
         end()
     }
 }
@@ -199,11 +178,11 @@ internal fun KindBars(kinds: List<Pair<String, Int>>, all: Int) {
     }
 }
 
-/** The one button of a profile on a plain card above the page. It takes the photo's color once there is a photo. */
+/** The one button of a profile on a plain card above the page, black like every other main button. */
 @Composable
-internal fun ProfileStrip(note: String, button: String, tint: Color?, modifier: Modifier = Modifier, enabled: Boolean = true, quiet: Boolean = false, onClick: () -> Unit) {
-    val fill = when { quiet || !enabled -> Card2; tint != null -> tint; else -> Pill }
-    val on = when { quiet -> TextHi; !enabled -> Muted; tint != null -> if (tint.luminance() > 0.3f) Color(0xFF1C1B1A) else Color.White; else -> OnPill }
+internal fun ProfileStrip(note: String, button: String, modifier: Modifier = Modifier, enabled: Boolean = true, quiet: Boolean = false, onClick: () -> Unit) {
+    val fill = if (quiet || !enabled) Card2 else Pill
+    val on = if (quiet) TextHi else if (!enabled) Muted else OnPill
     Row(
         modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,

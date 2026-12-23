@@ -162,6 +162,7 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
     var big by remember { mutableStateOf(false) }
     var pulled by remember { mutableStateOf(0f) }
     var leaving by remember { mutableStateOf(false) }
+    var talking by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) { BehindPanel.open++; onDispose { BehindPanel.open-- } }
     LaunchedEffect(Unit) { up.animateTo(1f, tween(SLIDE_MS, easing = Smooth)) }
@@ -232,12 +233,12 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
                     if (paged) PageNumber(file, Modifier.padding(top = 4.dp))
                     if (files.size > 1) OtherFiles(host, p, files, f) { at = it }
                     Downloads.problems["${p.id}|${f.index}"]?.let { Text(it, fontSize = 13.ds, color = Danger, modifier = Modifier.padding(horizontal = 18.dp).padding(top = 8.dp)) }
-                    Maker(p, f, Modifier.padding(horizontal = 18.dp)) { r, a -> close { open(r, a) } }
+                    Maker(p, f, Modifier.padding(horizontal = 18.dp), { talking = true }) { r, a -> close { open(r, a) } }
                 }
                 // ---- the whole screen: back, the name, download
-                if (g > 0f) Row(Modifier.fillMaxWidth().padding(top = bars).height(BAR).alpha(((g - 0.4f) / 0.6f).coerceIn(0f, 1f)).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    KitIconButton(R.drawable.nk_back, "Back", size = 20) { grow(false) }
-                    Text(f.name, fontSize = 14.5.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (g > 0f) Row(Modifier.fillMaxWidth().padding(top = bars).height(BAR).alpha(((g - 0.4f) / 0.6f).coerceIn(0f, 1f)).padding(horizontal = app.smartconvo.ui.BAR_INSET), verticalAlignment = Alignment.CenterVertically) {
+                    app.smartconvo.ui.BackButton({ grow(false) })
+                    Text(f.name, fontSize = 14.5.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = app.smartconvo.ui.BAR_GAP))
                     if (files.size == 1) DownloadIcon(host, p, f)
                 }
                 if (g > 0f && paged) PageNumber(file, Modifier.align(Alignment.BottomCenter).padding(bottom = foot + 12.dp).alpha(((g - 0.5f) / 0.5f).coerceIn(0f, 1f)))
@@ -255,20 +256,19 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
                         // Small, a tap anywhere on it fills the screen; pages can still be slid.
                         if (!big && file.shown != null) {
                             if (boxed) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Full screen") { grow(true) }.clearAndSetSemantics {})
-                            Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp).size(44.dp).pressable(label = "Full screen") { grow(true) }.semantics { contentDescription = "Full screen"; role = Role.Button }, contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xB8141619)), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.nk_full), null, Modifier.size(17.dp), tint = Color.White) }
-                            }
+                            app.smartconvo.ui.CircleButton(R.drawable.nk_full, "Full screen", Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp), fill = ON_PICTURE, ink = Color.White) { grow(true) }
                         }
                     }
                 }
             }
         }
     }
+    if (talking) CommentsPanel(p) { talking = false }
     // Pages are tapped through their own view, because a layer over them would stop the sliding.
     file.onTap = if (big) null else ({ grow(true) })
 }
 
-private val BAR = 48.dp
+private val BAR = app.smartconvo.ui.BAR_HEIGHT
 
 @Composable
 private fun NameLine(host: CommunitiesHost, p: Publication, f: PostFile, open: OpenedFile, alone: Boolean) {
@@ -335,27 +335,28 @@ private fun OtherFiles(host: CommunitiesHost, p: Publication, files: List<PostFi
 
 /** Who posted it, with Follow; on my own post, that anyone can open it, and Delete. */
 @Composable
-private fun Maker(p: Publication, f: PostFile, modifier: Modifier, open: (String, String) -> Unit) {
+private fun Maker(p: Publication, f: PostFile, modifier: Modifier, onComments: () -> Unit, open: (String, String) -> Unit) {
     val maker = remember(p.id) { MakerOf(p) }
     LaunchedEffect(maker) { maker.load() }
     val scope = rememberCoroutineScope()
     Column(modifier.fillMaxWidth()) {
-        // Comments and Read aloud live on the reading page; this is the way to them.
+        // Read aloud and comments on one passage live on the reading page.
         if (!f.gone && !runsCode(endingOf(f.mime)) && !isPicture(endingOf(f.mime)))
-            Text("Read and comment" + if (f.comments > 0) " · ${count(f.comments, "comment")}" else "", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi,
-                modifier = Modifier.padding(top = 6.dp).pressable(label = "Read and comment") { open("read", "${p.id}|${f.index}") }.padding(vertical = 10.dp))
-        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(Line))
+            Text("Read as text", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi,
+                modifier = Modifier.padding(top = 6.dp).pressable(label = "Read as text") { open("read", "${p.id}|${f.index}") }.padding(vertical = 10.dp))
+        if (p.allowDiscussions) CommentsLine(p, Modifier.padding(top = 6.dp), onComments)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
         Row(Modifier.padding(top = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (maker.mine) {
                 Text("Posted. Anyone can open it.", fontSize = 13.ds, lineHeight = 18.ds, color = TextHi, modifier = Modifier.weight(1f))
                 if (!f.gone) DeleteFile(p, f)
             } else {
-                Column(Modifier.weight(1f).pressable(label = "Open ${p.byline}") { if (p.personal && p.communityHandle.isNotBlank()) open("person", p.communityHandle) else if (!p.personal) open("community", p.communityId) }) {
+                Column(Modifier.weight(1f).pressable(label = if (p.hasPage) "Open ${p.byline}" else p.byline, enabled = p.hasPage) { if (p.personal && p.communityHandle.isNotBlank()) open("person", p.communityHandle) else if (!p.personal) open("community", p.communityId) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(p.byline, fontSize = 13.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Verified(p.verified)
                     }
-                    Text(maker.about.ifBlank { "Follow for new files." }, fontSize = 13.ds, lineHeight = 18.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (p.hasPage) Text(maker.about.ifBlank { "Follow for new files." }, fontSize = 13.ds, lineHeight = 18.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 maker.following?.let { on ->
                     Box(Modifier.padding(start = 10.dp).height(44.dp).widthIn(min = 76.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Card2 else Pill)
@@ -372,11 +373,12 @@ private fun Maker(p: Publication, f: PostFile, modifier: Modifier, open: (String
 /** The person or the community behind a post: their own line, and whether I follow them (null: not known yet). */
 private class MakerOf(val p: Publication) {
     var about by mutableStateOf(Seen.communities[p.communityId]?.description.orEmpty())
-    var following by mutableStateOf(Seen.communities[p.communityId]?.following)
+    var following by mutableStateOf(Seen.communities[p.communityId]?.following.takeIf { p.hasPage })
     var mine by mutableStateOf(Seen.communities[p.communityId]?.isAdmin == true)
     var problem by mutableStateOf<String?>(null)
 
     suspend fun load() {
+        if (!p.hasPage) return
         try {
             if (p.personal) { if (p.communityHandle.isNotBlank()) Api.personPage(p.communityHandle).person.let { about = it.bio; following = it.youFollow; mine = it.me } }
             else Seen.keep(Api.community(p.communityId)).let { about = it.description; following = it.following; mine = it.isAdmin }

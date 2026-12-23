@@ -284,6 +284,12 @@ internal object Posting {
         }
     }
 
+    /** An article went out: Home puts it on top. */
+    fun out(p: Publication) {
+        if (p.status == "waiting") { UndoNote.show("We look at this before it goes up. You'll find it in your posts."); return }
+        HomeCache.posts = listOf(HomePost(p, "New")) + HomeCache.posts.orEmpty(); made = p
+    }
+
     /** Takes a post that didn't go out back to New post. */
     fun back() { now?.let { NewPost.again(it) }; now = null }
     fun forget() { now = null; made = null }

@@ -59,6 +59,10 @@ object Keywords {
     /** Asks the cloud for hashtags that hold what was typed, people's own ones too (Community fills it in). */
     var search: (suspend (String) -> List<String>)? = null
 
+    /** How many posts each hashtag has, once [loadPosts] has asked the cloud (Community fills it in). */
+    var posts by mutableStateOf<Map<String, Int>>(emptyMap())
+    var loadPosts: (suspend () -> Unit)? = null
+
     /** False for a hashtag of the short list that an admin hid. (The cloud drops a hidden one of the longer list itself.) */
     fun offered(k: String): Boolean = k !in short || groups.any { k in it.second }
     private val short: Set<String> by lazy { Hashtags.groups.flatMap { it.second }.toSet() }
@@ -80,70 +84,6 @@ internal fun foundHashtags(typed: String): List<String> {
         catch (_: Exception) { }
     }
     return if (found.first == want) found.second else emptyList()
-}
-
-/**
- * The hashtag picker: a search box, the ones you picked, then the list by group, a count and the limit. Used on Home (#),
- * in Settings and at the end of the welcome guide.
- *
- * With [onDone] the picks are only kept when the tick at the top is tapped: closing the sheet leaves them as they were.
- * Without it (the welcome guide, which has its own button) every tap is kept at once through [onChange].
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun KeywordPicker(kept: List<String>, modifier: Modifier = Modifier, onDone: ((List<String>) -> Unit)? = null, onChange: (List<String>) -> Unit = {}) {
-    var draft by remember { mutableStateOf(kept) }
-    val picked = if (onDone != null) draft else kept
-    val pick: (List<String>) -> Unit = if (onDone != null) { l -> draft = l } else onChange
-    var find by remember { mutableStateOf("") }
-    val want = find.trim().lowercase().removePrefix("#")
-    fun matches(k: String) = want.isEmpty() || k.contains(want) || k.replace(" ", "").contains(want.replace(" ", ""))
-    val cloud = foundHashtags(find)
-    Column(modifier) {
-        // The title, the count and the tick stay put while the hashtags scroll.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PanelTitle("Your hashtags", Modifier.weight(1f))
-            Text("${picked.size} of ${Keywords.MAX}", color = Muted, fontSize = 13.ds, lineHeight = 19.ds)
-            if (onDone != null) Box(
-                Modifier.padding(start = 10.dp).size(44.dp).clip(RoundedCornerShape(15.dp)).background(Pill)
-                    .pressable(label = "Save hashtags") { onDone(draft) }.semantics { contentDescription = "Save hashtags"; role = Role.Button },
-                contentAlignment = Alignment.Center,
-            ) { Icon(painterResource(app.smartconvo.R.drawable.nk_check), null, Modifier.size(20.dp), tint = OnPill) }
-        }
-        if (onDone == null) Text("Posts that carry them come to Home. Saved on this phone; used only to find posts.", color = Muted, fontSize = 14.ds, lineHeight = 20.ds, modifier = Modifier.padding(top = 4.dp))
-        KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(top = 12.dp))
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            @Composable
-            fun Chips(list: List<String>) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    list.forEach { k ->
-                        val on = k in picked
-                        val full = !on && picked.size >= Keywords.MAX
-                        Row(
-                            Modifier.height(38.dp).clip(RoundedCornerShape(13.dp)).background(if (on) Pill else Card2)
-                                .pressable(label = Keywords.tag(k)) { if (!full) pick(if (on) picked - k else picked + k) }
-                                .semantics { role = Role.Checkbox; selected = on }
-                                .padding(horizontal = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(Keywords.tag(k), color = if (on) OnPill else if (full) Muted else TextHi, fontSize = 13.5.ds, lineHeight = 19.ds, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
-            val mine = picked.filter(::matches)
-            if (mine.isNotEmpty()) { Overline("Yours"); Chips(mine) }
-            var any = mine.isNotEmpty()
-            Keywords.groups.forEach { (group, list) ->
-                val shown = list.filter { k -> k !in picked && matches(k) }
-                if (shown.isNotEmpty()) { any = true; Overline(group); Chips(shown) }
-            }
-            val others = cloud.filter { k -> k !in picked && Keywords.groups.none { k in it.second } }
-            if (others.isNotEmpty()) { any = true; Overline("From people's posts"); Chips(others) }
-            if (!any && want.isNotEmpty()) Text("No hashtag like \"${find.trim()}\" yet.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
-            Spacer(Modifier.height(24.dp))
-        }
-    }
 }
 
 /**

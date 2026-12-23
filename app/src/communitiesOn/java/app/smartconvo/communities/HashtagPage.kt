@@ -109,7 +109,7 @@ internal object HashtagNumbers {
 
     suspend fun refresh() {
         if (known && System.currentTimeMillis() - at < 10 * 60_000) return
-        try { val got = Api.hashtagNumbers(); all.clear(); all.putAll(got); known = true; at = System.currentTimeMillis() }
+        try { val got = Api.hashtagNumbers(); all.clear(); all.putAll(got); known = true; at = System.currentTimeMillis(); Keywords.posts = got.mapValues { it.value.posts } }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { } // without a connection the page still works, without numbers
     }

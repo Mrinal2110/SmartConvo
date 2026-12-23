@@ -71,6 +71,11 @@ internal fun CommunityHome(host: CommunitiesHost) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var discover by remember { mutableStateOf<Discover?>(null) }
+    // What dore put here is for everybody, also for someone the rest of Community is closed to.
+    var fresh by remember { mutableStateOf<List<Publication>>(emptyList()) }
+    var older by remember { mutableStateOf<String?>(null) }
+    var opened by remember { mutableStateOf<Publication?>(null) }
+    val closed = app.smartconvo.ui.PlanGate.communityLocked
     var following by remember { mutableStateOf<List<Community>?>(null) }
     var people by remember { mutableStateOf<List<Person>>(emptyList()) }
     var owned by remember { mutableStateOf<List<Community>?>(null) }
@@ -88,7 +93,11 @@ internal fun CommunityHome(host: CommunitiesHost) {
         launch { runCatching { Api.inbox().unread }.getOrNull()?.let { unread = it } }
         scope.work({ busy = it }, { error = it }) {
             when (tab) {
-                0 -> discover = Api.discover("all").also { Seen.keepAll(it.verifiedNew) }
+                0 -> kotlinx.coroutines.coroutineScope {
+                    val ours = async { Api.fromDore() }
+                    if (!closed) discover = Api.discover("all").also { Seen.keepAll(it.verifiedNew) }
+                    ours.await().let { (l, next) -> fresh = Seen.keepAll(l); older = next }
+                }
                 // Each tab asks for everything at once, so it fills as fast as the slowest call, not their sum.
                 1 -> kotlinx.coroutines.coroutineScope {
                     val f = async { Api.following().first }
@@ -134,16 +143,30 @@ internal fun CommunityHome(host: CommunitiesHost) {
                 // A dot on the profile button says Activity has news.
                 Column {
                     app.smartconvo.ui.PlaceTopBar(edge = 20.dp, searchScope = "community", profileDot = unread > 0, start = { app.smartconvo.ui.PlaceTitle("Community") })
-                    KitTabs(listOf("Discover", "Following", "Yours"), tab, Modifier.padding(top = 4.dp)) { tab = it }
+                    if (!closed) KitTabs(listOf("Discover", "Following", "Yours"), tab, Modifier.padding(top = 4.dp)) { tab = it }
                     ConfirmEmailBanner()
                 }
             }
             when (tab) {
                 0 -> {
                     val d = discover
-                    if (d == null) { if (busy) line { Spinner() } }
+                    val news = fresh.filter { it.id !in PostActs.deleted }
+                    if (news.isNotEmpty()) {
+                        line { Overline("New") }
+                        news.forEach { p -> line("n" + p.id) { NewRow(p) { opened = p } } }
+                        older?.let { from -> line("older") {
+                            Text("Show more", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.pressable(label = "Show more posts", enabled = !busy) {
+                                scope.work({ busy = it }, { error = it }) { Api.fromDore(from).let { (l, next) -> fresh = (fresh + Seen.keepAll(l)).distinctBy { it.id }; older = next } }
+                            }.padding(vertical = 13.dp))
+                        } }
+                    }
+                    if (closed) {
+                        if (busy && news.isEmpty()) line { Spinner() }
+                        else if (!busy) line { Text("Communities are open to invited people for now.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 24.dp)) }
+                    }
+                    else if (d == null) { if (busy) line { Spinner() } }
                     else {
-                        val files = d.verifiedNew.flatMap { p -> filesOf(p).map { p to it } }.take(6)
+                        val files = d.verifiedNew.filter { v -> news.none { it.id == v.id } }.flatMap { p -> filesOf(p).map { p to it } }.take(6)
                         if (files.isNotEmpty()) {
                             line { Overline("Verified") }
                             files.forEach { (p, f) ->
@@ -158,7 +181,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
                             line { Overline("People") }
                             d.people.forEach { x -> line("p" + x.username) { PersonRow(x, followWord(x), primary = !x.youFollow, onOpen = { host.open("person", x.username) }) { followPerson(x) } } }
                         }
-                        if (files.isEmpty() && d.communities.isEmpty() && d.people.isEmpty() && !busy) line {
+                        if (files.isEmpty() && news.isEmpty() && d.communities.isEmpty() && d.people.isEmpty() && !busy) line {
                             Status("Nothing here yet. Search for a school, a library or a society, or start your own community.")
                         }
                     }
@@ -205,6 +228,27 @@ internal fun CommunityHome(host: CommunitiesHost) {
                 }
             }
             line("error") { Status(error, true) }
+        }
+    }
+    opened?.let { p -> app.smartconvo.ui.Cover {
+        if (p.kind == "text") ArticleView(p, over = true, open = { a, b -> host.open(a, b) }) { opened = null }
+        else OpenPost(host, p, p.mainFile, open = { a, b -> host.open(a, b) }) { opened = null }
+    } }
+}
+
+/** A post in Discover: its small picture, what it says, and whose it is. */
+@Composable
+private fun NewRow(p: Publication, onOpen: () -> Unit) {
+    val f = filesOf(p).let { l -> l.firstOrNull { it.index == p.mainFile } ?: l.first() }
+    Row(Modifier.fillMaxWidth().pressable(label = "Open ${p.title}", onClick = onOpen).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        MiniPicture(p, f, 44.dp, 58.dp)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(if (p.kind == "text") p.title else p.description.ifBlank { p.title }, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.byline, fontSize = 13.sp, color = Muted, maxLines = 1)
+                Verified(p.verified)
+                Text(" · " + (if (p.kind == "text") "${minutesOf(p)} min read" else extOf(p.kind, f.mime)) + " · " + ago(p.publishedAt), fontSize = 13.sp, color = Muted, maxLines = 1)
+            }
         }
     }
 }

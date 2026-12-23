@@ -48,24 +48,20 @@ import app.smartconvo.communities.CommunitiesEntry
 import kotlinx.coroutines.launch
 
 /**
- * Profile and settings in one place: the account at the top, then how dore looks, talks and keeps files,
+ * Profile and settings in one place: the account at the top, then how dore looks and keeps files,
  * then usage, testing and the account actions. Every choice is saved as soon as it is made.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () -> Unit) {
+fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags: () -> Unit = {}, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var confirmClear by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
-    var pickingKeywords by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
     var editingName by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf<String?>(null) }
-    var choosingVoice by remember { mutableStateOf(false) }
-    var editingSay by remember { mutableStateOf(false) }
     var aboutFiles by remember { mutableStateOf(false) }
     val shell = LocalShell.current
     // Morning Glacier 08: the account row above the groups; each group a white card of short rows with the value
@@ -98,17 +94,9 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
                     SetRow("Text size", SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.second ?: "Default") { picking = "size" }
                 }
 
-                Section("Voice") {
-                    SetRow("Language", VOICES.firstOrNull { it.first == vm.voiceLanguage }?.second ?: "English") { picking = "voice" }
-                    SetRow("Speed", if (vm.speechRate == 1f) "Normal" else app.smartconvo.voice.ReadAloud.speedLabel(vm.speechRate)) { picking = "speed" }
-                    SwitchRow("Read aloud", vm.readAloud) { vm.updateReadAloud(it) }
-                    SetRow("Reading voice", vm.voiceName?.let { voiceLabel(it) } ?: "Best offline voice") { choosingVoice = true }
-                    SetRow("Say it like this", if (vm.pronunciations.isEmpty()) "None" else "${vm.pronunciations.size}") { editingSay = true }
-                }
-
                 if (CommunitiesEntry.ENABLED) Section("Home") {
-                    // Keywords live on the phone; Home also has them behind its # button.
-                    SetRow("Hashtags", if (vm.keywords.isEmpty()) "None yet" else "${vm.keywords.size} of ${Keywords.MAX}") { pickingKeywords = true }
+                    // The same page as the # at the top of Home.
+                    SetRow("Hashtags", if (vm.keywords.isEmpty()) "None yet" else "${vm.keywords.size} of ${Keywords.MAX}") { onHashtags() }
                     var alerts by remember { mutableStateOf(CommunitiesEntry.notifications) }
                     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
                     SwitchRow("Notifications", alerts) {
@@ -127,9 +115,6 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
 
                 Section("Data") {
                     SetRow("Files", "${vm.documents.size + CommunitiesEntry.spaceFiles().size} on this phone") { aboutFiles = true }
-                    vm.watchedFolders.forEach { f -> SetRow("Follows " + vm.folderLabel(f), "Stop", valueColor = Danger, chevron = false) { vm.unwatchFolder(f) } }
-                    // Chats come from an earlier version, which answered questions. Most phones have none.
-                    SetRow("Clear chats", if (vm.oldChats) null else "None", chevron = vm.oldChats) { if (vm.oldChats) confirmClear = true }
                     if (CommunitiesEntry.ENABLED) {
                         var shared by remember { mutableStateOf(CommunitiesEntry.usageShared) }
                         SwitchRow("Share anonymous usage", shared, "Which features you use and your file types. Never your files or what is in them. Kept one year.") { shared = it; CommunitiesEntry.shareUsage(it) }
@@ -171,8 +156,6 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
 
     picking?.let { what ->
         val (title, options, current) = when (what) {
-            "voice" -> Triple("Voice language", VOICES, vm.voiceLanguage)
-            "speed" -> Triple("Speaking speed", SPEEDS.map { "%.2f".format(it) to app.smartconvo.voice.ReadAloud.speedLabel(it) }, "%.2f".format(vm.speechRate))
             "theme" -> Triple("Theme", THEMES, vm.theme)
             "size" -> Triple("Text size", SIZES.map { "%.2f".format(it.first) to it.second }, "%.2f".format(SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.first ?: 1f))
             else -> Triple("", emptyList<Pair<String, String>>(), "")
@@ -184,8 +167,6 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable {
                             when (what) {
-                                "voice" -> vm.updateVoiceLanguage(key)
-                                "speed" -> vm.updateSpeechRate(key.toFloat())
                                 "theme" -> vm.updateTheme(key)
                                 "size" -> vm.updateTextScale(key.toFloat())
                                 else -> {}
@@ -198,22 +179,10 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
                         if (key == current) Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_check), null, Modifier.size(20.dp), tint = TextHi)
                     }
                 }
-                when (what) {
-                    "voice" -> Text(
-                        "Get voice packs", color = Pill, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-                        modifier = Modifier.padding(top = 6.dp).clickable {
-                            runCatching {
-                                context.startActivity(android.content.Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                            }.onFailure { runCatching { context.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-                        }.padding(8.dp),
-                    )
-                    "size" -> Text("Text looks like this.", fontSize = (16 * vm.textScale).sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
-                }
+                if (what == "size") Text("Text looks like this.", fontSize = (16 * vm.textScale).sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }
-    if (choosingVoice) VoicePicker(vm) { choosingVoice = false }
-    if (editingSay) SayItLikeThis(vm) { editingSay = false }
     if (editingName) TextPrompt("Your name", "Shown in your greeting and on what you upload", vm.displayName.ifEmpty { CommunitiesEntry.accountName.orEmpty() }, "Save", onDismiss = { editingName = false }) {
         if (it.isBlank()) "Enter a name" else { vm.updateDisplayName(it); editingName = false; null }
     }
@@ -223,9 +192,6 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
         text = { Text("They are in My Space and never leave this phone, unless you post one. Their text takes ${readable(vm.textBytes)}.", color = Muted) },
         confirmButton = { TextButton(onClick = { aboutFiles = false }) { Text("Done", color = Pill) } },
     )
-    if (confirmClear) AskPanel("Clear all chats?", "Every conversation is deleted from this phone. Your files stay.", "Clear", onClose = { confirmClear = false }) {
-        vm.deleteOldChats(); confirmClear = false
-    }
     if (confirmOut) AskPanel("Sign out?", "Your files stay on this phone.", "Sign out", onClose = { confirmOut = false }) {
         confirmOut = false; scope.launch { CommunitiesEntry.signOut(context) }
     }
@@ -242,11 +208,6 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
             deleting = false
         }
     }
-    if (pickingKeywords) app.smartconvo.ui.Panel(
-        onDismissRequest = { pickingKeywords = false },
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE, grip = false,
-    ) { KeywordPicker(vm.keywords, Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp), onDone = { vm.updateKeywords(it); pickingKeywords = false }) }
 }
 
 private fun readable(bytes: Long): String = when {
@@ -255,8 +216,6 @@ private fun readable(bytes: Long): String = when {
     else -> "$bytes bytes"
 }
 
-private val VOICES = listOf("en-IN" to "English", "hi-IN" to "हिन्दी", "te-IN" to "తెలుగు")
-private val SPEEDS = app.smartconvo.voice.ReadAloud.SPEEDS
 private val THEMES = listOf("system" to "System", "light" to "Light", "dark" to "Dark")
 private val SIZES = listOf(0.9f to "Small", 1.0f to "Default", 1.15f to "Large", 1.3f to "Larger")
 
@@ -298,100 +257,6 @@ private fun SwitchRow(title: String, on: Boolean, subtitle: String? = null, onCh
         Spacer(Modifier.width(12.dp))
         KitSwitch(on, onChange = onChange)
     }
-}
-
-/** "en-in-x-ene-local" → "Voice ENE (India)": installed voice names are system ids, so show something readable. */
-private fun voiceLabel(name: String): String {
-    val parts = name.split('-')
-    val region = parts.getOrNull(1)?.uppercase()?.let { java.util.Locale("", it).displayCountry }?.takeIf { it.isNotBlank() }
-    val id = parts.getOrNull(3)?.uppercase() ?: name
-    return "Voice $id" + (region?.let { " ($it)" } ?: "")
-}
-
-/**
- * Reading voice: every installed voice for dore's language, marked offline or online, with a sample to
- * hear before choosing (dore's take on a voice library; only the phone's own voices, nothing downloaded by dore).
- */
-@Composable
-private fun VoicePicker(vm: AppViewModel, onDone: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var voices by remember { mutableStateOf<List<android.speech.tts.Voice>?>(null) }
-    val tts = remember {
-        var holder: android.speech.tts.TextToSpeech? = null
-        holder = android.speech.tts.TextToSpeech(context.applicationContext) { status ->
-            val t = holder ?: return@TextToSpeech
-            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
-                val lang = java.util.Locale.forLanguageTag(vm.voiceLanguage).language
-                voices = runCatching { t.voices.orEmpty().filter { it.locale.language == lang && !it.features.orEmpty().contains("notInstalled") } }
-                    .getOrDefault(emptyList()).sortedWith(compareBy<android.speech.tts.Voice> { it.isNetworkConnectionRequired }.thenByDescending { it.quality }.thenBy { it.name })
-            } else voices = emptyList()
-        }
-        holder
-    }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { tts.stop(); tts.shutdown() } }
-    AlertDialog(
-        onDismissRequest = onDone, containerColor = Card,
-        title = { Text("Reading voice") },
-        text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                Text("Used for Listen and read-along. Offline voices work without the internet.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
-                val list = voices
-                when {
-                    list == null -> Text("Looking for voices…", color = Muted)
-                    list.isEmpty() -> Text("No voice for this language is installed. Use Get voice packs under Language.", color = Muted)
-                }
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { vm.updateVoiceName(null) }.padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.RadioButton(vm.voiceName == null, null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Pill))
-                    Spacer(Modifier.width(10.dp))
-                    Text("Best offline voice (dore picks)", fontSize = 16.sp)
-                }
-                list.orEmpty().forEach { v ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).clickable { vm.updateVoiceName(v.name) }.padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.RadioButton(vm.voiceName == v.name, null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Pill))
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(voiceLabel(v.name), fontSize = 16.sp)
-                            Text(if (v.isNetworkConnectionRequired) "Needs internet" else "Offline", fontSize = 12.sp, color = if (v.isNetworkConnectionRequired) Muted else Ok)
-                        }
-                        TextButton(onClick = {
-                            runCatching { tts.voice = v; tts.setSpeechRate(vm.speechRate); tts.speak("This is how dore will read your files.", android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "sample") }
-                        }) { Text("Hear", color = Pill) }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDone) { Text("Done", color = Pill) } },
-    )
-}
-
-/** Say it like this: words the voice should say differently, whole words only ("GST" → "G S T", "Arvind" → "Ar-vind"). */
-@Composable
-private fun SayItLikeThis(vm: AppViewModel, onDone: () -> Unit) {
-    val rows = remember { androidx.compose.runtime.mutableStateListOf<Pair<String, String>>().apply { addAll(vm.pronunciations.toList()); add("" to "") } }
-    AlertDialog(
-        onDismissRequest = onDone, containerColor = Card,
-        title = { Text("Say it like this") },
-        text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                Text("For names, short forms and terms the voice gets wrong. Used when dore reads aloud.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
-                rows.forEachIndexed { i, (word, say) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.OutlinedTextField(word, { rows[i] = it.take(40) to rows[i].second; if (i == rows.lastIndex && it.isNotBlank()) rows.add("" to "") }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Word") })
-                        Text("→", Modifier.padding(horizontal = 6.dp), color = Muted)
-                        androidx.compose.material3.OutlinedTextField(say, { rows[i] = rows[i].first to it.take(60) }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Say") })
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { vm.updatePronunciations(rows.filter { it.first.isNotBlank() && it.second.isNotBlank() }.toMap()); onDone() }) { Text("Save", color = Pill) } },
-        dismissButton = { TextButton(onClick = onDone) { Text("Cancel", color = TextHi) } },
-    )
 }
 
 /** One text box in a dialog. [onSave] returns an error to show, or null when done. */

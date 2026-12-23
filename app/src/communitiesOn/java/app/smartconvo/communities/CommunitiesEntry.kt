@@ -208,7 +208,7 @@ object CommunitiesEntry {
     }
 
     private val COMMUNITY_PAGES = setOf("community", "create", "notes")
-    private val FEED_PAGES = setOf("publication", "read", "activity", "publish", "person")
+    private val FEED_PAGES = setOf("publication", "read", "activity", "publish", "article", "person")
 
     /** Community pages opened full screen over the places, by route. */
     @Composable
@@ -224,6 +224,7 @@ object CommunitiesEntry {
             "publication" -> PublicationPage(host, arg)
             "community" -> CommunityPage(host, arg.substringBefore('|'))
             "publish" -> NewPostPage(host, arg)
+            "article" -> NewArticlePage(host, arg)
             "create" -> CreatePage(host)
             "notes" -> {
                 val c = Seen.communities[arg]
@@ -273,6 +274,7 @@ object CommunitiesEntry {
             SpaceFiles.use(uid)
             Posted.use(uid)
             NewPost.use(uid)
+            NewArticle.use(uid)
             if (uid == null) Posting.forget()
             if (uid != null && !Dore.setupDone.value) {
                 val p = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { Api.myProfile() }.getOrNull() }
@@ -311,7 +313,7 @@ object CommunitiesEntry {
     val usageShared: Boolean get() = analytics
     suspend fun signOut(context: android.content.Context) = Dore.signOut(context)
     /** Deletes the account on the server, then [wipe] clears this account's data on the phone, then signs out. */
-    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Dore.deleteAccount(context) { Saves.erase(); SpaceFiles.erase(); Posted.erase(); NewPost.clear(); Suppliers.erase(context); wipe() }
+    suspend fun deleteAccount(context: android.content.Context, wipe: () -> Unit = {}) = Dore.deleteAccount(context) { Saves.erase(); SpaceFiles.erase(); Posted.erase(); NewPost.clear(); NewArticle.clear(); Suppliers.erase(context); wipe() }
 
     /**
      * Settings row for DoRe staff only: opens DoRe Console in the browser, where the person signs in with

@@ -113,7 +113,7 @@ import kotlinx.coroutines.delay
  * New post (round 2, 23 Dec): files, a description, one button that uploads them, then the hashtags found in them and the
  * same button posts. It goes on the person's own page; no community is needed. [arg] is a community's id to post there
  * instead, optionally followed by "|doc=<id>" or "|space=<id>" for a My Space file, "|tag=<hashtag>", or "|draft=<id>" to
- * finish an upload that stopped. "|here" is the Community tab: they choose which of their communities, or their page. Notices, text updates and My Space files whose original isn't kept still use the older
+ * finish an upload that stopped. "|here" is the Community tab: it starts with one of their communities. Notices, text updates and My Space files whose original isn't kept still use the older
  * [PublishPage]. The post itself is kept in [NewPost], so leaving this page loses nothing.
  */
 @Composable
@@ -145,9 +145,9 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
         given("space")?.let { fromSpace(it) }?.let(post::add)
         given("doc")?.let { host.vm.document(it) }?.let { d -> pickedFromSpace(host.vm, d)?.let(post::add) ?: run { older = true } }
     }
-    if ("here" in parts) LaunchedEffect(Unit) {
+    if (!app.smartconvo.ui.PlanGate.communityLocked) LaunchedEffect(Unit) {
         mine = try { Api.following().second } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
-        if (post.community == null && post.items.isEmpty()) mine.firstOrNull()?.let { post.into(it.id) }
+        if ("here" in parts && post.community == null && post.items.isEmpty()) mine.firstOrNull()?.let { post.into(it.id) }
     }
     LaunchedEffect(post.step) {
         // The hashtags come in under the description: bring them into view.
@@ -169,10 +169,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             ConfirmEmailBanner()
             if (fromDraft != null && post.items.isEmpty()) Text("Choose the files again to finish this post.", fontSize = 15.ds, color = Muted, modifier = Modifier.padding(top = 8.dp))
-            if (mine.isNotEmpty()) {
-                Label("Post to", Modifier.padding(top = 10.dp, bottom = 8.dp))
-                Choices(mine.map { it.name } + "Your page", mine.indexOfFirst { it.id == post.community }.let { if (it < 0) mine.size else it }) { if (!busy) post.into(mine.getOrNull(it)?.id) }
-            }
+            if (mine.isNotEmpty()) PostAs(mine, post.community) { if (!busy) post.into(it) }
             Row(Modifier.padding(top = 10.dp, bottom = 6.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label("Files")
                 Box(Modifier.semantics { stateDescription = if (explained) "Open" else "Closed" }) { KitIconButton(R.drawable.nk_info, "Which files can I add?", tint = if (explained) TextHi else Muted, size = 18) { explained = !explained } }
@@ -182,7 +179,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
             Label("Description", Modifier.padding(top = 20.dp, bottom = 8.dp))
             Words(post.description, { post.description = it.take(600) }, asks(post.lead?.file?.ending))
             if (post.askRights) Box(Modifier.padding(top = 14.dp)) { Promise(post.rights) { post.rights = it } }
-            if (post.step == PostStep.READY) TagsSection(still)
+            if (post.step == PostStep.READY) TagsSection(post.tags, still, "files", post::cutTag, post::addTag)
             Box(Modifier.height(18.dp))
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -356,25 +353,25 @@ private fun Words(value: String, onChange: (String) -> Unit, hint: String) {
     )
 }
 
+/** The hashtags of a post, found in its [where] ("files" or "text"). [onAdd] says false for what can't be a hashtag. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagsSection(still: Boolean) {
-    val post = NewPost
-    val full = post.tags.size >= Hashtags.MAX_ON_POST
+internal fun TagsSection(tags: List<String>, still: Boolean, where: String, onCut: (String) -> Unit, onAdd: (String) -> Boolean) {
+    val full = tags.size >= Hashtags.MAX_ON_POST
     Column(Modifier.padding(top = 22.dp)) {
         Rise(0, still) { Label("Hashtags") }
         Rise(1, still) {
             Text(
-                if (full) "Take one out to add your own." else if (post.tags.isEmpty()) "Add at least one, so people can find it." else "Found in your files. Take out any, or add your own.",
+                if (full) "Take one out to add your own." else if (tags.isEmpty()) "Add at least one, so people can find it." else "Found in your $where. Take out any, or add your own.",
                 fontSize = 13.5.ds, lineHeight = 19.ds, color = Muted, modifier = Modifier.padding(top = 2.dp, bottom = 11.dp),
             )
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            post.tags.forEachIndexed { i, t ->
+            tags.forEachIndexed { i, t ->
                 androidx.compose.runtime.key(t) {
                     Rise(i + 2, still) {
                         Row(
-                            Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(Card2).pressable(label = "Take out ${Keywords.tag(t)}") { post.cutTag(t) }.padding(start = 13.dp, end = 10.dp),
+                            Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(Card2).pressable(label = "Take out ${Keywords.tag(t)}") { onCut(t) }.padding(start = 13.dp, end = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
                             Text(Keywords.tag(t), fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1)
@@ -383,20 +380,20 @@ private fun TagsSection(still: Boolean) {
                     }
                 }
             }
-            if (!full) TagField()
+            if (!full) TagField(onAdd)
         }
     }
 }
 
 @Composable
-private fun TagField() {
+private fun TagField(onAdd: (String) -> Boolean) {
     var typed by rememberSaveable { mutableStateOf("") }
     var on by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(13.dp)
     val style = TextStyle(fontSize = 16.ds, color = TextHi, fontFamily = app.smartconvo.ui.Serif)
     fun put() {
         if (typed.isBlank()) return
-        if (NewPost.addTag(typed)) typed = "" else UndoNote.show("One to three words in English letters and numbers")
+        if (onAdd(typed)) typed = "" else UndoNote.show("One to three words in English letters and numbers")
     }
     BasicTextField(
         typed, { typed = it.replace("\n", "").take(24) },

@@ -73,10 +73,12 @@ internal object PlanGate {
 }
 
 private val LABELS = listOf(
-    "first_name" to "First name", "last_name" to "Last name", "mobile" to "Mobile", "country" to "Country", "state" to "State", "city" to "City",
+    "first_name" to "First name", "last_name" to "Last name", "mobile" to "Mobile (optional)", "country" to "Country", "state" to "State", "city" to "City",
 )
-private const val INDIA = "India"
-private val COUNTRIES = listOf(
+/** The boxes, in the order the server knows them. */
+internal val DETAILS = LABELS.map { it.first }
+internal const val INDIA = "India"
+internal val COUNTRIES = listOf(
     INDIA, "Australia", "Bangladesh", "Bhutan", "Canada", "France", "Germany", "Indonesia", "Ireland", "Italy", "Japan", "Kenya", "Kuwait",
     "Malaysia", "Maldives", "Mauritius", "Nepal", "Netherlands", "New Zealand", "Nigeria", "Oman", "Pakistan", "Philippines", "Qatar",
     "Saudi Arabia", "Singapore", "South Africa", "South Korea", "Spain", "Sri Lanka", "Sweden", "Switzerland", "Thailand",
@@ -100,8 +102,8 @@ internal fun detailProblems(v: Map<String, String>, shown: Collection<String>): 
         if (blank("last_name")) put("last_name", "Enter your last name")
         if (blank("country")) put("country", "Choose your country")
         val mobile = v["mobile"].orEmpty()
-        if (india && !indianMobile(mobile)) put("mobile", "Enter a 10-digit Indian mobile number")
-        if (!india && mobile.count(Char::isDigit) !in 6..14) put("mobile", "Enter your mobile number")
+        // It is theirs to give or not (round 4).
+        if (mobile.isNotBlank() && if (india) !indianMobile(mobile) else mobile.count(Char::isDigit) !in 6..14) put("mobile", "Check this number, or leave it empty")
         if (blank("state")) put("state", if (india) "Choose your state" else "Enter your state")
         if (blank("city")) put("city", "Enter your city")
     }.filterKeys { it in shown }
@@ -129,9 +131,9 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
     val d = have
     val v = d?.values.orEmpty() + PlanGate.draft
     fun set(k: String, value: String) { PlanGate.draft[k] = value; wrong = wrong - k; problem = null }
-    // The country goes with the mobile number and the state, so it shows with either of them.
+    // The country goes with the state.
     val shown = LABELS.map { it.first }.filter { k ->
-        d != null && (k in d.missing || (k == "country" && ("mobile" in d.missing || "state" in d.missing)) || (editName && k in listOf("first_name", "last_name")))
+        d != null && (k in d.missing || (k == "country" && "state" in d.missing) || (editName && k in listOf("first_name", "last_name")))
     }
     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         Row(verticalAlignment = Alignment.Top) {
@@ -193,11 +195,11 @@ internal fun FeedSheet(onClose: () -> Unit, onOpened: () -> Unit) {
 
 /** A box that opens a list to pick from. */
 @Composable
-private fun Choice(label: String, value: String, options: List<String>, onPick: (String) -> Unit) {
+internal fun Choice(label: String, value: String, options: List<String>, labelled: Boolean = false, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         Box(Modifier.fillMaxWidth().pressable(label = "Choose $label") { open = true }) {
-            KitField(value, {}, label, enabled = false, trailing = { Icon(painterResource(app.smartconvo.R.drawable.nk_down), null, Modifier.size(18.dp), tint = Muted) })
+            KitField(value, {}, label, enabled = false, labelled = labelled, trailing = { Icon(painterResource(app.smartconvo.R.drawable.nk_down), null, Modifier.size(18.dp), tint = Muted) })
         }
         DropdownMenu(open, { open = false }, Modifier.heightIn(max = 320.dp), containerColor = Card) {
             options.forEach { o -> DropdownMenuItem({ Text(o, fontSize = 16.sp, color = TextHi) }, onClick = { open = false; onPick(o) }) }

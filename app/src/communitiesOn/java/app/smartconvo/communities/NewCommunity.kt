@@ -90,7 +90,6 @@ internal fun CreatePage(host: CommunitiesHost) {
     var about by rememberSaveable { mutableStateOf("") }
     var role by rememberSaveable { mutableStateOf("") }
     var link by rememberSaveable { mutableStateOf("") }
-    var download by rememberSaveable { mutableStateOf(false) }
     var promise by rememberSaveable { mutableStateOf(false) }
     val requestId = rememberSaveable { java.util.UUID.randomUUID().toString() } // a second tap after a lost answer makes no second one
     var busy by remember { mutableStateOf(false) }
@@ -116,7 +115,7 @@ internal fun CreatePage(host: CommunitiesHost) {
         }
         if (error != null || busy) return
         scope.work({ busy = it }, { error = it }) {
-            val c = Seen.keep(Api.create(name.trim(), about.trim(), kind, role, link.trim(), allowAsk = true, download, requestId, CardLook(colour, art)))
+            val c = Seen.keep(Api.create(name.trim(), about.trim(), kind, role, link.trim(), allowAsk = true, allowSaving = false, requestId, CardLook(colour, art)))
             PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_CREATE)
             host.back(); host.open("community", c.id)
         }
@@ -150,11 +149,6 @@ internal fun CreatePage(host: CommunitiesHost) {
                 Overline("Official link")
                 KitField(link, { link = it.take(200); error = null }, "Official link", labelled = true)
                 Text("A website or an email. Only needed for the verified mark.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
-                Overline("Readers can")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KitChip("Read", true) {} // always
-                    KitChip("Download", download) { download = !download }
-                }
                 Spacer(Modifier.height(14.dp))
                 Promise(promise) { promise = it; error = null }
             }
