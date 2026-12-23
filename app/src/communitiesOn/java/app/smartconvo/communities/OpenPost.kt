@@ -130,7 +130,8 @@ internal fun whatItIs(kind: String, f: PostFile, open: OpenedFile?): String = wh
     "py" -> "Python"; "js", "html" -> "Web page"
     else -> if (isPicture(e)) "Picture" else {
         val pages = open?.takeIf { it.done && it.shown != null }?.pageCount ?: f.pages
-        listOfNotNull(pages?.let { if (it == 1) "1 page" else "$it pages" }, f.words?.let { "${number(it.toLong())} ${if (it == 1) "word" else "words"}" }).joinToString(", ").ifEmpty { homeSize(f.size) }
+        val one = if (e == "pptx" || e == "ppsx") "slide" else "page"
+        listOfNotNull(pages?.let { if (it == 1) "1 $one" else "$it ${one}s" }, f.words?.let { "${number(it.toLong())} ${if (it == 1) "word" else "words"}" }).joinToString(", ").ifEmpty { homeSize(f.size) }
     }
 }
 

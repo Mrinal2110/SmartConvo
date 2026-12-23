@@ -67,9 +67,21 @@ internal suspend fun stillOf(f: OpenedFile): ByteArray? = when (val s = f.shown)
         }
         packed(b)
     }
-    is Shown.Pictures -> s.pages.page(0, STILL_W)?.let { p -> packed(fitted(p.width, p.height) { c, w, h -> c.drawBitmap(p, null, android.graphics.Rect(0, 0, w, h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)) }) }
+    is Shown.Pictures -> if (s.pages.high != null) slides(s.pages) else s.pages.page(0, STILL_W)?.let { p -> packed(fitted(p.width, p.height) { c, w, h -> c.drawBitmap(p, null, android.graphics.Rect(0, 0, w, h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)) }) }
     is Shown.Picture -> packed(drawn(s.image))
     else -> null
+}
+
+/** Slides are wide and the frame is tall, so the first ones stand under each other, whole. */
+private suspend fun slides(pages: PagePictures): ByteArray? {
+    val gap = 12
+    val high = (STILL_W * (pages.high ?: return null)).toInt().coerceAtLeast(1)
+    val fit = ((STILL_H + gap) / (high + gap)).coerceIn(1, pages.count)
+    val drawn = (0 until fit).map { pages.page(it, STILL_W) ?: return null }
+    val b = blank().apply { eraseColor(0xFFE9EBEE.toInt()) }
+    var y = ((STILL_H - fit * high - (fit - 1) * gap) / 2f).coerceAtLeast(0f)
+    for (p in drawn) { Canvas(b).drawBitmap(p, 0f, y, null); y += high + gap }
+    return packed(b)
 }
 
 /** A small copy of a picture, filled to the frame from its middle. */

@@ -27,6 +27,8 @@ MIME = {
     "application/pdf": "pdf",
     "text/plain": "txt",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+    "application/vnd.openxmlformats-officedocument.presentationml.slideshow": "ppsx",
     "image/jpeg": "jpg",
     "image/png": "png",
     "image/webp": "webp",
@@ -41,6 +43,7 @@ MIME = {
     UNKNOWN: "other",
 }
 PICTURES = ("jpg", "png", "webp", "gif")
+SLIDES = ("pptx", "ppsx")
 CODE = ("py", "js", "css", "json")
 WRITING = ("txt", "md", "html", *CODE)  # kinds that are plain text inside
 MAX_PIXELS = 250_000_000  # the biggest phone cameras give 200 million; a small file can claim billions and choke a phone
@@ -301,7 +304,7 @@ def sniff(data: bytes, mime: str) -> bool:
         return size is not None and size[0] * size[1] <= MAX_PIXELS
     if kind == "other":
         return not program(data)
-    if kind == "docx":
+    if kind == "docx" or kind in SLIDES:
         if data[:4] != b"PK\x03\x04" or not short_zip_list(data):
             return False
         try:
@@ -309,6 +312,8 @@ def sniff(data: bytes, mime: str) -> bool:
                 names = z.namelist()
                 if len(names) > 2000 or sum(i.file_size for i in z.infolist()) > ZIP_MAX:
                     return False  # zip bomb guard
+                if kind in SLIDES:  # a program inside (a macro) makes it another kind of file, which staff look at
+                    return "ppt/presentation.xml" in names and not any(n.lower().endswith("vbaproject.bin") for n in names)
                 return "word/document.xml" in names and z.getinfo("word/document.xml").file_size <= WORD_XML_MAX
         except zipfile.BadZipFile:
             return False
@@ -350,6 +355,27 @@ def _word_xml(data: bytes) -> str:
     """The text part of a Word file, never more than WORD_XML_MAX whatever the file says about its own size."""
     with zipfile.ZipFile(io.BytesIO(data)) as z, z.open("word/document.xml") as f:
         return f.read(WORD_XML_MAX).decode("utf-8", "ignore")
+
+
+_SLIDE = re.compile(r"ppt/slides/slide(\d+)\.xml")
+_SLIDE_PART = re.compile(r"<(?:a:t(?: [^<>]*)?>([^<]*)|/a:p>|a:br[ />])")
+SLIDES_MAX = 500
+
+
+def _slides(data: bytes):
+    """The XML of each slide with its number, one at a time. Hidden slides are left out, as on the phone; the speaker's
+    notes are never read. All together never more than WORD_XML_MAX, whatever the file says about its own size."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        found = sorted((int(m.group(1)), n) for n in z.namelist() if (m := _SLIDE.fullmatch(n)))
+        room = WORD_XML_MAX
+        for number, name in found[:SLIDES_MAX]:
+            with z.open(name) as f:
+                xml = f.read(room)
+            room -= len(xml)
+            if not re.search(rb'<p:sld\b[^>]*\bshow="(?:0|false)"', xml[:4096]):
+                yield number, xml.decode("utf-8", "ignore")
+            if room <= 0:
+                return
 
 
 _SILENT = (b"script", b"style", b"template", b"noscript", b"svg")  # what is inside these isn't the page's words
@@ -413,6 +439,18 @@ def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
             if letters >= TEXT_MAX:
                 break
         texts = [(None, "".join(out))]
+    elif kind in SLIDES:
+        letters = 0
+        for number, xml in _slides(data):
+            out = []
+            for m in _SLIDE_PART.finditer(xml):
+                out.append(html.unescape(m.group(1)) if m.group(1) is not None else "\n\n")
+                letters += len(out[-1])
+                if letters >= TEXT_MAX:
+                    break
+            texts.append((number, "".join(out)))
+            if letters >= TEXT_MAX:
+                break
     blocks = []
     for page, text in texts:
         for para in re.split(r"\n\s*\n|\r\n\r\n", text.replace("\r\n", "\n")):
@@ -442,6 +480,12 @@ def file_facts(data: bytes, mime: str, page_limit: int = 400) -> dict:
     if kind == "docx":
         xml = _word_xml(data)
         return {"tables": _count(r"<w:tbl[ >]", xml), "pictures": _count(r"<(?:a:blip|v:imagedata)[ >/]", xml)}
+    if kind in SLIDES:
+        tables = pictures = 0
+        for _, xml in _slides(data):
+            tables += _count(r"<a:tbl[ >/]", xml)
+            pictures += _count(r"<p:pic[ >/]", xml)
+        return {"tables": tables, "pictures": pictures}
     if kind == "pdf":
         return {"tables": None, "pictures": sum(pdfread.pages(data, "pictures", page_limit))}
     return {"tables": None, "pictures": None}

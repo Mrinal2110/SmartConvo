@@ -125,6 +125,8 @@ internal class OpenedFile(val key: String, private val ending: String, private v
                 ending == "pdf" -> { val pdf = SealedPdf.open(context, data); shown = Shown.Pictures(pdf) }
                 isPicture(ending) -> shown = Shown.Picture(withContext(Dispatchers.Default) { pictureOf(context, data) })
                 else -> {
+                    val slides = withContext(Dispatchers.Default) { SlidePages.of(ending, data) }
+                    if (slides != null) { shown = Shown.Pictures(slides); done = true; return }
                     val pages = mutableStateListOf<WrittenPage>()
                     withContext(Dispatchers.Default) {
                         val name = "file." + if (ending in PLAIN) "txt" else ending
@@ -202,7 +204,7 @@ internal fun FileStage(f: OpenedFile, grown: Float, fullWide: Dp, fullHigh: Dp, 
             }
             is Shown.Live -> Live(f, s, grown, fullWide, fullHigh, name)
             is Shown.Picture -> Zoomed(grown, onTap = f.onTap) { Page(grown, fullWide, fullHigh, Modifier.align(Alignment.Center)) { PictureView(s.image, name) } }
-            is Shown.Pictures -> Pages(f, grown, fullWide, fullHigh, s.pages.count) { i, wide -> DrawnPicture(s.pages, i, wide, name) }
+            is Shown.Pictures -> Pages(f, grown, fullWide, fullHigh, s.pages.count, Frame.of(s.pages, fullWide)) { i, wide -> DrawnPicture(s.pages, i, wide, name) }
             is Shown.Written -> Pages(f, grown, fullWide, fullHigh, s.pages.size) { i, wide -> s.pages.getOrNull(i)?.let { WrittenView(it, wide) } }
         }
     }
@@ -237,20 +239,33 @@ private fun Modifier.requiredSizeFromTop(w: Dp, h: Dp): Modifier = layout { meas
     layout(constraints.maxWidth, constraints.maxHeight) { p.place((constraints.maxWidth - p.width) / 2, 0) }
 }
 
-/** How big a page is drawn: [SMALL] of its size in the sheet, and as big as fits on the whole screen. */
-private fun pageScale(grown: Float, fullWide: Dp, fullHigh: Dp) = lerp(SMALL, minOf(fullWide.value / PAGE_W, fullHigh.value / PAGE_H), grown)
+/** A page's size: a sheet of paper at [SMALL] of its size, or a slide as wide as the sheet allows, with the next one showing. */
+private class Frame(val high: Float, private val small: Float) {
+    /** How big it is drawn: small in the sheet, and as big as fits on the whole screen. */
+    fun scale(grown: Float, fullWide: Dp, fullHigh: Dp) = lerp(small, minOf(fullWide.value / PAGE_W, fullHigh.value / high), grown)
+    val smallWide get() = (PAGE_W * small).dp
 
-@Composable
-private fun Page(grown: Float, fullWide: Dp, fullHigh: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val z = pageScale(grown, fullWide, fullHigh)
-    val shape = RoundedCornerShape((7 * SMALL * (1 - grown)).dp)
-    Box(modifier.size((PAGE_W * z).dp, (PAGE_H * z).dp).clip(shape).background(Color.White).then(if (grown < 1f) Modifier.border(1.dp, Line, shape) else Modifier)) { content() }
+    companion object {
+        val PAPER = Frame(PAGE_H, SMALL)
+        fun of(pages: PagePictures, fullWide: Dp): Frame {
+            val shape = pages.high ?: return PAPER
+            val wide = minOf(fullWide.value - if (pages.count > 1) 54 else 36, (SMALL_HIGH.value - 16) / shape)
+            return Frame(PAGE_W * shape, wide / PAGE_W)
+        }
+    }
 }
 
 @Composable
-private fun Pages(f: OpenedFile, grown: Float, fullWide: Dp, fullHigh: Dp, count: Int, page: @Composable (Int, Dp) -> Unit) {
-    val z = pageScale(grown, fullWide, fullHigh)
-    val small = (PAGE_W * SMALL).dp
+private fun Page(grown: Float, fullWide: Dp, fullHigh: Dp, modifier: Modifier = Modifier, frame: Frame = Frame.PAPER, content: @Composable () -> Unit) {
+    val z = frame.scale(grown, fullWide, fullHigh)
+    val shape = RoundedCornerShape((7 * SMALL * (1 - grown)).dp)
+    Box(modifier.size((PAGE_W * z).dp, (frame.high * z).dp).clip(shape).background(Color.White).then(if (grown < 1f) Modifier.border(1.dp, Line, shape) else Modifier)) { content() }
+}
+
+@Composable
+private fun Pages(f: OpenedFile, grown: Float, fullWide: Dp, fullHigh: Dp, count: Int, frame: Frame = Frame.PAPER, page: @Composable (Int, Dp) -> Unit) {
+    val z = frame.scale(grown, fullWide, fullHigh)
+    val small = frame.smallWide
     // One page sits in the middle; several start at the left, with the next one showing at the edge.
     val side = if (count == 1) (fullWide - (PAGE_W * z).dp).coerceAtLeast(0.dp) / 2 else lerp(18f, 0f, grown).dp
     Zoomed(grown, f.pager.currentPage, f.onTap) { zoomed ->
@@ -259,7 +274,7 @@ private fun Pages(f: OpenedFile, grown: Float, fullWide: Dp, fullHigh: Dp, count
             pageSize = if (count == 1) PageSize.Fill else PageSize.Fixed(lerp(small.value, fullWide.value, grown).dp),
             pageSpacing = lerp(10f, 0f, grown).dp, beyondViewportPageCount = 1, userScrollEnabled = !zoomed, key = { it },
         ) { i ->
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Page(grown, fullWide, fullHigh) { page(i, (PAGE_W * z).dp) } }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Page(grown, fullWide, fullHigh, frame = frame) { page(i, (PAGE_W * z).dp) } }
         }
     }
 }
@@ -311,7 +326,10 @@ internal fun FileThumb(f: OpenedFile, wide: Dp, high: Dp, name: String, type: St
     Box(Modifier.size(wide, high).clipToBounds(), contentAlignment = Alignment.TopCenter) {
         when (val s = f.shown) {
             is Shown.Written -> Sheet(wide) { s.pages.firstOrNull()?.let { WrittenView(it, wide) } }
-            is Shown.Pictures -> Sheet(wide) { DrawnPicture(s.pages, 0, wide, name) }
+            is Shown.Pictures -> s.pages.high.let { shape ->
+                if (shape == null) Sheet(wide) { DrawnPicture(s.pages, 0, wide, name) }
+                else Box(Modifier.align(Alignment.Center).size(wide, wide * shape).background(Color.White)) { DrawnPicture(s.pages, 0, wide, name) }
+            }
             is Shown.Picture -> Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) { PictureView(s.image, name) }
             is Shown.Live -> {
                 val full = 330.dp
@@ -343,8 +361,8 @@ private fun DrawnPicture(pages: PagePictures, index: Int, wide: Dp, name: String
     var failed by remember(pages, index) { mutableStateOf(false) }
     LaunchedEffect(pages, index, px) { pages.page(index, px).let { if (it != null) picture = it else if (picture == null) failed = true } }
     val p = picture
-    if (p != null) Image(p.asImageBitmap(), "$name, page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-    else if (failed) Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) { Text("This page couldn't be drawn.", fontSize = 13.ds, color = Color(0xFF5B6169), textAlign = TextAlign.Center) }
+    if (p != null) Image(p.asImageBitmap(), if (pages.high == null) "$name, page ${index + 1}" else listOfNotNull("$name, slide ${index + 1}", pages.words(index)?.ifBlank { null }).joinToString(". "), Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    else if (failed) Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) { Text("This ${if (pages.high == null) "page" else "slide"} couldn't be drawn.", fontSize = 13.ds, color = Color(0xFF5B6169), textAlign = TextAlign.Center) }
 }
 
 @Composable

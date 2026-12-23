@@ -141,6 +141,7 @@ private val PROGRAMS = setOf("apk", "apks", "xapk", "aab", "exe", "msi", "bat", 
 internal fun mimeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
     "pdf" -> "application/pdf"; "txt" -> "text/plain"; "md" -> "text/markdown"
     "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    "pptx" -> PPTX; "ppsx" -> PPSX
     "jpg", "jpeg" -> "image/jpeg"; "png" -> "image/png"; "webp" -> "image/webp"; "gif" -> "image/gif"
     "html", "htm" -> "text/html"; "css" -> "text/css"; "js" -> "text/javascript"; "py" -> "text/x-python"; "json" -> "application/json"
     else -> "application/octet-stream"
@@ -163,7 +164,7 @@ internal suspend fun looked(name: String, mime: String, bytes: ByteArray, spaceI
     if (endingOf(mime) == "html") return Picked(name, mime, bytes, null, emptyList(), withContext(Dispatchers.Default) {
         bytes.decodeToString().take(200_000).replace(Regex("(?is)<(script|style)\\b.*?</\\1>"), " ").replace(Regex("<[^>]*>"), " ").take(20_000)
     }, spaceId)
-    val doc = if (endingOf(mime) !in setOf("pdf", "docx", "txt", "md")) null else withContext(Dispatchers.Default) {
+    val doc = if (endingOf(mime) !in setOf("pdf", "docx", "pptx", "ppsx", "txt", "md")) null else withContext(Dispatchers.Default) {
         runCatching {
             app.smartconvo.engine.extract.Importer.extract(
                 if (endingOf(mime) == "md") "$name.txt" else nameWithExt(titleOf(name), mime), bytes, app.smartconvo.engine.extract.PdfTextSource { b -> app.smartconvo.data.PdfBoxTextSource().read(b) },
