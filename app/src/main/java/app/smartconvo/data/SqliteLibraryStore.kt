@@ -13,7 +13,6 @@ import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.ExtractionNotes
 import app.smartconvo.engine.FieldSpan
 import app.smartconvo.engine.Origin
-import app.smartconvo.engine.doc.DoreDoc
 import app.smartconvo.engine.SourceLocator
 import app.smartconvo.engine.library.Folder
 import app.smartconvo.engine.library.FolderReport
@@ -313,7 +312,7 @@ class SqliteLibraryStore(context: Context) :
                 put("skipped_pages", rev.notes.skippedPages.joinToString(","))
                 put("uncertain_pages", rev.notes.uncertainOrderPages.joinToString(","))
                 put("warnings", vault.seal(rev.notes.warnings.joinToString("\n")))
-                put("format_version", DoreDoc.FORMAT_VERSION)
+                put("format_version", FORMAT_VERSION)
             })
             for (b in rev.blocks) {
                 db.insertOrThrow("blocks", null, ContentValues().apply {
