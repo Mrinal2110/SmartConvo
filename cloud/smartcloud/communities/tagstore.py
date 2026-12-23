@@ -52,7 +52,8 @@ def count(db, tags: list[str], kind: str, delta: int, batch=None) -> None:
         w.commit()
 
 
-_hidden: dict[str, object] = {"at": 0.0, "tags": frozenset()}
+NEVER = float("-inf")  # not 0: the clock counts from when the machine started, so 0 looks recent on a new one
+_hidden: dict[str, object] = {"at": NEVER, "tags": frozenset()}
 
 
 def hidden(db) -> frozenset[str]:
@@ -66,7 +67,7 @@ def hidden(db) -> frozenset[str]:
 
 
 def forget_hidden() -> None:
-    _hidden["at"] = 0.0
+    _hidden["at"] = NEVER
 
 
 def _pinned(db) -> set[str]:

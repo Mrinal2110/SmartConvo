@@ -70,7 +70,7 @@ def test_new_look_settings_are_checked():
 
 @emulated
 def test_every_address_is_behind_one_of_the_locks(env):  # noqa: F811
-    known = [access.OPEN, access.PREVIEW, access.PREVIEW_POST, access.HOME, access.COMMUNITY]
+    known = [access.OPEN, access.PREVIEW, access.PREVIEW_POST, access.HOME, access.FINISH, access.COMMUNITY]
     served = {f"{m.upper()} {path.removeprefix('/v1/c')}" for path, ways in env[0].app.openapi()["paths"].items()
               if path.startswith("/v1/c/") for m in ways} - {"POST /internal/outbox"}
     assert served == set().union(*known)
@@ -153,7 +153,7 @@ def test_the_lock(town):
         assert helper.get("/posts").status_code == 200 and helper.get(f"/publications/{pid}").status_code == 200
         assert helper.put(f"/publications/{pid}/save?file=0").status_code == 200
         for r in (helper.get("/discover"), helper.get(f"/communities/{cid}"), helper.put(f"/communities/{cid}/follow"),
-                  helper.post("/communities", {"name": "Helpers"}), helper.get("/people/asha_reads")):
+                  helper.post("/communities", {"name": "Helpers"}), helper.get("/people?q=asha")):
             assert code(r) == (403, "community_closed")
         # An admin allows it, then takes it away.
         access.set_community(town["be"].db, helper.uid, True, "staff")

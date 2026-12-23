@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from ..auth import require_app
 from . import backend, rules
 from .api import (_community, _counter_ref, _follows, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
-                  _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, KIND_PATTERN, publication_out,
+                  _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, KIND_PATTERN, KINDS, publication_out,
                   shown_name, still_there)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
@@ -59,10 +59,12 @@ def my_profile(c: Caller = Depends(caller)) -> dict:
     owned = [community_out(s.id, s.to_dict()) for s in
              db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(50).stream()
              if s.to_dict().get("status") == "active"]
+    page = [o["id"] for o in owned if o["personal"]]  # my own page counts in my numbers but isn't a community I made
+    owned = [o for o in owned if not o["personal"]]
     following = sum(1 for _ in db.collection("follows").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(500).stream())
     from .pages import profile_numbers
     return {"name": d.get("name"), "username": d.get("username"), "bio": d.get("bio", ""), "place": d.get("place", ""),
-            **profile_numbers(db, c, [o["id"] for o in owned]),
+            **profile_numbers(db, c, page + [o["id"] for o in owned]),
             "keep_files": d.get("keep_files"), "setup_done": bool(d.get("username")),
             "followers": sum(o["followers"] for o in owned), "following": following, "communities": owned,
             "followers_people": int(d.get("followers_people", 0)), "following_people": int(d.get("following_people", 0))}
@@ -129,8 +131,8 @@ def discover(kind: str = Query(default="all", pattern=KIND_PATTERN.replace("^(",
     popular = sorted(recent, key=lambda r: (score(r[1]), r[1]["published_at"]), reverse=True)[:12]
     verified = [r for r in recent if r[1].get("verified")][:12]
     q = db.collection("communities").where(filter=fs.FieldFilter("status", "==", "active"))
-    if kind != "all":
-        q = q.where(filter=fs.FieldFilter("kind", "==", kind))
+    # Asked for by kind, so people's own pages (kind "person") never take the places of communities.
+    q = q.where(filter=fs.FieldFilter("kind", "in", list(KINDS) if kind == "all" else [kind]))
     ranked = sorted(((s.id, s.to_dict()) for s in q.limit(200 if kind == "all" else 100).stream()),
                     key=lambda x: (not x[1].get("official"), not x[1].get("verified"), -x[1].get("followers", 0),
                                    x[1].get("handle", "")))
@@ -622,6 +624,8 @@ def erase(db, uid: str) -> None:
             pass
 
     db.collection("previews").document(uid).delete()
+    for s in db.collection("own_hashtags").where(filter=fs.FieldFilter("uid", "==", uid)).limit(100).stream():
+        s.reference.delete()
     for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", uid)).limit(1000).stream():
         r = s.to_dict()
         pref = db.collection("publications").document(r["publication_id"])

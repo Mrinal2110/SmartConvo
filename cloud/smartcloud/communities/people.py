@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import require_app
 from . import backend, rules
-from .api import Caller, _fs, _iso, _now, caller, community_out, publication_out, shown_name, tally
+from .api import Caller, _dore_admin, _fs, _iso, _now, caller, community_out, publication_out, shown_name, tally
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 LIST_MAX = 500
@@ -137,14 +137,18 @@ def my_people(c: Caller = Depends(caller)) -> dict:
 
 @router.get("/people/{username}")
 def person_profile(username: str, c: Caller = Depends(caller)) -> dict:
-    """A person's page: who they are, their communities and their latest posts."""
+    """A person's page: who they are, their latest posts, and their communities for someone Community is open to."""
     db = backend.get().db
     fs = _fs()
     uid = _uid_for(db, username)
     out = person_out(db, uid, c.uid)
     owned = [s for s in db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", uid)).limit(50).stream()
              if (s.to_dict() or {}).get("status") == "active"]
-    out["communities"] = [community_out(s.id, s.to_dict()) for s in owned]
+    from . import access
+    sees = access.plan(db.collection("users").document(c.uid).get().to_dict() or {}, _dore_admin(db, c), db)["community"]
+    from . import ownpage
+    out["hashtags"] = ownpage.hashtags_of(db, uid)  # the hashtags they made and post in
+    out["communities"] = [community_out(s.id, s.to_dict()) for s in owned if sees and not s.to_dict().get("personal")]
     posts = []
     ids = [s.id for s in owned]
     for i in range(0, len(ids), 30):
