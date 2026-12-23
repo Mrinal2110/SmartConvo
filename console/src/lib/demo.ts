@@ -339,7 +339,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     return json({ ok: true });
   }
   if (p === "/official/bring") return json({ items: [] });
-  if (p === "/official/hashtags") return json({ items: ["stories", "study notes", "science"] });
+  if (p === "/official/hashtags") return json({ items: q.get("mime") === "text/html" ? ["technology", "code", "science", "planets", "orbit", "gravity"] : ["stories", "study notes", "science", "rivers", "monsoon"] });
   if (p === "/moderation") return json(moderate(b));
   if (at[0] === "waiting-files") {
     const x = b as { decision: string; note?: string };

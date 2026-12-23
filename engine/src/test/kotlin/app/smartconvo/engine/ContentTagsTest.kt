@@ -45,4 +45,16 @@ class ContentTagsTest {
         for (w in listOf("tech", "#Tech", "Technology", "technologies", "technical")) assertEquals("technology", Hashtags.typed(w), w)
         assertEquals("code", Hashtags.typed("coding")); assertEquals("ai", Hashtags.typed("ArtificialIntelligence")); assertEquals("web pages", Hashtags.typed("website"))
     }
+
+    /** The cloud runs the same examples (cloud/tests/test_hashtags.py). */
+    @Test fun theAppAndThePanelPickTheSame() {
+        val all = javaClass.getResource("/hashtags-examples.txt")!!.readText().split("\n=== ").drop(1)
+        assertTrue(all.size > 9)
+        for (one in all) {
+            val (kind, title, about, want) = one.substringBefore('\n').split('|').map { it.trim() }
+            val content = one.substringAfter('\n')
+            val text = if (kind in setOf("html", "js", "py")) Hashtags.saidInCode(content, kind) else content
+            assertEquals(want, Hashtags.pick(title, about, text, listOf(kind)).joinToString(", "), title)
+        }
+    }
 }

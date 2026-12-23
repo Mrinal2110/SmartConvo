@@ -7,7 +7,7 @@ ENGINE = Path(__file__).parents[2] / "engine/src/main/resources"
 
 
 def test_the_app_has_the_same_lists():
-    for name in ("hashtags.txt", "hashtags-more.txt", "hashtags-dark.txt"):
+    for name in ("hashtags.txt", "hashtags-more.txt", "hashtags-dark.txt", "hashtags-same.txt", "hashtags-plain.txt"):
         assert (ENGINE / name).read_bytes() == Path(H.__file__).with_name(name).read_bytes()
 
 
@@ -106,3 +106,26 @@ def test_handle_from_name():
     assert rules.HANDLE.match(rules.handle_from_name("Kendriya Vidyalaya No. 2, Hyderabad Begumpet", "ab12c"))
     assert rules.handle_from_name("!!", "ab12c") == "community_ab12c"
     assert rules.handle_from_name("Dore fans", "ab12c").startswith("c_")
+
+
+def test_words_that_mean_a_hashtag_give_it():
+    every = {t for groups in (H.groups(), H.more(), H.dark()) for _, tags in groups for t in tags}
+    lone = {" ".join(H._words(t)) for t in every}
+    for other, tag in H.same().items():
+        assert tag in every and " ".join(H._words(other)) not in lone, other
+    assert H.own(["#Tech", "technical", "technologies", "Technology"]) == ["technology"]
+    assert H.own(["studynotes", "e-commerce", "random thing"]) == ["study notes", "e commerce", "random thing"]
+    assert H.asked(["tech", "technology", "ball"]) == {"technology": ["tech", "technology"], "ball": ["ball"]}
+
+
+def examples():
+    text = (Path(__file__).parents[2] / "testdata/hashtags-examples.txt").read_text(encoding="utf-8")
+    for one in text.split("\n=== ")[1:]:
+        head, _, content = one.partition("\n")
+        yield [x.strip() for x in head.split("|")], content
+
+
+def test_the_app_and_the_panel_pick_the_same():
+    for (kind, title, about, want), content in examples():
+        text = rules.said_in_code(content, kind) if kind in H.CODE else content
+        assert ", ".join(H.for_new(title, about, text, kind)) == want, title
