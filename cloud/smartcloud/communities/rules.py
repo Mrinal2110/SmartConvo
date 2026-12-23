@@ -1,10 +1,12 @@
 """Plain rules with no Firebase in them, so they are tested on their own: handles, look-alike names,
 search words, file checks and question clean-up."""
 
+import codecs
 import html
 import io
 import re
 import struct
+import threading
 import unicodedata
 import zipfile
 
@@ -241,6 +243,8 @@ def program(data: bytes) -> bool:
     if data.startswith(_PROGRAM_START):
         return True
     if data[:2] == b"PK":
+        if not short_zip_list(data):
+            return True
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
                 inside = z.infolist()
@@ -275,6 +279,18 @@ def download_name(name: str, mime: str, file_name: str = "") -> str:
     return f"{base.strip(' .')[:100].strip(' .') or 'file'}.{kind}"
 
 
+def _is_utf8(data: bytes) -> bool:
+    """Looked at a piece at a time: turned into letters whole, a 25 MB file with one emoji takes 100 MB."""
+    reader = codecs.getincrementaldecoder("utf-8")()
+    try:
+        for at in range(0, len(data), 1 << 20):
+            reader.decode(data[at:at + (1 << 20)])
+        reader.decode(b"", True)
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
 def sniff(data: bytes, mime: str) -> bool:
     """Do the bytes really look like the declared kind?"""
     kind = MIME.get(mime)
@@ -297,14 +313,13 @@ def sniff(data: bytes, mime: str) -> bool:
         except zipfile.BadZipFile:
             return False
     if kind in WRITING:
-        try:
-            data.decode("utf-8")
-        except UnicodeDecodeError:
+        if not _is_utf8(data):
             return False
         return b"\x00" not in data and (kind != "html" or bool(re.search(rb"<[a-zA-Z!]", data)))
     return False
 
 
+ZIP_MAX = 200 * 1024 * 1024  # what a zip or Word file may hold once opened
 ZIP_LIST_MAX = 1024 * 1024  # the list of what is in a zip: 2,000 parts take about 200 KB
 
 
@@ -325,7 +340,6 @@ def short_zip_list(data: bytes) -> bool:
 
 
 TEXT_MAX = 5_000_000  # letters read from one file, the same as for a PDF (pdfread.py): several long books
-ZIP_MAX = 200 * 1024 * 1024  # what a zip or Word file may hold once opened
 WORD_XML_MAX = 20 * 1024 * 1024  # the text part of a Word file: a long book is about 5 MB
 
 
@@ -338,41 +352,45 @@ def _word_xml(data: bytes) -> str:
         return f.read(WORD_XML_MAX).decode("utf-8", "ignore")
 
 
-_SILENT = ("script", "style", "template", "noscript", "svg")  # what is inside these isn't the page's words
-_BREAKS = re.compile(r"/?(?:p|div|br|li|ul|ol|h[1-6]|tr|td|th|table|section|article|header|footer|title|blockquote|pre|button|option)\b", re.I)
-_TAG = re.compile(r"[a-zA-Z]+")
+_SILENT = (b"script", b"style", b"template", b"noscript", b"svg")  # what is inside these isn't the page's words
+_SILENT_END = {tag: re.compile(rb"</" + tag, re.I) for tag in _SILENT}
+_BREAKS = re.compile(rb"/?(?:p|div|br|li|ul|ol|h[1-6]|tr|td|th|table|section|article|header|footer|title|blockquote|pre|button|option)\b", re.I)
+_TAG = re.compile(rb"[a-zA-Z]+")
+TAGS_MAX = 500_000  # tags read from one web page; a very long page has some ten thousand
+_one_page = threading.Lock()  # one web page at a time, as for PDFs (pdfread.py)
 
 
-def html_text(page: str) -> str:
-    """The words a web page shows. Nothing in it is run. One pass from "<" to "<", so the time grows only with its size;
-    words a script writes later aren't found."""
-    out: list[str] = []
-    until = ""  # inside a comment or a silent tag: what ends it
-    for i, part in enumerate(page.split("<")):
-        if until == "-->":
-            if "-->" not in part:
-                continue
-            until, part = "", "x>" + part.partition("-->")[2]
-        elif until:
-            if not part[:len(until)].lower() == until:
-                continue
-            until = ""
-        elif i == 0:
-            out.append(part)
-            continue
-        elif part.startswith("!--"):
-            if "-->" not in part:
-                until = "-->"
-                continue
-            part = "x>" + part.partition("-->")[2]
+def html_text(page: bytes) -> str:
+    """The words a web page shows. Nothing in it is run. One pass from "<" to "<", so the time grows only with its size,
+    and only the words are kept, never more than TEXT_MAX of them; words a script writes later aren't found."""
+    at = page.find(b"<")
+    out = [page[:at if at >= 0 else len(page)][:TEXT_MAX]]
+    room = TEXT_MAX - len(out[0])
+    for _ in range(TAGS_MAX):
+        if at < 0 or room <= 0:
+            break
+        gap = b"\n\n" if _BREAKS.match(page, at + 1) else b" "
+        if page.startswith(b"<!--", at):
+            end = page.find(b"-->", at + 2)
+            if end < 0:
+                break
+            start, at = end + 3, page.find(b"<", end + 3)
         else:
-            tag = _TAG.match(part)
-            if tag and tag.group().lower() in _SILENT and not part.partition(">")[0].endswith("/"):
-                until = "/" + tag.group().lower()
+            following = page.find(b"<", at + 1)
+            end = page.find(b">", at, following if following >= 0 else len(page))
+            tag = _TAG.match(page, at + 1)
+            silent = _SILENT_END.get(tag.group().lower()) if tag else None
+            if silent and page[end - 1:end] != b"/":
+                closing = silent.search(page, at + 1)
+                if not closing:
+                    break
+                at = closing.start()
                 continue
-        out.append("\n\n" if _BREAKS.match(part) else " ")
-        out.append(part.partition(">")[2])
-    return html.unescape("".join(out))
+            start, at = end + 1 if end >= 0 else following, following
+        words = page[start:at if at >= 0 else len(page)][:room] if start >= 0 else b""
+        out.append((gap + words)[:room])
+        room -= len(out[-1])
+    return html.unescape(b"".join(out).decode("utf-8", "ignore"))
 
 
 def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
@@ -382,7 +400,8 @@ def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
     if kind in ("txt", "md"):
         texts = [(None, data[:TEXT_MAX].decode("utf-8", "ignore"))]
     elif kind == "html":
-        texts = [(None, html_text(data[:TEXT_MAX].decode("utf-8", "ignore")))]
+        with _one_page:
+            texts = [(None, html_text(data))]
     elif kind == "pdf":
         texts = [(i + 1, t) for i, t in enumerate(pdfread.pages(data, "text", page_limit))]
     elif kind == "docx":
@@ -405,19 +424,24 @@ def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
     return blocks
 
 
+def _count(pattern, text) -> int:
+    """How often it is there, counted one by one: a list of all of them could take hundreds of MB."""
+    return sum(1 for _ in re.finditer(pattern, text, re.I))
+
+
 def file_facts(data: bytes, mime: str, page_limit: int = 400) -> dict:
     """How many tables and pictures a file has, for its details. None: not known. A PDF only draws lines and words, so
     its tables can't be counted this way."""
     kind = MIME.get(mime)
     if kind == "html":
-        return {"tables": len(re.findall(rb"<table\b", data, re.I)), "pictures": len(re.findall(rb"<img\b", data, re.I))}
+        return {"tables": _count(rb"<table\b", data), "pictures": _count(rb"<img\b", data)}
     if kind in WRITING:
         return {"tables": 0, "pictures": 0}
     if kind in PICTURES:
         return {"tables": None, "pictures": 1}
     if kind == "docx":
         xml = _word_xml(data)
-        return {"tables": len(re.findall(r"<w:tbl[ >]", xml)), "pictures": len(re.findall(r"<(?:a:blip|v:imagedata)[ >/]", xml))}
+        return {"tables": _count(r"<w:tbl[ >]", xml), "pictures": _count(r"<(?:a:blip|v:imagedata)[ >/]", xml)}
     if kind == "pdf":
         return {"tables": None, "pictures": sum(pdfread.pages(data, "pictures", page_limit))}
     return {"tables": None, "pictures": None}

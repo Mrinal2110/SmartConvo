@@ -1511,6 +1511,9 @@ def open_reports(c: Caller = Depends(moderator)) -> dict:
 
 # ---------------------------------------------------------------- delete my account (DPDP erasure)
 
+NAME_CHANGES = 5  # a day: each one rewrites the name on every post of that person
+
+
 class ProfileIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     username: str = Field(max_length=31)
@@ -1531,6 +1534,7 @@ def set_profile(body: ProfileIn, c: Caller = Depends(caller)) -> dict:
         raise HTTPException(422, "choose a different name")
     user_ref = db.collection("users").document(c.uid)
     handle_ref = db.collection("handles").document(username)
+    counter = _counter_ref(db, c.uid, "rename")
     fs = _fs()
 
     @fs.transactional
@@ -1538,7 +1542,13 @@ def set_profile(body: ProfileIn, c: Caller = Depends(caller)) -> dict:
         held = handle_ref.get(transaction=txn)
         if held.exists and held.to_dict().get("user_uid") != c.uid:
             raise HTTPException(409, "this username is taken")
-        old = (user_ref.get(transaction=txn).to_dict() or {}).get("username")
+        me = user_ref.get(transaction=txn).to_dict() or {}
+        old = me.get("username")
+        if old and (me.get("name"), old) != (name, username):  # the first one is free; saving without a change too
+            used = counter.get(transaction=txn)
+            if ((used.to_dict() or {}).get("n", 0)) >= NAME_CHANGES:
+                raise HTTPException(429, f"you can change your name {NAME_CHANGES} times a day, try again tomorrow")
+            _take(txn, counter, used, NAME_CHANGES)
         if old and old != username:
             txn.delete(db.collection("handles").document(old))
         txn.set(handle_ref, {"user_uid": c.uid, "created_at": _now()})
