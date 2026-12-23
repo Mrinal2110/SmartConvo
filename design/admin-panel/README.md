@@ -1,5 +1,8 @@
 # Admin panel redesign
 
+**23 December:** the panel is live, and `clickable-design.html` is now round 2, which adds the "List speed" slider
+for hashtags. The design before it is `earlier-design.html`. The notes below are from 22 December.
+
 `clickable-design.html` is the design Bru approved on 22 Dec: open it in a browser, everything in it is made up.
 The real panel built from it is in `console/` (how to run it is in `console/README.md`).
 
