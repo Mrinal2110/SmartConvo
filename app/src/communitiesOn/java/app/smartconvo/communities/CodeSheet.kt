@@ -90,7 +90,7 @@ internal data class MadeCode(val name: String, val ending: String, val bytes: By
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CodeSheet(onClose: () -> Unit, onKeep: ((MadeCode) -> Unit)?, onPost: (MadeCode) -> Unit, canPost: Boolean = true) {
+internal fun CodeSheet(onClose: () -> Unit, onKeep: ((MadeCode) -> Unit)?, onPost: (MadeCode) -> Unit, canPost: Boolean = true, title: String = "Add code") {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -130,7 +130,7 @@ internal fun CodeSheet(onClose: () -> Unit, onKeep: ((MadeCode) -> Unit)?, onPos
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 16.dp)) {
             Row(Modifier.height(app.smartconvo.ui.BAR_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
                 app.smartconvo.ui.BackButton(onClose)
-                PanelTitle("Add code", Modifier.padding(start = app.smartconvo.ui.BAR_GAP))
+                PanelTitle(title, Modifier.padding(start = app.smartconvo.ui.BAR_GAP))
             }
             val edge = RoundedCornerShape(20.dp)
             val shown = made

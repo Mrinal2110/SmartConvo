@@ -54,8 +54,8 @@ import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.pressable
 
 /**
- * Your profile (Bru, 22 Dec): one page, no tabs. The photo or a plain block, who you are, people, then everything so far
- * as counts only, your communities, this week and what waits for an answer. The strip at the bottom holds Post files.
+ * Your profile (Bru, 22 Dec): one page, no tabs. The photo or a plain block, who you are, people, your posts, your
+ * communities and this week. Posting is the + on Home and Community, and the counts of your files are in Settings (Mrinal, 23 Dec).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,23 +72,31 @@ internal fun ProfilePage(host: CommunitiesHost) {
     var unread by remember { mutableIntStateOf(0) }
     var allPosts by remember { mutableStateOf(false) }
     var hasActivity by remember { mutableStateOf(HomeCache.hasActivity) }
-    var totals by remember { mutableStateOf<MyTotals?>(null) }
     var photo by remember { mutableStateOf<Photo?>(null) }
     var photoBusy by remember { mutableStateOf(false) }
+    var placing by remember { mutableStateOf<android.graphics.Bitmap?>(null) } // chosen, being placed in its frame
+    var photoError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(refresh) { photo = Api.photo(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.work({ photoBusy = it }, { error = it }) {
-            error = null
-            Api.putPhoto(uprightJpeg(context, uri) ?: throw ApiError(0, "That picture couldn't be used."))
-            photo = Api.photo(null)
+            error = null; photoError = null
+            placing = uprightPicture(context, uri) ?: throw ApiError(0, "That picture couldn't be used.")
+        }
+    }
+    placing?.let { chosen ->
+        app.smartconvo.ui.Cover {
+            PhotoFrame(chosen, photoBusy, photoError, onSave = { cut ->
+                scope.work({ photoBusy = it }, { photoError = it }) {
+                    photoError = null
+                    Api.putPhoto(jpegOf(cut) ?: throw ApiError(0, "That picture couldn't be used."))
+                    placing = null
+                    photo = Api.photo(null)
+                }
+            }) { placing = null }
         }
     }
     LaunchedEffect(refresh) { runCatching { Api.inbox() }.onSuccess { unread = it.unread; hasActivity = it.show; HomeCache.hasActivity = it.show } }
-    LaunchedEffect(refresh, host.vm.documents) {
-        Dore.uid?.let { SpaceTotals.update(context, it, host.vm.documents, host.vm.originals) } // the newest My Space counts first
-        runCatching { Api.myTotals() }.onSuccess { totals = it }
-    }
     LaunchedEffect(refresh) {
         scope.work({}, { error = it }) {
             kotlinx.coroutines.coroutineScope {
@@ -109,13 +117,12 @@ internal fun ProfilePage(host: CommunitiesHost) {
     var photoMenu by remember { mutableStateOf(false) }
     fun choosePhoto() = pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
     val open = !PlanGate.communityLocked // Community is not mentioned to someone who can't open it
-    val canPost = open && me?.communities?.isNotEmpty() == true
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             ProfileBar(name.ifEmpty { "You" }, list, photo != null, host.back) {
                 app.smartconvo.ui.CircleButton(R.drawable.nk_gear, "Settings") { host.openSettings() }
             }
-            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 40.dp + (if (canPost) 88.dp else 0.dp) + app.smartconvo.ui.LocalDockSpace.current)) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 40.dp + app.smartconvo.ui.LocalDockSpace.current)) {
                 item(key = "top") {
                     Column {
                         ProfileTop(name.ifEmpty { "You" }, me?.username, portrait, photo != null, list, pencil = {
@@ -141,7 +148,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
                         if (me != null) ThreeNumbers(listOf(
                             Triple(number(me.peopleFollowers.toLong()), if (me.peopleFollowers == 1) "follower" else "followers") { host.open("people", "1") },
                             Triple(number(me.peopleFollowing.toLong()), "people\nyou follow") { host.open("people", "2") },
-                            Triple(number((totals?.communitiesFollowing ?: me.following).toLong()), "communities\nyou follow", null),
+                            Triple(number(me.following.toLong()), "communities\nyou follow", null),
                         ), Modifier.padding(top = 8.dp))
                     }
                 }
@@ -149,7 +156,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
                     item(key = "posts") {
                         Column {
                             Head("Your posts")
-                            app.smartconvo.ui.QuietButton("Write an article", Modifier.fillMaxWidth()) { PlanGate.gated { host.open("article", "") } }
+                            if (posts.none { it.status != "draft" && it.id !in PostActs.deleted }) Text("Nothing posted yet.", fontSize = 14.sp, color = Muted)
                         }
                     }
                     items(posts.filter { it.status != "draft" && it.id !in PostActs.deleted }.take(if (allPosts) 30 else 5), key = { "o" + it.id }) { p ->
@@ -157,21 +164,6 @@ internal fun ProfilePage(host: CommunitiesHost) {
                     }
                     if (!allPosts && posts.size > 5) item(key = "moreposts") {
                         Text("Show more", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.pressable(label = "Show more of your posts") { allPosts = true }.padding(vertical = 13.dp))
-                    }
-                }
-                totals?.let { t ->
-                    val all = t.space + t.community
-                    item(key = "sofar") {
-                        Column {
-                            Head("So far")
-                            Text("Only you can see these numbers.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(bottom = 12.dp))
-                            Grid(totalCells(all) + listOf(readingTime(all.minutes) to "to read it all", number(t.questions.toLong()) to (if (t.questions == 1) "question asked" else "questions asked"),
-                                number(t.saved.toLong()) to (if (t.saved == 1) "file saved" else "files saved")))
-                            Head("Where they are")
-                            WhereTheyAre(t.space, t.community)
-                            val kinds = kindsOf(all)
-                            if (kinds.isNotEmpty()) { Head("Kinds of file"); KindBars(kinds, all.files) }
-                        }
                     }
                 }
                 if (me != null && open) {
@@ -203,9 +195,6 @@ internal fun ProfilePage(host: CommunitiesHost) {
                 }
             }
         }
-        if (canPost) (me?.postsLeft).let { left ->
-            ProfileStrip(left?.let { if (it == 1) "1 post\nleft today" else "$it posts\nleft today" } ?: "Post to your\ncommunities", "Post files", Modifier.align(Alignment.BottomCenter), enabled = left != 0) { host.open("publish", "|here") }
-        }
     }
     if (editing) app.smartconvo.ui.Panel({ editing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {
         EditProfile(host, me) { editing = false; refresh++ }
@@ -230,14 +219,18 @@ private fun totalCells(t: Totals): List<Pair<String, String>> = listOf(
     number(t.pictures.toLong()) to one(t.pictures.toLong(), "picture"), number(t.tables.toLong()) to one(t.tables.toLong(), "table"), number(t.topics.toLong()) to one(t.topics.toLong(), "topic"),
 )
 
-/** What someone shared in communities, on their page as others see it. Never anything from their My Space. */
+/** Everything so far, where it is, and what kinds of file. */
 @Composable
-internal fun SharedSoFar(t: Totals) {
+internal fun TotalsSoFar(t: MyTotals) {
+    val all = t.space + t.community
     Column {
-        Head("Shared so far")
-        Grid(totalCells(t))
-        val kinds = kindsOf(t)
-        if (kinds.isNotEmpty()) { Head("Kinds of file"); KindBars(kinds, t.files) }
+        Head("So far")
+        Grid(totalCells(all) + listOf(readingTime(all.minutes) to "to read it all", number(t.questions.toLong()) to (if (t.questions == 1) "question asked" else "questions asked"),
+            number(t.saved.toLong()) to (if (t.saved == 1) "file saved" else "files saved")))
+        Head("Where they are")
+        WhereTheyAre(t.space, t.community)
+        val kinds = kindsOf(all)
+        if (kinds.isNotEmpty()) { Head("Kinds of file"); KindBars(kinds, all.files) }
     }
 }
 

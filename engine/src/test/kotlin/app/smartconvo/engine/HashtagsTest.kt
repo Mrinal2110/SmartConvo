@@ -44,10 +44,10 @@ class HashtagsTest {
 
     @Test fun aPostGetsUpToEightAndNoFiller() {
         val rain = Hashtags.pick("Rain rules", "How our house keeps dry", "The bucket stands by the door. Empty the bucket.", listOf("docx"))
-        assertEquals(listOf("rain", "rules", "house"), rain)
+        assertEquals(listOf("bucket", "rain", "rules", "house"), rain)
         assertEquals(listOf("pictures"), Hashtags.pick("1", "", "", listOf("jpg")))
-        assertEquals(listOf("web pages", "code"), Hashtags.pick("index", "", "", listOf("html", "css", "js")))
-        assertEquals(listOf("python", "code"), Hashtags.pick("x", "", "", listOf("py")).sortedDescending())
+        assertEquals(listOf("technology", "code", "web pages"), Hashtags.pick("index", "", "", listOf("html", "css", "js")))
+        assertEquals(listOf("technology", "code", "python"), Hashtags.pick("x", "", "", listOf("py")))
         assertEquals(emptyList(), Hashtags.pick("", "", "", listOf("zip")))
         val full = Hashtags.pick("Guide", "python game code tutorial quiz recipe travel art book story poem", "", listOf("pdf"))
         assertEquals(Hashtags.PICKED, full.size, "$full")

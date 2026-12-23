@@ -20,19 +20,24 @@ private const val PICTURE_MAX = 1_500_000
  * The picked picture as the cloud wants it: turned the right way up, at most [PICTURE_PX] on its long side, a JPEG of
  * at most [PICTURE_MAX] bytes. It is drawn afresh, so the place, the time and the camera's details in the original don't go with it.
  */
-internal suspend fun uprightJpeg(context: Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+internal suspend fun uprightJpeg(context: Context, uri: Uri): ByteArray? = uprightPicture(context, uri)?.let { jpegOf(it) }
+
+/** The picked picture turned the right way up, at most [PICTURE_PX] on its long side. */
+internal suspend fun uprightPicture(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
     runCatching {
-        val bmp = if (Build.VERSION.SDK_INT >= 28) android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver, uri)) { d, info, _ ->
+        if (Build.VERSION.SDK_INT >= 28) android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver, uri)) { d, info, _ ->
             d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE // it is read back to write the JPEG
             val k = PICTURE_PX.toFloat() / maxOf(info.size.width, info.size.height)
             if (k < 1f) d.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1))
         } else oldPhonePicture(context, uri)
-        bmp?.let { b ->
-            listOf(85, 70, 55, 40).firstNotNullOfOrNull { q ->
-                java.io.ByteArrayOutputStream().use { out -> b.compress(Bitmap.CompressFormat.JPEG, q, out); out.toByteArray() }.takeIf { it.size <= PICTURE_MAX }
-            }
-        }
     }.getOrNull()
+}
+
+/** A JPEG of at most [PICTURE_MAX] bytes. */
+internal suspend fun jpegOf(b: Bitmap): ByteArray? = withContext(Dispatchers.IO) {
+    listOf(85, 70, 55, 40).firstNotNullOfOrNull { q ->
+        java.io.ByteArrayOutputStream().use { out -> b.compress(Bitmap.CompressFormat.JPEG, q, out); out.toByteArray() }.takeIf { it.size <= PICTURE_MAX }
+    }
 }
 
 /** Android 8 has no ImageDecoder, so the camera's rotation is applied by hand. */

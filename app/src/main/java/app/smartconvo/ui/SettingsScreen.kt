@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags: () -> Unit = {}, onBack: () -> Unit) {
+fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags: () -> Unit = {}, onAnalytics: () -> Unit = {}, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmOut by remember { mutableStateOf(false) }
@@ -116,6 +116,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onHashtags:
                 Section("Data") {
                     SetRow("Files", "${vm.documents.size + CommunitiesEntry.spaceFiles().size} on this phone") { aboutFiles = true }
                     if (CommunitiesEntry.ENABLED) {
+                        SetRow("Files analytics", "Pages, words, pictures") { onAnalytics() }
                         var shared by remember { mutableStateOf(CommunitiesEntry.usageShared) }
                         SwitchRow("Share anonymous usage", shared, "Which features you use and your file types. Never your files or what is in them. Kept one year.") { shared = it; CommunitiesEntry.shareUsage(it) }
                     }
