@@ -77,6 +77,22 @@ def dark() -> list[tuple[str, list[str]]]:
     return _names("hashtags-dark.txt")
 
 
+def _run_together(tag: str) -> set[str]:
+    """One word, singular, whether the tag came as "true crimes" or "truecrimes"."""
+    return {"".join(_words(tag)), "".join(_words("".join(tag.split())))}
+
+
+@lru_cache(maxsize=1)
+def _deep_dark() -> frozenset[str]:
+    return frozenset(w for name, tags in dark() if name.startswith("[deep dark]") for t in tags for w in _run_together(t))
+
+
+def off_limits(tag: str) -> bool:
+    """A deep dark hashtag while the dark side is off: nobody can make one of their own either. "truecrime" is
+    "true crime"."""
+    return not DARK and bool(_run_together(tag) & _deep_dark())
+
+
 @lru_cache(maxsize=1)
 def _by_words() -> dict[str, str]:
     """Every hashtag that can be used, by its folded words."""
