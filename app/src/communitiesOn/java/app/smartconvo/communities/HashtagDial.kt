@@ -374,7 +374,7 @@ internal fun Dial(dial: DialState, onPick: (String) -> Unit) {
     val near by remember(tags) { derivedStateOf { dial.at.roundToInt().let { (it - 6).coerceAtLeast(0)..(it + 6).coerceAtMost(tags.lastIndex) } } }
     val middle by remember(tags) { derivedStateOf { dial.at.roundToInt() } }
     Box(
-        Modifier.fillMaxSize().background(Bar.copy(alpha = if (android.os.Build.VERSION.SDK_INT >= 31) 0.84f else 0.94f)).pointerInput(dial, tags) {
+        Modifier.fillMaxSize().background(Bar.copy(alpha = if (android.os.Build.VERSION.SDK_INT >= 31) 0.3f else 0.8f)).pointerInput(dial, tags) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val first = dial.at

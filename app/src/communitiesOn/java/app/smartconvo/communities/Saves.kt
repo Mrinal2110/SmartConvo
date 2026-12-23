@@ -98,6 +98,10 @@ internal object Saves {
 
     fun toggle(p: Publication, f: PostFile) = set(rowOf(p, f), !has(p.id, f.index))
 
+    /** A post's bookmark on Home stands for every file of it. */
+    fun hasAll(p: Publication): Boolean = filesOf(p).filter { !it.gone }.let { l -> l.isNotEmpty() && l.all { has(p.id, it.index) } }
+    fun toggleAll(p: Publication) { val on = !hasAll(p); filesOf(p).filter { !it.gone && has(p.id, it.index) != on }.forEach { set(rowOf(p, it), on) } }
+
     /** Takes a file's downloaded copy out of My Space and returns what puts it back (the app's own library does it). */
     var hideCopy: ((docId: String) -> () -> Unit)? = null
 

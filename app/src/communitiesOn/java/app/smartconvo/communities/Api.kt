@@ -750,6 +750,16 @@ object Api {
     }
 
     /** Hashtags that hold [q] and that a live post carries, people's own ones too. */
+    /** The small numbers on the hashtag page, for the hashtags that have posts. */
+    suspend fun hashtagNumbers(): Map<String, TagNumbers> {
+        val tags = call("GET", "/hashtags/numbers").optJSONObject("tags") ?: return emptyMap()
+        return tags.keys().asSequence().associateWith { t ->
+            val o = tags.getJSONObject(t)
+            val week = o.optJSONArray("week")?.let { a -> (0 until a.length()).map(a::optInt) }.orEmpty()
+            TagNumbers(o.optInt("posts"), if (week.size == 7) week else List(7) { 0 }, o.optInt("people"), o.optInt("reach"))
+        }
+    }
+
     suspend fun findHashtags(q: String): List<String> =
         call("GET", "/hashtags/find?q=${enc(q)}").optJSONArray("tags")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
 

@@ -198,6 +198,7 @@ object CommunitiesEntry {
             return
         }
         when (route) {
+            "hashtags" -> HashtagPage(host.vm, onSee = null, onClose = host.back)
             "publication" -> PublicationPage(host, arg)
             "community" -> CommunityPage(host, arg.substringBefore('|'))
             "publish" -> NewPostPage(host, arg)

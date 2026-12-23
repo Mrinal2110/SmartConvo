@@ -6,6 +6,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,7 +44,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -92,7 +92,6 @@ import app.smartconvo.ui.Serif
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.DockFilter
 import app.smartconvo.ui.PlanGate
-import app.smartconvo.ui.KeywordPicker
 import app.smartconvo.ui.Keywords
 import app.smartconvo.ui.Line
 import app.smartconvo.ui.LocalDockSpace
@@ -100,7 +99,6 @@ import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Pill
 import app.smartconvo.ui.PlaceAction
-import app.smartconvo.ui.SHEET_SHAPE
 import app.smartconvo.ui.Settle
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.pressable
@@ -134,6 +132,8 @@ internal object HomeCache {
     var posts: List<HomePost>? = null
     var more: String? = null
     var unread = 0
+    /** My own @username, so my posts are known as mine. */
+    var username: String? = null
     var hasActivity = false // whether the bell shows at all
     var look: HomeLook? = null
     var keywords: List<String> = emptyList()
@@ -155,6 +155,7 @@ internal object HomeCache {
             clear(context)
             if (uid != null) p.edit().putString("uid", uid).apply()
         }
+        username = p.getString("me", null)
         look = look ?: p.getString("look", null)?.let(Api::lookOf)
         look?.let(::apply)
         PlanGate.load = Api::details
@@ -163,10 +164,11 @@ internal object HomeCache {
     }
 
     fun clear(context: android.content.Context) {
-        posts = null; more = null; unread = 0; hasActivity = false; look = null; keywords = emptyList(); locked = false; asked = false
+        posts = null; more = null; unread = 0; hasActivity = false; look = null; username = null; keywords = emptyList(); locked = false; asked = false
         prefs(context).edit().clear().apply()
         DockFilter.tag = null
         PlanGate.reset()
+        PostActs.forget()
         Seen.clear()
     }
 
@@ -270,11 +272,13 @@ internal fun HomeFeed(host: CommunitiesHost) {
     var refresh by remember { mutableIntStateOf(0) }
     var unread by remember { mutableIntStateOf(HomeCache.unread) }
     var hasActivity by remember { mutableStateOf(HomeCache.hasActivity) }
-    var picking by remember { mutableStateOf(false) }
+    val roll = remember { RollState() } // the hashtag page
     var more by remember { mutableStateOf(HomeCache.more) }
     var detail by remember { mutableStateOf<HomePost?>(null) }
     var detailFile by remember { mutableIntStateOf(0) } // the file its sheet opens on
     var sharing by remember { mutableStateOf<Publication?>(null) }
+    var talking by remember { mutableStateOf<Publication?>(null) }   // its comments are open
+    var reporting by remember { mutableStateOf<Publication?>(null) }
     // One filter at a time: one of the reader's keywords (an edge keyword or a tag on a post). Round 1: it shows in
     // the dock's centre pill as "#Tag ×"; tap the pill, the × at the top or the same tag again to clear it.
     var filter by DockFilter::tag
@@ -314,6 +318,9 @@ internal fun HomeFeed(host: CommunitiesHost) {
                 launch { inbox.await()?.let { unread = it.unread; HomeCache.unread = it.unread; hasActivity = it.show; HomeCache.hasActivity = it.show } }
                 if (Keywords.cloud == null) launch { loadHashtags() }
                 Saves.refresh()
+                if (HomeCache.username == null) launch {
+                    runCatching { Api.myProfile() }.getOrNull()?.username?.let { HomeCache.username = it; prefs.edit().putString("me", it).apply() }
+                }
                 // What I marked, so a new phone lights the right icons (an older cloud has no /me/marks: keep the phone's).
                 launch {
                     runCatching { Api.marks() }.getOrNull()?.let { m ->
@@ -387,23 +394,63 @@ internal fun HomeFeed(host: CommunitiesHost) {
         Arrived.post = null
     }
     val still = app.smartconvo.ui.LocalReduceMotion.current
-    fun postsFor(f: String?): List<HomePost> =
+    fun postsFor(f: String?): List<HomePost> = (
         if (f == null) listOfNotNull(linked) + posts.filter { it.p.id != linked?.p?.id } else (posts.filter { matches(it, f) } + ofTag).distinctBy { it.p.id }.sortedByDescending { it.p.publishedAt.orEmpty() }
-    // A hashtag changes the posts without leaving the page: the ones that stay slide together around the one being read,
-    // the others fade. [applied] is the hashtag the page shows; [heldPost] is the post whose hashtag was tapped.
+        ).filter { it.p.id !in PostActs.deleted }
+    // A hashtag changes the posts without leaving the page (round 4): it feels like scrolling on. The posts out of sight
+    // change first, then the page glides on to the first one that has the hashtag. When the post being read has it, that
+    // one stays where it is and the others close up around it. Taking the hashtag off keeps the post being read.
+    // [applied] is the hashtag the page shows; [heldPost] is the post whose hashtag was tapped; [bridge] is what the page
+    // holds while it glides.
     var applied by remember { mutableStateOf(filter) }
     var heldPost by remember { mutableStateOf<String?>(null) }
-    if (applied != filter) {
-        val next = postsFor(filter).map { "p:" + it.p.id }
+    var bridge by remember { mutableStateOf<List<HomePost>?>(null) }
+    var onScreen by remember { mutableStateOf<List<HomePost>>(emptyList()) }
+    val before = if (Dore.configured && keywords.isEmpty() && loaded) 1 else 0 // the "Pick your hashtags" row
+    if (applied != filter && bridge == null) {
+        val next = postsFor(filter)
+        val keys = next.map { "p:" + it.p.id }
         val seen = list.layoutInfo.visibleItemsInfo
         val room = with(density) { 90.dp.toPx() }
-        val stay = heldPost?.takeIf { it in next && seen.any { r -> r.key == it } }
-            ?: seen.firstOrNull { r -> r.key in next && r.offset + r.size > room }?.key
-        val before = if (Dore.configured && keywords.isEmpty() && loaded) 1 else 0 // the "Pick your hashtags" row
-        if (stay != null) list.requestScrollToItem(before + next.indexOf(stay), -seen.first { it.key == stay }.offset) else list.requestScrollToItem(0)
-        applied = filter; heldPost = null
+        val stay = heldPost?.takeIf { it in keys && seen.any { r -> r.key == it } }
+            ?: seen.firstOrNull { r -> r.key in keys && r.offset + r.size > room }?.key
+        val lastSeen = seen.lastOrNull { r -> onScreen.any { "p:" + it.p.id == r.key } }?.key
+        if (stay == null && lastSeen != null && next.isNotEmpty() && !still) {
+            val top = onScreen.take(onScreen.indexOfFirst { "p:" + it.p.id == lastSeen } + 1)
+            bridge = top + next.filter { n -> top.none { it.p.id == n.p.id } }
+        } else {
+            if (stay != null) list.requestScrollToItem(before + keys.indexOf(stay), -seen.first { it.key == stay }.offset) else list.requestScrollToItem(0)
+            applied = filter
+        }
+        heldPost = null
     }
-    val shown = remember(posts, ofTag, applied) { postsFor(applied) }
+    LaunchedEffect(bridge) {
+        val all = bridge ?: return@LaunchedEffect
+        val first = postsFor(filter).firstOrNull()?.p?.id
+        val to = all.indexOfFirst { it.p.id == first }
+        try { if (to >= 0) list.glideTo(before + to) }
+        finally {
+            list.requestScrollToItem(before)
+            applied = filter; bridge = null
+        }
+    }
+    val shown = bridge ?: remember(posts, ofTag, applied, linked, PostActs.deleted.size) { postsFor(applied) }
+    androidx.compose.runtime.SideEffect { onScreen = shown }
+    // Home's own icon in the bar: to the newest post, and with the next tap back to the one being read.
+    var readAt by remember { mutableStateOf<Pair<Any, Int>?>(null) }
+    LaunchedEffect(DockFilter.homeTaps) {
+        if (DockFilter.homeTaps == 0) return@LaunchedEffect
+        val far = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 80.dp.toPx() }
+        val from = readAt
+        if (far) {
+            readAt = list.layoutInfo.visibleItemsInfo.firstOrNull()?.key?.let { it to list.firstVisibleItemScrollOffset }
+            if (still) list.scrollToItem(0) else list.glideTo(0)
+        } else if (from != null) {
+            readAt = null
+            val i = onScreen.indexOfFirst { "p:" + it.p.id == from.first }
+            if (i >= 0) { if (still) list.scrollToItem(before + i, from.second) else list.glideTo(before + i, from.second) }
+        }
+    }
     var headHidden by remember { mutableStateOf(false) }
     // A post on its way out: Home goes to its top, where the slim line is. Then the post takes the line's place.
     LaunchedEffect(Posting.now) { if (Posting.now != null && Posting.state == Posting.State.GOING) { filter = null; headHidden = false; list.scrollToItem(0) } }
@@ -489,10 +536,9 @@ internal fun HomeFeed(host: CommunitiesHost) {
         val uses = posts.flatMap { tagsOf(it) }.groupingBy { it.lowercase() }.eachCount()
         return (keywords.map { it.lowercase() }.filter { it in uses } + uses.entries.sortedByDescending { it.value }.map { it.key }).distinct()
     }
-    fun openDial(left: Boolean, y: Float, held: Boolean) {
-        val edge = with(density) { 130.dp.toPx() }
+    fun openDial(left: Boolean, held: Boolean) {
         val tall = list.layoutInfo.viewportSize.height.toFloat()
-        dial.open(dialTags(), filter ?: motion.reading?.let { sideTags[it]?.firstOrNull() }, left, if (tall > edge * 2) y.coerceIn(edge, tall - edge) else tall / 2, held)
+        dial.open(dialTags(), filter ?: motion.reading?.let { sideTags[it]?.firstOrNull() }, left, tall / 2, held)
     }
     /** A short tap on a side: the hashtag under the finger, or else the list. */
     fun tapSide(at: Offset, left: Boolean) {
@@ -504,19 +550,24 @@ internal fun HomeFeed(host: CommunitiesHost) {
         if (row != null && tag != null && applied == null) {
             heldPost = row.key as String
             filter = tag
-        } else openDial(left, info.viewportSize.height / 2f, held = false)
+        } else openDial(left, held = false)
     }
     val pullState = rememberPullToRefreshState()
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(busy) { if (!busy) pulled = false }
-    Box(Modifier.fillMaxSize().background(Bar)) {
+    HashtagRoll(roll, vm) { tag -> filter = tag; headHidden = false }
+    Box(Modifier.fillMaxSize().background(Bar).graphicsLayer {
+        // Home steps aside, gets a little smaller and dims while the hashtag page rolls in.
+        val k = roll.at.value
+        if (k > 0f && !still) { translationX = size.width * 0.28f * k; val sc = 1 - 0.04f * k; scaleX = sc; scaleY = sc; alpha = 1 - 0.55f * k }
+    }) {
         // Pull distance (Console pull_dp) is the trigger threshold; pull to refresh can be switched off in the Console.
         Box(
             Modifier.fillMaxSize().pullToRefresh(
                 isRefreshing = pulled && busy, state = pullState, enabled = look.pullRefresh,
                 threshold = look.pullDp.dp, onRefresh = { pulled = true; refresh++ },
             ).then(if (!look.keywordChips) Modifier else Modifier.sideGestures(
-                dial, list, tap = { at, left -> tapSide(at, left) }, open = { left, y -> openDial(left, y, held = true) }, pick = { filter = it },
+                dial, list, tap = { at, left -> tapSide(at, left) }, open = { left, _ -> openDial(left, held = true) }, pick = { filter = it },
             )),
         ) {
             if (look.pullRefresh) PullToRefreshDefaults.Indicator(
@@ -525,7 +576,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
             )
             LazyColumn(
                 // The posts follow the finger and slide back when the new ones are in (Bru, 22 Dec: make it smooth).
-                Modifier.fillMaxSize().graphicsLayer { translationY = pullState.distanceFraction.coerceIn(0f, 1.3f) * look.pullDp.dp.toPx() }.then(if (dial.tags != null) Modifier.blur(9.dp) else Modifier).nestedScroll(headWatch),
+                Modifier.fillMaxSize().graphicsLayer { translationY = pullState.distanceFraction.coerceIn(0f, 1.3f) * look.pullDp.dp.toPx() }.then(if (dial.tags != null) Modifier.blur(2.5.dp) else Modifier).nestedScroll(headWatch),
                 state = list,
                 contentPadding = PaddingValues(
                     top = with(density) { (statusPx + barPx).toDp() }, bottom = 96.dp + LocalDockSpace.current,
@@ -540,7 +591,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                 if (Dore.configured && keywords.isEmpty() && loaded) item(key = "pick") { FeedRow {
                     EndText("Pick your hashtags", if (homeLocked) "Home shows the newest posts for the ones you choose."
                         else if (posts.isEmpty()) "Tap # at the top to choose what Home shows. There are no posts yet."
-                        else "Tap # at the top to choose what Home shows. Until then, here is every post, newest first.", ink, boxed = true) { picking = true }
+                        else "Tap # at the top to choose what Home shows. Until then, here is every post, newest first.", ink, boxed = true) { roll.open() }
                 } }
                 Posting.now?.let { left -> item(key = "posting") { PostingLine(left, still) { Posting.back(); host.open("publish", "") } } }
                 items(shown, key = { h -> "p:" + h.p.id }) { h ->
@@ -553,9 +604,9 @@ internal fun HomeFeed(host: CommunitiesHost) {
                         h, look, ink, keywords = keywords,
                         marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost")),
                         onOpen = { gated { detail = h; detailFile = h.p.mainFile } }, onSource = if (h.p.personal) ({ gated { host.open("person", h.p.communityHandle) } }) else if (PlanGate.communityLocked && !homeLocked) null else ({ gated { host.open("community", h.p.communityId) } }),
-                        onFile = { f -> gated { detail = h; detailFile = f.index } }, onSave = { f -> gated { Saves.toggle(h.p, f) } },
+                        onFile = { f -> gated { detail = h; detailFile = f.index } }, onSave = { gated { Saves.toggleAll(h.p) } },
                         onUseful = { gated { toggleMark(h.p, "useful") } }, onRepost = { gated { toggleMark(h.p, "repost") } },
-                        onShare = { gated { sharing = h.p } },
+                        onShare = { gated { sharing = h.p } }, onComments = { gated { talking = h.p } }, onReport = { gated { reporting = h.p } },
                     ) }
                 }
                 if (loaded && shown.isEmpty() && applied != null && !looking) item(key = "none") { FeedRow {
@@ -563,7 +614,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                 } }
                 // Hashtags are picked and nothing carries them yet: say so, never a blank page.
                 if (loaded && !busy && Posting.now == null && keywords.isNotEmpty() && posts.isEmpty() && applied == null && error == null && !(homeLocked && ended)) item(key = "empty") { FeedRow {
-                    EndText("No posts yet", "New posts with your hashtags show here. Tap # to pick more.", ink) { picking = true }
+                    EndText("No posts yet", "New posts with your hashtags show here. Tap # to pick more.", ink) { roll.open() }
                 } }
                 if (more != null && shown.isNotEmpty()) item(key = "more") { FeedRow {
                     if (more == failedAt) EndText("Couldn't load more", "Tap to try again.", ink, boxed = true) { failedAt = null }
@@ -583,13 +634,12 @@ internal fun HomeFeed(host: CommunitiesHost) {
         }
 
         // The head: the top bar. It slides up out of sight (its bottom edge stays with the shrinking space) and back.
-        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().zIndex(4f).then(if (dial.tags != null) Modifier.blur(9.dp) else Modifier).background(Bar).statusBarsPadding()) {
+        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().zIndex(4f).then(if (dial.tags != null) Modifier.blur(2.5.dp) else Modifier).background(Bar).statusBarsPadding()) {
             Box(Modifier.fillMaxWidth().height(with(density) { (barPx * barShown).toDp() }).clipToBounds().graphicsLayer { alpha = 0.3f + 0.7f * barShown }) {
                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true).height(app.smartconvo.ui.BAR_HEIGHT).padding(horizontal = app.smartconvo.ui.PLACE_INSET)) {
-                    // # opens the hashtags (Bru, 19 Dec: was +). Round 1: while a filter is on, # turns into × and clears it.
-                    Box(Modifier.align(Alignment.CenterStart)) {
-                        if (filter != null) PlaceAction(R.drawable.nk_close, "Clear the filter") { filter = null }
-                        else PlaceAction(R.drawable.nk_hash, "Hashtags") { picking = true }
+                    // # opens the hashtag page. An open hashtag is closed in the bar below, the one place for it.
+                    Box(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = if (roll.up && !still) 0f else 1f }) {
+                        PlaceAction(R.drawable.nk_hash, "Hashtags") { roll.open() }
                     }
                     BrandMark(24f, Modifier.align(Alignment.Center))
                     // The top bar is # · dore. · bell.
@@ -614,11 +664,22 @@ internal fun HomeFeed(host: CommunitiesHost) {
     }
 
     sharing?.let { p -> SharePanel(p) { sharing = null } }
-    if (picking) app.smartconvo.ui.Panel(
-        onDismissRequest = { picking = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE, grip = false,
-    ) { KeywordPicker(vm.keywords, Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp), onDone = { vm.updateKeywords(it); picking = false }) }
+    talking?.let { p -> CommentsPanel(p) { talking = null } }
+    reporting?.let { p -> ReportPost(p) { reporting = null } }
 }
+
+/** Glides to a post in about the same time however far it is: from far away it starts a few posts before it. */
+private suspend fun androidx.compose.foundation.lazy.LazyListState.glideTo(index: Int, offset: Int = 0) {
+    val near = 3
+    if (index < firstVisibleItemIndex - near) scrollToItem(index + near) else if (index > firstVisibleItemIndex + near + layoutInfo.visibleItemsInfo.size) scrollToItem(index - near)
+    // The heights on the way aren't known before they are drawn, so it goes in one measured move when the post is in sight.
+    val seen = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    if (seen == null) animateScrollToItem(index, offset)
+    else animateScrollBy((seen.offset + offset).toFloat(), tween(620, easing = GlideEase))
+    if (firstVisibleItemIndex != index || firstVisibleItemScrollOffset != offset) animateScrollToItem(index, offset)
+}
+
+private val GlideEase = androidx.compose.animation.core.CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
 
 /** One row of Home: the strips for the hashtags at both sides, a line under it when [line], and [side] over a strip. */
 @Composable
@@ -643,8 +704,8 @@ private data class CardMarks(val useful: Boolean, val usefulCount: Int, val repo
 @Composable
 private fun FeedCard(
     h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, marks: CardMarks,
-    onOpen: () -> Unit, onSource: (() -> Unit)?, onFile: (PostFile) -> Unit, onSave: (PostFile) -> Unit,
-    onUseful: () -> Unit, onRepost: () -> Unit, onShare: () -> Unit,
+    onOpen: () -> Unit, onSource: (() -> Unit)?, onFile: (PostFile) -> Unit, onSave: () -> Unit,
+    onUseful: () -> Unit, onRepost: () -> Unit, onShare: () -> Unit, onComments: () -> Unit, onReport: () -> Unit,
 ) {
     val p = h.p
     val shape = RoundedCornerShape(look.cornerDp.dp)
@@ -658,21 +719,26 @@ private fun FeedCard(
             // The buttons under a post bring their own room, so there is less below them.
             .padding(top = (look.cardPadDp - 2).dp, bottom = (look.cardPadDp - 10).coerceAtLeast(0).dp),
     ) {
-        // Who posted it on the left, when on the right (Bru, 22 Dec). No small pictures.
-        if (look.showSource || look.showDate || look.showVerified || look.showPinned) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).then(if (onSource == null) Modifier else Modifier.pressable(label = "Open ${p.byline}", onClick = onSource)).heightIn(min = 26.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (look.showSource) Text(p.byline, fontSize = 13.ds, lineHeight = 19.ds, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (look.showVerified) Verified(p.verified)
+        // Who posted it: their face, their full name and the time under it (round 4). Three dots at the right.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).then(if (onSource == null) Modifier else Modifier.pressable(label = "Open ${p.communityName}", onClick = onSource)), verticalAlignment = Alignment.CenterVertically) {
+                if (look.showSource) PostFace(p)
+                Column(Modifier.padding(start = if (look.showSource) 10.dp else 0.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (look.showSource) Text(p.communityName, fontSize = 16.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (look.showVerified) Verified(p.verified)
+                    }
+                    if (look.showDate) Text(ago(p.publishedAt) + if (look.showPinned && p.pinnedUntil != null) " · Pinned" else "", fontSize = 12.5.ds, lineHeight = 16.ds, color = ink.muted, maxLines = 1)
+                }
             }
-            if (look.showPinned && p.pinnedUntil != null) Text("Pinned", fontSize = 12.ds, fontWeight = FontWeight.Bold, color = ink.text, modifier = Modifier.padding(start = 10.dp))
-            if (look.showDate) Text(ago(p.publishedAt), fontSize = 12.5.ds, color = ink.muted, maxLines = 1, modifier = Modifier.padding(start = 12.dp))
+            PostDots(p, onReport)
         }
         if (look.showReason) Text(h.reason, fontSize = 11.ds, color = ink.muted, modifier = Modifier.padding(top = 6.dp))
         // The headline (22 Dec design): what the person wrote about the post, or its name when they wrote nothing. The
         // files' own names are under it, so nothing is said twice.
         Text(if (p.description.isBlank() || look.descLines == 0) androidx.compose.ui.text.AnnotatedString(p.title) else marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.text),
             fontFamily = app.smartconvo.ui.Headline, fontSize = look.headlineSp.ds, lineHeight = (look.headlineSp * 1.12f).ds, fontWeight = FontWeight.Bold, color = ink.text,
-            maxLines = look.descLines.coerceAtLeast(4), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            maxLines = look.descLines.coerceAtLeast(4), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         Column(Modifier.padding(top = 12.dp)) {
             val files = filesOf(p)
             val f = files.firstOrNull { it.index == p.mainFile } ?: files.first()
@@ -691,21 +757,19 @@ private fun FeedCard(
                 Icon(painterResource(R.drawable.nk_next), null, Modifier.size(20.dp), tint = ink.muted)
             }
             else Box(Modifier.pressable(label = "Details of ${f.name}") { onFile(f) }) {
-                FileRow(p.kind, f, look, ink, lead = { MiniPicture(p, f) }, named = f.name.trim() != p.title.trim() || (p.description.isNotBlank() && look.descLines > 0)) {
-                    if (look.showBookmark && !f.gone) FxAction(Fx.SAVE, Saves.has(p.id, f.index), null, look, ink, p.id, what = f.name) { onSave(f) }
-                }
+                FileRow(p.kind, f, look, ink, lead = { MiniPicture(p, f) }, named = f.name.trim() != p.title.trim() || (p.description.isNotBlank() && look.descLines > 0))
             }
         }
         // No hashtag chips on the post (Master, 20 Dec); the post sheet shows them.
         if (look.showCharCount) Text("${p.title.length + p.description.length}/300", fontSize = 11.ds, color = ink.muted, modifier = Modifier.padding(top = 8.dp))
-        // Useful and Repost (Master, 20 Dec) and Share (final design, 23 Dec): the heart (it did the same as Useful), the comment icon and
-        // the down arrow are gone, whatever Console's old show_loved / show_ask / show_file say. They sit
-        // together at the left; the bookmark is on each file.
+        // Useful, comments, Repost, Share, then the bookmark: small, and none of them in a circle (round 4).
         Row(Modifier.padding(top = 4.dp).fillMaxWidth().offset(x = (-9).dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (look.showUseful) FxAction(Fx.USEFUL, marks.useful, if (look.showCounts) marks.usefulCount else null, look, ink, p.id, onClick = onUseful)
+            if (p.allowDiscussions) FxAction(Fx.TALK, false, PostActs.commentsOn(p).takeIf { look.showCounts }, look, ink, p.id, onClick = onComments)
             if (look.showRepost) FxAction(Fx.REPOST, marks.reposted, if (look.showCounts) marks.repostCount else null, look, ink, p.id, onClick = onRepost)
             FxAction(Fx.SHARE, false, null, look, ink, p.id, onClick = onShare)
+            if (look.showBookmark && filesOf(p).any { !it.gone }) FxAction(Fx.SAVE, Saves.hasAll(p), null, look, ink, p.id, what = p.title, onClick = onSave)
         }
     }
 }
@@ -751,7 +815,7 @@ private fun FileRow(kind: String, f: PostFile, look: HomeLook, ink: FeedInk, nam
 }
 
 /** The post actions with their animations (Master's files): the bulb's rising embers, Repost's ratchet and rings. */
-private enum class Fx { USEFUL, REPOST, SAVE, SHARE }
+private enum class Fx { USEFUL, TALK, REPOST, SAVE, SHARE }
 
 /**
  * A post action that plays its animation once when turned on (never on screen entry, never in a loop). DoRe Console
@@ -778,17 +842,19 @@ private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: Fe
         Fx.REPOST -> if (on) "Reposted, tap to take back" else "Repost"
         Fx.SAVE -> (if (on) "Remove the bookmark on" else "Bookmark") + " $what"
         Fx.SHARE -> "Share"
+        Fx.TALK -> "Comments"
     }
     val icon = when (kind) {
         Fx.USEFUL -> if (on) R.drawable.nk_bulb_on else R.drawable.nk_bulb
         Fx.REPOST -> R.drawable.nk_repost
         Fx.SAVE -> if (on) R.drawable.nk_save_on else R.drawable.nk_save
         Fx.SHARE -> R.drawable.nk_share
+        Fx.TALK -> R.drawable.nk_chat
     }
     val particles = look.fxParticles
     val seed = seedKey.hashCode()
     Row(
-        Modifier.height(if (kind == Fx.SAVE) 44.dp else 42.dp).pressable(label = label, onClick = onClick).padding(horizontal = if (kind == Fx.SAVE) 12.dp else 9.dp)
+        Modifier.height(42.dp).pressable(label = label, onClick = onClick).padding(horizontal = 9.dp)
             .semantics { this.contentDescription = label; this.role = Role.Button },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -836,7 +902,7 @@ private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: Fe
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
                         }
                     }
-                    Fx.SAVE, Fx.SHARE -> Unit
+                    Fx.SAVE, Fx.SHARE, Fx.TALK -> Unit
                 }
             },
             contentAlignment = Alignment.Center,
@@ -855,7 +921,7 @@ private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: Fe
                         }
                         // The bookmark drops in.
                         Fx.SAVE -> { translationY = -3.dp.toPx() * (1f - k); val s = 0.8f + 0.2f * k; scaleX = s; scaleY = s }
-                        Fx.SHARE -> Unit
+                        Fx.SHARE, Fx.TALK -> Unit
                     }
                     alpha = if (on) 1f else 0.75f
                 },
