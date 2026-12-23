@@ -46,6 +46,13 @@ def post(s, p: Person, data: bytes = b"Mango pickle recipe. Mango pickle needs s
     return r.json()["publication"]
 
 
+def page(s, p: Person):
+    """A live post that runs code. The mime is set here, so this doesn't depend on which types posting accepts."""
+    out = post(s, p)
+    s["be"].db.collection("publications").document(out["id"]).update({"mime": "text/html"})
+    return out
+
+
 def report(p: Person, pid=None, kind="phone_files", **more):
     return p.c("POST", "/blocked", {"publication_id": pid, "kind": kind, "app_version": "0.9.95", **more})
 
@@ -139,7 +146,7 @@ def test_a_scan_with_no_words_is_not_held(s):
 
 def test_one_stranger_only_raises_the_alarm_and_two_stop_the_post(s):
     bob = s["bob"]
-    p = post(s, bob)
+    p = page(s, bob)
     before = uses(s)
     assert report(s["cat"], p["id"]).json() == {"ok": True, "stopped": False}
     assert report(s["cat"], p["id"]).json()["stopped"] is False  # the same person twice is still one person
@@ -192,14 +199,14 @@ def test_a_post_its_owner_took_down_meanwhile_stays_private(s):
     """Deleting one's own hashtag keeps the files but takes the posts down (kept_private); staff never undo that."""
     ann, posts = s["ann"], s["be"].db.collection("publications")
     before = uses(s)
-    page = s["be"].db.collection("communities").document(home_of(ann))
-    n = page.get().to_dict()["publications"]
-    p = post(s, ann)
+    group = s["be"].db.collection("communities").document(home_of(ann))
+    n = group.get().to_dict()["publications"]
+    p = page(s, ann)
     assert report(ann, p["id"]).json()["stopped"] is True and uses(s) == before
     posts.document(p["id"]).update({"kept_private": True})
     assert s["boss"].post(f"/alarms/{p['id']}", {"decision": "false_alarm"}).status_code == 200
     assert status(s, p["id"]) == "private" and uses(s) == before
-    assert page.get().to_dict()["publications"] == n
+    assert group.get().to_dict()["publications"] == n
     assert s["bob"].c("GET", f"/publications/{p['id']}").status_code == 404
     assert post(s, ann)["status"] == "ready"  # and Ann can post again
     assert s["mod"].get("/library/publications?status=private").status_code == 200
@@ -207,7 +214,7 @@ def test_a_post_its_owner_took_down_meanwhile_stays_private(s):
 
 def test_two_open_alarms_need_two_answers(s):
     cat = s["cat"]
-    one, two = post(s, cat)["id"], post(s, cat)["id"]
+    one, two = page(s, cat)["id"], page(s, cat)["id"]
     for pid in (one, two):
         assert report(cat, pid).json()["stopped"] is True
     assert s["boss"].post(f"/alarms/{one}", {"decision": "false_alarm"}).status_code == 200
@@ -218,7 +225,7 @@ def test_two_open_alarms_need_two_answers(s):
 
 def test_an_attack_removes_the_post_and_closes_the_account(s):
     eve = s["eve"]
-    p = post(s, eve)
+    p = page(s, eve)
     assert report(eve, p["id"]).json()["stopped"] is True
     assert s["boss"].post(f"/alarms/{p['id']}", {"decision": "attack"}).status_code == 200
     assert status(s, p["id"]) == "removed"
@@ -236,7 +243,7 @@ def test_an_attack_removes_the_post_and_closes_the_account(s):
 
 def test_staff_trying_hostile_files_are_not_locked_out(s):
     boss = s["boss"]
-    p = post(s, boss)
+    p = page(s, boss)
     assert report(boss, p["id"]).json()["stopped"] is True
     a = alarm(s, p["id"])
     assert a["hidden"] and not a["paused"]
@@ -245,7 +252,7 @@ def test_staff_trying_hostile_files_are_not_locked_out(s):
 
 
 def test_reports_that_make_no_sense_are_refused(s):
-    p = post(s, s["ann"])
+    p = page(s, s["ann"])
     assert report(s["bob"], p["id"], "internet").status_code == 422
     assert report(s["bob"], "0" * 20).status_code == 404
     assert report(s["bob"], "../users/x").status_code == 422
@@ -255,11 +262,27 @@ def test_reports_that_make_no_sense_are_refused(s):
     assert s["ann"].api.get("/v1/admin/alarms").status_code == 401
 
 
+def test_new_accounts_ring_the_alarm_but_stop_nothing(s):
+    p = page(s, s["ann"])
+    young = [Person(s["ann"].api, s["ann"].app, f"new{i}") for i in range(3)]
+    for x in [*young, s["bob"]]:
+        assert report(x, p["id"]).json()["stopped"] is False
+    a = alarm(s, p["id"])
+    assert a["people"] == 4 and not a["hidden"] and "counted" not in a and status(s, p["id"]) == "ready"
+    assert report(s["dan"], p["id"]).json()["stopped"] is True  # the second account over a week old
+    assert s["boss"].post(f"/alarms/{p['id']}", {"decision": "false_alarm"}).status_code == 200
+
+
+def test_a_file_that_runs_nothing_cant_ring(s):
+    p = post(s, s["ann"])
+    assert report(s["bob"], p["id"]).status_code == 422 and alarm(s, p["id"]) is None
+
+
 def test_one_person_cant_flood_the_alarm(s, monkeypatch):
     from smartcloud.communities import alarms
     monkeypatch.setattr(alarms, "A_DAY", 1)
     x = Person(s["ann"].api, s["ann"].app, "flood")
-    p = post(s, s["ann"])
+    p = page(s, s["ann"])
     assert report(x, p["id"]).status_code == 200
     assert report(x, p["id"]).status_code == 429
 
@@ -267,7 +290,7 @@ def test_one_person_cant_flood_the_alarm(s, monkeypatch):
 def test_erasing_an_account_takes_its_alarms_and_reports_with_it(s):
     from smartcloud.admin import users
     x, y = (Person(s["ann"].api, s["ann"].app, n) for n in ("xan", "yul"))
-    p = post(s, s["ann"])
+    p = page(s, s["ann"])
     report(x, p["id"])
     report(x)
     users.erase(x.uid)
