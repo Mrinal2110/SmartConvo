@@ -2,6 +2,7 @@ package app.dory.phonetest
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -43,6 +44,23 @@ class PdfPages(context: Context, file: File) : RecyclerView(context) {
     fun close() = pdf.close()
 
     class Page(val image: ImageView) : ViewHolder(image)
+}
+
+/** A drawing, painting or photo, whole and never stretched. Big ones are read smaller so they can't fill the phone's memory. */
+class Picture(context: Context, bytes: ByteArray) : ImageView(context) {
+    init {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
+        val small = BitmapFactory.Options().apply { inSampleSize = 1; while (maxOf(size.outWidth, size.outHeight) / inSampleSize > MOST) inSampleSize *= 2 }
+        setImageBitmap(requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, small)) { "It isn't a picture this phone can read." })
+        scaleType = ScaleType.FIT_CENTER
+        setBackgroundColor(Color.WHITE)
+    }
+
+    companion object {
+        const val MOST = 3000
+        val ENDINGS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
+    }
 }
 
 /** A Word, Excel, text or similar file as a page to read, made from what Dory's own reader finds in it. */
