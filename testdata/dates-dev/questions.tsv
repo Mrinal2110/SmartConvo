@@ -1,9 +1,0 @@
-# dates dev set: written before any run (not sealed). Today = 14 Dec 2026 in the harness.
-# today: 2026-12-14
-d001	days	Renewals.txt	How many days until the car insurance renews?	32
-d002	date	Renewals.txt	When does the passport expire?	2028
-d003	date	Renewals.txt	When does the rental agreement end?	31
-d004	days	Renewals.txt	How many days are left before the rental agreement ends?	107
-d005	date	Renewals.txt	When does the gym membership end?	October 2027||1 October 2027||30 September 2027
-d006	date	Renewals.txt	When is property tax due?	30 June 2027
-d007	days	Renewals.txt	How many months until property tax is due?	6

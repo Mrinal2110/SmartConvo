@@ -288,14 +288,14 @@ internal fun SetupScreen(vm: AppViewModel) {
                 Column {
                     Text("Your files never leave your phone", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text(
-                        "dore reads and answers on this phone, offline. Your files and chats are never uploaded.",
+                        "dore reads them on this phone, offline. They are never uploaded unless you post them.",
                         fontSize = 14.sp, color = Muted, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
             Text(
-                "What does go to dore: your account and profile, what you upload or ask in Community, answers you choose to " +
-                    "report, and usage stats if you turn them on.",
+                "What does go to dore: your account and profile, what you upload or ask in Community, " +
+                    "and usage stats if you turn them on.",
                 fontSize = 13.sp, color = Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 12.dp),
             )
             Status(error, true)

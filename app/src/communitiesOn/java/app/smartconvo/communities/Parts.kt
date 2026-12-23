@@ -151,7 +151,7 @@ internal fun NowReading(listener: Listener) {
 
 /** Reads a publication aloud, paragraph after paragraph, highlighting each word as it is spoken. */
 internal class Listener(context: Context) : TextToSpeech.OnInitListener {
-    // Same speed and reading voice as the rest of dore (Settings → Answers and voice).
+    // Same speed and reading voice as the rest of dore (Settings → Voice).
     private val settings = context.applicationContext.getSharedPreferences("settings", 0)
     private val tts = TextToSpeech(context.applicationContext, this)
     private var ready = false

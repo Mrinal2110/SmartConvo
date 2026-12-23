@@ -91,7 +91,6 @@ internal fun CreatePage(host: CommunitiesHost) {
     var about by rememberSaveable { mutableStateOf("") }
     var role by rememberSaveable { mutableStateOf("") }
     var link by rememberSaveable { mutableStateOf("") }
-    var ask by rememberSaveable { mutableStateOf(true) }
     var download by rememberSaveable { mutableStateOf(false) }
     var promise by rememberSaveable { mutableStateOf(false) }
     val requestId = rememberSaveable { java.util.UUID.randomUUID().toString() } // a second tap after a lost answer makes no second one
@@ -123,7 +122,7 @@ internal fun CreatePage(host: CommunitiesHost) {
         }
         if (error != null || busy) return
         scope.work({ busy = it }, { error = it }) {
-            val c = Seen.keep(Api.create(name.trim(), about.trim(), kind, role, link.trim(), ask, download, requestId))
+            val c = Seen.keep(Api.create(name.trim(), about.trim(), kind, role, link.trim(), allowAsk = true, download, requestId))
             picture?.let { p -> runCatching { Api.putPoster(c.id, p); Seen.keep(Api.community(c.id)) } } // it can be added on its page too
             PushTokens.enable(); CommunitiesEntry.event(Event.COMMUNITY_CREATE)
             host.back(); host.open("community", c.id)
@@ -176,7 +175,6 @@ internal fun CreatePage(host: CommunitiesHost) {
                 Overline("Readers can")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     KitChip("Read", true) {} // always
-                    KitChip("Ask", ask) { ask = !ask }
                     KitChip("Download", download) { download = !download }
                 }
                 Spacer(Modifier.height(14.dp))

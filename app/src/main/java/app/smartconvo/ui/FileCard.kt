@@ -60,11 +60,11 @@ private val counted = java.util.concurrent.ConcurrentHashMap<String, FileNumbers
 
 /**
  * A file's details inside its opened My Space row (Bru, 22 Dec): facts that fit any kind of file, never what is written
- * in it, then Chat, Read, Add tag and Delete side by side. The space for the numbers is there before they are counted,
+ * in it, then Read, Add tag and Delete side by side. The space for the numbers is there before they are counted,
  * so the card grows once.
  */
 @Composable
-internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, asked: Int, onChat: () -> Unit, onRead: () -> Unit, onTag: () -> Unit, onDelete: () -> Unit) {
+internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, onRead: () -> Unit, onTag: () -> Unit, onDelete: () -> Unit) {
     var n by remember(d.key) { mutableStateOf(counted[d.key]) }
     LaunchedEffect(d.key) { if (n == null) n = withContext(Dispatchers.Default) { CountFile.of(d, vm.originals) }.also { counted[d.key] = it } }
     val f = n
@@ -98,7 +98,6 @@ internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, asked: Int, onCh
             "Longest part" to (f?.let { it.longest?.let { p -> if (sheet) "sheet $p" else "page $p" } ?: "The only one" } ?: "\u2026"),
             "Made as" to (f?.let { when { it.scanned == 0 -> "Typed"; it.scanned >= (d.pageCount ?: 1) -> "Scanned"; else -> "${it.scanned} scanned" } } ?: "\u2026"),
             "Tag" to (tag?.let { "#$it" } ?: "None"),
-            "Asked" to when (asked) { 0 -> "Not yet"; 1 -> "1 time"; else -> "$asked times" },
             "Added" to sayDay(d.importedAtMillis),
             "Type" to formatTag(d.format),
         ).chunked(3).forEach { row ->
@@ -113,8 +112,7 @@ internal fun FileDetails(vm: AppViewModel, d: DocumentRevision, asked: Int, onCh
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardButton(R.drawable.nk_chat, "Chat", main = true, onClick = onChat)
-            CardButton(R.drawable.nk_read, "Read", onClick = onRead)
+            CardButton(R.drawable.nk_read, "Read", main = true, onClick = onRead)
             CardButton(R.drawable.nk_tag, "Add tag", onClick = onTag)
             HoldButton(R.drawable.nk_trash, "Delete", onDelete)
         }

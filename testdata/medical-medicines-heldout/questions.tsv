@@ -1,9 +1,0 @@
-# Held out: other brands, other wording. Written before the first run.
-# Format: id, category, file, question, expected ("a&&b" all, "a||b" any; "-" = must not answer). Patients and clinics are made up; brand names are real Indian brands.
-h01	what	OPD-Cold.txt	What is Allegra 120?	Fexofenadine
-h02	which	OPD-Cold.txt	Which one is the antibiotic azithromycin?	Azithral
-# h03: Shelcal is not in the medicine list (only brands still on sale with a composition are kept), so dore gives the dose instead; a known miss.
-h03	comp	OPD-Cold.txt	Composition of Shelcal 500?	Calcium
-h04	what	OPD-Cold.txt	What is Calpol?	Paracetamol
-h05	count	OPD-Cold.txt	How many medicines were given?	4
-h06	dose	OPD-Cold.txt	For how many days is Shelcal 500?	30 days

@@ -51,7 +51,7 @@ import app.smartconvo.engine.DocumentRevision
 
 /** What the reader shows, in order: a page marker, a heading or passage, or a whole table. */
 private sealed interface ReadItem {
-    val first: Int // ordinal of the first block, for jumping to a cited passage
+    val first: Int // ordinal of the first block, for jumping to a passage
     data class Page(val label: String, override val first: Int) : ReadItem
     /** A map or plan page: its labels stay searchable, but reading them as text is noise. */
     data class Picture(val kind: app.smartconvo.engine.structure.PageKinds.Kind, val ordinals: Set<Int>, override val first: Int) : ReadItem
@@ -111,8 +111,7 @@ internal fun readerTone(name: String): Tone = when (name) {
 
 /**
  * Full-screen reading view built from the document's own text (any format), so nothing is opened
- * outside the app. [focus] is a cited block: the view scrolls to it and marks it, and [highlight] lights
- * the exact cited characters inside it (Spotlight).
+ * outside the app.
  *
  * Read along (ideas from ElevenReader and other listening readers, dore's own code and on-device voices):
  * Listen reads from the top, from where you stopped, or from any passage (long-press → Listen from here);
@@ -122,14 +121,14 @@ internal fun readerTone(name: String): Tone = when (name) {
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, highlight: IntRange? = null, facts: FactsHook? = null, testing: Boolean = false, onClose: () -> Unit) {
+fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = false, onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     FullScreen {
         val items = remember(doc.docId, doc.revision) { readItems(doc) }
         val parts = remember(doc.docId, doc.revision, vm.pronunciations) { app.smartconvo.engine.voice.ListenScript.build(doc, vm.pronunciations) }
         val state = rememberLazyListState()
         val scope = androidx.compose.runtime.rememberCoroutineScope()
-        val head = (if (testing) 1 else 0) + (if (facts != null) 1 else 0)
+        val head = (if (testing) 1 else 0)
         fun itemOf(ordinal: Int): Int = items.indexOfFirst {
             it is ReadItem.Text && it.block.ordinal == ordinal || it is ReadItem.Table && ordinal in it.ordinals || it is ReadItem.Picture && ordinal in it.ordinals
         }.let { if (it < 0) items.indexOfFirst { i -> i.first >= ordinal } else it }
@@ -169,9 +168,9 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, highlight
         }
         LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress && !autoScroll && player?.playing == true) follow = false }
 
-        // ---- Where you were: a cited passage, else the place you stopped reading last time.
-        LaunchedEffect(focus, items) {
-            val target = focus ?: vm.readPlace(doc.docId) ?: return@LaunchedEffect
+        // ---- Where you were: the place you stopped reading last time.
+        LaunchedEffect(items) {
+            val target = vm.readPlace(doc.docId) ?: return@LaunchedEffect
             val idx = itemOf(target)
             if (idx >= 0) state.scrollToItem((idx + head - 1).coerceAtLeast(0))
         }
@@ -230,7 +229,6 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, highlight
                 // A comfortable measure on wide screens: text never runs wider than a book page.
                 LazyColumn(state = state, modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp)) {
                     if (testing) item(key = "testing") { TestingHead(doc, items) }
-                    if (facts != null) item(key = "facts") { KeyFacts(facts) }
                     itemsIndexed(items, key = { i, it -> "${it.first}-$i" }) { i, item ->
                         when (item) {
                             is ReadItem.Page -> Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -242,14 +240,14 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, focus: Int?, highlight
                                 val b = item.block
                                 val now = reading != null && b.ordinal in reading.ordinals
                                 Passage(
-                                    b, marked = b.ordinal == focus, highlight = if (b.ordinal == focus) highlight else null, reading = now, word = if (now) player?.word else null,
+                                    b, reading = now, word = if (now) player?.word else null,
                                     find = if (matches.getOrNull(matchAt) == i || i in matches) q else "", bookmarked = b.ordinal in marks,
                                     tone = tone, textSize = vm.readerTextSize, spacing = vm.readerSpacing,
                                     onTap = { if (player != null) listen(b.ordinal) },
                                     onHold = { menuFor = b },
                                 )
                             }
-                            is ReadItem.Table -> TableView(item.rows, focus != null && focus in item.ordinals || reading != null && reading.ordinals.any { it in item.ordinals })
+                            is ReadItem.Table -> TableView(item.rows, reading != null && reading.ordinals.any { it in item.ordinals })
                             is ReadItem.Picture -> PictureNote(item.kind)
                         }
                     }
@@ -401,7 +399,7 @@ internal fun ListenBar(p: app.smartconvo.voice.ReadAloud, onSpeed: (Float) -> Un
                 fontSize = 12.sp, color = Muted, maxLines = 1,
             )
         }
-        if (p.failed) Text("No voice is installed on this phone. Add one in Settings → Answers and voice.", fontSize = 13.sp, color = Danger, modifier = Modifier.padding(top = 6.dp))
+        if (p.failed) Text("No voice is installed on this phone. Add one in Settings → Voice.", fontSize = 13.sp, color = Danger, modifier = Modifier.padding(top = 6.dp))
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Box {
                 Text(
@@ -438,13 +436,12 @@ internal fun ListenBar(p: app.smartconvo.voice.ReadAloud, onSpeed: (Float) -> Un
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Passage(
-    b: Block, marked: Boolean, highlight: IntRange? = null, reading: Boolean = false, word: IntRange? = null, find: String = "", bookmarked: Boolean = false,
+    b: Block, reading: Boolean = false, word: IntRange? = null, find: String = "", bookmarked: Boolean = false,
     tone: Tone? = null, textSize: Float = 16f, spacing: Float = 1.6f, onTap: () -> Unit = {}, onHold: () -> Unit = {},
 ) {
     val text = tone?.text ?: TextHi
-    // The cited passage: a gold rule in the margin and the faintest gold wash, like a reader's pencil mark.
-    // The passage being read gets the same mark in the accent colour.
-    val rule = when { reading -> Pill; marked -> Gold; else -> null }
+    // The passage being read gets a rule in the margin and a faint wash in the accent colour.
+    val rule = if (reading) Pill else null
     val mod = Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(8.dp))
         .combinedClickable(onClickLabel = "Listen from here", onLongClickLabel = "Passage options", onClick = onTap, onLongClick = onHold).let {
             if (rule != null) it.background(rule.copy(alpha = if (Colors.p.dark || tone?.bg == readerTone("night").bg) 0.14f else 0.09f))
@@ -457,8 +454,6 @@ private fun Passage(
             var at = b.text.indexOf(find, ignoreCase = true)
             while (at >= 0) { addStyle(androidx.compose.ui.text.SpanStyle(background = Gold.copy(alpha = 0.45f)), at, at + find.length); at = b.text.indexOf(find, at + find.length, ignoreCase = true) }
         }
-        // Spotlight: the exact words the answer quoted.
-        if (highlight != null && highlight.first >= 0 && highlight.last < b.text.length) addStyle(androidx.compose.ui.text.SpanStyle(background = Gold.copy(alpha = 0.40f), fontWeight = FontWeight.SemiBold), highlight.first, highlight.last + 1)
         if (word != null && word.last < b.text.length) addStyle(androidx.compose.ui.text.SpanStyle(background = Pill.copy(alpha = 0.35f), fontWeight = FontWeight.SemiBold), word.first, word.last + 1)
     }
     Box {
@@ -475,7 +470,7 @@ private fun Passage(
 private fun PictureNote(kind: app.smartconvo.engine.structure.PageKinds.Kind) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(16.dp)) {
         Text(kind.word.replaceFirstChar { it.uppercase() } + " page", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
-        Text("This page is a picture. Its labels are kept for search, so you can still ask about it in chat.", fontSize = 13.sp, color = Muted, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("This page is a picture. Open the original to see it.", fontSize = 13.sp, color = Muted, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -525,15 +520,6 @@ private fun TableView(rows: List<List<String>>, marked: Boolean) {
 }
 
 
-/** What the reading view needs to show and fix key facts; the view model provides it. */
-class FactsHook(
-    val version: Int,
-    val facts: () -> List<app.smartconvo.engine.structure.DocMap.Fact>,
-    val history: (String) -> List<String>,
-    val correct: (String, String) -> Unit,
-    val undo: (String) -> Unit,
-)
-
 /** Kit 05: the testing banner and what was read, as counts. */
 @Composable
 private fun TestingHead(doc: DocumentRevision, items: List<ReadItem>) {
@@ -556,50 +542,6 @@ private fun TestingHead(doc: DocumentRevision, items: List<ReadItem>) {
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
     ) {
         for (t in stats) Text(t, Modifier.clip(RoundedCornerShape(50)).background(Card).padding(horizontal = 12.dp, vertical = 7.dp), fontSize = 12.sp, color = TextHi)
-    }
-}
-
-/**
- * Key facts read from the document (each checked against its source). Tap one to fix it if the reading is
- * wrong; the document's own value and every earlier fix are kept, so "Undo" steps back.
- */
-@Composable
-private fun KeyFacts(h: FactsHook) {
-    val facts = remember(h.version) { h.facts() }
-    if (facts.isEmpty()) return
-    var editing by remember { androidx.compose.runtime.mutableStateOf<app.smartconvo.engine.structure.DocMap.Fact?>(null) }
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(Card).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Overline("Key details")
-        for (f in facts) Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                .clickable(onClickLabel = "Fix this fact") { editing = f }
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(f.label, fontSize = 14.sp, color = Muted, modifier = Modifier.width(96.dp))
-            Text(f.value, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (f.corrected) Text("edited", fontSize = 11.sp, color = Muted)
-            else if (!f.verified) Text("check", fontSize = 11.sp, color = Muted)
-        }
-    }
-    editing?.let { f ->
-        var text by remember(f) { androidx.compose.runtime.mutableStateOf(f.value) }
-        val earlier = h.history(f.label)
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text("Fix ${f.label.lowercase()}") },
-            text = {
-                androidx.compose.material3.OutlinedTextField(value = text, onValueChange = { text = it.take(120) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { h.correct(f.label, text); editing = null }) { Text("Save") } },
-            dismissButton = {
-                Row {
-                    if (earlier.isNotEmpty()) androidx.compose.material3.TextButton(onClick = { h.undo(f.label); editing = null }) { Text("Undo last fix") }
-                    androidx.compose.material3.TextButton(onClick = { editing = null }) { Text("Cancel") }
-                }
-            },
-            containerColor = Card,
-        )
     }
 }
 
