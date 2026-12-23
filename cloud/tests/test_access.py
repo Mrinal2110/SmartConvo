@@ -115,10 +115,6 @@ def test_details_start_from_what_is_known_and_ask_for_the_rest(town):
     assert bad.status_code == 422 and set(bad.json()["detail"]["fields"]) == {"mobile", "state"}
     assert r.get("/me/details").json()["city"] == ""  # nothing is half saved
 
-    # The number may stay empty.
-    other = town["helper"].put("/me/details", {"first_name": "Hari", "last_name": "Rao", "state": "Kerala", "city": "Kochi"})
-    assert other.status_code == 200 and other.json()["complete"] and other.json()["mobile"] == ""
-
     done = r.put("/me/details", {k: GIVEN[k] for k in ("mobile", "state", "city")})
     assert done.status_code == 200 and done.json()["complete"] and done.json()["missing"] == []
     assert done.json()["mobile"] == "+919845012367" and done.json()["state"] == "Karnataka"
@@ -153,7 +149,8 @@ def test_the_lock(town):
         assert helper.get("/app/look").json()["plan"] == {"premium_gate": True, "signed_up": False, "details": False,
                                                           "home": False, "community": False, "preview_posts": 20}
         # Details given: Home is open at once, Community isn't.
-        assert helper.put("/me/details", GIVEN).status_code == 200
+        r = helper.put("/me/details", {k: v for k, v in GIVEN.items() if k != "mobile"})  # the number may stay empty
+        assert r.status_code == 200 and r.json()["complete"] and r.json()["mobile"] == ""
         assert helper.get("/posts").status_code == 200 and helper.get(f"/publications/{pid}").status_code == 200
         assert helper.put(f"/publications/{pid}/save?file=0").status_code == 200
         for r in (helper.get("/discover"), helper.get(f"/communities/{cid}"), helper.put(f"/communities/{cid}/follow"),
