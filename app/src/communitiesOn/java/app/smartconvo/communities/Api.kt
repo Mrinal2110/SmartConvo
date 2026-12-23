@@ -614,6 +614,14 @@ object Api {
         try { putThroughApi("/publications/$id/cover", type, image) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
     }
 
+    /** What a page in the post names from the internet ([Supplies]), beside the file itself. */
+    suspend fun putSupplies(id: String, file: Int, zip: ByteArray) {
+        // A cloud from before 23 December doesn't know them: the post then goes up as it always did.
+        try { putThroughApi("/publications/$id/supplies?file=$file", "application/zip", zip) } catch (e: ApiError) { if (e.code != 404 && e.code != 405) throw e }
+    }
+    /** Null when the page brought nothing along. */
+    suspend fun supplies(id: String, file: Int): ByteArray? = try { get(call("GET", "/publications/$id/supplies?file=$file").getString("url")) } catch (e: ApiError) { if (e.code == 404) null else throw e }
+
     /** Makes a sent post public with its words and hashtags. "waiting" in its status: someone at dore looks at a file first. */
     suspend fun finishPost(id: String, description: String, hashtags: List<String>, myHashtag: String?): Publication =
         publication(call("POST", "/publications/$id/publish", JSONObject().put("description", description).put("hashtags", JSONArray(hashtags))

@@ -113,6 +113,12 @@ internal object FileBytes {
         }
         return Api.downloadFile(p, f.index).bytes.also { recent.put(key, it) }
     }
+
+    /** What a post's page names, as its maker's phone sent it along. A reader's phone never goes to those sites itself. */
+    suspend fun supplies(context: android.content.Context, pid: String, file: Int, page: ByteArray): Supplies =
+        Suppliers.kept(context, page) ?: try {
+            Api.supplies(pid, file)?.let(Supplies::unpack)?.also { Suppliers.keep(context, page, it) } ?: Supplies.NONE
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { Supplies.NONE }
 }
 
 /** Tells the people who run dore that a file tried to leave its box. It goes from here, so closing the page can't stop it. */
@@ -176,7 +182,7 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
     }
     LaunchedEffect(file) {
         if (f.gone) return@LaunchedEffect
-        file.open(context, measurer, density) { FileBytes.of(host, p, f) }
+        file.open(context, measurer, density, { FileBytes.supplies(context, p.id, f.index, it) }) { FileBytes.of(host, p, f) }
         if (file.shown != null) runCatching { Api.view(p.id, f.index) }
     }
     DisposableEffect(file) { onDispose { file.close() } }

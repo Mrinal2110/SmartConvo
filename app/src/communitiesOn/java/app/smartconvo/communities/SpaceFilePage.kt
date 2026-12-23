@@ -60,7 +60,7 @@ internal fun SpaceFilePage(host: CommunitiesHost, arg: String) {
     // Deleted here, or this account's list isn't there.
     if (f == null) { LaunchedEffect(arg) { host.back() }; return }
     val posted = f.id in Posted.of
-    FilePage("${f.id}${f.changed}", titleOf(f.name), f.ending, if (posted) "Posted" else "Only you", host.back, bytes = { SpaceFiles.read(f.id) ?: throw ApiError(0, OpenedFile.CANT) }) { open, close ->
+    FilePage("${f.id}${f.changed}", titleOf(f.name), f.ending, if (posted) "Posted" else "Only you", host.back, supplies = { Suppliers.gather(host.vm.getApplication(), it) }, bytes = { SpaceFiles.read(f.id) ?: throw ApiError(0, OpenedFile.CANT) }) { open, close ->
         RowMenu(open, close, titleOf(f.name), "${f.ending.uppercase()}, ${kindWords(f.ending, f.size).lowercase()}", standing(posted), listOfNotNull(
             RowAction(R.drawable.nk_rename, "Edit") { SpaceEdit.start(host.vm, f.id) },
             if (!posted && CommunitiesEntry.canPost) RowAction(R.drawable.nk_up, "Post") { host.open("publish", "|space=${f.id}") } else null,
@@ -81,6 +81,7 @@ private fun BookmarkedPage(host: CommunitiesHost, arg: String) {
     val from = row?.let { CommunitiesEntry.fromOf(it) }.orEmpty()
     FilePage(arg, name, ending, listOf("Bookmarked", from).filter { it.isNotBlank() }.joinToString(" · "), host.back,
         onAttempt = { Alarm.ring(pid, at, it) },
+        supplies = { page -> FileBytes.supplies(host.vm.getApplication(), pid, at, page) },
         bytes = {
             kept?.let { SpaceFiles.read(it.id) } ?: run {
                 val p = Seen.publications[pid] ?: Seen.keep(Api.publication(pid))
@@ -97,7 +98,7 @@ private fun BookmarkedPage(host: CommunitiesHost, arg: String) {
 
 @Composable
 private fun FilePage(
-    key: String, name: String, ending: String, line: String, back: () -> Unit, onAttempt: (String) -> Unit = {}, bytes: suspend () -> ByteArray,
+    key: String, name: String, ending: String, line: String, back: () -> Unit, onAttempt: (String) -> Unit = {}, supplies: suspend (ByteArray) -> Supplies, bytes: suspend () -> ByteArray,
     menu: @Composable (open: Boolean, onClose: () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
@@ -105,7 +106,7 @@ private fun FilePage(
     val measurer = rememberTextMeasurer(0)
     val file = remember(key) { OpenedFile(key, ending, onAttempt) }
     var options by remember { mutableStateOf(false) }
-    LaunchedEffect(file) { file.open(context, measurer, density, bytes) }
+    LaunchedEffect(file) { file.open(context, measurer, density, supplies, bytes) }
     DisposableEffect(file) { onDispose { file.close() } }
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -124,14 +125,26 @@ private fun FilePage(
     }
 }
 
+/** The code box's preview: what was made, running in the same sealed box as any opened file. */
+@Composable
+internal fun CodePreview(made: MadeCode, onProblem: (String) -> Unit, onBrought: (Supplies) -> Unit, onRefused: (String) -> Unit) {
+    val file = remember(made) { OpenedFile("preview", made.ending).also { it.onCodeError = onProblem; it.onRefused = onRefused } }
+    PreviewStage(file, made.bytes, onBrought)
+}
+
 /** What pasted text or code makes, before it is kept. Code runs in the same sealed box as any opened file. */
 @Composable
 internal fun PastePreview(ending: String, body: String, onProblem: (String) -> Unit) {
+    val file = remember(ending, body) { OpenedFile("preview", ending).also { it.onCodeError = onProblem } }
+    PreviewStage(file, remember(file) { body.toByteArray() })
+}
+
+@Composable
+private fun PreviewStage(file: OpenedFile, bytes: ByteArray, onBrought: (Supplies) -> Unit = {}) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(0)
-    val file = remember(ending, body) { OpenedFile("preview", ending).also { it.onCodeError = onProblem } }
-    LaunchedEffect(file) { file.open(context, measurer, density) { body.toByteArray() } }
+    LaunchedEffect(file) { file.open(context, measurer, density, { p -> Suppliers.gather(context, p).also(onBrought) }) { bytes } }
     DisposableEffect(file) { onDispose { file.close() } }
-    BoxWithConstraints(Modifier.fillMaxSize()) { FileStage(file, 0f, maxWidth, maxHeight, "Your ${if (ending == "txt") "text" else "code"}", Modifier.fillMaxSize().padding(vertical = if (file.live) 0.dp else 4.dp)) }
+    BoxWithConstraints(Modifier.fillMaxSize()) { FileStage(file, if (file.live) 1f else 0f, maxWidth, maxHeight, if (file.live) "Your code" else "Your text", Modifier.fillMaxSize().padding(vertical = if (file.live) 0.dp else 4.dp)) }
 }

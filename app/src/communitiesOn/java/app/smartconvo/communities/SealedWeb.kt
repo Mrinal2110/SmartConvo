@@ -33,8 +33,9 @@ import java.util.UUID
  * which is meant to hold if another fails:
  *
  *  1. Android runs page code in a separate process with no rights of its own; the app offers it no way to call in.
- *  2. The page gets a made-up address that only this class answers. Every other request is refused here.
- *  3. The page's own policy forbids the internet, inner pages from elsewhere, forms, pop-ups and message boxes, and makes the
+ *  2. The page gets a made-up address that only this class answers. Requests for the exact addresses in its [supplies] are
+ *     answered from that copy, and every other request is refused here. Nothing is ever fetched while a page runs.
+ *  3. The page's own policy forbids the internet apart from the names of its supplies, inner pages from elsewhere, forms, pop-ups and message boxes, and makes the
  *     page a stranger even to itself.
  *  4. Loading from the network is switched off, and the way out leads to a dead end ([deadEnd]).
  *  5. Call-style connections, which the policy doesn't cover, are taken away before any page code runs.
@@ -48,12 +49,17 @@ import java.util.UUID
 internal class SealedWeb(
     context: Context,
     made: ByteArray,
+    /** What the page names from the internet, fetched by its maker's phone when it was posted. */
+    private val supplies: Supplies = Supplies.NONE,
     private val opened: () -> Unit,
     /** The page was closed. [attempt] is what it tried on the phone, as the server names it, or null when it only hung. */
     private val stopped: (why: String, attempt: String?) -> Unit,
 ) : FrameLayout(context) {
     private val home = "https://f${UUID.randomUUID().toString().replace("-", "")}.invalid/"
-    private val page = withoutLinks(made)
+    /** The page itself, and its other files, which it asks for at its own address. */
+    private val split = OwnFiles.split(made)
+    private val own = split.second
+    private val page = withoutLinks(split.first, supplies, own)
     private val main: Handler = Handler(Looper.getMainLooper())
 
     private var answered = SystemClock.elapsedRealtime()
@@ -62,6 +68,8 @@ internal class SealedWeb(
 
     /** The first error the page's own code reported, for its maker's preview. */
     var onError: ((String) -> Unit)? = null
+    /** An outside address the page asked for and didn't get, for its maker's preview. */
+    var onRefused: ((String) -> Unit)? = null
     private val web = WebView(context)
 
     /** Python says so in the page's title once its code has ended. */
@@ -109,13 +117,14 @@ internal class SealedWeb(
         WebViewCompat.addDocumentStartJavaScript(web, BEFORE_THE_PAGE, setOf("*"))
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-                if (request.isForMainFrame && request.url.toString() == home) {
-                    WebResourceResponse("text/html", "utf-8", 200, "OK", HEADERS, ByteArrayInputStream(page))
-                } else refused()
+                if (request.isForMainFrame && request.url.toString().substringBefore('#') == home) whole(page)
+                else if (request.url.toString().startsWith(home)) ownFile(request)
+                else supplies.takeIf { request.method == "GET" }?.answer(request.url.toString())?.let(::given) ?: refused()
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 look(request.url.toString())
-                return true
+                // Another page of the same site opens in the same box, behind the same walls.
+                return !(request.isForMainFrame && leadsHome(request.url))
             }
 
             override fun onPageCommitVisible(view: WebView, url: String) {
@@ -134,6 +143,7 @@ internal class SealedWeb(
             override fun onConsoleMessage(m: ConsoleMessage): Boolean {
                 // The web viewer itself writes down what the page's policy refused. A page can't hide those lines.
                 ADDRESS.findAll(m.message()).forEach { look(it.value) }
+                if ("Content Security Policy" in m.message()) onRefused?.let { tell -> OUTSIDE.find(m.message())?.let { tell(it.groupValues[1]) } }
                 if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR && "favicon" !in m.message()) onError?.let { onError = null; it(m.message().take(160)) }
                 return true
             }
@@ -141,6 +151,25 @@ internal class SealedWeb(
         deadEnd()
         web.loadUrl(home)
         main.postDelayed(::check, CHECK_EVERY)
+    }
+
+    private fun whole(page: ByteArray) =
+        WebResourceResponse("text/html", "utf-8", 200, "OK", HEADERS + ("Content-Security-Policy" to policy(supplies, home.takeIf { !own.isEmpty })), ByteArrayInputStream(page))
+
+    private fun pathOf(url: android.net.Uri) = url.path.orEmpty()
+    private fun ownPage(url: android.net.Uri): Supply? =
+        if (own.isEmpty || !url.toString().startsWith(home)) null
+        else (own.answer(pathOf(url)) ?: own.answer(pathOf(url).trimEnd('/') + "/index.html"))?.takeIf { it.type == "text/html" }
+
+    /** A link to another page of the same folder, or back to the first one. */
+    private fun leadsHome(url: android.net.Uri) = !own.isEmpty && url.toString().startsWith(home) &&
+        (ownPage(url) != null || pathOf(url).let { it == "/" || it.endsWith(".html", true) || it.endsWith(".htm", true) })
+
+    /** One of the page's own files. Another whole page gets everything the first one gets: the policy, and no "link" tags. */
+    private fun ownFile(request: WebResourceRequest): WebResourceResponse {
+        if (request.method != "GET") return refused()
+        if (request.isForMainFrame) return ownPage(request.url)?.let { whole(withoutLinks(it.bytes, supplies, own)) } ?: whole(page)
+        return own.answer(pathOf(request.url))?.let(::given) ?: refused()
     }
 
     /**
@@ -234,10 +263,14 @@ internal class SealedWeb(
         private val PHONE_FILES = Regex("^file:/+(?:data|sdcard|storage|mnt|proc|system|etc|android_asset|android_res)(?:/|$)", RegexOption.IGNORE_CASE)
         private const val CHECK_EVERY = 1_000L
         private const val STUCK_AFTER = 6_000L
-        private const val POLICY = "default-src data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src data: blob:; frame-src 'none'; " +
+        private val OUTSIDE = Regex("'((?:https?|wss?)://[^'\\s]+)'")
+        /**
+         * The page may name its supplies, whole addresses only. Calls of its own (connect-src) stay shut also for those; they
+         * reach only [home], the made-up address where this class hands out the page's own files.
+         */
+        internal fun policy(s: Supplies, home: String? = null) = "default-src data: blob: 'unsafe-inline' 'unsafe-eval'${home?.let { " $it" }.orEmpty()}${s.policy}; connect-src data: blob:${home?.let { " $it" }.orEmpty()}; frame-src 'none'; " +
             "object-src 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types default; sandbox allow-scripts allow-forms"
         private val HEADERS = mapOf(
-            "Content-Security-Policy" to POLICY,
             "Permissions-Policy" to "camera=(), microphone=(), geolocation=(), clipboard-read=(), clipboard-write=(), display-capture=(), usb=(), serial=(), hid=(), midi=(), payment=(), publickey-credentials-get=()",
             "Referrer-Policy" to "no-referrer",
             "X-DNS-Prefetch-Control" to "off",
@@ -267,7 +300,11 @@ internal class SealedWeb(
             "const no=t=>(''+t).replace(/<([\\w.-]+:)?link(?![\\w-])/gi,'<meta');" +
             "try{trustedTypes.createPolicy('default',{createHTML:no,createScript:s=>s,createScriptURL:s=>s})}catch(e){}" +
             "const D=Document.prototype,mk=D.createElement,mkNS=D.createElementNS,isLink=n=>/(^|:)link$/i.test(''+n);" +
-            "D.createElement=function(n,o){n=''+n;return mk.call(this,isLink(n)?'meta':n,o)};" +
+            // A sheet the page adds while it runs comes in through a "style" tag. The policy still decides which ones.
+            "const sheet=d=>{const e=mk.call(d,'style'),v={href:'',rel:''},up=()=>{e.textContent=/stylesheet/i.test(v.rel)&&(/^(https:)?\\/\\//.test(v.href)||v.href&&!/^[\\w+.-]*:/.test(v.href))?'@import url('+v.href.replace(/[\\\\()'\"\\s<]/g,encodeURIComponent).replace(/[()']/g,c=>'%'+c.charCodeAt(0).toString(16))+');':''};" +
+            "for(const k of ['href','rel'])Object.defineProperty(e,k,{get:()=>v[k],set:x=>{v[k]=''+x;up()}});" +
+            "const sa=e.setAttribute;e.setAttribute=function(k,x){k=(''+k).toLowerCase();if(k in v){v[k]=''+x;up()}else sa.call(this,k,x)};return e};" +
+            "D.createElement=function(n,o){n=''+n;return isLink(n)?sheet(this):mk.call(this,n,o)};" +
             "D.createElementNS=function(u,n,o){n=''+n;return mkNS.call(this,u,isLink(n)?'meta':n,o)};" +
             "const CE=self.CustomElementRegistry&&CustomElementRegistry.prototype;if(CE){const d=CE.define;CE.define=function(n,c,o){if(o&&o.extends!==undefined)throw new TypeError('Not available here');return d.call(this,n,c)}}" +
             "try{delete self.XSLTProcessor}catch(e){}" +
@@ -281,6 +318,8 @@ internal class SealedWeb(
             // Message boxes are off, because a page could trap someone in them. The words show as a note in the page instead.
             "window.alert=t=>{const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;left:16px;right:16px;bottom:16px;padding:14px 16px;border-radius:12px;" +
             "background:#16181b;color:#fff;font:15px/1.4 sans-serif;z-index:2147483647';d.onclick=()=>d.remove();(document.body||document.documentElement).append(d);setTimeout(()=>d.remove(),5000)};" +
+            // Reading cookies fails for a stranger page, which would stop its code. It gets a memory of its own instead.
+            "{const c=new Map();try{Object.defineProperty(Document.prototype,'cookie',{get:()=>[...c].map(x=>x.join('=')).join('; '),set:t=>{const p=(''+t).split(';')[0],i=p.indexOf('=');if(i>0)c.set(p.slice(0,i).trim(),p.slice(i+1).trim())}})}catch(e){}}" +
             "for(const k of ['localStorage','sessionStorage']){const m=new Map(),f={getItem:n=>m.has(''+n)?m.get(''+n):null,setItem:(n,v)=>{m.set(''+n,''+v)}," +
             "removeItem:n=>{m.delete(''+n)},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null};" +
             "const s=new Proxy({},{get:(t,n)=>n in f?f[n]:n==='length'?m.size:m.has(n)?m.get(n):undefined,set:(t,n,v)=>(m.set(n,''+v),true)," +
@@ -292,16 +331,36 @@ internal class SealedWeb(
          * The maker's page with every "link" tag turned into one that does nothing. The things such tags bring in, like styles
          * and icons from the internet, are refused anyway. Read and sent as plain UTF-8, so another encoding can't hide a tag.
          */
-        fun withoutLinks(made: ByteArray): ByteArray {
+        fun withoutLinks(made: ByteArray, supplies: Supplies = Supplies.NONE, own: OwnFiles = OwnFiles.NONE): ByteArray {
             val text = when {
                 made.size > 1 && made[0] == 0xFF.toByte() && made[1] == 0xFE.toByte() -> String(made, Charsets.UTF_16LE)
                 made.size > 1 && made[0] == 0xFE.toByte() && made[1] == 0xFF.toByte() -> String(made, Charsets.UTF_16BE)
                 else -> made.decodeToString()
             }
-            return text.removePrefix("\uFEFF").replace(LINK, "<meta").toByteArray()
+            val whole = if (supplies.isEmpty && own.isEmpty) text else STYLE_LINK.replace(text) { styled(it.value, supplies, own) ?: it.value }
+            return whole.removePrefix("\uFEFF").replace(LINK, "<meta").toByteArray()
         }
 
         private val LINK = Regex("<(?:[\\w.-]+:)?link(?![\\w-])", RegexOption.IGNORE_CASE)
+
+        private val STYLE_LINK = Regex("<link\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*>", RegexOption.IGNORE_CASE)
+
+        /** A style sheet the box holds comes in another way than by a "link" tag, at the same place, so it looks the same. */
+        private fun styled(tag: String, supplies: Supplies, own: OwnFiles): String? {
+            if (!Gatherer.isStyle(tag)) return null
+            val link = Gatherer.attribute(tag, "href")?.trim()?.replace("&amp;", "&")?.let { if (it.startsWith("//")) "https:$it" else it } ?: return null
+            if (if (SCHEME.containsMatchIn(link)) supplies.answer(link) == null else own.find(link.substringBefore('?').substringBefore('#')) == null) return null
+            // Some pages load a sheet "for print" and turn it on once it is there. Here it is there at once.
+            val media = Gatherer.attribute(tag, "media")?.takeIf { Gatherer.attribute(tag, "onload") == null && MEDIA.matches(it) }.orEmpty()
+            val address = link.replace("\\", "%5C").replace("(", "%28").replace(")", "%29").replace("'", "%27").replace("\"", "%22").replace(" ", "%20").replace("<", "%3C")
+            return "<style>@import url($address) $media;</style>"
+        }
+        private val SCHEME = Regex("^[\\w+.-]*:")
+        private val MEDIA = Regex("[\\w\\s():.,-]{1,120}")
+
+        private fun given(s: Supply) = WebResourceResponse(s.type, if (s.type.startsWith("text/") || "javascript" in s.type) "utf-8" else null, 200, "OK", GIVEN, ByteArrayInputStream(s.bytes))
+        /** The page is a stranger even to itself, so fonts and modules need this to be let in. */
+        private val GIVEN = mapOf("Access-Control-Allow-Origin" to "*", "X-Content-Type-Options" to "nosniff")
 
         private fun refused() = WebResourceResponse("text/plain", "utf-8", 403, "Refused", emptyMap(), ByteArrayInputStream(ByteArray(0)))
     }

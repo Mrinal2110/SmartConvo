@@ -72,7 +72,7 @@ internal fun readDest(vm: AppViewModel, docId: String): Dest =
 val HOME_DECK: Boolean get() = app.smartconvo.communities.CommunitiesEntry.ENABLED
 
 const val TAB_SPACE = 0
-private val PASTE get() = if (HOME_DECK) "Paste text or code" else "Paste text"
+private val PASTE get() = if (HOME_DECK) "Your code" else "Paste text"
 const val TAB_HOME = 1
 const val TAB_COMMUNITY = 2
 
@@ -236,7 +236,7 @@ fun MainScreen(vm: AppViewModel) {
                 }
                 Spacer(Modifier.height(6.dp))
                 AddChoice(app.smartconvo.R.drawable.nk_file, "Add file", if (HOME_DECK) "Documents, pictures, web pages, code" else "PDF, Word, Excel, CSV, slides or EPUB") { adding = false; picker.launch(ADD_MIMES) }
-                AddChoice(app.smartconvo.R.drawable.nk_paste, PASTE, "Turn what you copied into a file") { adding = false; pasting = true }
+                AddChoice(app.smartconvo.R.drawable.nk_paste, PASTE, if (HOME_DECK) "Paste it, or add your files or folder" else "Turn what you copied into a file") { adding = false; pasting = true }
                 AddChoice(app.smartconvo.R.drawable.nk_folder, "Follow folder", "Downloads, Documents or WhatsApp: new files come in by themselves") { adding = false; folderPicker.launch(null) }
             }
         }
@@ -246,9 +246,12 @@ fun MainScreen(vm: AppViewModel) {
         onDismissRequest = { feedSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
     ) { FeedSheet(onClose = { feedSheet = false }) { feedSheet = false; backStack.retainAll { it == Dest.Tabs }; go(TAB_HOME) } }
-    if (pasting) PasteSheet(onClose = { pasting = false }) { kind, name, body ->
+    if (pasting && app.smartconvo.communities.CommunitiesEntry.ENABLED) app.smartconvo.communities.CommunitiesEntry.CodeBoxSheet(
+        vm, onClose = { pasting = false }, onKept = { go(TAB_SPACE) }, onPost = { id -> host.open("publish", "|space=$id") },
+    )
+    else if (pasting) PasteSheet(onClose = { pasting = false }) { _, name, body ->
         pasting = false
-        if (kind == Paste.TEXT) vm.importText(name, body.orEmpty()) else app.smartconvo.communities.CommunitiesEntry.keepCode(name, kind.ending, body.orEmpty())
+        vm.importText(name, body.orEmpty())
         go(TAB_SPACE)
     }
     SpaceEditSheet(vm)

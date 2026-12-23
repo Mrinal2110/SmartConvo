@@ -84,7 +84,7 @@ import org.json.JSONObject
 /** What a file is once it is open. Its code is never shown, only what it makes. */
 internal sealed interface Shown {
     /** A web page, or Python and JavaScript wrapped in one. It runs in the sealed box. */
-    class Live(val page: ByteArray) : Shown
+    class Live(val page: ByteArray, val supplies: Supplies) : Shown
     class Pictures(val pages: PagePictures) : Shown
     class Picture(val image: Drawable) : Shown
     class Written(val pages: List<WrittenPage>) : Shown
@@ -107,13 +107,15 @@ internal class OpenedFile(val key: String, private val ending: String, private v
         private set
     /** Told the first error in the code, for the preview of something just pasted. */
     var onCodeError: ((String) -> Unit)? = null
+    /** Told an outside address the page asked for and didn't get, for the preview. */
+    var onRefused: ((String) -> Unit)? = null
     /** What a tap on a page does while it is small. */
     var onTap by mutableStateOf<(() -> Unit)?>(null)
     val pager = PagerState { pageCount }
     val pageCount get() = when (val s = shown) { is Shown.Pictures -> s.pages.count; is Shown.Written -> s.pages.size; null -> 0; else -> 1 }
     val live get() = runsCode(ending)
 
-    suspend fun open(context: Context, measurer: TextMeasurer, density: Density, bytes: suspend () -> ByteArray) {
+    suspend fun open(context: Context, measurer: TextMeasurer, density: Density, supplies: suspend (page: ByteArray) -> Supplies = { Supplies.NONE }, bytes: suspend () -> ByteArray) {
         if (shown != null) return
         problem = null
         madeAt = density.density
@@ -121,7 +123,10 @@ internal class OpenedFile(val key: String, private val ending: String, private v
             if (live && !SealedWeb.canRunCode(context)) { problem = SealedWeb.TOO_OLD; return }
             val data = bytes()
             when {
-                live -> shown = Shown.Live(withContext(Dispatchers.Default) { livePage(context, ending, data) })
+                live -> {
+                    val page = withContext(Dispatchers.Default) { livePage(context, ending, data) }
+                    shown = Shown.Live(page, if (ending == "py") Supplies.NONE else supplies(page))
+                }
                 ending == "pdf" -> { val pdf = SealedPdf.open(context, data); shown = Shown.Pictures(pdf) }
                 isPicture(ending) -> shown = Shown.Picture(withContext(Dispatchers.Default) { pictureOf(context, data) })
                 else -> {
@@ -224,7 +229,7 @@ private fun Live(f: OpenedFile, s: Shown.Live, grown: Float, fullWide: Dp, fullH
     val big = grown > 0f
     val from = web?.smallScale ?: 1f
     AndroidView(
-        factory = { c -> SealedWeb(c, s.page, opened = {}, stopped = f::stopped).also { web = it; it.onError = f.onCodeError } },
+        factory = { c -> SealedWeb(c, s.page, s.supplies, opened = {}, stopped = f::stopped).also { web = it; it.onError = f.onCodeError; it.onRefused = f.onRefused } },
         update = { it.big = big },
         onRelease = { it.close() },
         modifier = (if (big) Modifier.requiredSizeFromTop(fullWide, fullHigh) else Modifier.fillMaxSize())
@@ -337,7 +342,7 @@ internal fun FileThumb(f: OpenedFile, wide: Dp, high: Dp, name: String, type: St
                 var web by remember(s) { mutableStateOf<SealedWeb?>(null) }
                 DisposableEffect(s) { onDispose { web?.sleep(true) } }
                 AndroidView(
-                    factory = { c -> SealedWeb(c, s.page, opened = {}, stopped = f::stopped).also { web = it; it.big = true } }, onRelease = { it.close() },
+                    factory = { c -> SealedWeb(c, s.page, s.supplies, opened = {}, stopped = f::stopped).also { web = it; it.big = true } }, onRelease = { it.close() },
                     modifier = Modifier.requiredSizeFromTop(full, high / k).graphicsLayer { scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0.5f, 0f) }.semantics { contentDescription = "$name, running" },
                 )
             }

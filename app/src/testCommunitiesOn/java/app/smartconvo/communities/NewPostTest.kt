@@ -138,17 +138,17 @@ class NewPostTest {
         show(); page()
         listOf(file("Birthday_invite.html", invite), file("Shop opening notes.txt", notes), file("style.css", "h1 { color: red }".toByteArray()), file("game.js", "let n = 0".toByteArray())).forEach(NewPost::add)
         wait(15); shot("files")
-        tap("Upload"); rule.onNodeWithText("Tap the main file first").assertExists()
-        rule.onNodeWithContentDescription("Birthday invite, tap to open this first").performClick(); wait()
-        rule.onNodeWithText("Birthday invite opens first.").assertExists(); shot("main")
+        // Nobody is asked which file is the main one.
+        rule.onNodeWithText("Tap the main file first").assertDoesNotExist()
         hold = java.util.concurrent.CountDownLatch(1)
         tap("Upload"); shot("uploading"); rule.onNodeWithText("Cancel").assertExists()
         hold!!.countDown(); hold = null; wait(20); shot("uploaded"); later(800)
         val found = NewPost.tags.size; assertTrue("${NewPost.tags}", found in 2..8 && "web pages" in NewPost.tags); shot("ready")
-        // The styles and scripts are inside the page now, so two files go up: the page and the notes.
+        // The style and the script travel inside the page, so two files go up: the page and the notes.
         assertEquals(2, sent.size)
-        val page = sent[0].decodeToString()
-        assertTrue(page, "<style>h1 { color: red }</style>" in page && "let n = 0</script>" in page && "style.css" !in page)
+        val (page, own) = OwnFiles.split(sent[0])
+        assertEquals(invite.decodeToString(), page.decodeToString())
+        assertEquals("h1 { color: red }", own.answer("style.css")?.bytes?.decodeToString()); assertEquals("let n = 0", own.answer("game.js")?.bytes?.decodeToString())
         assertEquals(true, asked.first { it.second == "/me/publications" }.third!!.let { it.getString("title") == "Birthday invite" && it.getJSONArray("files").length() == 1 })
         tap("Post"); rule.onNodeWithText("Say something about it first").assertExists()
         NewPost.description = "An invite you can open and change."; wait(2)
@@ -166,7 +166,7 @@ class NewPostTest {
         val said = asked.last { it.second.endsWith("/publish") }.third!!
         assertEquals("tara turns five", said.getJSONArray("hashtags").getString(0)); assertEquals("tara turns five", said.getString("my_hashtag"))
         assertTrue(NewPost.items.isEmpty())
-        assertEquals("the page, its style and its script are in My Space, posted", setOf("Birthday invite", "style", "game"), SpaceFiles.rows.map { it.name }.toSet())
+        assertEquals("the page is in My Space as one file, posted", setOf("Birthday invite"), SpaceFiles.rows.map { it.name }.toSet())
         assertTrue(SpaceFiles.rows.all { Posted.of[it.id] == "n1" })
     }
 

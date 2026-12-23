@@ -523,3 +523,25 @@ def test_a_name_changes_only_a_few_times_a_day(crowd):
     assert save("Nila F") == 429 and save("Nila E", "nila_other") == 429
     assert who.get("/me/profile").json()["name"] == "Nila E"
     assert save("Nila E") == 200
+
+
+@emulated
+def test_a_page_brings_its_tools_along(crowd):
+    ravi, meena, reader = crowd["ravi"], crowd["meena"], crowd["reader"]
+    packet = zipped("list.json", "0")
+    files = (("Tools.html", "text/html", PAGE + b"<!-- tools -->"), ("Words.txt", "text/plain", b"Rain on the roof, all night."))
+    pid = start(ravi, *files, rights_confirmed=True).json()["publication"]["id"]
+    put = lambda who, data, file=0, at=pid: who.client.put(f"/v1/c/publications/{at}/supplies?file={file}", headers=who.h(), content=data).status_code  # noqa: E731
+    assert put(meena, packet) == 404                                # somebody else's post
+    assert put(ravi, b"not a packet") == 422 and put(ravi, zipped("0")) == 422 and put(ravi, zipped("list.json", "../x")) == 422
+    assert put(ravi, packet, 1) == 422 and put(ravi, packet, 2) == 404  # words bring nothing; no such file
+    assert put(ravi, packet) == 200
+    assert reader.get(f"/publications/{pid}/supplies").status_code == 404  # still a draft
+    assert send(ravi, pid, *files) == [200, 200] and ravi.post(f"/publications/{pid}/publish").status_code == 200
+    assert reader.get(f"/publications/{pid}/supplies").json()["url"] and reader.get(f"/publications/{pid}/supplies?file=1").status_code == 404
+    assert put(ravi, packet) == 409                                 # a post that is out doesn't change
+    be = crowd["be"]
+    row = be.db.collection("publications").document(pid).get().to_dict()
+    path = f"communities/{row['community_id']}/publications/{pid}/supplies-0"
+    assert be.read_blob(path, 1 << 20) == packet
+    assert ravi.delete(f"/publications/{pid}").status_code == 200 and be.read_blob(path, 1 << 20) is None
