@@ -420,8 +420,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Imports a file that arrived as bytes (a community publication). [onDone] gets the new document id, or null. */
-    fun importBytes(name: String, bytes: ByteArray, onDone: (String?) -> Unit) =
-        importOne(name, { bytes.size.toLong() }, { bytes.inputStream() }, null, onDone)
+    /** [quiet]: no drawer comes down for it, because the page it was asked for on shows how it goes. */
+    fun importBytes(name: String, bytes: ByteArray, quiet: Boolean = false, onDone: (String?) -> Unit) =
+        importOne(name, { bytes.size.toLong() }, { bytes.inputStream() }, null, onDone, auto = quiet)
 
     private fun importOne(name: String, sizeOf: () -> Long, open: () -> java.io.InputStream?, replaceDocId: String?, onDone: ((String?) -> Unit)?, auto: Boolean = false) {
         val lib = library ?: run { onDone?.invoke(null); return }

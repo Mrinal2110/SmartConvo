@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.entryProvider
@@ -136,7 +137,8 @@ fun MainScreen(vm: AppViewModel) {
     ) {
         NavDisplay(
             backStack = backStack,
-            modifier = Modifier.behindPanel(),
+            // Under an opened file the page can't be reached by a screen reader either.
+            modifier = Modifier.behindPanel().then(if (Covered.list.isEmpty()) Modifier else Modifier.clearAndSetSemantics {}),
             onBack = { pop() },
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
             // 300 ms slides instead of the library's 700 ms cross-fade: forward comes in from the right, back goes out
@@ -155,7 +157,7 @@ fun MainScreen(vm: AppViewModel) {
                     CompositionLocalProvider(LocalDockSpace provides if (typing) 0.dp else DOCK_SPACE) {
                         Box(Modifier.fillMaxSize().countTaps()) {
                             // A bookmark says "Added" in the bar while Home and the bar are what is on screen.
-                            val homeUp = HOME_DECK && !typing && pager.settledPage == TAB_HOME && BehindPanel.open == 0
+                            val homeUp = HOME_DECK && !typing && pager.settledPage == TAB_HOME && BehindPanel.open == 0 && Covered.list.isEmpty()
                             androidx.compose.runtime.DisposableEffect(homeUp) { DockFilter.onHome = homeUp; onDispose { DockFilter.onHome = false } }
                             if (vm.busy) LaunchHold(Modifier.align(Alignment.Center))
                             else if (vm.loadError != null) LoadFailed(vm.loadError!!, Modifier.align(Alignment.Center)) { vm.retryOpen() }
@@ -219,6 +221,7 @@ fun MainScreen(vm: AppViewModel) {
             },
         )
     }
+    Covers()
     UndoBar()
     if (adding) {
         Panel(

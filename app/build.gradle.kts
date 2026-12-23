@@ -75,6 +75,8 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
                 "        <meta-data android:name=\"google_analytics_default_allow_ad_storage\" android:value=\"false\" />\n" +
                 "        <meta-data android:name=\"google_analytics_default_allow_ad_user_data\" android:value=\"false\" />\n" +
                 "        <meta-data android:name=\"google_analytics_default_allow_ad_personalization_signals\" android:value=\"false\" />\n" +
+            // Draws other people's PDFs in a process with no rights of its own.
+            "        <service android:name=\"app.smartconvo.communities.PdfDrawing\" android:exported=\"false\" android:isolatedProcess=\"true\" android:process=\":pdf\" />\n" +
             "        <service android:name=\"app.smartconvo.communities.PushService\" android:exported=\"false\">\n" +
                 "            <intent-filter><action android:name=\"com.google.firebase.MESSAGING_EVENT\" /></intent-filter>\n" +
                 "        </service>\n    </application>",
@@ -159,6 +161,7 @@ android {
     // Screenshots of the Community pages (with a fake server) exist only in the Community build.
     if (communities) sourceSets["test"].java.srcDir("src/testCommunitiesOn/java")
     if (communities) sourceSets["main"].manifest.srcFile(communitiesManifest)
+    if (communities) sourceSets["main"].assets.srcDir("src/communitiesOn/assets")
     // The sample documents shared with the engine's JVM suite (testdata/).
     sourceSets["androidTest"].assets.srcDir(rootProject.file("testdata"))
     packaging {
@@ -201,6 +204,7 @@ dependencies {
         // BoM 34.0.0: newer Firebase libraries are built with Kotlin 2.4 metadata; this app compiles with Kotlin 2.2.
         implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
         implementation("com.google.firebase:firebase-auth")
+        implementation("androidx.webkit:webkit:1.13.0") // the sealed box that posted web pages and code run in
         implementation("com.google.firebase:firebase-messaging")
         implementation("com.google.firebase:firebase-analytics")
         implementation("androidx.lifecycle:lifecycle-process:2.9.4") // send queued usage events when the app leaves the screen

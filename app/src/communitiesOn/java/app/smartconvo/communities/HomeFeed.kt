@@ -199,7 +199,7 @@ internal fun extOf(kind: String, mime: String?): String {
         m.contains("spreadsheetml") -> "XLSX"; m == "application/vnd.ms-excel" -> "XLS"
         m.contains("presentationml") -> "PPTX"; m == "application/vnd.ms-powerpoint" -> "PPT"
         m.contains("rtf") -> "RTF"; m == "text/plain" -> "TXT"
-        m == "image/jpeg" -> "JPEG"; m == "image/png" -> "PNG"; m == "image/webp" -> "WEBP"; m == "image/gif" -> "GIF"; m == "text/html" -> "HTML"; m == "text/x-python" -> "PY"; m == "application/json" -> "JSON"; m.startsWith("image/") -> "IMAGE"
+        m == "image/jpeg" -> "JPEG"; m == "image/png" -> "PNG"; m == "image/webp" -> "WEBP"; m == "image/gif" -> "GIF"; m == "text/html" -> "HTML"; m == "text/x-python" -> "PY"; m.endsWith("/javascript") -> "JS"; m == "text/css" -> "CSS"; m == "text/markdown" -> "MD"; m == "application/json" -> "JSON"; m.startsWith("image/") -> "IMAGE"
         else -> kind.uppercase().take(5).ifBlank { "FILE" }
     }
     return e
@@ -208,12 +208,17 @@ internal fun extOf(kind: String, mime: String?): String {
 /** A post's files, main file first; an older cloud (no list) or a text update is one file. */
 internal fun filesOf(p: Publication): List<PostFile> = p.files.ifEmpty { listOf(PostFile(0, p.title, p.mime, p.size, p.pages)) }
 
+/** The ending a file of this type has, as the cloud's own list (rules.MIME) has it. */
+internal fun endingOf(mime: String?): String = when (mime) {
+    "application/pdf" -> "pdf"; "text/plain" -> "txt"; "image/jpeg" -> "jpg"; "image/png" -> "png"; "image/webp" -> "webp"; "image/gif" -> "gif"
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
+    "text/html" -> "html"; "text/x-python" -> "py"; "text/javascript", "application/javascript" -> "js"; "text/css" -> "css"
+    "application/json" -> "json"; "text/markdown" -> "md"; else -> "bin"
+}
+
 /** A file name with its extension, for adding a downloaded file to My Space. */
 internal fun nameWithExt(name: String, mime: String?): String {
-    val ext = when (mime) {
-        "application/pdf" -> "pdf"; "text/plain" -> "txt"; "image/jpeg" -> "jpg"; "image/png" -> "png"
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"; else -> "bin"
-    }
+    val ext = endingOf(mime)
     val clean = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().take(80).ifEmpty { "File" }
     return if (clean.lowercase().endsWith(".$ext")) clean else "$clean.$ext"
 }
@@ -523,7 +528,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                     ) { FeedCard(
                         h, look, ink, keywords = keywords,
                         marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost")),
-                        onOpen = { gated { detail = h; detailFile = 0 } }, onSource = if (PlanGate.communityLocked && !homeLocked) null else ({ gated { host.open("community", h.p.communityId) } }),
+                        onOpen = { gated { detail = h; detailFile = h.p.mainFile } }, onSource = if (PlanGate.communityLocked && !homeLocked) null else ({ gated { host.open("community", h.p.communityId) } }),
                         onFile = { f -> gated { detail = h; detailFile = f.index } }, onSave = { f -> gated { Saves.toggle(h.p, f) } },
                         onUseful = { gated { toggleMark(h.p, "useful") } }, onRepost = { gated { toggleMark(h.p, "repost") } },
                     ) }
@@ -580,17 +585,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
     }
 
     detail?.let { h ->
-        app.smartconvo.ui.Panel(
-            onDismissRequest = { detail = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-        ) {
-            DetailSheet(
-                h, detailFile, look, host, ink,
-                marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost")),
-                onUseful = { toggleMark(h.p, "useful") }, onRepost = { toggleMark(h.p, "repost") },
-                open = { r, id -> detail = null; host.open(r, id) },
-            )
-        }
+        app.smartconvo.ui.Cover { OpenPost(host, h.p, detailFile, open = { r, id -> host.open(r, id) }) { detail = null } }
     }
 
     if (picking) app.smartconvo.ui.Panel(
@@ -652,7 +647,7 @@ private fun FeedCard(
             maxLines = look.descLines.coerceAtLeast(4), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
         Column(Modifier.padding(top = 8.dp)) {
             val files = filesOf(p)
-            val f = files.first()
+            val f = files.firstOrNull { it.index == p.mainFile } ?: files.first()
             // Several files show as one big number (Bru, 22 Dec): a tap opens them all from the bottom, and the post
             // never changes size. One file shows its name, type, pages and a bookmark.
             if (files.size > 1) Row(
@@ -854,43 +849,6 @@ private fun EndText(title: String, body: String, ink: FeedInk, boxed: Boolean = 
     ) {
         Text(title, color = Muted, fontWeight = FontWeight.Bold, fontSize = 15.sp, fontFamily = Serif, textAlign = TextAlign.Center)
         Text(body, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
-    }
-}
-
-/**
- * The post sheet: the author row (tap opens the community), the description and hashtags, the post's files with the
- * details of the one picked ([PostFiles]: Read, Save, and Download when the owner allows it), then the bulb and Repost.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DetailSheet(
-    h: HomePost, start: Int, look: HomeLook, host: CommunitiesHost, ink: FeedInk, marks: CardMarks,
-    onUseful: () -> Unit, onRepost: () -> Unit, open: (String, String) -> Unit,
-) {
-    val p = h.p
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-        Row(Modifier.fillMaxWidth().pressable(label = "Open ${p.communityName}") { open("community", p.communityId) }.padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.communityName, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false))
-                    Verified(p.verified)
-                }
-                Text(ago(p.publishedAt), fontSize = 12.sp, color = Muted)
-            }
-        }
-        if (p.description.isNotBlank()) Text(p.description, fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, modifier = Modifier.padding(top = 12.dp))
-        val tags = tagsOf(h)
-        if (tags.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            tags.forEach { t -> Text(Keywords.tag(t), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Muted,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) }
-        }
-        PostFiles(host, p, Modifier.padding(top = 16.dp), start) { file -> open("read", "${p.id}|$file") }
-        Row(Modifier.padding(top = 12.dp).fillMaxWidth().offset(x = (-7).dp), verticalAlignment = Alignment.CenterVertically) {
-            FxAction(Fx.USEFUL, marks.useful, if (look.showCounts) marks.usefulCount else null, look, ink, p.id, onClick = onUseful)
-            FxAction(Fx.REPOST, marks.reposted, if (look.showCounts) marks.repostCount else null, look, ink, p.id, onClick = onRepost)
-        }
     }
 }
 

@@ -92,13 +92,15 @@ internal sealed interface Piece {
 }
 
 /** The file as it was laid out: passages and tables in order. Empty rows and columns are left out. */
-internal fun pieces(d: DocumentRevision): List<Piece> {
+internal fun pieces(d: DocumentRevision): List<Piece> = pieces(d.blocks)
+
+internal fun pieces(blocks: List<app.smartconvo.engine.Block>): List<Piece> {
     val out = mutableListOf<Piece>()
     var i = 0
-    while (i < d.blocks.size) {
-        val b = d.blocks[i]
+    while (i < blocks.size) {
+        val b = blocks[i]
         if (b.kind == BlockKind.CELL && b.locator.table != null) {
-            val cells = d.blocks.drop(i).takeWhile { it.kind == BlockKind.CELL && it.locator.table == b.locator.table && it.locator.page == b.locator.page }
+            val cells = blocks.drop(i).takeWhile { it.kind == BlockKind.CELL && it.locator.table == b.locator.table && it.locator.page == b.locator.page }
             val filled = cells.filter { it.text.isNotBlank() }
             val cols = filled.mapNotNull { it.locator.column }.distinct().sorted()
             val rows = filled.groupBy { it.locator.row ?: 0 }.toSortedMap()

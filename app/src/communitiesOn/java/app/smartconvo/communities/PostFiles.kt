@@ -63,6 +63,15 @@ internal object Downloads {
     val running = mutableStateMapOf<String, Boolean>()
     val problems = mutableStateMapOf<String, String>()
 
+    /** Documents that join the library, where they can be searched and read aloud. */
+    private val READ_HERE = setOf("pdf", "txt", "docx", "md")
+
+    private fun done(p: Publication, f: PostFile) {
+        running.remove("${p.id}|${f.index}")
+        Saves.keepWith(p, f)
+        if (running.isEmpty()) app.smartconvo.ui.UndoNote.show("Saved on this phone")
+    }
+
     fun start(vm: AppViewModel, p: Publication, f: PostFile) {
         val key = "${p.id}|${f.index}"
         if (key in running) return
@@ -70,13 +79,14 @@ internal object Downloads {
         problems.remove(key)
         scope.launch {
             try {
-                val done: (String?) -> Unit = { docId ->
-                    running.remove(key)
-                    if (docId == null) problems[key] = "This file couldn't be kept on this phone."
-                    else Links.save(Link(p.id, docId, p.sha256, f.name, p.communityName, f.index))
+                val got = if (p.kind == "text") PickedFile(p.title + ".txt", "text/plain", Api.download(p)) else Api.downloadFile(p, f.index).let { PickedFile(nameWithExt(it.name, it.mime), it.mime, it.bytes) }
+                /** Kept just as it is: a picture, a web page, code, or a document dore can't read. */
+                suspend fun asItIs() { SpaceFiles.add(f.name, if (p.kind == "text") "text/plain" else got.mime, got.bytes, key); done(p, f) }
+                if (endingOf(got.mime) !in READ_HERE) asItIs()
+                else vm.importBytes(got.name, got.bytes, quiet = true) { docId ->
+                    if (docId == null) scope.launch { runCatching { asItIs() }.onFailure { running.remove(key); problems[key] = "This file couldn't be kept on this phone." } }
+                    else { Links.save(Link(p.id, docId, p.sha256, f.name, p.communityName, f.index)); done(p, f) }
                 }
-                if (p.kind == "text") vm.importText(p.title, Api.download(p).decodeToString(), done)
-                else Api.downloadFile(p, f.index).let { vm.importBytes(nameWithExt(it.name, it.mime), it.bytes, done) }
             } catch (e: Exception) {
                 running.remove(key)
                 problems[key] = (e as? ApiError)?.message ?: "Can't reach DoRe right now. Check your connection and try again."
@@ -90,12 +100,12 @@ internal const val GONE = "No longer available"
 
 /** For the community's admin: takes one file out of the post for everyone. It can't be undone, so it asks first. */
 @Composable
-private fun DeleteFile(p: Publication, f: PostFile) {
+internal fun DeleteFile(p: Publication, f: PostFile) {
     var asking by remember(p.id, f.index) { mutableStateOf(false) }
     var busy by remember(p.id, f.index) { mutableStateOf(false) }
     var error by remember(p.id, f.index) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    Box(Modifier.padding(top = 8.dp).height(48.dp).pressable(label = "Delete this file", enabled = !busy) { asking = true }, contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.height(48.dp).pressable(label = "Delete this file", enabled = !busy) { asking = true }, contentAlignment = Alignment.CenterStart) {
         Text(if (busy) "Deleting" else "Delete this file", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Danger)
     }
     error?.let { Text(it, fontSize = 13.sp, color = Danger) }

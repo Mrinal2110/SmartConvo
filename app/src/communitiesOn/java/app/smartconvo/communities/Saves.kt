@@ -102,6 +102,12 @@ internal object Saves {
         return { set(row, on = true, offerUndo = false) }
     }
 
+    private fun leaveCopy(pid: String, file: Int): (() -> Unit)? =
+        Links.forFile(pid, file)?.docId?.let { hideCopy?.invoke(it) } ?: SpaceFiles.forFile(pid, file)?.let { SpaceFiles.hide(it.id) }
+
+    /** A download is kept in My Space, so its file is bookmarked too. It says nothing: the download has its own words. */
+    fun keepWith(p: Publication, f: PostFile) { if (!has(p.id, f.index)) set(rowOf(p, f), on = true, offerUndo = false) }
+
     fun remove(id: String) { rows.firstOrNull { it.id == id }?.let { set(it, false) } }
 
     private fun rowOf(p: Publication, f: PostFile, at: Long = System.currentTimeMillis()) =
@@ -114,7 +120,7 @@ internal object Saves {
         changes++
         keep()
         // Without its bookmark the file leaves My Space, so a copy downloaded to this phone goes with it.
-        val copyBack = if (!on && offerUndo) Links.forFile(row.pid, row.file)?.docId?.let { hideCopy?.invoke(it) } else null
+        val copyBack = if (!on && offerUndo) leaveCopy(row.pid, row.file) else null
         if (offerUndo) {
             // Bookmarked again at once: the downloaded copy comes back with it.
             if (on) copies.remove(row.id)?.invoke() else if (copyBack != null) copies[row.id] = copyBack

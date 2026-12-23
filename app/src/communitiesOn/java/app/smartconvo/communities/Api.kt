@@ -115,6 +115,12 @@ data class Publication(
     val files: List<PostFile> = emptyList(),
     /** The publisher lets readers ask dore about it. Kept from the server; nothing asks while answering is parked. */
     val allowAsk: Boolean = true,
+    /** Posted on the person's own page: [communityHandle] is their @username and [communityName] their name. */
+    val personal: Boolean = false,
+    /** The poster's own hashtag it was posted in, if any. */
+    val myHashtag: String? = null,
+    /** The file that opens first, picked by the poster. */
+    val mainFile: Int = 0,
 )
 
 /** Which uploads I marked Useful or reposted (GET /me/marks), for the icons on a new phone. Bookmarks are in [Saves]. */
@@ -244,6 +250,8 @@ object Api {
 
     /** Tests only: answers calls instead of the server (screenshots of the Community pages). */
     @Volatile internal var fake: ((method: String, path: String, body: JSONObject?) -> JSONObject)? = null
+    /** Tests only: what a download link gives. */
+    @Volatile internal var fakeBytes: ((url: String) -> ByteArray)? = null
 
     /**
      * One server call. On a weak signal it gives up sooner than before (it could spin for two minutes): shorter
@@ -357,7 +365,7 @@ object Api {
                 f.intOrNull("tables"), f.intOrNull("pictures"), f.optInt("saves"), f.optBoolean("gone"),
             )
         },
-        o.optBoolean("allow_ask", true),
+        o.optBoolean("allow_ask", true), o.optBoolean("personal"), o.str("my_hashtag"), o.optInt("main_file"),
     )
 
     private fun discussion(o: JSONObject) = Discussion(
@@ -696,6 +704,11 @@ object Api {
     /** I opened this file: each person counts once, and only the number is ever shown. */
     suspend fun view(id: String, file: Int) { call("PUT", "/publications/$id/view?file=$file") }
 
+    /** The alarm: a posted file (or my own, [id] null) tried to leave the sealed box. dore already closed it. */
+    suspend fun blocked(id: String?, file: Int, kind: String) {
+        call("POST", "/blocked", JSONObject().put("publication_id", id ?: JSONObject.NULL).put("file", file).put("kind", kind).put("app_version", BuildConfig.VERSION_NAME.take(20)))
+    }
+
     /** The bulb (Useful) or Repost, on or off; returns the upload's new count. */
     suspend fun mark(id: String, kind: String, on: Boolean): Int {
         require(kind == "useful" || kind == "repost")
@@ -937,6 +950,7 @@ object Api {
     }
 
     private suspend fun get(url: String): ByteArray = withContext(Dispatchers.IO) {
+        fakeBytes?.let { return@withContext it(url) }
         val conn = https(url)
         try {
             conn.connectTimeout = 15_000
