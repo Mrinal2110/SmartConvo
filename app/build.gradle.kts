@@ -172,6 +172,7 @@ android {
     sourceSets["main"].java.srcDir(if (communities) "src/communitiesOn/java" else "src/communitiesOff/java")
     // Screenshots of the Community pages (with a fake server) exist only in the Community build.
     if (communities) sourceSets["test"].java.srcDir("src/testCommunitiesOn/java")
+    if (communities) sourceSets["androidTest"].java.srcDir("src/androidTestCommunitiesOn/java")
     if (communities) sourceSets["main"].manifest.srcFile(communitiesManifest)
     if (communities) sourceSets["main"].assets.srcDir("src/communitiesOn/assets")
     if (communities) sourceSets["main"].res.srcDir("src/communitiesOn/res")

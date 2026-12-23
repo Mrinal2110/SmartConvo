@@ -1,0 +1,40 @@
+name: App on a test phone
+
+# Opens the Community build on a phone simulator: the finished, shrunk app starts, and somebody's web page or code runs
+# and stays in its box. No keys, no server: nothing is released and nobody is offered this build.
+on:
+  push:
+    branches: [ claude/round-2-design ]
+    paths: [ "app/src/androidTestCommunitiesOn/**", ".github/workflows/app-phone-check.yml", ".github/scripts/app-phone-check.sh" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        run: ./gradlew :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest -Pdore.communities=true -Psmartconvo.abis=x86_64 --console=plain
+      - name: Let the simulator use the machine's fast path
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Try it
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/scripts/app-phone-check.sh

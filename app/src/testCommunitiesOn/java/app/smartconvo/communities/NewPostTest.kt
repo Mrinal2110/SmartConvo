@@ -126,7 +126,7 @@ class NewPostTest {
         val c = { id: String, name: String -> JSONObject().put("id", id).put("handle", id).put("name", name) }
         val before = Api.fake!!
         Api.fake = { m, path, b -> if (path == "/me/following") JSONObject().put("following", JSONArray()).put("owned", JSONArray().put(c("c1", "Lake Road Library")).put(c("c2", "Chess Club"))) else before(m, path, b) }
-        rule.setContent { SmartConvoTheme(false) { androidx.compose.material3.Surface(color = Bg) { NewPostPage(CommunitiesHost(vm, {}), "|here") } } }
+        rule.setContent { SmartConvoTheme(false) { androidx.compose.material3.Surface(color = Bg) { NewPostPage(app.smartconvo.ui.CommunitiesHost(vm, {}), "|here") } } }
         wait(20); shot("where")
         assertEquals("c1", NewPost.community)
         rule.onNodeWithText("Chess Club").performClick(); wait(); assertEquals("c2", NewPost.community)
