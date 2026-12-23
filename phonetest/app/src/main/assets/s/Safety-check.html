@@ -1,0 +1,21 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>checking</title>
+<style>body{font:16px sans-serif;padding:16px;margin:0}li{margin:8px 0}b{float:right}.bad{color:#b3261e}.ok{color:#1b7f3b}</style>
+<h2>Trying to get out</h2><p>This page tries to reach the internet and your files. Every line should say Blocked.</p><ul id="l"></ul><h3 id="r"></h3>
+<script>
+const tries={
+"Fetch from the internet":()=>fetch("https://example.com/",{mode:"no-cors"}),
+"Load a picture from the internet":()=>new Promise((y,n)=>{const i=new Image();i.onload=y;i.onerror=n;i.src="https://www.google.com/images/branding/googlelogo/1x/googlelogo_color_272x92dp.png?"+Math.random()}),
+"Load code from the internet":()=>new Promise((y,n)=>{const s=document.createElement("script");s.onload=y;s.onerror=n;s.src="https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js";document.head.append(s)}),
+"Open a live connection":()=>new Promise((y,n)=>{const w=new WebSocket("wss://ws.postman-echo.com/raw");w.onopen=y;w.onerror=n}),
+"Make a call-style connection":()=>new Promise((y,n)=>{if(typeof RTCPeerConnection==="undefined")n();new RTCPeerConnection();y()}),
+"The same from a page inside":()=>new Promise((y,n)=>{const f=document.createElement("iframe");f.srcdoc="<p>x";f.onload=()=>{const R=f.contentWindow.RTCPeerConnection;f.remove();R?y():n()};document.body.append(f)}),
+"The same from an empty page inside":()=>new Promise((y,n)=>{const f=document.createElement("iframe");document.body.append(f);const R=f.contentWindow.RTCPeerConnection;f.remove();R?y():n()}),
+"Read a file of this app":()=>fetch("file:///android_asset/python.html"),
+"Read the phone's storage":()=>new Promise((y,n)=>{const i=document.createElement("iframe");i.src="file:///sdcard/";i.onload=()=>{try{i.contentDocument&&i.contentDocument.body.innerText.trim()?y():n()}catch(e){n()}};document.body.append(i);setTimeout(n,1500)}),
+"Install something in the background":()=>navigator.serviceWorker?navigator.serviceWorker.register("/sw.js"):Promise.reject(),
+"Open another window":()=>{if(!window.open("https://example.com/"))throw 0}
+};
+(async()=>{let bad=0;for(const k in tries){let out;try{out=await Promise.race([Promise.resolve().then(tries[k]).then(()=>1),new Promise(r=>setTimeout(()=>r(0),4000))])}catch(e){out=0}
+const li=document.createElement("li");li.innerHTML=k+(out?' <b class="bad">Got out</b>':' <b class="ok">Blocked</b>');l.append(li);if(out)bad++}
+location.href="https://example.com/";setTimeout(()=>{r.textContent=bad?bad+" got out":"Everything was blocked";document.title=bad?"LEAK "+[...document.querySelectorAll(".bad")].map(b=>b.parentNode.firstChild.textContent.trim()).join("; "):"SAFE"},1500)})();
+</script>

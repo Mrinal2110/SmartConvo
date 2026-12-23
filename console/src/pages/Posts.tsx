@@ -8,7 +8,7 @@ import { bytes, fileType, num, when } from "../lib/format";
 import type { Page, Publication } from "../lib/types";
 import { stateName } from "./Communities";
 
-type Show = "" | "ready" | "hidden" | "removed";
+type Show = "" | "ready" | "waiting" | "hidden" | "removed";
 
 export function Posts({ find }: { find: string }) {
   const { open } = useRoom();
@@ -24,7 +24,7 @@ export function Posts({ find }: { find: string }) {
   return (
     <>
       <Head title="Posts" sub="Every file people have posted. A removed post is kept for 30 days, so it can be put back."><Find label="Find a post" value={text} onChange={setText} /></Head>
-      <div className="bulk"><Seg label="Show" value={show} onChange={setShow} options={[["", "All"], ["ready", "Up"], ["hidden", "Hidden"], ["removed", "Removed"]]} /></div>
+      <div className="bulk"><Seg label="Show" value={show} onChange={setShow} options={[["", "All"], ["ready", "Up"], ["waiting", "Waiting"], ["hidden", "Hidden"], ["removed", "Removed"]]} /></div>
       <Loaded q={list}>
         {items.length ? (
           <table className="stack">
@@ -35,7 +35,7 @@ export function Posts({ find }: { find: string }) {
                   <span className="meta">{[p.community_name, fileType(p.kind, p.mime)].filter(Boolean).join(" · ")}</span></td>
                 <td className="hide">{when(p.published_at ?? p.created_at)}</td>
                 <td className="n num hide">{num(p.useful ?? 0)}</td><td className="n num hide">{num(p.reports)}</td>
-                <td className="n">{p.status === "hidden" ? <mark>Hidden</mark> : stateName(p.status)}</td>
+                <td className="n">{p.status === "hidden" || p.status === "waiting" ? <mark>{p.status === "hidden" ? "Hidden" : "Waiting"}</mark> : stateName(p.status)}</td>
               </tr>
             ))}</tbody>
           </table>
