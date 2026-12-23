@@ -116,7 +116,7 @@ async def put_content(pid: str, request: Request, s: Staff = Depends(admin_only)
     data = await request.body()
     if len(data) != p["size"] or hashlib.sha256(data).hexdigest() != p["sha256"]:
         raise HTTPException(422, "the file doesn't match what was declared")
-    be.write_blob(p["storage_path"], data, p["mime"])
+    be.write_blob(p["storage_path"], data, backend.stored_type(p["mime"]))
     return {"ok": True}
 
 

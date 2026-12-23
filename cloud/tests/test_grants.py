@@ -85,9 +85,6 @@ def test_saved_groups(crowd):
     assert [(g["name"], g["count"]) for g in boss.get("/access/groups").json()["items"]] == [("First testers", 3)]
     assert _apply(crowd, uids=["p08"], group=gid).json()["changed"] == 1
     assert len(boss.get(f"/access/groups/{gid}").json()["people"]) == 4
-    # The AI button for one person of the group is that person's own, not everybody's.
-    assert _apply(crowd, what="ai", uids=["p08"], group=gid).json()["changed"] == 1
-    assert _has(crowd, "p08", "ai") and not _has(crowd, "p07", "ai")
     off = boss.put(f"/access/groups/{gid}", {"community": False}).json()
     assert not _has(crowd, "p05")
     boss.post("/access/undo", {"undo": off["undo"]})
@@ -107,7 +104,7 @@ def test_users_page(crowd):
     get = lambda **q: crowd["boss"].get("/users", params=q).json()  # noqa: E731
     assert get(q="person_1")["total"] == 10
     one = get(q="person_12")["items"][0]
-    assert (one["name"], one["place"], one["community"], one["ai"], one["came_by"]) == ("Person12 Rao", "Mysuru", False, False, None)
+    assert (one["name"], one["place"], one["community"], one["came_by"]) == ("Person12 Rao", "Mysuru", False, None)
     _apply(crowd, uids=["p12"])
     assert "p12" in [u["uid"] for u in get(show="community")["items"]] and get(q="person_12", show="none")["total"] == 0
     first = get()

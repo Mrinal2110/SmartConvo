@@ -10,7 +10,6 @@ Words used here:
 Everything is deleted with the account or the community (api.delete_me calls erase() and erase_community()).
 """
 
-import struct
 import uuid
 from datetime import timedelta
 from typing import Annotated, Literal
@@ -23,6 +22,7 @@ from . import backend, rules
 from .api import (OFFICIAL_LIMIT, Caller, _community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _take, caller,
                   community_out, alert, drain_outbox, full_account)
 from .people import _uid_for
+from .rules import image_size
 from .social import COVER_MAX, COVER_MIME, _person, file_no
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
@@ -37,41 +37,6 @@ LIST_MAX = 100
 
 def poster_path(cid: str) -> str:
     return f"communities/{cid}/poster"
-
-
-def image_size(data: bytes) -> tuple[int, int] | None:
-    """Width and height read from a JPEG, PNG or WebP's own header; None when it isn't a readable image."""
-    try:
-        if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
-            w, h = struct.unpack(">II", data[16:24])
-        elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-            kind = data[12:16]
-            if kind == b"VP8X" and len(data) >= 30:
-                w, h = int.from_bytes(data[24:27], "little") + 1, int.from_bytes(data[27:30], "little") + 1
-            elif kind == b"VP8L" and len(data) >= 25 and data[20] == 0x2F:
-                bits = int.from_bytes(data[21:25], "little")
-                w, h = (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
-            elif kind == b"VP8 " and data[23:26] == b"\x9d\x01\x2a":
-                w, h = (x & 0x3FFF for x in struct.unpack("<HH", data[26:30]))
-            else:
-                return None
-        elif data[:2] == b"\xff\xd8":
-            i = 2
-            while True:
-                while data[i] == 0xFF and data[i + 1] == 0xFF:  # fill bytes
-                    i += 1
-                if data[i] != 0xFF:
-                    return None
-                marker = data[i + 1]
-                if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):  # start of frame
-                    h, w = struct.unpack(">HH", data[i + 5:i + 9])
-                    break
-                i += 2 + struct.unpack(">H", data[i + 2:i + 4])[0]
-        else:
-            return None
-    except (IndexError, struct.error):
-        return None
-    return (w, h) if w and h else None
 
 
 def _own(db, cid: str, c: Caller) -> dict:
@@ -490,7 +455,7 @@ def my_totals(c: Caller = Depends(caller)) -> dict:
     asked = [d for d in mine("discussions") if d.get("status") == "visible" and not d.get("publisher")]
     return {"space": _add((me.get("space") or {}).values()), "community": community_totals(docs),
             "saved": saved, "comments": len(asked), "questions": len(mine("community_questions")),
-            "communities_run": len(run), "communities_following": len(mine("follows")),
+            "communities_run": sum(1 for d in run.values() if not d.get("personal")), "communities_following": len(mine("follows")),
             "people_following": int(me.get("following_people", 0)), "followers": int(me.get("followers_people", 0)),
             "community_followers": sum(max(0, d.get("followers", 0)) for d in run.values())}
 
@@ -545,7 +510,7 @@ def my_analytics(c: Caller = Depends(caller)) -> dict:
                     "joined": _weeks([f.get("created_at") for f in follows if f["community_id"] == cid], now),
                     "documents": sum(1 for p in docs.values() if p["community_id"] == cid),
                     "useful": sum(1 for m in useful if m["community_id"] == cid),
-                    "doubts": sum(1 for x in doubts if x["row"]["community_id"] == cid)} for cid, d in mine.items()]
+                    "doubts": sum(1 for x in doubts if x["row"]["community_id"] == cid)} for cid, d in mine.items() if not d.get("personal")]
     communities.sort(key=lambda x: (-x["followers"], x["name"]))
     return {"followers": row(people), "community_followers": row(follows), "useful": row(useful), "saves": row(saves),
             "doubts": {**row([x["row"] for x in doubts]), "answered": sum(1 for x in doubts if x["answer"])},

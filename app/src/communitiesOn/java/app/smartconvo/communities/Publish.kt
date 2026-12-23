@@ -84,7 +84,7 @@ private fun startOf(blocks: List<app.smartconvo.engine.Block>) = blocks.asSequen
 /** Hashtags from the shared list that fit what is being posted. */
 internal fun suggestTags(title: String, description: String, files: List<Picked>): List<String> = app.smartconvo.engine.library.Hashtags.suggest(
     (listOf(title) + files.map { titleOf(it.name) }).joinToString(" . "), description, files.joinToString(" ") { it.text }, files.firstOrNull()?.name?.substringAfterLast('.', "").orEmpty(),
-).filter { t -> app.smartconvo.ui.Keywords.groups.any { t in it.second } }
+).filter(app.smartconvo.ui.Keywords::offered)
 
 private fun headings(blocks: List<app.smartconvo.engine.Block>): List<Pair<String, Int?>> =
     blocks.filter { it.kind == app.smartconvo.engine.BlockKind.HEADING && (it.level ?: 1) <= 2 && it.text.length in 3..90 }

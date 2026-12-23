@@ -16,9 +16,9 @@ app = FastAPI(title="dore", version="0.9.4", docs_url=None, redoc_url=None, open
 light = limiter(RateLimiter(per_minute=30, burst=10))
 
 if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off until the project exists
-    from .communities import access, api, config, legal, pages, people, social, tagstore
+    from .communities import access, alarms, api, config, legal, ownpage, pages, people, social, tagstore
     app.include_router(api.jobs)
-    for part in (api, access, social, people, pages, tagstore):
+    for part in (api, alarms, access, social, people, pages, ownpage, tagstore):
         app.include_router(part.router, dependencies=[Depends(access.check)])
 
     # An id the database itself refuses ("__x__") is a wrong address, not a fault of the server.

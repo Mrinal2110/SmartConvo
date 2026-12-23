@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { get } from "../lib/api";
-import { Problem, Wait } from "./ui";
+import { Problem, Seg, Wait } from "./ui";
 
-type P = { kind: "text"; title: string; text: string } | { kind: "file"; title: string; mime: string; size: number; url: string };
+type P = { kind: "text"; title: string; text: string } | { kind: "file"; title: string; mime: string; size: number; url: string; /** How many files the post has. */ files?: number };
 
 /** A posted file, opened only when staff ask for it, because every opening is written in Record. */
 export function File({ pid }: { pid: string }) {
@@ -19,15 +19,29 @@ export function File({ pid }: { pid: string }) {
 
 /** PDFs drawn to canvas with PDF.js (no scripts, no forms, no live links), images as images, text as plain text. */
 function Contents({ pid }: { pid: string }) {
-  const q = useQuery({ queryKey: ["preview", pid], queryFn: () => get<P>(`/publications/${pid}/preview`), staleTime: Infinity });
+  const [file, setFile] = useState(0);
+  const [count, setCount] = useState(1);
+  return (
+    <>
+      {count > 1 && <div style={{ marginBottom: 10 }}><Seg label="File" value={file} onChange={setFile} options={Array.from({ length: count }, (_, i) => [i, `File ${i + 1}`] as const)} /></div>}
+      <One key={file} pid={pid} file={file} counted={setCount} />
+    </>
+  );
+}
+
+function One({ pid, file, counted }: { pid: string; file: number; counted: (n: number) => void }) {
+  const q = useQuery({ queryKey: ["preview", pid, file], queryFn: () => get<P>(`/publications/${pid}/preview${file ? `?file=${file}` : ""}`), staleTime: Infinity });
+  const files = q.data?.kind === "file" ? q.data.files : undefined;
+  useEffect(() => { if (files) counted(files); }, [files, counted]);
   if (q.isLoading) return <Wait>Fetching the file</Wait>;
   if (q.error) return <Problem error={q.error} />;
   const p = q.data!;
   if (p.kind === "text") return <pre className="quote pre">{p.text}</pre>;
   if (p.mime === "application/pdf") return <Pdf url={p.url} />;
   if (p.mime.startsWith("image/")) return <div className="pages"><img src={p.url} alt={p.title} referrerPolicy="no-referrer" /></div>;
-  if (p.mime === "text/plain") return <RemoteText url={p.url} />;
-  return <p className="meta">This type of file can’t be shown here.</p>;
+  // Web pages and code are only ever shown as their text here, never run.
+  if (p.mime.startsWith("text/") || CODE.has(p.mime)) return <RemoteText url={p.url} />;
+  return <p className="meta">This type of file can’t be shown here. <a className="link" href={p.url} rel="noreferrer">Download it to check</a>, and only open it if you trust it.</p>;
 }
 
 function RemoteText({ url }: { url: string }) {
@@ -37,6 +51,7 @@ function RemoteText({ url }: { url: string }) {
   return <pre className="quote pre">{q.data}</pre>;
 }
 
+const CODE = new Set(["application/json", "application/javascript", "application/x-python"]);
 const MAX_PAGES = 20;
 
 function Pdf({ url }: { url: string }) {

@@ -15,11 +15,15 @@ TOTAL_CHARS = 5_000_000
 _one = threading.Lock()  # one at a time, so several files at once can't add up to the memory of the whole server
 
 
+class Busy(ValueError):
+    """Other files are being read; this one was not looked at."""
+
+
 def pages(data: bytes, what: str, page_limit: int) -> list:
     """What each page holds: its "text", or how many "pictures". Raises ValueError when nothing could be read in the
     limits; when the limits end it part way, the text of the pages before that is kept."""
     if not _one.acquire(timeout=WALL_SECONDS):
-        raise ValueError("busy reading other files")
+        raise Busy("busy reading other files")
     try:
         try:
             done = subprocess.run([sys.executable, "-I", __file__, what, str(page_limit)], input=data, env={},

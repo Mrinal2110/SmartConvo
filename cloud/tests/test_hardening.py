@@ -179,3 +179,25 @@ def test_odd_ids_are_answered_not_crashed_on(post):
     assert post["owner"].post(f"/communities/{post['cid']}/publications", pin).status_code == 422
     half = post["client"].post("/v1/c/me/profile", headers={**a.h(), "Content-Type": "application/json"}, content=b'{"bio": "\\ud800"}')
     assert half.status_code == 422
+
+
+@emulators
+def test_a_post_is_not_refused_because_its_push_is_busy(post, monkeypatch):
+    """Several posts at once reach for the same waiting pushes. Losing that race must not turn a saved post into an error."""
+    from smartcloud.communities import api
+    real = api._fs()
+
+    class Busy:
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+        @staticmethod
+        def transactional(run):
+            def go(txn):
+                if run.__name__ == "lease":
+                    raise ValueError("Failed to commit transaction in 5 attempts.")
+                return real.transactional(run)(txn)
+            return go
+
+    monkeypatch.setattr(api, "_fs", Busy)
+    post["make"]()

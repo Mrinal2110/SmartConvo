@@ -5,7 +5,7 @@ import { Head, Loaded, Seg, Switch, useDesk } from "../components/ui";
 import { get, put } from "../lib/api";
 import { BY_KEY, type Control, GROUPS, LIMIT_WHO, LIMITS, range, read, sections, show, type Value } from "../lib/controls";
 import { num, plural } from "../lib/format";
-import type { AccessOptions, Settings } from "../lib/types";
+import type { Settings } from "../lib/types";
 
 /** Changes made here but not published yet, by setting key. Kept while staff move between pages. */
 export type Draft = Record<string, Value>;
@@ -42,7 +42,6 @@ export function Controls({ draft, setDraft }: Props) {
             <p className="sub" style={{ margin: "4px 0 16px" }}>{group.sub}</p>
             {known.filter((c) => !c.fine).map(row)}
             {name === "Limits" && <Limits s={s} draft={draft} set={set} />}
-            {name === "AI button" && <SeenBy />}
             {!!folded.length && (
               <details key={name} className="fine" open={!!fine[name]} onToggle={(e) => { const open = e.currentTarget.open; if (open !== !!fine[name]) setFine({ ...fine, [name]: open }); }}>
                 <summary><ChevronRight className="i" />Fine settings <span className="meta">{folded.length}</span></summary>{folded.map(row)}
@@ -55,11 +54,6 @@ export function Controls({ draft, setDraft }: Props) {
   );
 }
 
-function SeenBy() {
-  const a = useQuery({ queryKey: ["access", "options"], queryFn: () => get<AccessOptions>("/access/options") }).data;
-  return <p style={{ borderTop: "1px solid var(--rule)", padding: "16px 0" }}>{a && `${plural(a.sees_ai, "person sees", "people see")} it besides admins. `}<a className="link" href="#people">Choose people</a></p>;
-}
-
 function Row({ c, s, draft, set }: { c: Control; s: Settings; draft: Draft; set: (k: string, v: Value) => void }) {
   const live = read(s, c.key)!;
   const changed = c.key in draft;
@@ -69,7 +63,6 @@ function Row({ c, s, draft, set }: { c: Control; s: Settings; draft: Draft; set:
   if (c.kind === "switch") input = <Switch label={c.name} on={v as boolean} disabled={off} onChange={(on) => set(c.key, on)} />;
   else if (c.kind === "choice") input = <Seg label={c.name} value={String(v)} options={Object.entries(c.options!)} onChange={(x) => !off && set(c.key, x)} />;
   else if (c.kind === "color") input = <input type="color" aria-label={c.name} value={String(v)} disabled={off} style={{ width: 64, height: 40 }} onChange={(e) => set(c.key, e.target.value.toUpperCase())} />;
-  else if (c.kind === "text") input = <input className="f" aria-label={c.name} value={String(v)} maxLength={c.max} disabled={off} style={{ width: 110 }} onChange={(e) => set(c.key, e.target.value)} />;
   else {
     const [lo, hi] = range(s, c.key);
     input = <>
