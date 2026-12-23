@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.smartconvo.ui.DockFilter
 import app.smartconvo.ui.UndoNote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +54,9 @@ internal object Saves {
     private var sending: Job? = null
     private var resting = false
 
+    /** What puts back the downloaded copy of a file whose bookmark was just taken out. It does nothing once the copy is gone. */
+    private val copies = HashMap<String, () -> Unit>()
+
     fun init(context: Context) { ctx = context.applicationContext }
 
     private fun prefs() = ctx?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -62,7 +66,7 @@ internal object Saves {
         if (uid == account) return
         sending?.cancel(); sending = null; resting = false
         account = uid
-        waiting.clear(); rows = emptyList(); changes++
+        waiting.clear(); copies.clear(); rows = emptyList(); changes++
         val raw = uid?.let { prefs()?.getString(it, null) }
         if (raw != null) runCatching {
             val o = JSONObject(raw)
@@ -111,7 +115,13 @@ internal object Saves {
         keep()
         // Without its bookmark the file leaves My Space, so a copy downloaded to this phone goes with it.
         val copyBack = if (!on && offerUndo) Links.forFile(row.pid, row.file)?.docId?.let { hideCopy?.invoke(it) } else null
-        if (offerUndo) UndoNote.show(if (on) "Saved to My Space" else "Taken out of My Space") { copyBack?.invoke(); set(row, !on, offerUndo = false) }
+        if (offerUndo) {
+            // Bookmarked again at once: the downloaded copy comes back with it.
+            if (on) copies.remove(row.id)?.invoke() else if (copyBack != null) copies[row.id] = copyBack
+            // On Home the tab bar says it, and another tap on the bookmark takes it back. Elsewhere there is a note with Undo.
+            if (DockFilter.onHome) DockFilter.say(on)
+            else UndoNote.show(if (on) "Added" else "Removed") { if (!on) copies.remove(row.id)?.invoke(); set(row, !on, offerUndo = false) }
+        }
         send()
     }
 

@@ -41,6 +41,8 @@ data class HomeLook(
     // What a post's file details show (Console "Files").
     val showOpened: Boolean = true, val showFileKeywords: Boolean = true,
     val fileDots: Boolean = true,
+    /** How fast the list of hashtags moves under a finger, in percent (Console "List speed"). */
+    val dialSpeed: Int = 100,
 )
 
 /** Off: everything is open. On: Home after the details, except the first [previewPosts]; Community by permission. */
@@ -511,7 +513,7 @@ object Api {
             markKeywords = b("mark_keywords", x.markKeywords), showBookmark = b("show_bookmark", x.showBookmark),
             showCounts = b("show_counts", x.showCounts),
             showCharCount = b("show_char_count", x.showCharCount), showEnd = b("show_end", x.showEnd),
-            postBox = if (t("post_box", x.postBox) == "boxes") "boxes" else "lines", fileDots = b("file_dots", x.fileDots),
+            postBox = if (t("post_box", x.postBox) == "boxes") "boxes" else "lines", fileDots = b("file_dots", x.fileDots), dialSpeed = i("tag_list_speed", x.dialSpeed, 40, 200),
             showUseful = b("show_useful", x.showUseful), showRepost = b("show_repost", x.showRepost), fxOn = b("fx_on", x.fxOn),
             fxParticles = i("fx_particles", x.fxParticles, 0, 30), fxSpeed = i("fx_speed", x.fxSpeed, 50, 200),
             fxTint = if (t("fx_tint", x.fxTint) == "colour") "colour" else "ink",

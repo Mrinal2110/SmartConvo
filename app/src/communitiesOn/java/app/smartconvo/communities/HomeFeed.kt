@@ -25,10 +25,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -54,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -98,6 +101,7 @@ import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Pill
 import app.smartconvo.ui.PlaceAction
 import app.smartconvo.ui.SHEET_SHAPE
+import app.smartconvo.ui.Settle
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.async
@@ -113,10 +117,8 @@ import kotlinx.coroutines.launch
  * new from everyone and asks the reader to pick some with #.
  *
  * A plain scroll that stops where the finger leaves it. The top bar (# hashtags, dore., bell) hides after a
- * short scroll down and slides back on a small scroll up; there is no row under it (Bru removed it). The reader's
- * keywords sit at the screen edges like small lights and light up for the posts on screen (or only the top one:
- * Console "lit_by"); they are the only thing on Home that lights up (Bru: monochrome, the tags on posts stay plain).
- * Tapping one filters the feed. The next page loads just before the end ("Loading more").
+ * short scroll down and slides back on a small scroll up. Each post has one of its hashtags beside it, and a line parts
+ * it from the next (Mrinal, 23 Dec; HashtagDial.kt). The next page loads just before the end ("Loading more").
  * Every part is switched and sized in DoRe Console > App look (cloud config/home).
  */
 
@@ -197,7 +199,7 @@ internal fun extOf(kind: String, mime: String?): String {
         m.contains("spreadsheetml") -> "XLSX"; m == "application/vnd.ms-excel" -> "XLS"
         m.contains("presentationml") -> "PPTX"; m == "application/vnd.ms-powerpoint" -> "PPT"
         m.contains("rtf") -> "RTF"; m == "text/plain" -> "TXT"
-        m == "image/jpeg" -> "JPEG"; m == "image/png" -> "PNG"; m.startsWith("image/") -> "IMAGE"
+        m == "image/jpeg" -> "JPEG"; m == "image/png" -> "PNG"; m == "image/webp" -> "WEBP"; m == "image/gif" -> "GIF"; m == "text/html" -> "HTML"; m == "text/x-python" -> "PY"; m == "application/json" -> "JSON"; m.startsWith("image/") -> "IMAGE"
         else -> kind.uppercase().take(5).ifBlank { "FILE" }
     }
     return e
@@ -347,20 +349,40 @@ internal fun HomeFeed(host: CommunitiesHost) {
     }
 
     fun matches(h: HomePost, f: String): Boolean = tagsOf(h).any { it.equals(f, true) } || h.matched.any { it.equals(f, true) }
-    // A hashtag changes the posts in steps: the old ones fade out, grey shapes hold the page, the new ones fade in over
-    // them. [applied] is the filter the page shows, so there are never two lists on it, however fast someone taps.
-    var applied by remember { mutableStateOf(filter) }
-    val shown = remember(posts, applied) { applied?.let { f -> posts.filter { matches(it, f) } } ?: posts }
-    val list = rememberLazyListState()
-    val postsShow = remember { androidx.compose.animation.core.Animatable(1f) }
-    val still = app.smartconvo.ui.LocalReduceMotion.current
-    LaunchedEffect(filter) {
-        if (applied == filter && postsShow.value == 1f) return@LaunchedEffect
-        if (!still) postsShow.animateTo(0f, tween(150))
-        applied = filter
-        list.scrollToItem(0)
-        if (still) postsShow.snapTo(1f) else { kotlinx.coroutines.delay(190); postsShow.animateTo(1f, tween(260)) }
+    // A hashtag's posts from the cloud join the ones Home already has, so older ones and ones outside the person's own
+    // hashtags show too. Not while Home is locked: its free posts are counted.
+    var ofTag by remember { mutableStateOf<List<HomePost>>(emptyList()) }
+    var looking by remember { mutableStateOf(false) }
+    LaunchedEffect(filter, homeLocked) {
+        ofTag = emptyList(); looking = false
+        val f = filter ?: return@LaunchedEffect
+        if (homeLocked || !Dore.configured) return@LaunchedEffect
+        looking = true
+        val got = try { Api.posts(listOf(f), null, 60) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { null } // no connection: the ones Home has still show
+        ofTag = got?.items.orEmpty().map { (p, m) -> HomePost(Seen.keep(p), reasonFor(m), m) }
+        looking = false
     }
+    val list = rememberLazyListState()
+    val still = app.smartconvo.ui.LocalReduceMotion.current
+    fun postsFor(f: String?): List<HomePost> =
+        if (f == null) posts else (posts.filter { matches(it, f) } + ofTag).distinctBy { it.p.id }.sortedByDescending { it.p.publishedAt.orEmpty() }
+    // A hashtag changes the posts without leaving the page: the ones that stay slide together around the one being read,
+    // the others fade. [applied] is the hashtag the page shows; [heldPost] is the post whose hashtag was tapped.
+    var applied by remember { mutableStateOf(filter) }
+    var heldPost by remember { mutableStateOf<String?>(null) }
+    if (applied != filter) {
+        val next = postsFor(filter).map { "p:" + it.p.id }
+        val seen = list.layoutInfo.visibleItemsInfo
+        val room = with(density) { 90.dp.toPx() }
+        val stay = heldPost?.takeIf { it in next && seen.any { r -> r.key == it } }
+            ?: seen.firstOrNull { r -> r.key in next && r.offset + r.size > room }?.key
+        val before = if (Dore.configured && keywords.isEmpty() && loaded) 1 else 0 // the "Pick your hashtags" row
+        if (stay != null) list.requestScrollToItem(before + next.indexOf(stay), -seen.first { it.key == stay }.offset) else list.requestScrollToItem(0)
+        applied = filter; heldPost = null
+    }
+    val shown = remember(posts, ofTag, applied) { postsFor(applied) }
 
     // The top bar: hides once the feed has scrolled hide_after_dp down, back on a show_again_dp scroll up or near
     // the top (prototype setupCollapsibleHeader). It slides with an even 260 ms ease, never half-way.
@@ -387,27 +409,6 @@ internal fun HomeFeed(host: CommunitiesHost) {
     val barShown by animateFloatAsState(if (headHidden) 0f else 1f, tween(320, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)), label = "bar")
     val statusPx = WindowInsets.statusBars.getTop(density)
     val headBottomPx = statusPx + barPx * barShown
-
-    // Posts mostly (35%) on screen, top first: they light the edge keywords and get the stronger border.
-    val onScreen by remember(shown, headBottomPx.toInt()) {
-        derivedStateOf {
-            val info = list.layoutInfo
-            val top = info.viewportStartOffset + (headBottomPx - statusPx).toInt().coerceAtLeast(0)
-            val bottom = info.viewportEndOffset
-            info.visibleItemsInfo.filter { it.key is String && (it.key as String).startsWith("p:") }.filter { v ->
-                val seen = (minOf(v.offset + v.size, bottom) - maxOf(v.offset, top)).coerceAtLeast(0)
-                v.size > 0 && seen >= v.size * 0.35f
-            }.map { (it.key as String).drop(2) }
-        }
-    }
-    val lit: Set<String> = run {
-        val ids = if (look.litBy == "top") onScreen.take(1) else onScreen
-        val byId = shown.associateBy { it.p.id }
-        val picked = keywords.map { it.lowercase() }.toSet()
-        ids.flatMap { id -> byId[id]?.let { h -> (tagsOf(h) + h.matched) }.orEmpty() }.map { it.lowercase() }.filter { it in picked }.toSet()
-    }
-    // LED colours (Console led_colours) are not drawn in the handoff build: no colours anywhere (19 Dec). A lit post
-    // gets a thin ink border instead and its hashtags at the edges turn solid ink.
 
     fun countOf(p: Publication, kind: String): Int = counts["$kind:${p.id}"] ?: if (kind == "useful") p.useful else p.reposts
     fun toggleMark(p: Publication, kind: String) {
@@ -448,7 +449,35 @@ internal fun HomeFeed(host: CommunitiesHost) {
         }
     }
 
-    val dockPx = with(density) { (LocalDockSpace.current + 24.dp).toPx() }
+    // The hashtags beside the posts (HashtagDial.kt). Off in Console ("keyword_chips"): the strips stay empty.
+    val motion = remember(list, density) { SideMotion(list, density) }
+    LaunchedEffect(motion, still) { motion.run(still) }
+    val dial = remember { DialState() }
+    LaunchedEffect(dial.tags != null) { DockFilter.covered = dial.tags != null }
+    LaunchedEffect(look.dialSpeed) { dial.speed = look.dialSpeed / 100f }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { DockFilter.covered = false } }
+    val sideTags = remember(shown) { shown.mapNotNull { h -> tagsOf(h).firstOrNull()?.let { "p:" + h.p.id to it } }.toMap() }
+    /** The hashtags that have posts here: the person's own first, then the ones on most posts. */
+    fun dialTags(): List<String> {
+        val uses = posts.flatMap { tagsOf(it) }.groupingBy { it.lowercase() }.eachCount()
+        return (keywords.map { it.lowercase() }.filter { it in uses } + uses.entries.sortedByDescending { it.value }.map { it.key }).distinct()
+    }
+    fun openDial(left: Boolean, y: Float, held: Boolean) {
+        val edge = with(density) { 130.dp.toPx() }
+        val tall = list.layoutInfo.viewportSize.height.toFloat()
+        dial.open(dialTags(), filter ?: motion.reading?.let { sideTags[it] }, left, if (tall > edge * 2) y.coerceIn(edge, tall - edge) else tall / 2, held)
+    }
+    /** A short tap on a side: the hashtag under the finger, or else the list. */
+    fun tapSide(at: Offset, left: Boolean) {
+        val info = list.layoutInfo
+        val row = info.visibleItemsInfo.firstOrNull { at.y - (it.offset - info.viewportStartOffset) in 0f..it.size.toFloat() }
+        val tag = row?.let { sideTags[it.key] }
+        val index = row?.let { r -> shown.indexOfFirst { "p:" + it.p.id == r.key } } ?: -1
+        if (tag != null && applied == null && (index % 2 == 0) == left && motion.spot(row.key).out > 0.3f) {
+            heldPost = row.key as String
+            filter = tag
+        } else openDial(left, info.viewportSize.height / 2f, held = false)
+    }
     val pullState = rememberPullToRefreshState()
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(busy) { if (!busy) pulled = false }
@@ -458,83 +487,73 @@ internal fun HomeFeed(host: CommunitiesHost) {
             Modifier.fillMaxSize().pullToRefresh(
                 isRefreshing = pulled && busy, state = pullState, enabled = look.pullRefresh,
                 threshold = look.pullDp.dp, onRefresh = { pulled = true; refresh++ },
-            ),
+            ).then(if (!look.keywordChips) Modifier else Modifier.sideGestures(
+                dial, list, tap = { at, left -> tapSide(at, left) }, open = { left, y -> openDial(left, y, held = true) }, pick = { filter = it },
+            )),
         ) {
             if (look.pullRefresh) PullToRefreshDefaults.Indicator(
                 state = pullState, isRefreshing = pulled && busy, maxDistance = look.pullDp.dp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = with(density) { headBottomPx.toDp() }).zIndex(2f),
             )
-            if (postsShow.value < 1f) Column(
-                Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = 1f - postsShow.value }
-                    .padding(horizontal = look.sideDp.coerceAtLeast(EDGE_GUTTER_DP).dp).padding(top = with(density) { (statusPx + barPx).toDp() } + 12.dp),
-                verticalArrangement = Arrangement.spacedBy(if (look.postBox == "lines") 0.dp else look.gapDp.dp),
-            ) { repeat(4) { PlaceholderCard(look, ink) } }
             LazyColumn(
                 // The posts follow the finger and slide back when the new ones are in (Bru, 22 Dec: make it smooth).
-                Modifier.fillMaxSize().graphicsLayer { translationY = pullState.distanceFraction.coerceIn(0f, 1.3f) * look.pullDp.dp.toPx(); alpha = postsShow.value }.nestedScroll(headWatch),
+                Modifier.fillMaxSize().graphicsLayer { translationY = pullState.distanceFraction.coerceIn(0f, 1.3f) * look.pullDp.dp.toPx() }.then(if (dial.tags != null) Modifier.blur(9.dp) else Modifier).nestedScroll(headWatch),
                 state = list,
                 contentPadding = PaddingValues(
-                    // The edge hashtags live in this gutter, so it is never narrower than they are (they don't cover posts).
-                    start = look.sideDp.coerceAtLeast(EDGE_GUTTER_DP).dp, end = look.sideDp.coerceAtLeast(EDGE_GUTTER_DP).dp,
                     top = with(density) { (statusPx + barPx).toDp() } + 12.dp, bottom = 96.dp + LocalDockSpace.current,
                 ),
                 verticalArrangement = Arrangement.spacedBy(if (look.postBox == "lines") 0.dp else look.gapDp.dp),
             ) {
                 when {
-                    !Dore.configured -> item(key = "nc") { EndText("Community isn't connected", "This build has no Community server, so Home has nothing to show.", ink) }
+                    !Dore.configured -> item(key = "nc") { FeedRow { EndText("Community isn't connected", "This build has no Community server, so Home has nothing to show.", ink) } }
                     // Grey cards in the feed's shape while the first page comes, not a spinner on a blank screen.
-                    !loaded && busy -> items(3, key = { "ph$it" }) { PlaceholderCard(look, ink) }
+                    !loaded && busy -> items(3, key = { "ph$it" }) { FeedRow { PlaceholderCard(look, ink) } }
                 }
-                if (Dore.configured && keywords.isEmpty() && loaded) item(key = "pick") {
+                if (Dore.configured && keywords.isEmpty() && loaded) item(key = "pick") { FeedRow {
                     EndText("Pick your hashtags", if (homeLocked) "Home shows the newest posts for the ones you choose."
                         else if (posts.isEmpty()) "Tap # at the top to choose what Home shows. There are no posts yet."
                         else "Tap # at the top to choose what Home shows. Until then, here is every post, newest first.", ink, boxed = true) { picking = true }
-                }
-                items(shown, key = { "p:" + it.p.id }) { h ->
-                    FeedCard(
+                } }
+                itemsIndexed(shown, key = { _, h -> "p:" + h.p.id }) { i, h ->
+                    val tag = sideTags["p:" + h.p.id]
+                    FeedRow(
+                        if (still) Modifier else Modifier.animateItem(tween(200, 100, Settle), tween(300, easing = Settle), tween(150, easing = Settle)),
+                        line = look.postBox == "lines", marks = look.keywordChips,
+                        side = { if (tag != null && look.keywordChips) SideTag(tag, i % 2 == 0, motion.spot("p:" + h.p.id), away = applied != null) { heldPost = "p:" + h.p.id; filter = tag } },
+                    ) { FeedCard(
                         h, look, ink, keywords = keywords,
                         marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost")),
-                        inFocus = look.focusBorder && h.p.id in onScreen, lit = h.p.id in (if (look.litBy == "top") onScreen.take(1) else onScreen),
                         onOpen = { gated { detail = h; detailFile = 0 } }, onSource = if (PlanGate.communityLocked && !homeLocked) null else ({ gated { host.open("community", h.p.communityId) } }),
-                        onTag = { t -> filter = if (filter == t) null else t },
                         onFile = { f -> gated { detail = h; detailFile = f.index } }, onSave = { f -> gated { Saves.toggle(h.p, f) } },
                         onUseful = { gated { toggleMark(h.p, "useful") } }, onRepost = { gated { toggleMark(h.p, "repost") } },
-                    )
+                    ) }
                 }
-                if (loaded && shown.isEmpty() && applied != null) item(key = "none") {
-                    EndText("No files match \"$applied\" yet.", "Tap the tag in the dock to show all documents.", ink, boxed = true) { filter = null }
-                }
+                if (loaded && shown.isEmpty() && applied != null && !looking) item(key = "none") { FeedRow {
+                    EndText("Nothing in ${Keywords.tag(applied.orEmpty())} yet", "Tap it in the bar to show every post.", ink, boxed = true) { filter = null }
+                } }
                 // Hashtags are picked and nothing carries them yet: say so, never a blank page.
-                if (loaded && !busy && keywords.isNotEmpty() && posts.isEmpty() && applied == null && error == null && !(homeLocked && ended)) item(key = "empty") {
+                if (loaded && !busy && keywords.isNotEmpty() && posts.isEmpty() && applied == null && error == null && !(homeLocked && ended)) item(key = "empty") { FeedRow {
                     EndText("No posts yet", "New posts with your hashtags show here. Tap # to pick more.", ink) { picking = true }
-                }
-                if (more != null && shown.isNotEmpty()) item(key = "more") {
+                } }
+                if (more != null && shown.isNotEmpty()) item(key = "more") { FeedRow {
                     if (more == failedAt) EndText("Couldn't load more", "Tap to try again.", ink, boxed = true) { failedAt = null }
                     else LoadingMore(ink, "Loading more documents…")
-                }
-                else if (homeLocked && ended) item(key = "open") {
+                } }
+                else if (homeLocked && ended) item(key = "open") { FeedRow {
                     // The end of the free posts: the panel comes up by itself once, and this stays to bring it back.
                     LaunchedEffect(Unit) { if (shown.isNotEmpty() && !HomeCache.asked) { HomeCache.asked = true; PlanGate.ask = true } }
                     EndText("Open your feed", if (shown.isEmpty()) "You have seen your free posts. Give a few details to see the ones for these hashtags."
                         else "Give a few details to see the rest.", ink, boxed = true) { PlanGate.ask = true }
-                }
-                else if (shown.isNotEmpty() && look.showEnd) item(key = "end") { EndText("You're all caught up", "Tap # to pick more hashtags and see more uploads.", ink) }
-                error?.let { e -> item(key = "err") { Status(e, true) } }
+                } }
+                else if (shown.isNotEmpty() && look.showEnd) item(key = "end") { FeedRow {
+                    Text(applied?.let { "That's all in ${Keywords.tag(it)}" } ?: "You're all caught up", Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 4.dp), color = ink.muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+                } }
+                error?.let { e -> item(key = "err") { FeedRow { Status(e, true) } } }
             }
         }
 
-        // The reader's keywords at both edges, lit for the posts on screen (prototype "edge LEDs").
-        // They fade out while a panel is up, so they never stand beside it.
-        if (look.keywordChips && keywords.isNotEmpty()) androidx.compose.animation.AnimatedVisibility(
-            app.smartconvo.ui.BehindPanel.open == 0, Modifier.zIndex(2f), enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
-        ) { EdgeKeywords(
-            // The one that is the filter shows in the dock instead, and comes back here when it is cleared.
-            keywords.filterNot { it.equals(filter, true) }, lit, look, ink, dots = look.edgeDots,
-            topPx = headBottomPx, bottomPx = dockPx, onTap = { k -> filter = if (filter == k) null else k },
-        ) }
-
         // The head: the top bar. It slides up out of sight (its bottom edge stays with the shrinking space) and back.
-        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().zIndex(4f).background(Bar).statusBarsPadding()) {
+        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().zIndex(4f).then(if (dial.tags != null) Modifier.blur(9.dp) else Modifier).background(Bar).statusBarsPadding()) {
             Box(Modifier.fillMaxWidth().height(with(density) { (barPx * barShown).toDp() }).clipToBounds().graphicsLayer { alpha = 0.3f + 0.7f * barShown }) {
                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true).height(56.dp).padding(horizontal = 12.dp)) {
                     // # opens the hashtags (Bru, 19 Dec: was +). Round 1: while a filter is on, # turns into × and clears it.
@@ -553,10 +572,11 @@ internal fun HomeFeed(host: CommunitiesHost) {
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(ink.subtle).alpha(barShown))
         }
         // The status bar strip stays solid.
         Box(Modifier.align(Alignment.TopCenter).zIndex(5f).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Bar))
+        // Over everything: the fanned-out hashtags.
+        Box(Modifier.fillMaxSize().zIndex(6f)) { Dial(dial) { filter = it } }
     }
 
     detail?.let { h ->
@@ -579,63 +599,13 @@ internal fun HomeFeed(host: CommunitiesHost) {
     ) { KeywordPicker(vm.keywords, Modifier.padding(horizontal = 20.dp), onDone = { vm.updateKeywords(it); picking = false }) }
 }
 
-/** Width of the side gutter the edge hashtags sit in; Home's posts never start inside it. */
-private const val EDGE_GUTTER_DP = 30
-
-/** Lays a child on its side (text reading up on the left edge, down on the right) and swaps its width and height. */
-private fun Modifier.sideways(left: Boolean): Modifier = layout { m, c ->
-    val p = m.measure(androidx.compose.ui.unit.Constraints(maxWidth = c.maxHeight, maxHeight = c.maxWidth))
-    layout(p.height, p.width) {
-        p.placeWithLayer(-(p.width - p.height) / 2, (p.width - p.height) / 2) { rotationZ = if (left) -90f else 90f }
-    }
-}
-
-/**
- * The reader's hashtags at the left and right edges (handoff 19 Dec): all of them (up to [Keywords.MAX], 21), spread
- * over the whole height from under the top bar to above the dock, alternating sides at uneven heights so no two face
- * each other. No dot, no colour, no glow. They stay in the side gutter so they never cover a post (Master, 19 Dec):
- * an unlit hashtag is a short faint tab; a lit one turns solid ink (white in dark) and shows its word sideways along
- * the edge. In "dots" mode it is the same. Nothing animates forever (PR 52: an endless pulse kept cheap phones
- * drawing 60 frames a second); only the lit scale eases once.
- */
+/** One row of Home: the strips for the hashtags at both sides, a line under it when [line], and [side] over a strip. */
 @Composable
-private fun EdgeKeywords(keywords: List<String>, lit: Set<String>, look: HomeLook, ink: FeedInk, @Suppress("UNUSED_PARAMETER") dots: Boolean, topPx: Float, bottomPx: Float, onTap: (String) -> Unit) {
-    val shownKeywords = keywords.take(Keywords.MAX)
-    val count = shownKeywords.size
-    // Small fixed offsets (in slots) so the spacing looks uneven but never lets a left and right hashtag line up.
-    val jitter = listOf(0.00f, 0.18f, -0.12f, 0.08f, -0.20f, 0.14f, -0.06f)
-    BoxWithConstraints(Modifier.fillMaxSize().zIndex(2f)) {
-        val h = constraints.maxHeight.toFloat()
-        val span = (h - topPx - bottomPx).coerceAtLeast(1f)
-        shownKeywords.forEachIndexed { i, k ->
-            val onLeft = i % 2 == 0
-            // One slot per hashtag down the screen; sides alternate, so left and right interleave.
-            val pct = ((i + 0.5f + jitter[i % jitter.size]) / count).coerceIn(0.02f, 0.98f)
-            val on = k.lowercase() in lit
-            val scale by animateFloatAsState(if (on) look.chipLitScale / 100f else 1f, tween(240), label = "s$k")
-            var hPx by remember { mutableIntStateOf(0) }
-            val shape = if (onLeft) RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp) else RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)
-            Box(
-                Modifier.align(if (onLeft) Alignment.TopStart else Alignment.TopEnd)
-                    .offset { IntOffset(0, (topPx + span * pct - hPx / 2f).toInt()) }
-                    .onSizeChanged { hPx = it.height }
-                    // A thumb-sized touch area in the gutter, around the small visible tab.
-                    .width(EDGE_GUTTER_DP.dp).pressable(label = k) { onTap(k) },
-                contentAlignment = if (onLeft) Alignment.CenterStart else Alignment.CenterEnd,
-            ) {
-                if (on) Box(
-                    // Grows from its edge, so a lit tab stays flush to the screen edge (round 1 item 14).
-                    Modifier.graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (onLeft) 0f else 1f, 0.5f) }
-                        .shadow(3.dp, shape).clip(shape).background(ink.text)
-                        .sideways(onLeft).padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(k.uppercase(), fontSize = look.chipSp.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold, color = ink.bg, maxLines = 1)
-                } else Box(
-                    Modifier.padding(vertical = 10.dp).size(width = 5.dp, height = 22.dp)
-                        .graphicsLayer { alpha = look.chipOpacity / 100f }.clip(shape).background(ink.muted),
-                )
-            }
-        }
+private fun FeedRow(modifier: Modifier = Modifier, line: Boolean = false, marks: Boolean = false, side: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {}, content: @Composable () -> Unit) {
+    Box(modifier.fillMaxWidth().then(if (marks) Modifier.sideMarks() else Modifier)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = SIDE)) { content() }
+        side()
+        if (line) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(TextHi.copy(alpha = 0.16f)))
     }
 }
 
@@ -651,21 +621,19 @@ private data class CardMarks(val useful: Boolean, val usefulCount: Int, val repo
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FeedCard(
-    h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, marks: CardMarks, inFocus: Boolean, lit: Boolean,
-    onOpen: () -> Unit, onSource: (() -> Unit)?, onTag: (String) -> Unit, onFile: (PostFile) -> Unit, onSave: (PostFile) -> Unit,
+    h: HomePost, look: HomeLook, ink: FeedInk, keywords: List<String>, marks: CardMarks,
+    onOpen: () -> Unit, onSource: (() -> Unit)?, onFile: (PostFile) -> Unit, onSave: (PostFile) -> Unit,
     onUseful: () -> Unit, onRepost: () -> Unit,
 ) {
     val p = h.p
     val shape = RoundedCornerShape(look.cornerDp.dp)
     Column(
         Modifier.fillMaxWidth().heightIn(min = look.cardMinDp.dp)
-            // The lit post (it lights edge hashtags): a thin ink border, no glow, no colour (handoff 19 Dec).
-            // Console post_box "lines": no box, a line under each post; the lit post's line is ink.
-            // Lines mode (Master, 20 Dec): every line between posts is the same light grey; the dark lit line is gone.
-            .then(postFrame(look, shape, ink.bg, if (look.postBox == "lines") ink.subtle else when { lit && inFocus -> ink.text; inFocus -> ink.strong; else -> ink.subtle }, ink.subtle))
+            .then(postFrame(look, shape, ink))
             // Double tap does nothing (Master, 19 Dec): no hidden gesture, so the Console double_tap_source switch is not read here.
             .combinedClickable(onClick = onOpen, onClickLabel = "Open the post")
-            .padding(look.cardPadDp.dp),
+            // Without a box the strips at both sides are already the space beside it.
+            .padding(horizontal = if (look.postBox == "boxes") look.cardPadDp.dp else 0.dp, vertical = look.cardPadDp.dp),
     ) {
         // Who posted it on the left, when on the right (Bru, 22 Dec). No small pictures.
         if (look.showSource || look.showDate || look.showVerified || look.showPinned) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -682,8 +650,6 @@ private fun FeedCard(
         Text(if (p.description.isBlank() || look.descLines == 0) androidx.compose.ui.text.AnnotatedString(p.title) else marked(p.description, if (look.markKeywords) keywords else emptyList(), ink.text),
             fontFamily = app.smartconvo.ui.Headline, fontSize = look.headlineSp.sp, lineHeight = (look.headlineSp * 1.12f).sp, fontWeight = FontWeight.Bold, color = ink.text,
             maxLines = look.descLines.coerceAtLeast(4), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-        // The files: no grey box (round 1). A dotted line between the post's text and its first file and between files
-        // (Master, 20 Dec: it didn't show before), in a grey dark enough to see; the solid light line stays between posts.
         Column(Modifier.padding(top = 8.dp)) {
             val files = filesOf(p)
             val f = files.first()
@@ -705,8 +671,6 @@ private fun FeedCard(
                 }
             }
         }
-        // The one line left on a post: between its files and its buttons.
-        if (look.fileDots) DottedLine(ink.strong)
         // No hashtag chips on the post (Master, 20 Dec); the post sheet shows them.
         if (look.showCharCount) Text("${p.title.length + p.description.length}/300", fontSize = 11.sp, color = ink.muted, modifier = Modifier.padding(top = 8.dp))
         // Only Useful and Repost (Master, 20 Dec): the heart (it did the same as Useful), the comment icon and
@@ -720,29 +684,29 @@ private fun FeedCard(
     }
 }
 
+/** The line under a file's name: "DOCX, 3 pages · No comments", "HTML, opens live" or "PNG, picture". */
+internal fun factsOf(kind: String, f: PostFile, type: Boolean = true): String {
+    val m = f.mime.orEmpty()
+    val rest = when {
+        m == "text/html" -> "opens live"
+        m.startsWith("image/") && (f.pages ?: 1) < 2 -> "picture"
+        else -> listOfNotNull(f.pages?.let { if (it == 1) "1 page" else "$it pages" }, if (f.comments == 0) "No comments" else count(f.comments, "comment")).joinToString(" · ")
+    }
+    return if (type) "${extOf(kind, f.mime)}, $rest" else rest.replaceFirstChar { it.uppercase() }
+}
+
 /** One file of a post: its name, then its type, pages and comments. */
 @Composable
 private fun FileRow(kind: String, f: PostFile, look: HomeLook, ink: FeedInk, named: Boolean = true, trailing: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             // The headline is the file's name when nothing was written about it: then it isn't said twice.
-            if (named) Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 20.sp, color = ink.text)
-            val facts = if (f.gone) GONE else listOfNotNull(if (look.showTypeTag) extOf(kind, f.mime) else null, f.pages?.let { if (it == 1) "1 page" else "$it pages" }, if (f.comments > 0) count(f.comments, "comment") else null).joinToString(" · ")
+            if (named) Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 20.sp, color = ink.text)
+            val facts = if (f.gone) GONE else factsOf(kind, f, look.showTypeTag)
             if (f.gone || look.showFileSize) Text(facts, fontSize = 13.sp, color = ink.muted, modifier = Modifier.padding(top = 2.dp))
         }
         trailing()
     }
-}
-
-/** A dotted 1.5 dp line between the files of one post (round 1 item 15). */
-@Composable
-private fun DottedLine(color: Color) {
-    Box(Modifier.fillMaxWidth().height(2.dp).drawBehind {
-        val w = 1.5.dp.toPx()
-        drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = w,
-            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.1f, 4.dp.toPx())))
-    })
 }
 
 /** The post actions with their animations (Master's files): the bulb's rising embers, Repost's ratchet and rings. */
@@ -858,16 +822,15 @@ private fun FxAction(kind: Fx, on: Boolean, count: Int?, look: HomeLook, ink: Fe
     }
 }
 
-/** Boxes: rounded box with a border. Lines: full width, no box and no fill, one hairline under the post (ink when lit). */
-private fun postFrame(look: HomeLook, shape: RoundedCornerShape, bg: Color, edge: Color, line: Color): Modifier =
-    if (look.postBox == "boxes") Modifier.clip(shape).background(bg).border(1.dp, edge, shape)
-    else Modifier // no line between posts (Bru, 22 Dec): space parts them, and the one line left is above the buttons
+/** Console post_box: "boxes" puts each post in a rounded box; "lines" leaves it plain, with a line between posts ([FeedRow]). */
+private fun postFrame(look: HomeLook, shape: RoundedCornerShape, ink: FeedInk): Modifier =
+    if (look.postBox == "boxes") Modifier.clip(shape).background(ink.bg).border(1.dp, ink.subtle, shape) else Modifier
 
 /** A still grey card the size of a post (no shimmer: nothing animates while the phone waits on the network). */
 @Composable
 private fun PlaceholderCard(look: HomeLook, ink: FeedInk) {
     val shape = RoundedCornerShape(look.cornerDp.dp)
-    Column(Modifier.fillMaxWidth().height(look.cardMinDp.coerceAtLeast(150).dp).then(postFrame(look, shape, ink.bg, ink.subtle, ink.subtle)).padding(look.cardPadDp.dp)) {
+    Column(Modifier.fillMaxWidth().height(look.cardMinDp.coerceAtLeast(150).dp).then(postFrame(look, shape, ink)).padding(look.cardPadDp.dp)) {
         Box(Modifier.width(120.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(ink.elevated))
         Box(Modifier.padding(top = 14.dp).fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(ink.elevated))
         Box(Modifier.padding(top = 14.dp).width(160.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(ink.elevated))

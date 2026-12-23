@@ -153,7 +153,10 @@ fun MainScreen(vm: AppViewModel) {
                     val typing = WindowInsets.isImeVisible
                     // Kit Dock: three full-screen pages that swipe, with a floating pill dock and page dots over them.
                     CompositionLocalProvider(LocalDockSpace provides if (typing) 0.dp else DOCK_SPACE) {
-                        Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().countTaps()) {
+                            // A bookmark says "Added" in the bar while Home and the bar are what is on screen.
+                            val homeUp = HOME_DECK && !typing && pager.settledPage == TAB_HOME && BehindPanel.open == 0
+                            androidx.compose.runtime.DisposableEffect(homeUp) { DockFilter.onHome = homeUp; onDispose { DockFilter.onHome = false } }
                             if (vm.busy) LaunchHold(Modifier.align(Alignment.Center))
                             else if (vm.loadError != null) LoadFailed(vm.loadError!!, Modifier.align(Alignment.Center)) { vm.retryOpen() }
                             // Swipe left and right between the places; lists inside scroll first.
@@ -165,7 +168,7 @@ fun MainScreen(vm: AppViewModel) {
                                 }
                             }
                             androidx.compose.animation.AnimatedVisibility(
-                                !typing && places.size > 1, Modifier.align(Alignment.BottomCenter),
+                                !typing && !DockFilter.covered && places.size > 1, Modifier.align(Alignment.BottomCenter),
                                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
                                 exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 },
                             ) {
@@ -180,13 +183,14 @@ fun MainScreen(vm: AppViewModel) {
                             UploadDrawer(spaceFlight(vm, goneBatch, { goneBatch = it }, { picker.launch(PICK_MIMES) }), Modifier.align(Alignment.TopCenter)) {
                                 goneBatch = batchKey(vm)
                             }
-                            // The round + beside the dock on My Space and Community (Bru, 19 Dec): what can be added there.
+                            // The round + beside the dock (Bru, 19 Dec; on Home too, Mrinal, 23 Dec): what can be added there.
                             var plusOpen by remember { mutableStateOf(false) }
                             val place = pager.targetPage
                             LaunchedEffect(place) { plusOpen = false }
-                            if (!typing && !vm.busy && vm.loadError == null && place != TAB_HOME) AddButton(
+                            if (!typing && !DockFilter.covered && !vm.busy && vm.loadError == null) AddButton(
                                 plusOpen, { plusOpen = it },
-                                if (place == communityTab) listOf(
+                                if (HOME_DECK && place == TAB_HOME) listOf(AddAction(app.smartconvo.R.drawable.nk_plus, "New post") { PlanGate.gated { host.open("publish", "") } })
+                                else if (place == communityTab) listOf(
                                     AddAction(app.smartconvo.R.drawable.nk_up, "New post") { host.open("publish", "") },
                                     AddAction(app.smartconvo.R.drawable.nk_people, "New community") { host.open("create", "") },
                                 ) else listOf(
