@@ -603,8 +603,9 @@ internal fun HomeFeed(host: CommunitiesHost) {
                     ) { FeedCard(
                         h, look, ink, keywords = keywords,
                         marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost")),
-                        onOpen = { gated { detail = h; detailFile = h.p.mainFile } }, onSource = if (!h.p.hasPage) null else if (h.p.personal) ({ gated { host.open("person", h.p.communityHandle) } }) else if (PlanGate.communityLocked && !homeLocked) null else ({ gated { host.open("community", h.p.communityId) } }),
-                        onFile = { f -> gated { detail = h; detailFile = f.index } }, onSave = { gated { Saves.toggleAll(h.p) } },
+                        // Something written is a page of its own; a file opens in place.
+                        onOpen = { gated { if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = h.p.mainFile } } }, onSource = if (h.p.personal) ({ gated { host.open("person", h.p.communityHandle) } }) else if (PlanGate.communityLocked && !homeLocked) null else ({ gated { host.open("community", h.p.communityId) } }),
+                        onFile = { f -> gated { if (h.p.kind == "text") { Seen.keep(h.p); host.open("publication", h.p.id) } else { detail = h; detailFile = f.index } } }, onSave = { gated { Saves.toggleAll(h.p) } },
                         onUseful = { gated { toggleMark(h.p, "useful") } }, onRepost = { gated { toggleMark(h.p, "repost") } },
                         onShare = { gated { sharing = h.p } }, onComments = { gated { talking = h.p } }, onReport = { gated { reporting = h.p } },
                     ) }
@@ -661,8 +662,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
 
     detail?.let { h ->
         app.smartconvo.ui.Cover {
-            if (h.p.kind == "text") ArticleView(h.p, over = true, open = { r, id -> host.open(r, id) }) { detail = null }
-            else OpenPost(host, h.p, detailFile, open = { r, id -> host.open(r, id) }) { detail = null }
+            OpenPost(host, h.p, detailFile, open = { r, id -> host.open(r, id) }) { detail = null }
         }
     }
 
@@ -724,11 +724,11 @@ private fun FeedCard(
     ) {
         // Who posted it: their face, their full name and the time under it (round 4). Three dots at the right.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).then(if (onSource == null) Modifier else Modifier.pressable(label = "Open ${p.signed}", onClick = onSource)), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).then(if (onSource == null) Modifier else Modifier.pressable(label = "Open ${p.communityName}", onClick = onSource)), verticalAlignment = Alignment.CenterVertically) {
                 if (look.showSource) PostFace(p)
                 Column(Modifier.padding(start = if (look.showSource) 10.dp else 0.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (look.showSource) Text(p.signed, fontSize = 16.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (look.showSource) Text(p.communityName, fontSize = 16.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (look.showVerified) Verified(p.verified)
                     }
                     if (look.showDate) Text(ago(p.publishedAt) + if (look.showPinned && p.pinnedUntil != null) " · Pinned" else "", fontSize = 12.5.ds, lineHeight = 16.ds, color = ink.muted, maxLines = 1)

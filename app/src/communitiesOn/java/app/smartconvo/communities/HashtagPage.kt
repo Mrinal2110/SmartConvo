@@ -280,7 +280,7 @@ internal fun HashtagRoll(roll: RollState, vm: AppViewModel, onSee: (String) -> U
     val still = LocalReduceMotion.current
     LaunchedEffect(roll.out, still) { roll.follow(still) }
     app.smartconvo.ui.Cover {
-        BackHandler { roll.close() }
+        app.smartconvo.ui.BackSwipe(onSwipe = { if (!still) roll.at.snapTo(1f - it * 0.4f) }, onCancel = { roll.at.animateTo(1f, tween(200)) }) { roll.close() }
         val moving = roll.at.value < 1f
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val travel = maxWidth - BAR_INSET * 2 - BAR_BUTTON

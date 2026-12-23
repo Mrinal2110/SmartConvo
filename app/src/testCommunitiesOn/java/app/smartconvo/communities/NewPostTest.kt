@@ -72,13 +72,13 @@ class NewPostTest {
         app.smartconvo.ui.Keywords.cloud = null  // another test may have left its own list
         Dore.verified.value = true
         val app = ApplicationProvider.getApplicationContext<Application>()
-        HomeCache.clear(app); SpaceFiles.init(app); SpaceFiles.use("me"); Posted.init(app); Posted.use("me"); NewPost.use("me"); NewPost.clear(); Posting.forget()
+        HomeCache.clear(app); SpaceFiles.init(app); SpaceFiles.use("me"); Posted.init(app); Posted.use("me"); NewPost.use("me"); NewPost.clear(); NewArticle.clear(); Posting.forget()
         vm = AppViewModel(app)
         Api.fakePut = { bytes, part -> part(bytes.size / 2); hold?.await(3, java.util.concurrent.TimeUnit.SECONDS); sent += bytes; part(bytes.size) }
         Api.fake = { method, path, body ->
             asked += Triple(method, path, body)
             when {
-                path.startsWith("/app/look") -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", true).put("community", false).put("preview_posts", 20))
+                path.startsWith("/app/look") -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", true).put("community", true).put("preview_posts", 20))
                 method == "POST" && path == "/me/publications" -> {
                     if (firstPost && !body!!.getBoolean("rights_confirmed")) throw ApiError(422, "confirm that you own this or have the right to share it")
                     val link = JSONObject().put("url", "https://x/0").put("headers", JSONObject())
@@ -91,14 +91,14 @@ class NewPostTest {
                 else -> JSONObject()
             }
         }
-        PlanGate.run { gate = true; details = true; community = false; previewPosts = 20 }
+        PlanGate.run { gate = true; details = true; community = true; previewPosts = 20 }
     }
 
     private var started: JSONObject? = null
     private fun made(body: JSONObject, status: String): JSONObject {
         started = body
         return JSONObject().put("id", "n1").put("community_id", "pme").put("community_handle", "arvind").put("community_name", "Arvind Bhaskar").put("personal", true)
-            .put("title", body.getString("title")).put("kind", "file").put("mime", body.getString("mime")).put("size", body.getInt("size")).put("sha256", body.getString("sha256"))
+            .put("title", body.getString("title")).put("kind", body.optString("kind", "file")).put("mime", body.optString("mime", "text/plain")).put("size", body.optInt("size")).put("sha256", body.optString("sha256"))
             .put("status", status).put("published_at", java.time.Instant.now().toString()).put("allow_saving", true)
     }
 
@@ -113,7 +113,7 @@ class NewPostTest {
         rule.mainClock.autoAdvance = false
     }
     private fun later(ms: Long) { ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS); wait(8) }
-    private fun page() { tap("New post") }
+    private fun page() { rule.onNodeWithContentDescription("Community").performClick(); wait(20); tap("Add"); tap("New post") }
     private fun upload() { tap("Upload"); wait(20); later(800) }
 
     @Test fun anEmptyPageSaysWhatFits() {
@@ -131,7 +131,7 @@ class NewPostTest {
         wait(20); shot("where")
         assertEquals("c1", NewPost.community)
         rule.onNodeWithText("Chess Club").performClick(); wait(); assertEquals("c2", NewPost.community)
-        rule.onNodeWithText("Your page").performClick(); wait(); assertEquals(null, NewPost.community)
+        rule.onNodeWithText("You").performClick(); wait(); assertEquals(null, NewPost.community)
     }
 
     @Test fun aPostWithCodeGoesOutWhole() {
@@ -162,7 +162,7 @@ class NewPostTest {
         tap("Post"); wait(8); shot("posting")
         rule.onNodeWithText("Posting").assertExists()
         later(1600); later(700); shot("posted")
-        rule.onNodeWithText("@arvind").assertExists()
+        rule.onNodeWithText("Arvind Bhaskar").assertExists()
         val said = asked.last { it.second.endsWith("/publish") }.third!!
         assertEquals("tara turns five", said.getJSONArray("hashtags").getString(0)); assertEquals("tara turns five", said.getString("my_hashtag"))
         assertTrue(NewPost.items.isEmpty())
@@ -174,6 +174,40 @@ class NewPostTest {
         show(dark = true); page()
         NewPost.add(file("Shop opening notes.txt", notes)); wait(15); upload(); shot("dark")
         assertTrue("${NewPost.tags}", NewPost.tags.size in 1..8 && "shop" in NewPost.tags)
+    }
+
+    /** Every kind of post gets hashtags from dore, and the person can take them out or add their own: an article too. */
+    @Test fun anArticleGetsHashtagsTheyCanChange() {
+        show(); tap("New article"); shot("article-empty")
+        NewArticle.paste("# Baking bread at home\n\nBread needs flour, water, salt and time.\n\n## The recipe\n\nThis recipe makes one loaf. Any recipe is a start.")
+        assertEquals("Baking bread at home", NewArticle.title); wait(3); shot("article")
+        rule.onNodeWithText("Preview").performClick(); wait(8); shot("article-preview")
+        val found = NewArticle.tags
+        assertTrue("$found", found.size in 2..8 && "recipes" in found)
+        rule.onNode(hasLabel("Take out ${app.smartconvo.ui.Keywords.tag(found.first())}")).performScrollTo().performClick(); wait(3)
+        rule.onNodeWithContentDescription("Add your own hashtag").performScrollTo().performTextInput("SundayLoaf")
+        rule.onNodeWithContentDescription("Add your own hashtag").performImeAction(); wait(3)
+        rule.onNodeWithContentDescription("Back").performClick(); wait(8); rule.onNodeWithText("Preview").performClick(); wait(8) // looking again keeps their choice
+        assertEquals(found.drop(1).toSet() + "sunday loaf", NewArticle.tags.toSet())
+        rule.onNodeWithText("Post").performClick(); wait(10); later(1600); later(700); shot("article-posted")
+        val said = asked.first { it.second == "/me/publications" && it.first == "POST" }.third!!
+        assertEquals("text", said.getString("kind")); assertTrue("## The recipe" in said.getString("text"))
+        val tags = asked.last { it.second.endsWith("/publish") }.third!!.getJSONArray("hashtags")
+        assertEquals("sunday loaf", tags.getString(0)); assertEquals(found.size, tags.length())
+        assertEquals("", NewArticle.title)
+    }
+
+    /** What the code box makes goes the same way as any file: its name and its words give the hashtags. */
+    @Test fun codeGetsHashtagsTheyCanChange() {
+        show(); page()
+        NewPost.add(file("Snake game.html", "<title>Snake game</title><h1>Snake</h1><canvas></canvas>".toByteArray())); wait(15); upload()
+        val found = NewPost.tags
+        assertTrue("$found", found.size in 2..8 && "web pages" in found && found.any { "game" in it || "snake" in it })
+        NewPost.cutTag(found.first()); assertTrue(NewPost.addTag("RetroArcade"))
+        assertEquals(found.drop(1) + "retro arcade", NewPost.tags)
+        NewPost.clear(); wait(3)
+        NewPost.add(file("dice.py", "import random\nprint(random.randint(1, 6))".toByteArray())); wait(15); upload()
+        assertTrue("${NewPost.tags}", "python" in NewPost.tags && "code" in NewPost.tags)
     }
 
     @Test fun cancelTakesItDownAndChangedFilesGoUpAgain() {

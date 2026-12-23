@@ -131,15 +131,9 @@ data class Publication(
     /** For the round face at the top of a post on Home: a community's card, or when the person's photo was put up. */
     val card: CardLook? = null,
     val photoAt: String? = null,
-    /** Posted by the people who run dore. Signed "dore", or without a name: then its hashtag stands where a name would. */
-    val official: Boolean = false,
 ) {
-    /** The name at the top of the post. */
-    val signed: String get() = communityName.ifBlank { if (official) hashtags.firstOrNull()?.let(app.smartconvo.ui.Keywords::tag) ?: "New post" else "" }
     /** Who posted it: @username for a person, the name for a community. # is only for hashtags. */
-    val byline: String get() = if (official) signed else who(communityHandle.takeIf { personal }, communityName)
-    /** Whether there is a page behind the name. */
-    val hasPage: Boolean get() = !official && (!personal || communityHandle.isNotBlank())
+    val byline: String get() = who(communityHandle.takeIf { personal }, communityName)
 }
 
 /** A person as shown on posts and comments: @username, or the name when the cloud sent no username. */
@@ -392,7 +386,7 @@ object Api {
             )
         },
         o.optBoolean("allow_ask", true), o.optBoolean("personal"), o.str("my_hashtag"), o.optInt("main_file"),
-        card(o), o.str("photo_at"), o.optBoolean("official"),
+        card(o), o.str("photo_at"),
     )
 
     private fun discussion(o: JSONObject) = Discussion(
@@ -785,11 +779,6 @@ object Api {
 
     suspend fun findHashtags(q: String): List<String> =
         call("GET", "/hashtags/find?q=${enc(q)}").optJSONArray("tags")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
-
-    /** What dore put in Discover for everyone, newest first, and where the next page starts. Empty from an older cloud. */
-    suspend fun fromDore(before: String? = null): Pair<List<Publication>, String?> = try {
-        call("GET", "/from-dore?limit=20" + (before?.let { "&before=${enc(it)}" } ?: "")).let { o -> o.optJSONArray("items").map(::publication) to o.str("next_before") }
-    } catch (e: ApiError) { if (e.code == 404) emptyList<Publication>() to null else throw e }
 
     suspend fun discover(kind: String = "all"): Discover {
         val o = call("GET", "/discover?kind=${enc(kind)}")

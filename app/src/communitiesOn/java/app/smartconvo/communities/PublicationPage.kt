@@ -190,7 +190,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) { KitTop("", host.back); if (error == null) Spinner() else Status(error, true) }
         return
     }
-    if (pub.kind == "text") { ArticleView(pub, over = false, open = host.open, onClose = host.back); return }
+    if (pub.kind == "text") { ArticleView(pub, open = host.open, onClose = host.back); return }
     val link = Links.forFile(pub.id, 0)?.takeIf { it.sha256 == pub.sha256 && host.vm.document(it.docId) != null }
 
     /** The text, from My Space when saved there, else opened in memory once. */
@@ -205,24 +205,24 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
     }
 
     val start = reading
-    if (start != null) {
-        BackHandler { reading = null }
-        val doc = link?.let { host.vm.document(it.docId) } ?: mem
-        if (doc != null) { Reader(pub, 0, doc, start, back = { reading = null }); return }
-    }
-
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
+    val doc = link?.let { host.vm.document(it.docId) } ?: mem
+    var from by remember { mutableStateOf(0) }
+    if (start != null) from = start // stays while the reader slides away
+    val page = rememberLazyListState()
+    app.smartconvo.ui.Steps(if (start != null && doc != null) 1 else 0, onBack = { reading = null }) { step ->
+    if (step == 1) { if (doc != null) Reader(pub, 0, doc, from, back = { reading = null }) }
+    else LazyColumn(Modifier.fillMaxSize(), state = page, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
         item {
             KitTop("", host.back) {
                 Box {
-                    KitIconButton(R.drawable.nk_more, "More") { menu = true }
+                    app.smartconvo.ui.CircleButton(R.drawable.nk_more, "More") { menu = true }
                     DropdownMenu(menu, { menu = false }, containerColor = Card) {
-                        if (pub.hasPage) DropdownMenuItem({ Text("Open ${pub.byline}") }, { menu = false; host.open("community", pub.communityId) })
+                        DropdownMenuItem({ Text("Open ${pub.byline}") }, { menu = false; host.open("community", pub.communityId) })
                         DropdownMenuItem({ Text(if (listener.speaking) "Stop listening" else "Listen") }, {
                             menu = false
                             if (listener.speaking) listener.stop() else withDoc { d -> listener.play(readable(d).map { it.text }) }
                         })
-                        if (pub.hasPage) DropdownMenuItem({ Text("Ask ${pub.byline} privately") }, { menu = false; privately = "" })
+                        DropdownMenuItem({ Text("Ask ${pub.byline} privately") }, { menu = false; privately = "" })
                         if (community?.isAdmin == true) DropdownMenuItem({ Text("Remove upload", color = Danger) }, {
                             menu = false
                             scope.work({ busy = it }, { error = it }) { Api.withdraw(pub.id); host.back() }
@@ -238,7 +238,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
                 Text(pub.title, style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 22.dp))
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     val bits = listOfNotNull(pub.byline, if (pub.verified) "verified" else null, pub.pages?.let { "$it pages" } ?: categoryName(pub.category).lowercase())
-                    Text(bits.joinToString(" · "), fontSize = 15.sp, color = Muted, modifier = Modifier.pressable(enabled = pub.hasPage) { host.open("community", pub.communityId) })
+                    Text(bits.joinToString(" · "), fontSize = 15.sp, color = Muted, modifier = Modifier.pressable { host.open("community", pub.communityId) })
                 }
             }
         }
@@ -276,6 +276,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
                 fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp),
             )
         }
+    }
     }
     privately?.let { q -> AskPublisherDialog(Link(pub.id, link?.docId.orEmpty(), pub.sha256, pub.title, pub.byline), q) { privately = null } }
     if (reporting) ReportDialog("publication", pub.id) { reporting = false }

@@ -108,7 +108,7 @@ class SpaceTest {
         options("Birthday invite"); shot("menu-posted")
         rule.onNodeWithText("HTML, web page").assertExists(); rule.onNodeWithText("Posted. Anyone can open it.").assertExists(); rule.onNodeWithText("Post").assertDoesNotExist()
         word("Open"); shot("web-page"); rule.onNodeWithContentDescription("Back").performClick(); wait()
-        options("Split the bill"); shot("menu-bookmark"); rule.onNodeWithText("Bookmarked from @dev.menon").assertExists(); rule.onNodeWithText("Download").assertExists()
+        options("Split the bill"); shot("menu-bookmark"); rule.onNodeWithText("Bookmarked from @dev.menon").assertExists(); rule.onNodeWithText("Download").assertDoesNotExist()
         word("Remove bookmark"); assertTrue(Saves.open.isEmpty())
         // Its maker removed this one: the row says so, opens nothing, and can be taken out early.
         rule.onNodeWithText("Removed by @dev.menon. Gone in 5 hours").assertExists(); assertTrue(!Saves.has("other", 0))
@@ -132,19 +132,19 @@ class SpaceTest {
 
     @Test fun theOneBoxTakesWordsAndCode() {
         fun paste(text: String) {
-            tap("Add"); tap("Your code"); tap("Preview"); assertEquals("Paste your code or add it first", UndoNote.now?.text)
+            tap("Add"); tap("Add code")
             rule.onNodeWithText("Python").assertDoesNotExist(); rule.onNodeWithText("Post").assertDoesNotExist()
             rule.onNodeWithContentDescription("Your code").performTextReplacement(text); wait(2)
             tap("Preview"); wait(20)
         }
         show(); paste("Packing list\nTwo shirts and one warm jacket."); shot("box-words")
-        rule.onNodeWithText("Keep").performScrollTo().performClick(); wait(20)
+        rule.onNodeWithText("Keep in My Space").performClick(); wait(20)
         assertTrue(vm.documents.any { it.name.startsWith("Packing list") })
         paste("for i in range(1, 11):\n    print(i * 7)"); shot("box-python")
-        rule.onNodeWithText("Keep").performScrollTo().performClick(); wait(20)
+        rule.onNodeWithText("Keep in My Space").performClick(); wait(20)
         assertEquals("PY", CommunitiesEntry.spaceFiles().first().type)
         paste("<h1>Hello</h1>"); shot("box-page")
-        rule.onNodeWithText("Keep").performScrollTo().performClick(); wait(20)
+        rule.onNodeWithText("Keep in My Space").performClick(); wait(20)
         assertEquals("<h1>Hello</h1>", runBlocking { SpaceFiles.read(SpaceFiles.rows.first().id)!!.decodeToString() })
     }
 

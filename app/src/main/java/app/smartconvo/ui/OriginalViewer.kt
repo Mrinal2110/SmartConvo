@@ -119,13 +119,15 @@ fun OriginalViewer(
         Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = BAR_INSET, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 BackButton(onClose)
+                Spacer(Modifier.width(BAR_GAP))
                 Column(Modifier.weight(1f)) {
                     Text(displayTitle(doc.name), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val pdf = loaded as? Loaded.Pdf
                     val sub = if (pdf != null) "Page $shownPage of ${pdf.pages.count}" + " · pinch to zoom" else formatTag(doc.format)
                     Text(sub, fontSize = 12.sp, color = Muted, modifier = if (pdf != null && pdf.pages.count > 1) Modifier.clickable { jump = true } else Modifier)
                 }
-                IconButton(onClick = onTextView) { Icon(kit(app.smartconvo.R.drawable.nk_listen), "Text view and Listen", tint = TextHi) }
+                Spacer(Modifier.width(BAR_GAP))
+                CircleButton(app.smartconvo.R.drawable.nk_listen, "Text view and Listen", onClick = onTextView)
             }
             when (val l = loaded) {
                 // Never a blank page: say what is happening while a large file is unlocked and its pages are measured.

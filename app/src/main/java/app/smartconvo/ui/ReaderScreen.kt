@@ -212,19 +212,23 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
                 onNext = { if (matches.isNotEmpty()) matchAt = (matchAt + 1) % matches.size },
                 onClose = { finding = false; query = "" })
             else Row(Modifier.fillMaxWidth().padding(horizontal = BAR_INSET).height(BAR_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-                BackButton(onClose, tint = tone.text)
+                BackButton(onClose)
+                Spacer(Modifier.width(BAR_GAP))
                 Column(Modifier.weight(1f)) {
                     // Testing view (kit 05): the page is "What dore read", with the document under it.
                     Text(if (testing) "What dore read" else displayTitle(doc.name), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 19.ds, color = tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val left = app.smartconvo.engine.voice.ListenScript.minutesLeft(parts, 0, 1f)
                     Text(listOfNotNull(if (testing) displayTitle(doc.name) else null, pageNow?.let { "${partLabel(doc.format, it)} of ${doc.pageCount}" } ?: partCount(doc.format, doc.pageCount ?: 1), if (testing) null else app.smartconvo.communities.CommunitiesEntry.sourceOf(doc.docId) ?: "My Space", if (parts.isNotEmpty()) app.smartconvo.engine.voice.ListenScript.durationLabel(left) + " listen" else null).joinToString(" · "), fontSize = 12.ds, lineHeight = 16.ds, color = tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                KitIconButton(app.smartconvo.R.drawable.nk_search, "Find in this file", tint = tone.text) { finding = true; vm.track(app.smartconvo.communities.Event.FIND_IN_FILE) }
-                KitIconButton(app.smartconvo.R.drawable.nk_flag, "Bookmarks", tint = tone.text) { sheet = "marks" }
+                Spacer(Modifier.width(BAR_GAP))
+                CircleButton(app.smartconvo.R.drawable.nk_search, "Find in this file") { finding = true; vm.track(app.smartconvo.communities.Event.FIND_IN_FILE) }
+                Spacer(Modifier.width(BAR_GAP))
+                CircleButton(app.smartconvo.R.drawable.nk_flag, "Bookmarks") { sheet = "marks" }
+                Spacer(Modifier.width(BAR_GAP))
                 Box(
-                    Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = "Reading appearance") { sheet = "look" },
+                    Modifier.size(BAR_BUTTON).clip(androidx.compose.foundation.shape.CircleShape).background(Pill).clickable(onClickLabel = "Reading appearance") { sheet = "look" },
                     contentAlignment = Alignment.Center,
-                ) { Text("Aa", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = tone.text) }
+                ) { Text("Aa", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = OnPill) }
             }
             // How far through the file you are.
             val progress = if (items.isEmpty()) 0f else ((state.firstVisibleItemIndex - head).coerceAtLeast(0) + 1f) / items.size

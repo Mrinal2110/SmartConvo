@@ -87,11 +87,13 @@ internal object NewArticle {
     var tags by mutableStateOf<List<String>>(emptyList())
     /** The hashtags the person typed: these lead, so they stand beside the post. */
     var own by mutableStateOf<List<String>>(emptyList())
+    /** The ones they took out: they don't come back when the text is changed and looked at again. */
+    var cut by mutableStateOf<List<String>>(emptyList())
     /** A community they run, or null for themselves. */
     var community by mutableStateOf<String?>(null)
 
     fun use(uid: String?) { if (uid != account) { account = uid; clear() } }
-    fun clear() { title = ""; body = TextFieldValue(); picture = null; tags = emptyList(); own = emptyList(); community = null }
+    fun clear() { title = ""; body = TextFieldValue(); picture = null; tags = emptyList(); own = emptyList(); cut = emptyList(); community = null }
 
     /** Puts pasted text at the cursor, as an article. The first heading becomes the title while there is none. */
     fun paste(raw: String) {
@@ -153,18 +155,21 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
         if (uri != null) scope.work({}, { UndoNote.show(it) }) { a.picture = uprightJpeg(context, uri) ?: throw ApiError(0, "That picture couldn't be used.") }
     }
 
-    val shown = preview
-    if (shown != null) {
-        BackHandler(enabled = !busy) { preview = null }
+    var last by remember { mutableStateOf<List<Para>>(emptyList()) }
+    preview?.let { last = it } // stays while Preview slides away
+    val writing = rememberScrollState()
+    app.smartconvo.ui.Steps(if (preview != null) 1 else 0, onBack = { preview = null }, canGoBack = !busy) { step ->
+    if (step == 1) {
+        val shown = last
         Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding().imePadding().padding(horizontal = 18.dp)) {
             KitTop("Preview", { if (!busy) preview = null }, edge = 18.dp)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 val edge = RoundedCornerShape(18.dp)
                 ArticlePreview(a.title.trim(), mine.firstOrNull { it.id == a.community }?.name ?: HomeCache.username?.let { "@$it" } ?: host.vm.displayName, shown, picture, Modifier.padding(top = 10.dp).fillMaxWidth().height(400.dp).clip(edge).border(1.dp, Line, edge))
                 if (mine.isNotEmpty()) PostAs(mine, a.community) { if (!busy) a.community = it }
-                TagsSection(a.tags, LocalReduceMotion.current, "text", onCut = { a.tags -= it; a.own -= it }) { raw ->
+                TagsSection(a.tags, LocalReduceMotion.current, "text", onCut = { a.tags -= it; a.own -= it; a.cut += it }) { raw ->
                     val t = Hashtags.typed(raw)
-                    if (t != null && t !in a.tags && a.tags.size < Hashtags.MAX_ON_POST) { a.tags += t; a.own += t }
+                    if (t != null && t !in a.tags && a.tags.size < Hashtags.MAX_ON_POST) { a.tags += t; a.own += t; a.cut -= t }
                     t != null
                 }
                 Text("By posting you say this is yours to share.", fontSize = 13.ds, lineHeight = 18.ds, color = Muted, modifier = Modifier.padding(top = 18.dp, bottom = 14.dp))
@@ -181,12 +186,12 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
                 }
             }
         }
-        return
+        return@Steps
     }
 
     Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding().imePadding().padding(horizontal = 18.dp)) {
         KitTop("New article", { host.back() }, edge = 18.dp)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).verticalScroll(writing)) {
             ConfirmEmailBanner()
             Row(Modifier.heightIn(min = 44.dp).pressable(label = "Open My Space") { host.vm.pendingPlace = app.smartconvo.ui.TAB_SPACE }, verticalAlignment = Alignment.CenterVertically) {
                 Text("Posting a file? ", fontSize = 13.5.ds, color = Muted)
@@ -228,11 +233,12 @@ internal fun NewArticlePage(host: CommunitiesHost, arg: String) {
                 ArticleText.write(parts).toByteArray().size > ArticleText.MAX -> UndoNote.show("This is too long. An article holds about 3,000 words")
                 else -> {
                     focus.clearFocus(); UndoNote.clear()
-                    a.tags = (a.own + Hashtags.pick(a.title, "", parts.joinToString(" ") { it.text }, emptyList(), Keywords::offered)).distinct().take(Hashtags.MAX_ON_POST)
+                    a.tags = (a.own + Hashtags.pick(a.title, "", parts.joinToString(" ") { it.text }, emptyList(), Keywords::offered).filter { it !in a.cut }).distinct().take(Hashtags.MAX_ON_POST)
                     preview = parts
                 }
             }
         }
+    }
     }
 }
 

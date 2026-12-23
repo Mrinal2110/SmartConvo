@@ -29,7 +29,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -62,15 +61,16 @@ class OpenPostTest {
     private fun file(i: Int, name: String, mime: String, pages: Int? = null) = JSONObject().put("index", i).put("name", name).put("mime", mime).put("size", 4000).put("pages", pages ?: JSONObject.NULL).put("words", if (mime == "text/plain") 198 else 0)
     private fun post(id: String, by: String, says: String, kind: String, body: ByteArray, vararg files: JSONObject) = JSONObject().put("id", id).put("community_id", "c$id").put("community_handle", by.lowercase().replace(" ", "."))
         .put("community_name", by).put("personal", true).put("title", files[0].getString("name")).put("description", says).put("kind", kind).put("mime", files[0].getString("mime")).put("size", 4000).put("sha256", sha(body))
-        .put("status", "ready").put("published_at", java.time.Instant.now().minusSeconds(1200).toString()).put("allow_saving", true).put("useful", 31).put("reposts", 8)
+        .put("status", "ready").put("published_at", java.time.Instant.now().minusSeconds(1200L + 60 * listOf("s", "a", "b", "w").indexOf(id)).toString()).put("allow_saving", true).put("useful", 31).put("reposts", 8)
         .put("hashtags", JSONArray().put("short stories")).put("matched", JSONArray()).put("files", JSONArray(files.toList()))
 
     private val posts = listOf(
-        post("a", "Ananya Rao", "A short story about a tea stall on its last ten days.", "text", story, file(0, "The last tea stall", "text/plain")),
+        post("a", "Ananya Rao", "A short story about a tea stall on its last ten days.", "file", story, file(0, "The last tea stall", "text/plain")),
         post("b", "Farhan Ali", "A three-page comic about a cat left in charge.", "file", ByteArray(4), file(0, "The cat minds the shop", "application/pdf", 3), file(1, "Two boats at dusk", "image/png")),
         post("w", "Kabir Sethi", "Split a bill with friends.", "file", "<h1>Hi</h1>".toByteArray(), file(0, "Split the bill", "text/html")),
     )
 
+    private val article = "## The first morning\n\nThe stall opened before the sun did, and the kettle was already singing.\n\n## The last one\n\nNobody asked for a second cup."
     private val slides = java.io.File("../testdata/slides/deck.pptx").readBytes()
     private var onHome = posts
 
@@ -92,13 +92,14 @@ class OpenPostTest {
                 override fun close() {}
             }
         }
-        Api.fakeBytes = { url -> if (url.endsWith("1")) painting else if (url.endsWith("s")) slides else ByteArray(4) }
+        Api.fakeBytes = { url -> if (url.endsWith("story")) story else if (url.endsWith("1")) painting else if (url.endsWith("s")) slides else ByteArray(4) }
         Api.fake = { method, path, _ ->
             asked += "$method $path"
             when {
                 path.startsWith("/app/look") -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", true).put("community", true).put("preview_posts", 20))
                 path.startsWith("/posts") -> JSONObject().put("items", JSONArray(onHome))
-                path == "/publications/a/download" -> JSONObject().put("kind", "text").put("text", story.decodeToString()).put("sha256", sha(story))
+                path == "/publications/a/download" -> JSONObject().put("kind", "file").put("url", "https://x/story").put("sha256", sha(story))
+                path == "/publications/t/download" -> JSONObject().put("kind", "text").put("text", article).put("sha256", sha(article.toByteArray()))
                 path == "/publications/b/download" -> JSONObject().put("kind", "file").put("url", "https://x/0").put("sha256", sha(ByteArray(4)))
                 path == "/publications/b/download?file=1" -> JSONObject().put("url", "https://x/1").put("sha256", sha(painting)).put("title", "Two boats at dusk").put("mime", "image/png")
                 path == "/publications/s/download" -> JSONObject().put("kind", "file").put("url", "https://x/s").put("sha256", sha(slides)).put("mime", PPTX)
@@ -141,11 +142,7 @@ class OpenPostTest {
         rule.onNodeWithText("1 of 3").assertExists()
         rule.onNode(hasLabel("Open Two boats at dusk")).performClick(); wait()
         shot("painting-small")
-        rule.onNode(hasLabel("Download all")).performClick(); wait(20)
-        assertNotNull(SpaceFiles.forFile("b", 1))
-        assertTrue(Saves.has("b", 1))
-        shot("all-downloaded")
-        rule.onNodeWithText("All downloaded").assertExists()
+        rule.onNode(hasLabel("Download all")).assertDoesNotExist() // files are saved in the app, not downloaded (round 4)
     }
 
     /** A PowerPoint file opens as its slides, wide and one beside the other, with their design. */

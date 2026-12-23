@@ -169,14 +169,18 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
     fun close(then: () -> Unit = {}) {
         if (leaving) return
         leaving = true
-        scope.launch { if (!still) up.animateTo(0f, tween(220)); onClose(); then() }
+        then() // the next page comes in while this goes down
+        scope.launch { if (!still) up.animateTo(0f, tween(220)); onClose() }
     }
     fun grow(on: Boolean) {
         if (big == on) return
         big = on
         scope.launch { grown.animateTo(if (on) 1f else 0f, tween(if (still) 0 else GROW_MS, easing = Smooth)) }
     }
-    BackHandler { if (big) grow(false) else close() }
+    app.smartconvo.ui.BackSwipe(
+        onSwipe = { if (!still && !leaving) if (big) grown.snapTo(1f - it * 0.35f) else up.snapTo(1f - it * 0.5f) },
+        onCancel = { if (big) grown.animateTo(1f, tween(200)) else up.animateTo(1f, tween(200)) },
+    ) { if (big) grow(false) else close() }
 
     val file = remember(p.id, f.index) {
         OpenedFile("${p.id}|${f.index}", if (p.kind == "text") "txt" else endingOf(f.mime)) { kind -> Alarm.ring(p.id, f.index, kind) }
@@ -351,12 +355,12 @@ private fun Maker(p: Publication, f: PostFile, modifier: Modifier, onComments: (
                 Text("Posted. Anyone can open it.", fontSize = 13.ds, lineHeight = 18.ds, color = TextHi, modifier = Modifier.weight(1f))
                 if (!f.gone) DeleteFile(p, f)
             } else {
-                Column(Modifier.weight(1f).pressable(label = if (p.hasPage) "Open ${p.byline}" else p.byline, enabled = p.hasPage) { if (p.personal && p.communityHandle.isNotBlank()) open("person", p.communityHandle) else if (!p.personal) open("community", p.communityId) }) {
+                Column(Modifier.weight(1f).pressable(label = "Open ${p.byline}") { if (p.personal && p.communityHandle.isNotBlank()) open("person", p.communityHandle) else if (!p.personal) open("community", p.communityId) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(p.byline, fontSize = 13.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Verified(p.verified)
                     }
-                    if (p.hasPage) Text(maker.about.ifBlank { "Follow for new files." }, fontSize = 13.ds, lineHeight = 18.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(maker.about.ifBlank { "Follow for new files." }, fontSize = 13.ds, lineHeight = 18.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 maker.following?.let { on ->
                     Box(Modifier.padding(start = 10.dp).height(44.dp).widthIn(min = 76.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Card2 else Pill)
@@ -373,12 +377,11 @@ private fun Maker(p: Publication, f: PostFile, modifier: Modifier, onComments: (
 /** The person or the community behind a post: their own line, and whether I follow them (null: not known yet). */
 private class MakerOf(val p: Publication) {
     var about by mutableStateOf(Seen.communities[p.communityId]?.description.orEmpty())
-    var following by mutableStateOf(Seen.communities[p.communityId]?.following.takeIf { p.hasPage })
+    var following by mutableStateOf(Seen.communities[p.communityId]?.following)
     var mine by mutableStateOf(Seen.communities[p.communityId]?.isAdmin == true)
     var problem by mutableStateOf<String?>(null)
 
     suspend fun load() {
-        if (!p.hasPage) return
         try {
             if (p.personal) { if (p.communityHandle.isNotBlank()) Api.personPage(p.communityHandle).person.let { about = it.bio; following = it.youFollow; mine = it.me } }
             else Seen.keep(Api.community(p.communityId)).let { about = it.description; following = it.following; mine = it.isAdmin }

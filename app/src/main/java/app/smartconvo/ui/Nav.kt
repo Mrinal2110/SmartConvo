@@ -85,11 +85,10 @@ internal val DOCK_SPACE = 84.dp
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(vm: AppViewModel) {
-    // Community is there for everyone who gave their details: Discover has dore's own posts for all of them, and the rest
-    // of it is only for people who may open it (Console's lock).
+    // Community is there only for people who may open it (Console's lock).
     val places = when {
         !HOME_DECK -> listOf("My Space")
-        PlanGate.homeLocked -> listOf("My Space", "dore")
+        PlanGate.communityLocked -> listOf("My Space", "dore")
         else -> listOf("My Space", "dore", "Community")
     }
     // The place dore opens on: Home, or My Space until the person has given their details (Bru, 22 Dec).
@@ -122,7 +121,11 @@ fun MainScreen(vm: AppViewModel) {
     }
 
     // Brought up by Share or Open with: show My Space, where the new files appear. The linked folders are looked through whenever dore comes on screen, and every minute while it is there.
-    LaunchedEffect(vm.pendingPlace) { vm.pendingPlace?.let { backStack.retainAll { it == Dest.Tabs }; go(it); vm.pendingPlace = null } }
+    LaunchedEffect(vm.pendingPlace) { vm.pendingPlace?.let { place ->
+        // From another page the place is made ready first, so there is one movement and not two.
+        if (backStack.size > 1) { if (place < pager.pageCount) pager.scrollToPage(place); backStack.retainAll { it == Dest.Tabs } } else go(place)
+        vm.pendingPlace = null
+    } }
     val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(life, vm.busy) {
         if (!vm.busy) life.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { vm.scanFolders(); kotlinx.coroutines.delay(60_000) } }
@@ -199,9 +202,9 @@ fun MainScreen(vm: AppViewModel) {
                             if (!typing && !DockFilter.covered && !vm.busy && vm.loadError == null) AddButton(
                                 plusOpen, { plusOpen = it },
                                 if (HOME_DECK && place == TAB_HOME) listOf(AddAction(app.smartconvo.R.drawable.nk_plus, "New article") { PlanGate.gated { host.open("article", "") } })
-                                else if (place == communityTab) listOfNotNull(
+                                else if (place == communityTab) listOf(
                                     AddAction(app.smartconvo.R.drawable.nk_up, "New post") { host.open("publish", "|here") },
-                                    if (PlanGate.communityLocked) null else AddAction(app.smartconvo.R.drawable.nk_people, "New community") { host.open("create", "") },
+                                    AddAction(app.smartconvo.R.drawable.nk_people, "New community") { host.open("create", "") },
                                 ) else listOf(
                                     AddAction(app.smartconvo.R.drawable.nk_file, "Add file") { picker.launch(ADD_MIMES) },
                                     AddAction(PASTE_ICON, PASTE) { pasting = true },
@@ -302,22 +305,22 @@ private fun spaceFlight(vm: AppViewModel, gone: String, close: (String) -> Unit,
  * see-through page let the one behind it show on the way back. So every page pushed on top must paint
  * its own background (FullScreen does it for those that don't).
  */
+/** How one page takes another's place. Nothing fades: a page is whole from the first moment to the last, so none shines through. */
 internal object PageMotion {
     const val MS = 300
     private fun <T> spec() = androidx.compose.animation.core.tween<T>(MS, easing = Motion.Move)
-    private fun fade() = androidx.compose.animation.core.tween<Float>(MS / 2, easing = Motion.Ui)
 
     fun forward(reduce: Boolean): androidx.compose.animation.ContentTransform =
         if (reduce) androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None)
         else androidx.compose.animation.ContentTransform(
             androidx.compose.animation.slideInHorizontally(spec()) { it },
-            androidx.compose.animation.slideOutHorizontally(spec()) { -it / 4 } + androidx.compose.animation.fadeOut(fade()),
+            androidx.compose.animation.slideOutHorizontally(spec()) { -it / 4 },
         )
 
     fun back(reduce: Boolean): androidx.compose.animation.ContentTransform =
         if (reduce) androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None)
         else androidx.compose.animation.ContentTransform(
-            androidx.compose.animation.slideInHorizontally(spec()) { -it / 4 } + androidx.compose.animation.fadeIn(fade()),
+            androidx.compose.animation.slideInHorizontally(spec()) { -it / 4 },
             androidx.compose.animation.slideOutHorizontally(spec()) { it },
             targetContentZIndex = -1f,
         )

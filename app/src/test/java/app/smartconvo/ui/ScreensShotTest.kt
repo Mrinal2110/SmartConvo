@@ -113,11 +113,10 @@ class ScreensShotTest {
         back(); org.junit.Assert.assertEquals(2, v.documents.size)
     }
     @Test fun r45Settings() {
-        val v = vm(); v.updateReadAloud(false); shot("r45-settings", dark = false) { SettingsScreen(v) {} }
-        rule.onNodeWithText("Read aloud").performScrollTo().performClick(); assertTrue(v.readAloud); v.updateReadAloud(false)
+        val v = vm(); shot("r45-settings", dark = false) { SettingsScreen(v) {} }
         rule.onNodeWithText("Files").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithText("Files on this phone").assertExists(); rule.onNodeWithText("Done").performClick(); rule.waitForIdle()
-        rule.onNodeWithText("Clear chats").performScrollTo(); rule.onNodeWithText("dore").performScrollTo(); rule.waitForIdle()
+        rule.onNodeWithText("Clear chats").assertDoesNotExist(); rule.onNodeWithText("dore").performScrollTo(); rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/screens/r45-settings-end.png")
     }
     @Test fun r46Welcome() { val v = vm(); shot("r46-welcome", dark = false) { WelcomeGuide(v) } }
@@ -162,7 +161,7 @@ class ScreensShotTest {
     // The experiment's screens.
     @Test fun welcome() { val v = vm(); shot("40-welcome-light", dark = false) { WelcomeGuide(v) } }
     @Test fun welcomeDark() { val v = vm(); shot("40-welcome-dark") { WelcomeGuide(v) } }
-    @Test fun keywords() { val v = vm(); v.updateKeywords(listOf("water", "exams", "tax")); shot("41-keywords-light", dark = false) { KeywordPicker(v.keywords) { v.updateKeywords(it) } } }
+    @Test fun keywords() { val v = vm(); v.updateKeywords(listOf("water", "exams", "tax")); shot("41-keywords-light", dark = false) { FirstHashtags(v.keywords, { v.updateKeywords(it) }) {} } }
     @Test fun spaceTags() {
         val v = vm()
         v.createFolder("Money", v.documents.map { it.docId }.toSet())

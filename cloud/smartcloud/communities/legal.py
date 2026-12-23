@@ -16,7 +16,7 @@ This policy says what dore collects, why, and what you can do about it.
 Files you add to My Space are read on your phone. The files and their text stay on your phone. We keep only totals on our servers: how many files, of which kinds, and how many pages, words, pictures, tables and topics. File names, topic names and text are not sent.
 
 # Your details
-From Google we take your name and email. We don't use your Google photo. You give us your mobile number, country, state and city once, to open your feed. Other people in dore never see your email or your mobile number.
+From Google we take your name and email. We don't use your Google photo. You give us your country, state and city once, to open your feed, and your mobile number if you want to. Other people in dore never see your email or your mobile number.
 
 # What else we keep
 What you add to your profile, who and what you follow, the files you save, and your phone's address for notifications.
@@ -50,7 +50,7 @@ TERMS = """# Using dore
 By signing in you agree to these terms. If you don't agree, please don't use dore.
 
 # Your account
-One Google account for each person. Give your real name and your own mobile number.
+One Google account for each person. Give your real name. If you add a mobile number, make it your own.
 
 # What you post
 Post only files you wrote or may share. You keep the rights to them. You let us store them and show them to people in dore.

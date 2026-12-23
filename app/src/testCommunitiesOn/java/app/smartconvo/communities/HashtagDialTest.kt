@@ -101,7 +101,7 @@ class HashtagDialTest {
         rule.onNodeWithText("Post number 77", substring = true).assertExists() // one only the cloud knew
         rule.onNodeWithText("Post number 0", substring = true).assertDoesNotExist()
         shot("only-art")
-        rule.onNodeWithContentDescription("Clear the filter").performClick(); wait(15)
+        rule.onNode(hasLabel("Clear the filter")).performClick(); wait(15)
         assertNull(DockFilter.tag)
         rule.onNodeWithText("Post number 0", substring = true).assertExists()
     }
@@ -164,7 +164,7 @@ class HashtagDialTest {
         wait(12)
         // Only one other post comes before or after it, so it can't stay lower than the page allows.
         assertTrue("$before to ${post()}", post() <= before + 1)
-        rule.onNodeWithContentDescription("Clear the filter").performClick(); wait(15)
+        rule.onNode(hasLabel("Clear the filter")).performClick(); wait(15)
         assertTrue(rule.onNodeWithText("Post number 1,", substring = true).fetchSemanticsNode().boundsInRoot.top >= 0)
         rule.onNodeWithText("Post number 1,", substring = true).assertIsDisplayed()
     }

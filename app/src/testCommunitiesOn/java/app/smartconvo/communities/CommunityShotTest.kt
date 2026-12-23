@@ -222,26 +222,13 @@ class CommunityShotTest {
     @Test fun r02HomeNoHashtags() { vm.updateKeywords(emptyList()); shot("r02-home-no-hashtags", dark = false) { HomeFeed(host) } }
     @Test fun r03HashtagPicker() {
         app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions", "exam timetable"), "coaching" to listOf("jee mains", "neet"))
-        shot("r03-hashtag-picker", dark = false) { app.smartconvo.ui.KeywordPicker(listOf("admissions")) {} }
+        shot("r03-hashtag-picker", dark = false) { app.smartconvo.ui.FirstHashtags(listOf("admissions"), {}) {} }
     }
     @Test fun r10Discover() = shot("r10-community-discover", dark = false) { CommunityHome(host) }
     @Test fun r10DiscoverDark() = shot("r10-community-discover-dark", dark = true) { CommunityHome(host) }
     @Test fun r11Following() { shot("r11-community-following", dark = false) { CommunityHome(host) }; tap("Following"); rule.onRoot().captureRoboImage("build/screens/r11-community-following.png") }
     @Test fun r12Yours() { shot("r12-community-yours", dark = false) { CommunityHome(host) }; tap("Yours"); rule.onRoot().captureRoboImage("build/screens/r12-community-yours.png") }
     @Test fun r13CommunityPage() = shot("r13-community-page", dark = false) { CommunityPage(host, "c1") }
-    @Test fun g01Doubts() { shot("g01-doubts", dark = false) { CommunityPage(host, "c1") }; tap("Doubts"); rule.onNodeWithText("Is the t table allowed in the exam?").assertExists(); rule.onRoot().captureRoboImage("build/screens/g01-doubts.png") }
-    @Test fun g02OwnerAnswersAQuestion() {
-        shot("g02-questions-owner", dark = true) { CommunityPage(host, "c1") }; tap("Questions"); tap("Answer")
-        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("On 5 January."); settle()
-        rule.onRoot().captureRoboImage("build/screens/g02-questions-owner.png")
-        tap("Send"); rule.onNodeWithText("On 5 January.").assertExists(); rule.onNodeWithText("Your answer").assertDoesNotExist()
-    }
-    @Test fun g03ReaderWaits() {
-        shot("g03-questions-reader", dark = false) { CommunityPage(host, "c9") }
-        rule.onNodeWithText("Following").assertExists() // its posts come through the owner, so it can be stopped here
-        tap("Questions"); rule.onRoot().captureRoboImage("build/screens/g03-questions-reader.png")
-        rule.onNodeWithText("Waiting for an answer").assertExists(); rule.onNodeWithText("Answer").assertDoesNotExist()
-    }
     /** What leaves the phone is upright and has none of the original's place or camera details. */
     @Test fun g06PhotoIsUprightAndClean() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -266,19 +253,6 @@ class CommunityShotTest {
     @Test fun r15Upload() = shot("r15-upload-a-file", dark = false) { PublishPage(host, "c1") }
     @Test fun r16Upload() = shot("r16-upload-page-detail", dark = false) { PublicationPage(host, "p1") }
     @Test fun r20Profile() = shot("r20-profile", dark = false) { ProfilePage(host) }
-    /** Your own profile: the week's numbers and the doubts on your files, answered right there. */
-    @Test fun n05OwnNumbersAndDoubts() {
-        var sent: JSONObject? = null
-        Api.fake = { m, p, body -> if (m == "POST" && p.endsWith("/discussions")) { sent = body; JSONObject().put("discussion", discussion("d1", "Arvind", "Page 2")) } else answer(m, p).apply { if (p == "/me/profile") put("communities", JSONArray().put(community)) } }
-        shot("n05-own-profile", dark = false) { ProfilePage(host) }
-        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Which page has the last date?")); settle()
-        rule.onNodeWithText("Which page has the last date?").assertExists()
-        rule.onRoot().captureRoboImage("build/screens/n05-own-profile-week.png")
-        rule.onNodeWithText("Answer").performClick(); settle()
-        rule.onNodeWithContentDescription("Your answer").performTextInput("Page 2"); settle()
-        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Which page has the last date?")); rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performTouchInput { swipeUp() }; settle(); tap("Send")
-        org.junit.Assert.assertEquals("q9", sent!!.getString("reply_to"))
-    }
     @Test fun n06InboxQuestions() {
         fun row(id: String, kind: String) = JSONObject().put("id", id).put("title", "Greenfield School").put("community_id", "c1").put("kind", kind).put("read", false)
         Api.fake = { m, p, _ -> if (p.startsWith("/me/inbox?every=true")) JSONObject().put("items", JSONArray().put(row("q_1", "new_question")).put(row("a_1", "question_answer"))) else answer(m, p) }
@@ -331,11 +305,11 @@ class CommunityShotTest {
         tap("Next"); rule.onNodeWithText("Give it a name first").assertExists()
         rule.onNodeWithContentDescription("Name").performTextInput("Lake Road Residents")
         tap("Residents"); rule.onRoot().captureRoboImage("build/screens/n01-new-community.png"); tap("Next")
-        tap("Staff"); tap("Download"); tap("Create"); rule.onNodeWithText("Tick the promise first").assertExists(); org.junit.Assert.assertNull(sent)
+        tap("Staff"); tap("Create"); rule.onNodeWithText("Tick the promise first").assertExists(); org.junit.Assert.assertNull(sent)
         rule.onNodeWithText("I'll post only", substring = true).performClick(); settle()
         rule.onRoot().captureRoboImage("build/screens/n02-new-community-2.png"); tap("Create")
         val o = sent!!
-        org.junit.Assert.assertEquals(listOf("residents", "Staff", "true", "true", "true"), listOf("kind", "role", "allow_ask", "allow_saving", "rights_confirmed").map { o.getString(it) })
+        org.junit.Assert.assertEquals(listOf("residents", "Staff", "false", "true"), listOf("kind", "role", "allow_saving", "rights_confirmed").map { o.getString(it) })
     }
     @Test fun n03ThreeCommunitiesMade() {
         Api.fake = { m, p, _ -> answer(m, p).apply { if (p == "/me/following") put("made", 3).put("communities_total", 3) } }
@@ -374,31 +348,13 @@ class CommunityShotTest {
         val p = Api.postsOf(JSONObject().put("items", JSONArray().put(threeFiles(allow))).toString()).items.first().first
         shot(name, dark) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(20.dp)) { PostFiles(host, p, start = 1) {} } }
     }
-    @Test fun f02Files() { files("f02-files", dark = false, allow = true); rule.onNodeWithText("Download").assertExists() }
+    // Files are saved in the app, never downloaded out of it (round 4), whatever their owner once chose.
+    @Test fun f02Files() { files("f02-files", dark = false, allow = true); rule.onNodeWithText("Download").assertDoesNotExist() }
     @Test fun f02FilesDark() = files("f02-files-dark", dark = true, allow = true)
     @Test fun f03FilesOnlineOnly() { files("f03-files-online-only", dark = false, allow = false); rule.onNodeWithText("Download").assertDoesNotExist() }
     @Test fun f04SavedFile() = shot("f04-saved-file", dark = false) { SpaceFilePage(host, "p1|0") }
     @Test fun f05MySpace() { Saves.use("a"); shot("f05-my-space", dark = false) { app.smartconvo.ui.SpaceScreen(vm) {} }; rule.onNodeWithText("The Little Prince").assertExists() }
     @Test fun f05MySpaceDark() { Saves.use("a"); shot("f05-my-space-dark", dark = true) { app.smartconvo.ui.SpaceScreen(vm) {} } }
-    @Test fun f06HashtagTick() {
-        var kept: List<String>? = null
-        app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions", "exam timetable"), "coaching" to listOf("jee mains", "neet"))
-        shot("f06-hashtag-tick", dark = false) { app.smartconvo.ui.KeywordPicker(listOf("admissions"), androidx.compose.ui.Modifier.padding(20.dp), onDone = { kept = it }) }
-        tap("#Neet"); org.junit.Assert.assertNull(kept)
-        rule.onNodeWithContentDescription("Save hashtags").performClick()
-        org.junit.Assert.assertEquals(listOf("admissions", "neet"), kept)
-    }
-    @Test fun f07FindAHashtagSomebodyTyped() {
-        var kept: List<String>? = null
-        app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions"), "coaching" to listOf("jee mains", "neet"))
-        app.smartconvo.ui.Keywords.search = Api::findHashtags
-        shot("f07-find-a-hashtag", dark = false) { app.smartconvo.ui.KeywordPicker(listOf("admissions"), androidx.compose.ui.Modifier.padding(20.dp), onDone = { kept = it }) }
-        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("tara"); settle()
-        rule.onRoot().captureRoboImage("build/screens/f07-find-a-hashtag.png")
-        tap("#TaraComics")
-        rule.onNodeWithContentDescription("Save hashtags").performClick()
-        org.junit.Assert.assertEquals(listOf("admissions", "tara comics"), kept)
-    }
     @Test fun r21Saved() { Saves.use("a"); shot("r21-saved", dark = false) { SavedPage(host) } }
     @Test fun r22Inbox() = shot("r22-inbox", dark = false) { ActivityPage(host) }
     @Test fun r23Activity() = shot("r23-activity", dark = false) { ActivityPage(host) }

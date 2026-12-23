@@ -83,13 +83,6 @@ class NewPartsTest {
         assertEquals(1, t.head)
     }
 
-    @Test fun buttonTakesThePhotosColor() {
-        fun photo(c: Int) = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(c) }.asImageBitmap()
-        assertNull(colorOf(photo(android.graphics.Color.GRAY)))
-        val red = colorOf(photo(android.graphics.Color.RED))
-        assertNotNull(red); assertTrue(red!!.red > red.blue && red.luminance() in 0.1f..0.6f)
-    }
-
     /** The post stays when its owner deletes a file; that file says so and has no bookmark. */
     @Test fun deletedFileStaysAsGone() {
         fun file(i: Int, gone: Boolean) = JSONObject().put("index", i).put("name", "File $i").put("mime", "application/pdf").put("size", 10).put("pages", 2).put("gone", gone)

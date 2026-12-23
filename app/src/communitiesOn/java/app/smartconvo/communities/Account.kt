@@ -78,8 +78,14 @@ internal fun SignInScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var email by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf<String?>(null) } // the Terms or the Privacy policy, open over this page
-    if (email) { EmailScreen(onBack = { email = false }); return }
-    reading?.let { name -> androidx.activity.compose.BackHandler { reading = null }; Box(Modifier.fillMaxSize().background(app.smartconvo.ui.Bg).statusBarsPadding()) { LegalPage(name) { reading = null } }; return }
+    var second by remember { mutableStateOf("") } // what is open over it, kept while it slides away
+    if (email) second = "" else reading?.let { second = it }
+    fun back() { email = false; reading = null }
+    app.smartconvo.ui.Steps(if (email || reading != null) 1 else 0, onBack = ::back) { step ->
+    if (step == 1) {
+        if (second.isEmpty()) EmailScreen(onBack = ::back) else Box(Modifier.fillMaxSize().statusBarsPadding()) { LegalPage(second) { back() } }
+        return@Steps
+    }
     val dark = app.smartconvo.ui.Colors.p.dark
     // Words only for now (round 4): the name, two lines, and Google at the foot. On a short phone it scrolls.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(app.smartconvo.ui.Bg).statusBarsPadding().navigationBarsPadding()) {
@@ -134,6 +140,7 @@ internal fun SignInScreen() {
         }
     }
     }
+    }
 }
 
 /** For accounts made with an email before Google became the only way in: sign in or reset the password. Makes no new ones. */
@@ -146,7 +153,6 @@ private fun EmailScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
-    androidx.activity.compose.BackHandler(onBack = onBack)
     val validEmail = EMAIL.matches(address.trim())
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
         KitTop("Sign in with email", onBack)

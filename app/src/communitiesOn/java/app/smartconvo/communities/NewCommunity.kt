@@ -97,7 +97,6 @@ internal fun CreatePage(host: CommunitiesHost) {
     var count by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     LaunchedEffect(Unit) { count = runCatching { Api.communityCount() }.getOrNull() }
     val full = count?.let { (made, most) -> made >= most } == true
-    BackHandler(step == 1 && !busy) { step = 0; error = null }
 
     fun next() {
         error = when {
@@ -132,9 +131,10 @@ internal fun CreatePage(host: CommunitiesHost) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(2) { i -> Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(if (i <= step) Pill else Card2)) }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        app.smartconvo.ui.Steps(step, onBack = { step = 0; error = null }, Modifier.weight(1f), canGoBack = !busy) { at ->
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             ConfirmEmailBanner()
-            if (step == 0) {
+            if (at == 0) {
                 CommunityCard(CardLook(colour, art), name.trim().ifEmpty { "Your community" }, false, 150.dp, Modifier.padding(top = 18.dp), big = true)
                 Overline("Name")
                 KitField(name, { name = it.take(80); error = null }, "Name", labelled = true)
@@ -152,6 +152,7 @@ internal fun CreatePage(host: CommunitiesHost) {
                 Spacer(Modifier.height(14.dp))
                 Promise(promise) { promise = it; error = null }
             }
+        }
         }
         Status(error, true)
         Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

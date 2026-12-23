@@ -162,23 +162,13 @@ internal fun ArticlePreview(title: String, byline: String, parts: List<Para>, pi
 /**
  * The page of an article (round 4): the picture and title fill the top, then the text as in a book. The bar over it is
  * clear until the title has scrolled away; then it shows the title, or the headings of a long article, which lead to
- * their place. [over]: it opened on top of Home, and comes up softly.
+ * their place.
  */
 @Composable
-internal fun ArticleView(post: Publication, over: Boolean, open: (route: String, arg: String) -> Unit, onClose: () -> Unit) {
+internal fun ArticleView(post: Publication, open: (route: String, arg: String) -> Unit, onClose: () -> Unit) {
     val p = Seen.publications[post.id] ?: post
     val scope = rememberCoroutineScope()
     val still = LocalReduceMotion.current
-    val up = remember { Animatable(if (over && !still) 0f else 1f) }
-    LaunchedEffect(Unit) { if (up.value < 1f) up.animateTo(1f, tween(260, easing = app.smartconvo.ui.Settle)) }
-    var leaving by remember { mutableStateOf(false) }
-    fun close(then: () -> Unit = {}) {
-        if (leaving) return
-        leaving = true
-        scope.launch { if (over && !still) up.animateTo(0f, tween(180)); onClose(); then() }
-    }
-    BackHandler { close() }
-
     var parts by remember(p.id) { mutableStateOf<List<Para>?>(null) }
     var error by remember(p.id) { mutableStateOf<String?>(null) }
     var tries by remember { mutableIntStateOf(0) }
@@ -202,11 +192,11 @@ internal fun ArticleView(post: Publication, over: Boolean, open: (route: String,
     val text = parts.orEmpty()
     val rail = remember(text) { if (ArticleText.hasBar(text)) text.withIndex().filter { it.value.heading }.map { it.index } else emptyList() }
 
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = up.value; translationY = (1 - up.value) * 28.dp.toPx() }.background(Bg).semantics { paneTitle = p.title }) {
+    Box(Modifier.fillMaxSize().background(Bg).semantics { paneTitle = p.title }) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 40.dp + foot)) {
             item(key = "top") {
                 Block(kindOf(p), parts?.let { ArticleText.minutes(ArticleText.words(it)) } ?: minutesOf(p), p.title, rememberPicture(p, 460.dp), p.hasCover, top = status + BAR_HEIGHT + 34.dp, high = if (p.hasCover) 460.dp else 0.dp) { ink ->
-                    Row(Modifier.padding(top = 10.dp).pressable(label = if (p.hasPage) "Open ${p.byline}" else p.byline, enabled = p.hasPage) { close { if (p.personal) open("person", p.communityHandle) else open("community", p.communityId) } }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(top = 10.dp).pressable(label = "Open ${p.byline}") { if (p.personal) open("person", p.communityHandle) else open("community", p.communityId) }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(p.byline, fontSize = 14.5.ds, fontWeight = FontWeight.SemiBold, color = ink)
                         Verified(p.verified)
                     }
@@ -220,7 +210,7 @@ internal fun ArticleView(post: Publication, over: Boolean, open: (route: String,
         Row(
             Modifier.fillMaxWidth().background(if (solid) Bg else Color.Transparent).padding(top = status).height(BAR_HEIGHT).padding(horizontal = BAR_INSET), verticalAlignment = Alignment.CenterVertically,
         ) {
-            BackButton({ close() }, fill = if (glass) GLASS else Pill, tint = if (glass) Color.White else OnPill)
+            BackButton(onClose, fill = if (glass) GLASS else Pill, tint = if (glass) Color.White else OnPill)
             Box(Modifier.weight(1f).padding(horizontal = BAR_GAP)) {
                 if (solid && rail.isEmpty()) Text(p.title, fontSize = 15.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else if (solid) {

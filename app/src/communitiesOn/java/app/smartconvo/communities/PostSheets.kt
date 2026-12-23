@@ -174,7 +174,7 @@ internal fun ReportPost(p: Publication, onClose: () -> Unit) {
     Panel(onDismissRequest = onClose, grip = false) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 18.dp)) {
             PanelTitle("Report this post")
-            Text("What is wrong with it? ${if (p.official) "The person who posted it" else p.byline} is not told who reported it.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+            Text("What is wrong with it? ${p.byline} is not told who reported it.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
             REPORT_REASONS.forEachIndexed { i, (words, code) ->
                 if (i > 0) Hairline()
                 Row(

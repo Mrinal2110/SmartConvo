@@ -1,6 +1,5 @@
 package app.smartconvo.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,7 +45,6 @@ fun SearchScreen(vm: AppViewModel, host: CommunitiesHost, scope: String = "all",
     val nav = LocalNav.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    BackHandler(onBack = onBack)
     val community = scope == "community" && app.smartconvo.communities.CommunitiesEntry.ENABLED
     val space = scope == "space" || (scope == "community" && !community)
     val q = query.trim().lowercase().removePrefix("#").removePrefix("@").removePrefix("/")
