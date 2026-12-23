@@ -215,3 +215,4 @@ body:has(#slip>div) #toast{bottom:100px}
 .todo{border-inline-start:3px solid var(--ink);padding:4px 0 4px 16px;margin-bottom:20px;display:grid;gap:8px;max-width:70ch}.todo code{display:block;background:var(--inset);border-radius:8px;padding:10px 12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;user-select:all}
 .tick{vertical-align:-4px}
 @media(max-width:780px){.nochk5,.nochk4{grid-template-columns:minmax(0,1fr) auto!important}.nochk5>.i,.nochk4>.i{display:none}}
+@media(max-width:899px){.crowd-cap{grid-template-columns:minmax(0,1fr) auto!important}}

@@ -154,7 +154,11 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
   const count: globalThis.Record<string, number> = { waiting, ticks: things.filter((w) => w.kind === "tick").length, controls: changes };
   const unsaved = changes > 0 || !!(writing.text || writing.code || writing.file || writing.given) || Object.values(policy).some((v) => v !== undefined);
   useEffect(() => { document.title = `${page.name} · dore admin panel`; }, [page.name]);
-  useEffect(() => { setMenu(false); setPicked([]); }, [at.key]);
+  useEffect(() => {
+    setMenu(false);
+    setPicked([]);
+    document.querySelector(".tabs [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" }); // on a phone the tabs scroll sideways
+  }, [at.key]);
   useEffect(() => {
     if (!menu) return;
     const key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);

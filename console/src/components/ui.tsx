@@ -77,7 +77,7 @@ export function usePages<T>(list: { hasNextPage: boolean; fetchNextPage: () => P
 }
 
 /** How full something is. Yellow once it needs a thought. */
-export const Meter = ({ full }: { full: number }) => <span className={`m ${full >= 70 ? "hot" : ""}`}><i style={{ width: `${Math.min(100, Math.max(0, full))}%` }} /></span>;
+export const Meter = ({ full }: { full: number }) => <span className={`m ${full >= 70 ? "hot" : ""}`}>{full > 0 && <i style={{ width: `${Math.min(100, full)}%` }} />}</span>;
 
 export const Tick = () => <BadgeCheck className="i tick" aria-label="Has the tick" />;
 
