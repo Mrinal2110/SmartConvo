@@ -4,11 +4,7 @@ name: Demo Community data
 # removes them all (cloud/tools/seed_demo.py; every item is tagged demo=true). Runs as a one-off Cloud Run job
 # with the service's own account, which may write Firestore and the bucket; the deploy account may not.
 on:
-  # Until this file is on the default branch GitHub offers no Run button, so a push that changes
-  # cloud/deploy/SEED_DEMO (its first word: status, apply or remove) runs it too.
-  push:
-    branches: [ "claude/**", "dore/**" ]
-    paths: [ cloud/deploy/SEED_DEMO ]
+  # Only by hand. It used to start on a push too, so any change to a branch could run its own code against the live data.
   workflow_dispatch:
     inputs:
       mode:
@@ -47,13 +43,13 @@ jobs:
           docker build -t "$IMAGE" -f "$RUNNER_TEMP/Dockerfile.seed" "$RUNNER_TEMP"
           docker push "$IMAGE"
       - name: Run it once as a Cloud Run job
+        env:  # as values, never pasted into the script, where they could run as commands
+          MODE: ${{ inputs.mode }}
+          ARG: ${{ inputs.code }}
         run: |
-          MODE="${{ inputs.mode }}"
-          ARG="${{ inputs.code }}"
           TOOL=tools.seed_demo
-          if [ -z "$MODE" ]; then MODE=$(awk 'NF{print $1; exit}' cloud/deploy/SEED_DEMO); ARG=$(awk 'NF{print $2; exit}' cloud/deploy/SEED_DEMO); fi
           case "$MODE" in status|apply|crowd|keywords|remove|link|people) ;; list_accounts) TOOL=tools.clear_accounts; MODE=list; ARG="";; clear_accounts) TOOL=tools.clear_accounts; MODE=clear;; lock_status|lock_on|lock_off) TOOL=tools.lock; MODE="${MODE#lock_}"; ARG="";; *) echo "::error::unknown mode"; exit 1;; esac
-          case "$ARG" in ""|[a-z0-9_]*) ;; *) echo "::error::bad argument"; exit 1;; esac
+          case "$ARG" in *[!a-z0-9_]*) echo "::error::bad argument"; exit 1;; esac
           gcloud run jobs deploy dore-seed-demo --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
             --service-account "${{ vars.GCP_RUN_SA }}" --max-retries 0 --task-timeout 900 --memory 1Gi \
             --command python --args="-m,$TOOL,$MODE${ARG:+,$ARG}" \

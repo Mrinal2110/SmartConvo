@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from ..auth import require_app
+from ..auth import MAX_PICTURE_BODY, require_app
 from . import backend, rules
 from .api import (OFFICIAL_LIMIT, Caller, _community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _take, caller,
                   community_out, alert, drain_outbox, full_account)
@@ -81,7 +81,7 @@ def _own(db, cid: str, c: Caller) -> dict:
     return d
 
 
-@router.put("/communities/{cid}/poster")
+@router.put("/communities/{cid}/poster", max_body_size=MAX_PICTURE_BODY)
 async def put_poster(cid: str, request: Request, c: Caller = Depends(full_account)) -> dict:
     """The community's own picture (JPEG, PNG or WebP, up to 1.5 MB), any shape. Its width divided by its height is
     kept, so the phone can lay the page out before the picture arrives: above 1.15 it goes across the top, otherwise
@@ -137,7 +137,7 @@ def _photo(be, uid: str, viewer: str | None = None) -> dict:
             "expires_in": backend.SIGNED_URL_MINUTES * 60}
 
 
-@router.put("/me/photo")
+@router.put("/me/photo", max_body_size=MAX_PICTURE_BODY)
 async def put_photo(request: Request, c: Caller = Depends(full_account)) -> dict:
     """The person's own photo (JPEG, PNG or WebP, up to 1.5 MB), any shape. The phone turns it upright and removes
     its place and camera details before sending it."""

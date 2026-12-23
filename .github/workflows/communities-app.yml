@@ -1,11 +1,7 @@
 name: Communities app build
 
-# On demand only (Actions budget). The Run button only exists once this file is on the default branch, so
-# until then a push that changes cloud/deploy/BUILD_APK runs it.
+# On demand only (Actions budget), from the Run button. It holds the key that signs dore's app, so a push can't start it.
 on:
-  push:
-    branches: [ "claude/**", "dore/**" ]
-    paths: [ cloud/deploy/BUILD_APK ]
   workflow_dispatch:
     inputs:
       api_url:
@@ -119,7 +115,7 @@ jobs:
       # signed-in testers a 10-minute link (/v1/c/app/latest). Skipped, never failing the build, without GCP access.
       - name: Sign in to Google Cloud (tester updates)
         id: gcp
-        if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.offer_testers)) && vars.GCP_WIF_PROVIDER != '' && vars.DORE_BUCKET != ''
+        if: inputs.offer_testers && vars.GCP_WIF_PROVIDER != '' && vars.DORE_BUCKET != ''
         continue-on-error: true
         uses: google-github-actions/auth@v2
         with:

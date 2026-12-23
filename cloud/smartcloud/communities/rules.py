@@ -10,7 +10,7 @@ from . import pdfread
 
 HANDLE = re.compile(r"^[a-z0-9_]{3,30}$")
 RESERVED = {
-    "admin", "administrator", "dore", "docre", "smartconvo", "support", "help", "helpdesk", "official",
+    "admin", "administrator", "dore", "dory", "docre", "smartconvo", "support", "help", "helpdesk", "official",
     "moderator", "mod", "mods", "root", "system", "api", "www", "team", "security", "verified", "null",
     "undefined", "about", "settings", "me", "feed", "search", "login", "signup", "privacy", "terms",
     "grievance", "legal", "abuse", "report", "staff", "google", "firebase", "android",
@@ -38,7 +38,7 @@ def handle_problem(handle: str, official: bool = False) -> str | None:
         return "Handles use 3 to 30 lowercase letters, digits or _."
     if official:
         return None
-    if handle in RESERVED or handle.startswith(("dore", "docre", "smartconvo")) or any(
+    if handle in RESERVED or handle.startswith(("dore", "dory", "docre", "smartconvo")) or any(
             handle.startswith(r) and len(handle) - len(r) <= 2 for r in ("admin", "official", "support")):
         return "This handle is reserved."
     return None
@@ -48,7 +48,7 @@ def handle_from_name(name: str, suffix: str) -> str:
     """A hidden handle for a community made by name only (Bru, 19 Dec: communities show just a name). The name's
     letters and digits joined by _, cut to fit, then "_" and [suffix], so two "Green Valley School"s both work."""
     base = "_".join(re.findall(r"[a-z0-9]+", _fold(name)))[: 30 - len(suffix) - 1].strip("_") or "community"
-    if base in RESERVED or base.startswith(("dore", "docre", "smartconvo", "admin", "official", "support")):
+    if base in RESERVED or base.startswith(("dore", "dory", "docre", "smartconvo", "admin", "official", "support")):
         base = "c_" + base[:20]
     return f"{base}_{suffix}"
 
@@ -175,7 +175,7 @@ def sniff(data: bytes, mime: str) -> bool:
     if kind == "png":
         return data[:8] == b"\x89PNG\r\n\x1a\n"
     if kind == "docx":
-        if data[:4] != b"PK\x03\x04":
+        if data[:4] != b"PK\x03\x04" or not short_zip_list(data):
             return False
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -194,7 +194,30 @@ def sniff(data: bytes, mime: str) -> bool:
     return False
 
 
+ZIP_LIST_MAX = 1024 * 1024  # the list of what is in a zip: 2,000 parts take about 200 KB
+
+
+def short_zip_list(data: bytes) -> bool:
+    """Whether a zip's list of parts is small enough to open. Python reads the whole list at once, so a 25 MB zip of half
+    a million empty parts would take 250 MB. The size stands in the zip's end record; every place that looks like one
+    counts, so a second, false record doesn't help. The very large kind of zip (zip64) is refused: no Word file is one."""
+    tail = data[-(65535 + 22 + 20):]
+    if b"PK\x06\x07" in tail:
+        return False
+    at = tail.find(b"PK\x05\x06")
+    while at >= 0:
+        size = tail[at + 12:at + 16]
+        if len(size) == 4 and int.from_bytes(size, "little") > ZIP_LIST_MAX:
+            return False
+        at = tail.find(b"PK\x05\x06", at + 1)
+    return True
+
+
+TEXT_MAX = 5_000_000  # letters read from one file, the same as for a PDF (pdfread.py): several long books
 WORD_XML_MAX = 20 * 1024 * 1024  # the text part of a Word file: a long book is about 5 MB
+
+
+_WORD_PART = re.compile(r"<(?:w:t(?: [^<>]*)?>([^<]*)|/w:p>)")
 
 
 def _word_xml(data: bytes) -> str:
@@ -208,17 +231,17 @@ def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
     kind = MIME.get(mime)
     texts: list[tuple[int | None, str]] = []
     if kind == "txt":
-        texts = [(None, data.decode("utf-8"))]
+        texts = [(None, data[:TEXT_MAX].decode("utf-8", "ignore"))]
     elif kind == "pdf":
         texts = [(i + 1, t) for i, t in enumerate(pdfread.pages(data, "text", page_limit))]
     elif kind == "docx":
-        # One pass from tag to tag, so the time grows only with the size of the file.
-        out = []
-        for part in _word_xml(data).split("<"):
-            if part.startswith(("w:t>", "w:t ")):
-                out.append(part.partition(">")[2])
-            elif part.startswith("/w:p>"):
-                out.append("\n")
+        # One pass from tag to tag, so the time grows only with the size of the file, and only the words are kept.
+        out, letters = [], 0
+        for m in _WORD_PART.finditer(_word_xml(data)):
+            out.append(m.group(1) if m.group(1) is not None else "\n")
+            letters += len(out[-1])
+            if letters >= TEXT_MAX:
+                break
         texts = [(None, "".join(out))]
     blocks = []
     for page, text in texts:

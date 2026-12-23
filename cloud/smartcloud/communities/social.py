@@ -12,10 +12,10 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from ..auth import require_app
+from ..auth import MAX_PICTURE_BODY, require_app
 from . import backend, rules
 from .api import (_community, _counter_ref, _follows, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
-                  _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, KIND_PATTERN, publication_out,
+                  _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, ID, KIND_PATTERN, publication_out,
                   shown_name, still_there)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
@@ -27,6 +27,10 @@ MARKS = {"useful": "useful", "repost": "reposts"}
 DISCUSSION_MAX = 600
 QUOTE_MAX = 300
 COVER_MAX = 1_500_000
+# A place in a text: "b4", "p12-b4", and "f2-b4" in the post's second extra file. Nothing else, so nobody can write
+# words of their own where a passage goes.
+PASSAGE = r"^(f[1-9]-)?(p\d{1,5}-)?b\d{1,6}$"
+REACTIONS_A_DAY = 300  # far above what a reader does; it only stops a script
 COVER_MIME = {"image/jpeg", "image/png", "image/webp"}
 POPULAR_DAYS = 7
 
@@ -180,7 +184,7 @@ def _people_to_follow(db, me: str, limit: int = 12) -> list[dict]:
 
 # ---------------------------------------------------------------- cover
 
-@router.put("/publications/{pid}/cover")
+@router.put("/publications/{pid}/cover", max_body_size=MAX_PICTURE_BODY)
 async def put_cover(pid: str, request: Request, c: Caller = Depends(full_account)) -> dict:
     """An optional cover image (JPEG, PNG or WebP, up to 1.5 MB). Without one, the app draws a cover from the
     title and category."""
@@ -278,7 +282,7 @@ def _set_save(pid: str, file: int | None, on: bool, c: Caller) -> dict:
 
 
 @router.put("/publications/{pid}/save")
-def save(pid: str, file: int | None = None, c: Caller = Depends(caller)) -> dict:
+def save(pid: str, file: int | None = None, c: Caller = Depends(full_account)) -> dict:
     """Puts one file of a post in My Space (Bru, 21 Dec: files are saved, not posts). Keeping a copy offline is the
     phone's choice, and only when the publisher allowed it."""
     if file is not None:
@@ -293,8 +297,8 @@ def unsave(pid: str, file: int | None = None, c: Caller = Depends(caller)) -> di
 
 @router.put("/publications/{pid}/view")
 def view(pid: str, file: int = 0, c: Caller = Depends(caller)) -> dict:
-    """The reader opened a file. Each person counts once for a file, and the publisher's own opens don't count.
-    Only the number is ever shown, never who."""
+    """The reader opened a file. Each person counts once for a file, and the publisher's own opens don't count,
+    nor do those of an account whose email isn't confirmed. Only the number is ever shown, never who."""
     db = backend.get().db
     fs = _fs()
     d, p = _open_to_all(db, pid, c)
@@ -306,7 +310,7 @@ def view(pid: str, file: int = 0, c: Caller = Depends(caller)) -> dict:
     @fs.transactional
     def run(txn):
         n = ((pref.get(transaction=txn).to_dict() or {}).get("file_views") or {}).get(key, 0)
-        if _is_admin(d, c.uid) or vref.get(transaction=txn).exists:
+        if _is_admin(d, c.uid) or c.unverified or vref.get(transaction=txn).exists:
             return {"views": n}
         txn.set(vref, {"uid": c.uid, "publication_id": pid, "file": key, "created_at": _now()})
         txn.update(pref, {f"file_views.{key}": fs.Increment(1)})
@@ -365,7 +369,7 @@ def _set_mark(pid: str, kind: str, on: bool, c: Caller) -> dict:
 
 
 @router.put("/publications/{pid}/useful")
-def useful(pid: str, c: Caller = Depends(caller)) -> dict:
+def useful(pid: str, c: Caller = Depends(full_account)) -> dict:
     """The bulb: this upload was useful to me."""
     return _set_mark(pid, "useful", True, c)
 
@@ -376,7 +380,7 @@ def not_useful(pid: str, c: Caller = Depends(caller)) -> dict:
 
 
 @router.put("/publications/{pid}/repost")
-def repost(pid: str, c: Caller = Depends(caller)) -> dict:
+def repost(pid: str, c: Caller = Depends(full_account)) -> dict:
     """Repost: counted on the upload and listed under GET /me/marks. [ASSUMPTION] Nothing is pushed to anyone yet."""
     return _set_mark(pid, "repost", True, c)
 
@@ -411,11 +415,11 @@ def _passage_ref(db, pid: str, passage: str):
 
 
 class DiscussionIn(BaseModel):
-    passage: str = Field(min_length=1, max_length=40)       # the block id the reader was on, e.g. "p12-b4"
+    passage: str = Field(pattern=PASSAGE, max_length=40)    # the block id the reader was on, e.g. "p12-b4"
     quote: str = Field(default="", max_length=QUOTE_MAX)    # the passage's own words, shown above the thread
     label: str = Field(default="", max_length=60)           # "Chapter 21" or "Page 12", for Activity
     text: str = Field(min_length=1, max_length=DISCUSSION_MAX)
-    reply_to: str | None = Field(default=None, max_length=40)
+    reply_to: str | None = Field(default=None, pattern=ID, max_length=40)
 
 
 @router.post("/publications/{pid}/discussions", status_code=201)
@@ -426,7 +430,8 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
     if not p.get("allow_discussions", True):
         raise HTTPException(403, "discussions are off for this publication")
     _file_of(p, file_no(body.passage))
-    if rules.abusive(body.text):
+    # The quote and label come from the phone, not from the post, so they are checked like the reader's own words.
+    if any(rules.abusive(x) for x in (body.text, body.quote, body.label)):
         raise HTTPException(422, "please keep it kind")
     text = rules.redact(" ".join(body.text.split()))
     parent_uid = None
@@ -444,7 +449,7 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
     runs_it = _is_admin(d, c.uid)  # publishers answer as often as they need
     counter, limit = _counter_ref(db, c.uid, "comment"), _limit_for(_profile(db, c.uid), "comment")
     data = {"publication_id": pid, "community_id": p["community_id"], "passage": body.passage,
-            "quote": body.quote.strip()[:QUOTE_MAX], "label": body.label.strip(), "text": text, "uid": c.uid,
+            "quote": rules.redact(body.quote)[:QUOTE_MAX], "label": rules.redact(body.label)[:60], "text": text, "uid": c.uid,
             "name": who["name"], "reply_to": body.reply_to, "reply_to_uid": parent_uid,
             "publisher": runs_it, "status": "visible", "created_at": now}
     # Who hears about it: the person replied to, and whoever runs the community when a reader wrote. Several comments on
@@ -519,14 +524,14 @@ def delete_discussion(did: str, c: Caller = Depends(caller)) -> dict:
 
 
 class ReactionIn(BaseModel):
-    passage: str = Field(min_length=1, max_length=40)
+    passage: str = Field(pattern=PASSAGE, max_length=40)
     kind: str = Field(pattern="^(understood|loved|doubt)$")
-    label: str = Field(default="", max_length=60)
+    label: str = Field(default="", max_length=60)  # sent by older apps; not kept, everyone would see it
     on: bool = True
 
 
 @router.put("/publications/{pid}/reactions")
-def react(pid: str, body: ReactionIn, c: Caller = Depends(caller)) -> dict:
+def react(pid: str, body: ReactionIn, c: Caller = Depends(full_account)) -> dict:
     """One of each kind per person per passage; on=False takes it back. Counts are kept per passage and per
     publication for the reader's dots and the publisher's Activity."""
     db = backend.get().db
@@ -535,20 +540,23 @@ def react(pid: str, body: ReactionIn, c: Caller = Depends(caller)) -> dict:
     rref = db.collection("reactions").document(f"{pid}_{hashlib.sha256(body.passage.encode()).hexdigest()[:16]}_{c.uid}_{body.kind}")
     pref = db.collection("publications").document(pid)
     sref = _passage_ref(db, pid, body.passage)
+    counter = _counter_ref(db, c.uid, "reaction")
 
     @fs.transactional
     def run(txn):
         had = rref.get(transaction=txn).exists
         if body.on == had:
             return
+        if body.on:
+            _take(txn, counter, counter.get(transaction=txn), REACTIONS_A_DAY)
         step = 1 if body.on else -1
         if body.on:
             txn.set(rref, {"uid": c.uid, "publication_id": pid, "passage": body.passage, "kind": body.kind, "created_at": _now()})
         else:
             txn.delete(rref)
         txn.update(pref, {f"reactions.{body.kind}": fs.Increment(step), "last_activity_at": _now()})
-        txn.set(sref, {"publication_id": pid, "passage": body.passage, body.kind: fs.Increment(step), "updated_at": _now(),
-                       **({"label": body.label.strip()} if body.label.strip() else {})}, merge=True)
+        txn.set(sref, {"publication_id": pid, "passage": body.passage, body.kind: fs.Increment(step), "updated_at": _now()},
+                merge=True)
 
     run(db.transaction())
     return {"kind": body.kind, "on": body.on}
