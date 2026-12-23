@@ -57,14 +57,13 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
         .replace(Regex("""\s*<uses-permission android:name="android.permission.INTERNET" tools:node="remove" />"""), "")
         .replace(Regex("""\s*<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />"""), "")
         .replace(
-            "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />",
-            "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n" +
-                "    <uses-permission android:name=\"android.permission.INTERNET\" />\n" +
+            "    <queries>",
+            "    <uses-permission android:name=\"android.permission.INTERNET\" />\n" +
                 "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n" +
                 "    <uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />\n" +
                 "    <uses-permission android:name=\"com.google.android.gms.permission.AD_ID\" tools:node=\"remove\" />\n" +
                 "    <uses-permission android:name=\"android.permission.ACCESS_ADSERVICES_AD_ID\" tools:node=\"remove\" />\n" +
-                "    <uses-permission android:name=\"android.permission.ACCESS_ADSERVICES_ATTRIBUTION\" tools:node=\"remove\" />",
+                "    <uses-permission android:name=\"android.permission.ACCESS_ADSERVICES_ATTRIBUTION\" tools:node=\"remove\" />\n\n    <queries>",
         )
         .replace(
             "    </application>",
@@ -111,8 +110,6 @@ android {
         // "plain" in the app behind the QR code, so installs can be counted; empty in a local build. It opens nothing.
         buildConfigField("String", "INSTALL_CODE", quoted((findProperty("dore.installCode") as String?)))
         buildConfigField("String", "DORE_API_URL", quoted(findProperty("dore.apiUrl") as String?))
-        // Word packs from the cloud are used only when signed by this key (base64 Ed25519 public key; empty = off).
-        buildConfigField("String", "PACK_PUBLIC_KEY", quoted(findProperty("dore.packPublicKey") as String? ?: System.getenv("DORE_PACK_PUBLIC_KEY")))
         // DoRe Console (staff only): -Pdore.consoleUrl, else the project's Hosting site <project>-console.web.app.
         buildConfigField("String", "DORE_CONSOLE_URL", quoted((findProperty("dore.consoleUrl") as String?)
             ?: firebaseIds["PROJECT_ID"]?.takeIf { it.isNotEmpty() }?.let { "https://$it-console.web.app" }))
@@ -162,7 +159,7 @@ android {
     // Screenshots of the Community pages (with a fake server) exist only in the Community build.
     if (communities) sourceSets["test"].java.srcDir("src/testCommunitiesOn/java")
     if (communities) sourceSets["main"].manifest.srcFile(communitiesManifest)
-    // The sample documents and question list shared with the engine's JVM suite (testdata/).
+    // The sample documents shared with the engine's JVM suite (testdata/).
     sourceSets["androidTest"].assets.srcDir(rootProject.file("testdata"))
     packaging {
         // Post-quantum key tables from Bouncy Castle (pulled in by PDFBox) are never used to read PDFs: ~4 MB.

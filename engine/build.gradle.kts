@@ -25,7 +25,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-// testdata/ holds the sample documents and question list shared with the emulator tour.
+// testdata/ holds the sample documents shared with the device tests.
 sourceSets["test"].resources.srcDir(rootProject.file("testdata"))
 
 tasks.withType<Test>().configureEach {
@@ -36,7 +36,6 @@ tasks.withType<Test>().configureEach {
     systemProperty("smartconvo.layout", providers.gradleProperty("smartconvo.layout").getOrElse(""))
     // DoreDocTest can write each sample's DoRe JSON here for inspection.
     systemProperty("smartconvo.doreOut", providers.gradleProperty("smartconvo.doreOut").getOrElse(""))
-    systemProperty("smartconvo.realdocs.dir", providers.gradleProperty("smartconvo.realdocs").getOrElse(""))
     testLogging.showStandardStreams = providers.gradleProperty("smartconvo.showTestOutput").isPresent
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

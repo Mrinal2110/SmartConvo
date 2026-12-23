@@ -15,7 +15,7 @@ data class Link(val publicationId: String, val docId: String, val sha256: String
 
 /**
  * Publication -> local document, kept in app-private preferences (ids and titles only; the text lives in
- * the encrypted library like any document). Lets Ask offer "Ask the publisher" for that document only.
+ * the encrypted library like any document).
  */
 object Links {
     private const val PREFS = "dore_communities_links"

@@ -2,11 +2,7 @@ package app.smartconvo.engine.extract
 
 import app.smartconvo.engine.BlockKind
 import app.smartconvo.engine.DocFormat
-import app.smartconvo.engine.library.InMemoryStore
-import app.smartconvo.engine.library.Library
-import app.smartconvo.engine.qa.AnswerEngine
 import java.io.ByteArrayOutputStream
-import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.Test
@@ -82,12 +78,6 @@ class OfficeReadersTest {
         "OEBPS/text/ch2.xhtml" to """<html><body><h2>The Journey</h2><p>She travelled to Hyderabad by train in 1998.</p><ul><li>She carried two bags.</li></ul></body></html>""",
     )
 
-    private fun engine(name: String, bytes: ByteArray): AnswerEngine {
-        val l = Library("personal", InMemoryStore())
-        l.add(Importer.extract(name, bytes, null))
-        return AnswerEngine(l, { LocalDate.of(2026, 12, 11) })
-    }
-
     @Test fun `formats are detected by content as well as name`() {
         assertEquals(DocFormat.XLSX, FormatDetector.detect(xlsx, "upload.bin"))
         assertEquals(DocFormat.PPTX, FormatDetector.detect(pptx, "deck"))
@@ -122,22 +112,14 @@ class OfficeReadersTest {
         assertEquals("Marks", doc.blocks.first { it.text == "92" }.header)
     }
 
-    @Test fun `questions are answered from each format`() {
+    @Test fun `the words of each format are read`() {
         val cases = listOf(
-            Triple("Expenses.xlsx", xlsx, "how much is the office rent" to "45"),
-            Triple("Pitch.pptx", pptx, "how much funding are they raising" to "2 crore"),
-            Triple("Pitch.pptx", pptx, "who founded it" to "Kavya Rao"),
-            Triple("Hostel.odt", odt, "when do the gates close" to "10:30"),
-            Triple("Hostel.odt", odt, "what is the monthly fee for a single room" to "9,500"),
-            Triple("Marks.ods", ods, "how many marks in science" to "88"),
-            Triple("Week.odp", odp, "when does the event run" to "January"),
-            Triple("Story.epub", epub, "where did she travel" to "Hyderabad"),
+            Triple("Expenses.xlsx", xlsx, "Office rent"), Triple("Pitch.pptx", pptx, "2 crore"), Triple("Pitch.pptx", pptx, "Kavya Rao"),
+            Triple("Hostel.odt", odt, "10:30"), Triple("Hostel.odt", odt, "9,500"), Triple("Marks.ods", ods, "88"),
+            Triple("Week.odp", odp, "January"), Triple("Story.epub", epub, "Hyderabad"),
         )
-        val fails = cases.mapNotNull { (n, b, qa) ->
-            val a = engine(n, b).ask(qa.first).display
-            if (qa.second.lowercase() in a.lowercase()) null else "$n | ${qa.first} -> $a"
-        }
-        assertTrue(fails.isEmpty(), fails.joinToString("\n"))
+        val missing = cases.filter { (n, b, want) -> Importer.extract(n, b, null).blocks.none { want in it.text } }.map { "${it.first}: ${it.third}" }
+        assertEquals(emptyList(), missing)
     }
 
     @Test fun `zip bombs and damaged files are refused`() {

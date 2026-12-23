@@ -1,7 +1,0 @@
-SUNVALE CLINIC - ADULT VACCINATION RECORD
-Name: Mrs. Kavya Menon
-Vaccine            Dose        Date          Batch No.
-Tdap               Booster     02/02/2026    TD2231
-Hepatitis B        Dose 2      10/03/2026    HB7781
-Influenza          Annual      05/10/2026    FL0091
-Next due: Hepatitis B Dose 3 on 10/09/2026

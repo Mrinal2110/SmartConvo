@@ -25,7 +25,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Local SQLite storage of immutable extracted revisions, folders and chat history.
+ * Local SQLite storage of immutable extracted revisions and folders, and the chats earlier versions saved.
  *
  * Security rules, enforced here so no screen can get them wrong:
  * - Every row carries its profile (library_id) and every query filters by it. A document, block,
@@ -35,7 +35,7 @@ import org.json.JSONObject
  * - The database lives in app-private storage, excluded from backups and device transfer.
  */
 class SqliteLibraryStore(context: Context) :
-    SQLiteOpenHelper(context, "smartconvo.db", null, 6), LibraryStore, FolderStore, ChatStore, NicknameStore {
+    SQLiteOpenHelper(context, "smartconvo.db", null, 6), LibraryStore, FolderStore, NicknameStore {
 
     private val vault = Vault.get(context)
 
@@ -134,7 +134,7 @@ class SqliteLibraryStore(context: Context) :
         )
     }
 
-    /** Chat history (version 3): one row per question, per profile and per place it was asked. */
+    /** Chat history (version 3) from when dore answered questions. Kept so an update never deletes it unasked; see [deleteChats]. */
     private fun createChats(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE IF NOT EXISTS chats(
@@ -422,44 +422,14 @@ class SqliteLibraryStore(context: Context) :
         }
     }
 
-    // ------------------------------------------------------------------ chat history
+    // ------------------------------------------------------------------ old chats
 
-    override fun loadChat(libraryId: String, scopeKey: String): List<StoredTurn> {
-        val out = mutableListOf<StoredTurn>()
-        readableDatabase.rawQuery(
-            "SELECT seq, asked_at, question, answer FROM chats WHERE library_id = ? AND scope_key = ? ORDER BY seq",
-            arrayOf(libraryId, scopeKey),
-        ).use { c ->
-            while (c.moveToNext()) out += StoredTurn(
-                c.getLong(0), c.getLong(1), vault.open(c.getString(2))!!, if (c.isNull(3)) null else vault.open(c.getString(3)),
-            )
-        }
-        return out
-    }
+    /** True when this profile still has questions saved by an earlier version. Nothing writes them any more. */
+    fun hasChats(libraryId: String): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM chats WHERE library_id = ? LIMIT 1", arrayOf(libraryId)).use { it.moveToFirst() }
 
-    override fun saveTurn(libraryId: String, scopeKey: String, turn: StoredTurn) {
-        writableDatabase.insertWithOnConflict("chats", null, ContentValues().apply {
-            put("library_id", libraryId); put("scope_key", scopeKey); put("seq", turn.seq); put("asked_at", turn.askedAtMillis)
-            put("question", vault.seal(turn.question)); turn.answerJson?.let { put("answer", vault.seal(it)) }
-        }, SQLiteDatabase.CONFLICT_REPLACE)
-    }
-
-    override fun clearChat(libraryId: String, scopeKey: String) {
-        writableDatabase.delete("chats", "library_id = ? AND scope_key = ?", arrayOf(libraryId, scopeKey))
-    }
-
-    override fun chatSummaries(libraryId: String): List<ChatSummary> {
-        val out = mutableListOf<ChatSummary>()
-        readableDatabase.rawQuery(
-            """SELECT scope_key, COUNT(*), MAX(asked_at),
-                (SELECT question FROM chats c2 WHERE c2.library_id = c.library_id AND c2.scope_key = c.scope_key ORDER BY seq DESC LIMIT 1)
-               FROM chats c WHERE library_id = ? GROUP BY scope_key ORDER BY MAX(asked_at) DESC""",
-            arrayOf(libraryId),
-        ).use { c ->
-            while (c.moveToNext()) out += ChatSummary(c.getString(0), c.getInt(1), c.getLong(2), vault.open(c.getString(3)).orEmpty())
-        }
-        return out
-    }
+    /** Deletes every question and answer an earlier version saved in this profile. */
+    fun deleteChats(libraryId: String) { writableDatabase.delete("chats", "library_id = ?", arrayOf(libraryId)) }
 
     // ------------------------------------------------------------------ helpers
 

@@ -169,7 +169,7 @@ class CommunityShotTest {
         Dore.verified.value = true
         vm = AppViewModel(ApplicationProvider.getApplicationContext())
         vm.updateDisplayName("Arvind Bhaskar")
-        host = CommunitiesHost(vm, {}, {}, {})
+        host = CommunitiesHost(vm, {})
     }
 
     @After fun tearDown() { Saves.use(null); app.smartconvo.ui.UndoNote.clear(); Api.fake = null }
@@ -196,16 +196,16 @@ class CommunityShotTest {
     }
     @Test fun signIn() = shot("18-sign-in") { SignInScreen() }
     // The experiment's Home: the deck of posts with its top bar, rows and Loved / Bookmark / Ask.
-    @Test fun homeDeck() { vm.updateKeywords(listOf("water", "exams", "science")); shot("30-home-deck", dark = true) { HomeFeed(host) {} } }
-    @Test fun homeDeckLight() { vm.updateKeywords(listOf("water", "exams")); shot("30-home-deck-light", dark = false) { HomeFeed(host) {} } }
+    @Test fun homeDeck() { vm.updateKeywords(listOf("water", "exams", "science")); shot("30-home-deck", dark = true) { HomeFeed(host) } }
+    @Test fun homeDeckLight() { vm.updateKeywords(listOf("water", "exams")); shot("30-home-deck-light", dark = false) { HomeFeed(host) } }
     @Test fun communityTabLight() = shot("31-community-tab-light", dark = false) { CommunityHome(host) }
     @Test fun setup() = shot("20-setup") { SetupScreen(vm) }
 
     // 19 Dec reorganisation: every Community, Profile and Home page as it is after the change.
     private fun settle() = repeat(30) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(30) }
     private fun tap(text: String) { rule.onAllNodesWithText(text).onFirst().performClick(); settle() }
-    @Test fun r01HomeHashtags() { vm.updateKeywords(listOf("central limit theorem", "admissions")); shot("r01-home-hashtags", dark = false) { HomeFeed(host) {} } }
-    @Test fun r02HomeNoHashtags() { vm.updateKeywords(emptyList()); shot("r02-home-no-hashtags", dark = false) { HomeFeed(host) {} } }
+    @Test fun r01HomeHashtags() { vm.updateKeywords(listOf("central limit theorem", "admissions")); shot("r01-home-hashtags", dark = false) { HomeFeed(host) } }
+    @Test fun r02HomeNoHashtags() { vm.updateKeywords(emptyList()); shot("r02-home-no-hashtags", dark = false) { HomeFeed(host) } }
     @Test fun r03HashtagPicker() {
         app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions" to 842, "exam timetable" to 611), "coaching" to listOf("jee mains" to 1204, "neet" to 990))
         shot("r03-hashtag-picker", dark = false) { app.smartconvo.ui.KeywordPicker(listOf("admissions")) {} }
@@ -336,7 +336,7 @@ class CommunityShotTest {
     // Each file of a post has its own bookmark, its own details, and Download only when the owner allows it.
     @Test fun f01HomeFileBookmarks() {
         Saves.use("a"); vm.updateKeywords(listOf("central limit theorem", "admissions"))
-        shot("f01-home-file-bookmarks", dark = false) { HomeFeed(host) {}; app.smartconvo.ui.UndoBar() }
+        shot("f01-home-file-bookmarks", dark = false) { HomeFeed(host); app.smartconvo.ui.UndoBar() }
         // A post with several files shows one number; its files open from the bottom, and each is saved from there.
         rule.onAllNodesWithText("files").onFirst().performClick(); settle()
         rule.onAllNodesWithText("Formula sheet").onFirst().performClick(); settle()
@@ -351,7 +351,7 @@ class CommunityShotTest {
     @Test fun f02Files() { files("f02-files", dark = false, allow = true); rule.onNodeWithText("Download").assertExists() }
     @Test fun f02FilesDark() = files("f02-files-dark", dark = true, allow = true)
     @Test fun f03FilesOnlineOnly() { files("f03-files-online-only", dark = false, allow = false); rule.onNodeWithText("Download").assertDoesNotExist() }
-    @Test fun f04SavedFileChat() = shot("f04-saved-file-chat", dark = false) { SavedFilePage(host, "p1|0") }
+    @Test fun f04SavedFile() = shot("f04-saved-file", dark = false) { SavedFilePage(host, "p1|0") }
     @Test fun f05MySpace() { Saves.use("a"); shot("f05-my-space", dark = false) { app.smartconvo.ui.SpaceScreen(vm) {} }; rule.onNodeWithText("The Little Prince").assertExists() }
     @Test fun f05MySpaceDark() { Saves.use("a"); shot("f05-my-space-dark", dark = true) { app.smartconvo.ui.SpaceScreen(vm) {} } }
     @Test fun f06HashtagTick() {

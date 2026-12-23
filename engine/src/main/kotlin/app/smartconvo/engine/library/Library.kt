@@ -2,7 +2,6 @@ package app.smartconvo.engine.library
 
 import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.ExtractedDocument
-import app.smartconvo.engine.index.LibraryIndex
 import java.util.UUID
 
 object Quota {
@@ -38,7 +37,7 @@ class InMemoryStore : LibraryStore {
 /**
  * One user's explicit, active document library. Every commit is checked against both
  * quota limits under a lock, so simultaneous imports cannot exceed them. A failed
- * replacement leaves the previous revision searchable.
+ * replacement leaves the previous revision in place.
  */
 class Library(
     val id: String,
@@ -47,13 +46,12 @@ class Library(
 ) {
     private val lock = Any()
     private val docs = linkedMapOf<String, DocumentRevision>()
-    @Volatile var index: LibraryIndex = LibraryIndex(emptyList()); private set
-    /** Incremented on every change so conversation state can be invalidated. */
+    /** Incremented on every change, so a screen can tell its list is out of date. */
     @Volatile var generation: Long = 0; private set
 
     init {
         store.loadAll(id).sortedBy { it.importedAtMillis }.forEach { docs[it.docId] = it }
-        rebuild()
+        generation++
     }
 
     val documents: List<DocumentRevision> get() = synchronized(lock) { docs.values.toList() }
@@ -80,7 +78,7 @@ class Library(
             return CommitResult.Rejected("Saving the document failed (${e.message ?: "storage error"}). The previous version is unchanged.")
         }
         docs[rev.docId] = rev
-        rebuild()
+        generation++
         CommitResult.Committed(rev)
     }
 
@@ -88,16 +86,11 @@ class Library(
         if (!docs.containsKey(docId)) return false
         store.delete(id, docId)
         docs.remove(docId)
-        rebuild()
+        generation++
         true
     }
 
     fun find(docId: String): DocumentRevision? = synchronized(lock) { docs[docId] }
-
-    private fun rebuild() {
-        index = LibraryIndex(docs.values.toList())
-        generation++
-    }
 
     companion object {
         fun fmtBytes(b: Long): String = when {

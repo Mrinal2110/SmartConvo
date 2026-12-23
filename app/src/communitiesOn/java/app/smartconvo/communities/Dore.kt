@@ -232,7 +232,7 @@ object Dore {
 
     /**
      * Deletes the account: the server removes the profile, communities owned alone, publications, questions,
-     * follows and stored files, then the sign-in itself; [wipe] removes this account's files and chats on the phone.
+     * follows and stored files, then the sign-in itself; [wipe] removes this account's files on the phone.
      */
     suspend fun deleteAccount(context: Context, wipe: () -> Unit = {}) {
         Api.deleteMe()

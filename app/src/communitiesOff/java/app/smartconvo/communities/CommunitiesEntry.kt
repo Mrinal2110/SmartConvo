@@ -2,7 +2,6 @@ package app.smartconvo.communities
 
 import android.app.Application
 import androidx.compose.runtime.Composable
-import app.smartconvo.engine.AnswerRecord
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.CommunitiesHost
 
@@ -20,8 +19,8 @@ object CommunitiesEntry {
     val canPost: Boolean get() = false
     fun sourceOf(docId: String): String? = null
     @Composable fun Screen(host: CommunitiesHost) {}
-    /** No Home deck without Community: the offline build keeps the dore chat in the middle. */
-    @Composable fun Home(host: CommunitiesHost, openChat: () -> Unit) {}
+    /** No Home deck without Community: the offline build has My Space alone. */
+    @Composable fun Home(host: CommunitiesHost) {}
     /** No communities to search in this build. */
     @Composable fun SearchResults(host: CommunitiesHost, query: String, withPeople: Boolean = false) {}
     /** Community pages: none in this build. */
@@ -29,9 +28,6 @@ object CommunitiesEntry {
     /** The offline build never goes online, so it has no update check. */
     @Composable fun UpdateRow() {}
     @Composable fun StaffConsoleRow() {}
-    @Composable fun AnswerFooter(vm: AppViewModel, question: String, answer: AnswerRecord) {}
-    /** Answer reports wait on the phone; this build has no account to send them with. */
-    fun reportAnswer(report: org.json.JSONObject) {}
     val accountName: String? get() = null
     val notifications: Boolean get() = false
     fun setNotifications(on: Boolean) {}

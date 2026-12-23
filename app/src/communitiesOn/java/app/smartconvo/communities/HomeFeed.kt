@@ -114,7 +114,7 @@ import kotlinx.coroutines.launch
  * from who they follow (those reach the Following tab and the inbox). With no hashtags picked yet it shows what is
  * new from everyone and asks the reader to pick some with #.
  *
- * A plain scroll that stops where the finger leaves it. The top bar (# hashtags, dore., chat, bell) hides after a
+ * A plain scroll that stops where the finger leaves it. The top bar (# hashtags, dore., bell) hides after a
  * short scroll down and slides back on a small scroll up; there is no row under it (Bru removed it). The reader's
  * keywords sit at the screen edges like small lights and light up for the posts on screen (or only the top one:
  * Console "lit_by"); they are the only thing on Home that lights up (Bru: monochrome, the tags on posts stay plain).
@@ -181,7 +181,7 @@ internal object HomeCache {
     }
 
     private fun apply(l: HomeLook) {
-        app.smartconvo.ui.MotionGate.settings = l.motion; app.smartconvo.ui.MotionGate.chat = l.chat
+        app.smartconvo.ui.MotionGate.settings = l.motion
         val p = l.plan
         PlanGate.gate = p.gate; PlanGate.details = p.details; PlanGate.community = p.community; PlanGate.previewPosts = p.previewPosts
     }
@@ -248,7 +248,7 @@ private fun typeColor(ext: String): Color = Color(0xFF52525B)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
+internal fun HomeFeed(host: CommunitiesHost) {
     val vm = host.vm
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -557,7 +557,7 @@ internal fun HomeFeed(host: CommunitiesHost, openChat: () -> Unit) {
                         else PlaceAction(R.drawable.nk_hash, "Hashtags") { picking = true }
                     }
                     BrandMark(24f, Modifier.align(Alignment.Center))
-                    // Chat with dore (all files at once) is taken out in the handoff experiment (Master, 19 Dec): top bar is # · dore. · bell.
+                    // The top bar is # · dore. · bell.
                     Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
                         // Not everybody has an Activity (Bru, 22 Dec): people who post, and people who asked something.
                         if (hasActivity) Box {

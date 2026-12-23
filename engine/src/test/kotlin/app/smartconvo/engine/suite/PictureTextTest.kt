@@ -1,13 +1,8 @@
 package app.smartconvo.engine.suite
 
-import app.smartconvo.engine.Outcome
 import app.smartconvo.engine.extract.Importer
-import app.smartconvo.engine.library.InMemoryStore
-import app.smartconvo.engine.library.Library
-import app.smartconvo.engine.qa.AnswerEngine
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.io.File
-import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -18,7 +13,7 @@ import kotlin.test.assertEquals
 class PictureTextTest {
     private fun dir(name: String) = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "testdata/$name") }.first { it.isDirectory }
 
-    @Test fun `words in pictures are read and answered from`() = run("picture-text")
+    @Test fun `words in pictures are read`() = run("picture-text")
 
     @Test fun `backgrounds, turned pages and bills in pictures`() = run("picture-text-blind")
 
@@ -33,19 +28,12 @@ class PictureTextTest {
         val dir = dir(set)
         val failed = mutableListOf<String>()
         val rows = File(dir, "questions.tsv").readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split('\t') }
-        for ((name, asked) in rows.groupBy { it[0] }) {
-            val library = Library("personal", InMemoryStore())
-            library.add(Importer.extract(name, File(dir, name).readBytes(), TesseractPdf, TesseractImage.takeIf { System.getProperty("smartconvo.probeQ") != "typed" }))
-            library.documents.single().let { d -> d.blocks.forEach { if (System.getProperty("smartconvo.probeQ") == "blocks") println("PIC-BLOCK $name | ${it.kind} ${it.origin} ${it.confidence} | ${it.locator.describe()} | ${it.text.replace("\n", " / ")}") }; println("PIC-NOTES $name | ${d.notes}") }
-            val engine = AnswerEngine(library, { LocalDate.of(2026, 12, 21) })
-            for (r in asked) {
-                engine.newConversation()
-                val a = engine.ask(r[1])
-                val ok = a.outcome != Outcome.MISSING && r[2].split("&&").all { if (it.startsWith("!")) !a.display.contains(it.drop(1), true) else a.display.contains(it, true) } &&
-                    a.citations.any { it.locator.page == r[3].toIntOrNull() }
-                val honest = r.getOrNull(5) == "known miss" && a.outcome in setOf(Outcome.MISSING, Outcome.CLARIFICATION)
-                println("PIC $set ${if (ok) "PASS" else "FAIL"} ${r[4]} | $name | ${r[1]} | ${a.outcome} | ${a.display.replace("\n", " / ")} | ${a.citations.joinToString("; ") { it.label() }}")
-                if (!ok && !honest) failed += "$name: ${r[1]} -> ${a.display}"
+        for ((name, wanted) in rows.groupBy { it[0] }) {
+            val blocks = Importer.extract(name, File(dir, name).readBytes(), TesseractPdf, TesseractImage).blocks
+            for (r in wanted) for (words in r[2].split("&&").filter { !it.startsWith("!") }) {
+                val found = blocks.any { it.locator.page == r[3].toIntOrNull() && it.text.contains(words, true) }
+                println("PIC $set ${if (found) "PASS" else "FAIL"} ${r[4]} | $name | $words")
+                if (!found && r.getOrNull(5) != "known miss") failed += "$name: $words"
             }
         }
         assertEquals(emptyList(), failed)
