@@ -419,25 +419,40 @@ def html_text(page: bytes) -> str:
     return html.unescape(b"".join(out).decode("utf-8", "ignore"))
 
 
-_SAID = re.compile(r"""//[^\n]{0,400}|/\*.{0,2000}?\*/|\#[ \t][^\n]{0,400}|\"\"\".{0,2000}?\"\"\"|\"(?:[^"\\\n]|\\.){0,400}\"|'(?:[^'\\\n]|\\.){0,400}'|`[^`]{0,2000}`|(?<=>)[^<>{}\n;]{2,400}(?=<)""", re.S)
-_CODE_SIZE = 300_000
+_SCRIPT = re.compile(r"<script\b[^>]*>(.*?)</script>", re.I | re.S | re.A)
+_STYLE = re.compile(r"<style\b.*?</style>", re.I | re.S | re.A)
+_TAGS = re.compile(r"<[^>]*>")
+_SHOWN = re.compile(r"\b(?:alt|title|placeholder|aria-label|content)\s*=\s*\"([^\"]{4,200})\"", re.I | re.A)
+_COMMENT = re.compile(r"/\*([\s\S]{4,600}?)\*/|(?:^|\s)//([^\n]{4,200})|^\s*#([^\n]{4,200})", re.M | re.A)
+_STRING = re.compile(r"\"([^\"\n]{4,300})\"|'([^'\n]{4,300})'|`([^`]{4,2000})`")
+# Words as people write them: a capital at the start or a space inside, and nothing that belongs to code.
+_SENTENCE = re.compile(r"(?=[A-Z]|\S+\s)[^{}=;<>_#/\\]*[A-Za-z]{3}[^{}=;<>_#/\\]*", re.A)
+_JSX = re.compile(r">\s*([A-Z][A-Za-z ,.!?']{3,120})\s*</", re.A)
+_CODE_READ = 400_000
 
 
-def code_text(data: bytes, mime: str) -> str:
-    """What a piece of code says to people: the words its page shows, its comments, and the sentences in its strings. Names of
-    variables, tags, addresses and settings are left out."""
-    kind = MIME.get(mime)
-    parts = [html_text(data[:_CODE_SIZE])] if kind == "html" else []
-    source = data[:_CODE_SIZE].decode("utf-8", "ignore")
-    if kind == "html":
-        source = "\n".join(m.group(1) for m in re.finditer(r"<script\b(?![^>]{0,300}\bapplication/)[^>]{0,1000}>(.*?)</script", source, re.S | re.I))
-    for m in _SAID.finditer(source):
-        words = re.sub(r"<[^>]{0,300}>|\$\{[^}]{0,200}\}|https?:\S+", " ", m.group()).strip("/*#\"'`<> \t\n")
-        # A string without a capital, a space or a mark is a setting ("click", "div.card"), not something said.
-        if m.group()[0] in "\"'`" and not re.search(r"[A-Za-z]{2,}[ ,.!?]+[A-Za-z]{2,}|^[A-Z][a-z]{2,}$", words) or re.search(r"[{};=]|rgba?\(|\dpx", words):
-            continue
-        parts.append(words)
-    return "\n\n".join(p for p in parts if p)
+def said_in_code(code: str, kind: str) -> str:
+    """What a piece of code says to the people who use it: its title, headings, buttons and other words on the page, the
+    sentences in its script and its comments. Not its names, tags, colours or addresses. The same as Hashtags.saidInCode in
+    the app."""
+    code = code[:_CODE_READ]
+    out: list[str] = []
+
+    def script(t: str) -> None:
+        out.extend(next((g for g in m.groups("") if g.strip()), "") for m in _COMMENT.finditer(t))
+        strings = (re.sub(r"\$\{[^}]*\}|\\.", " ", _TAGS.sub(" ", next(filter(None, m.groups("")), ""))) for m in _STRING.finditer(t))
+        out.extend(s for s in strings if _SENTENCE.fullmatch(s.strip()))
+        out.extend(m.group(1) for m in _JSX.finditer(t))
+
+    if kind != "html":
+        script(code)
+    else:
+        for m in _SCRIPT.finditer(code):
+            if len(m.group(1)) < _CODE_READ // 2 and not m.group(1).startswith("data:"):
+                script(m.group(1))
+        out.extend(m.group(1) for m in _SHOWN.finditer(code))
+        out.append(re.sub(r"&[a-z#0-9]+;", " ", _TAGS.sub(" ", _STYLE.sub(" ", _SCRIPT.sub(" ", code)))))
+    return " . ".join(out)
 
 
 def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:

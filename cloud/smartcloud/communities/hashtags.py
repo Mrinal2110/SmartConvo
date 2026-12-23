@@ -174,6 +174,7 @@ def _count(words: list[str], want: list[str]) -> int:
     return sum(words[i:i + n] == want for i in range(len(words) - n + 1)) if n else 0
 
 
+_BY_KIND = {"html": ("web pages",), "py": ("python", "code")}
 SPREAD, ALONE, ALONE_SPREAD, SHORT = 300, 5, 150, 30
 _LINK = re.compile(r"https?://\S+|www\.\S+|\S+\.html?\b", re.IGNORECASE)
 
@@ -190,11 +191,11 @@ def _about(body: list[str], at: dict[str, list[int]], cues: list[list[str]]) -> 
 
 
 def pick(title: str, description: str, blocks: list[dict], hidden: frozenset[str] | set[str] = frozenset(),
-         limit: int = SUGGESTED) -> list[str]:
+         limit: int = SUGGESTED, kind: str = "") -> list[str]:
     """Up to [limit] hashtags from the list that fit, best first: for a post that came without any, and for one file
     of a post. A word in the title or description counts most; the file's own text counts when it keeps coming back to the
     subject. On equal terms the short list goes first. A hashtag of the longer list that the title or description says
-    brings the broader one it belongs under."""
+    brings the broader one it belongs under. [kind], its ending ("html", "py"), speaks for itself."""
     head = _words(f"{title} . {description}")
     body = _words(_LINK.sub(" ", "\n".join(str(b.get("text", "")) for b in blocks)))
     at: dict[str, list[int]] = {}
@@ -204,7 +205,7 @@ def pick(title: str, description: str, blocks: list[dict], hidden: frozenset[str
     for _, tags in _list():
         for tag, hints in tags.items():
             cues = list({tuple(h): h for h in hints if h}.values())
-            score[tag] = 3 * sum(_count(head, h) > 0 for h in cues) + _about(body, at, cues)
+            score[tag] = 3 * sum(_count(head, h) > 0 for h in cues) + _about(body, at, cues) + (4 if tag in _BY_KIND.get(kind, ()) else 0)
     for group, tags in more():
         for tag in tags:
             cue = _words(tag)
@@ -250,45 +251,80 @@ def _plain() -> frozenset[str]:
 
 
 def _says_something(w: str) -> bool:
-    return len(_singular(w)) >= 4 and not any(c.isdigit() for c in w) and not {w, _singular(w)} & _plain()
+    return len(w) >= 4 and not any(c.isdigit() for c in w) and not {w, _singular(w)} & _plain()
 
 
-def _telling(text: str) -> list[str]:
-    """The words a text keeps coming back to, the most used first: twice in a short one, more often in a long one."""
-    words = rules._WORD.findall(rules._fold(_LINK.sub(" ", text)))
-    n: dict[str, int] = {}
-    seen: dict[str, str] = {}
-    for w in filter(_says_something, words):
-        n[_singular(w)] = n.get(_singular(w), 0) + 1
-        seen.setdefault(_singular(w), w)
-    least = 2 if len(words) < 400 else max(3, len(words) // 1000)
-    return [seen[s] for s in sorted(n, key=lambda s: (-n[s], s)) if n[s] >= least]
+_APART = re.compile(r"""[.!?;:,|()\[\]\n"]+""")
+_MOST_READ = 200_000
 
 
+def _telling(text: str) -> tuple[list[str], list[str]]:
+    """(The words and pairs of words a text keeps using, most used first; the others that say something)."""
+    # Words on two sides of a full stop don't belong together: "" keeps them apart.
+    said = [w for part in _APART.split(_LINK.sub(" ", text[:_MOST_READ])) for w in [*rules._WORD.findall(rules._fold(part)), ""]]
+    count: dict[str, int] = {}
+    spelled: dict[str, dict[str, int]] = {}  # the way it is written most: "stories" or "story"
+    pairs: dict[str, int] = {}
+    for w, after in zip(said, [*said[1:], ""]):
+        if len(w) > 18 or not _says_something(w):
+            continue
+        k = _singular(w)
+        count[k] = count.get(k, 0) + 1
+        ways = spelled.setdefault(k, {})
+        ways[w] = ways.get(w, 0) + 1
+        if after != w and len(after) <= 18 and _says_something(after) and len(w) + len(after) < 24:
+            pairs[f"{w} {after}"] = pairs.get(f"{w} {after}", 0) + 1
+
+    def word(k: str) -> str:
+        return min(spelled[k], key=lambda w: (-spelled[k][w], w))
+
+    # A word has to come up more often in a long text, so a passing one doesn't count.
+    least = 2 if len(said) < 400 else 3 if len(said) < 3000 else 5
+    together = {p: n for p, n in pairs.items() if n >= least and all(n * 2 >= count[_singular(w)] for w in p.split())}
+    in_pairs = {_singular(w) for p in together for w in p.split()}
+    often = [*together.items(), *((word(k), n) for k, n in count.items() if n >= least and k not in in_pairs)]
+    once = [word(k) for k, n in count.items() if n < least and len(k) > 4] if len(said) < 400 else []
+    return [w for w, _ in sorted(often, key=lambda x: -x[1])][:PICKED * 2], once
+
+
+FROM_LIST, FROM_HEAD, OWN_WORDS, ENOUGH = 3, 2, 3, 5
 CODE_PIN = ("technology", "code")  # every code pin starts with these (Master, 23 Dec)
-CODE_MIME = {m for m, kind in rules.MIME.items() if kind in ("html", "py", "js", "css")}
+CODE = ("html", "py", "js")
+CODE_MIME = {m for m, kind in rules.MIME.items() if kind in CODE}
 # What is true of any file of its kind. It only fills up what is left.
-_KIND = {"html": "web pages", "jpg": "pictures", "png": "pictures", "webp": "pictures", "gif": "pictures", "json": "data",
-         "pptx": "presentations", "ppsx": "presentations"}
+_KIND = {"py": ("python", "code"), "html": ("web pages",), "css": ("web pages",), "js": ("code",), "jpg": ("pictures",), "png": ("pictures",),
+         "webp": ("pictures",), "gif": ("pictures",), "json": ("data",), "pptx": ("presentations",), "ppsx": ("presentations",)}
 
 
 def for_new(title: str, description: str, text: str, kind: str = "", hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
-    """Up to PICKED hashtags for a post being written, the same in the app and in the panel (Hashtags.pick there; both are
-    checked with testdata/hashtags-examples.txt). [kind]: its file's ending. The content leads: the list's hashtags that fit it,
-    then the words it keeps coming back to; then what the title and description add."""
-    blocks = [{"text": text}]
-    telling = _telling(text)
-    said = [w for w in dict.fromkeys(rules._WORD.findall(rules._fold(f"{title} {description}"))) if _says_something(w)]
-    first = (*CODE_PIN, *(["python"] if kind == "py" else [])) if kind in ("html", "py", "js", "css") else ()
+    """Up to PICKED hashtags for a post being written, the same as in the app (Hashtags.pick; both are checked with
+    testdata/hashtags-examples.txt). [kind]: its file's ending. For code, [text] is rules.said_in_code. The content leads: the
+    list's hashtags it is about, then the words it keeps using; the title and description only add to them."""
     out: list[str] = []
-    inside: set[str] = set()
-    for t in [*first, *pick("", "", blocks, hidden, PICKED), *telling[:4], *pick(title, description, blocks, hidden, PICKED),
-              *telling[4:], *said[:3], *([_KIND[kind]] if kind in _KIND else [])]:
-        got = own([t], hidden)
-        if len(out) == PICKED:
-            break
+
+    def add(raw: str, new: bool = False, most: int = PICKED) -> None:
         # A word already inside a hashtag ("pitch" beside #PitchDecks) adds nothing.
-        if got and got[0] not in out and (got[0] in _by_words().values() or not set(_words(t)) & inside):
-            out += got
-            inside |= set(_words(got[0]))
+        if len(out) >= most or new and {w for t in out for w in _words(t)} & set(_words(raw)):
+            return
+        out.extend(t for t in own([raw], hidden) if t not in out)
+
+    head = pick(title, description, [], hidden, PICKED, kind)
+    said = [w for w in rules._WORD.findall(rules._fold(f"{title} {description}")) if _says_something(w)]
+    often, once = _telling(text)
+    for t in [*(CODE_PIN if kind in CODE else ()), *pick("", "", [{"text": text}], hidden, FROM_LIST)]:
+        add(t)
+    places = PICKED - min(FROM_HEAD, len({*head, *said}))
+    for t in often:
+        add(t, new=True, most=places)
+    for t in head:
+        add(t)
+    inside = {w for t in out for w in _words(t)}
+    for t in [w for w in said if not set(_words(w)) & inside][:OWN_WORDS]:
+        add(t, new=True)
+    for t in often:
+        add(t, new=True)
+    for t in once:
+        add(t, new=True, most=ENOUGH)
+    for t in _KIND.get(kind, ()):
+        add(t)
     return out

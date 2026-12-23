@@ -673,7 +673,7 @@ def test_hashtags_are_picked_from_the_content(w):
     assert got[:2] == ["technology", "code"] and {"planets", "orbit"} <= set(got) and "ai" not in got and len(got) <= 8
     talk = b"<h1>Ask the chatbot</h1><p>It uses artificial intelligence and machine learning.</p>"
     assert "ai" in _said(w, w["boss"], talk, "text/html").json()["items"]
-    text = ("Mangroves protect the coast. The mangrove roots hold mud and shelter young fish. " * 6).encode()
+    text = b"Mangroves protect the coast. Fish hide in the mangrove roots. When a storm comes, mangroves slow the waves."
     assert "mangroves" in _said(w, w["boss"], text, "text/plain", title="Page one").json()["items"]
     assert "chess" in _said(w, w["boss"], b"", "image/png", title="Chess for beginners").json()["items"]
     assert _said(w, w["boss"], b"%PDF-1.4 broken", "application/pdf", title="Chess").json()["items"][0] == "chess"
@@ -692,11 +692,11 @@ def test_an_old_tech_pin_is_found_by_who_follows_technology(w):
     for pid in pids:
         assert api.put(f"/v1/admin/official/publications/{pid}/content", content=page, headers=boss.h()).status_code == 200
         assert boss.post(f"/official/publications/{pid}/publish").json()["publication"]["hashtags"] == ["technology"]
-    old, new = (w["db"].collection("publications").document(p) for p in pids)
+    old, new = (w["be"].db.collection("publications").document(p) for p in pids)
     # As the first one was kept before today.
     from google.cloud import firestore as fs
     old.update({"hashtags": ["tech"], "keywords": ["ball", "tech"], "content_tags": fs.DELETE_FIELD})
-    tags = w["db"].collection("hashtags")
+    tags = w["be"].db.collection("hashtags")
     uses = lambda t: (tags.document(t).get().to_dict() or {}).get("uses", 0)  # noqa: E731
     tags.document("tech").set({"tag": "tech", "uses": 1})
     tags.document("technology").update({"uses": uses("technology") - 1})
@@ -713,8 +713,8 @@ def test_an_old_tech_pin_is_found_by_who_follows_technology(w):
         mine = [p for p in items if p["id"] == pids[0]]
         assert mine and mine[0]["matched"] == [word.strip("#").lower()]
     for typed in ("tech", "technology", "te"):
-        assert "technology" in w["user"].c("GET", f"/hashtags/find?q={typed}").json()["items"]
-        assert "tech" not in w["user"].c("GET", f"/hashtags/find?q={typed}").json()["items"]
+        assert "technology" in w["user"].c("GET", f"/hashtags/find?q={typed}").json()["tags"]
+        assert "tech" not in w["user"].c("GET", f"/hashtags/find?q={typed}").json()["tags"]
     assert tagrules.main_name("tech") == "technology"
 
 

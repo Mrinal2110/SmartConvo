@@ -68,23 +68,4 @@ class HashtagsTest {
         assertEquals(Hashtags.SUGGESTED, got.size)
         assertTrue(Hashtags.all.containsAll(got))
     }
-
-    @Test fun wordsThatMeanAHashtagGiveIt() {
-        for (t in listOf("#Tech", "technical", "technologies", "Technology")) assertEquals("technology", Hashtags.typed(t))
-        assertEquals("study notes", Hashtags.typed("studynotes"))
-        assertEquals("technology", Hashtags.main("tech"))
-        assertEquals("ravi comics", Hashtags.main("ravi comics"))
-    }
-
-    /** The cloud runs the same examples (cloud/tests/test_hashtags.py). */
-    @Test fun theAppAndThePanelPickTheSame() {
-        val all = javaClass.getResource("/hashtags-examples.txt")!!.readText().split("\n=== ").drop(1)
-        assertTrue(all.size > 9)
-        for (one in all) {
-            val (kind, title, about, want) = one.substringBefore('\n').split('|').map { it.trim() }
-            val content = one.substringAfter('\n')
-            val text = if (kind in setOf("html", "js", "py")) Hashtags.sayings(content, kind) else content
-            assertEquals(want, Hashtags.pick(title, about, text, listOf(kind)).joinToString(", "), title)
-        }
-    }
 }

@@ -182,7 +182,7 @@ async def suggest(request: Request, mime: str = Query(max_length=100), title: st
 
 def _suggest(data: bytes, mime: str, title: str, description: str) -> dict:
     try:
-        text = (rules.code_text(data, mime) if mime in tagrules.CODE_MIME
+        text = (rules.said_in_code(data.decode("utf-8", "ignore"), rules.MIME[mime]) if mime in tagrules.CODE_MIME
                 else "\n".join(str(b.get("text", "")) for b in rules.extract_blocks(data, mime)) if data else "")
     except pdfread.Busy:
         raise HTTPException(503, "dore is busy reading other files, try again in a minute")

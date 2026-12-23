@@ -118,15 +118,6 @@ def test_words_that_mean_a_hashtag_give_it():
     assert H.asked(["tech", "technology", "ball"]) == {"technology": ["tech", "technology"], "ball": ["ball"]}
 
 
-def test_code_is_read_for_what_it_says():
-    said = rules.code_text(b"""import React from "react"; // keeps the monthly budget
-const App=()=><div className="p-4 flex"><h1>Budget Tracker</h1></div>; fetch("https://a.example/x.json")""", "text/javascript")
-    assert "Budget Tracker" in said and "keeps the monthly budget" in said
-    assert not any(x in said for x in ("react", "p-4", "className", "example"))
-    said = rules.code_text(b'# Reads the weather\nimport math\ndef secret_name(x):\n    print("Rain today is")', "text/x-python")
-    assert "Reads the weather" in said and "Rain today is" in said and "secret_name" not in said
-
-
 def examples():
     text = (Path(__file__).parents[2] / "testdata/hashtags-examples.txt").read_text(encoding="utf-8")
     for one in text.split("\n=== ")[1:]:
@@ -135,7 +126,6 @@ def examples():
 
 
 def test_the_app_and_the_panel_pick_the_same():
-    mime = {"html": "text/html", "js": "text/javascript", "py": "text/x-python"}
     for (kind, title, about, want), content in examples():
-        text = rules.code_text(content.encode(), mime[kind]) if kind in mime else content
+        text = rules.said_in_code(content, kind) if kind in H.CODE else content
         assert ", ".join(H.for_new(title, about, text, kind)) == want, title

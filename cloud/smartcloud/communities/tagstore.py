@@ -188,5 +188,5 @@ def find_hashtags(q: str = Query(max_length=60), c: Caller = Depends(caller)) ->
     tags = {hashtags.main_name(t) for t in tags}
     gone = hidden(db) | {d.get("tag", "") for d in docs if d.get("hidden")}
     shown = [t for t in tags if t not in gone and not hashtags.problem(t)]
-    shown.sort(key=lambda t: (not t.replace(" ", "").startswith(run), len(t), t))
+    shown.sort(key=lambda t: (t != hashtags.main_name(want), not t.replace(" ", "").startswith(run), len(t), t))
     return {"tags": shown[:FOUND]}
