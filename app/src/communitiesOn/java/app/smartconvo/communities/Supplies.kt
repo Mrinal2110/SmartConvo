@@ -270,10 +270,13 @@ internal class Gatherer(private val inTime: () -> Boolean = { true }, private va
         fun isStyle(tag: String): Boolean =
             attribute(tag, "rel").orEmpty().split(' ').any { it.equals("stylesheet", true) } || attribute(tag, "onload").orEmpty().contains("stylesheet")
 
+        /** Library sites write versions as "^18.3.1", which a browser takes as it is. */
+        private fun plain(link: String) = link.replace(" ", "%20").replace("|", "%7C").replace("{", "%7B").replace("}", "%7D").replace("[", "%5B").replace("]", "%5D").replace("^", "%5E").replace("<", "%3C").replace(">", "%3E")
+
         fun resolve(base: String, link: String): String? = runCatching {
-            val l = link.replace(" ", "%20").replace("|", "%7C").replace("{", "%7B").replace("}", "%7D").replace("[", "%5B").replace("]", "%5D")
+            val l = plain(link)
             if (l.startsWith("https://")) l.substringBefore('#').let { if (it.count { c -> c == '/' } == 2 && '?' !in it) "$it/" else it } else if (l.startsWith("?")) base.substringBefore('?') + l
-            else URI(base.replace("|", "%7C")).resolve(l).toString().substringBefore('#')
+            else URI(plain(base)).resolve(l).toString().substringBefore('#')
         }.getOrNull()
     }
 }

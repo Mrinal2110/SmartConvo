@@ -115,4 +115,15 @@ class SuppliesTest {
         assertNull(Suppliers.fetch("https://192.168.1.1/x.js", "x"))
         assertTrue(Suppliers.public("8.8.8.8"))
     }
+
+    /** esm.sh names the parts of a library by a range of versions. */
+    @Test fun aPartNamedByARangeOfVersionsComesAlong() {
+        val part = "https://esm.sh/scheduler@^0.23.2?target=es2022"
+        assertEquals("https://esm.sh/scheduler@%5E0.23.2?target=es2022", Gatherer.resolve("https://esm.sh/react-dom@^18/client.mjs", "/scheduler@^0.23.2?target=es2022"))
+        val s = kotlinx.coroutines.runBlocking {
+            Gatherer { a -> Fetched(a, "text/javascript", (if ("react-dom" in a) "import*as s from\"/scheduler@^0.23.2?target=es2022\";" else "export default 1").toByteArray()) }
+                .gather("<script type=\"module\">import d from 'https://esm.sh/react-dom@18.3.1'</script>")
+        }
+        assertTrue("${s.addresses}", s.answer(part) != null && s.missing.isEmpty())
+    }
 }
