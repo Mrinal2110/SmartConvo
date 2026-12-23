@@ -263,7 +263,7 @@ def tick_later(cid: str, s: Staff = Depends(any_staff)) -> dict:
 
 
 @router.get("/library/publications")
-def library_publications(status: str | None = Query(default=None, pattern="^(draft|waiting|ready|hidden|removed|withdrawn|failed)$"),
+def library_publications(status: str | None = Query(default=None, pattern="^(draft|waiting|private|ready|hidden|removed|withdrawn|failed)$"),
                          q: str | None = Query(default=None, max_length=60),
                          community_id: str | None = Query(default=None, max_length=40),
                          cursor: str | None = Query(default=None, max_length=40),

@@ -188,6 +188,23 @@ def test_a_draft_made_before_the_pause_cant_go_live(s):
     assert s["boss"].post(f"/alarms/{a['id']}", {"decision": "false_alarm"}).status_code == 200
 
 
+def test_a_post_its_owner_took_down_meanwhile_stays_private(s):
+    """Deleting one's own hashtag keeps the files but takes the posts down (kept_private); staff never undo that."""
+    ann, posts = s["ann"], s["be"].db.collection("publications")
+    before = uses(s)
+    page = s["be"].db.collection("communities").document(home_of(ann))
+    n = page.get().to_dict()["publications"]
+    p = post(s, ann)
+    assert report(ann, p["id"]).json()["stopped"] is True and uses(s) == before
+    posts.document(p["id"]).update({"kept_private": True})
+    assert s["boss"].post(f"/alarms/{p['id']}", {"decision": "false_alarm"}).status_code == 200
+    assert status(s, p["id"]) == "private" and uses(s) == before
+    assert page.get().to_dict()["publications"] == n
+    assert s["bob"].c("GET", f"/publications/{p['id']}").status_code == 404
+    assert post(s, ann)["status"] == "ready"  # and Ann can post again
+    assert s["mod"].get("/library/publications?status=private").status_code == 200
+
+
 def test_two_open_alarms_need_two_answers(s):
     cat = s["cat"]
     one, two = post(s, cat)["id"], post(s, cat)["id"]
