@@ -135,37 +135,6 @@ fun BackButton(onClick: () -> Unit, fill: Color = Pill, tint: Color = OnPill) = 
 @Composable
 internal fun PlaceAction(icon: Int, description: String, fill: Color = Pill, ink: Color = OnPill, onClick: () -> Unit) = CircleButton(icon, description, fill = fill, ink = ink, onClick = onClick)
 
-/**
- * The top bar of My Space, dore and Community: [start] on the left, then [extra] buttons, then Search and Profile,
- * always at the same height, size and distance from the screen edge, so nothing jumps when you swipe between places.
- * [edge] is the side padding of the page that holds it.
- */
-@Composable
-internal fun PlaceTopBar(
-    edge: Dp, fill: Color = Pill, ink: Color = OnPill,
-    extra: @Composable RowScope.() -> Unit = {}, start: @Composable RowScope.() -> Unit = {},
-    /** Which place's things Search looks through: "space", "community" or "all". */
-    searchScope: String = "all",
-    /** A dot on the profile button (Community: unread inbox, since the inbox lives in the profile). */
-    profileDot: Boolean = false,
-) {
-    val shell = LocalShell.current
-    Row(
-        Modifier.fillMaxWidth().bleed(edge).padding(horizontal = PLACE_INSET).height(BAR_HEIGHT),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        start()
-        Spacer(Modifier.weight(1f))
-        extra()
-        PlaceAction(app.smartconvo.R.drawable.nk_search, "Search", fill, ink) { if (searchScope == "all") shell.onSearch() else shell.onSearchIn(searchScope) }
-        Spacer(Modifier.width(BAR_GAP))
-        Box {
-            PlaceAction(app.smartconvo.R.drawable.nk_person, if (profileDot) "Profile and settings, new in your inbox" else "Profile and settings", fill, ink) { shell.onProfile() }
-            if (profileDot) Box(Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape).background(Bg).padding(2.dp).clip(CircleShape).background(Gold))
-        }
-    }
-}
-
 /** The heading over a group, in plain sentence case with the same space above each one (visual rules, 22 Dec). */
 @Composable
 fun Overline(text: String, modifier: Modifier = Modifier, color: Color = TextHi) {

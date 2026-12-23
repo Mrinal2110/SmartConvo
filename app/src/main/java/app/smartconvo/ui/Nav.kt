@@ -52,8 +52,6 @@ sealed interface Dest {
     /** dore's text view: Listen, find in the file, bookmarks and the page's look. */
     data class WhatDoreRead(val docId: String) : Dest
     data object Settings : Dest
-    /** Search; [scope] is the place it was opened from: "space", "community" or "all". */
-    data class Search(val scope: String = "all") : Dest
     /** A Community page, by route and argument (the module is behind a build flag, so it names its own pages). */
     data class Extra(val route: String, val arg: String) : Dest
 }
@@ -136,7 +134,6 @@ fun MainScreen(vm: AppViewModel) {
     val host = CommunitiesHost(
         vm, back = { pop() },
         open = { r, a -> if (!app.smartconvo.communities.CommunitiesEntry.opensHere(r, a)) push(Dest.Extra(r, a)) }, openSettings = { push(Dest.Settings) },
-        openSearch = { push(Dest.Search("community")) },
     )
     // The one + for posting, the same three on Home and Community (Mrinal, 23 Dec). In My Space it adds from the phone.
     fun newPosts(to: String, pin: () -> Unit) = listOf(
@@ -149,7 +146,6 @@ fun MainScreen(vm: AppViewModel) {
         LocalShell provides Shell(
             { adding = true }, { push(Dest.Settings) }, onLibrary = { go(TAB_SPACE) }, onCommunities = { go(TAB_COMMUNITY) },
             onProfile = { if (app.smartconvo.communities.CommunitiesEntry.ENABLED) push(Dest.Extra("profile", "")) else push(Dest.Settings) },
-            onSearch = { push(Dest.Search()) }, onSearchIn = { push(Dest.Search(it)) },
         ),
     ) {
         NavDisplay(
@@ -231,7 +227,6 @@ fun MainScreen(vm: AppViewModel) {
                     else ReaderScreen(vm, doc, testing = vm.showWhatDoreRead) { pop() }
                 }
                 entry<Dest.Settings> { FullScreen { SettingsScreen(vm, onBack = { pop() }, onLegal = { push(Dest.Extra("legal", it)) }, onHashtags = { push(Dest.Extra("hashtags", "")) }, onAnalytics = { push(Dest.Extra("analytics", "")) }) } }
-                entry<Dest.Search> { d -> FullScreen { SearchScreen(vm, host, d.scope, onBack = { pop() }) } }
                 // Community pages (publication, profile, publish, …) open full screen over the places.
                 entry<Dest.Extra> { d -> FullScreen { Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Route(host, d.route, d.arg) } } }
             },
@@ -349,7 +344,6 @@ internal fun encodeDest(d: Dest): String {
     when (d) {
         Dest.Tabs -> o.put("k", "tabs")
         Dest.Settings -> o.put("k", "settings")
-        is Dest.Search -> o.put("k", "search").put("scope", d.scope)
         is Dest.FileView -> o.put("k", "file").put("doc", d.docId)
         is Dest.WhatDoreRead -> o.put("k", "read").put("doc", d.docId)
         is Dest.Extra -> o.put("k", "extra").put("route", d.route).put("arg", d.arg)
@@ -362,7 +356,6 @@ internal fun decodeDest(s: String): Dest? {
     return when (o.getString("k")) {
         "tabs" -> Dest.Tabs
         "settings" -> Dest.Settings
-        "search" -> Dest.Search(o.optString("scope").ifEmpty { "all" })
         "file" -> Dest.FileView(o.getString("doc"))
         "read" -> Dest.WhatDoreRead(o.getString("doc"))
         "extra" -> Dest.Extra(o.getString("route"), o.getString("arg"))

@@ -44,8 +44,6 @@ object CommunitiesEntry {
     @Composable fun Screen(host: CommunitiesHost) {}
     /** No Home deck without Community: the offline build has My Space alone. */
     @Composable fun Home(host: CommunitiesHost) {}
-    /** No communities to search in this build. */
-    @Composable fun SearchResults(host: CommunitiesHost, query: String, withPeople: Boolean = false) {}
     /** Community pages: none in this build. */
     @Composable fun Route(host: CommunitiesHost, route: String, arg: String) {}
     /** The offline build never goes online, so it has no update check. */

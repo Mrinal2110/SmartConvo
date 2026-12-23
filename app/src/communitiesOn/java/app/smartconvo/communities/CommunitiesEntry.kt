@@ -201,12 +201,6 @@ object CommunitiesEntry {
     @Composable
     fun Home(host: CommunitiesHost) = HomeFeed(host)
 
-    /** Communities in the app's one Search page. */
-    @Composable
-    fun SearchResults(host: CommunitiesHost, query: String, withPeople: Boolean = false) {
-        if (Dore.configured && Dore.signedIn.value && !PlanGate.communityLocked) CommunitySearchResults(host, query, withPeople)
-    }
-
     private val COMMUNITY_PAGES = setOf("community", "create", "notes")
     private val FEED_PAGES = setOf("publication", "read", "activity", "publish", "article", "person")
 
@@ -247,7 +241,6 @@ object CommunitiesEntry {
             "analytics" -> FilesAnalyticsPage(host)
             "people" -> PeoplePage(host, arg.toIntOrNull() ?: 0)
             "person" -> PersonPage(host, arg)
-            "search" -> androidx.compose.runtime.LaunchedEffect(route) { host.back(); host.openSearch() }
             "inbox" -> ActivityPage(host)
             "legal" -> LegalPage(arg, host.back)
             "saved" -> SavedPage(host)

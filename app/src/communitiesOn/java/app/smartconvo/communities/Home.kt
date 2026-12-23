@@ -264,7 +264,7 @@ internal fun ConfirmEmailBanner() {
 }
 
 /**
- * Community search, as one part of the app's Search page (ui/SearchScreen): communities by name, and from
+ * What Community's search finds, under its bar: communities by name, and from
  * Community's own search also people and hashtags (the # list's popular ones that match).
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

@@ -138,8 +138,8 @@ class ScreensShotTest {
     }
     /** A page an earlier version saved (a chat) is dropped when dore is brought back, instead of crashing it. */
     @Test fun oldPagesAreDropped() {
-        for (old in listOf("dore", "doc", "stack", "talk")) org.junit.Assert.assertNull(decodeDest("""{"k":"$old","doc":"d1","stack":"s1"}"""))
-        for (d in listOf(Dest.Tabs, Dest.Settings, Dest.FileView("d1"), Dest.WhatDoreRead("d1"), Dest.Search("space"))) org.junit.Assert.assertEquals(d, decodeDest(encodeDest(d)))
+        for (old in listOf("dore", "doc", "stack", "talk", "search")) org.junit.Assert.assertNull(decodeDest("""{"k":"$old","doc":"d1","stack":"s1"}"""))
+        for (d in listOf(Dest.Tabs, Dest.Settings, Dest.FileView("d1"), Dest.WhatDoreRead("d1"))) org.junit.Assert.assertEquals(d, decodeDest(encodeDest(d)))
     }
     /** Questions saved by an earlier version stay until the person deletes them in Settings. */
     @Test fun oldChatsStayUntilDeleted() {

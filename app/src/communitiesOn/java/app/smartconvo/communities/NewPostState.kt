@@ -61,6 +61,8 @@ internal object NewPost {
         private set
     /** Hashtags the person typed, or came here with: the first one is the one beside the post on Home. */
     private var own: List<String> = emptyList()
+    /** The ones they took out: they stay out when a file is added and looked at again. */
+    private var out: Set<String> = emptySet()
     private var mine: List<String> = emptyList()
 
     val several get() = items.size > 1
@@ -73,7 +75,7 @@ internal object NewPost {
     fun clear() {
         reset()
         items.forEach { it.open.close() }
-        items = emptyList(); main = null; description = ""; own = emptyList(); community = null; askRights = false; rights = false
+        items = emptyList(); main = null; description = ""; own = emptyList(); out = emptySet(); community = null; askRights = false; rights = false
     }
 
     /** For a community, or for the person's own page (null). What was uploaded for the other place doesn't count. */
@@ -116,10 +118,10 @@ internal object NewPost {
     /** False when it can't be a hashtag. */
     fun addTag(raw: String): Boolean {
         val t = Hashtags.typed(raw) ?: return false
-        if (t !in tags && tags.size < Hashtags.MAX_ON_POST) { tags = tags + t; own = own + t }
+        if (t !in tags && tags.size < Hashtags.MAX_ON_POST) { tags = tags + t; own = own + t; out = out - t }
         return true
     }
-    fun cutTag(t: String) { tags = tags - t; own = own - t }
+    fun cutTag(t: String) { tags = tags - t; own = own - t; out = out + t }
 
     /** What goes up: the file that opens first leads. */
     private fun sending(): List<Picked> = lead!!.file.let { first -> listOf(first) + (items.map { it.file } - first) }
@@ -177,7 +179,7 @@ internal object NewPost {
                 val about = description
                 val found = withContext(Dispatchers.Default) { picked(files, about) }
                 mine = runCatching { Api.myHashtags().map { it.first } }.getOrDefault(mine)
-                tags = (own + found).distinct()
+                tags = (own + found.filter { it !in out }).distinct().take(Hashtags.MAX_ON_POST)
                 step = PostStep.SENT
                 delay(700)
                 step = PostStep.READY

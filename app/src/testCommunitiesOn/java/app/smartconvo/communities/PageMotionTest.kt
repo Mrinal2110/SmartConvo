@@ -102,7 +102,7 @@ class PageMotionTest {
     }
 
     @Test fun previewIsAStepOfTheSamePage() {
-        rule.onNode(hasLabel("New article")).performClick(); wait(8)
+        rule.onNode(hasLabel("Add")).performClick(); wait(4); rule.onNode(hasLabel("New article")).performClick(); wait(8)
         NewArticle.clear(); NewArticle.paste("# My story\n\n$words"); wait(2)
         rule.onNodeWithText("Preview").performClick(); frames("preview"); wait(8)
         rule.onNodeWithText("By posting you say this is yours to share.").assertExists()

@@ -58,10 +58,6 @@ internal class Shell(
     val onLibrary: () -> Unit = {}, val onCommunities: () -> Unit = {},
     /** The avatar: the Profile (kit 07) when Community is built in, otherwise Settings. */
     val onProfile: () -> Unit = onSettings,
-    /** The one Search page. */
-    val onSearch: () -> Unit = {},
-    /** Search opened from one place ("space" or "community"): it searches only that place's things. */
-    val onSearchIn: (String) -> Unit = { onSearch() },
 )
 internal val LocalShell = staticCompositionLocalOf { Shell({}, {}) }
 
@@ -72,8 +68,6 @@ class CommunitiesHost(
     /** Opens a Community page full screen on the app's back stack (route name and its argument). */
     val open: (route: String, arg: String) -> Unit = { _, _ -> },
     val openSettings: () -> Unit = {},
-    /** The app's one Search page (files, stacks and communities). */
-    val openSearch: () -> Unit = {},
 )
 
 /** Space the floating navigation takes at the bottom of each screen. */

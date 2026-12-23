@@ -794,11 +794,11 @@ internal fun MiniPicture(p: Publication, f: PostFile, wide: androidx.compose.ui.
     }
 }
 
-/** The line under a file's name: "DOCX, 3 pages · No comments", "HTML, opens live" or "PNG, picture". */
+/** The line under a file's name: "DOCX, 3 pages · No comments", "Code pin" or "PNG, picture". */
 internal fun factsOf(kind: String, f: PostFile, type: Boolean = true): String {
     val m = f.mime.orEmpty()
+    if (runsCode(endingOf(f.mime))) return "Code pin"
     val rest = when {
-        m == "text/html" -> "opens live"
         m.startsWith("image/") && (f.pages ?: 1) < 2 -> "picture"
         else -> listOfNotNull(f.pages?.let { if (it == 1) "1 page" else "$it pages" }, if (f.comments == 0) "No comments" else count(f.comments, "comment")).joinToString(" · ")
     }

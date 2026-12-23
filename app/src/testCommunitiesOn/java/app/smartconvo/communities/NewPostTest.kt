@@ -178,7 +178,7 @@ class NewPostTest {
 
     /** Every kind of post gets hashtags from dore, and the person can take them out or add their own: an article too. */
     @Test fun anArticleGetsHashtagsTheyCanChange() {
-        show(); tap("New article"); shot("article-empty")
+        show(); tap("Add"); tap("New article"); shot("article-empty")
         NewArticle.paste("# Baking bread at home\n\nBread needs flour, water, salt and time.\n\n## The recipe\n\nThis recipe makes one loaf. Any recipe is a start.")
         assertEquals("Baking bread at home", NewArticle.title); wait(3); shot("article")
         rule.onNodeWithText("Preview").performClick(); wait(8); shot("article-preview")
@@ -234,7 +234,7 @@ class NewPostTest {
     @Test fun aPostThatDidntGoOutComesBack() {
         refuse = ApiError(503, "dore is busy reading other files, try again in a minute")
         show(); page(); NewPost.add(file("a.txt", notes)); wait(5); upload(); NewPost.description = "Notes"; wait(2)
-        assertTrue("nothing in the file says what it is about", NewPost.tags.isEmpty())
+        NewPost.tags.toList().forEach(NewPost::cutTag); wait(2)
         tap("Post"); rule.onNodeWithText("Keep at least one hashtag").assertExists()
         NewPost.addTag("ShopNotes"); wait(2)
         tap("Post"); wait(10); shot("failed"); rule.onNodeWithText("Couldn't post").assertExists()
