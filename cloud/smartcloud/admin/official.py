@@ -18,10 +18,11 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from ..auth import MAX_FILE_BODY
-from ..communities import audit, backend, ownpage, rules, tagstore, ticks
+from ..communities import audit, backend, ownpage, pdfread, rules, tagstore, ticks
 from ..communities import hashtags as tagrules
 from ..communities.api import (KIND_PATTERN, MAX_FILES, Caller, CommunityIn, FileIn, PublicationIn, community_out,
                                create_community, create_publication, publication_out, publish, put_supplies, upload_content)
@@ -139,7 +140,7 @@ def _start(cid: str, body: OfficialPostIn, s: Staff) -> dict:
     who = _poster(db, cid, s)
     draft = create_publication(cid, PublicationIn(**body.model_dump(), rights_confirmed=True), who)
     pid = draft["publication"]["id"]
-    db.collection("publications").document(pid).update({"from_console": True})
+    db.collection("publications").document(pid).update({"from_console": True, "content_tags": True})
     audit.write(db, s.uid, s.role, "official.publication_create", "publication", pid)
     if body.kind == "text":
         return _publish(db, pid, who, s)
@@ -171,16 +172,23 @@ def _publish(db, pid: str, who: Caller, s: Staff) -> dict:
     return out
 
 
-class WordsIn(BaseModel):
-    title: str = Field(default="", max_length=140)
-    text: str = Field(default="", max_length=rules.MAX_TEXT_UPDATE)
+@router.post("/hashtags", max_body_size=MAX_FILE_BODY)
+async def suggest(request: Request, mime: str = Query(max_length=100), title: str = Query(default="", max_length=140),
+                  description: str = Query(default="", max_length=600), s: Staff = Depends(admin_only)) -> dict:
+    """Up to eight hashtags for what is being posted, picked from its own content (the body: the article, the file or the
+    code) with the title and description helping. The panel puts them in, and staff take out what doesn't fit."""
+    return await run_in_threadpool(_suggest, await request.body(), mime, title, description)
 
 
-@router.post("/hashtags")
-def suggest(body: WordsIn, s: Staff = Depends(admin_only)) -> dict:
-    """Hashtags that fit what is being written, best first, as the app picks them."""
-    db = backend.get().db
-    return {"items": tagrules.pick(body.title, "", [{"text": body.text}], tagstore.hidden(db), 5)}
+def _suggest(data: bytes, mime: str, title: str, description: str) -> dict:
+    try:
+        text = (rules.code_text(data, mime) if mime in tagrules.CODE_MIME
+                else "\n".join(str(b.get("text", "")) for b in rules.extract_blocks(data, mime)) if data else "")
+    except pdfread.Busy:
+        raise HTTPException(503, "dore is busy reading other files, try again in a minute")
+    except Exception:  # noqa: BLE001 - damaged, or locked with a password: the title still says something
+        text = ""
+    return {"items": tagrules.for_new(title, description, text, rules.MIME.get(mime, ""), tagstore.hidden(backend.get().db))}
 
 
 # Where the libraries, styles and fonts of a code pin may be fetched from. Exact names, never anything else a page names.

@@ -5,7 +5,7 @@ import app.smartconvo.engine.index.Text
 /**
  * The one shared list of hashtags, for posting and for finding: a short part that is always shown (resources/hashtags.txt),
  * and a longer one to search when posting (hashtags-more.txt). hashtags-dark.txt is switched off ([DARK]). dore suggests a few for a post
- * and the person posting takes some out or types their own. When the list has too few, [pick] adds telling words of its name and description. Hashtags are kept
+ * and the person posting takes some out or types their own. [pick] adds the words its content keeps coming back to. Hashtags are kept
  * folded ("study notes") and shown as #StudyNotes. The cloud has the same list and rules (communities/hashtags.py).
  */
 object Hashtags {
@@ -99,7 +99,7 @@ object Hashtags {
      */
     fun typed(raw: String): String? {
         val spaced = raw.trim().trimStart('#').replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), " ")
-        byWords[words(spaced).joinToString(" ")]?.let { return it }
+        main(spaced).takeIf { it in listed }?.let { return it }
         val plain = java.text.Normalizer.normalize(spaced.lowercase(), java.text.Normalizer.Form.NFKD).replace(Regex("\\p{M}+"), "")
         val tag = plain.replace(Regex("[\\s_-]+"), " ").trim()
         if (tag.replace(" ", "") in closed) return null
@@ -114,45 +114,99 @@ object Hashtags {
     }
 
     /**
-     * Up to [PICKED] hashtags for a post, best first: the list's that fit it, then the telling words of its name and description,
-     * then what its kind of file is. Fewer when fewer fit: one that fits any file (#Sharing) connects nothing.
+     * Up to [PICKED] hashtags for a post being written, the same in the app and in the admin panel (hashtags.for_new in the cloud;
+     * both are checked with testdata/hashtags-examples.txt). The content leads: the list's hashtags that fit [text], then the words
+     * it keeps coming back to; then what the title and description add. [text] of a code pin is [sayings].
      * [endings]: its files' endings ("html", "py"), the one that opens first in front.
      * One that isn't [offered] (an admin hid it) is passed over and the next one takes its place.
      */
-    fun pick(name: String, description: String, text: String, endings: List<String>, offered: (String) -> Boolean = { true }): List<String> {
+    fun pick(title: String, description: String, text: String, endings: List<String>, offered: (String) -> Boolean = { true }): List<String> {
         val out = LinkedHashSet<String>()
-        val seen = HashSet<String>()
-        fun add(raw: String) { if (out.size < PICKED) typed(raw)?.takeIf(offered)?.let { t -> if (seen.add(words(t).joinToString(" "))) out += t } }
-        suggest(name, description, text, endings.firstOrNull().orEmpty(), PICKED).forEach(::add)
-        // A word already inside a hashtag ("pitch" beside #PitchDecks) adds nothing.
-        val inside = out.flatMap { words(it) }.toSet()
-        WORD.findAll(Text.normalize("$name $description")).map { it.value }.filter { it.length >= 4 && it !in PLAIN && !it.any(Char::isDigit) && singular(it) !in inside }
-            .take(OWN_WORDS).forEach(::add)
-        endings.forEach { KINDS[it.lowercase()].orEmpty().forEach(::add) }
+        val inside = HashSet<String>()
+        fun add(raw: String) {
+            if (out.size == PICKED) return
+            val t = typed(raw)?.takeIf { offered(it) && it !in out } ?: return
+            // A word already inside a hashtag ("pitch" beside #PitchDecks) adds nothing.
+            if (t !in listed && words(raw).any { it in inside }) return
+            out += t
+            inside += words(t)
+        }
+        fun fits(name: String, about: String) = suggest(name, about, text, limit = Int.MAX_VALUE).filter(offered).take(PICKED).forEach(::add)
+        val first = endings.firstOrNull()?.lowercase().orEmpty()
+        if (first in CODE) CODE_PIN.forEach(::add)
+        if (first == "py") add("python")
+        val telling = telling(text)
+        fits("", "")
+        telling.take(4).forEach(::add)
+        fits(title, description)
+        telling.drop(4).forEach(::add)
+        WORD.findAll(Text.normalize("$title $description")).map { it.value }.distinct().filter(::saysSomething).take(OWN_WORDS).forEach(::add)
+        endings.forEach { KINDS[it.lowercase()]?.let(::add) }
         return out.toList()
     }
     private const val OWN_WORDS = 3
+    /** Every code pin starts with these (Master, 23 Dec). */
+    private val CODE_PIN = listOf("technology", "code")
+    private val CODE = setOf("html", "htm", "py", "js", "css")
 
-    /** What is true of any file with this ending. A document's ending says nothing about it. */
+    /** The words a text keeps coming back to, the most used first: twice in a short one, more often in a long one. */
+    private fun telling(text: String): List<String> {
+        val all = WORD.findAll(Text.normalize(text.replace(LINK, " "))).map { it.value }.toList()
+        val n = HashMap<String, Int>()
+        val seen = HashMap<String, String>()
+        all.filter(::saysSomething).forEach { w -> val s = singular(w); n[s] = (n[s] ?: 0) + 1; seen.putIfAbsent(s, w) }
+        val least = if (all.size < 400) 2 else maxOf(3, all.size / 1000)
+        return n.entries.filter { it.value >= least }.sortedWith(compareBy({ -it.value }, { it.key })).map { seen.getValue(it.key) }
+    }
+    private fun saysSomething(w: String) = singular(w).let { s -> s.length >= 4 && w.none(Char::isDigit) && w !in plain && s !in plain }
+    /** Words that say nothing about what a post is about. */
+    private val plain: Set<String> by lazy { lines("hashtags-plain.txt").flatMap { it.split(' ') }.toSet() }
+
+    /**
+     * What a piece of code says to people, as the cloud reads it (rules.code_text): the words its page shows, its comments, and the
+     * sentences in its strings. Names of variables, tags, addresses and settings are left out.
+     */
+    fun sayings(code: String, ending: String): String {
+        val page = ending.lowercase() in setOf("html", "htm")
+        var source = code.take(CODE_SIZE)
+        val out = mutableListOf<String>()
+        if (page) {
+            out += plainText(source.replace(SILENT, " ").replace(TAG, "\n"))
+            source = SCRIPT.findAll(source).joinToString("\n") { it.groupValues[1] }
+        }
+        for (m in SAID.findAll(source)) {
+            val said = m.value.replace(NOT_WORDS, " ").trim { it in "/*#\"'`<> \t\n" }
+            // A string without a capital, a space or a mark is a setting ("click", "div.card"), not something said.
+            if (m.value[0] in "\"'`" && !SENTENCE.containsMatchIn(said) || SETTING.containsMatchIn(said)) continue
+            out += said
+        }
+        return out.filter { it.isNotBlank() }.joinToString("\n\n")
+    }
+    private const val CODE_SIZE = 300_000
+    private fun plainText(s: String) = s.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+        .replace(Regex("&#?\\w{1,10};"), " ")
+    private val SILENT = Regex("(?is)<!--.*?-->|<(script|style|template|noscript|svg)\\b[^>]*>.*?</\\1[^>]*>")
+    private val TAG = Regex("<[^>]*>")
+    private val SCRIPT = Regex("(?is)<script\\b(?![^>]{0,300}\\bapplication/)[^>]{0,1000}>(.*?)</script")
+    private val SAID = Regex("(?s)//[^\\n]{0,400}|/\\*.{0,2000}?\\*/|#[ \\t][^\\n]{0,400}|\"\"\".{0,2000}?\"\"\"|\"(?:[^\"\\\\\\n]|\\\\.){0,400}\"|'(?:[^'\\\\\\n]|\\\\.){0,400}'|`[^`]{0,2000}`|(?<=>)[^<>{}\\n;]{2,400}(?=<)")
+    private val NOT_WORDS = Regex("<[^>]{0,300}>|\\$\\{[^}]{0,200}\\}|https?:\\S+")
+    private val SENTENCE = Regex("[A-Za-z]{2,}[ ,.!?]+[A-Za-z]{2,}|^[A-Z][a-z]{2,}$")
+    private val SETTING = Regex("[{};=]|rgba?\\(|\\dpx")
+
+    /** What is true of any file with this ending. It only fills up what is left. A document's ending says nothing about it. */
     private val KINDS = mapOf(
-        "py" to listOf("python", "code"), "html" to listOf("web pages"), "htm" to listOf("web pages"), "css" to listOf("web pages"), "js" to listOf("code"),
-        "jpg" to listOf("pictures"), "jpeg" to listOf("pictures"), "png" to listOf("pictures"), "webp" to listOf("pictures"), "gif" to listOf("pictures"),
-        "json" to listOf("data"), "csv" to listOf("data"), "xlsx" to listOf("spreadsheets"), "pptx" to listOf("presentations"),
+        "html" to "web pages", "htm" to "web pages", "jpg" to "pictures", "jpeg" to "pictures", "png" to "pictures", "webp" to "pictures", "gif" to "pictures",
+        "json" to "data", "csv" to "data", "xlsx" to "spreadsheets", "pptx" to "presentations", "ppsx" to "presentations",
     )
-    /** Words that say nothing about what a file is about. */
-    private val PLAIN = """about above after again against almost along already also although always among another anything around asked
-        away back because been before began behind being below best better between both came cannot come comes could does doing done down
-        during each either else enough even ever every everything file files find first found from full gave getting give given goes
-        going gone good great have having here hers himself however into itself just keep kept knew know known large last later least left less
-        like little long look looked made make makes making many maybe mean might more most much must myself name near need needs never
-        next nothing often once only onto open opened other others ourselves over page pages part people perhaps please quite rather really
-        right said same says section should show shows since small some someone something sometimes soon still such sure take taken takes
-        tell than that their theirs them themselves then there these they thing things think this those though thought through time times
-        together told took toward tried turn turned under until upon used using very want wanted wants well went were what whatever when where
-        whether which while whole whom whose will with within without work would write year years your yours yourself untitled document
-        download final copy draft scan image picture chapter figure table
-        screenshot photo unit index main test early late report slide deck first second third three four five six seven eight nine""".split(Regex("\\s+")).toSet()
-    private val byWords: Map<String, String> by lazy { all.associateBy { words(it).joinToString(" ") } }
+
+    private val listed: Set<String> by lazy { all.toSet() }
+    /** Every hashtag of the list by its letters alone, however it is spaced, and by the words that mean it (hashtags-same.txt). */
+    private val byLetters: Map<String, String> by lazy {
+        lines("hashtags-same.txt").flatMap { line -> line.substringAfter(':').split(',').map { words(it).joinToString("") to line.substringBefore(':').trim() } }.toMap() +
+            all.associateBy { words(it).joinToString("") }
+    }
+    /** The hashtag a word stands for: "tech" is "technology", "studynotes" is "study notes". Any other stays as it is. */
+    fun main(tag: String): String = byLetters[words(tag).joinToString("")] ?: byLetters[words(tag.filterNot { it.isWhitespace() }).joinToString("")] ?: tag
 
     private val WORD = Regex("[a-z0-9]+")
     private fun words(s: String): List<String> = WORD.findAll(Text.normalize(s)).map { singular(it.value) }.toList()

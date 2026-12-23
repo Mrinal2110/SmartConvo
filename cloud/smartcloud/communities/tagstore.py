@@ -128,7 +128,7 @@ def _add_up(db) -> dict:
         at = p.get("published_at")
         ago = (today - at.date()).days if at else WEEK
         opened = sum(max(0, v) for v in (p.get("file_views") or {}).values())
-        for t in dict.fromkeys(p.get("hashtags") or []):
+        for t in dict.fromkeys(hashtags.main_name(h) for h in p.get("hashtags") or []):
             x = tags.setdefault(t, {"posts": 0, "week": [0] * WEEK, "by": set(), "reach": 0})
             x["posts"] += 1
             x["reach"] += opened
@@ -179,6 +179,13 @@ def find_hashtags(q: str = Query(max_length=60), c: Caller = Depends(caller)) ->
              .where(filter=fs.FieldFilter("tag", "<", want + "\uf8ff")).limit(FOUND).stream())
     docs = [s.to_dict() or {} for s in fresh]
     tags = {d.get("tag", "") for d in docs if d.get("uses", 0) > 0} | {t for t in used(db) if run in t.replace(" ", "")}
+    # "programming" finds #Code, once a post carries it.
+    means = {t for o, t in hashtags.same().items() if o.replace(" ", "").startswith(run)} | {hashtags.main_name(want)}
+    more = [s.to_dict() or {} for s in db.get_all([db.collection("hashtags").document(doc_id(t)) for t in sorted(means)])]
+    docs += more
+    tags |= {d.get("tag", "") for d in more if d.get("uses", 0) > 0}
+    # A word that means another hashtag gives that one.
+    tags = {hashtags.main_name(t) for t in tags}
     gone = hidden(db) | {d.get("tag", "") for d in docs if d.get("hidden")}
     shown = [t for t in tags if t not in gone and not hashtags.problem(t)]
     shown.sort(key=lambda t: (not t.replace(" ", "").startswith(run), len(t), t))

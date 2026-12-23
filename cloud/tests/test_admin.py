@@ -660,7 +660,62 @@ def test_an_admin_posts_code_as_themselves(w):
     assert {"games", "physics"} <= set(out["hashtags"])
     assert [p["title"] for p in boss.get("/official").json()["me"]["publications"]] == ["Ball"]
     assert w["user"].c("GET", f"/publications/{pid}/supplies").json()["url"]
-    assert boss.post("/official/hashtags", {"title": "Chess for beginners"}).status_code == 200
+
+
+def _said(w, who, data, mime, **words):
+    return w["api"].post("/v1/admin/official/hashtags", params={"mime": mime, **words}, content=data, headers=who.h())
+
+
+def test_hashtags_are_picked_from_the_content(w):
+    page = b"""<!doctype html><title>Explorer</title><h1>Planets</h1><p>Tap a planet to see its orbit.</p>
+<script>const planets=[{info:"Smallest planet, closest orbit"}]; document.querySelector("div.chess")</script>"""
+    got = _said(w, w["boss"], page, "text/html", title="My thing").json()["items"]
+    assert got[:2] == ["technology", "code"] and {"planets", "orbit"} <= set(got) and "ai" not in got and len(got) <= 8
+    talk = b"<h1>Ask the chatbot</h1><p>It uses artificial intelligence and machine learning.</p>"
+    assert "ai" in _said(w, w["boss"], talk, "text/html").json()["items"]
+    text = ("Mangroves protect the coast. The mangrove roots hold mud and shelter young fish. " * 6).encode()
+    assert "mangroves" in _said(w, w["boss"], text, "text/plain", title="Page one").json()["items"]
+    assert "chess" in _said(w, w["boss"], b"", "image/png", title="Chess for beginners").json()["items"]
+    assert _said(w, w["boss"], b"%PDF-1.4 broken", "application/pdf", title="Chess").json()["items"][0] == "chess"
+    assert _said(w, w["mod"], b"", "text/plain").status_code == 403
+
+
+def test_an_old_tech_pin_is_found_by_who_follows_technology(w):
+    import hashlib
+    from smartcloud.communities import reindex
+    from smartcloud.communities import hashtags as tagrules
+    boss, api = w["boss"], w["api"]
+    page = b"<!doctype html><h1>Ball</h1><p>Bounce</p>"
+    post = lambda: boss.post("/official/me/publications", {"title": "Old ball", "kind": "file", "file_name": "ball.html", "mime": "text/html",  # noqa: E731
+                             "size": len(page), "sha256": hashlib.sha256(page).hexdigest(), "hashtags": ["tech"], "notify": False}).json()["publication"]["id"]
+    pids = [post(), post()]
+    for pid in pids:
+        assert api.put(f"/v1/admin/official/publications/{pid}/content", content=page, headers=boss.h()).status_code == 200
+        assert boss.post(f"/official/publications/{pid}/publish").json()["publication"]["hashtags"] == ["technology"]
+    old, new = (w["db"].collection("publications").document(p) for p in pids)
+    # As the first one was kept before today.
+    from google.cloud import firestore as fs
+    old.update({"hashtags": ["tech"], "keywords": ["ball", "tech"], "content_tags": fs.DELETE_FIELD})
+    tags = w["db"].collection("hashtags")
+    uses = lambda t: (tags.document(t).get().to_dict() or {}).get("uses", 0)  # noqa: E731
+    tags.document("tech").set({"tag": "tech", "uses": 1})
+    tags.document("technology").update({"uses": uses("technology") - 1})
+    was = uses("technology")
+    assert reindex.run()["renamed"] >= 1
+    d = old.get().to_dict()
+    assert d["hashtags"] == ["technology", "code"] and "tech" not in d["keywords"]
+    assert new.get().to_dict()["hashtags"] == ["technology"]  # its maker left #code out
+    assert uses("tech") == 0 and uses("technology") == was + 1
+    reindex.run()
+    assert uses("technology") == was + 1
+    for word in ("tech", "technology", "#Tech"):
+        items = w["user"].c("GET", f"/posts?keywords={word.strip('#')}").json()["items"]
+        mine = [p for p in items if p["id"] == pids[0]]
+        assert mine and mine[0]["matched"] == [word.strip("#").lower()]
+    for typed in ("tech", "technology", "te"):
+        assert "technology" in w["user"].c("GET", f"/hashtags/find?q={typed}").json()["items"]
+        assert "tech" not in w["user"].c("GET", f"/hashtags/find?q={typed}").json()["items"]
+    assert tagrules.main_name("tech") == "technology"
 
 
 class _Monitoring:

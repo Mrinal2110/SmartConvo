@@ -420,18 +420,16 @@ def html_text(page: bytes) -> str:
 
 
 _SAID = re.compile(r"""//[^\n]{0,400}|/\*.{0,2000}?\*/|\#[ \t][^\n]{0,400}|\"\"\".{0,2000}?\"\"\"|\"(?:[^"\\\n]|\\.){0,400}\"|'(?:[^'\\\n]|\\.){0,400}'|`[^`]{0,2000}`|(?<=>)[^<>{}\n;]{2,400}(?=<)""", re.S)
-_CODE_SIZE = 1_000_000
+_CODE_SIZE = 300_000
 
 
 def code_text(data: bytes, mime: str) -> str:
     """What a piece of code says to people: the words its page shows, its comments, and the sentences in its strings. Names of
     variables, tags, addresses and settings are left out."""
     kind = MIME.get(mime)
-    parts = [html_text(data)] if kind == "html" else []
+    parts = [html_text(data[:_CODE_SIZE])] if kind == "html" else []
     source = data[:_CODE_SIZE].decode("utf-8", "ignore")
     if kind == "html":
-        titles = re.search(r"<title[^>]{0,200}>([^<]{1,300})", source, re.I)
-        parts.append(html.unescape(titles.group(1)) if titles else "")
         source = "\n".join(m.group(1) for m in re.finditer(r"<script\b(?![^>]{0,300}\bapplication/)[^>]{0,1000}>(.*?)</script", source, re.S | re.I))
     for m in _SAID.finditer(source):
         words = re.sub(r"<[^>]{0,300}>|\$\{[^}]{0,200}\}|https?:\S+", " ", m.group()).strip("/*#\"'`<> \t\n")

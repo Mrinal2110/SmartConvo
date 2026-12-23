@@ -44,10 +44,10 @@ class HashtagsTest {
 
     @Test fun aPostGetsUpToEightAndNoFiller() {
         val rain = Hashtags.pick("Rain rules", "How our house keeps dry", "The bucket stands by the door. Empty the bucket.", listOf("docx"))
-        assertEquals(listOf("rain", "rules", "house"), rain)
+        assertEquals(listOf("bucket", "rain", "rules", "house"), rain)
         assertEquals(listOf("pictures"), Hashtags.pick("1", "", "", listOf("jpg")))
-        assertEquals(listOf("web pages", "code"), Hashtags.pick("index", "", "", listOf("html", "css", "js")))
-        assertEquals(listOf("python", "code"), Hashtags.pick("x", "", "", listOf("py")).sortedDescending())
+        assertEquals(listOf("technology", "code", "web pages"), Hashtags.pick("index", "", "", listOf("html", "css", "js")))
+        assertEquals(listOf("technology", "code", "python"), Hashtags.pick("x", "", "", listOf("py")))
         assertEquals(emptyList(), Hashtags.pick("", "", "", listOf("zip")))
         val full = Hashtags.pick("Guide", "python game code tutorial quiz recipe travel art book story poem", "", listOf("pdf"))
         assertEquals(Hashtags.PICKED, full.size, "$full")
@@ -67,5 +67,24 @@ class HashtagsTest {
         val got = Hashtags.suggest("Guide", "python game code tutorial quiz recipe travel art book story poem")
         assertEquals(Hashtags.SUGGESTED, got.size)
         assertTrue(Hashtags.all.containsAll(got))
+    }
+
+    @Test fun wordsThatMeanAHashtagGiveIt() {
+        for (t in listOf("#Tech", "technical", "technologies", "Technology")) assertEquals("technology", Hashtags.typed(t))
+        assertEquals("study notes", Hashtags.typed("studynotes"))
+        assertEquals("technology", Hashtags.main("tech"))
+        assertEquals("ravi comics", Hashtags.main("ravi comics"))
+    }
+
+    /** The cloud runs the same examples (cloud/tests/test_hashtags.py). */
+    @Test fun theAppAndThePanelPickTheSame() {
+        val all = javaClass.getResource("/hashtags-examples.txt")!!.readText().split("\n=== ").drop(1)
+        assertTrue(all.size > 9)
+        for (one in all) {
+            val (kind, title, about, want) = one.substringBefore('\n').split('|').map { it.trim() }
+            val content = one.substringAfter('\n')
+            val text = if (kind in setOf("html", "js", "py")) Hashtags.sayings(content, kind) else content
+            assertEquals(want, Hashtags.pick(title, about, text, listOf(kind)).joinToString(", "), title)
+        }
     }
 }

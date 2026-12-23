@@ -629,19 +629,22 @@ def _ensure_keywords(db) -> None:
         return
     _keywords_checked.append(now)
     marker = db.collection("config").document("keywords_index")
-    last = (marker.get().to_dict() or {}).get("last_run")
-    if last is not None and now - last < KEYWORDS_EVERY:
+    from . import reindex
+    was = marker.get().to_dict() or {}
+    if was.get("last_run") is not None and now - was["last_run"] < KEYWORDS_EVERY and was.get("rules") == reindex.RULES:
         return
-    marker.set({"last_run": now}, merge=True)
+    marker.set({"last_run": now, "rules": reindex.RULES}, merge=True)
 
     def run():
         try:
-            from . import reindex
             log.info("keywords reindex: %s", reindex.run())
         except Exception as e:
             log.warning("keywords reindex failed: %s", e)
     import threading
-    threading.Thread(target=run, daemon=True).start()
+    work = threading.Thread(target=run, daemon=True)
+    work.start()
+    if was.get("rules") != reindex.RULES:
+        work.join(8)  # once after the rules change, so this very answer already has the older posts
 
 
 def _post_top(db, cid: str) -> dict | None:
@@ -666,6 +669,13 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
     wanted = rules.keyword_list(keywords)
     if keywords.strip() and not wanted:
         return {"items": [], "next_before": None}
+    look_for = tagrules.asked(wanted)
+
+    def matched(d: dict) -> list[str]:
+        have = set(d.get("keywords") or [])
+        hit = {w for k, sent in look_for.items() if k in have for w in sent}
+        return [k for k in wanted if k in hit]
+
     db = backend.get().db
     fs = _fs()
     from . import access
@@ -677,7 +687,7 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
     q = db.collection("publications").where(filter=fs.FieldFilter("status", "==", "ready"))
     if wanted:
         _ensure_keywords(db)
-        q = q.where(filter=fs.FieldFilter("keywords", "array_contains_any", wanted))
+        q = q.where(filter=fs.FieldFilter("keywords", "array_contains_any", list(look_for)))
     if before:
         try:
             q = q.where(filter=fs.FieldFilter("published_at", "<", datetime.fromisoformat(before.replace("Z", "+00:00"))))
@@ -695,8 +705,7 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
         top = tops[d["community_id"]]
         if top is None:
             continue  # hidden or removed community
-        have = set(d.get("keywords") or [])
-        items.append(publication_out(s.id, d) | {"matched": [k for k in wanted if k in have]} | top)
+        items.append(publication_out(s.id, d) | {"matched": matched(d)} | top)
     if free is not None:  # "locked": there is more, and it opens with the details
         seen = access.take_preview(db, c.uid, [i["id"] for i in items], free)
         shown = [i for i in items if i["id"] in seen]
@@ -704,12 +713,11 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
         # Newer posts may have pushed the ones they were already shown out of the page above: those stay.
         for pid in seen - {i["id"] for i in shown}:
             d = db.collection("publications").document(pid).get().to_dict() or {}
-            have = set(d.get("keywords") or [])
-            if d.get("status") != "ready" or (wanted and not have & set(wanted)):
+            if d.get("status") != "ready" or (wanted and not matched(d)):
                 continue
             top = _post_top(db, d["community_id"])
             if top is not None:
-                shown.append(publication_out(pid, d) | {"matched": [k for k in wanted if k in have]} | top)
+                shown.append(publication_out(pid, d) | {"matched": matched(d)} | top)
         shown.sort(key=lambda i: i["published_at"] or "", reverse=True)
         return {"items": shown, "next_before": None, "locked": cut}
     return {"items": items, "next_before": nxt, "locked": False}

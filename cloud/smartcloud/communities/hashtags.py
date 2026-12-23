@@ -231,59 +231,63 @@ def search_words(words: list[str], tags: list[str]) -> list[str]:
     return list(dict.fromkeys([w for w in words if w not in short() and same().get(w) not in short()] + tags))
 
 
-# What says nothing about a post's subject, beside rules.STOP: everyday words, and what buttons and code comments say.
-_PLAIN = frozenset("""across against almost along already although always among another anything around asked away back became began
-begin behind best better came cannot come comes different early enough ever everyone everything example far final find first five
-found four full gave give given goes going gone good great hand help here however important inside instead keep kept knew know known large
-last late later least left less let like line list little long look looked lot main maybe mean means menu mind need needs never new
-next nothing number often old open others part people perhaps place please point put quite rather really right said same saw say says second see seem seen
-set seven several show shown side six small some someone something sometimes soon start still sure take taken tell ten thing things think
-third thought three time times today together told took toward try turn type under unit upon use used user using usually value want wanted way
-week well went whether whole without word work world would write year years yesterday
-add app back button cancel check clear click close color colour copy data default delete demo done download drag drop edit element enter error
-file function height hello home image index info input item items key label link load loading login message mode mouse name none object off okay
-output pause play press ready reload remove reset result return row run save script search select selected send settings size step stop submit
-tap test text title toggle true false update view width window your undefined null var const class div span style html body head http https www com
-untitled document draft report figure table chapter slide""".split())
+def asked(words: list[str]) -> dict[str, list[str]]:
+    """What a reader's hashtags or search words stand for in a post's keywords: {what to look for: the words they sent}. Older
+    phones still send "tech", and it has to come back to them as "tech"."""
+    out: dict[str, list[str]] = {}
+    for w in words:
+        out.setdefault(main_name(w) if main_name(w) in _by_words().values() else w, []).append(w)
+    for w in words:  # a word may also stand in a post's own text, unless it is one of the short list
+        if len(out) < 30 and w not in out and main_name(w) not in short():
+            out[w] = [w]
+    return out
 
 
-def _telling(blocks: list[dict]) -> list[str]:
-    """The words a text keeps coming back to, the most used first: at least three times, and not only in one paragraph when
-    there are many."""
+@lru_cache(maxsize=1)
+def _plain() -> frozenset[str]:
+    lines = Path(__file__).with_name("hashtags-plain.txt").read_text(encoding="utf-8").splitlines()
+    return frozenset(w for line in lines if not line.startswith("#") for w in line.split())
+
+
+def _says_something(w: str) -> bool:
+    return len(_singular(w)) >= 4 and not any(c.isdigit() for c in w) and not {w, _singular(w)} & _plain()
+
+
+def _telling(text: str) -> list[str]:
+    """The words a text keeps coming back to, the most used first: twice in a short one, more often in a long one."""
+    words = rules._WORD.findall(rules._fold(_LINK.sub(" ", text)))
     n: dict[str, int] = {}
     seen: dict[str, str] = {}
-    where: dict[str, int] = {}
-    total = 0
-    for b in blocks:
-        ws = [w for w in rules._WORD.findall(rules._fold(_LINK.sub(" ", str(b.get("text", ""))))) if w.isascii()]
-        total += len(ws)
-        for w in ws:
-            s = _singular(w)
-            if len(s) >= 4 and not any(c.isdigit() for c in s) and not {w, s} & (rules.STOP | _PLAIN):
-                n[s] = n.get(s, 0) + 1
-                seen.setdefault(s, w)
-        for s in {_singular(w) for w in ws}:
-            where[s] = where.get(s, 0) + 1
-    least = max(3, total // 1000)
-    return [seen[s] for s in sorted(n, key=lambda s: (-n[s], s)) if n[s] >= least and (len(blocks) < 8 or where[s] > 1)]
+    for w in filter(_says_something, words):
+        n[_singular(w)] = n.get(_singular(w), 0) + 1
+        seen.setdefault(_singular(w), w)
+    least = 2 if len(words) < 400 else max(3, len(words) // 1000)
+    return [seen[s] for s in sorted(n, key=lambda s: (-n[s], s)) if n[s] >= least]
 
 
 CODE_PIN = ("technology", "code")  # every code pin starts with these (Master, 23 Dec)
+CODE_MIME = {m for m, kind in rules.MIME.items() if kind in ("html", "py", "js", "css")}
+# What is true of any file of its kind. It only fills up what is left.
+_KIND = {"html": "web pages", "jpg": "pictures", "png": "pictures", "webp": "pictures", "gif": "pictures", "json": "data",
+         "pptx": "presentations", "ppsx": "presentations"}
 
 
-def for_new(title: str, description: str, blocks: list[dict], code: bool = False,
-            hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
-    """Up to PICKED hashtags for a post being written, chosen before it goes up. The content leads: the list's hashtags
-    that fit it, then the words it keeps coming back to, then telling words of the title and description."""
-    head = [{"text": f"{title} . {description}"}]
-    said = [w for w in dict.fromkeys(rules._WORD.findall(rules._fold(head[0]["text"]))) if len(w) >= 4 and not {w, _singular(w)} & (rules.STOP | _PLAIN)]
+def for_new(title: str, description: str, text: str, kind: str = "", hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
+    """Up to PICKED hashtags for a post being written, the same in the app and in the panel (Hashtags.pick there; both are
+    checked with testdata/hashtags-examples.txt). [kind]: its file's ending. The content leads: the list's hashtags that fit it,
+    then the words it keeps coming back to; then what the title and description add."""
+    blocks = [{"text": text}]
+    telling = _telling(text)
+    said = [w for w in dict.fromkeys(rules._WORD.findall(rules._fold(f"{title} {description}"))) if _says_something(w)]
+    first = (*CODE_PIN, *(["python"] if kind == "py" else [])) if kind in ("html", "py", "js", "css") else ()
     out: list[str] = []
     inside: set[str] = set()
-    for t in [*(CODE_PIN if code else ()), *pick("", "", blocks, hidden, PICKED), *pick(title, description, blocks, hidden, PICKED),
-              *_telling(blocks), *said[:3]]:
+    for t in [*first, *pick("", "", blocks, hidden, PICKED), *telling[:4], *pick(title, description, blocks, hidden, PICKED),
+              *telling[4:], *said[:3], *([_KIND[kind]] if kind in _KIND else [])]:
         got = own([t], hidden)
         if len(out) == PICKED:
             break
+        # A word already inside a hashtag ("pitch" beside #PitchDecks) adds nothing.
         if got and got[0] not in out and (got[0] in _by_words().values() or not set(_words(t)) & inside):
             out += got
             inside |= set(_words(got[0]))

@@ -1,11 +1,12 @@
 // Post as dore or as yourself: an article, a file, or a code pin. The same rules and checks as a post from a phone.
 import { Code, FileText, type LucideIcon, TextAlignStart, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { type DragEvent, type FormEvent, useEffect, useRef, useState } from "react";
+import { type DragEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Empty, Head, Loaded, Pager, Tick, useDesk, useSettled } from "../components/ui";
 import { get, post, putBytes } from "../lib/api";
 import { useModeration, useRoom } from "../lib/desk";
 import { ago, hashtag, plural } from "../lib/format";
+import { repick, same } from "../lib/tags";
 import { joined, type Loose, type Pin, pasted, posted, shown, skipped } from "../lib/pin";
 import { type Brought, gather, pack } from "../lib/supplies";
 import { COMMUNITY_KINDS, type Official, type OfficialCommunity, type OfficialPost } from "../lib/types";
@@ -26,8 +27,10 @@ export type Writing = {
   kind: Kind; title: string; text: string; about: string; code: string; tags: string[]; as: string; tell: boolean; file: File | null;
   /** What was dropped or chosen for a code pin, and what came of it after Preview. */
   given: Loose[] | null; pin: Pin | null; brought: Brought | null;
+  /** Of [tags], those dore picked from the content; and the picks this person took out, which don't come back by themselves. */
+  picked: string[]; refused: string[];
 };
-export const NOTHING: Writing = { kind: "article", title: "", text: "", about: "", code: "", tags: [], as: "", tell: true, file: null, given: null, pin: null, brought: null };
+export const NOTHING: Writing = { kind: "article", title: "", text: "", about: "", code: "", tags: [], as: "", tell: true, file: null, given: null, pin: null, brought: null, picked: [], refused: [] };
 
 const official = () => get<Official>("/official");
 export const useOfficial = () => useQuery({ queryKey: ["official"], queryFn: official });
@@ -124,7 +127,7 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
             <label className="lb">Title<input className="f" maxLength={140} autoComplete="off" value={w.title} onChange={(e) => set({ title: e.target.value })} /></label>
             {w.kind === "article" ? <label className="lb">Text<textarea className="f" rows={6} maxLength={20000} value={w.text} onChange={(e) => set({ text: e.target.value })} /></label>
               : <label className="lb">Description, if you like<textarea className="f" rows={2} maxLength={300} value={w.about} onChange={(e) => set({ about: e.target.value })} /></label>}
-            <Tags w={w} set={set} />
+            <Tags w={w} setW={setW} />
             <div className="asrow"><label htmlFor="post-as">Post as</label><select className="f" id="post-as" value={as} onChange={(e) => set({ as: e.target.value })}>
               {own.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}{me && <option value={ME}>{me.name || (me.username ? `@${me.username}` : "Me")}, admin</option>}</select>
               <button type="button" className="b" onClick={create}>New dore page</button></div>
@@ -146,24 +149,53 @@ export function Post({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writin
 
 // ------------------------------------------------------------------ hashtags
 
-function Tags({ w, set }: { w: Writing; set: (x: Partial<Writing>) => void }) {
+type Content = Pick<Writing, "kind" | "title" | "text" | "about" | "code" | "given" | "pin" | "file">;
+
+/** What is being posted, as it is, for the server to read. Null while there is nothing yet. */
+async function content(c: Content): Promise<{ data: ArrayBuffer; mime: string } | null> {
+  if (c.kind === "article") return c.text.trim() ? { data: new TextEncoder().encode(c.text).buffer, mime: "text/plain" } : null;
+  if (c.kind === "file") {
+    if (!c.file) return null;
+    const mime = MIME[c.file.name.split(".").pop()!.toLowerCase()]!;
+    return { data: mime.startsWith("image/") ? new ArrayBuffer(0) : await c.file.arrayBuffer(), mime }; // a picture has no words to read
+  }
+  const pin = c.pin ?? (c.given ? joined(c.given) : c.code.trim() ? pasted(c.code) : null);
+  return pin && pin.kind !== "no" ? { data: posted(pin).buffer, mime: pin.kind === "py" ? "text/x-python" : "text/html" } : null;
+}
+const PICKING = new WeakMap<Content, number>(); // files are too big for a name in the cache, so each content gets a number
+let last = 0;
+
+/** dore reads the content and puts in up to eight hashtags. The person takes out what doesn't fit and adds their own. */
+function Tags({ w, setW }: { w: Writing; setW: (f: (w: Writing) => Writing) => void }) {
   const [typed, setTyped] = useState("");
-  const asked = useSettled(JSON.stringify({ title: w.title.trim(), text: (w.kind === "article" ? w.text : w.about).trim() }), 800);
-  const words = JSON.parse(asked) as { title: string; text: string };
-  const fit = useQuery({ queryKey: ["fitting", asked], enabled: words.title.length > 3, staleTime: Infinity, queryFn: () => post<{ items: string[] }>("/official/hashtags", words) });
-  const same = (a: string, b: string) => a.replaceAll(" ", "").toLowerCase() === b.replaceAll(" ", "").toLowerCase();
+  const { kind, title, text, about, code, given, pin, file } = w;
+  const now = useSettled(useMemo<Content>(() => ({ kind, title, text, about, code, given, pin, file }), [kind, title, text, about, code, given, pin, file]), 800);
+  if (!PICKING.has(now)) PICKING.set(now, ++last);
+  const fit = useQuery({
+    queryKey: ["fitting", PICKING.get(now)], staleTime: Infinity, gcTime: 0, retry: 1,
+    queryFn: async () => {
+      const c = await content(now);
+      if (!c) return { items: [] };
+      const about = new URLSearchParams({ mime: c.mime, title: now.title.trim(), description: now.kind === "article" ? "" : now.about.trim() });
+      return putBytes<{ items: string[] }>(`/official/hashtags?${about}`, c.data, c.mime, "POST");
+    },
+  });
+  const items = fit.data?.items;
+  useEffect(() => { if (items && now.kind === kind) setW((v) => ({ ...v, ...repick(v, items, MOST_TAGS) })); }, [items, now, kind, setW]);
   const add = (raw: string) => {
     const t = raw.replace(/[^\p{L}\p{M}\p{N}_ ]/gu, "").trim().slice(0, 30);
-    if (t && w.tags.length < MOST_TAGS && !w.tags.some((x) => same(x, t))) set({ tags: [...w.tags, t] });
+    if (t) setW((v) => (v.tags.length < MOST_TAGS && !v.tags.some((x) => same(x, t)) ? { ...v, tags: [...v.tags, t], refused: v.refused.filter((x) => !same(x, t)) } : v));
     setTyped("");
   };
-  const more = (fit.data?.items ?? []).filter((t) => !w.tags.some((x) => same(x, t)));
+  const takeOut = (t: string) => setW((v) => ({ ...v, tags: v.tags.filter((x) => x !== t), picked: v.picked.filter((x) => x !== t), refused: v.picked.includes(t) ? [...v.refused, t] : v.refused }));
+  const more = (items ?? []).filter((t) => !w.tags.some((x) => same(x, t)));
   return (
     <div><label className="lb" htmlFor="post-tag">Hashtags, 1 to 8</label>
-      <div className="tagin">{w.tags.map((t) => <button key={t} type="button" className="tg on" aria-label={`Take out ${hashtag(t)}`} onClick={() => set({ tags: w.tags.filter((x) => x !== t) })}>{hashtag(t)} ×</button>)}
+      <div className="tagin">{w.tags.map((t) => <button key={t} type="button" className="tg on" aria-label={`Take out ${hashtag(t)}`} onClick={() => takeOut(t)}>{hashtag(t)} ×</button>)}
         <input className="f" id="post-tag" maxLength={30} autoComplete="off" placeholder="Type one, press Enter" value={typed} disabled={w.tags.length >= MOST_TAGS} onChange={(e) => (e.target.value.endsWith(",") ? add(e.target.value) : setTyped(e.target.value))}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(typed); } }} onBlur={() => add(typed)} /></div>
       {!!more.length && w.tags.length < MOST_TAGS && <div className="tagin">{more.map((t) => <button key={t} type="button" className="tg" onClick={() => add(t)}>{hashtag(t)}</button>)}</div>}
+      <p className="meta" role="status">{fit.isFetching ? "Reading it to pick hashtags" : fit.isError ? "Couldn’t pick hashtags this time. Type your own." : w.picked.length ? "Picked from what is inside. Tap one to take it out, or type your own." : ""}</p>
     </div>
   );
 }
