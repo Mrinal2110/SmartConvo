@@ -72,7 +72,7 @@ export function AlarmDrawer({ a, onClose }: { a: Alarm; onClose: () => void }) {
     <Drawer title={title(a)} sub={`${tried(a)} · ${when(a.last_at)}`} onClose={onClose}>
       <p className="sub">{a.own ? "This came from the poster’s own phone, so nobody made it up to harm them."
         : a.people > 1 ? "Different people’s phones reported this. Check the file, because reports can still be made up."
-        : "One phone reported this, and one report could be made up. If a second person’s phone reports it, the post is hidden and the poster can’t post until you decide."}</p>
+        : "One phone reported this, and one report could be made up. If a second person’s phone reports it, and both accounts are over a week old, the post is hidden and the poster can’t post until you decide."}</p>
       {a.publication_id && a.status !== "removed" && a.status !== "withdrawn" && <File pid={a.publication_id} />}
       <KV rows={[
         ["Posted by", a.poster_uid ? <button className="link" onClick={() => open({ kind: "person", uid: a.poster_uid! })}>{a.poster_name || a.poster_uid.slice(0, 8)}</button> : "dore"],
