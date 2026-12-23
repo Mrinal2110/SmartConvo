@@ -141,8 +141,8 @@ def fold(raw: str) -> str:
 
 
 def _problem(tag: str) -> str | None:
-    if not re.fullmatch(r"[a-z0-9]+( [a-z0-9]+){0,2}", tag) or not 2 <= len(tag) <= 40 or tag.replace(" ", "").isdigit():
-        return "a hashtag is one to three words in English letters and numbers"  # search reads only these for now
+    if not re.fullmatch(r"[a-z0-9]+( [a-z0-9]+){0,2}", tag) or not 2 <= len(tag) <= 24 or tag.replace(" ", "").isdigit():
+        return "a hashtag is one to three words in English letters and numbers, up to 24 in all"  # search reads only these for now
     if rules.abusive(tag) or tag.replace(" ", "").startswith(("dore", "docre", "smartconvo")):
         return "choose a different hashtag"
     return None

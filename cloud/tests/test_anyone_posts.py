@@ -362,7 +362,7 @@ def test_own_hashtags_up_to_five_post_in_them_and_delete(crowd):
     assert [make(t).status_code for t in ("#TaraComics", "tara-comics", "Lamp Ideas", "kolam", "tiny games", "night sky")] == [201] * 6
     assert [i["tag"] for i in who.get("/me/hashtags").json()["items"]] == ["tara comics", "lamp ideas", "kolam", "tiny games", "night sky"]
     assert make("sixth").status_code == 429
-    for bad in ("", "#", "a", "one two three four", "DoreOfficial", "<b>", "12345", "x" * 50, "a/b"):
+    for bad in ("", "#", "a", "one two three four", "DoreOfficial", "<b>", "12345", "x" * 25, "a/b"):
         assert make(bad).status_code == 422, bad
     f = lambda i: (f"Page {i}.txt", "text/plain", b"Words for a comic page")  # noqa: E731
     first, r = post(who, f(1), my_hashtag="#TaraComics")
