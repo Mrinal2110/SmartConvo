@@ -138,6 +138,8 @@ ROUTES = [  # (method, path, body, roles allowed)
     ("GET", "/access/options", None, {"admin"}),
     ("GET", "/access/groups", None, {"admin"}),
     ("GET", "/installs", None, {"admin"}),
+    ("GET", "/waiting-files", None, {"admin", "moderator"}),
+    ("GET", "/alarms", None, {"admin"}),
 ]
 
 
@@ -260,6 +262,20 @@ def test_preview_is_logged(w):
     assert r.status_code == 200 and r.json()["text"] == "Term starts 6 January."
     mine = w["mod"].get("/audit").json()["items"]
     assert any(e["action"] == "publication.preview" for e in mine)
+
+
+def test_preview_opens_each_file_as_a_download(w):
+    import hashlib
+    page, notes = b"<!DOCTYPE html><p>Hello there</p>", b"Some notes to read"
+    row = lambda name, mime, x: {"mime": mime, "size": len(x), "sha256": hashlib.sha256(x).hexdigest(), "name": name}  # noqa: E731
+    r = w["owner"].c("POST", "/me/publications", {**row("", "text/html", page), "kind": "file", "file_name": "Hello.html", "rights_confirmed": True,
+                                                  "files": [row("Notes.txt", "text/plain", notes)]})
+    pid = r.json()["publication"]["id"]
+    got = [w["mod"].get(f"/publications/{pid}/preview?file={i}") for i in range(3)]
+    assert [x.status_code for x in got] == [200, 200, 404]
+    assert [(x.json()["title"], x.json()["files"]) for x in got[:2]] == [("Hello", 2), ("Notes.txt", 2)]
+    for x, name in zip(got, ("Hello.html", "Notes.txt")):
+        assert f"attachment%3B+filename%3D%22{name}%22" in x.json()["url"] and "octet-stream" in x.json()["url"]
 
 
 def test_moderators_see_only_their_own_audit_entries(w):

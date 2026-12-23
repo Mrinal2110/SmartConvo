@@ -46,6 +46,8 @@ internal fun noticeText(n: Notice): String = when (n.kind) {
     "new_question" -> "Someone asked about ${n.title}"
     "question_answer" -> "${n.title} answered your question"
     "new_note" -> "New question on ${n.title}"
+    "post_approved" -> "${n.title} is checked and now live"
+    "post_refused" -> "${n.title} was checked and not posted"
     else -> "Reply about ${n.title}"
 }
 
@@ -54,7 +56,7 @@ internal fun noticeTarget(n: Notice): Pair<String, String>? = when (n.kind) {
     "new_comment", "comment_reply" -> n.publicationId?.let { "read" to "$it|${fileOfPassage(n.passage.orEmpty())}|${n.passage.orEmpty()}" }
     "new_question", "question_answer" -> "community" to "${n.communityId}|questions"
     "new_note" -> "notes" to n.communityId
-    "useful" -> n.publicationId?.let { "publication" to it }
+    "useful", "post_approved" -> n.publicationId?.let { "publication" to it }
     "new_follower" -> "people" to "1"
     else -> null
 }

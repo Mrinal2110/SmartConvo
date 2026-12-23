@@ -22,9 +22,10 @@ import { Policies, type PolicyDraft } from "./pages/Policies";
 import { PostDrawer, Posts } from "./pages/Posts";
 import { Record } from "./pages/Record";
 import { ReportDrawer, Reports } from "./pages/Reports";
+import { AlarmDrawer, FileDrawer } from "./pages/Safety";
 import { Staff } from "./pages/Staff";
 import { Switches } from "./pages/Switches";
-import { useReports, useTickRequests, Waiting } from "./pages/Waiting";
+import { useAlarms, useReports, useTickRequests, useWaitingFiles, Waiting } from "./pages/Waiting";
 
 const DEMO = import.meta.env.DEV && import.meta.env.VITE_DEMO === "1";
 
@@ -115,6 +116,8 @@ function Panel({ me }: { me: Me }) {
         {opened?.kind === "report" && <ReportDrawer key={opened.item.id} r={opened.item} onClose={close} />}
         {opened?.kind === "community" && <CommunityDrawer key={opened.item.id} c={opened.item} onClose={close} />}
         {opened?.kind === "post" && <PostDrawer key={opened.item.id} p={opened.item} onClose={close} />}
+        {opened?.kind === "file" && <FileDrawer key={opened.item.id} f={opened.item} onClose={close} />}
+        {opened?.kind === "alarm" && <AlarmDrawer key={opened.item.id} a={opened.item} onClose={close} />}
         {opened?.kind === "person" && <PersonDrawer key={opened.uid} uid={opened.uid} onClose={close} />}
         {opened?.kind === "group" && <GroupDrawer key={opened.id} id={opened.id} onClose={close} />}
       </DeskProvider>
@@ -140,7 +143,9 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
   const [policy, setPolicy] = useState<PolicyDraft>({});
   const reports = useReports().data?.items.length ?? 0;
   const ticks = useTickRequests().data?.length ?? 0;
-  const waiting = reports + ticks;
+  const files = useWaitingFiles().data?.items.length ?? 0;
+  const alarms = useAlarms(admin).data?.items.length ?? 0;
+  const waiting = reports + ticks + files + alarms;
   const count: Partial<globalThis.Record<PageId, number>> = { waiting, reports, communities: ticks, controls: Object.keys(draft).length };
   const unsaved = Object.keys(draft).length > 0 || Object.values(policy).some((v) => v !== undefined);
   useEffect(() => { document.title = `${page.name} · dore admin panel`; }, [page.name]);

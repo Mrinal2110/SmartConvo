@@ -53,7 +53,7 @@ const why = (e: AuditEntry) =>
 export function changes(e: Pick<AuditEntry, "action" | "target_id" | "before" | "after"> & { extra?: Record<string, unknown> }): string {
   const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
   if (e.action === "access.apply" && obj(e.after)) {
-    const a = e.after as { what: What; on: boolean; people: number };
+    const a = e.after as { what: What | "ai"; on: boolean; people: number };
     return `${a.on ? "Gave" : "Took"} ${WHAT[a.what]} ${a.on ? "to" : "from"} ${plural(a.people, "person", "people")}`;
   }
   if (e.action === "access.group_delete" && obj(e.before)) return String(e.before.name ?? "");
