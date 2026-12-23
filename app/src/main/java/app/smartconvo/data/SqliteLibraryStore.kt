@@ -23,6 +23,9 @@ import app.smartconvo.security.Vault
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** How blocks are stored. Written with each document, so a later change can tell old ones apart. */
+private const val FORMAT_VERSION = 1
+
 /**
  * Local SQLite storage of immutable extracted revisions and folders, and the chats earlier versions saved.
  *
