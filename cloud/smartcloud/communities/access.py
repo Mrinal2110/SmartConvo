@@ -222,7 +222,7 @@ OPEN = {
     "DELETE /communities/{cid}/follow", "DELETE /people/{username}/follow", "DELETE /people/{username}/friend",
     "DELETE /publications/{pid}", "DELETE /publications/{pid}/files/{file}", "DELETE /questions/{qid}", "DELETE /discussions/{did}", "DELETE /publications/{pid}/useful",
     "DELETE /publications/{pid}/repost", "DELETE /communities/{cid}/poster",
-    "POST /reports",
+    "POST /reports", "POST /blocked",
     # Staff only, checked on their own.
     "POST /moderation", "GET /moderation/reports", "GET /usage/summary",
 }

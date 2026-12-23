@@ -138,6 +138,9 @@ def erase(uid: str) -> dict:
     counts["follows"] = len(follows)
     counts["notes"] = _delete_query(db, db.collection("notes").where(filter=fs.FieldFilter("requester_uid", "==", uid)))
     counts["reports"] = _delete_query(db, db.collection("reports").where(filter=fs.FieldFilter("reporter_uid", "==", uid)))
+    for a in db.collection("alarms").where(filter=fs.FieldFilter("by", "array_contains", uid)).limit(2000).stream():
+        a.reference.update({"by": fs.ArrayRemove([uid])})
+    counts["alarms"] = _delete_query(db, db.collection("alarms").where(filter=fs.FieldFilter("poster_uid", "==", uid)))
     counts["push_tokens"] = _delete_query(db, db.collection("push_tokens").where(filter=fs.FieldFilter("uid", "==", uid)))
     owned = list(db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", uid)).limit(200).stream())
     pubs = 0
@@ -172,6 +175,17 @@ def erase(uid: str) -> dict:
     except Exception:
         counts["auth"] = 0
     return counts
+
+
+def close_account(be, uid: str) -> bool:
+    """Signs the person out everywhere and keeps them out. False when there is no such account."""
+    from firebase_admin import auth
+    try:
+        auth.update_user(uid, disabled=True, app=be.app)
+    except auth.UserNotFoundError:
+        return False
+    auth.revoke_refresh_tokens(uid, app=be.app)
+    return True
 
 
 def require_target(uid: str, actor_uid: str) -> None:

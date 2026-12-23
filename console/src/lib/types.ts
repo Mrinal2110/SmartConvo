@@ -31,6 +31,24 @@ export type ReportItem = {
   photo_url?: string | null;
 };
 
+/** A post dore couldn't understand. Nobody but its poster and staff can see it until staff decide. */
+export type WaitingFile = {
+  id: string; title: string; description: string; kind: string; reason: "cant_open" | "unknown_type"; since: string;
+  community_name: string | null; files: { index: number; name: string; mime: string | null; size: number | null }[];
+  author: string; author_name: string; author_strikes: number;
+  /** Only sent to admins. */
+  author_uid?: string;
+};
+
+/** Posted code that tried to leave its sealed box on somebody's phone. Admins only. */
+export type Alarm = {
+  id: string; publication_id: string | null; title: string; status: string | null; mime: string | null; kind: string | null;
+  kinds: Partial<Record<"phone_files" | "other_app_data" | "start_app", number>>; files: number[]; people: number;
+  /** The report came from the poster's own account. */
+  own: boolean; hidden: boolean; paused: boolean; first_at: string; last_at: string;
+  poster_uid: string | null; poster_name: string; poster_strikes: number;
+};
+
 export type Community = {
   id: string; handle: string; name: string; description: string; status: string; verified: boolean;
   followers: number; publications: number; reports: number; created_at: string; removed_at: string | null;

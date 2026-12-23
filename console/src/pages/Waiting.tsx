@@ -3,10 +3,13 @@ import { Empty, Head, Loaded } from "../components/ui";
 import { get } from "../lib/api";
 import { useModeration, useRoom } from "../lib/desk";
 import { num, pct } from "../lib/format";
-import type { AccessOptions, Community, Overview, Page, ReportItem, Settings } from "../lib/types";
+import type { AccessOptions, Alarm, Community, Overview, Page, ReportItem, Settings, WaitingFile } from "../lib/types";
+import { AlarmRow, FileRow } from "./Safety";
 import { ReportRow } from "./Reports";
 
 export const useReports = () => useQuery({ queryKey: ["reports"], queryFn: () => get<{ items: ReportItem[] }>("/reports"), refetchInterval: 60_000 });
+export const useWaitingFiles = () => useQuery({ queryKey: ["waiting-files"], queryFn: () => get<{ items: WaitingFile[] }>("/waiting-files"), refetchInterval: 60_000 });
+export const useAlarms = (admin: boolean) => useQuery({ queryKey: ["alarms"], queryFn: () => get<{ items: Alarm[] }>("/alarms"), refetchInterval: 60_000, enabled: admin });
 /** Communities that gave an official link and are still waiting for a yes or no. */
 export const useTickRequests = () => useQuery({
   queryKey: ["communities", "asked"], queryFn: () => get<Page<Community>>("/library/communities?tick=asked"), refetchInterval: 60_000,
@@ -17,16 +20,26 @@ export function Waiting() {
   const { admin } = useRoom();
   const reports = useReports();
   const ticks = useTickRequests();
-  const r = reports.data?.items ?? [], t = ticks.data ?? [];
-  const n = r.length + t.length;
-  const ready = !!reports.data && !!ticks.data;
+  const files = useWaitingFiles();
+  const alarms = useAlarms(admin);
+  const r = reports.data?.items ?? [], t = ticks.data ?? [], f = files.data?.items ?? [], a = alarms.data?.items ?? [];
+  const n = r.length + t.length + f.length + a.length;
+  const ready = !!reports.data && !!ticks.data && !!files.data && (!admin || !!alarms.data);
   return (
     <>
       <Head title={!ready ? "Waiting" : n ? <><mark>{n} {n > 1 ? "things" : "thing"}</mark> waiting for you</> : "Nothing is waiting"}
         sub={n || !ready ? "Decide here, or open one to see more. Everything you do can be found in Record."
-          : "New reports and communities asking for the verified tick show up here."} />
+          : "Alarms, files dore can’t understand, reports and requests for the verified tick show up here."} />
       <div className="desk">
         <div>
+          <Loaded q={alarms}>
+            {!!a.length && <section><div className="sh"><h2>Break-out alarms</h2><span className="meta">Posted code tried to leave its box</span></div>
+              <ul className="reg">{a.map((x) => <AlarmRow key={x.id} a={x} />)}</ul></section>}
+          </Loaded>
+          <Loaded q={files}>
+            {!!f.length && <section><div className="sh"><h2>Files to check</h2><span className="meta">dore couldn’t understand these</span></div>
+              <ul className="reg">{f.map((x) => <FileRow key={x.id} f={x} />)}</ul></section>}
+          </Loaded>
           <Loaded q={reports}>
             {!!r.length && <section><div className="sh"><h2>Reports</h2><span className="meta">Oldest first</span></div>
               <ul className="reg">{r.map((x) => <ReportRow key={x.target + x.id} r={x} />)}</ul></section>}

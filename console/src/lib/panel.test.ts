@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { changes } from "../pages/Record";
+import { tried } from "../pages/Safety";
 import { reasonText } from "./desk";
 import { BY_KEY, GROUPS, range, read, sections, show } from "./controls";
 import { demoFetch } from "./demo";
@@ -57,6 +58,12 @@ describe("app controls", () => {
     expect(show("home.headline_sp", 21)).toBe("21 sp");
     expect(show("home.lit_by", "top")).toBe("Top post");
     expect(show("home.show_date", false)).toBe("Off");
+  });
+});
+
+describe("alarms", () => {
+  it("say what the code tried in plain words", () => {
+    expect(tried({ kinds: { phone_files: 2, start_app: 1 } })).toBe("Tried to read files on the phone and start another app");
   });
 });
 
