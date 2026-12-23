@@ -381,9 +381,9 @@ def test_own_hashtags_up_to_five_post_in_them_and_delete(crowd):
     assert ids(reader, "/people/tara_makes/publications?hashtag=TaraComics") == [second, first] == ids(who, "/me/publications?hashtag=tara comics")
     assert ids(reader, "/people/tara_makes/publications") == [other, second, first]
     assert reader.get("/people/tara_makes").json()["hashtags"][0] == {"tag": "tara comics", "posts": 2}
-    # Deleting it keeps the posts, leaves other people's alone and makes room for a new one.
+    # Deleting it takes my posts down, leaves other people's alone and makes room for a new one.
     assert who.delete("/me/hashtags/tara comics").status_code == 200 and who.delete("/me/hashtags/tara comics").status_code == 404
-    assert found() == {theirs} and ids(reader, "/people/tara_makes/publications") == [other, second, first]
+    assert found() == {theirs} and ids(reader, "/people/tara_makes/publications") == [other]
     assert make("sixth").status_code == 201
     assert who.delete("/me").status_code == 200
     from google.cloud.firestore import FieldFilter
@@ -406,3 +406,47 @@ def test_the_poster_picks_the_main_file(crowd):
     pid, r = post(crowd["meena"], *files, main_file=1)
     assert r.json()["publication"]["main_file"] == 1
     assert start(crowd["meena"], *files, rights_confirmed=True, main_file=2).status_code == 422
+
+
+@emulated
+def test_posts_of_a_deleted_hashtag_stay_private_and_can_be_posted_again(crowd):
+    from smartcloud.admin.routes import purge_unfinished
+    from smartcloud.communities.api import ModerateIn, apply_moderation
+    be, reader, stranger = crowd["be"], crowd["reader"], crowd["stranger"]
+    who = Account(crowd["client"], "keeper", old=True)
+    uses = lambda: (be.db.collection("hashtags").document("lamp-art").get().to_dict() or {}).get("uses", 0)  # noqa: E731
+    act = lambda pid, action: apply_moderation("staff", "admin", ModerateIn(target="publication", id=pid, action=action), via="test")  # noqa: E731
+    assert who.post("/me/hashtags", {"tag": "lamp art"}).status_code == 201
+    pid, taken, hidden = (post(who, (f"Lamp {i}.html", "text/html", PAGE), my_hashtag="lamp art")[0] for i in range(3))
+    reader.put(f"/publications/{pid}/save?file=0")
+    act(taken, "remove")
+    be.db.collection("publications").document(hidden).update({"status": "hidden"})
+    assert uses() == 2
+    assert who.delete("/me/hashtags/lamp art").status_code == 200
+    assert uses() == 1  # the hidden one was set by hand above, without its count
+    # Gone for everyone else, also for someone who saved it; the owner still opens and downloads it.
+    for path in ("", "/download", "/cover"):
+        assert reader.get(f"/publications/{pid}{path}").status_code == 404
+    assert reader.get("/me/saves").json()["items"] == [] or pid not in str(reader.get("/me/saves").json())
+    assert who.get(f"/publications/{pid}/download").status_code == 200
+    mine = {i["id"]: i["status"] for i in who.get("/me/publications").json()["items"]}
+    assert mine == {pid: "private", taken: "removed", hidden: "hidden"}
+    purge_unfinished(datetime.now(timezone.utc) + timedelta(days=30))
+    assert be.read_blob(be.db.collection("publications").document(pid).get().to_dict()["storage_path"], 10_000) == PAGE
+    # Staff putting something back never makes it public again.
+    act(taken, "restore"), act(hidden, "dismiss")
+    assert {be.db.collection("publications").document(x).get().to_dict()["status"] for x in (taken, hidden)} == {"private"}
+    # Posting it again: only its owner, only in a hashtag they have.
+    assert stranger.post(f"/me/publications/{pid}/again").status_code == 404
+    assert who.post(f"/me/publications/{pid}/again", {"my_hashtag": "lamp art"}).status_code == 422
+    assert who.post("/me/hashtags", {"tag": "rain"}).status_code == 201
+    r = who.post(f"/me/publications/{pid}/again", {"my_hashtag": "rain"})
+    assert r.status_code == 200 and r.json()["publication"]["status"] == "ready", r.text
+    assert "rain" in r.json()["publication"]["hashtags"] and "lamp art" not in r.json()["publication"]["hashtags"]
+    assert reader.get(f"/publications/{pid}").status_code == 200
+    assert who.post(f"/me/publications/{pid}/again").status_code == 404
+    # A failure on the way leaves it private, with its files.
+    path = be.db.collection("publications").document(taken).get().to_dict()["storage_path"]
+    be.delete_blob(path)
+    assert who.post(f"/me/publications/{taken}/again").status_code == 409
+    assert be.db.collection("publications").document(taken).get().to_dict()["status"] == "private"
