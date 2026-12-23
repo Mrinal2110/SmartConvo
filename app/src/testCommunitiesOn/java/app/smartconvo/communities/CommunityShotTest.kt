@@ -90,7 +90,7 @@ class CommunityShotTest {
     private val tagged = listOf("confidence interval", "null hypothesis", "central limit theorem", "standard deviation", "z score", "linear regression")
 
     private fun discussion(id: String, name: String, text: String, reply: String? = null) = JSONObject().put("id", id).put("passage", "b2")
-        .put("quote", "").put("label", "").put("text", text).put("name", name).put("publisher", false).put("mine", false)
+        .put("quote", "").put("label", "").put("text", text).put("name", name).put("username", name.lowercase().replace(" ", "_")).put("publisher", false).put("mine", false)
         .put("created_at", "2026-12-16T05:00:00+00:00").apply { reply?.let { put("reply_to", it) } }
 
     private fun answer(method: String, path: String): JSONObject = when {

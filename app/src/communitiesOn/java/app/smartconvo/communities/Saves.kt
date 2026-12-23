@@ -19,10 +19,12 @@ import org.json.JSONObject
 /** One bookmarked file of a post. [file] 0 is the post's main file. */
 internal data class SavedRow(
     val pid: String, val file: Int, val name: String, val type: String, val community: String, val at: Long,
+    /** Its maker removed it: the time this row goes too. */
+    val until: Long? = null,
 ) {
     val id get() = "$pid|$file"
     fun asSavedFile() = app.smartconvo.ui.SavedFile(id, name, type, CommunitiesEntry.fromOf(this), at, Links.forFile(pid, file)?.docId,
-        type.lowercase().let { if (runsCode(it) || isPicture(it)) kindWords(it, 0) else "" })
+        type.lowercase().let { if (runsCode(it) || isPicture(it)) kindWords(it, 0) else "" }, until)
 }
 
 /**
@@ -74,7 +76,7 @@ internal object Saves {
             val list = o.getJSONArray("rows")
             rows = (0 until list.length()).map { i ->
                 val r = list.getJSONObject(i)
-                SavedRow(r.getString("p"), r.getInt("f"), r.getString("n"), r.optString("t"), r.optString("c"), r.optLong("a"))
+                SavedRow(r.getString("p"), r.getInt("f"), r.getString("n"), r.optString("t"), r.optString("c"), r.optLong("a"), r.optLong("u").takeIf { it > 0 })
             }
             val w = o.getJSONObject("waiting")
             w.keys().forEach { waiting[it] = w.getBoolean(it) }
@@ -88,6 +90,9 @@ internal object Saves {
         use(null)
         if (uid != null) prefs()?.edit()?.remove(uid)?.apply()
     }
+
+    /** What can still be opened. */
+    val open get() = rows.filter { it.until == null }
 
     fun has(pid: String, file: Int): Boolean = rows.any { it.pid == pid && it.file == file }
 
@@ -112,7 +117,7 @@ internal object Saves {
     fun remove(id: String) { rows.firstOrNull { it.id == id }?.let { set(it, false) } }
 
     private fun rowOf(p: Publication, f: PostFile, at: Long = System.currentTimeMillis()) =
-        SavedRow(p.id, f.index, f.name, extOf(p.kind, f.mime), p.communityName, at)
+        SavedRow(p.id, f.index, f.name, extOf(p.kind, f.mime), p.byline, at)
 
     private fun set(row: SavedRow, on: Boolean, offerUndo: Boolean = true) {
         rows = if (on) (rows.filterNot { it.id == row.id } + row).sortedByDescending { it.at } else rows.filterNot { it.id == row.id }
@@ -135,7 +140,7 @@ internal object Saves {
     private fun keep() {
         val uid = account ?: return
         val list = JSONArray()
-        rows.forEach { list.put(JSONObject().put("p", it.pid).put("f", it.file).put("n", it.name).put("t", it.type).put("c", it.community).put("a", it.at)) }
+        rows.forEach { list.put(JSONObject().put("p", it.pid).put("f", it.file).put("n", it.name).put("t", it.type).put("c", it.community).put("a", it.at).put("u", it.until ?: 0L)) }
         val w = JSONObject()
         waiting.forEach { (id, on) -> w.put(id, on) }
         prefs()?.edit()?.putString(uid, JSONObject().put("rows", list).put("waiting", w).toString())?.apply()
@@ -186,13 +191,13 @@ internal object Saves {
             repeat(3) {
                 val before = changes
                 val uid = account
-                val got = try { Api.saves() } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
+                val (got, leaving) = try { Api.saves() } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
                 if (uid != account) return@launch
                 if (before != changes) return@repeat
                 val cloud = got.flatMap { s ->
                     Seen.keep(s.publication)
                     filesOf(s.publication).filter { s.files == null || it.index in s.files }.map { rowOf(s.publication, it, s.at) }
-                }
+                } + leaving.map { SavedRow(it.pid, it.file, it.name, extOf(it.kind, it.mime), it.community, it.at, it.until) }
                 val mine = rows.associateBy { it.id }
                 rows = (cloud.filter { waiting[it.id] != false } + waiting.filterValues { it }.keys.mapNotNull { mine[it] })
                     .distinctBy { it.id }.sortedByDescending { it.at }

@@ -85,7 +85,7 @@ internal object Downloads {
                 if (endingOf(got.mime) !in READ_HERE) asItIs()
                 else vm.importBytes(got.name, got.bytes, quiet = true) { docId ->
                     if (docId == null) scope.launch { runCatching { asItIs() }.onFailure { running.remove(key); problems[key] = "This file couldn't be kept on this phone." } }
-                    else { Links.save(Link(p.id, docId, p.sha256, f.name, p.communityName, f.index)); done(p, f) }
+                    else { Links.save(Link(p.id, docId, p.sha256, f.name, p.byline, f.index)); done(p, f) }
                 }
             } catch (e: Exception) {
                 running.remove(key)
@@ -109,22 +109,17 @@ internal fun DeleteFile(p: Publication, f: PostFile) {
         Text(if (busy) "Deleting" else "Delete this file", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Danger)
     }
     error?.let { Text(it, fontSize = 13.sp, color = Danger) }
-    if (asking) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { asking = false }, containerColor = app.smartconvo.ui.Card,
-        title = { Text("Delete ${f.name}?") },
-        text = { Text("The post and its comments stay. The file leaves everyone's My Space, and nobody can open or download it. Copies already on someone's phone stay there.") },
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = {
-                asking = false; busy = true; error = null
-                scope.launch {
-                    try { Api.deleteFile(p.id, f.index) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (e: Exception) { error = (e as? ApiError)?.message ?: "Can't reach dore right now. Try again." }
-                    busy = false
-                }
-            }) { Text("Delete", color = Danger) }
-        },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = false }) { Text("Keep") } },
-    )
+    if (asking) app.smartconvo.ui.AskPanel(
+        "Delete ${f.name}?", "The post and its comments stay. The file leaves everyone's My Space, and nobody can open or download it. Copies already on someone's phone stay there.",
+        "Delete", onClose = { asking = false },
+    ) {
+        asking = false; busy = true; error = null
+        scope.launch {
+            try { Api.deleteFile(p.id, f.index) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { error = (e as? ApiError)?.message ?: "Can't reach dore right now. Try again." }
+            busy = false
+        }
+    }
 }
 
 /**
@@ -154,7 +149,7 @@ internal fun PostFiles(host: CommunitiesHost, p: Publication, modifier: Modifier
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            app.smartconvo.ui.TypeSquare(extOf(p.kind, f.mime), 40.dp, 46.dp)
+            app.smartconvo.ui.TypeSquare(extOf(p.kind, f.mime), width = 40.dp, height = 47.dp)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(f.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp, color = TextHi)
                 Text(if (f.gone) GONE else homeSize(f.size), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))

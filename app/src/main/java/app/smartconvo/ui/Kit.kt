@@ -21,10 +21,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +43,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -69,16 +73,16 @@ fun KitIconButton(icon: Int, description: String, tint: Color = TextHi, size: In
 @Composable
 fun KitTop(title: String, onBack: (() -> Unit)?, subtitle: String? = null, edge: Dp = 20.dp, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().bleed(edge).padding(horizontal = BAR_INSET).padding(top = 8.dp, bottom = 8.dp).heightIn(min = BAR_HEIGHT),
+        Modifier.fillMaxWidth().bleed(edge).padding(horizontal = BAR_INSET).heightIn(min = BAR_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
             BackButton(onBack)
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(8.dp))
         } else Spacer(Modifier.width((edge - BAR_INSET).coerceAtLeast(0.dp)))
         Column(Modifier.weight(1f)) {
-            Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 19.ds, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, fontSize = 12.ds, lineHeight = 16.ds, color = Muted, modifier = Modifier.padding(top = 3.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         actions()
     }
@@ -87,9 +91,13 @@ fun KitTop(title: String, onBack: (() -> Unit)?, subtitle: String? = null, edge:
 /** Space between the screen edge and the first or last button of every top bar. */
 internal val BAR_INSET = 8.dp
 /** Height of every top bar row. */
-internal val BAR_HEIGHT = 56.dp
-/** Size of every round top-bar button (a 48 dp touch target). */
-internal val BAR_BUTTON = 48.dp
+internal val BAR_HEIGHT = 60.dp
+/** Size of every top-bar button. It answers a finger 48 dp wide, which Compose sees to. */
+internal val BAR_BUTTON = 42.dp
+/** The glyph in it. */
+internal val BAR_GLYPH = 20.dp
+/** Space between the screen edge and the buttons of My Space, Home and Community: as far in as the page. */
+internal val PLACE_INSET = 18.dp
 
 /**
  * Lets a row inside a page with [edge] side padding reach the screen edges, so top bars line up on every page
@@ -111,17 +119,17 @@ fun BackButton(onClick: () -> Unit, tint: Color = TextHi) {
         Modifier.size(BAR_BUTTON).clip(CircleShape).pressable(label = "Back", onClick = onClick)
             .semantics { contentDescription = "Back"; role = Role.Button },
         contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(app.smartconvo.R.drawable.nk_back), null, Modifier.size(22.dp), tint = tint) }
+    ) { Icon(painterResource(app.smartconvo.R.drawable.nk_back), null, Modifier.size(BAR_GLYPH), tint = tint) }
 }
 
 /** A round top-bar button for the three places (Search, Profile, Inbox, Chats): one size, one fill, one glyph size. */
 @Composable
 internal fun PlaceAction(icon: Int, description: String, fill: Color = Card, ink: Color = TextHi, onClick: () -> Unit) {
     Box(
-        Modifier.size(BAR_BUTTON).clip(RoundedCornerShape(14.dp)).background(fill).pressable(label = description, onClick = onClick)
+        Modifier.size(BAR_BUTTON).soft(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(fill).pressable(label = description, onClick = onClick)
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(icon), null, Modifier.size(22.dp), tint = ink) }
+    ) { Icon(painterResource(icon), null, Modifier.size(BAR_GLYPH), tint = ink) }
 }
 
 /**
@@ -140,7 +148,7 @@ internal fun PlaceTopBar(
 ) {
     val shell = LocalShell.current
     Row(
-        Modifier.fillMaxWidth().bleed(edge).padding(horizontal = BAR_INSET + 4.dp).padding(top = 6.dp, bottom = 2.dp).height(BAR_HEIGHT),
+        Modifier.fillMaxWidth().bleed(edge).padding(horizontal = PLACE_INSET).height(BAR_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         start()
@@ -158,7 +166,7 @@ internal fun PlaceTopBar(
 /** The heading over a group, in plain sentence case with the same space above each one (visual rules, 22 Dec). */
 @Composable
 fun Overline(text: String, modifier: Modifier = Modifier, color: Color = TextHi) {
-    Text(text, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = color, modifier = modifier.padding(top = 28.dp, bottom = 8.dp))
+    Text(text, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 20.ds, color = color, modifier = modifier.padding(top = 28.dp, bottom = 8.dp))
 }
 
 /** One rounded chip: amber when chosen, the raised card colour otherwise. */
@@ -237,7 +245,7 @@ fun KitToggle(title: String, on: Boolean, subtitle: String? = null, onChange: (B
             if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(on, onChange, colors = switchColors())
+        KitSwitch(on, onChange = onChange)
     }
 }
 
@@ -253,19 +261,19 @@ fun QuietButton(text: String, modifier: Modifier = Modifier, icon: Int? = null, 
     }
 }
 
-/** Every switch: blue when on (one of the few places with color, 22 Dec), grey when off. */
+/** Every switch: blue when on (one of the few places with color, 22 Dec), grey when off. 38 by 23, as the design draws it. */
 @Composable
-internal fun switchColors() = SwitchDefaults.colors(
-    checkedTrackColor = Gold, checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent,
-    uncheckedTrackColor = Tint, uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent,
-)
+internal fun KitSwitch(on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    val at by animateFloatAsState(if (on) 1f else 0f, tween(if (LocalReduceMotion.current) 0 else 220), label = "switch")
+    Box(
+        modifier.toggleable(on, role = Role.Switch, onValueChange = onChange).size(38.dp, 23.dp).clip(CircleShape).background(lerp(Tint, Gold, at)),
+        contentAlignment = Alignment.CenterStart,
+    ) { Box(Modifier.offset { IntOffset((3.dp + 15.dp * at).roundToPx(), 0) }.size(17.dp).background(Color.White, CircleShape)) }
+}
 
 /** A hairline between rows. */
 @Composable
 fun Hairline(modifier: Modifier = Modifier) { Box(modifier.fillMaxWidth().height(0.5.dp).background(Line)) }
-
-/** The kit's reading face for book text and names: a book serif (the phone's Noto Serif). */
-val BookSerif: FontFamily = FontFamily.Serif
 
 /** A kit icon (res/drawable/nk_*) as an ImageVector, for places that take one. */
 @Composable

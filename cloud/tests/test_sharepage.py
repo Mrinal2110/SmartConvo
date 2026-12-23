@@ -26,11 +26,15 @@ def test_a_post_has_a_page_without_the_app(crowd):  # noqa: F811
     r = web.get(f"/p/{pid}", headers=ANDROID)
     assert r.status_code == 200 and "Rain &lt;script&gt;" in r.text and "<script" not in r.text and "javascript:" not in r.text
     assert "default-src 'none'" in r.headers["content-security-policy"] and r.headers["x-robots-tag"] == "noindex"
-    assert crowd["be"].db.collection("publications").document(pid).get().to_dict()["community_name"] in r.text
+    p = crowd["be"].db.collection("publications").document(pid).get().to_dict()
+    assert p["personal"] and f"<b>@{p['community_handle']}</b>" in r.text and p["community_name"] not in r.text  # a person: their @username
     assert "2 files, starting with Rain" in r.text and "Web page" in r.text  # no picture yet: the kind stands there
     assert f"intent://post/{pid}#Intent;scheme=dore;package=app.smartconvo;" in r.text
     assert "intent:" not in web.get(f"/p/{pid}").text  # a computer or an iPhone can't open that
     assert "isn't on this device" in web.get(f"/p/{pid}?app=none").text
+    font = web.get("/p-font/headline.woff2")  # the page's own type comes from here, not from another site
+    assert font.content[:4] == b"wOF2" and font.headers["content-type"] == "font/woff2" and "https://fonts" not in r.text
+    assert web.get("/p-font/other.woff2").status_code == 404
     # Nothing private is on it.
     assert ravi.uid not in r.text and "storage" not in r.text and "@example" not in r.text
     assert web.get(f"/p/{pid}/still").status_code == 404

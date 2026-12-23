@@ -75,6 +75,8 @@ class SpaceTest {
             when {
                 path.startsWith("/app/look") -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", true).put("community", true).put("preview_posts", 20))
                 path == "/me/saves" -> JSONObject().put("items", JSONArray().put(JSONObject(post.toString()).put("saved_at", java.time.Instant.now().toString())))
+                    .put("leaving", JSONArray().put(JSONObject().put("id", "gone1").put("file", 0).put("name", "Hostel packing list").put("kind", "file")
+                        .put("mime", "text/plain").put("community_name", "Dev Menon").put("community_handle", "dev.menon").put("personal", true).put("until", java.time.Instant.now().plusSeconds(5 * 3600 - 60).toString())))
                 else -> JSONObject().put("items", JSONArray())
             }
         }
@@ -107,6 +109,11 @@ class SpaceTest {
         rule.onNodeWithText("HTML, web page").assertExists(); rule.onNodeWithText("Posted. Anyone can open it.").assertExists(); rule.onNodeWithText("Post").assertDoesNotExist()
         word("Open"); shot("web-page"); rule.onNodeWithContentDescription("Back").performClick(); wait()
         options("Split the bill"); shot("menu-bookmark"); rule.onNodeWithText("Bookmarked from @dev.menon").assertExists(); rule.onNodeWithText("Download").assertExists()
+        word("Remove bookmark"); assertTrue(Saves.open.isEmpty())
+        // Its maker removed this one: the row says so, opens nothing, and can be taken out early.
+        rule.onNodeWithText("Removed by @dev.menon. Gone in 5 hours").assertExists(); assertTrue(!Saves.has("other", 0))
+        tap("Open Hostel packing list"); assertEquals("Its maker removed this file.", UndoNote.now?.text)
+        options("Hostel packing list"); rule.onNodeWithText("Open").assertDoesNotExist()
         word("Remove bookmark"); assertTrue(Saves.rows.isEmpty())
     }
 

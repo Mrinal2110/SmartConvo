@@ -1,9 +1,6 @@
 package app.smartconvo.ui
 
-import androidx.compose.foundation.layout.widthIn
-
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,14 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +57,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmOut by remember { mutableStateOf(false) }
     var pickingKeywords by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -68,6 +66,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
     var picking by remember { mutableStateOf<String?>(null) }
     var choosingVoice by remember { mutableStateOf(false) }
     var editingSay by remember { mutableStateOf(false) }
+    var aboutFiles by remember { mutableStateOf(false) }
     val shell = LocalShell.current
     // Morning Glacier 08: the account row above the groups; each group a white card of short rows with the value
     // and a chevron on the right; overlines in the accent. Rows with a value open a short list to choose from.
@@ -75,12 +74,12 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             KitTop("Settings", onBack, edge = 0.dp)
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).navigationBarsPadding().padding(bottom = 28.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding().padding(bottom = 28.dp),
             ) {
                 val name = vm.displayName.ifEmpty { CommunitiesEntry.accountName.orEmpty() }
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(18.dp))
-                        .clickable { if (CommunitiesEntry.ENABLED) shell.onProfile() else editingName = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().padding(top = 6.dp).soft(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Card)
+                        .clickable { if (CommunitiesEntry.ENABLED) shell.onProfile() else editingName = true }.padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(42.dp).clip(CircleShape).background(Tint), contentAlignment = Alignment.Center) {
@@ -88,8 +87,8 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(name.ifEmpty { "Add your name" }, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(CommunitiesEntry.accountKind + if (CommunitiesEntry.ENABLED) " · signed in" else "", fontSize = 14.sp, color = Muted, maxLines = 1)
+                        Text(name.ifEmpty { "Add your name" }, fontSize = 15.ds, lineHeight = 21.ds, fontWeight = FontWeight.SemiBold, fontFamily = Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(CommunitiesEntry.accountKind + if (CommunitiesEntry.ENABLED) " · signed in" else "", fontSize = 12.5.ds, lineHeight = 17.ds, color = Muted, maxLines = 1)
                     }
                     Chevron()
                 }
@@ -101,7 +100,8 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
 
                 Section("Voice") {
                     SetRow("Language", VOICES.firstOrNull { it.first == vm.voiceLanguage }?.second ?: "English") { picking = "voice" }
-                    SetRow("Speed", app.smartconvo.voice.ReadAloud.speedLabel(vm.speechRate)) { picking = "speed" }
+                    SetRow("Speed", if (vm.speechRate == 1f) "Normal" else app.smartconvo.voice.ReadAloud.speedLabel(vm.speechRate)) { picking = "speed" }
+                    SwitchRow("Read aloud", vm.readAloud) { vm.updateReadAloud(it) }
                     SetRow("Reading voice", vm.voiceName?.let { voiceLabel(it) } ?: "Best offline voice") { choosingVoice = true }
                     SetRow("Say it like this", if (vm.pronunciations.isEmpty()) "None" else "${vm.pronunciations.size}") { editingSay = true }
                 }
@@ -109,14 +109,13 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
                 if (CommunitiesEntry.ENABLED) Section("Home") {
                     // Keywords live on the phone; Home also has them behind its # button.
                     SetRow("Hashtags", if (vm.keywords.isEmpty()) "None yet" else "${vm.keywords.size} of ${Keywords.MAX}") { pickingKeywords = true }
-                    SetRow("Welcome guide", "Show again") { vm.replayWelcome() }
                     var alerts by remember { mutableStateOf(CommunitiesEntry.notifications) }
                     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
-                    SwitchRow("Notifications", "Answers, comments and new posts. Activity in the app keeps every line either way.", alerts) {
+                    SwitchRow("Notifications", alerts) {
                         alerts = it; CommunitiesEntry.setNotifications(it)
                         if (it && android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                     }
-                    SetRow("Phone settings for notifications", if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "On" else "Off") {
+                    SetRow("Phone notification settings", if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "On" else "Off") {
                         runCatching {
                             context.startActivity(
                                 android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -127,20 +126,18 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
                 }
 
                 Section("Data") {
-                    // 0.9.3 keeps files on the phone only: a statement, not a choice.
-                    SetRow("Your files", "Never leave this phone", chevron = false) {}
+                    SetRow("Files", "${vm.documents.size + CommunitiesEntry.spaceFiles().size} on this phone") { aboutFiles = true }
                     vm.watchedFolders.forEach { f -> SetRow("Follows " + vm.folderLabel(f), "Stop", valueColor = Danger, chevron = false) { vm.unwatchFolder(f) } }
-                    SetRow("Storage", "${vm.documents.size} ${if (vm.documents.size == 1) "file" else "files"} · ${readable(vm.textBytes)}", chevron = false) {}
-                    // Only for people whose earlier version answered questions and saved them here.
-                    if (vm.oldChats) SetRow("Delete old chats", chevron = false) { confirmClear = true }
+                    // Chats come from an earlier version, which answered questions. Most phones have none.
+                    SetRow("Clear chats", if (vm.oldChats) null else "None", chevron = vm.oldChats) { if (vm.oldChats) confirmClear = true }
                     if (CommunitiesEntry.ENABLED) {
                         var shared by remember { mutableStateOf(CommunitiesEntry.usageShared) }
-                        SwitchRow("Share anonymous usage stats", "Which features you use and your file types. Never your files or what is in them. Kept one year.", shared) { shared = it; CommunitiesEntry.shareUsage(it) }
+                        SwitchRow("Share anonymous usage", shared, "Which features you use and your file types. Never your files or what is in them. Kept one year.") { shared = it; CommunitiesEntry.shareUsage(it) }
                     }
                 }
 
                 if (CommunitiesEntry.ENABLED) Section("Account") {
-                    SetRow("Sign out") { scope.launch { CommunitiesEntry.signOut(context) } }
+                    SetRow("Sign out") { confirmOut = true }
                     SetRow("Delete account") { confirmDelete = true }
                 }
 
@@ -153,12 +150,20 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
 
                 Section("For testers") {
                     CommunitiesEntry.UpdateRow()
-                    SwitchRow("What dore read", "Shows what was found in a file at the top of its text view", vm.showWhatDoreRead) { vm.updateShowWhatDoreRead(it) }
+                    SwitchRow("What dore read", vm.showWhatDoreRead, "Shows what was found in a file at the top of its text view.") { vm.updateShowWhatDoreRead(it) }
                 }
 
                 Section("About") {
-                    SetRow("Version", "dore beta ${BuildConfig.VERSION_NAME}" +
-                        if (BuildConfig.BUILD_NUMBER > 0) " · build ${BuildConfig.BUILD_NUMBER}" else "", chevron = false) {}
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF0A0A0A)), contentAlignment = Alignment.Center) {
+                            BrandMark(11f, color = Color.White, dot = Color.White)
+                        }
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text("dore", fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.Bold)
+                            Text("Version ${BuildConfig.VERSION_NAME}" + if (BuildConfig.BUILD_NUMBER > 0) ", build ${BuildConfig.BUILD_NUMBER}" else "", fontSize = 13.ds, lineHeight = 19.ds, color = Muted)
+                        }
+                    }
+                    if (CommunitiesEntry.ENABLED) SetRow("Welcome guide", "Show again") { vm.replayWelcome() }
                 }
             }
         }
@@ -172,85 +177,76 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
             "size" -> Triple("Text size", SIZES.map { "%.2f".format(it.first) to it.second }, "%.2f".format(SIZES.minByOrNull { kotlin.math.abs(it.first - vm.textScale) }?.first ?: 1f))
             else -> Triple("", emptyList<Pair<String, String>>(), "")
         }
-        AlertDialog(
-            onDismissRequest = { picking = null }, containerColor = Card,
-            title = { Text(title) },
-            text = {
-                Column {
-                    options.forEach { (key, label) ->
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable {
-                                when (what) {
-                                    "voice" -> vm.updateVoiceLanguage(key)
-                                    "speed" -> vm.updateSpeechRate(key.toFloat())
-                                    "theme" -> vm.updateTheme(key)
-                                    "size" -> vm.updateTextScale(key.toFloat())
-                                    else -> {}
-                                }
-                                picking = null
-                            }.semantics { role = Role.RadioButton }.padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            androidx.compose.material3.RadioButton(key == current, null, colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Pill))
-                            Spacer(Modifier.width(10.dp))
-                            Text(label, fontSize = 16.sp)
-                        }
-                    }
-                    when (what) {
-                        "voice" -> Text(
-                            "Get voice packs", color = Pill, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-                            modifier = Modifier.padding(top = 6.dp).clickable {
-                                runCatching {
-                                    context.startActivity(android.content.Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                                }.onFailure { runCatching { context.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-                            }.padding(8.dp),
-                        )
-                        "size" -> Text("Text looks like this.", fontSize = (16 * vm.textScale).sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
+        Panel(onDismissRequest = { picking = null }, grip = false) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 26.dp)) {
+                PanelTitle(title, Modifier.padding(bottom = 6.dp))
+                options.forEach { (key, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                            when (what) {
+                                "voice" -> vm.updateVoiceLanguage(key)
+                                "speed" -> vm.updateSpeechRate(key.toFloat())
+                                "theme" -> vm.updateTheme(key)
+                                "size" -> vm.updateTextScale(key.toFloat())
+                                else -> {}
+                            }
+                            picking = null
+                        }.semantics { role = Role.RadioButton; selected = key == current },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(label, fontSize = 15.ds, fontWeight = FontWeight.Medium, color = TextHi, modifier = Modifier.weight(1f))
+                        if (key == current) Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_check), null, Modifier.size(20.dp), tint = TextHi)
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { picking = null }) { Text("Done", color = Pill) } },
-        )
+                when (what) {
+                    "voice" -> Text(
+                        "Get voice packs", color = Pill, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                        modifier = Modifier.padding(top = 6.dp).clickable {
+                            runCatching {
+                                context.startActivity(android.content.Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }.onFailure { runCatching { context.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                        }.padding(8.dp),
+                    )
+                    "size" -> Text("Text looks like this.", fontSize = (16 * vm.textScale).sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        }
     }
     if (choosingVoice) VoicePicker(vm) { choosingVoice = false }
     if (editingSay) SayItLikeThis(vm) { editingSay = false }
     if (editingName) TextPrompt("Your name", "Shown in your greeting and on what you upload", vm.displayName.ifEmpty { CommunitiesEntry.accountName.orEmpty() }, "Save", onDismiss = { editingName = false }) {
         if (it.isBlank()) "Enter a name" else { vm.updateDisplayName(it); editingName = false; null }
     }
-    if (confirmClear) AlertDialog(
-        onDismissRequest = { confirmClear = false }, containerColor = Card,
-        title = { Text("Delete old chats?") }, text = { Text("Questions and answers saved by an earlier version are deleted from this phone. Your files stay.", color = Muted) },
-        confirmButton = { TextButton(onClick = { vm.deleteOldChats(); confirmClear = false }) { Text("Delete", color = Danger) } },
-        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Keep", color = TextHi) } },
+    if (aboutFiles) AlertDialog(
+        onDismissRequest = { aboutFiles = false }, containerColor = Card,
+        title = { Text("Files on this phone") },
+        text = { Text("They are in My Space and never leave this phone, unless you post one. Their text takes ${readable(vm.textBytes)}.", color = Muted) },
+        confirmButton = { TextButton(onClick = { aboutFiles = false }) { Text("Done", color = Pill) } },
     )
-    if (confirmDelete) AlertDialog(
-        onDismissRequest = { if (!deleting) confirmDelete = false }, containerColor = Card,
-        title = { Text("Delete your account?") },
-        text = {
-            Text(
-                deleteError ?: "This deletes your dore account and everything it holds on dore's servers: your profile, communities you own, " +
-                    "what you published, follows and reports, and this account's files on this phone. It can't be undone.",
-                color = if (deleteError != null) Danger else Muted,
-            )
-        },
-        confirmButton = {
-            TextButton(enabled = !deleting, onClick = {
-                deleting = true; deleteError = null
-                scope.launch {
-                    runCatching { CommunitiesEntry.deleteAccount(context) { vm.wipeThisAccount() } }
-                        .onSuccess { confirmDelete = false }
-                        .onFailure { deleteError = "Couldn't delete the account: ${it.message ?: "try again"}. Sign out and in again, then retry." }
-                    deleting = false
-                }
-            }) { Text(if (deleting) "Deleting…" else "Delete forever", color = Danger) }
-        },
-        dismissButton = { TextButton(enabled = !deleting, onClick = { confirmDelete = false }) { Text("Keep account", color = TextHi) } },
-    )
+    if (confirmClear) AskPanel("Clear all chats?", "Every conversation is deleted from this phone. Your files stay.", "Clear", onClose = { confirmClear = false }) {
+        vm.deleteOldChats(); confirmClear = false
+    }
+    if (confirmOut) AskPanel("Sign out?", "Your files stay on this phone.", "Sign out", onClose = { confirmOut = false }) {
+        confirmOut = false; scope.launch { CommunitiesEntry.signOut(context) }
+    }
+    if (confirmDelete) AskPanel(
+        "Delete your account?",
+        "Your profile, posts, hashtags, followers and the communities you own are deleted, and this account's files on this phone. This cannot be undone.",
+        if (deleting) "Deleting" else "Delete", busy = deleting, error = deleteError, onClose = { confirmDelete = false },
+    ) {
+        deleting = true; deleteError = null
+        scope.launch {
+            runCatching { CommunitiesEntry.deleteAccount(context) { vm.wipeThisAccount() } }
+                .onSuccess { confirmDelete = false }
+                .onFailure { deleteError = "Couldn't delete the account: ${it.message ?: "try again"}. Sign out and in again, then retry." }
+            deleting = false
+        }
+    }
     if (pickingKeywords) app.smartconvo.ui.Panel(
         onDismissRequest = { pickingKeywords = false },
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-    ) { KeywordPicker(vm.keywords, Modifier.padding(horizontal = 20.dp), onDone = { vm.updateKeywords(it); pickingKeywords = false }) }
+        containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE, grip = false,
+    ) { KeywordPicker(vm.keywords, Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp), onDone = { vm.updateKeywords(it); pickingKeywords = false }) }
 }
 
 private fun readable(bytes: Long): String = when {
@@ -268,52 +264,39 @@ private val SIZES = listOf(0.9f to "Small", 1.0f to "Default", 1.15f to "Large",
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Overline(title)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(horizontal = 18.dp),
+        Modifier.fillMaxWidth().soft(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Card).padding(horizontal = 14.dp, vertical = 4.dp),
     ) {
         content()
     }
 }
 
 @Composable
-private fun Chevron() = Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_next), null, Modifier.size(16.dp), tint = TextHi)
+private fun Chevron() = Icon(androidx.compose.ui.res.painterResource(app.smartconvo.R.drawable.nk_next), null, Modifier.size(20.dp), tint = Muted)
 
-/** Every settings row (plain or switch) shares one height and padding so the left edges and dividers line up (handoff 19 Dec). */
-private val ROW_MIN = 56.dp // the switch's 48 dp touch area + padding, so plain rows match switch rows
-private val ROW_PAD = 4.dp
+/** Every settings row (plain or switch) is this tall, so the left edges and heights line up. */
+private val ROW_MIN = 48.dp
 
-/** One settings row: the label, then its value and a chevron. A hairline separates rows. */
+/** One settings row: the label, then its value and a chevron. */
 @Composable
 private fun SetRow(title: String, value: String? = null, color: Color = TextHi, valueColor: Color = Muted, chevron: Boolean = true, onClick: () -> Unit) {
-    Column {
-        androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().heightIn(min = ROW_MIN).clickable(onClick = onClick).semantics { role = Role.Button }.padding(vertical = ROW_PAD),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Serif, color = color, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // A long value shortens with … instead of pushing the row out (handoff 19 Dec).
-            if (value != null) Text(value, fontSize = 14.sp, color = valueColor, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.widthIn(max = 170.dp).padding(start = 10.dp, end = 8.dp))
-            if (chevron) Chevron()
-        }
-        HorizontalDivider(color = Line.copy(alpha = 0.6f), thickness = 0.5.dp)
+    Row(Modifier.fillMaxWidth().heightIn(min = ROW_MIN).clickable(onClick = onClick).semantics { role = Role.Button }, verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 15.ds, lineHeight = 21.ds, fontWeight = FontWeight.Medium, color = color, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // A long value shortens with … instead of pushing the row out (handoff 19 Dec).
+        if (value != null) Text(value, fontSize = 14.ds, lineHeight = 20.ds, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.widthIn(max = 170.dp).padding(start = 10.dp, end = if (chevron) 12.dp else 0.dp))
+        if (chevron) Chevron()
     }
 }
 
 @Composable
-private fun SwitchRow(title: String, subtitle: String?, on: Boolean, onChange: (Boolean) -> Unit) {
-    Column {
-        androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().heightIn(min = ROW_MIN).clickable { onChange(!on) }.padding(vertical = ROW_PAD),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Muted)
-            }
-            Spacer(Modifier.width(12.dp))
-            Switch(on, onChange, colors = switchColors())
+private fun SwitchRow(title: String, on: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = ROW_MIN).clickable { onChange(!on) }.padding(vertical = if (subtitle == null) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.ds, lineHeight = 21.ds, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, fontSize = 13.ds, lineHeight = 18.ds, color = Muted)
         }
-        HorizontalDivider(color = Line.copy(alpha = 0.6f), thickness = 0.5.dp)
+        Spacer(Modifier.width(12.dp))
+        KitSwitch(on, onChange = onChange)
     }
 }
 

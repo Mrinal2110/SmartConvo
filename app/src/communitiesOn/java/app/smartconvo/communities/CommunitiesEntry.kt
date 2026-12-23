@@ -74,10 +74,10 @@ object CommunitiesEntry {
     }
 
     /** The bookmarked files My Space lists under the person's own, downloaded or not. */
-    fun savedFiles(): List<app.smartconvo.ui.SavedFile> = Saves.rows.map(SavedRow::asSavedFile)
+    fun savedFiles(): List<app.smartconvo.ui.SavedFile> = Saves.rows.filter { it.until == null || it.until > System.currentTimeMillis() }.map(SavedRow::asSavedFile)
 
-    /** Who a bookmarked file came from: their @ID, or the name it was saved with until the post is read again. */
-    internal fun fromOf(r: SavedRow): String = Seen.publications[r.pid]?.communityHandle?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: r.community
+    /** Who a bookmarked file came from: their @username (a community: its name), or the name it was saved with until the post is read again. */
+    internal fun fromOf(r: SavedRow): String = Seen.publications[r.pid]?.byline ?: r.community
 
     /** The person's own pictures, web pages, code and other files kept just as they are. */
     fun spaceFiles(): List<app.smartconvo.ui.SpaceItem> = SpaceFiles.rows.filter { it.from == null }

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -110,7 +112,14 @@ class ScreensShotTest {
         org.junit.Assert.assertEquals(1, v.documents.size)
         back(); org.junit.Assert.assertEquals(2, v.documents.size)
     }
-    @Test fun r45Settings() { val v = vm(); shot("r45-settings", dark = false) { SettingsScreen(v) {} } }
+    @Test fun r45Settings() {
+        val v = vm(); v.updateReadAloud(false); shot("r45-settings", dark = false) { SettingsScreen(v) {} }
+        rule.onNodeWithText("Read aloud").performScrollTo().performClick(); assertTrue(v.readAloud); v.updateReadAloud(false)
+        rule.onNodeWithText("Files").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Files on this phone").assertExists(); rule.onNodeWithText("Done").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Clear chats").performScrollTo(); rule.onNodeWithText("dore").performScrollTo(); rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/screens/r45-settings-end.png")
+    }
     @Test fun r46Welcome() { val v = vm(); shot("r46-welcome", dark = false) { WelcomeGuide(v) } }
 
     /** Tapping a file reads it, and tapping a tag shows only its files; tapping it again shows them all. */

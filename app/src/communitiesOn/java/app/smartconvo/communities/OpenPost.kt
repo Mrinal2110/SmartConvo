@@ -73,7 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.smartconvo.ui.ds
 import androidx.compose.ui.util.lerp
 import app.smartconvo.R
 import app.smartconvo.ui.BehindPanel
@@ -88,6 +88,7 @@ import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Pill
 import app.smartconvo.ui.TextHi
+import app.smartconvo.ui.liftedPanel
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.launch
 
@@ -195,13 +196,14 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
         val sheetHigh = lerp(smallHigh.value, full.value, g).dp
         val corner = RoundedCornerShape(topStart = lerp(24f, 0f, g).dp, topEnd = lerp(24f, 0f, g).dp)
 
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f * up.value)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close") { if (big) grow(false) else close() })
+        val veil = app.smartconvo.ui.VEIL
+        Box(Modifier.fillMaxSize().background(veil.copy(alpha = veil.alpha * up.value)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close") { if (big) grow(false) else close() })
         CompositionLocalProvider(LocalContentColor provides TextHi) {
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .offset { IntOffset(0, (pulled + (1 - up.value) * smallPx.coerceAtLeast(1)).toInt()) }
                     .alpha(if (smallPx == 0) 0f else 1f)
-                    .height(if (smallPx == 0) full else sheetHigh).clip(corner).background(Card)
+                    .height(if (smallPx == 0) full else sheetHigh).liftedPanel(up.value * (1 - g)) { 0f }.clip(corner).background(Card)
                     .clickable(remember { MutableInteractionSource() }, null, enabled = false) {},
             ) {
                 // ---- small: the name, the file's place, the other files, the maker
@@ -222,13 +224,13 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
                     Spacer(Modifier.fillMaxWidth().height(SMALL_HIGH).onPlaced { slotPx = it.positionInParent().y.toInt() })
                     if (paged) PageNumber(file, Modifier.padding(top = 4.dp))
                     if (files.size > 1) OtherFiles(host, p, files, f) { at = it }
-                    Downloads.problems["${p.id}|${f.index}"]?.let { Text(it, fontSize = 13.sp, color = Danger, modifier = Modifier.padding(horizontal = 18.dp).padding(top = 8.dp)) }
+                    Downloads.problems["${p.id}|${f.index}"]?.let { Text(it, fontSize = 13.ds, color = Danger, modifier = Modifier.padding(horizontal = 18.dp).padding(top = 8.dp)) }
                     Maker(p, f, Modifier.padding(horizontal = 18.dp)) { r, a -> close { open(r, a) } }
                 }
                 // ---- the whole screen: back, the name, download
                 if (g > 0f) Row(Modifier.fillMaxWidth().padding(top = bars).height(BAR).alpha(((g - 0.4f) / 0.6f).coerceIn(0f, 1f)).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     KitIconButton(R.drawable.nk_back, "Back", size = 20) { grow(false) }
-                    Text(f.name, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(f.name, fontSize = 14.5.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (files.size == 1) DownloadIcon(host, p, f)
                 }
                 if (g > 0f && paged) PageNumber(file, Modifier.align(Alignment.BottomCenter).padding(bottom = foot + 12.dp).alpha(((g - 0.5f) / 0.5f).coerceIn(0f, 1f)))
@@ -240,7 +242,7 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
                 val high = lerp(SMALL_HIGH.value, stageHigh.value, g).dp
                 Box(Modifier.offset(y = y).fillMaxWidth().height(high).padding(horizontal = side).clip(shape).then(if (boxed) Modifier.background(Card2).then(if (g < 1f) Modifier.border(1.dp, Line, shape) else Modifier) else Modifier)) {
                     if (f.gone) Box(Modifier.fillMaxSize().padding(horizontal = 34.dp), contentAlignment = Alignment.Center) {
-                        Text("The person who posted this file deleted it. The post and its comments stay.", fontSize = 15.sp, lineHeight = 21.sp, color = Muted, textAlign = TextAlign.Center)
+                        Text("The person who posted this file deleted it. The post and its comments stay.", fontSize = 15.ds, lineHeight = 21.ds, color = Muted, textAlign = TextAlign.Center)
                     } else {
                         FileStage(file, g, wide, stageHigh, f.name, Modifier.fillMaxSize().then(if (boxed) Modifier else Modifier.padding(vertical = lerp(4f, 0f, g).dp)))
                         // Small, a tap anywhere on it fills the screen; pages can still be slid.
@@ -264,10 +266,10 @@ private val BAR = 48.dp
 @Composable
 private fun NameLine(host: CommunitiesHost, p: Publication, f: PostFile, open: OpenedFile, alone: Boolean) {
     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(extOf(p.kind, f.mime), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TextHi, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Card2).padding(horizontal = 6.dp, vertical = 4.dp))
+        Text(extOf(p.kind, f.mime), fontSize = 10.5.ds, fontWeight = FontWeight.Bold, color = TextHi, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Card2).padding(horizontal = 6.dp, vertical = 4.dp))
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Text(f.name, fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (f.gone) GONE else whatItIs(p.kind, f, open), fontSize = 13.sp, lineHeight = 17.sp, color = Muted, maxLines = 1)
+            Text(f.name, fontSize = 15.5.ds, lineHeight = 19.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (f.gone) GONE else whatItIs(p.kind, f, open), fontSize = 13.ds, lineHeight = 17.ds, color = Muted, maxLines = 1)
         }
         if (!f.gone) {
             val saved = Saves.has(p.id, f.index)
@@ -289,7 +291,7 @@ private fun DownloadIcon(host: CommunitiesHost, p: Publication, f: PostFile) {
 
 @Composable
 private fun PageNumber(file: OpenedFile, modifier: Modifier = Modifier) {
-    Text("${file.pager.currentPage + 1} of ${file.pageCount}", fontSize = 12.sp, lineHeight = 16.sp, color = Muted, textAlign = TextAlign.Center, modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
+    Text("${file.pager.currentPage + 1} of ${file.pageCount}", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, textAlign = TextAlign.Center, modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
 }
 
 /** Every file of the post in one row, the open one filled, with one button that downloads them all. */
@@ -308,7 +310,7 @@ private fun OtherFiles(host: CommunitiesHost, p: Publication, files: List<PostFi
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(14.dp), color = TextHi, strokeWidth = 1.8.dp)
                 else Icon(painterResource(if (left.isEmpty()) R.drawable.nk_check else R.drawable.nk_download), null, Modifier.size(16.dp), tint = if (left.isEmpty()) Muted else TextHi)
-                Text(say, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (left.isEmpty()) Muted else TextHi, maxLines = 1)
+                Text(say, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = if (left.isEmpty()) Muted else TextHi, maxLines = 1)
             }
         }
         files.forEach { x ->
@@ -317,8 +319,8 @@ private fun OtherFiles(host: CommunitiesHost, p: Publication, files: List<PostFi
                 Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(if (on) Pill else Card2).pressable(label = "Open ${x.name}") { onPick(x.index) }.semantics { selected = on }.padding(horizontal = 13.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                Text(extOf(p.kind, x.mime), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (on) OnPill.copy(alpha = 0.7f) else Muted)
-                Text(x.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+                Text(extOf(p.kind, x.mime), fontSize = 10.ds, fontWeight = FontWeight.Bold, color = if (on) OnPill.copy(alpha = 0.7f) else Muted)
+                Text(x.name, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
             }
         }
     }
@@ -333,30 +335,30 @@ private fun Maker(p: Publication, f: PostFile, modifier: Modifier, open: (String
     Column(modifier.fillMaxWidth()) {
         // Comments and Read aloud live on the reading page; this is the way to them.
         if (!f.gone && !runsCode(endingOf(f.mime)) && !isPicture(endingOf(f.mime)))
-            Text("Read and comment" + if (f.comments > 0) " · ${count(f.comments, "comment")}" else "", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextHi,
+            Text("Read and comment" + if (f.comments > 0) " · ${count(f.comments, "comment")}" else "", fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi,
                 modifier = Modifier.padding(top = 6.dp).pressable(label = "Read and comment") { open("read", "${p.id}|${f.index}") }.padding(vertical = 10.dp))
         Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(Line))
         Row(Modifier.padding(top = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (maker.mine) {
-                Text("Posted. Anyone can open it.", fontSize = 13.sp, lineHeight = 18.sp, color = TextHi, modifier = Modifier.weight(1f))
+                Text("Posted. Anyone can open it.", fontSize = 13.ds, lineHeight = 18.ds, color = TextHi, modifier = Modifier.weight(1f))
                 if (!f.gone) DeleteFile(p, f)
             } else {
-                Column(Modifier.weight(1f).pressable(label = "Open ${p.communityName}") { if (p.personal && p.communityHandle.isNotBlank()) open("person", p.communityHandle) else if (!p.personal) open("community", p.communityId) }) {
+                Column(Modifier.weight(1f).pressable(label = "Open ${p.byline}") { if (p.personal && p.communityHandle.isNotBlank()) open("person", p.communityHandle) else if (!p.personal) open("community", p.communityId) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(p.communityName, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text(p.byline, fontSize = 13.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Verified(p.verified)
                     }
-                    Text(maker.about.ifBlank { "Follow for new files." }, fontSize = 13.sp, lineHeight = 18.sp, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(maker.about.ifBlank { "Follow for new files." }, fontSize = 13.ds, lineHeight = 18.ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 maker.following?.let { on ->
                     Box(Modifier.padding(start = 10.dp).height(44.dp).widthIn(min = 76.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Card2 else Pill)
-                        .pressable(label = if (on) "Stop following ${p.communityName}" else "Follow ${p.communityName}") { scope.launch { maker.toggle() } }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                        Text(if (on) "Following" else "Follow", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (on) TextHi else OnPill)
+                        .pressable(label = if (on) "Stop following ${p.byline}" else "Follow ${p.byline}") { scope.launch { maker.toggle() } }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        Text(if (on) "Following" else "Follow", fontSize = 13.5.ds, fontWeight = FontWeight.Bold, color = if (on) TextHi else OnPill)
                     }
                 }
             }
         }
-        maker.problem?.let { Text(it, fontSize = 13.sp, color = Danger, modifier = Modifier.padding(top = 6.dp)) }
+        maker.problem?.let { Text(it, fontSize = 13.ds, color = Danger, modifier = Modifier.padding(top = 6.dp)) }
     }
 }
 

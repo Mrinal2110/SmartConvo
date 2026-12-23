@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import app.smartconvo.ui.ds
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.Danger
@@ -87,17 +88,17 @@ internal fun SignInScreen() {
         if (scale > 0.35f) DriftingFiles(scale, Modifier.size((390 * scale).dp, (420 * scale).dp))
     }
     Column(Modifier.heightIn(max = tall).statusBarsPadding().verticalScroll(rememberScrollState())) {
-        app.smartconvo.ui.BrandMark(40f, Modifier.padding(start = 26.dp))
+        app.smartconvo.ui.BrandMark(40f, Modifier.padding(start = 22.dp))
         Text(
-            "Your files can have fun too.", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 38.sp, lineHeight = 40.sp, letterSpacing = (-0.035).em, color = TextHi,
+            "Your files can have fun too.", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 38.ds, lineHeight = 39.5.ds, letterSpacing = (-0.035).em, color = TextHi,
             style = androidx.compose.ui.text.TextStyle(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
-            modifier = Modifier.padding(start = 26.dp, end = 26.dp, top = 16.dp, bottom = 16.dp),
+            modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 16.dp),
         )
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+        Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp)) {
             val line = app.smartconvo.ui.Line
             Row(
-                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(14.dp)).background(Color.White)
-                    .then(if (dark) Modifier else Modifier.border(1.dp, line, RoundedCornerShape(14.dp)))
+                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(Color.White)
+                    .then(if (dark) Modifier else Modifier.border(1.dp, line, RoundedCornerShape(18.dp)))
                     .pressable(enabled = !busy, label = "Continue with Google") {
                         scope.work({ busy = it }, { error = it }) {
                             Dore.signInWithGoogle(context)
@@ -106,9 +107,9 @@ internal fun SignInScreen() {
                     },
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
-                androidx.compose.foundation.Image(painterResource(R.drawable.google_g), null, Modifier.size(20.dp))
-                Spacer(Modifier.width(12.dp))
-                Text("Continue with Google", color = Color(0xFF0A0A0A), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                androidx.compose.foundation.Image(painterResource(R.drawable.google_g), null, Modifier.size(19.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Continue with Google", color = Color(0xFF0A0A0A), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.ds)
             }
             if (busy) androidx.compose.material3.LinearProgressIndicator(
                 Modifier.fillMaxWidth().padding(top = 16.dp).height(3.dp).clip(CircleShape), color = app.smartconvo.ui.Pill, trackColor = app.smartconvo.ui.Card2,
@@ -123,13 +124,13 @@ internal fun SignInScreen() {
                     append("By continuing you agree to the "); link("Terms", "terms"); append(" and "); link("Privacy policy", "privacy")
                     append(".\nYou can delete your account and data at any time.")
                 },
-                color = app.smartconvo.ui.Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                color = app.smartconvo.ui.Muted, fontSize = 13.ds, lineHeight = 19.ds,
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             )
             // New people come in with Google only. Someone who made an email account earlier still gets to their things.
             Text(
-                "I signed up with email before", color = app.smartconvo.ui.Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).pressable(enabled = !busy) { email = true }.padding(12.dp),
+                "I signed up with email before", color = app.smartconvo.ui.Muted, fontSize = 13.ds,
+                modifier = Modifier.fillMaxWidth().pressable(enabled = !busy) { email = true }.padding(vertical = 12.dp),
             )
         }
     }

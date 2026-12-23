@@ -51,7 +51,7 @@ describe("app controls", () => {
     expect(out.home).toEqual({ ...s.home, headline_sp: 24 });
     expect(out.moderation!.limits_new).toEqual({ ...s.moderation.limits_new, note: 3 });
     expect(out.moderation!.limits_old).toEqual(s.moderation.limits_old);
-    expect(s.home.headline_sp).toBe(21);
+    expect(s.home.headline_sp).toBe(23);
   });
   it("read as words", () => {
     expect(show("home.headline_sp", 21)).toBe("21 sp");
@@ -68,7 +68,7 @@ describe("alarms", () => {
 
 describe("record", () => {
   it("says what changed in plain words", () => {
-    expect(changes({ action: "settings.update", target_id: "home", before: s.home, after: { ...s.home, headline_sp: 24 } })).toBe("Headline size 21 sp to 24 sp");
+    expect(changes({ action: "settings.update", target_id: "home", before: s.home, after: { ...s.home, headline_sp: 24 } })).toBe("Headline size 23 sp to 24 sp");
     expect(changes({ action: "settings.update", target_id: "switches", before: { premium_gate: false }, after: { premium_gate: true } })).toBe("Lock off to on");
     expect(changes({ action: "access.apply", target_id: "", before: null, after: { what: "community", on: true, people: 19 } })).toBe("Gave Community to 19 people");
     expect(changes({ action: "access.group", target_id: "g", before: { community: true }, after: { community: true }, extra: { removed: ["a"] } })).toBe("Took 1 person out");

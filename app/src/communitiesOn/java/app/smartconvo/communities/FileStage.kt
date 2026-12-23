@@ -65,7 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.smartconvo.ui.ds
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -197,7 +197,7 @@ internal fun FileStage(f: OpenedFile, grown: Float, fullWide: Dp, fullHigh: Dp, 
         when (val s = f.shown) {
             null -> f.problem.let { why ->
                 Box(Modifier.fillMaxSize().padding(horizontal = 34.dp), contentAlignment = Alignment.Center) {
-                    if (why == null) Spinner() else Text(why, fontSize = 15.sp, lineHeight = 21.sp, color = Muted, textAlign = TextAlign.Center)
+                    if (why == null) Spinner() else Text(why, fontSize = 15.ds, lineHeight = 21.ds, color = Muted, textAlign = TextAlign.Center)
                 }
             }
             is Shown.Live -> Live(f, s, grown, fullWide, fullHigh, name)
@@ -324,7 +324,7 @@ internal fun FileThumb(f: OpenedFile, wide: Dp, high: Dp, name: String, type: St
                 )
             }
             null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(type, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Muted, maxLines = 1)
+                Text(type, fontSize = 20.ds, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Muted, maxLines = 1)
             }
         }
     }
@@ -344,7 +344,7 @@ private fun DrawnPicture(pages: PagePictures, index: Int, wide: Dp, name: String
     LaunchedEffect(pages, index, px) { pages.page(index, px).let { if (it != null) picture = it else if (picture == null) failed = true } }
     val p = picture
     if (p != null) Image(p.asImageBitmap(), "$name, page ${index + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-    else if (failed) Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) { Text("This page couldn't be drawn.", fontSize = 13.sp, color = Color(0xFF5B6169), textAlign = TextAlign.Center) }
+    else if (failed) Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) { Text("This page couldn't be drawn.", fontSize = 13.ds, color = Color(0xFF5B6169), textAlign = TextAlign.Center) }
 }
 
 @Composable

@@ -21,7 +21,7 @@ import java.util.UUID
 data class HomeLook(
     val pageSize: Int = 20, val pages: Int = 3, val preload: Int = 4, val pullRefresh: Boolean = true, val pullDp: Int = 60,
     val hideHead: Boolean = true, val hideAfterDp: Int = 60, val showAgainDp: Int = 4,
-    val keywordChips: Boolean = true, val edgeDots: Boolean = false, val litBy: String = "visible", val chipSp: Int = 9, val chipOpacity: Int = 42, val chipLitScale: Int = 108,
+    val keywordChips: Boolean = true, val edgeDots: Boolean = false, val litBy: String = "visible", val ledColours: Boolean = true, val chipSp: Int = 9, val chipOpacity: Int = 42, val chipLitScale: Int = 108,
     val sideDp: Int = 32, val gapDp: Int = 14, val cardPadDp: Int = 18, val cornerDp: Int = 22,
     val descLines: Int = 4, val cardMinDp: Int = 0, val focusBorder: Boolean = true,
     val showSource: Boolean = true, val showDate: Boolean = true, val showVerified: Boolean = true, val showPinned: Boolean = true,
@@ -36,7 +36,7 @@ data class HomeLook(
     // What is open for this person (Console > Settings "Lock Home and Community"). Not part of config/home.
     val plan: Plan = Plan(),
     // A post's headline size (22 Dec design).
-    val headlineSp: Int = 21,
+    val headlineSp: Int = 23,
     val motion: app.smartconvo.ui.MotionSettings = app.smartconvo.ui.MotionSettings(),
     // What a post's file details show (Console "Files").
     val showOpened: Boolean = true, val showFileKeywords: Boolean = true,
@@ -62,6 +62,9 @@ data class PostFile(
 )
 
 /** A post I bookmarked files of. [files]: which ones; null = all of them (an older cloud saves whole posts). */
+/** A bookmarked file its maker removed: it stays in the list, as a name only, until [until]. */
+class LeavingFile(val pid: String, val file: Int, val name: String, val kind: String, val mime: String?, val community: String, val at: Long, val until: Long)
+
 data class SavedPost(val publication: Publication, val files: Set<Int>?, val at: Long)
 
 /** A file picked on the Upload page: its name, type and bytes. */
@@ -121,7 +124,13 @@ data class Publication(
     val myHashtag: String? = null,
     /** The file that opens first, picked by the poster. */
     val mainFile: Int = 0,
-)
+) {
+    /** Who posted it: @username for a person, the name for a community. # is only for hashtags. */
+    val byline: String get() = who(communityHandle.takeIf { personal }, communityName)
+}
+
+/** A person as shown on posts and comments: @username, or the name when the cloud sent no username. */
+internal fun who(username: String?, name: String): String = username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: name
 
 /** Which uploads I marked Useful or reposted (GET /me/marks), for the icons on a new phone. Bookmarks are in [Saves]. */
 data class Marks(val useful: Set<String>, val repost: Set<String>)
@@ -372,7 +381,7 @@ object Api {
 
     private fun discussion(o: JSONObject) = Discussion(
         o.getString("id"), o.getString("passage"), o.str("quote").orEmpty(), o.str("label").orEmpty(), o.getString("text"),
-        o.optString("name", "Reader"), o.optBoolean("publisher"), o.optBoolean("mine"), o.str("reply_to"), o.str("created_at"),
+        who(o.str("username"), o.optString("name", "Reader")), o.optBoolean("publisher"), o.optBoolean("mine"), o.str("reply_to"), o.str("created_at"),
         o.str("publication_id"),
     )
 
@@ -424,9 +433,9 @@ object Api {
 
     private fun doubt(o: JSONObject) =
         Doubt(o.getString("id"), o.getString("publication_id"), o.str("title").orEmpty(), o.getString("passage"), o.getString("text"),
-            o.optString("name", "Reader"), o.str("created_at"), o.str("answer"))
+            who(o.str("username"), o.optString("name", "Reader")), o.str("created_at"), o.str("answer"))
 
-    private fun question(o: JSONObject) = CommunityQuestion(o.getString("id"), o.getString("text"), o.optString("name", "Reader"), o.optBoolean("mine"),
+    private fun question(o: JSONObject) = CommunityQuestion(o.getString("id"), o.getString("text"), who(o.str("username"), o.optString("name", "Reader")), o.optBoolean("mine"),
         o.str("created_at"), o.str("answer"))
 
     suspend fun questions(communityId: String) = call("GET", "/communities/$communityId/questions").optJSONArray("items").map(::question)
@@ -513,7 +522,7 @@ object Api {
             pullRefresh = b("pull_refresh", x.pullRefresh), pullDp = i("pull_dp", x.pullDp, 30, 150),
             hideHead = b("hide_head", x.hideHead), hideAfterDp = i("hide_after_dp", x.hideAfterDp, 0, 300), showAgainDp = i("show_again_dp", x.showAgainDp, 0, 60),
             keywordChips = b("keyword_chips", x.keywordChips), edgeDots = b("edge_dots", x.edgeDots), litBy = if (t("lit_by", x.litBy) == "top") "top" else "visible",
-            chipSp = i("chip_sp", x.chipSp, 7, 14), chipOpacity = i("chip_opacity", x.chipOpacity, 10, 100), chipLitScale = i("chip_lit_scale", x.chipLitScale, 100, 130),
+            ledColours = b("led_colours", x.ledColours), chipSp = i("chip_sp", x.chipSp, 7, 14), chipOpacity = i("chip_opacity", x.chipOpacity, 10, 100), chipLitScale = i("chip_lit_scale", x.chipLitScale, 100, 130),
             sideDp = i("side_dp", x.sideDp, 0, 48), gapDp = i("gap_dp", x.gapDp, 0, 40), cardPadDp = i("card_pad_dp", x.cardPadDp, 6, 32),
             cornerDp = i("corner_dp", x.cornerDp, 0, 40),
             descLines = i("desc_lines", x.descLines, 0, 12), cardMinDp = i("card_min_dp", x.cardMinDp, 0, 600), focusBorder = b("focus_border", x.focusBorder),
@@ -779,10 +788,16 @@ object Api {
     }
 
     /** The posts I bookmarked files of, newest first, and which files. */
-    suspend fun saves(): List<SavedPost> = call("GET", "/me/saves").optJSONArray("items").map { o ->
-        val files = o.optJSONArray("saved_files")?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }
-        val at = o.str("saved_at") ?: o.str("published_at")
-        SavedPost(publication(o), files, at?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() } ?: 0L)
+    /** What I bookmarked, and the bookmarked files whose maker removed them in the last day (none from an older cloud). */
+    suspend fun saves(): Pair<List<SavedPost>, List<LeavingFile>> {
+        val got = call("GET", "/me/saves")
+        fun millis(s: String?) = s?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() } ?: 0L
+        return got.optJSONArray("items").map { o ->
+            val files = o.optJSONArray("saved_files")?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }
+            SavedPost(publication(o), files, millis(o.str("saved_at") ?: o.str("published_at")))
+        } to got.optJSONArray("leaving").map { o ->
+            LeavingFile(o.getString("id"), o.getInt("file"), o.getString("name"), o.optString("kind", "file"), o.str("mime"), who(o.str("community_handle").takeIf { o.optBoolean("personal") }, o.optString("community_name")), millis(o.str("saved_at")), millis(o.str("until")))
+        }
     }
 
     suspend fun discussions(id: String, passage: String? = null): List<Discussion> =

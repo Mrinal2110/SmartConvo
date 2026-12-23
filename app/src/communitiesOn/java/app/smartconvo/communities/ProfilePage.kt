@@ -350,8 +350,8 @@ internal fun SavedPage(host: CommunitiesHost) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         KitTop("Saved", host.back)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + app.smartconvo.ui.LocalDockSpace.current)) {
-            if (Saves.rows.isEmpty()) item { Status("Files you bookmark on Home or in a community show up here and in My Space.") }
-            items(Saves.rows, key = { it.id }) { r ->
+            if (Saves.open.isEmpty()) item { Status("Files you bookmark on Home or in a community show up here and in My Space.") }
+            items(Saves.open, key = { it.id }) { r ->
                 app.smartconvo.ui.SavedFileRow(r.asSavedFile(), ago(java.time.Instant.ofEpochMilli(r.at).toString()), onRemove = { Saves.remove(r.id) }) { host.open("saved-file", r.id) }
             }
         }

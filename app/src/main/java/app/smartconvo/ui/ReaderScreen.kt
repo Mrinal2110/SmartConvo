@@ -130,7 +130,7 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
             it is ReadItem.Text && it.block.ordinal == ordinal || it is ReadItem.Table && ordinal in it.ordinals || it is ReadItem.Picture && ordinal in it.ordinals
         }.let { if (it < 0) items.indexOfFirst { i -> i.first >= ordinal } else it }
 
-        // ---- Listen player (created on first use, so opening a file never starts a voice).
+        // ---- Listen player, created on first use. Opening a file starts it only when Read aloud is on in Settings.
         var player by remember { androidx.compose.runtime.mutableStateOf<app.smartconvo.voice.ReadAloud?>(null) }
         var follow by remember { androidx.compose.runtime.mutableStateOf(true) }
         var autoScroll by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -148,6 +148,8 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
             p.play()
             vm.track(app.smartconvo.communities.Event.READ_ALONG_START)
         }
+        var started by androidx.compose.runtime.saveable.rememberSaveable(doc.docId) { androidx.compose.runtime.mutableStateOf(false) }
+        LaunchedEffect(doc.docId) { if (vm.readAloud && !started && !testing) { started = true; listen(null) } }
         val reading = player?.let { p -> parts.getOrNull(p.index) }
         // Follow the voice: keep the passage being read in view, unless you scrolled away.
         LaunchedEffect(reading?.index, follow) {
@@ -209,13 +211,13 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
                 onPrev = { if (matches.isNotEmpty()) matchAt = (matchAt - 1 + matches.size) % matches.size },
                 onNext = { if (matches.isNotEmpty()) matchAt = (matchAt + 1) % matches.size },
                 onClose = { finding = false; query = "" })
-            else Row(Modifier.fillMaxWidth().padding(horizontal = BAR_INSET, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            else Row(Modifier.fillMaxWidth().padding(horizontal = BAR_INSET).height(BAR_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
                 BackButton(onClose, tint = tone.text)
                 Column(Modifier.weight(1f)) {
                     // Testing view (kit 05): the page is "What dore read", with the document under it.
-                    Text(if (testing) "What dore read" else displayTitle(doc.name), style = Type.title.copy(fontSize = 20.sp, lineHeight = 24.sp), color = tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (testing) "What dore read" else displayTitle(doc.name), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 19.ds, color = tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val left = app.smartconvo.engine.voice.ListenScript.minutesLeft(parts, 0, 1f)
-                    Text(listOfNotNull(if (testing) displayTitle(doc.name) else null, pageNow?.let { "${partLabel(doc.format, it)} of ${doc.pageCount}" } ?: partCount(doc.format, doc.pageCount ?: 1), if (testing) null else app.smartconvo.communities.CommunitiesEntry.sourceOf(doc.docId) ?: "My Space", if (parts.isNotEmpty()) app.smartconvo.engine.voice.ListenScript.durationLabel(left) + " listen" else null).joinToString(" · "), fontSize = 12.sp, color = tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(if (testing) displayTitle(doc.name) else null, pageNow?.let { "${partLabel(doc.format, it)} of ${doc.pageCount}" } ?: partCount(doc.format, doc.pageCount ?: 1), if (testing) null else app.smartconvo.communities.CommunitiesEntry.sourceOf(doc.docId) ?: "My Space", if (parts.isNotEmpty()) app.smartconvo.engine.voice.ListenScript.durationLabel(left) + " listen" else null).joinToString(" · "), fontSize = 12.ds, lineHeight = 16.ds, color = tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 KitIconButton(app.smartconvo.R.drawable.nk_search, "Find in this file", tint = tone.text) { finding = true; vm.track(app.smartconvo.communities.Event.FIND_IN_FILE) }
                 KitIconButton(app.smartconvo.R.drawable.nk_flag, "Bookmarks", tint = tone.text) { sheet = "marks" }

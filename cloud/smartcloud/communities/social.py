@@ -17,7 +17,7 @@ from . import backend, rules
 from .api import (_community, _counter_ref, _follows, _fs, _is_admin, _iso, _limit_for, _now, _profile, _readable,
                   _take, alert, tally, Caller, caller, community_out, drain_outbox, full_account, ID, KIND_PATTERN, KINDS,
                   publication_out,
-                  shown_name, still_there)
+                  shown_name, still_there, usernames)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
@@ -33,6 +33,7 @@ COVER_MAX = 1_500_000
 PASSAGE = r"^(f[1-9]-)?(p\d{1,5}-)?b\d{1,6}$"
 REACTIONS_A_DAY = 300  # far above what a reader does; it only stops a script
 COVER_MIME = {"image/jpeg", "image/png", "image/webp"}
+LEAVING_HOURS = 24  # how long the name of a bookmarked file stays in My Space after its maker removed it
 POPULAR_DAYS = 7
 
 
@@ -264,21 +265,25 @@ def _set_save(pid: str, file: int | None, on: bool, c: Caller) -> dict:
     def run(txn):
         snap = sref.get(transaction=txn)
         post = (pref.get(transaction=txn).to_dict() or {}) if p else {}
-        had = set(saved_files(snap.to_dict(), p)) if snap.exists else set()
+        row = snap.to_dict() if snap.exists else None
+        had = set(saved_files(row, p)) if row else set()
         now = sorted(had | change if on else had - change)
-        if now and not snap.exists:
-            txn.set(sref, {"uid": c.uid, "publication_id": pid, "community_id": p["community_id"], "files": now,
+        # Files their maker deleted stay on the row until each is let go: My Space still names them for a day.
+        named = set(every if row.get("files") is None else row["files"]) - had if row else set()
+        keep = sorted({*now, *(named if on or file is not None else ())} - (set() if on else change))
+        if keep and not snap.exists:
+            txn.set(sref, {"uid": c.uid, "publication_id": pid, "community_id": p["community_id"], "files": keep,
                            "created_at": _now()})
-        elif now:
-            txn.update(sref, {"files": now})
+        elif keep:
+            txn.update(sref, {"files": keep})
         elif snap.exists:
             txn.delete(sref)
-        if p and set(now) != had:
+        if p and (set(now) != had or bool(keep) != snap.exists):
             # Every save made before files were counted one by one was of the whole post.
             each = post.get("file_saves") or {f"f{i}": max(0, post.get("saves", 0)) for i in every}
             step = {i: (i in now) - (i in had) for i in every}
             txn.update(pref, {"file_saves": {f"f{i}": max(0, each.get(f"f{i}", 0) + step[i]) for i in every},
-                              "saves": fs.Increment(bool(now) - snap.exists)})
+                              "saves": fs.Increment(bool(keep) - snap.exists)})
         return {"saved": bool(now), "files": now}
 
     return run(db.transaction())
@@ -322,9 +327,31 @@ def view(pid: str, file: int = 0, c: Caller = Depends(caller)) -> dict:
     return run(db.transaction())
 
 
+def _leaving(row: dict, p: dict) -> list[dict]:
+    """The files of one save that their maker removed a short while ago: one by one, or with the whole post."""
+    extra = p.get("files") or []
+    gone = {i: (p.get("files_gone") or {}).get(f"f{i}") for i in range(1 + len(extra))}
+    if p.get("status") == "withdrawn":
+        gone = {i: at or p.get("withdrawn_at") for i, at in gone.items()}
+    elif p.get("status") != "ready":  # taken down by staff, or not up: nothing is said about it
+        return []
+    out = []
+    for i, at in gone.items():
+        if at is None or (row.get("files") is not None and i not in row["files"]) or _now() - at >= timedelta(hours=LEAVING_HOURS):
+            continue
+        f = p if i == 0 else extra[i - 1]
+        out.append({"id": row["publication_id"], "file": i, "name": p["title"] if i == 0 else f.get("name", ""), "kind": p["kind"],
+                    "mime": f.get("mime"), "community_name": p.get("community_name") or "",
+                    "community_handle": p.get("community_handle"), "personal": bool(p.get("personal")), "saved_at": _iso(row.get("created_at")),
+                    "until": _iso(at + timedelta(hours=LEAVING_HOURS))})
+    return out
+
+
 @router.get("/me/saves")
 def my_saves(c: Caller = Depends(caller)) -> dict:
-    """Profile > Saved: the uploads I saved from, newest first (still ready ones only). saved_files: which files."""
+    """Profile > Saved: the uploads I saved from, newest first (still ready ones only). saved_files: which files.
+    leaving: saved files their maker removed in the last LEAVING_HOURS. Only the name is left, so My Space can say why
+    a bookmark goes. Phones with an older app don't read it."""
     db = backend.get().db
     fs = _fs()
     rows = [s.to_dict() for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", c.uid)).limit(300).stream()]
@@ -334,7 +361,8 @@ def my_saves(c: Caller = Depends(caller)) -> dict:
     items = [{**publication_out(r["publication_id"], got[r["publication_id"]]),
               "saved_files": saved_files(r, got[r["publication_id"]]), "saved_at": _iso(r.get("created_at"))} for r in rows
              if r["publication_id"] in got and got[r["publication_id"]].get("status") == "ready"]
-    return {"items": [i for i in items if i["saved_files"]]}
+    leaving = [f for r in rows if r["publication_id"] in got for f in _leaving(r, got[r["publication_id"]])]
+    return {"items": [i for i in items if i["saved_files"]], "leaving": leaving}
 
 
 # ---------------------------------------------------------------- marks: Useful (bulb) and Repost
@@ -487,12 +515,12 @@ def add_discussion(pid: str, body: DiscussionIn, c: Caller = Depends(full_accoun
 
     run(db.transaction())
     drain_outbox(limit=5)
-    return {"discussion": _discussion_out(did, data, c.uid)}
+    return {"discussion": _discussion_out(did, data, c.uid, who["username"])}
 
 
-def _discussion_out(did: str, d: dict, me: str) -> dict:
+def _discussion_out(did: str, d: dict, me: str, username: str | None) -> dict:
     return {"id": did, "passage": d["passage"], "quote": d.get("quote", ""), "label": d.get("label", ""),
-            "text": d["text"], "name": d.get("name", "Reader"), "publisher": bool(d.get("publisher")),
+            "text": d["text"], "name": d.get("name", "Reader"), "username": username, "publisher": bool(d.get("publisher")),
             "mine": d["uid"] == me, "reply_to": d.get("reply_to"), "created_at": _iso(d.get("created_at"))}
 
 
@@ -505,7 +533,9 @@ def discussions(pid: str, passage: str | None = Query(default=None, max_length=4
     if passage:
         q = q.where(filter=fs.FieldFilter("passage", "==", passage))
     rows = [(s.id, s.to_dict()) for s in q.order_by("created_at").limit(300).stream()]
-    return {"items": [_discussion_out(i, d, c.uid) for i, d in rows if d.get("status") == "visible"]}
+    rows = [(i, d) for i, d in rows if d.get("status") == "visible"]
+    at = usernames(db, [d["uid"] for _, d in rows])
+    return {"items": [_discussion_out(i, d, c.uid, at.get(d["uid"])) for i, d in rows]}
 
 
 @router.delete("/discussions/{did}")
@@ -615,9 +645,10 @@ def activity(c: Caller = Depends(caller)) -> dict:
     replies = [(s.id, s.to_dict()) for s in db.collection("discussions").where(filter=fs.FieldFilter("reply_to_uid", "==", c.uid))
                .order_by("created_at", direction=fs.Query.DESCENDING).limit(20).stream()]
     from .api import feed
+    replies = [(i, d) for i, d in replies if d.get("status") == "visible"]
+    at = usernames(db, [d["uid"] for _, d in replies])
     return {"shelf": shelf[:30],
-            "replies": [{**_discussion_out(i, d, c.uid), "publication_id": d["publication_id"]} for i, d in replies
-                        if d.get("status") == "visible"],
+            "replies": [{**_discussion_out(i, d, c.uid, at.get(d["uid"])), "publication_id": d["publication_id"]} for i, d in replies],
             "from_communities": feed(before=None, limit=10, c=c)["items"]}
 
 

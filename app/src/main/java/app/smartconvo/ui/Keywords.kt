@@ -3,6 +3,7 @@ package app.smartconvo.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,9 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,7 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -75,28 +80,31 @@ internal fun KeywordPicker(kept: List<String>, modifier: Modifier = Modifier, on
     Column(modifier) {
         // The title, the count and the tick stay put while the hashtags scroll.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Hashtags", style = Type.title, modifier = Modifier.weight(1f))
-            Text("${picked.size}/${Keywords.MAX}", color = Muted, fontSize = 14.sp)
-            if (onDone != null) KitIconButton(app.smartconvo.R.drawable.nk_check, "Save hashtags") { onDone(draft) }
+            PanelTitle("Your hashtags", Modifier.weight(1f))
+            Text("${picked.size} of ${Keywords.MAX}", color = Muted, fontSize = 13.ds, lineHeight = 19.ds)
+            if (onDone != null) Box(
+                Modifier.padding(start = 10.dp).size(44.dp).clip(RoundedCornerShape(15.dp)).background(Pill)
+                    .pressable(label = "Save hashtags") { onDone(draft) }.semantics { contentDescription = "Save hashtags"; role = Role.Button },
+                contentAlignment = Alignment.Center,
+            ) { Icon(painterResource(app.smartconvo.R.drawable.nk_check), null, Modifier.size(20.dp), tint = OnPill) }
         }
-        Text("Posts that carry them come to Home. Saved on this phone; used only to find posts.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+        if (onDone == null) Text("Posts that carry them come to Home. Saved on this phone; used only to find posts.", color = Muted, fontSize = 14.ds, lineHeight = 20.ds, modifier = Modifier.padding(top = 4.dp))
         KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(top = 12.dp))
         Column(Modifier.verticalScroll(rememberScrollState())) {
             @Composable
             fun Chips(list: List<String>) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     list.forEach { k ->
                         val on = k in picked
                         val full = !on && picked.size >= Keywords.MAX
                         Row(
-                            Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Pill else androidx.compose.ui.graphics.Color.Transparent)
-                                .border(1.dp, if (on) Pill else Line, RoundedCornerShape(18.dp))
+                            Modifier.height(38.dp).clip(RoundedCornerShape(13.dp)).background(if (on) Pill else Card2)
                                 .pressable(label = Keywords.tag(k)) { if (!full) pick(if (on) picked - k else picked + k) }
                                 .semantics { role = Role.Checkbox; selected = on }
-                                .padding(horizontal = 14.dp),
+                                .padding(horizontal = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(Keywords.tag(k), color = if (on) OnPill else if (full) Muted else TextHi, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                            Text(Keywords.tag(k), color = if (on) OnPill else if (full) Muted else TextHi, fontSize = 13.5.ds, lineHeight = 19.ds, fontWeight = FontWeight.Medium)
                         }
                     }
                 }

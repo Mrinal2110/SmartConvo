@@ -81,6 +81,7 @@ DEFAULTS = {
         "keyword_chips": True,   # the reader's keywords at the left and right edges ("LEDs"): the only things that light up
         "edge_dots": False,      # edge keywords as small dots; only lit ones show their word
         "lit_by": "visible",     # visible = every post mostly on screen lights its keywords; top = only the top post
+        "led_colours": True,     # edge hashtags in blue; off = in the text colour
         "chip_sp": 9,            # edge keyword text size
         "chip_opacity": 42,      # how visible an unlit edge keyword is (percent)
         "chip_lit_scale": 108,   # how much a lit edge keyword grows (percent)
@@ -90,7 +91,7 @@ DEFAULTS = {
         "card_pad_dp": 18,       # padding inside a card
         "post_box": "lines",     # lines = full-width posts with a thin line between them; boxes = each post in a box (Master 19 Dec)
         "corner_dp": 22,         # card corners (the app's cards)
-        "headline_sp": 21,       # a post's headline (22 Dec: its description in short bold type; 23 in the prototype was a little big)
+        "headline_sp": 23,       # a post's headline (its description in short bold type), as big as the final app design has it
         "desc_lines": 4,         # headline lines before it is cut; the app never cuts it below 4 (0 = the post's name instead)
         "card_min_dp": 0,        # least card height; 0 = as tall as its content (round 1, 20 Dec: was 210, posts are boxless)
         "focus_border": True,    # cards on screen get a stronger border

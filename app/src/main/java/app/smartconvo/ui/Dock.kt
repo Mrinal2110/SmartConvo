@@ -22,7 +22,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -58,7 +57,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -69,7 +67,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
@@ -127,7 +124,7 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
     }
     val measure = rememberTextMeasurer()
     val density = LocalDensity.current
-    fun wide(text: String) = with(density) { measure.measure(text, TextStyle(fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 13.sp), maxLines = 1).size.width.toDp() + 1.dp }
+    fun wide(text: String) = with(density) { measure.measure(text, TextStyle(fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 13.ds), maxLines = 1).size.width.toDp() + 1.dp }
     val wants = places.indices.map { i ->
         when (val h = held(i)) {
             is Held.Tag -> wide(Keywords.tag(h.tag)).coerceAtMost(149.dp) + 52.dp
@@ -143,8 +140,8 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
         val nudge by animateDpAsState((all / 2 - maxWidth / 2 + 76.dp).coerceAtLeast(0.dp), if (reduce) snap() else tween(STRETCH_MS, easing = Settle), label = "nudge")
         Box(
             Modifier.offset { androidx.compose.ui.unit.IntOffset(-nudge.roundToPx(), 0) }.height(44.dp)
-                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f))
-                .clip(CircleShape).background(Card).border(1.dp, Line.copy(alpha = 0.6f), CircleShape)
+                .soft(CircleShape, high = true)
+                .clip(CircleShape).background(Card)
                 .draggable(drag, Orientation.Horizontal, onDragStopped = { v ->
                     scope.launch {
                         val target = when {
@@ -223,7 +220,7 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
 
 @Composable
 private fun BarText(text: String, color: Color, modifier: Modifier = Modifier) = Text(
-    text, modifier, color = color, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, softWrap = false,
+    text, modifier, color = color, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 13.ds, maxLines = 1, softWrap = false,
     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
 )
 
@@ -249,9 +246,9 @@ internal class AddAction(val icon: Int, val label: String, val run: () -> Unit)
 
 /**
  * The round + at the bottom right, beside the dock (Bru, 19 Dec), on My Space and Community. Tap it and its
- * choices rise above it one after another over a soft veil (My Space: add a file, paste text, follow a
- * folder; Community: upload a file, create a community); tap the veil, the ✕ or Back to close. On Home it goes straight to a new post. Draw it last in a
- * full-screen Box so the veil covers the page.
+ * choices open above it in one card (My Space: add a file, paste text, follow a folder; Community: upload a
+ * file, create a community); tap anywhere else, the ✕ or Back to close. On Home it goes straight to a new post. Draw it last in a
+ * full-screen Box so a tap anywhere closes it.
  */
 @Composable
 internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<AddAction>) {
@@ -265,7 +262,7 @@ internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<A
             exit = androidx.compose.animation.fadeOut(tween(if (reduce) 0 else 140)),
         ) {
             Box(
-                Modifier.fillMaxSize().background(Bg.copy(alpha = 0.72f))
+                Modifier.fillMaxSize()
                     .clickable(interactionSource = null, indication = null, onClickLabel = "Close") { onOpen(false) },
             )
         }
@@ -273,39 +270,40 @@ internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<A
             Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 18.dp),
             horizontalAlignment = Alignment.End,
         ) {
-            actions.forEachIndexed { i, a ->
-                // The one nearest the + comes first; each next one a little later.
-                val delay = if (reduce) 0 else (actions.lastIndex - i) * 35
-                androidx.compose.animation.AnimatedVisibility(
-                    open,
-                    enter = androidx.compose.animation.fadeIn(tween(if (reduce) 0 else 160, delay)) +
-                        androidx.compose.animation.slideInVertically(tween(if (reduce) 0 else 220, delay, Motion.Ui)) { it / 2 },
-                    exit = androidx.compose.animation.fadeOut(tween(if (reduce) 0 else 100)),
+            // One white card, as in the design: it grows out of the +.
+            androidx.compose.animation.AnimatedVisibility(
+                open,
+                enter = androidx.compose.animation.fadeIn(tween(if (reduce) 0 else 140)) + androidx.compose.animation.scaleIn(
+                    tween(if (reduce) 0 else 200, easing = Motion.Ui), 0.9f, androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
+                exit = androidx.compose.animation.fadeOut(tween(if (reduce) 0 else 100)),
+            ) {
+                Column(
+                    Modifier.padding(bottom = 12.dp).width(206.dp).soft(RoundedCornerShape(18.dp), high = true)
+                        .clip(RoundedCornerShape(18.dp)).background(Card).padding(6.dp),
                 ) {
-                    Row(
-                        Modifier.padding(bottom = 10.dp).height(46.dp)
-                            .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f))
-                            .clip(CircleShape).background(Card).border(1.dp, Line.copy(alpha = 0.6f), CircleShape)
-                            .pressable(label = a.label) { onOpen(false); a.run() }
-                            .padding(start = 14.dp, end = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(painterResource(a.icon), null, Modifier.size(20.dp), tint = TextHi)
-                        Spacer(Modifier.width(10.dp))
-                        Text(a.label, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, maxLines = 1)
+                    actions.forEach { a ->
+                        Row(
+                            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
+                                .pressable(label = a.label) { onOpen(false); a.run() }.semantics { role = Role.Button }.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(painterResource(a.icon), null, Modifier.size(20.dp), tint = TextHi)
+                            Spacer(Modifier.width(11.dp))
+                            Text(a.label, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1)
+                        }
                     }
                 }
             }
             val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 45f else 0f, tween(if (reduce) 0 else 220, easing = Motion.Ui), label = "plus")
             Box(
-                Modifier.size(44.dp)
-                    .shadow(14.dp, RoundedCornerShape(15.dp), ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.2f))
+                Modifier.size(44.dp).graphicsLayer { rotationZ = turn }
+                    .soft(RoundedCornerShape(15.dp), high = true)
                     .clip(RoundedCornerShape(15.dp)).background(Pill)
                     .pressable(label = only?.label ?: if (open) "Close" else "Add") { if (only != null) only.run() else onOpen(!open) }
                     .semantics { role = Role.Button },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(app.smartconvo.R.drawable.nk_plus), null, Modifier.size(22.dp).graphicsLayer { rotationZ = turn }, tint = OnPill)
+                Icon(painterResource(app.smartconvo.R.drawable.nk_plus), null, Modifier.size(20.dp), tint = OnPill)
             }
         }
     }

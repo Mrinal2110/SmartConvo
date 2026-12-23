@@ -136,6 +136,12 @@ def _profile(db, uid: str) -> dict:
 OFFICIAL_LIMIT = 500  # dore's own content, posted by staff from the Console
 
 
+def usernames(db, uids) -> dict[str, str | None]:
+    """The @username each account has now, by uid. An account that is gone has none, so its old name is shown."""
+    refs = [db.collection("users").document(u) for u in dict.fromkeys(uids)]
+    return {s.id: (s.to_dict() or {}).get("username") for s in (db.get_all(refs) if refs else [])}
+
+
 def shown_name(d: dict) -> str:
     """The name others see on a profile, comments and questions: the full one (Bru, 22 Dec; it was the first name)."""
     return " ".join((d.get("name") or "").split()) or "Reader"

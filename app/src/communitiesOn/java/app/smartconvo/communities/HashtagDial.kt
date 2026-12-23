@@ -60,7 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.smartconvo.ui.ds
 import app.smartconvo.ui.Bar
 import app.smartconvo.ui.Gold
 import app.smartconvo.ui.Keywords
@@ -201,12 +201,12 @@ private fun Modifier.sideways(left: Boolean): Modifier = layout { m, c ->
     }
 }
 
-private val SIDE_WORD = TextStyle(fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+private val SIDE_WORD = TextStyle(fontSize = 13.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold)
 private const val LONGEST = 180f
 
 /** One post's own hashtags, in the strips beside it. Taps are found by [sideGestures]; [onTap] here is for screen readers. */
 @Composable
-internal fun BoxScope.SideTags(tags: List<String>, spot: SideMotion.Spot, away: Boolean = false, onTap: (String) -> Unit) {
+internal fun BoxScope.SideTags(tags: List<String>, spot: SideMotion.Spot, away: Boolean = false, blue: Boolean = true, onTap: (String) -> Unit) {
     // While one hashtag is open they are all away, and come back with the other posts.
     val here by animateFloatAsState(if (away) 0f else 1f, tween(if (LocalReduceMotion.current) 0 else 150), label = "side")
     if (away && here == 0f) return
@@ -221,12 +221,12 @@ internal fun BoxScope.SideTags(tags: List<String>, spot: SideMotion.Spot, away: 
             placeTags(tags, long, high).map { p -> SideMotion.Tag(tags[p.index], p).also { t -> was[t.word]?.let { t.out = it.out } } }
         }
         SideEffect { if (spot.tags !== placed) spot.tags = placed }
-        placed.forEach { t -> key(t.word) { SideTag(t, spot, { here }) { onTap(t.word) } } }
+        placed.forEach { t -> key(t.word) { SideTag(t, spot, { here }, blue) { onTap(t.word) } } }
     }
 }
 
 @Composable
-private fun BoxScope.SideTag(t: SideMotion.Tag, spot: SideMotion.Spot, here: () -> Float, onTap: () -> Unit) {
+private fun BoxScope.SideTag(t: SideMotion.Tag, spot: SideMotion.Spot, here: () -> Float, blue: Boolean, onTap: () -> Unit) {
     val name = Keywords.tag(t.word)
     val left = t.at.left
     Box(
@@ -248,7 +248,7 @@ private fun BoxScope.SideTag(t: SideMotion.Tag, spot: SideMotion.Spot, here: () 
             .clearAndSetSemantics { contentDescription = "Show only $name"; role = Role.Button; onClick { onTap(); true } },
         contentAlignment = Alignment.Center,
     ) {
-        Text(name, Modifier.sideways(left).widthIn(max = LONGEST.dp), color = Gold, style = SIDE_WORD, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Text(name, Modifier.sideways(left).widthIn(max = LONGEST.dp), color = if (blue) Gold else TextHi, style = SIDE_WORD, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -402,7 +402,7 @@ internal fun Dial(dial: DialState, onPick: (String) -> Unit) {
     ) {
         Text(
             if (dial.cancelling) "Let go to cancel" else if (dial.held) "Slide up or down, let go to open" else "Tap one, or slide the list",
-            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 20.dp), color = Muted, fontSize = 14.sp,
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 20.dp), color = Muted, fontSize = 14.ds,
         )
         for (i in near) key(tags[i]) {
             val name = Keywords.tag(tags[i])
@@ -418,7 +418,7 @@ internal fun Dial(dial: DialState, onPick: (String) -> Unit) {
                     alpha = if (dial.cancelling) 0.12f else (1 - far * 0.17f).coerceAtLeast(0.12f)
                 }.clearAndSetSemantics { contentDescription = name; role = Role.Button; onClick { dial.close(); pick(tags[i]); true } },
                 contentAlignment = Alignment.Center,
-            ) { Text(name, color = TextHi, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp, maxLines = 1, softWrap = false) }
+            ) { Text(name, color = TextHi, fontSize = 20.ds, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).ds, maxLines = 1, softWrap = false) }
         }
     }
 }

@@ -104,6 +104,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.sp
 import app.smartconvo.communities.CommunitiesEntry
 import app.smartconvo.engine.DocumentRevision
@@ -174,7 +177,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     val haptics = LocalHapticFeedback.current
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 21.dp, end = 21.dp, bottom = 40.dp + LocalDockSpace.current)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 40.dp + LocalDockSpace.current)) {
             item {
                 // The shared place bar: Search (files only) and Profile at the same spot as on Community.
                 // Round 1 (20 Dec): the dock has icons only, so the place's name is the title at the top left.
@@ -194,7 +197,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     }
                 }
                 item(key = "head") {
-                    Row(rowMotion().fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(rowMotion().fillMaxWidth().padding(top = 28.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         val head = when { stack != null -> "#" + stack.name; q.isNotEmpty() -> "Files"; split -> sayGroup(found.first().at); else -> "Your files" }
                         SpaceHead(head, Modifier.weight(1f))
                         // A tag shows only its own files; Show all goes back (Back does too).
@@ -216,7 +219,7 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 }
                 found.forEachIndexed { i, own ->
                     val group = if (split) sayGroup(own.at) else ""
-                    if (split && i > 0 && group != sayGroup(found[i - 1].at)) item(key = "g:$group") { SpaceHead(group, rowMotion().padding(top = 22.dp, bottom = 6.dp)) }
+                    if (split && i > 0 && group != sayGroup(found[i - 1].at)) item(key = "g:$group") { SpaceHead(group, rowMotion().padding(top = 28.dp, bottom = 8.dp)) }
                     val posted = CommunitiesEntry.isPosted(own.id)
                     fun post(key: String) = if (posted || !CommunitiesEntry.canPost) null else RowAction(R.drawable.nk_up, "Post") { nav.push(Dest.Extra("publish", "|$key=${own.id}")) }
                     own.item?.let { f ->
@@ -250,11 +253,20 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     }
                 }
                 if (savedFound.isNotEmpty()) {
-                    item(key = "saved") { SpaceHead("Bookmarked", rowMotion().padding(top = 22.dp, bottom = 6.dp)) }
+                    item(key = "saved") { SpaceHead("Bookmarked", rowMotion().padding(top = 28.dp, bottom = 8.dp)) }
                     items(savedFound, key = { "saved:" + it.id }, contentType = { "saved" }) { r ->
                         val copy = r.docId?.let(vm::document)
                         val open = { if (copy != null) onOpen(copy.docId) else nav.push(Dest.Extra("saved-file", r.id)) }
-                        SpaceRow(r.name, r.type, listOf("Bookmarked", r.community).filter { it.isNotBlank() }.joinToString(" · "), bookmark = true, rowMotion(), onClick = open) { on, close ->
+                        // Removed by its maker: only the name is left, for a day. A copy downloaded before that still opens.
+                        val leaves = r.leavesAtMillis
+                        if (leaves != null) {
+                            SpaceRow(r.name, r.type, goneIn(r.community, leaves - System.currentTimeMillis()), bookmark = false, rowMotion(), leaving = true, onClick = { if (copy != null) onOpen(copy.docId) else UndoNote.show("Its maker removed this file.") }) { on, close ->
+                                RowMenu(on, close, r.name, r.type, null, listOfNotNull(
+                                    copy?.let { RowAction(R.drawable.nk_file, "Open") { onOpen(it.docId) } },
+                                    RowAction(R.drawable.nk_save_on, "Remove bookmark") { CommunitiesEntry.unsave(r.id) },
+                                ))
+                            }
+                        } else SpaceRow(r.name, r.type, listOf("Bookmarked", r.community).filter { it.isNotBlank() }.joinToString(" · "), bookmark = true, rowMotion(), onClick = open) { on, close ->
                             RowMenu(on, close, r.name, copy?.let { "${r.type}, ${longOf(it)}" } ?: listOf(r.type, r.what.lowercase()).filter { it.isNotEmpty() }.joinToString(), if (r.community.isBlank()) null else "Bookmarked from ${r.community}", listOfNotNull(
                                 RowAction(R.drawable.nk_file, "Open", open),
                                 if (CommunitiesEntry.canDownload(r.id)) RowAction(R.drawable.nk_download, "Download") { CommunitiesEntry.download(vm, r.id) } else null,
@@ -330,29 +342,17 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
         }
     }
     confirmDelete?.let { d ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null }, containerColor = Card,
-            title = { Text("Delete ${vm.titleOf(d.docId)}?") },
-            text = { Text("It is removed from dore. Your original file is not affected.", color = Muted) },
-            confirmButton = { TextButton(onClick = { vm.delete(d.docId); confirmDelete = null }) { Text("Delete", color = Danger) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Keep", color = TextHi) } },
-        )
+        AskPanel("Delete ${vm.titleOf(d.docId)}?", "It is removed from dore. Your original file is not affected.", "Delete", onClose = { confirmDelete = null }) {
+            vm.delete(d.docId); confirmDelete = null
+        }
     }
-    if (confirmMany.isNotEmpty()) AlertDialog(
-        onDismissRequest = { confirmMany = emptySet() }, containerColor = Card,
-        title = { Text("Delete ${countLabel(confirmMany.size)}?") },
-        text = { Text("They are removed from dore. Your original files are not affected.", color = Muted) },
-        confirmButton = { TextButton(onClick = { confirmMany.forEach { vm.delete(it) }; confirmMany = emptySet(); selected = emptySet() }) { Text("Delete", color = Danger) } },
-        dismissButton = { TextButton(onClick = { confirmMany = emptySet() }) { Text("Keep", color = TextHi) } },
-    )
+    if (confirmMany.isNotEmpty()) AskPanel(
+        "Delete ${countLabel(confirmMany.size)}?", "They are removed from dore. Your original files are not affected.", "Delete", onClose = { confirmMany = emptySet() },
+    ) { confirmMany.forEach { vm.delete(it) }; confirmMany = emptySet(); selected = emptySet() }
     confirmFolderDelete?.let { f ->
-        AlertDialog(
-            onDismissRequest = { confirmFolderDelete = null }, containerColor = Card,
-            title = { Text("Untag #${f.name}?") },
-            text = { Text("The tag goes. Its files stay in My Space.", color = Muted) },
-            confirmButton = { TextButton(onClick = { vm.deleteFolder(f.id); confirmFolderDelete = null; vm.openTag = null }) { Text("Untag", color = Danger) } },
-            dismissButton = { TextButton(onClick = { confirmFolderDelete = null }) { Text("Keep", color = TextHi) } },
-        )
+        AskPanel("Untag #${f.name}?", "The tag goes. Its files stay in My Space.", "Untag", onClose = { confirmFolderDelete = null }) {
+            vm.deleteFolder(f.id); confirmFolderDelete = null; vm.openTag = null
+        }
     }
 }
 
@@ -370,10 +370,16 @@ private fun TagBlock(f: Folder, on: Boolean, onLongClick: () -> Unit, onClick: (
     }
 }
 
+/** "Removed by Dev Menon. Gone in 5 hours". */
+internal fun goneIn(maker: String, left: Long): String {
+    val hours = ((left + 3_599_999) / 3_600_000).coerceAtLeast(1)
+    return (if (maker.isBlank()) "Removed" else "Removed by $maker") + if (hours == 1L) ". Gone in 1 hour" else ". Gone in $hours hours"
+}
+
 /** A heading over a part of the list. */
 @Composable
 private fun SpaceHead(text: String, modifier: Modifier = Modifier) {
-    Text(text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextHi, modifier = modifier.semantics { heading() })
+    Text(text, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, modifier = modifier.semantics { heading() })
 }
 
 /** My Space's bar: the title, Search and Profile. Tapping Search unrolls the box from its button, which pushes the title aside. */
@@ -385,16 +391,16 @@ private fun SpaceBar(open: Boolean, query: String, onQuery: (String) -> Unit, on
     val focus = remember { FocusRequester() }
     val keys = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(open) { if (open) runCatching { focus.requestFocus() } else keys.clearFocus() }
-    BoxWithConstraints(Modifier.fillMaxWidth().bleed(21.dp).padding(horizontal = BAR_INSET + 4.dp).padding(top = 6.dp, bottom = 2.dp).height(BAR_HEIGHT)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().bleed(18.dp).padding(horizontal = PLACE_INSET).height(BAR_HEIGHT)) {
         val whole = maxWidth - BAR_BUTTON - 8.dp
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).graphicsLayer { alpha = (1f - 2f * k).coerceAtLeast(0f); clip = true }) { if (k < 1f) PlaceTitle("My Space") }
             Row(
-                Modifier.width(BAR_BUTTON + (whole - BAR_BUTTON) * k).height(BAR_BUTTON).clip(RoundedCornerShape(14.dp)).background(Card2)
+                Modifier.width(BAR_BUTTON + (whole - BAR_BUTTON) * k).height(BAR_BUTTON).soft(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(Card)
                     .then(if (open) Modifier else Modifier.pressable(label = "Search", onClick = onOpen).semantics { contentDescription = "Search"; role = Role.Button }),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(BAR_BUTTON), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(22.dp), tint = TextHi) }
+                Box(Modifier.size(BAR_BUTTON), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(BAR_GLYPH), tint = TextHi) }
                 if (open) {
                     BasicTextField(
                         query, onQuery, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search My Space" }, singleLine = true,
@@ -507,18 +513,18 @@ private fun TimelineEntry(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // The file's type grows with the card.
-                TypeSquare(formatTag(d.format), (34 + 12 * grown).dp, (38 + 16 * grown).dp)
-                Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                    Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = (15 + 2 * grown).sp, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                TypeSquare(formatTag(d.format), width = (34 + 12 * grown).dp, height = (40 + 14 * grown).dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = (14.5f + 2 * grown).ds, lineHeight = (19 + 3 * grown).ds, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val last = if (CommunitiesEntry.ENABLED) CommunitiesEntry.sourceOf(d.docId) ?: if (posted) "Posted" else "Only you" else sayDay(d.importedAtMillis)
-                    Text("${longOf(d)} · $last", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
+                    Text("${longOf(d)} · $last", fontSize = 12.ds, lineHeight = 16.ds, color = Muted, modifier = Modifier.padding(top = 3.dp))
                 }
                 if (selecting) Icon(
                     if (selected) kit(app.smartconvo.R.drawable.nk_check) else Icons.Default.RadioButtonUnchecked,
                     if (selected) "Selected" else "Not selected", Modifier.size(20.dp), tint = if (selected) Pill else Muted,
                 ) else {
                 var options by remember { mutableStateOf(false) }
-                if (grown < 0.5f) Box(Modifier.graphicsLayer { alpha = 1f - 2f * grown }) { KitIconButton(R.drawable.nk_more, "Options for $name", size = 18) { options = true }; menu(options) { options = false } }
+                if (grown < 0.5f) Box(Modifier.graphicsLayer { alpha = 1f - 2f * grown }) { KitIconButton(R.drawable.nk_more, "Options for $name", size = 20) { options = true }; menu(options) { options = false } }
                 // Opened from More > Details; the arrow closes them.
                 else Box(
                     Modifier.testTag("details-" + d.docId).size(40.dp).clip(CircleShape).clickable(onClickLabel = "Close details", onClick = onToggle),
@@ -550,15 +556,25 @@ private const val ROW_DP = 60
 /** A place's name at the top left (round 1: the dock shows icons only). */
 @Composable
 internal fun PlaceTitle(name: String) {
-    Text(name, style = Type.title, color = TextHi, maxLines = 1, modifier = Modifier.semantics { heading() })
+    Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 23.ds, lineHeight = 31.ds, letterSpacing = (-0.46f).ds, color = TextHi, maxLines = 1, modifier = Modifier.semantics { heading() })
 }
 
-/** A file's type in a small square, as big as its row needs. */
+/** A file's type on a small page with a folded corner, as big as its row needs. */
 @Composable
-internal fun TypeSquare(type: String, width: Dp = 34.dp, height: Dp = 38.dp) {
-    Box(Modifier.size(width, height).clip(RoundedCornerShape(9.dp)).background(Card2), contentAlignment = Alignment.Center) {
-        Text(type, fontSize = if (type.length > 3) 9.sp else 10.5.sp, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1)
-    }
+internal fun TypeSquare(type: String, modifier: Modifier = Modifier, width: Dp = 34.dp, height: Dp = 40.dp) {
+    val edge = Line; val fill = Card2
+    Box(
+        modifier.size(width, height).drawBehind {
+            val r = 7.dp.toPx(); val fold = 10.dp.toPx(); val half = 0.5.dp.toPx()
+            val page = Path().apply {
+                moveTo(r, half); lineTo(size.width - fold, half); lineTo(size.width - half, fold); lineTo(size.width - half, size.height - r)
+                quadraticTo(size.width - half, size.height - half, size.width - r, size.height - half); lineTo(r, size.height - half)
+                quadraticTo(half, size.height - half, half, size.height - r); lineTo(half, r); quadraticTo(half, half, r, half); close()
+            }
+            drawPath(page, fill); drawPath(page, edge, style = Stroke(1.dp.toPx()))
+        },
+        contentAlignment = Alignment.Center,
+    ) { Text(type, fontSize = 10.ds, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, softWrap = false) }
 }
 
 /** A button behind a swiped row: Tag (outline) or Delete (filled ink). */

@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from ..auth import MAX_PICTURE_BODY, require_app
 from . import backend, rules
 from .api import (OFFICIAL_LIMIT, Caller, _community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _take, caller,
-                  community_out, alert, drain_outbox, full_account)
+                  community_out, alert, drain_outbox, full_account, usernames)
 from .people import _uid_for
 from .rules import image_size
 from .social import COVER_MAX, COVER_MIME, _person, file_no
@@ -235,9 +235,11 @@ def community_doubts(cid: str, c: Caller = Depends(caller)) -> dict:
 
 
 def _doubt_list(rows: list[dict], docs: dict[str, dict], c: Caller) -> dict:
+    at = usernames(backend.get().db, [x["row"]["uid"] for x in rows[:LIST_MAX]])
     items = [{"id": x["id"], "community_id": x["row"]["community_id"], "publication_id": x["row"]["publication_id"],
               "title": _file_title(docs[x["row"]["publication_id"]], x["row"]["passage"]), "passage": x["row"]["passage"],
               "label": x["row"].get("label", ""), "text": x["row"]["text"], "name": x["row"].get("name", "Reader"),
+              "username": at.get(x["row"]["uid"]),
               "mine": x["row"]["uid"] == c.uid, "created_at": _iso(x["row"]["created_at"]),
               "answer": x["answer"]["text"] if x["answer"] else None} for x in rows[:LIST_MAX]]
     return {"items": items, "total": len(rows), "answered": sum(1 for x in rows if x["answer"])}
@@ -263,8 +265,8 @@ class AnswerIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
-def _question_out(qid: str, q: dict, me: str) -> dict:
-    return {"id": qid, "text": q["text"], "name": q.get("name", "Reader"), "mine": q["uid"] == me,
+def _question_out(qid: str, q: dict, me: str, username: str | None) -> dict:
+    return {"id": qid, "text": q["text"], "name": q.get("name", "Reader"), "username": username, "mine": q["uid"] == me,
             "created_at": _iso(q.get("created_at")), "answer": q.get("answer"), "answered_at": _iso(q.get("answered_at"))}
 
 
@@ -274,7 +276,8 @@ def community_questions(cid: str, c: Caller = Depends(caller)) -> dict:
     _community(db, cid)
     rows = sorted(_in(db, "community_questions", "community_id", [cid], ROWS_MAX),
                   key=lambda r: r[1]["created_at"], reverse=True)
-    return {"items": [_question_out(i, q, c.uid) for i, q in rows[:LIST_MAX]], "total": len(rows),
+    at = usernames(db, [q["uid"] for _, q in rows[:LIST_MAX]])
+    return {"items": [_question_out(i, q, c.uid, at.get(q["uid"])) for i, q in rows[:LIST_MAX]], "total": len(rows),
             "waiting": sum(1 for _, q in rows if not q.get("answer"))}
 
 
@@ -289,7 +292,8 @@ def ask_community(cid: str, body: QuestionIn, c: Caller = Depends(full_account))
     limit = _limit_for(_profile(db, c.uid), "note")
     counter = _counter_ref(db, c.uid, "note")
     qid = uuid.uuid4().hex[:20]
-    data = {"community_id": cid, "uid": c.uid, "name": _person(db, c.uid)["name"], "text": rules.redact(body.text),
+    who = _person(db, c.uid)
+    data = {"community_id": cid, "uid": c.uid, "name": who["name"], "text": rules.redact(body.text),
             "answer": None, "created_at": _now()}
 
     @fs.transactional
@@ -302,7 +306,7 @@ def ask_community(cid: str, body: QuestionIn, c: Caller = Depends(full_account))
 
     run(db.transaction())
     drain_outbox(limit=5)
-    return {"question": _question_out(qid, data, c.uid)}
+    return {"question": _question_out(qid, data, c.uid, who["username"])}
 
 
 def _question(db, qid: str) -> tuple:
@@ -329,7 +333,7 @@ def answer_question(qid: str, body: AnswerIn, c: Caller = Depends(full_account))
         alert(batch, db, [q["uid"]], f"a_{qid}", "question_answer", q["community_id"], d["name"])
     batch.commit()
     drain_outbox(limit=5)
-    return {"question": _question_out(qid, {**q, **patch}, c.uid)}
+    return {"question": _question_out(qid, {**q, **patch}, c.uid, usernames(db, [q["uid"]]).get(q["uid"]))}
 
 
 @router.delete("/questions/{qid}")

@@ -24,6 +24,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalContext
@@ -61,7 +62,7 @@ class Palette(
 // stays only on the Spotlight highlighter ([gold]), the logo's ice tip and the Google "G" on Sign in.
 val LightPalette = Palette(
     bg = Color(0xFFFAFAFA), card = Color(0xFFFFFFFF), card2 = Color(0xFFF0F0F1), textHi = Color(0xFF0A0A0A),
-    muted = Color(0xFF6B7280), bar = Color(0xFFFAFAFA), line = Color(0xFFE0E0E2), pill = Color(0xFF0A0A0A), onPill = Color(0xFFFFFFFF),
+    muted = Color(0xFF646A74), bar = Color(0xFFFAFAFA), line = Color(0xFFE0E0E2), pill = Color(0xFF0A0A0A), onPill = Color(0xFFFFFFFF),
     yellow = Color(0xFFE4E4E7), green = Color(0xFFD4D4D8), blue = Color(0xFFE5E5E5), pink = Color(0xFFF4F4F5),
     danger = Color(0xFF0A0A0A), gold = Color(0xFF005EA8), goldText = Color(0xFF0A0A0A), dark = false,
 )
@@ -110,6 +111,8 @@ val ReaderPaper get() = if (Colors.p.dark) Color(0xFF242321) else Color(0xFFFFFF
 val ReaderText get() = if (Colors.p.dark) Color(0xFFDDD8CF) else Colors.p.textHi
 /** A lit bulb (Useful): the one warm color in the app. */
 val Lit get() = if (Colors.p.dark) Color(0xFFE2AB4A) else Color(0xFFF5B83D)
+/** The words on a bookmark whose file its maker removed. */
+val Leaving get() = if (Colors.p.dark) Color(0xFFFFC27A) else Color(0xFF8A4B00)
 /** Gold that may carry words (passes WCAG AA on the canvas). Keep gold to 5% of a screen or less. */
 val GoldText get() = Colors.p.goldText
 
@@ -185,6 +188,25 @@ val Headline = FontFamily(Font(R.font.archivo_headline, FontWeight.Bold))
  */
 const val COMPACT_TEXT = 0.92f
 
+/** A size exactly as the design (design/app) gives it. Use it on every screen drawn there; [COMPACT_TEXT] would make it 8% smaller. */
+internal val Number.ds: androidx.compose.ui.unit.TextUnit get() = (toFloat() / COMPACT_TEXT).sp
+
+/** Text to read: a document's pages and its passages. Source Serif 4 (SIL OFL, docs/third-party/SourceSerif4-OFL.txt), cut to
+ *  the characters Geist has; other scripts come from the phone. */
+val BookSerif = FontFamily(
+    Font(R.font.source_serif_regular, FontWeight.Normal),
+    Font(R.font.source_serif_semibold, FontWeight.SemiBold),
+    Font(R.font.source_serif_bold, FontWeight.Bold),
+)
+
+/** The soft shadow under the design's white pieces: [high] for what floats over the page, low for cards and top bar buttons. */
+internal fun Modifier.soft(shape: androidx.compose.ui.graphics.Shape, high: Boolean = false): Modifier {
+    val dark = Colors.p.dark
+    val ink = if (dark) Color.Black else Color(0xFF0A141E)
+    fun Modifier.drop(y: Int, blur: Int, a: Float) = dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(blur.dp, ink, offset = androidx.compose.ui.unit.DpOffset(0.dp, y.dp), alpha = if (dark) a * 4 else a))
+    return if (high) drop(1, 1, 0.08f).drop(6, 14, 0.12f).drop(18, 34, 0.12f) else drop(1, 2, 0.10f).drop(3, 10, 0.08f)
+}
+
 /** The letters of the "dore." logo (dore Glacier Identity, Wordmark-Blue.svg): the d carries an ice-blue glacier tip. */
 private val BrandPaths = listOf(
     "M52 45C48 41 43 40 39 40C17 40 2 60 2 82C2 96 10 103 22 103Q35 103 45 91Q45 103 57 103Q69 103 78 91L75 87Q64 97 67 82L81 22L66 4L46 8L45 13Q60 13 57 25ZM50 53L43 83Q37 93 31 93C17 93 29 47 43 47Q48 47 50 53Z",
@@ -251,15 +273,15 @@ object Type {
 
 private val typography = Typography().let { t ->
     // Tabular figures, so amounts and dates line up.
-    fun TextStyle.sans() = copy(fontFamily = Sans, fontFeatureSettings = "tnum")
+    fun TextStyle.sans() = copy(fontFamily = Sans, fontFeatureSettings = "tnum", letterSpacing = 0.sp)
     Typography(
         displayLarge = t.displayLarge.copy(fontFamily = Serif), displayMedium = t.displayMedium.copy(fontFamily = Serif),
         displaySmall = t.displaySmall.copy(fontFamily = Serif), headlineLarge = t.headlineLarge.copy(fontFamily = Serif),
         headlineMedium = t.headlineMedium.copy(fontFamily = Serif), headlineSmall = t.headlineSmall.copy(fontFamily = Serif),
-        titleLarge = t.titleLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Bold), titleMedium = t.titleMedium.copy(fontFamily = Serif, fontWeight = FontWeight.SemiBold), titleSmall = t.titleSmall.sans(),
+        titleLarge = t.titleLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Bold), titleMedium = t.titleMedium.copy(fontFamily = Serif, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp), titleSmall = t.titleSmall.sans(),
         bodyLarge = t.bodyLarge.sans(), bodyMedium = t.bodyMedium.sans(), bodySmall = t.bodySmall.sans(),
         // Buttons read their label from labelLarge.
-        labelLarge = t.labelLarge.copy(fontFamily = Serif, fontWeight = FontWeight.SemiBold), labelMedium = t.labelMedium.sans(), labelSmall = t.labelSmall.sans(),
+        labelLarge = t.labelLarge.copy(fontFamily = Serif, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp), labelMedium = t.labelMedium.sans(), labelSmall = t.labelSmall.sans(),
     )
 }
 

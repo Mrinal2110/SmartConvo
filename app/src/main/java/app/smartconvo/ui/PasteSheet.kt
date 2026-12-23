@@ -92,42 +92,42 @@ internal fun PasteSheet(edit: Editing? = null, onClose: () -> Unit, onSave: (Pas
         ran = body.trim().ifEmpty { UndoNote.show("Paste something first"); null }
     }
     val nameOnly = edit != null && edit.body == null
-    Panel(onDismissRequest = onClose) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 22.dp)) {
-            Text(if (edit != null) "Edit" else "Paste", style = Type.title)
-            if (edit == null && kinds.size > 1) Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Panel(onDismissRequest = onClose, grip = false) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 26.dp)) {
+            PanelTitle(if (edit != null) "Edit" else "Paste")
+            if (edit == null && kinds.size > 1) Row(Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 kinds.forEach { k ->
                     val on = k == kind
                     Box(
-                        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(13.dp)).background(if (on) Pill else Card2)
+                        Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(13.dp)).background(if (on) Pill else Card2)
                             .pressable(label = k.label) { if (!on) { kind = k; changed() } }.semantics { role = Role.Button; selected = on }.padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(k.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) OnPill else TextHi) }
+                    ) { Text(k.label, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = if (on) OnPill else TextHi) }
                 }
             }
             FieldName("Name")
             Field(name, { name = it.replace('\n', ' ').take(60) }, "Name", single = true)
-            if (nameOnly) Text("Only the name can be changed here.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 10.dp))
+            if (nameOnly) Text("Only the name can be changed here.", fontSize = 14.ds, color = Muted, modifier = Modifier.padding(top = 10.dp))
             else {
                 val what = if (kind == Paste.TEXT) "Text" else if (edit != null) "Code" else "Text or code"
                 FieldName(what)
                 Field(body, { body = it; if (edit == null) changed() }, what, single = false, code = kind != Paste.TEXT)
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (edit == null) SheetPill("Use an example", main = false, Modifier.weight(1f)) { EXAMPLES.getValue(kind).let { (n, b) -> name = n; body = b }; run() }
-                    SheetPill("Preview", main = edit == null, Modifier.weight(1f)) { run() }
+                    if (edit == null) PanelButton("Use an example", main = false, Modifier.weight(1f)) { EXAMPLES.getValue(kind).let { (n, b) -> name = n; body = b }; run() }
+                    PanelButton("Preview", main = edit == null, Modifier.weight(1f)) { run() }
                 }
                 ran?.let { r ->
-                    Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(280.dp).clip(RoundedCornerShape(16.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(16.dp))) {
+                    Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(220.dp).clip(RoundedCornerShape(16.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(16.dp))) {
                         CommunitiesEntry.Preview(kind.ending, if (kind == Paste.WEB) asPage(r) else r) { problem = it }
                     }
                 }
                 problem?.let {
-                    Text("The code has a problem: ${it.take(160)}", fontSize = 13.5.sp, lineHeight = 19.sp, color = Danger, modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                    Text("The code has a problem: ${it.take(160)}", fontSize = 13.5.ds, lineHeight = 19.ds, color = Danger, modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
                 }
             }
-            if (edit != null || ran != null) SheetPill(if (edit != null) "Save" else "Add to My Space", main = true, Modifier.fillMaxWidth().padding(top = 14.dp)) {
+            if (edit != null || ran != null) PanelButton(if (edit != null) "Save" else "Add to My Space", main = true, Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 val words = body.trim()
-                if (edit != null && (name.isBlank() || (!nameOnly && words.isEmpty()))) { UndoNote.show("Nothing to save yet"); return@SheetPill }
+                if (edit != null && (name.isBlank() || (!nameOnly && words.isEmpty()))) { UndoNote.show("Nothing to save yet"); return@PanelButton }
                 onSave(kind, name.trim().ifEmpty { kind.unnamed }, if (nameOnly) null else if (if (edit != null) edit.wrap else kind == Paste.WEB) asPage(words) else words)
             }
         }
@@ -135,19 +135,13 @@ internal fun PasteSheet(edit: Editing? = null, onClose: () -> Unit, onSave: (Pas
 }
 
 @Composable
-private fun FieldName(text: String) = Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 16.dp, bottom = 7.dp))
+private fun FieldName(text: String) = Text(text, fontSize = 13.ds, lineHeight = 19.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.padding(top = 10.dp, bottom = 5.dp))
 
 @Composable
 private fun Field(value: String, onChange: (String) -> Unit, label: String, single: Boolean, code: Boolean = false) = BasicTextField(
     value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label }, singleLine = single,
-    textStyle = TextStyle(color = TextHi, fontSize = if (code) 13.5.sp else 15.sp, lineHeight = if (code) 19.sp else 21.sp, fontFamily = if (code) FontFamily.Monospace else Sans),
+    textStyle = TextStyle(color = TextHi, fontSize = 16.ds, lineHeight = 23.ds, fontFamily = if (single) Sans else FontFamily.Monospace),
     keyboardOptions = if (code) KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false) else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
     cursorBrush = SolidColor(TextHi),
-    decorationBox = { inner -> Box(Modifier.heightIn(min = if (single) 48.dp else 140.dp, max = if (single) 48.dp else 260.dp).clip(RoundedCornerShape(14.dp)).background(Card2).padding(horizontal = 14.dp, vertical = 13.dp), contentAlignment = if (single) Alignment.CenterStart else Alignment.TopStart) { inner() } },
+    decorationBox = { inner -> Box(Modifier.heightIn(min = if (single) 46.dp else 163.dp, max = if (single) 46.dp else 260.dp).clip(RoundedCornerShape(14.dp)).background(Bg).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 11.dp), contentAlignment = if (single) Alignment.CenterStart else Alignment.TopStart) { inner() } },
 )
-
-@Composable
-private fun SheetPill(text: String, main: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(
-    modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(15.dp)).background(if (main) Pill else Card2).pressable(label = text, onClick = onClick).semantics { role = Role.Button },
-    contentAlignment = Alignment.Center,
-) { Text(text, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = if (main) OnPill else TextHi) }

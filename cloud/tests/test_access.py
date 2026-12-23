@@ -242,7 +242,11 @@ def test_doubts_and_numbers_on_your_own_profile(town):
     before = owner.get("/me/doubts").json()["total"]
     r = reader.post(f"/publications/{pid}/discussions", {"passage": "b0", "text": "Is it six every day?"})
     assert r.status_code == 201
+    at = reader.get("/me/profile").json().get("username")
+    said = owner.get(f"/publications/{pid}/discussions").json()["items"]
+    assert r.json()["discussion"]["username"] == at and said[-1]["username"] == at  # shown as @username
     mine = owner.get("/me/doubts").json()
+    assert at and mine["items"][0]["username"] == at
     assert mine["total"] == before + 1 and mine["items"][0]["community_id"] == cid and mine["items"][0]["answer"] is None
     assert reader.get("/me/doubts").json()["items"] == []
     row = next(x for x in owner.get("/me/analytics").json()["communities"] if x["id"] == cid)

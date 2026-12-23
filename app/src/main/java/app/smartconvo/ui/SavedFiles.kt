@@ -37,7 +37,9 @@ import kotlinx.coroutines.delay
  */
 data class SavedFile(val id: String, val name: String, val type: String, val community: String, val savedAtMillis: Long, val docId: String? = null,
     /** "Web page", "Python" or "Picture"; empty for a document. */
-    val what: String = "")
+    val what: String = "",
+    /** Its maker removed it: the time its row goes too. Null for a file that is still there. */
+    val leavesAtMillis: Long? = null)
 
 /** The short message at the bottom of the app after a bookmark changes, with Undo. One at a time. */
 object UndoNote {

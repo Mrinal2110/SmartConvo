@@ -28,7 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.smartconvo.ui.ds
 import app.smartconvo.R
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.KitIconButton
@@ -111,16 +111,16 @@ private fun FilePage(
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             KitIconButton(R.drawable.nk_back, "Back", size = 20, onClick = back)
             Column(Modifier.weight(1f)) {
-                Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, fontSize = 15.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (line.startsWith("Bookmarked")) Icon(painterResource(R.drawable.nk_save_on), null, Modifier.padding(end = 4.dp).size(12.dp), tint = Muted)
-                    Text(line, fontSize = 12.5.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(line, fontSize = 12.5.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box { KitIconButton(R.drawable.nk_more, "Options for $name", size = 20) { options = true }; menu(options) { options = false } }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) { FileStage(file, 1f, maxWidth, maxHeight, name, Modifier.fillMaxSize()) }
-        if (file.pageCount > 1) Text("${file.pager.currentPage + 1} of ${file.pageCount}", fontSize = 13.sp, color = Muted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp))
+        if (file.pageCount > 1) Text("${file.pager.currentPage + 1} of ${file.pageCount}", fontSize = 13.ds, color = Muted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp))
     }
 }
 

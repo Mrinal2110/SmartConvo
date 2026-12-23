@@ -260,7 +260,7 @@ internal fun PublicationRow(p: Publication, note: String? = null, onClick: () ->
         Column(Modifier.weight(1f)) {
             if (p.pinnedUntil != null) Text("PINNED", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GoldText, letterSpacing = 1.sp)
             Text(p.title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val line = note ?: p.description.ifEmpty { "${p.communityName} · ${ago(p.publishedAt)}" }
+            val line = note ?: p.description.ifEmpty { "${p.byline} · ${ago(p.publishedAt)}" }
             Text(line, fontSize = 14.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
     }

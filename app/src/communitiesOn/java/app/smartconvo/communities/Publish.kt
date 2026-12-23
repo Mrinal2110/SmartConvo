@@ -313,7 +313,7 @@ internal fun PublishPage(host: CommunitiesHost, arg: String) {
         if (published != null) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Cover(published, Modifier.width(150.dp).height(214.dp))
-                Text("Uploaded to ${published.communityName.ifEmpty { current?.name.orEmpty() }}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp), textAlign = TextAlign.Center)
+                Text("Uploaded to ${published.byline.ifEmpty { current?.name.orEmpty() }}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp), textAlign = TextAlign.Center)
                 Text(if (notify) "Followers see it under Community > Following and get a notification. Home shows it to people whose hashtags match."
                     else "Followers see it under Community > Following. Home shows it to people whose hashtags match.", color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
                 if (published.hashtags.isNotEmpty()) Text(hashtagLine(published.hashtags), fontSize = 13.sp, color = GoldText, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))

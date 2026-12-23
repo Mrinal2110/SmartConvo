@@ -46,7 +46,7 @@ class SharePostTest {
     private lateinit var vm: AppViewModel
     private var gone = false
 
-    private fun post(id: String, say: String) = JSONObject().put("id", id).put("community_id", "c$id").put("community_handle", "h").put("community_name", "Meera Iyer")
+    private fun post(id: String, say: String) = JSONObject().put("id", id).put("community_id", "c$id").put("community_handle", "meera_iyer").put("personal", true).put("community_name", "Meera Iyer")
         .put("title", "Boats").put("description", say).put("kind", "file").put("mime", "image/png").put("size", 9).put("status", "ready")
         .put("published_at", java.time.Instant.now().minusSeconds(if (id.endsWith("2")) 90_000 else 9_000).toString()).put("hashtags", JSONArray().put("art"))
         .put("files", JSONArray().put(JSONObject().put("index", 0).put("name", "Boats").put("mime", "image/png").put("size", 9)))

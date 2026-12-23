@@ -86,7 +86,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.smartconvo.ui.ds
 import app.smartconvo.R
 import app.smartconvo.engine.library.Hashtags
 import app.smartconvo.ui.Bg
@@ -167,7 +167,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
         KitTop("New post", { host.back() }, subtitle = post.community?.takeIf { mine.isEmpty() }?.let { Seen.communities[it]?.name }, edge = 18.dp)
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             ConfirmEmailBanner()
-            if (fromDraft != null && post.items.isEmpty()) Text("Choose the files again to finish this post.", fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
+            if (fromDraft != null && post.items.isEmpty()) Text("Choose the files again to finish this post.", fontSize = 15.ds, color = Muted, modifier = Modifier.padding(top = 8.dp))
             if (mine.isNotEmpty()) {
                 Label("Post to", Modifier.padding(top = 10.dp, bottom = 8.dp))
                 Choices(mine.map { it.name } + "Your page", mine.indexOfFirst { it.id == post.community }.let { if (it < 0) mine.size else it }) { if (!busy) post.into(mine.getOrNull(it)?.id) }
@@ -180,7 +180,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
             FilesRow(host, busy, reading, onPick = { picker.launch(arrayOf("*/*")) })
             if (post.several && post.items.any { runsCode(it.file.ending) || it.file.ending == "css" }) Text(
                 if (post.needsMain) "This has code. Tap the main file, the one that opens first." else "${post.lead?.name} opens first.",
-                fontSize = 13.5.sp, lineHeight = 19.sp, color = if (post.needsMain) TextHi else Muted, fontWeight = if (post.needsMain) FontWeight.SemiBold else FontWeight.Normal,
+                fontSize = 13.5.ds, lineHeight = 19.ds, color = if (post.needsMain) TextHi else Muted, fontWeight = if (post.needsMain) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
             Label("Description", Modifier.padding(top = 20.dp, bottom = 8.dp))
@@ -203,7 +203,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
             }
             if (post.step == PostStep.SENDING) Box(
                 Modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).background(Card2).pressable(label = "Cancel") { post.reset() }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center,
-            ) { Text("Cancel", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = TextHi) }
+            ) { Text("Cancel", fontSize = 14.5.ds, fontWeight = FontWeight.SemiBold, color = TextHi) }
         }
     }
 }
@@ -228,7 +228,7 @@ private fun asks(ending: String?): String = when {
 }
 
 @Composable
-private fun Label(text: String, modifier: Modifier = Modifier) = Text(text, modifier, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
+private fun Label(text: String, modifier: Modifier = Modifier) = Text(text, modifier, fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
 
 @Composable
 private fun WhatFits() = Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -237,8 +237,8 @@ private fun WhatFits() = Column(Modifier.padding(bottom = 14.dp), verticalArrang
         "Code" to "Python, JSON", "Other files" to "We look at these before they go up", "Limit" to "${Api.MAX_FILES} files, 25 MB each",
     ).forEach { (what, which) ->
         Row(Modifier.semantics(mergeDescendants = true) {}) {
-            Text(what, Modifier.width(112.dp), fontSize = 13.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
-            Text(which, Modifier.weight(1f), fontSize = 13.5.sp, lineHeight = 19.sp, color = Muted)
+            Text(what, Modifier.width(112.dp), fontSize = 13.5.ds, lineHeight = 19.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
+            Text(which, Modifier.weight(1f), fontSize = 13.5.ds, lineHeight = 19.ds, color = Muted)
         }
     }
 }
@@ -261,7 +261,7 @@ private fun FilesRow(host: CommunitiesHost, busy: Boolean, reading: Boolean, onP
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(painterResource(R.drawable.nk_plus), null, Modifier.size(26.dp), tint = TextHi)
-                Text(if (reading) "Reading your files" else "Add your files", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
+                Text(if (reading) "Reading your files" else "Add your files", fontSize = 16.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
             }
             add()
         }
@@ -291,9 +291,9 @@ private fun FilesRow(host: CommunitiesHost, busy: Boolean, reading: Boolean, onP
                             if (main) Row(
                                 Modifier.align(Alignment.BottomStart).padding(7.dp).clip(RoundedCornerShape(9.dp)).background(Pill).padding(start = 6.dp, end = 9.dp, top = 4.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) { Icon(painterResource(R.drawable.nk_check), null, Modifier.size(13.dp), tint = OnPill); Text("Main", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = OnPill) }
+                            ) { Icon(painterResource(R.drawable.nk_check), null, Modifier.size(13.dp), tint = OnPill); Text("Main", fontSize = 12.ds, fontWeight = FontWeight.SemiBold, color = OnPill) }
                         }
-                        Text(item.name, fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+                        Text(item.name, fontSize = 12.5.ds, lineHeight = 17.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
                     }
                     if (!busy) Box(
                         Modifier.align(Alignment.TopEnd).offset(7.dp, (-3).dp).size(44.dp).clip(CircleShape).pressable(label = "Take out ${item.name}") { post.remove(item) }.semantics { contentDescription = "Take out ${item.name}"; role = Role.Button },
@@ -320,7 +320,7 @@ private fun AddMenu(host: CommunitiesHost, open: Boolean, onClose: () -> Unit, o
         SpaceFiles.rows.filter { it.from == null }.map { Triple(it.id, it.name, it.at) }).filter { it.first !in here && it.first !in Posted.of }.sortedByDescending { it.third }.take(6)
     DropdownMenu(open, onClose, containerColor = Card, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(min = 210.dp, max = 290.dp)) {
         @Composable fun row(text: String, icon: Int, go: () -> Unit) = DropdownMenuItem(
-            { Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            { Text(text, fontSize = 15.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             { onClose(); go() }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = TextHi) },
         )
         row("From this phone", R.drawable.nk_up, onPick)
@@ -337,7 +337,7 @@ private fun AddMenu(host: CommunitiesHost, open: Boolean, onClose: () -> Unit, o
 private fun Words(value: String, onChange: (String) -> Unit, hint: String) {
     var on by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
-    val style = TextStyle(fontSize = 16.sp, lineHeight = 23.sp, color = TextHi, fontFamily = app.smartconvo.ui.Serif)
+    val style = TextStyle(fontSize = 16.ds, lineHeight = 23.ds, color = TextHi, fontFamily = app.smartconvo.ui.Serif)
     BasicTextField(
         value, onChange, Modifier.fillMaxWidth().onFocusChanged { on = it.isFocused }.semantics { contentDescription = "Description" }, textStyle = style, minLines = 3, cursorBrush = SolidColor(TextHi),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -360,7 +360,7 @@ private fun TagsSection(still: Boolean) {
         Rise(1, still) {
             Text(
                 if (full) "Take one out to add your own." else if (post.tags.isEmpty()) "Add at least one, so people can find it." else "Found in your files. Take out any, or add your own.",
-                fontSize = 13.5.sp, lineHeight = 19.sp, color = Muted, modifier = Modifier.padding(top = 2.dp, bottom = 11.dp),
+                fontSize = 13.5.ds, lineHeight = 19.ds, color = Muted, modifier = Modifier.padding(top = 2.dp, bottom = 11.dp),
             )
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -371,7 +371,7 @@ private fun TagsSection(still: Boolean) {
                             Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(Card2).pressable(label = "Take out ${Keywords.tag(t)}") { post.cutTag(t) }.padding(start = 13.dp, end = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
-                            Text(Keywords.tag(t), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1)
+                            Text(Keywords.tag(t), fontSize = 14.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1)
                             Icon(painterResource(R.drawable.nk_close), null, Modifier.size(14.dp), tint = Muted)
                         }
                     }
@@ -387,7 +387,7 @@ private fun TagField() {
     var typed by rememberSaveable { mutableStateOf("") }
     var on by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(13.dp)
-    val style = TextStyle(fontSize = 16.sp, color = TextHi, fontFamily = app.smartconvo.ui.Serif)
+    val style = TextStyle(fontSize = 16.ds, color = TextHi, fontFamily = app.smartconvo.ui.Serif)
     fun put() {
         if (typed.isBlank()) return
         if (NewPost.addTag(typed)) typed = "" else UndoNote.show("One to three words in English letters and numbers")
@@ -423,7 +423,7 @@ private fun RowScope.GoButton(still: Boolean, enabled: Boolean, onClick: () -> U
     val fill by animateFloatAsState(post.progress, if (still || post.progress == 0f) snap() else tween(150, easing = LinearEasing), label = "sent")
     @Composable fun face(on: Color) = Row(Modifier.fillMaxSize(), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         if (post.step == PostStep.SENT) Icon(painterResource(R.drawable.nk_check), null, Modifier.size(19.dp), tint = on)
-        Text(says, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = on, maxLines = 1, style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+        Text(says, fontSize = 16.ds, fontWeight = FontWeight.SemiBold, color = on, maxLines = 1, style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
     }
     Box(
         Modifier.weight(1f).height(52.dp).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.clip(RoundedCornerShape(16.dp)).background(if (sending) TextHi.copy(alpha = 0.13f).compositeOver(Bg) else Pill)
@@ -459,8 +459,8 @@ internal fun PostingLine(left: Posting.Left, still: Boolean, onAgain: () -> Unit
     ) {
         TypeTile(left.type)
         Column(Modifier.weight(1f)) {
-            Text(if (failed) "Couldn't post" else if (Posting.state == Posting.State.DONE) "Posted" else "Posting", fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = TextHi)
-            Text(if (failed) "${Posting.problem.trimEnd('.')}. Tap to open it again." else left.description, fontSize = 12.5.sp, lineHeight = 17.sp, color = Muted, maxLines = if (failed) 3 else 1, overflow = TextOverflow.Ellipsis)
+            Text(if (failed) "Couldn't post" else if (Posting.state == Posting.State.DONE) "Posted" else "Posting", fontSize = 14.ds, lineHeight = 18.ds, fontWeight = FontWeight.SemiBold, color = TextHi)
+            Text(if (failed) "${Posting.problem.trimEnd('.')}. Tap to open it again." else left.description, fontSize = 12.5.ds, lineHeight = 17.ds, color = Muted, maxLines = if (failed) 3 else 1, overflow = TextOverflow.Ellipsis)
         }
         if (Posting.state == Posting.State.DONE) Icon(painterResource(R.drawable.nk_check), null, Modifier.size(22.dp), tint = TextHi)
     }
@@ -471,4 +471,4 @@ internal fun PostingLine(left: Posting.Left, still: Boolean, onAgain: () -> Unit
 internal fun TypeTile(type: String, modifier: Modifier = Modifier, wide: androidx.compose.ui.unit.Dp = 28.dp, high: androidx.compose.ui.unit.Dp = 34.dp, size: Float = 9f) = Box(
     modifier.size(wide, high).clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, bottomEnd = 5.dp, topEnd = 9.dp)).background(Card2).border(1.dp, Line, RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, bottomEnd = 5.dp, topEnd = 9.dp)),
     contentAlignment = Alignment.Center,
-) { Text(type, fontSize = size.sp, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, softWrap = false) }
+) { Text(type, fontSize = size.ds, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 1, softWrap = false) }

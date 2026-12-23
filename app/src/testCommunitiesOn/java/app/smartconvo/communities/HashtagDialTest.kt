@@ -46,7 +46,7 @@ class HashtagDialTest {
 
     private val names = listOf("short stories", "art", "mini tools", "budget", "python", "comics", "housing", "exams", "recipes")
     private val more = listOf("apps", "small projects", "made by me", "calculators", "interactive", "websites", "code") // the third post has eight
-    private fun post(i: Int, tag: String) = JSONObject().put("id", "p$i").put("community_id", "c$i").put("community_handle", "c$i").put("community_name", "Person $i")
+    private fun post(i: Int, tag: String) = JSONObject().put("id", "p$i").put("community_id", "c$i").put("community_handle", "person_$i").put("community_name", "Person $i").put("personal", true)
         .put("title", "File $i").put("description", "Post number $i, with something to read in it.").put("kind", "file").put("mime", "application/pdf").put("size", 4000).put("pages", 3)
         .put("status", "published").put("published_at", java.time.Instant.now().minusSeconds(i * 3600L).toString()).put("allow_saving", true).put("useful", 3).put("reposts", 1)
         .put("hashtags", JSONArray().put(tag).apply { if (i == 2) more.forEach(::put) }).put("matched", JSONArray())

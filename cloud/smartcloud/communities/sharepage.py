@@ -8,6 +8,7 @@ that never existed. Search engines are asked to leave it alone: a link is for th
 
 import html
 import re
+from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
@@ -20,8 +21,9 @@ from .social import COVER_MAX, COVER_MIME
 router = APIRouter()
 
 PACKAGE = "app.smartconvo"
+FONTS = ("headline", "regular", "semibold")
 SAFE = {
-    "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; "
+    "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; "
                                "frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex",
 }
@@ -42,13 +44,16 @@ LOGO = (
     '</svg>'
 )
 STYLE = """
-:root{color-scheme:light dark;--bg:#fff;--fg:#0a0a0a;--mut:#6b6b6b;--card:#f2f2f2;--on:#fff}
+:root{color-scheme:light dark;--bg:#fafafa;--fg:#0a0a0a;--mut:#6b6b6b;--card:#f2f2f2;--on:#fff}
 @media(prefers-color-scheme:dark){:root{--bg:#0b0b0b;--fg:#f5f5f5;--mut:#a0a0a0;--card:#1c1c1c;--on:#0a0a0a}}
-body{font:14px/1.45 system-ui,sans-serif;max-width:420px;margin:0 auto;padding:4px 24px 32px;color:var(--fg);background:var(--bg)}
+@font-face{font-family:Headline;src:url(/p-font/headline.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Geist;font-weight:400;src:url(/p-font/regular.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Geist;font-weight:600;src:url(/p-font/semibold.woff2) format("woff2");font-display:swap}
+body{font:14px/1.45 Geist,system-ui,sans-serif;max-width:420px;margin:0 auto;padding:4px 24px 32px;color:var(--fg);background:var(--bg)}
 .logo{display:block;height:24px;width:auto;margin:20px 0 16px}
 .still{display:grid;place-items:center;width:240px;height:320px;border-radius:14px;background:var(--card);object-fit:cover;
 font-size:20px;font-weight:700;color:var(--mut)}
-h1{margin:18px 0 10px;font-size:24px;line-height:1.15;overflow-wrap:anywhere}
+h1{margin:18px 0 10px;font:700 24px/1.12 Headline,system-ui,sans-serif;overflow-wrap:anywhere}
 .by{display:flex;justify-content:space-between;gap:12px;margin:0}.by b{font-weight:600}.by span,.files,.note{color:var(--mut)}
 .files{margin:4px 0 20px;overflow-wrap:anywhere}
 .open{display:grid;place-items:center;min-height:52px;border-radius:15px;background:var(--fg);color:var(--on);font-weight:600;font-size:15px;
@@ -96,7 +101,7 @@ def post_page(pid: str, request: Request, app: str = "") -> HTMLResponse:
     say = html.escape
     files = [f for f in files_out(p) if not f["gone"]]
     words = say(p.get("description") or p["title"])
-    maker = say(p.get("community_name") or "")
+    maker = say(f"@{p['community_handle']}" if p.get("personal") and p.get("community_handle") else p.get("community_name") or "")
     tags = p.get("hashtags") or []
     kind = say(KINDS.get(p.get("mime"), "Picture" if (p.get("mime") or "").startswith("image/") else "File"))
     still = f"/p/{pid}/still"
@@ -113,6 +118,15 @@ def post_page(pid: str, request: Request, app: str = "") -> HTMLResponse:
         button = f'<a class="open" href="{say(_open_link(pid, request))}">Open in dore</a>'
     return _html(words, f'{picture}<h1>{words}</h1><p class="by"><b>{maker}</b>{f"<span>{say(_tag(tags[0]))}</span>" if tags else ""}</p>'
                         f'<p class="files">{count}</p>{button}', head)
+
+
+@router.get("/p-font/{name}.woff2")
+def page_font(name: str) -> Response:
+    """The page's own type, so it needs no other site. The same files as in the app (docs/third-party)."""
+    if name not in FONTS:
+        raise HTTPException(404, "not found")
+    return Response((Path(__file__).parent / "fonts" / f"{name}.woff2").read_bytes(), media_type="font/woff2",
+                    headers={"Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/p/{pid}/still")

@@ -161,7 +161,7 @@ class NewPostTest {
         tap("Post"); wait(8); shot("posting")
         rule.onNodeWithText("Posting").assertExists()
         later(1600); later(700); shot("posted")
-        rule.onNodeWithText("Arvind Bhaskar").assertExists()
+        rule.onNodeWithText("@arvind").assertExists()
         val said = asked.last { it.second.endsWith("/publish") }.third!!
         assertEquals("tara turns five", said.getJSONArray("hashtags").getString(0)); assertEquals("tara turns five", said.getString("my_hashtag"))
         assertTrue(NewPost.items.isEmpty())

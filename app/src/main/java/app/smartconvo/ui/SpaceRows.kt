@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
@@ -46,7 +47,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.smartconvo.R
 import kotlinx.coroutines.launch
 
@@ -59,23 +59,24 @@ data class SpaceItem(val id: String, val name: String, val type: String, val wha
 /** What My Space says about who can see one of the person's own files. */
 internal fun standing(posted: Boolean) = if (posted) "Posted. Anyone can open it." else "Only you can see this."
 
-/** A file in My Space that isn't one of dore's documents: the person's own, or one they bookmarked ([bookmark]). */
+/** A file in My Space that isn't one of dore's documents: the person's own, or one they bookmarked ([bookmark]). [leaving]: its maker
+ *  removed it, and [line] says how long it stays in the list. */
 @Composable
-internal fun SpaceRow(name: String, type: String, line: String, bookmark: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit, menu: @Composable (open: Boolean, onClose: () -> Unit) -> Unit) {
+internal fun SpaceRow(name: String, type: String, line: String, bookmark: Boolean, modifier: Modifier = Modifier, leaving: Boolean = false, onClick: () -> Unit, menu: @Composable (open: Boolean, onClose: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(
         modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(18.dp)).pressable(label = "Open $name", onClick = onClick).padding(end = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TypeSquare(type)
-        Column(Modifier.weight(1f).padding(start = 11.dp, top = 8.dp, bottom = 8.dp)) {
-            Text(name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (bookmark) Icon(painterResource(R.drawable.nk_save_on), null, Modifier.padding(end = 4.dp).size(13.dp), tint = Muted)
-                Text(line, fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TypeSquare(type, Modifier.alpha(if (leaving) 0.55f else 1f))
+        Column(Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
+            Text(name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 14.5.ds, lineHeight = 19.ds, color = if (leaving) TextHi.copy(alpha = 0.55f) else TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (bookmark) Icon(painterResource(R.drawable.nk_save_on), null, Modifier.padding(end = 4.dp).size(12.dp), tint = Muted)
+                Text(line, fontSize = 12.ds, lineHeight = 16.ds, fontWeight = if (leaving) FontWeight.Medium else FontWeight.Normal, color = if (leaving) Leaving else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Box { KitIconButton(R.drawable.nk_more, "Options for $name", size = 18) { open = true }; menu(open) { open = false } }
+        Box { KitIconButton(R.drawable.nk_more, "Options for $name", size = 20) { open = true }; menu(open) { open = false } }
     }
 }
 
@@ -86,14 +87,14 @@ internal class RowAction(val icon: Int, val label: String, val run: () -> Unit)
 internal fun RowMenu(open: Boolean, onClose: () -> Unit, name: String, what: String, seen: String?, actions: List<RowAction>, onHeldDelete: (() -> Unit)? = null) {
     DropdownMenu(open, onClose, containerColor = Card, shape = RoundedCornerShape(18.dp), modifier = Modifier.widthIn(min = 220.dp, max = 290.dp)) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp).semantics(mergeDescendants = true) {}) {
-            Text(name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(what, fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
-            if (seen != null) Text(seen, fontSize = 13.sp, color = Muted)
+            Text(name, fontSize = 14.ds, lineHeight = 20.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(what, fontSize = 12.5.ds, lineHeight = 18.ds, color = Muted, modifier = Modifier.padding(top = 2.dp))
+            if (seen != null) Text(seen, fontSize = 12.5.ds, lineHeight = 18.ds, color = Muted)
         }
         HorizontalDivider(thickness = 0.5.dp, color = Line)
         actions.forEach { a ->
             DropdownMenuItem(
-                { Text(a.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = TextHi) }, { onClose(); a.run() },
+                { Text(a.label, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi) }, { onClose(); a.run() },
                 leadingIcon = { Icon(painterResource(a.icon), null, Modifier.size(20.dp), tint = TextHi) },
             )
         }
@@ -131,6 +132,6 @@ private fun HoldRow(label: String, name: String, onHeld: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.nk_trash), null, Modifier.size(20.dp), tint = ink)
-        Text(says, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = ink, modifier = Modifier.padding(start = 15.dp))
+        Text(says, fontSize = 14.ds, fontWeight = FontWeight.Medium, color = ink, modifier = Modifier.padding(start = 15.dp))
     }
 }

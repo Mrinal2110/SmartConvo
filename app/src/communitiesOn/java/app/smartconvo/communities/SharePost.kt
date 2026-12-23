@@ -34,13 +34,15 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.smartconvo.ui.ds
 import app.smartconvo.BuildConfig
 import app.smartconvo.R
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Panel
+import app.smartconvo.ui.PanelButton
+import app.smartconvo.ui.PanelTitle
 import app.smartconvo.ui.Pill
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.Type
@@ -69,40 +71,34 @@ internal object Arrived {
 internal fun SharePanel(p: Publication, onClose: () -> Unit) {
     val context = LocalContext.current
     val link = linkOf(p)
-    Panel(onDismissRequest = onClose) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
-            Text("Share this post", style = Type.title)
+    Panel(onDismissRequest = onClose, grip = false) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 26.dp)) {
+            PanelTitle("Share this post")
             Text(
-                link.substringAfter("://"), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = TextHi,
-                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card2).padding(horizontal = 14.dp, vertical = 13.dp),
+                link.substringAfter("://"), fontSize = 14.5.ds, fontWeight = FontWeight.SemiBold, color = TextHi,
+                modifier = Modifier.padding(top = 8.dp, bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card2).padding(horizontal = 14.dp, vertical = 13.dp),
             )
-            Text("Anyone can open it, even without the app.", fontSize = 14.sp, color = Muted)
+            Text("Anyone can open it, even without the app.", fontSize = 14.ds, color = Muted)
             Row(Modifier.padding(top = 14.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Choice("Copy link", main = true) {
+                PanelButton("Copy link", main = true, Modifier.weight(1f).heightIn(min = 48.dp)) {
                     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Link to a post on dore", link))
                     onClose(); UndoNote.show("Link copied")
                 }
-                Choice("Send to an app", main = false) {
+                PanelButton("Send to an app", main = false, Modifier.weight(1f).heightIn(min = 48.dp)) {
                     onClose()
                     runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null)) }
                 }
             }
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).pressable(label = "See the page it opens") {
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).pressable(label = "See the page it opens") {
                     onClose()
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE)) }.onFailure { UndoNote.show("This phone has no browser to show it") }
                 }.semantics { role = Role.Button },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("See the page it opens", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.weight(1f))
+                Text("See the page it opens", fontSize = 15.ds, fontWeight = FontWeight.Medium, color = TextHi, modifier = Modifier.weight(1f))
                 Icon(painterResource(R.drawable.nk_next), null, Modifier.size(20.dp), tint = Muted)
             }
         }
     }
 }
-
-@Composable
-private fun RowScope.Choice(text: String, main: Boolean, onClick: () -> Unit) = Box(
-    Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(15.dp)).background(if (main) Pill else Card2).pressable(label = text, onClick = onClick).semantics { role = Role.Button },
-    contentAlignment = Alignment.Center,
-) { Text(text, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = if (main) OnPill else TextHi) }

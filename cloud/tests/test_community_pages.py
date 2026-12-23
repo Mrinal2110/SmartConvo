@@ -537,6 +537,14 @@ def test_a_deleted_file_leaves_the_post(club):
     assert reader.get(f"/publications/{pid}").status_code == 200  # the post is still there
     assert owner.get("/me/totals").json()["community"]["files"] == before - 1
     assert owner.delete(f"/publications/{pid}/files/1").status_code == 200 and saved() == []
+    # My Space keeps the names for a day, with who removed them and when the row goes.
+    leaving = lambda: {i["file"]: i for i in reader.get("/me/saves").json()["leaving"] if i["id"] == pid}  # noqa: E731
+    assert {k: v["name"] for k, v in leaving().items()} == {0: "Tide table", 1: "Harbour"} and leaving()[1]["until"] > leaving()[1]["saved_at"]
+    assert owner.get("/me/saves").json()["leaving"] == []  # only for the person who bookmarked them
+    assert reader.delete(f"/publications/{pid}/save?file=0").status_code == 200 and list(leaving()) == [1]
+    ref = club["be"].db.collection("publications").document(pid)
+    ref.update({"files_gone.f1": ref.get().to_dict()["files_gone"]["f1"] - timedelta(hours=25)})
+    assert leaving() == {}
     assert reader.get(f"/publications/{pid}").status_code == 200
     assert owner.delete(f"/publications/{pid}").status_code == 200  # and the whole post can still go
 

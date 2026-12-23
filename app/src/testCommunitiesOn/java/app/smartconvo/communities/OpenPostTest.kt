@@ -121,7 +121,7 @@ class OpenPostTest {
     @Test fun aStoryOpensSmallThenFills() {
         show(); open("Details of The last tea stall")
         shot("story-small")
-        rule.onNode(hasLabel("Open Ananya Rao")).assertExists()
+        rule.onNode(hasLabel("Open @ananya.rao")).assertExists()
         rule.onNodeWithContentDescription("Full screen").performClick()
         wait(1); wait(1); shot("story-growing"); wait(6); shot("story-full")
         rule.onNodeWithContentDescription("Back").performClick(); wait(8)
@@ -146,7 +146,7 @@ class OpenPostTest {
 
     @Test fun followAndClose() {
         show(); open("Details of The last tea stall")
-        rule.onNode(hasLabel("Follow Ananya Rao")).performClick(); wait(3)
+        rule.onNode(hasLabel("Follow @ananya.rao")).performClick(); wait(3)
         assertTrue(asked.any { it == "PUT /people/ananya.rao/follow" })
         rule.onNodeWithText("Following").assertExists()
         rule.onNodeWithContentDescription("Close").performClick(); wait()

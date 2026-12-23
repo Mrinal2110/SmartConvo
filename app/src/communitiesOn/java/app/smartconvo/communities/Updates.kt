@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.smartconvo.ui.ds
 import androidx.core.content.FileProvider
 import app.smartconvo.BuildConfig
 import kotlinx.coroutines.launch
@@ -125,9 +124,8 @@ internal object Updates {
                 }
             }.padding(vertical = 10.dp),
         ) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = app.smartconvo.ui.Serif, color = app.smartconvo.ui.TextHi)
-            Text(detail, fontSize = 13.sp, color = app.smartconvo.ui.Muted)
+            Text(title, fontSize = 15.ds, lineHeight = 21.ds, fontWeight = FontWeight.Medium, color = app.smartconvo.ui.TextHi)
+            Text(detail, fontSize = 13.ds, lineHeight = 18.ds, color = app.smartconvo.ui.Muted)
         }
-        HorizontalDivider(color = app.smartconvo.ui.Line.copy(alpha = 0.6f), thickness = 0.5.dp)
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.smartconvo.ui.ds
 import app.smartconvo.R
 import app.smartconvo.engine.BlockKind
 import app.smartconvo.engine.DocumentRevision
@@ -122,16 +124,17 @@ private val READ_KINDS = setOf(BlockKind.PARAGRAPH, BlockKind.HEADING, BlockKind
 /** A table as wide as its columns need; wider than the page, it slides sideways by itself. */
 @Composable
 private fun TableView(t: Piece.Table) {
-    val line = app.smartconvo.ui.Line
+    val line = if (app.smartconvo.ui.Colors.p.dark) app.smartconvo.ui.Line else Color(0xFFAAAABB)
     val widths = remember(t) { t.rows[0].indices.map { c -> (t.rows.maxOf { it[c].length }.coerceIn(4, 24) * 8 + 24).dp } }
     Column(
-        Modifier.padding(vertical = 10.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()).clip(RoundedCornerShape(12.dp)).border(1.dp, line, RoundedCornerShape(12.dp)),
+        Modifier.padding(vertical = 10.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()).border(1.dp, line),
     ) {
         t.rows.forEachIndexed { i, row ->
             if (i > 0) Box(Modifier.width(widths.fold(0.dp) { a, b -> a + b }).height(1.dp).background(line))
-            Row(Modifier.background(if (i < t.head) Card2 else Color.Transparent)) {
+            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
                 row.forEachIndexed { c, cell ->
-                    Text(cell, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (i < t.head) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.width(widths[c]).padding(horizontal = 12.dp, vertical = 9.dp))
+                    if (c > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(line))
+                    Text(cell, fontFamily = BookSerif, fontSize = 13.5.ds, lineHeight = 19.ds, fontWeight = if (i < t.head) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.width(widths[c]).padding(horizontal = 8.dp, vertical = 6.dp))
                 }
             }
         }
@@ -194,7 +197,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
         link?.let { l -> host.vm.document(l.docId)?.let { then(it); return } }
         mem?.let { then(it); return }
         error = null
-        scope.work({ busy = it }, { error = if (it.contains("can't do that", true)) "Follow ${pub.communityName} to read it." else it }) {
+        scope.work({ busy = it }, { error = if (it.contains("can't do that", true)) "Follow ${pub.byline} to read it." else it }) {
             try { mem = openInMemory(pub) } catch (e: app.smartconvo.engine.extract.ImportException) { throw ApiError(0, e.message ?: "Couldn't read it.") }
             then(mem!!)
         }
@@ -213,12 +216,12 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
                 Box {
                     KitIconButton(R.drawable.nk_more, "More") { menu = true }
                     DropdownMenu(menu, { menu = false }, containerColor = Card) {
-                        DropdownMenuItem({ Text("Open ${pub.communityName}") }, { menu = false; host.open("community", pub.communityId) })
+                        DropdownMenuItem({ Text("Open ${pub.byline}") }, { menu = false; host.open("community", pub.communityId) })
                         DropdownMenuItem({ Text(if (listener.speaking) "Stop listening" else "Listen") }, {
                             menu = false
                             if (listener.speaking) listener.stop() else withDoc { d -> listener.play(readable(d).map { it.text }) }
                         })
-                        DropdownMenuItem({ Text("Ask ${pub.communityName} privately") }, { menu = false; privately = "" })
+                        DropdownMenuItem({ Text("Ask ${pub.byline} privately") }, { menu = false; privately = "" })
                         if (community?.isAdmin == true) DropdownMenuItem({ Text("Remove upload", color = Danger) }, {
                             menu = false
                             scope.work({ busy = it }, { error = it }) { Api.withdraw(pub.id); host.back() }
@@ -233,7 +236,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
                 Cover(pub, Modifier.padding(top = 8.dp).shadow(18.dp, RoundedCornerShape(10.dp)).width(176.dp).height(252.dp), showTitle = !pub.hasCover && pub.category != "book", corner = 10)
                 Text(pub.title, style = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 22.dp))
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val bits = listOfNotNull(pub.communityName, if (pub.verified) "verified" else null, pub.pages?.let { "$it pages" } ?: categoryName(pub.category).lowercase())
+                    val bits = listOfNotNull(pub.byline, if (pub.verified) "verified" else null, pub.pages?.let { "$it pages" } ?: categoryName(pub.category).lowercase())
                     Text(bits.joinToString(" · "), fontSize = 15.sp, color = Muted, modifier = Modifier.pressable { host.open("community", pub.communityId) })
                 }
             }
@@ -268,19 +271,19 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
             Text(stats.joinToString(" · "), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 18.dp))
             Text(
                 if (pub.allowSaving) "Save puts the file in My Space without downloading it. Download keeps a copy on this phone, so it also works offline."
-                else "${pub.communityName} keeps this online only, so it can be read and saved but not downloaded.",
+                else "${pub.byline} keeps this online only, so it can be read and saved but not downloaded.",
                 fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp),
             )
         }
     }
-    privately?.let { q -> AskPublisherDialog(Link(pub.id, link?.docId.orEmpty(), pub.sha256, pub.title, pub.communityName), q) { privately = null } }
+    privately?.let { q -> AskPublisherDialog(Link(pub.id, link?.docId.orEmpty(), pub.sha256, pub.title, pub.byline), q) { privately = null } }
     if (reporting) ReportDialog("publication", pub.id) { reporting = false }
 }
 
 /**
- * Kit 13 and 17: the reader. Book serif on the page, a small discussion mark beside each passage (amber with a
- * count when people are talking about it), and a slim progress line at the foot. Tapping a passage opens its
- * reactions and discussion.
+ * The reader (final design, 23 Dec): the page's own type in a book serif, and a small blue mark with a number beside a passage
+ * people commented on. A passage without comments carries no mark; a tap on any of them opens its comments. A thin line under
+ * the bar shows how far through the file you are.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -299,32 +302,27 @@ internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int
     val page = remember(ordinal, doc) { doc.blocks.firstOrNull { it.ordinal == ordinal }?.locator?.page }
     val paper = app.smartconvo.ui.ReaderPaper; val words = app.smartconvo.ui.ReaderText
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        Column(Modifier.padding(horizontal = 12.dp)) { KitTop(filesOf(p).getOrNull(file)?.name ?: p.title, back, edge = 12.dp, subtitle = (page ?: if (doc.pageCount == null) null else 1)?.let { "Page $it of ${doc.pageCount ?: it} \u00B7 ${p.communityName}" } ?: heading ?: p.communityName) }
-        Hairline()
-        LazyColumn(Modifier.weight(1f).background(paper), state = list, contentPadding = PaddingValues(start = 22.dp, end = 10.dp, top = 16.dp, bottom = 24.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp)) { KitTop(filesOf(p).getOrNull(file)?.name ?: p.title, back, edge = 12.dp, subtitle = (page ?: if (doc.pageCount == null) null else 1)?.let { "Page $it of ${doc.pageCount ?: it} \u00B7 ${p.byline}" } ?: heading ?: p.byline) }
+        val total = doc.pageCount ?: shown.size
+        val now = page ?: (at + 1)
+        Box(Modifier.fillMaxWidth().height(2.dp).semantics { contentDescription = "Page $now of $total" }) {
+            Box(Modifier.fillMaxWidth((now.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f)).height(2.dp).background(TextHi))
+        }
+        LazyColumn(Modifier.weight(1f).background(paper), state = list, contentPadding = PaddingValues(start = 22.dp, end = 6.dp, top = 28.dp, bottom = 40.dp)) {
             items(shown, key = { it.key }) { piece ->
-                if (piece is Piece.Table) { TableView(piece); return@items }
+                if (piece is Piece.Table) { Box(Modifier.padding(start = 6.dp, end = 22.dp)) { TableView(piece) }; return@items }
                 val b = (piece as Piece.Passage).block
-                val s = stats[passageId(file, b.ordinal)]
-                val talk = (s?.discussions ?: 0)
-                Row(Modifier.fillMaxWidth().pressable(label = "Discuss this passage") { open = b }.padding(vertical = 8.dp)) {
-                    if (b.kind == BlockKind.HEADING) Text(b.text, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, color = words, modifier = Modifier.weight(1f).padding(top = 8.dp))
-                    else Text(b.text, fontFamily = BookSerif, fontSize = 19.sp, lineHeight = 29.sp, color = words, modifier = Modifier.weight(1f))
-                    if (p.allowDiscussions && b.kind != BlockKind.HEADING) Column(Modifier.width(34.dp).padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(16.dp), tint = if (talk > 0) app.smartconvo.ui.Gold else Muted.copy(alpha = 0.6f))
-                        if (talk > 0) Text("$talk", fontSize = 11.sp, color = app.smartconvo.ui.Gold)
+                val talk = if (p.allowDiscussions && b.kind != BlockKind.HEADING) stats[passageId(file, b.ordinal)]?.discussions ?: 0 else 0
+                Box(Modifier.fillMaxWidth().padding(bottom = 7.dp).clip(RoundedCornerShape(6.dp)).pressable(label = "Comments on this passage") { open = b }) {
+                    val inside = Modifier.fillMaxWidth().padding(start = 6.dp, top = 6.dp, end = 30.dp, bottom = 6.dp)
+                    if (b.kind == BlockKind.HEADING) Text(b.text, fontFamily = BookSerif, fontWeight = FontWeight.SemiBold, fontSize = 20.ds, lineHeight = 26.ds, color = words, modifier = inside)
+                    else Text(b.text, fontFamily = BookSerif, fontSize = 15.5.ds, lineHeight = 25.7.ds, color = words, modifier = inside)
+                    if (talk > 0) Row(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.nk_chat), null, Modifier.size(13.dp), tint = app.smartconvo.ui.Gold)
+                        Text("$talk", fontSize = 11.ds, lineHeight = 14.ds, fontWeight = FontWeight.SemiBold, color = app.smartconvo.ui.Gold, modifier = Modifier.padding(start = 2.dp))
                     }
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            val total = doc.pageCount ?: shown.size
-            val now = page ?: (at + 1)
-            LinearProgressIndicator(
-                progress = { now.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.weight(1f).height(3.dp).clip(CircleShape),
-                color = Pill, trackColor = Card2, drawStopIndicator = {},
-            )
-            Text("$now / $total", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(start = 14.dp).semantics { contentDescription = "Page $now of $total" })
         }
     }
     open?.let { b ->
@@ -353,7 +351,7 @@ private fun PassageSheet(p: Publication, passage: String, b: app.smartconvo.engi
         }
         Text(b.text.trim(), fontSize = 14.sp, lineHeight = 20.sp, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (!p.allowDiscussions) {
-            Status("${p.communityName} turned discussions off for this upload.")
+            Status("${p.byline} turned discussions off for this upload.")
             return@Column
         }
         // As tall as its comments, up to 58% of the screen with the box under them; after that only the comments scroll (Bru, 22 Dec).
@@ -403,7 +401,7 @@ private fun DiscussionItem(p: Publication, d: Discussion, indent: Boolean, onRep
     Column(Modifier.fillMaxWidth().padding(start = if (indent) 20.dp else 0.dp, top = 10.dp, bottom = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (d.publisher) p.communityName else d.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f, fill = false))
+                Text(if (d.publisher) p.byline else d.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f, fill = false))
                 if (d.publisher) Verified(p.verified)
             }
             Text(ago(d.createdAt), fontSize = 12.5.sp, color = Muted, modifier = Modifier.padding(start = 10.dp))

@@ -81,6 +81,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Settings > Welcome guide: shows it again now (not saved, so it isn't forced on the next start). */
     var welcomeReplay by mutableStateOf(false); private set
     fun replayWelcome() { welcomeReplay = true; welcomed = false }
+    /** Settings > Read aloud: a file in My Space starts reading itself when it opens. */
+    var readAloud by mutableStateOf(prefs.getBoolean("read_aloud", false)); private set
+    fun updateReadAloud(on: Boolean) { readAloud = on; prefs.edit().putBoolean("read_aloud", on).apply() }
     var speechRate by mutableStateOf(prefs.getFloat("speech_rate", 1.0f)); private set
     fun updateSpeechRate(r: Float) { speechRate = r; prefs.edit().putFloat("speech_rate", r).apply() }
     /** dore's voice language (speaking and listening), e.g. "en-IN", "hi-IN", "te-IN". The app's own text follows the phone. */

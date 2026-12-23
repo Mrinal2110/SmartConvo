@@ -185,9 +185,10 @@ def test_home_settings_defaults_and_bounds():
     with pytest.raises(ValueError):
         config.validate("home", {"card_min_dp": 900})
     # 23 Dec: settings the app no longer reads are gone too, and an old stored value never comes back.
-    old = {"led_colours": True, "tile_dp": 46, "show_ask": True, "show_loved": True, "title_sp": 17}
+    old = {"tile_dp": 46, "show_ask": True, "show_loved": True, "title_sp": 17}
     d = config.validate("home", old)
     assert not set(old) & set(d)
+    assert d["led_colours"] is True and config.validate("home", {"led_colours": False})["led_colours"] is False
     # 20 Dec (round 1): the bulb and Repost replace the heart, bookmark icon on; their animation keys are checked.
     assert d["show_useful"] and d["show_repost"] and d["show_bookmark"]
     assert d["fx_on"] and d["fx_particles"] == 14 and d["fx_speed"] == 100 and d["fx_tint"] == "ink"

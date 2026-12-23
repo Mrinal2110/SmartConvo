@@ -162,7 +162,7 @@ type Log = AuditEntry & { group: string };
 const entry = (group: string, action: string, target_kind: string, target_id: string, x: Partial<Log> = {}): Log => ({
   id: crypto.randomUUID(), at: new Date().toISOString(), actor: "d00e5a11", role: "admin", action, target_kind, target_id, reason: "", before: null, after: null, extra: {}, via: "console", group, ...x });
 const audit: Log[] = [
-  entry("app", "settings.update", "config", "home", { at: iso(0.6), before: { headline_sp: 23 }, after: { headline_sp: 21 } }),
+  entry("app", "settings.update", "config", "home", { at: iso(0.6), before: { headline_sp: 21 }, after: { headline_sp: 23 } }),
   entry("content", "moderation.remove", "community", "c1", { at: iso(3), actor: "9e1f22aa", role: "moderator", reason: "spam", before: "active", after: "removed" }),
   entry("app", "settings.update", "config", "switches", { at: iso(3.2), reason: "Testing starts", before: { premium_gate: false }, after: { premium_gate: true } }),
   entry("staff", "staff.grant", "user", "9e1f22aa33", { at: iso(4), after: "moderator" }),
@@ -174,7 +174,7 @@ const settings: Settings = {
   moderation: { auto_hide_reports: 5, new_account_days: 30, strict_after_strikes: 2, communities_total: 3,
     limits_new: { publication: 100, note: 10, comment: 20, report: 10 }, limits_old: { publication: 300, note: 30, comment: 60, report: 30 } },
   switches: { usage_paused: false, publishing_paused: false, premium_gate: true },
-  home: {page_size: 20, pages: 3, preload: 4, pull_refresh: true, pull_dp: 60, hide_head: true, hide_after_dp: 60, show_again_dp: 4, keyword_chips: true, edge_dots: false, lit_by: "visible", chip_sp: 9, chip_opacity: 42, chip_lit_scale: 108, tag_list_speed: 100, side_dp: 32, gap_dp: 14, card_pad_dp: 18, corner_dp: 22, headline_sp: 21, desc_lines: 4, card_min_dp: 0, focus_border: true, show_source: true, show_date: true, show_verified: true, show_pinned: true, show_type_tag: true, show_file_size: true, show_reason: false, mark_keywords: false, show_bookmark: true, show_counts: true, show_char_count: false, show_end: true, post_box: "lines", show_useful: true, show_repost: true, fx_on: true, fx_particles: 14, fx_speed: 100, fx_tint: "ink", fx_hex: "#F5B83D", file_dots: true},
+  home: {page_size: 20, pages: 3, preload: 4, pull_refresh: true, pull_dp: 60, hide_head: true, hide_after_dp: 60, show_again_dp: 4, keyword_chips: true, edge_dots: false, lit_by: "visible", led_colours: true, chip_sp: 9, chip_opacity: 42, chip_lit_scale: 108, tag_list_speed: 100, side_dp: 32, gap_dp: 14, card_pad_dp: 18, corner_dp: 22, headline_sp: 23, desc_lines: 4, card_min_dp: 0, focus_border: true, show_source: true, show_date: true, show_verified: true, show_pinned: true, show_type_tag: true, show_file_size: true, show_reason: false, mark_keywords: false, show_bookmark: true, show_counts: true, show_char_count: false, show_end: true, post_box: "lines", show_useful: true, show_repost: true, fx_on: true, fx_particles: 14, fx_speed: 100, fx_tint: "ink", fx_hex: "#F5B83D", file_dots: true},
   motion: { type_on: true, type_lps: 45, type_max_ms: 1800, plane_ms: 900, plane_close_ms: 900, hide_btn_ms: 2000, space_lines: true,
     row_delay_ms: 55, details_ms: 380, delete_hold_ms: 2000, tag_drift_s: 14 },
   files: { expand_in_space: true, show_opened: true, show_keywords: true, show_top_word: true, show_picture_text: true },

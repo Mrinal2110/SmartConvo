@@ -145,7 +145,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
                         if (files.isNotEmpty()) {
                             line { Overline("Verified") }
                             files.forEach { (p, f) ->
-                                line("v${p.id}|${f.index}") { FileLine(p, f, listOfNotNull(p.communityName, f.pages?.let { count(it, "page") }).joinToString(" · ")) { host.open("publication", p.id) } }
+                                line("v${p.id}|${f.index}") { FileLine(p, f, listOfNotNull(p.byline, f.pages?.let { count(it, "page") }).joinToString(" · ")) { host.open("publication", p.id) } }
                             }
                         }
                         if (d.communities.isNotEmpty()) {
@@ -197,7 +197,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
                         }
                         if (drafts.isNotEmpty()) {
                             line { Overline("Not finished") }
-                            drafts.forEach { p -> line("d" + p.id) { PublicationRow(p, note = "${p.communityName} · tap to finish") { host.open("publish", "${p.communityId}|draft=${p.id}") } } }
+                            drafts.forEach { p -> line("d" + p.id) { PublicationRow(p, note = "${p.byline} · tap to finish") { host.open("publish", "${p.communityId}|draft=${p.id}") } } }
                         }
                     }
                 }
