@@ -58,8 +58,8 @@ class ScreensShotTest {
 
     @Test fun home() { val v = vm(); shot("01-home") { MainScreen(v) } }
     @Test fun space() { val v = vm(); shot("03-my-space") { SpaceScreen(v) {} } }
-    @Test fun talk() { val v = vm(); val id = v.documents.first { it.name.startsWith("Statement") }.docId; shot("06-talk") { FilePlace(v, id, null, startTalk = true, onOpenSource = {}, active = true) } }
-    @Test fun talkLight() { val v = vm(); val id = v.documents.first { it.name.startsWith("Statement") }.docId; shot("06-talk-light", dark = false) { FilePlace(v, id, null, startTalk = true, onOpenSource = {}, active = true) } }
+    @Test fun reader() { val v = vm(); val d = v.documents.first { it.name.startsWith("Statement") }; shot("06-reader") { ReaderScreen(v, d) {} } }
+    @Test fun readerLight() { val v = vm(); val d = v.documents.first { it.name.startsWith("Statement") }; shot("06-reader-light", dark = false) { ReaderScreen(v, d) {} } }
     @Test fun spaceLight() { val v = vm(); shot("03-my-space-light", dark = false) { SpaceScreen(v) {} } }
     @Test fun spaceExpanded() {
         val v = vm()
@@ -97,66 +97,58 @@ class ScreensShotTest {
         }) { SpaceScreen(v) {} }
         rule.onNodeWithText("Statement Nov 23").assertExists(); rule.onNodeWithText("Offer letter ScaleTech").assertDoesNotExist()
     }
-    /** A deleted file and a cleared chat both come back with Undo. */
+    /** A deleted file comes back with Undo. */
     @Test fun undoBringsBack() {
         val v = vm()
-        fun settle(done: () -> Boolean) = repeat(100) { if (!done()) { ShadowLooper.idleMainLooper(); Thread.sleep(30) } }
         val id = v.documents.first { it.name.startsWith("Statement") }.docId
         val back = v.hide(id)
         org.junit.Assert.assertEquals(1, v.documents.size)
         back(); org.junit.Assert.assertEquals(2, v.documents.size)
-        v.chooseScope(Scope.OneDocument(id)); v.ask("What is the closing balance?"); settle { v.chat.isNotEmpty() && !v.busy }
-        val asked = v.chat.size
-        v.clearChatWithUndo(); settle { v.chat.isEmpty() }
-        org.junit.Assert.assertEquals(0, v.chat.size)
-        UndoNote.now!!.undo!!(); settle { v.chat.size == asked }
-        org.junit.Assert.assertEquals(asked, v.chat.size)
     }
     @Test fun r45Settings() { val v = vm(); shot("r45-settings", dark = false) { SettingsScreen(v) {} } }
     @Test fun r46Welcome() { val v = vm(); shot("r46-welcome", dark = false) { WelcomeGuide(v) } }
 
-    @Test fun stackChat() {
-        val v = vm()
-        v.createFolder("Money", v.documents.map { it.docId }.toSet())
-        repeat(40) { if (v.folders.isEmpty()) { ShadowLooper.idleMainLooper(); Thread.sleep(50) } }
-        val f = v.folders.first().id
-        shot("06-stack-chat-light", dark = false) { FilePlace(v, null, f, startTalk = false, onOpenSource = {}, active = true) }
-    }
-    @Test fun settings() { val v = vm(); shot("08-settings", dark = false) { SettingsScreen(v) {} } }
-    @Test fun docChat() {
+    /** Tapping a file reads it, and tapping a tag shows only its files; tapping it again shows them all. */
+    @Test fun tapReadsAndTagFilters() {
         val v = vm()
         val id = v.documents.first { it.name.startsWith("Statement") }.docId
-        v.chooseScope(Scope.OneDocument(id))
-        repeat(20) { ShadowLooper.idleMainLooper(); Thread.sleep(50) }
-        v.ask("What is the closing balance?")
-        repeat(200) { if (v.chat.lastOrNull()?.state != TurnState.DONE) { ShadowLooper.idleMainLooper(); Thread.sleep(50) } }
-        shot("02-doc-chat-light", dark = false) { FilePlace(v, id, null, startTalk = false, onOpenSource = {}, active = true) }
+        v.createFolder("Money", setOf(id))
+        repeat(40) { if (v.folders.isEmpty()) { ShadowLooper.idleMainLooper(); Thread.sleep(50) } }
+        var opened: String? = null
+        shot("06-tag-files-light", dark = false, then = { rule.onNodeWithText("#Money").performClick() }) { SpaceScreen(v) { opened = it } }
+        rule.onNodeWithText("Offer letter ScaleTech").assertDoesNotExist()
+        rule.onNodeWithText("Statement Nov 23").performClick()
+        org.junit.Assert.assertEquals(id, opened)
+        rule.runOnIdle { v.openTag = null }
+        rule.mainClock.advanceTimeBy(800)
+        rule.onNodeWithText("Offer letter ScaleTech").assertExists()
     }
+    /** A page an earlier version saved (a chat) is dropped when dore is brought back, instead of crashing it. */
+    @Test fun oldPagesAreDropped() {
+        for (old in listOf("dore", "doc", "stack", "talk")) org.junit.Assert.assertNull(decodeDest("""{"k":"$old","doc":"d1","stack":"s1"}"""))
+        for (d in listOf(Dest.Tabs, Dest.Settings, Dest.FileView("d1"), Dest.WhatDoreRead("d1"), Dest.Search("space"))) org.junit.Assert.assertEquals(d, decodeDest(encodeDest(d)))
+    }
+    /** Questions saved by an earlier version stay until the person deletes them in Settings. */
+    @Test fun oldChatsStayUntilDeleted() {
+        FakeAndroidKeyStore.install()
+        val store = app.smartconvo.data.SqliteLibraryStore(ApplicationProvider.getApplicationContext<Application>())
+        store.writableDatabase.execSQL("INSERT INTO chats(library_id, scope_key, seq, asked_at, question) VALUES('personal', 'all', 1, 1, 'q')")
+        val v = vm()
+        org.junit.Assert.assertTrue(v.oldChats)
+        v.deleteOldChats()
+        repeat(100) { if (store.hasChats("personal")) { ShadowLooper.idleMainLooper(); Thread.sleep(30) } }
+        org.junit.Assert.assertFalse(store.hasChats("personal")); org.junit.Assert.assertFalse(v.oldChats)
+        org.junit.Assert.assertEquals(2, v.documents.size)
+    }
+    @Test fun settings() { val v = vm(); shot("08-settings", dark = false) { SettingsScreen(v) {} } }
     @Test fun whatDoreRead() {
         val v = vm(); val doc = v.documents.first { it.name.startsWith("Statement") }
-        shot("05-what-dore-read") { ReaderScreen(v, doc, null, facts = FactsHook(v.factsVersion, { v.keyFacts(doc) }, { v.factHistory(doc, it) }, { l, x -> v.correctFact(doc, l, x) }, { v.undoFact(doc, it) }), testing = true) {} }
+        shot("05-what-dore-read") { ReaderScreen(v, doc, testing = true) {} }
     }
-    /** Spotlight: the text view opened from an answer, at the cited passage with the quoted words lit. */
-    @Test fun whatDoreReadAtSource() {
-        val v = vm(); val doc = v.documents.first { it.name.startsWith("Statement") }
-        val b = doc.blocks.first { it.kind == app.smartconvo.engine.BlockKind.PARAGRAPH || it.kind == app.smartconvo.engine.BlockKind.LINE }
-        shot("05b-what-dore-read-source") { ReaderScreen(v, doc, b.ordinal, highlight = 0 until minOf(12, b.text.length)) {} }
-    }
-    private fun lake(h: Hour) {
-        rule.setContent { SmartConvoTheme(false) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size(390.dp, 505.dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalReduceMotion provides true) { Scene(h, androidx.compose.ui.Modifier.size(390.dp, 505.dp)) } } } }
-        repeat(60) { rule.mainClock.advanceTimeBy(100); Thread.sleep(40) }
-        rule.onRoot().captureRoboImage("build/screens/lake-${h.name.lowercase()}.png")
-    }
-    @Test fun lakeMorning() = lake(Hour.MORNING)
-    @Test fun lakeAfternoon() = lake(Hour.AFTERNOON)
-    @Test fun lakeEvening() = lake(Hour.EVENING)
-    @Test fun lakeNight() = lake(Hour.NIGHT)
     // The experiment's screens.
     @Test fun welcome() { val v = vm(); shot("40-welcome-light", dark = false) { WelcomeGuide(v) } }
     @Test fun welcomeDark() { val v = vm(); shot("40-welcome-dark") { WelcomeGuide(v) } }
     @Test fun keywords() { val v = vm(); v.updateKeywords(listOf("water", "exams", "tax")); shot("41-keywords-light", dark = false) { KeywordPicker(v.keywords) { v.updateKeywords(it) } } }
-    @Test fun chatView() { val v = vm(); shot("42-chat-view-light", dark = false) { ChatViewSetting(v, startOpen = true) } }
-    @Test fun chatViewSpotOff() { val v = vm(); v.updateSpotlight(false); shot("42-chat-view-spotlight-off", dark = false) { ChatViewSetting(v, startOpen = true) } }
     @Test fun spaceTags() {
         val v = vm()
         v.createFolder("Money", v.documents.map { it.docId }.toSet())

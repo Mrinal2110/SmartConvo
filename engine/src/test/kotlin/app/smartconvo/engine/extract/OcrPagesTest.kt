@@ -1,10 +1,6 @@
 package app.smartconvo.engine.extract
 
 import app.smartconvo.engine.layout.PageGlyphs
-import app.smartconvo.engine.library.InMemoryStore
-import app.smartconvo.engine.library.Library
-import app.smartconvo.engine.qa.AnswerEngine
-import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -43,23 +39,15 @@ class OcrPagesTest {
         assertTrue(OcrPages.needsOcr(PageGlyphs(595f, 842f, emptyList())))
     }
 
-    @Test fun `answers come from a scanned page once OCR fills it`() {
+    @Test fun `a scanned page is read once OCR fills it`() {
         val words = scannedReceipt()
         val source = PdfTextSource { bytes -> OcrPages.merge(scanSource.read(bytes), mapOf(0 to words)) }
         val doc = Importer.extract("Receipt-scan.pdf", "%PDF-1.4 scan".toByteArray(), source)
         assertTrue(doc.notes.warnings.any { "scan" in it }, doc.notes.toString())
         if (System.getProperty("smartconvo.probeQ") == "ocr") doc.blocks.forEach { println("OCRBLOCK ${it.kind} | ${it.text.replace('\n', '/')}") }
-        val l = Library("personal", InMemoryStore()).also { it.add(doc) }
-        val e = AnswerEngine(l, { LocalDate.of(2026, 12, 12) })
-        val checks = listOf(
-            "what is the receipt number" to "CH-88213",
-            "who is the customer" to "Anil Kapoor",
-            "what is the total" to "5,550",
-            "how much was the cordless drill" to "4,250",
-            "how many days to exchange" to "7 days",
-        )
-        val fails = checks.mapNotNull { (q, want) -> e.ask(q).display.let { if (want in it) null else "$q -> $it [${e.lastRoute}]" } }
-        assertTrue(fails.isEmpty(), fails.joinToString("\n"))
+        val text = doc.blocks.joinToString("\n") { it.text }
+        val missing = listOf("CH-88213", "Anil Kapoor", "5,550", "4,250", "within 7 days").filter { it !in text }
+        assertTrue(missing.isEmpty(), "$missing not in\n$text")
     }
 
     @Test fun `plain text of a scanned page keeps lines`() {
@@ -68,17 +56,12 @@ class OcrPagesTest {
         assertEquals(listOf(1), t.ocrPages)
     }
 
-    @Test fun `an unclear amount is answered with a warning to check the page`() {
+    @Test fun `an unclear amount is noted, and stays as it was read`() {
         val words = scannedReceipt().map { if (it.text == "5,550.00") it.copy(confidence = 0.4f) else it }
         val source = PdfTextSource { bytes -> OcrPages.merge(scanSource.read(bytes), mapOf(0 to words)) }
         val doc = Importer.extract("Receipt-scan.pdf", "%PDF-1.4 scan".toByteArray(), source)
         assertTrue(doc.notes.warnings.any { it.startsWith(OcrPages.UNCLEAR_NOTE) && "5,550.00" in it }, doc.notes.toString())
-        val e = AnswerEngine(Library("personal", InMemoryStore()).also { it.add(doc) }, { LocalDate.of(2026, 12, 12) })
-        val total = e.ask("what is the total").display
-        assertTrue("5,550" in total && "isn't clear" in total && "Show in document" in total, total)
-        // A clear value is stated plainly.
-        val customer = e.ask("who is the customer").display
-        assertTrue("Anil Kapoor" in customer && "isn't clear" !in customer, customer)
+        assertTrue(doc.blocks.any { "5,550.00" in it.text })
     }
 
     @Test fun `a scan that cannot be read says so honestly`() {
@@ -103,13 +86,10 @@ class OcrPagesTest {
         val fixed = OcrRepair.repair(garbled).map { it.text }
         assertTrue("Customer:" in fixed && "Total" in fixed, fixed.toString())
         assertTrue("CH-88218" in fixed, "an unsure ID must stay as read")
-        // Measured: without the repair the misread label leaks into the reply ("The customner is ..."); with it the reply is clean.
-        fun ask(repair: Boolean): String {
+        fun text(repair: Boolean): String {
             val source = PdfTextSource { b -> OcrPages.merge(scanSource.read(b), mapOf(0 to garbled), repair = repair) }
-            val doc = Importer.extract("Receipt-scan.pdf", "%PDF-1.4 scan".toByteArray(), source)
-            return AnswerEngine(Library("personal", InMemoryStore()).also { it.add(doc) }, { LocalDate.of(2026, 12, 12) }).ask("who is the customer").display
+            return Importer.extract("Receipt-scan.pdf", "%PDF-1.4 scan".toByteArray(), source).blocks.joinToString("\n") { it.text }
         }
-        println("OCR repair off: " + ask(false) + " | on: " + ask(true))
-        assertTrue("Anil Kapoor" in ask(true) && "customner" !in ask(true).lowercase(), ask(true))
+        assertTrue("Customner" in text(false) && "Customner" !in text(true) && "Customer" in text(true), text(true))
     }
 }

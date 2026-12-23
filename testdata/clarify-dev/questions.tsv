@@ -1,7 +1,0 @@
-# clarification dev set: written before any run (not sealed). "?" in expected = must ask, not answer.
-q001	ambig	Team-Directory.txt	What is Rao's extension?	Anil&&Kavya
-q002	ambig	Insurance-Summary.txt	When does the policy renew?	Health&&Car&&Home
-q003	ambig	Insurance-Summary.txt	What is the premium?	Health&&Car&&Home
-q004	clear	Team-Directory.txt	What is Kavya Rao's extension?	309
-q005	clear	Insurance-Summary.txt	When does the car policy renew?	15 August
-q006	clear	Team-Directory.txt	When did Deepak join?	2017

@@ -8,19 +8,15 @@ import app.smartconvo.engine.ExtractedDocument
 import app.smartconvo.engine.extract.ImportException
 import app.smartconvo.engine.extract.Importer
 import app.smartconvo.engine.extract.PdfTextSource
-import app.smartconvo.engine.library.InMemoryStore
-import app.smartconvo.engine.library.Library
-import app.smartconvo.engine.qa.AnswerEngine
 import app.smartconvo.ocr.PageOcr
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.LocalDate
 
 /**
  * OCR on a real Android runtime: image-only PDFs (made-up scanned receipts: clean, tilted with a shadow,
  * and a phone photo on a desk) are rendered by PdfRenderer, read by ML Kit's bundled recogniser with no
- * network, and answered like typed documents. Each scan is read with and without the clean-up step so the
+ * network. Each scan is read with and without the clean-up step so the
  * log shows what the clean-up is worth. A Tamil page must be reported as unreadable, not imported empty.
  */
 @RunWith(AndroidJUnit4::class)
@@ -32,13 +28,8 @@ class OcrDeviceTest {
         "Cordless drill 1 Rs 4,250.00 Drill bits set 2 Rs 980.00 Safety goggles 1 Rs 320.00 Total Rs 5,550.00 " +
         "Goods once sold can be exchanged within 7 days with this receipt.").split(' ')
 
-    private val checks = listOf(
-        "what is the receipt number" to "CH-88213",
-        "who is the customer" to "Anil Kapoor",
-        "what is the total" to "5,550",
-        "how much was the cordless drill" to "4,250",
-        "how many days to exchange" to "7 days",
-    )
+    /** What a reader needs off the receipt: its number, customer, total, the drill's price and the exchange days. */
+    private val checks = listOf("CH-88213", "Anil Kapoor", "5,550", "4,250", "7 days")
 
     private fun import(file: String, cleanup: Boolean): ExtractedDocument {
         val bytes = assets.open("scanned/$file").use { it.readBytes() }
@@ -54,13 +45,13 @@ class OcrDeviceTest {
         return hit.toDouble() / truth.size
     }
 
-    private fun answers(doc: ExtractedDocument): Int {
-        val e = AnswerEngine(Library("personal", InMemoryStore()).also { it.add(doc) }, { LocalDate.of(2026, 12, 12) })
-        return checks.count { (q, want) -> e.ask(q).display.let { a -> Log.i(TAG, "OCRQ ${if (want in a) "PASS" else "FAIL"} | ${doc.name} | $q | ${a.replace('\n', ' ')}"); want in a } }
+    private fun found(doc: ExtractedDocument): Int {
+        val text = doc.blocks.joinToString(" ") { it.text }.replace(Regex("\\s+"), " ")
+        return checks.count { want -> (want in text).also { Log.i(TAG, "OCR ${if (it) "PASS" else "FAIL"} | ${doc.name} | $want") } }
     }
 
-    @Test fun scannedReceiptsAreReadAndAnswered() {
-        val table = StringBuilder("OCR TABLE | file | clean-up | words read | answers | ms\n")
+    @Test fun scannedReceiptsAreRead() {
+        val table = StringBuilder("OCR TABLE | file | clean-up | words read | details | ms\n")
         var cleanTotal = 0
         for (file in listOf("Scanned-Receipt.pdf", "Scanned-Receipt-Tilted.pdf", "Scanned-Receipt-Photo.pdf")) {
             for (cleanup in listOf(false, true)) {
@@ -68,7 +59,7 @@ class OcrDeviceTest {
                 val doc = runCatching { import(file, cleanup) }.getOrElse { Log.i(TAG, "OCR import failed $file cleanup=$cleanup: ${it.message}"); null }
                 val ms = System.currentTimeMillis() - t0
                 val r = doc?.let(::recall) ?: 0.0
-                val a = doc?.let(::answers) ?: 0
+                val a = doc?.let(::found) ?: 0
                 if (cleanup) cleanTotal += a
                 if (doc != null && cleanup) doc.blocks.forEach { Log.i(TAG, "BLOCK $file ${it.kind} | ${it.text.replace('\n', '/')}") }
                 Log.i(TAG, "OCR NOTES $file cleanup=$cleanup ${doc?.notes?.warnings}")
@@ -76,8 +67,8 @@ class OcrDeviceTest {
             }
         }
         table.lines().forEach { if (it.isNotBlank()) Log.i(TAG, it) }
-        // The clean scan must be fully answered; across the three scans most answers must come through.
-        assertTrue("too few OCR answers with clean-up: $cleanTotal\n$table", cleanTotal >= 11)
+        // The clean scan must be fully read; across the three scans most details must come through.
+        assertTrue("too few details read with clean-up: $cleanTotal\n$table", cleanTotal >= 11)
     }
 
     @Test fun unsupportedScriptIsReportedHonestly() {

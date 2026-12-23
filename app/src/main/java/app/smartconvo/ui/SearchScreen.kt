@@ -36,16 +36,14 @@ import app.smartconvo.R
 
 /**
  * Search, opened from the search button on each place. Each place searches its own things (Bru, 19 Dec):
- * - My Space ([scope] "space"): your files (by name, /nickname or tag) and your chats (every question asked). Nothing
- *   from Community.
+ * - My Space ([scope] "space"): your files (by name, short name or tag). Nothing from Community.
  * - Community ("community"): communities, people and hashtags.
- * - dore's own chat ("all"): files, tags and, when Community is built in, communities.
+ * - Everywhere ("all"): files, tags and, when Community is built in, communities.
  */
 @Composable
 fun SearchScreen(vm: AppViewModel, host: CommunitiesHost, scope: String = "all", onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val nav = LocalNav.current
-    val shell = LocalShell.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BackHandler(onBack = onBack)
@@ -57,20 +55,6 @@ fun SearchScreen(vm: AppViewModel, host: CommunitiesHost, scope: String = "all",
             vm.stacksOf(d.docId).any { it.name.lowercase().contains(q) }
     }.sortedByDescending { it.importedAtMillis }
     val stacks = if (q.isEmpty() || space || community) emptyList() else vm.folders.filter { it.name.lowercase().contains(q) }
-    var chats by remember { mutableStateOf<List<AppViewModel.ChatHit>>(emptyList()) }
-    LaunchedEffect(q, space) {
-        if (!space || q.length < 2) { chats = emptyList(); return@LaunchedEffect }
-        kotlinx.coroutines.delay(200)
-        // Only one file's chats and tag chats: Chat with dore (all files) is taken out in the handoff experiment.
-        chats = vm.searchChats(q).filter { it.scope is Scope.OneDocument || it.scope is Scope.InFolder }
-    }
-    val openChat: (Scope) -> Unit = { s ->
-        when (s) {
-            is Scope.OneDocument -> nav.push(Dest.DocChat(s.docId))
-            is Scope.InFolder -> nav.push(Dest.StackChat(s.folderId))
-            else -> { vm.pendingTarget = s; shell.onChat() }
-        }
-    }
     FullScreen {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
             KitTop(if (community) "Search Community" else if (space) "Search My Space" else "Search", onBack)
@@ -78,7 +62,7 @@ fun SearchScreen(vm: AppViewModel, host: CommunitiesHost, scope: String = "all",
                 query, { query = it.take(60) },
                 when {
                     community -> "Communities, people or hashtags"
-                    space -> "Files or chats"
+                    space -> "Files"
                     app.smartconvo.communities.CommunitiesEntry.ENABLED -> "Files, tags or communities"
                     else -> "Files or tags"
                 },
@@ -88,24 +72,18 @@ fun SearchScreen(vm: AppViewModel, host: CommunitiesHost, scope: String = "all",
                 if (stacks.isNotEmpty()) {
                     item { Overline("Tags") }
                     items(stacks, key = { "s" + it.id }) { f ->
-                        ResultRow(R.drawable.nk_stack, "#" + f.name, countLabel(f.docIds.size)) { nav.push(Dest.StackChat(f.id)) }
+                        ResultRow(R.drawable.nk_stack, "#" + f.name, countLabel(f.docIds.size)) { vm.openTag = f.id; onBack(); nav.tab(TAB_SPACE) }
                     }
                 }
                 if (docs.isNotEmpty()) {
                     item { Overline(if (space) "Files" else "My Space") }
                     items(docs, key = { "d" + it.docId }) { d ->
                         val sub = listOfNotNull(vm.nicknames[d.docId]?.let { "/$it" }, formatTag(d.format), vm.stacksOf(d.docId).firstOrNull()?.let { "#" + it.name })
-                        ResultRow(R.drawable.nk_file, vm.titleOf(d.docId), sub.joinToString(" · ")) { nav.push(Dest.DocChat(d.docId)) }
+                        ResultRow(R.drawable.nk_file, vm.titleOf(d.docId), sub.joinToString(" · ")) { nav.push(readDest(vm, d.docId)) }
                     }
                 }
-                if (chats.isNotEmpty()) {
-                    item { Overline("Chats") }
-                    items(chats, key = { "c" + it.scope.hashCode() + it.atMillis }) { c ->
-                        ResultRow(R.drawable.nk_chat, "\u201C" + c.question + "\u201D", vm.scopeLabel(c.scope) + " · " + dayLabel(c.atMillis)) { openChat(c.scope) }
-                    }
-                }
-                if (!community && q.length >= 2 && docs.isEmpty() && stacks.isEmpty() && chats.isEmpty()) item {
-                    Text(if (space) "No files or chats match \"${query.trim()}\"." else "No files or tags match \"${query.trim()}\".", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 16.dp))
+                if (!community && q.length >= 2 && docs.isEmpty() && stacks.isEmpty()) item {
+                    Text(if (space) "No files match \"${query.trim()}\"." else "No files or tags match \"${query.trim()}\".", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 16.dp))
                 }
                 if (!space) item { app.smartconvo.communities.CommunitiesEntry.SearchResults(host, query.trim(), withPeople = community) }
             }

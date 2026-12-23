@@ -71,8 +71,6 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
     var editingName by remember { mutableStateOf(false) }
-    var checking by remember { mutableStateOf(false) }
-
     var picking by remember { mutableStateOf<String?>(null) }
     var choosingVoice by remember { mutableStateOf(false) }
     var editingSay by remember { mutableStateOf(false) }
@@ -112,11 +110,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
                     SetRow("Speed", app.smartconvo.voice.ReadAloud.speedLabel(vm.speechRate)) { picking = "speed" }
                     SetRow("Reading voice", vm.voiceName?.let { voiceLabel(it) } ?: "Best offline voice") { choosingVoice = true }
                     SetRow("Say it like this", if (vm.pronunciations.isEmpty()) "None" else "${vm.pronunciations.size}") { editingSay = true }
-                    SwitchRow("Read aloud", null, vm.readAloud) { vm.updateReadAloud(it) }
                 }
-
-                Overline("Chat")
-                ChatViewSetting(vm)
 
                 if (CommunitiesEntry.ENABLED) Section("Home") {
                     // Keywords live on the phone; Home also has them behind its # button.
@@ -143,10 +137,11 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
                     SetRow("Your files", "Never leave this phone", chevron = false) {}
                     vm.watchedFolders.forEach { f -> SetRow("Follows " + vm.folderLabel(f), "Stop", valueColor = Danger, chevron = false) { vm.unwatchFolder(f) } }
                     SetRow("Storage", "${vm.documents.size} ${if (vm.documents.size == 1) "file" else "files"} · ${readable(vm.textBytes)}", chevron = false) {}
-                    SetRow("Clear chats", chevron = false) { confirmClear = true }
+                    // Only for people whose earlier version answered questions and saved them here.
+                    if (vm.oldChats) SetRow("Delete old chats", chevron = false) { confirmClear = true }
                     if (CommunitiesEntry.ENABLED) {
                         var shared by remember { mutableStateOf(CommunitiesEntry.usageShared) }
-                        SwitchRow("Share anonymous usage stats", "Which features you use, your file types, and how dore found answers. Never your files, questions or answers. Kept one year.", shared) { shared = it; CommunitiesEntry.shareUsage(it) }
+                        SwitchRow("Share anonymous usage stats", "Which features you use and your file types. Never your files or what is in them. Kept one year.", shared) { shared = it; CommunitiesEntry.shareUsage(it) }
                     }
                 }
 
@@ -158,8 +153,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
                 CommunitiesEntry.StaffConsoleRow()
 
                 Section("Testing") {
-                    SwitchRow("What dore read", "Adds the structured view to each file's menu", vm.showWhatDoreRead) { vm.updateShowWhatDoreRead(it) }
-                    SetRow("Accuracy check", "Score answers") { checking = true }
+                    SwitchRow("What dore read", "Shows what was found in a file at the top of its text view", vm.showWhatDoreRead) { vm.updateShowWhatDoreRead(it) }
                     CommunitiesEntry.UpdateRow()
                 }
 
@@ -217,14 +211,13 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
                                 }.onFailure { runCatching { context.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                             }.padding(8.dp),
                         )
-                        "size" -> Text("Answers look like this.", fontSize = (16 * vm.textScale).sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
+                        "size" -> Text("Text looks like this.", fontSize = (16 * vm.textScale).sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             },
             confirmButton = { TextButton(onClick = { picking = null }) { Text("Done", color = Pill) } },
         )
     }
-    if (checking) AccuracyCheckScreen(vm) { checking = false }
     if (choosingVoice) VoicePicker(vm) { choosingVoice = false }
     if (editingSay) SayItLikeThis(vm) { editingSay = false }
     if (editingName) TextPrompt("Your name", "Shown in your greeting and on what you upload", vm.displayName.ifEmpty { CommunitiesEntry.accountName.orEmpty() }, "Save", onDismiss = { editingName = false }) {
@@ -232,8 +225,8 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
     }
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false }, containerColor = Card,
-        title = { Text("Clear all chats?") }, text = { Text("Every conversation is deleted from this phone. Your files stay.", color = Muted) },
-        confirmButton = { TextButton(onClick = { vm.clearAllChats(); confirmClear = false }) { Text("Clear", color = Danger) } },
+        title = { Text("Delete old chats?") }, text = { Text("Questions and answers saved by an earlier version are deleted from this phone. Your files stay.", color = Muted) },
+        confirmButton = { TextButton(onClick = { vm.deleteOldChats(); confirmClear = false }) { Text("Delete", color = Danger) } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Keep", color = TextHi) } },
     )
     if (confirmDelete) AlertDialog(
@@ -242,7 +235,7 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
         text = {
             Text(
                 deleteError ?: "This deletes your dore account and everything it holds on dore's servers: your profile, communities you own, " +
-                    "what you published, follows and reports, and this account's files and chats on this phone. It can't be undone.",
+                    "what you published, follows and reports, and this account's files on this phone. It can't be undone.",
                 color = if (deleteError != null) Danger else Muted,
             )
         },
@@ -303,7 +296,7 @@ private fun SetRow(title: String, value: String? = null, color: Color = TextHi, 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Serif, color = color, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // A long value ("Spotlight on · where hidden") shortens with … instead of pushing the row out (handoff 19 Dec).
+            // A long value shortens with … instead of pushing the row out (handoff 19 Dec).
             if (value != null) Text(value, fontSize = 14.sp, color = valueColor, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.widthIn(max = 170.dp).padding(start = 10.dp, end = 8.dp))
             if (chevron) Chevron()
@@ -373,11 +366,11 @@ private fun VoicePicker(vm: AppViewModel, onDone: () -> Unit) {
         title = { Text("Reading voice") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                Text("Used for Listen, read-along and answers read aloud. Offline voices work without the internet.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
+                Text("Used for Listen and read-along. Offline voices work without the internet.", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 8.dp))
                 val list = voices
                 when {
                     list == null -> Text("Looking for voices…", color = Muted)
-                    list.isEmpty() -> Text("No voice for this language is installed. Use Get voice packs under Talk to dore voice.", color = Muted)
+                    list.isEmpty() -> Text("No voice for this language is installed. Use Get voice packs under Language.", color = Muted)
                 }
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { vm.updateVoiceName(null) }.padding(horizontal = 8.dp),
@@ -430,5 +423,25 @@ private fun SayItLikeThis(vm: AppViewModel, onDone: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = { vm.updatePronunciations(rows.filter { it.first.isNotBlank() && it.second.isNotBlank() }.toMap()); onDone() }) { Text("Save", color = Pill) } },
         dismissButton = { TextButton(onClick = onDone) { Text("Cancel", color = TextHi) } },
+    )
+}
+
+/** One text box in a dialog. [onSave] returns an error to show, or null when done. */
+@Composable
+private fun TextPrompt(title: String, hint: String?, initial: String, action: String, onDismiss: () -> Unit, onSave: (String) -> String?) {
+    var text by remember { mutableStateOf(initial) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = Card,
+        title = { Text(title) },
+        text = {
+            Column {
+                hint?.let { Text(it, fontSize = 13.sp, color = Muted, modifier = Modifier.padding(bottom = 8.dp)) }
+                androidx.compose.material3.OutlinedTextField(text, { text = it.take(80); error = null }, singleLine = true, isError = error != null)
+                error?.let { Text(it, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { error = onSave(text) }) { Text(action) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

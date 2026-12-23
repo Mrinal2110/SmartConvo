@@ -31,7 +31,7 @@ import java.io.File
  *
  * CI uploads each tester APK with app/latest.json; the server answers signed-in testers with the newest build
  * number and a 10-minute link. The APK is checked against its SHA-256, then handed to Android's installer, which
- * installs it over this one: same app id and same DoRe key, so files, chats and sign-in stay.
+ * installs it over this one: same app id and same DoRe key, so files and sign-in stay.
  */
 internal object Updates {
     sealed interface State {
@@ -103,16 +103,16 @@ internal object Updates {
         val scope = rememberCoroutineScope()
         val s = state
         val (title, detail) = when (s) {
-            State.Idle -> "Check for updates" to "Get the newest tester build. Your files and chats stay."
+            State.Idle -> "Check for updates" to "Get the newest tester build. Your files stay."
             State.Checking -> "Checking for updates" to "One moment"
             is State.UpToDate -> "You're up to date" to "Build ${BuildConfig.BUILD_NUMBER} is the newest. Tap to check again."
             is State.Available -> "Update to build ${s.build}" to
-                (if (s.size > 0) "%.0f MB. ".format(s.size / 1_000_000.0) else "") + "Tap to download. Your files and chats stay."
+                (if (s.size > 0) "%.0f MB. ".format(s.size / 1_000_000.0) else "") + "Tap to download. Your files stay."
             is State.Downloading -> "Downloading build ${s.build}" to "${s.percent}%"
             is State.Ready -> "Install build ${s.build}" to
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls())
                     "First allow dore to install updates, then come back and tap again."
-                else "Tap, then Update. dore restarts with your files, chats and sign-in."
+                else "Tap, then Update. dore restarts with your files and sign-in."
             is State.Failed -> "Check for updates" to s.message
         }
         Column(
