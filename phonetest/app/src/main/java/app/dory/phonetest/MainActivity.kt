@@ -235,7 +235,7 @@ class MainActivity : ComponentActivity() {
 
     private fun closeContent() {
         when (val c = content) {
-            is SealedWeb -> { open?.let { results[it.name]?.alarms = c.alarms }; c.firstError?.let { e -> open?.let { results[it.name]?.note = "Its own code said: $e" } }; c.close() }
+            is SealedWeb -> { open?.let { results[it.name]?.alarms = c.alarms }; c.firstError?.let { e -> open?.let { results[it.name]?.run { if (note == null) note = "Its own code said: $e" } } }; c.close() }
             is PdfPages -> c.close()
         }
         (content?.parent as? FrameLayout)?.removeView(content)
