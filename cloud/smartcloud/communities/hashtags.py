@@ -1,4 +1,6 @@
-"""Hashtags: one short shared list (hashtags.txt), the same for posting and for finding. The phone suggests a few
+"""Hashtags: one shared list, the same for posting and for finding. The short part (hashtags.txt, each with the words
+that suggest it) is always shown; the longer part (hashtags-more.txt, names only) can be searched when posting, and
+readers see one of those once a post carries it. hashtags-dark.txt is switched off ([DARK]). The phone suggests a few
 for a post and the person posting confirms them. Nothing outside the list is kept, and no hashtag is made up from a
 file's words: on 248 test files that gave 653 hashtags, 94% of them used on one file only.
 
@@ -15,6 +17,7 @@ from pathlib import Path
 
 MAX_ON_POST = 5
 SUGGESTED = 3
+DARK = False   # the dark side (hashtags-dark.txt): off until the owner decides on a light and dark feed
 
 _WORD = re.compile(r"[a-z0-9]+")
 
@@ -48,23 +51,50 @@ def _list() -> list[tuple[str, dict[str, list[list[str]]]]]:
     return out
 
 
+def _names(file: str) -> list[tuple[str, list[str]]]:
+    out: list[tuple[str, list[str]]] = []
+    for line in Path(__file__).with_name(file).read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            out.append((line, []))
+        elif line and not line.startswith("#"):
+            out[-1][1].extend(t.strip() for t in line.split(","))
+    return out
+
+
 def groups() -> list[tuple[str, list[str]]]:
+    """The short list."""
     return [(name, list(tags)) for name, tags in _list()]
 
 
 @lru_cache(maxsize=1)
-def allowed() -> frozenset[str]:
+def more() -> list[tuple[str, list[str]]]:
+    """The longer list, and the dark one when it is on."""
+    return [(name.strip("[]"), tags) for name, tags in _names("hashtags-more.txt")] + (dark() if DARK else [])
+
+
+def dark() -> list[tuple[str, list[str]]]:
+    return _names("hashtags-dark.txt")
+
+
+@lru_cache(maxsize=1)
+def _by_words() -> dict[str, str]:
+    """Every hashtag that can be used, by its folded words."""
+    return {" ".join(_words(t)): t for _, tags in [*groups(), *more()] for t in tags}
+
+
+@lru_cache(maxsize=1)
+def short() -> frozenset[str]:
     return frozenset(t for _, tags in _list() for t in tags)
 
 
 def own(raw: list[str], hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
     """The hashtags the person posting confirmed: only ones on the list, none an admin hid, at most MAX_ON_POST.
     "#StudyNotes", "study-notes" and "study notes" are the same."""
-    by_words = {" ".join(_words(t)): t for _, tags in _list() for t in tags}
     out: list[str] = []
     for r in raw:
         spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(r).strip())
-        t = by_words.get(" ".join(_words(spaced)))
+        t = _by_words().get(" ".join(_words(spaced)))
         if t and t not in hidden and t not in out:
             out.append(t)
     return out[:MAX_ON_POST]
@@ -78,7 +108,8 @@ def _count(words: list[str], want: list[str]) -> int:
 def pick(title: str, description: str, blocks: list[dict], hidden: frozenset[str] | set[str] = frozenset(),
          limit: int = SUGGESTED) -> list[str]:
     """Up to [limit] hashtags from the list that fit, best first: for a post that came without any, and for one file
-    of a post. A word in the title or description counts most; one in the file counts from three uses."""
+    of a post. A word in the title or description counts most; one in the file counts from three uses. A hashtag of the
+    longer list has to be said in the title or description; on equal terms the short list goes first."""
     head = _words(f"{title} . {description}")
     body = _words("\n".join(str(b.get("text", "")) for b in blocks))
     scored = []
@@ -88,6 +119,10 @@ def pick(title: str, description: str, blocks: list[dict], hidden: frozenset[str
             score = 3 * sum(_count(head, h) > 0 for h in {tuple(h): h for h in hints}.values()) + (2 if uses >= 8 else 1 if uses >= 3 else 0)
             if score and tag not in hidden:
                 scored.append((-score, len(scored), tag))
+    for _, tags in more():
+        for tag in tags:
+            if tag not in hidden and _count(head, _words(tag)):
+                scored.append((-3, len(scored), tag))
     return [t for _, _, t in sorted(scored)[:limit]]
 
 
@@ -100,6 +135,7 @@ def of_post(p: dict, blocks: list[dict], hidden: frozenset[str] | set[str] = fro
 
 
 def search_words(words: list[str], tags: list[str]) -> list[str]:
-    """What /posts searches: the post's words and its hashtags. A word that is also a hashtag counts only when the
-    post carries that hashtag, so #History never brings up a post that merely says "history"."""
-    return list(dict.fromkeys([w for w in words if w not in allowed()] + tags))
+    """What /posts searches: the post's words and its hashtags. A word that is also a hashtag of the short
+    list counts only when the post carries that hashtag, so #History never brings up a post that merely says "history".
+    Words of the longer list stay: there are too many, and a typed search for "india" should still find them."""
+    return list(dict.fromkeys([w for w in words if w not in short()] + tags))
