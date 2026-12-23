@@ -722,7 +722,7 @@ class PublicationIn(BaseModel):
     notify: bool = True
     pin_until: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     request_id: str | None = Field(default=None, max_length=64)
-    # The hashtags the person posting confirmed, from the shared list (hashtags.txt); others are dropped.
+    # The hashtags the person posting confirmed: from the shared list (hashtags.txt) or their own words.
     hashtags: list[str] = Field(default_factory=list, max_length=30)
     # Up to 4 more files in the same post (Master, 20 Dec: at most 5 files per post).
     files: list[FileIn] = Field(default_factory=list, max_length=MAX_FILES - 1)
@@ -823,7 +823,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
                 "description": " ".join(body.description.split()), "pages": body.pages,
                 "contents": [x.model_dump() for x in body.contents], "allow_discussions": body.allow_discussions,
                 "notify": body.notify, "pinned_until": pin_until, "discussions": 0, "saves": 0, "reactions": {},
-                "own_hashtags": tagrules.own([h[:60] for h in ([my_hashtag] if my_hashtag else []) + body.hashtags]),
+                "own_hashtags": tagrules.own([h[:60] for h in body.hashtags]),
                 "my_hashtag": my_hashtag, "main_file": body.main_file,
                 "files": [{"name": rules.clean_name(f.name) or "file", "mime": f.mime, "size": f.size, "sha256": f.sha256,
                            "pages": f.pages, "storage_path": f"communities/{cid}/publications/{pid}/files/{i + 1}"}
@@ -894,8 +894,15 @@ async def upload_content(pid: str, request: Request, file: int = Query(default=0
     return {"ok": True}
 
 
+class PublishIn(BaseModel):
+    """What the person settled after the files went up. Left out: as the post was started with."""
+    description: str | None = Field(default=None, max_length=600)
+    hashtags: list[str] | None = Field(default=None, max_length=30)
+    my_hashtag: str | None = Field(default=None, max_length=60)
+
+
 @router.post("/publications/{pid}/publish", dependencies=[Depends(publishing_open)])
-def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
+def publish(pid: str, c: Caller = Depends(full_account), body: PublishIn | None = None) -> dict:
     """Checks the uploaded file (size, SHA-256, real file type), reads its words for hashtags and search,
     marks it ready and tells followers once through the community's push topic. A file dore can't understand
     is marked waiting instead, for its poster and staff only, until staff decide (admin/safety.py)."""
@@ -915,6 +922,19 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     if p["status"] != "draft":
         raise HTTPException(409, "this publication can't be published")
     safety.refuse_paused(db, c.uid)
+    settled = {}
+    if body and body.description is not None:
+        settled["description"] = " ".join(body.description.split())
+    if body and body.hashtags is not None:
+        settled["own_hashtags"] = tagrules.own([h[:60] for h in body.hashtags])
+    if body and body.my_hashtag and p.get("personal"):
+        from . import ownpage
+        settled["my_hashtag"] = ownpage.held(db, c.uid, body.my_hashtag)
+        if not settled["my_hashtag"]:
+            raise HTTPException(422, "make this hashtag first, then post in it")
+    if settled:
+        pref.update(settled)
+        p.update(settled)
     unread: list[str] = []  # the files that couldn't be opened
     extra_blocks: list = []
     file_facts: dict[str, dict] = {}
@@ -970,7 +990,7 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
         blocks = rules.extract_blocks(p["text"].encode(), "text/plain")
     be.write_blob(f"communities/{p['community_id']}/publications/{pid}/blocks.json",
                   json.dumps(blocks).encode(), "application/json")
-    from . import hashtags as tagrules, tagstore
+    from . import tagstore
     hidden = tagstore.hidden(db)
     words = blocks + extra_blocks
     tags = tagrules.of_post(p, words, hidden)

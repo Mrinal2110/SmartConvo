@@ -252,6 +252,8 @@ object Api {
     @Volatile internal var fake: ((method: String, path: String, body: JSONObject?) -> JSONObject)? = null
     /** Tests only: what a download link gives. */
     @Volatile internal var fakeBytes: ((url: String) -> ByteArray)? = null
+    /** Tests only: takes an upload and says how much of it went. */
+    @Volatile internal var fakePut: ((bytes: ByteArray, sent: (Int) -> Unit) -> Unit)? = null
 
     /**
      * One server call. On a weak signal it gives up sooner than before (it could spin for two minutes): shorter
@@ -542,17 +544,34 @@ object Api {
         communityId: String, title: String, files: List<PickedFile>, options: PublishOptions = PublishOptions(),
         progress: (PublishProgress) -> Unit = {},
     ): Publication {
+        val draft = startPost(communityId, title, files, options, rights = true, progress = progress)
+        try {
+            progress(PublishProgress(PublishStage.PREPARING, files.size, files.size, 1f))
+            return publication(call("POST", "/publications/${draft.id}/publish").getJSONObject("publication"))
+        } catch (e: Exception) {
+            drop(draft.id)
+            throw e
+        }
+    }
+
+    /**
+     * Sends a post's files and leaves it waiting for [finishPost]; nobody else sees it yet. [communityId] null: on the
+     * person's own page. [rights]: they say the files are theirs to share, which their first post needs.
+     */
+    suspend fun startPost(
+        communityId: String?, title: String, files: List<PickedFile>, options: PublishOptions, rights: Boolean, progress: (PublishProgress) -> Unit = {},
+    ): Publication {
         require(files.isNotEmpty() && files.size <= MAX_FILES) { "1 to $MAX_FILES files" }
         val first = files.first()
         val extras = files.drop(1)
-        val body = options.json(JSONObject().put("title", title).put("kind", "file").put("mime", first.mime).put("size", first.bytes.size)
-            .put("sha256", sha256(first.bytes)).put("rights_confirmed", true).put("request_id", UUID.randomUUID().toString()))
+        val body = options.json(JSONObject().put("title", title).put("file_name", first.name.take(200)).put("kind", "file").put("mime", first.mime).put("size", first.bytes.size)
+            .put("sha256", sha256(first.bytes)).put("rights_confirmed", rights).put("request_id", UUID.randomUUID().toString()))
         if (extras.isNotEmpty()) body.put("files", JSONArray(extras.map { f ->
             JSONObject().put("name", f.name.take(140).ifBlank { "File" }).put("mime", f.mime).put("size", f.bytes.size).put("sha256", sha256(f.bytes))
         }))
         val all = files.sumOf { it.bytes.size.toLong() }.coerceAtLeast(1)
         progress(PublishProgress(PublishStage.UPLOADING, 1, files.size))
-        val draft = call("POST", "/communities/$communityId/publications", body)
+        val draft = call("POST", if (communityId == null) "/me/publications" else "/communities/$communityId/publications", body)
         val pub = publication(draft.getJSONObject("publication"))
         val uploads = draft.optJSONArray("uploads")
         try {
@@ -574,14 +593,27 @@ object Api {
                 }
             }
             options.cover?.let { (img, type) -> putThroughApi("/publications/${pub.id}/cover", type, img) }
-            progress(PublishProgress(PublishStage.PREPARING, files.size, files.size, 1f))
-            return publication(call("POST", "/publications/${pub.id}/publish").getJSONObject("publication"))
+            return pub
         } catch (e: Exception) {
-            // Never leave a half-made draft behind, also when the person left the page.
-            withContext(kotlinx.coroutines.NonCancellable) { runCatching { withdraw(pub.id) } }
+            drop(pub.id)
             throw e
         }
     }
+
+    /** Makes a sent post public with its words and hashtags. "waiting" in its status: someone at dore looks at a file first. */
+    suspend fun finishPost(id: String, description: String, hashtags: List<String>, myHashtag: String?): Publication =
+        publication(call("POST", "/publications/$id/publish", JSONObject().put("description", description).put("hashtags", JSONArray(hashtags))
+            .apply { myHashtag?.let { put("my_hashtag", it) } }).getJSONObject("publication"))
+
+    /** Never leaves a half-made draft behind, also when the person left the page. */
+    suspend fun drop(id: String) { withContext(kotlinx.coroutines.NonCancellable) { runCatching { withdraw(id) } } }
+
+    /** The hashtags I made (up to five), in the order I made them, each with how many posts it has. */
+    suspend fun myHashtags(): List<Pair<String, Int>> = hashtagRows(call("GET", "/me/hashtags"))
+    suspend fun makeHashtag(tag: String): List<Pair<String, Int>> = hashtagRows(call("POST", "/me/hashtags", JSONObject().put("tag", tag)))
+    /** It goes, and my posts in it become private. */
+    suspend fun deleteHashtag(tag: String): List<Pair<String, Int>> = hashtagRows(call("DELETE", "/me/hashtags/${enc(tag)}"))
+    private fun hashtagRows(o: JSONObject): List<Pair<String, Int>> = o.optJSONArray("items").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it).let { r -> r.getString("tag") to r.optInt("posts") } } }
 
     suspend fun publishText(
         communityId: String, title: String, text: String, options: PublishOptions = PublishOptions(),
@@ -926,6 +958,7 @@ object Api {
     }
 
     private suspend fun put(url: String, headers: JSONObject, bytes: ByteArray, sent: (Int) -> Unit = {}) = withContext(Dispatchers.IO) {
+        fakePut?.let { it(bytes, sent); return@withContext }
         val conn = https(url)
         try {
             conn.requestMethod = "PUT"

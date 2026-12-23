@@ -1,0 +1,197 @@
+package app.smartconvo.communities
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.test.core.app.ApplicationProvider
+import app.smartconvo.ui.AppViewModel
+import app.smartconvo.ui.Bg
+import app.smartconvo.ui.DockFilter
+import app.smartconvo.ui.FakeAndroidKeyStore
+import app.smartconvo.ui.MainScreen
+import app.smartconvo.ui.PlanGate
+import app.smartconvo.ui.SmartConvoTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+
+/** New post: its files, the upload, the eight hashtags dore picks, and the post appearing on Home. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi", application = Application::class)
+class NewPostTest {
+    @get:Rule val rule = createComposeRule()
+    private lateinit var vm: AppViewModel
+    private val asked = mutableListOf<Triple<String, String, JSONObject?>>()
+    private val sent = mutableListOf<ByteArray>()
+    /** What the server says to Post; null: it goes out. */
+    private var refuse: ApiError? = null
+    private var firstPost = false
+    private var hold: java.util.concurrent.CountDownLatch? = null
+
+    private val invite = "<h1>Tara turns five</h1><link rel=\"stylesheet\" href=\"style.css\"><script src=\"game.js\"></script>".toByteArray()
+    private val notes = "Shop opening notes\n\nPaint the shutter before the first week of January.\n\nAsk the printer for two hundred bags with the new name.\n\nPaint the shutter twice.".toByteArray()
+
+    private fun hasLabel(label: String) = SemanticsMatcher(label) { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
+    private fun wait(times: Int = 10) = repeat(times) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(8) }
+    private fun shot(name: String) { rule.onRoot().captureRoboImage("build/screens/newpost/$name.png") }
+    private fun tap(label: String) { rule.onNode(hasLabel(label)).performClick(); wait() }
+    private fun file(name: String, bytes: ByteArray) = kotlinx.coroutines.runBlocking { looked(name, mimeOf(name), bytes) }
+
+    @Before fun setUp() {
+        FakeAndroidKeyStore.install()
+        Dore.verified.value = true
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        HomeCache.clear(app); SpaceFiles.init(app); SpaceFiles.use("me"); Posted.init(app); Posted.use("me"); NewPost.use("me"); NewPost.clear(); Posting.forget()
+        vm = AppViewModel(app)
+        Api.fakePut = { bytes, part -> part(bytes.size / 2); hold?.await(3, java.util.concurrent.TimeUnit.SECONDS); sent += bytes; part(bytes.size) }
+        Api.fake = { method, path, body ->
+            asked += Triple(method, path, body)
+            when {
+                path.startsWith("/app/look") -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", true).put("community", false).put("preview_posts", 20))
+                method == "POST" && path == "/me/publications" -> {
+                    if (firstPost && !body!!.getBoolean("rights_confirmed")) throw ApiError(422, "confirm that you own this or have the right to share it")
+                    val link = JSONObject().put("url", "https://x/0").put("headers", JSONObject())
+                    JSONObject().put("publication", made(body!!, "draft")).put("upload", link)
+                        .put("uploads", JSONArray((0 until (body.optJSONArray("files")?.length() ?: 0)).map { JSONObject().put("file", it + 1).put("url", "https://x/${it + 1}").put("headers", JSONObject()) }))
+                }
+                path.endsWith("/publish") -> { refuse?.let { throw it }; JSONObject().put("publication", made(started!!, "ready").put("description", body!!.getString("description")).put("hashtags", body.getJSONArray("hashtags"))) }
+                path == "/me/hashtags" -> JSONObject().put("items", JSONArray().put(JSONObject().put("tag", "tara turns five").put("posts", 1)))
+                path.startsWith("/posts") -> JSONObject().put("items", JSONArray())
+                else -> JSONObject()
+            }
+        }
+        PlanGate.run { gate = true; details = true; community = false; previewPosts = 20 }
+    }
+
+    private var started: JSONObject? = null
+    private fun made(body: JSONObject, status: String): JSONObject {
+        started = body
+        return JSONObject().put("id", "n1").put("community_id", "pme").put("community_handle", "arvind").put("community_name", "Arvind Bhaskar").put("personal", true)
+            .put("title", body.getString("title")).put("kind", "file").put("mime", body.getString("mime")).put("size", body.getInt("size")).put("sha256", body.getString("sha256"))
+            .put("status", status).put("published_at", java.time.Instant.now().toString()).put("allow_saving", true)
+    }
+
+    @After fun tearDown() {
+        hold?.countDown(); NewPost.clear(); Posting.forget(); Posted.erase(); SpaceFiles.erase()
+        HomeCache.clear(ApplicationProvider.getApplicationContext()); Api.fake = null; Api.fakePut = null; app.smartconvo.ui.UndoNote.clear()
+    }
+
+    private fun show(dark: Boolean = false) {
+        rule.setContent { SmartConvoTheme(dark) { androidx.compose.material3.Surface(color = Bg) { MainScreen(vm) } } }
+        repeat(25) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(20) }
+        rule.mainClock.autoAdvance = false
+    }
+    private fun later(ms: Long) { ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS); wait(8) }
+    private fun page() { tap("New post") }
+    private fun upload() { tap("Upload"); wait(20); later(800) }
+
+    @Test fun anEmptyPageSaysWhatFits() {
+        show(); page(); shot("empty")
+        tap("Which files can I add?"); rule.onNodeWithText("We look at these before they go up").assertExists(); shot("info")
+        tap("Upload"); rule.onNodeWithText("Add a file first").assertExists()
+        assertTrue(asked.none { it.second.endsWith("publications") })
+    }
+
+    @Test fun aPostWithCodeGoesOutWhole() {
+        show(); page()
+        listOf(file("Birthday_invite.html", invite), file("Shop opening notes.txt", notes), file("style.css", "h1 { color: red }".toByteArray()), file("game.js", "let n = 0".toByteArray())).forEach(NewPost::add)
+        wait(15); shot("files")
+        tap("Upload"); rule.onNodeWithText("Tap the main file first").assertExists()
+        rule.onNodeWithContentDescription("Birthday invite, tap to open this first").performClick(); wait()
+        rule.onNodeWithText("Birthday invite opens first.").assertExists(); shot("main")
+        hold = java.util.concurrent.CountDownLatch(1)
+        tap("Upload"); shot("uploading"); rule.onNodeWithText("Cancel").assertExists()
+        hold!!.countDown(); hold = null; wait(20); shot("uploaded"); later(800)
+        assertEquals(8, NewPost.tags.size); shot("ready")
+        // The styles and scripts are inside the page now, so two files go up: the page and the notes.
+        assertEquals(2, sent.size)
+        val page = sent[0].decodeToString()
+        assertTrue(page, "<style>h1 { color: red }</style>" in page && "let n = 0</script>" in page && "style.css" !in page)
+        assertEquals(true, asked.first { it.second == "/me/publications" }.third!!.let { it.getString("title") == "Birthday invite" && it.getJSONArray("files").length() == 1 })
+        tap("Post"); rule.onNodeWithText("Say something about it first").assertExists()
+        NewPost.description = "An invite you can open and change."; wait(2)
+        val first = NewPost.tags.first()
+        rule.onNode(hasLabel("Take out ${app.smartconvo.ui.Keywords.tag(first)}")).performScrollTo().performClick(); wait(3)
+        assertEquals(7, NewPost.tags.size)
+        rule.onNodeWithContentDescription("Add your own hashtag").performScrollTo().performTextInput("TaraTurnsFive"); wait(2)
+        rule.onNodeWithContentDescription("Add your own hashtag").performImeAction(); wait(3)
+        rule.onNodeWithContentDescription("Add your own hashtag").performTextInput("Garden party"); rule.onNodeWithContentDescription("Add your own hashtag").performImeAction(); wait(3)
+        assertEquals("more than eight is fine", 9, NewPost.tags.size); shot("own-hashtags")
+        tap("Post"); wait(8); shot("posting")
+        rule.onNodeWithText("Posting").assertExists()
+        later(1600); later(700); shot("posted")
+        rule.onNodeWithText("Arvind Bhaskar").assertExists()
+        val said = asked.last { it.second.endsWith("/publish") }.third!!
+        assertEquals("tara turns five", said.getJSONArray("hashtags").getString(0)); assertEquals("tara turns five", said.getString("my_hashtag"))
+        assertTrue(NewPost.items.isEmpty())
+        assertEquals("the page, its style and its script are in My Space, posted", setOf("Birthday invite", "style", "game"), SpaceFiles.rows.map { it.name }.toSet())
+        assertTrue(SpaceFiles.rows.all { Posted.of[it.id] == "n1" })
+    }
+
+    @Test fun darkAndOneFile() {
+        show(dark = true); page()
+        NewPost.add(file("Shop opening notes.txt", notes)); wait(15); upload(); shot("dark")
+        assertEquals(8, NewPost.tags.size); assertTrue("${NewPost.tags}", "shutter" in NewPost.tags)
+    }
+
+    @Test fun cancelTakesItDownAndChangedFilesGoUpAgain() {
+        show(); page()
+        NewPost.add(file("a.txt", notes)); wait(5)
+        hold = java.util.concurrent.CountDownLatch(1)
+        tap("Upload"); tap("Cancel"); hold!!.countDown(); hold = null; wait(20)
+        assertEquals(PostStep.FILES, NewPost.step)
+        assertTrue(asked.any { it.first == "DELETE" && it.second == "/publications/n1" })
+        upload(); assertEquals(PostStep.READY, NewPost.step)
+        asked.clear(); NewPost.add(file("b.txt", notes)); wait(5)
+        assertEquals(PostStep.FILES, NewPost.step); assertTrue(asked.any { it.first == "DELETE" })
+    }
+
+    @Test fun theFirstPostAsksForThePromise() {
+        firstPost = true
+        show(); page(); NewPost.add(file("a.txt", notes)); wait(5); upload()
+        assertTrue(NewPost.askRights); shot("promise"); assertTrue(sent.isEmpty())
+        tap("Upload"); rule.onNodeWithText("Tick the promise first").assertExists()
+        NewPost.rights = true; wait(2); upload()
+        assertEquals(PostStep.READY, NewPost.step)
+    }
+
+    @Test fun aPostThatDidntGoOutComesBack() {
+        refuse = ApiError(503, "dore is busy reading other files, try again in a minute")
+        show(); page(); NewPost.add(file("a.txt", notes)); wait(5); upload(); NewPost.description = "Notes"; wait(2)
+        tap("Post"); wait(10); shot("failed"); rule.onNodeWithText("Couldn't post").assertExists()
+        tap("Open it again")
+        assertEquals("Notes", NewPost.description); assertEquals(PostStep.READY, NewPost.step)
+        refuse = null; tap("Post"); wait(5); later(1600); later(700)
+        assertEquals("n1", Posting.made?.id); assertEquals(1, sent.size)
+    }
+}

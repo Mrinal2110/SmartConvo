@@ -15,7 +15,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.smartconvo.ui.AppViewModel
@@ -349,11 +351,11 @@ class CommunityShotTest {
     // Each file of a post has its own bookmark, its own details, and Download only when the owner allows it.
     @Test fun f01HomeFileBookmarks() {
         Saves.use("a"); vm.updateKeywords(listOf("central limit theorem", "admissions"))
-        shot("f01-home-file-bookmarks", dark = false) { HomeFeed(host); app.smartconvo.ui.UndoBar() }
+        shot("f01-home-file-bookmarks", dark = false) { HomeFeed(host); app.smartconvo.ui.Covers(); app.smartconvo.ui.UndoBar() }
         // A post with several files shows one number; its files open from the bottom, and each is saved from there.
         rule.onAllNodesWithText("files").onFirst().performClick(); settle()
-        rule.onAllNodesWithText("Formula sheet").onFirst().performClick(); settle()
-        rule.onNodeWithText("Save").performClick(); settle()
+        rule.onNode(androidx.compose.ui.test.SemanticsMatcher("Open Formula sheet") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Open Formula sheet" }).performScrollTo().performClick(); settle()
+        rule.onNodeWithContentDescription("Bookmark Formula sheet").performClick(); settle()
         org.junit.Assert.assertTrue(Saves.has("h1", 2)); org.junit.Assert.assertFalse(Saves.has("h1", 0))
         tap("Undo"); org.junit.Assert.assertFalse(Saves.has("h1", 2))
     }

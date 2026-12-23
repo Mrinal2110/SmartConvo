@@ -155,7 +155,7 @@ fun MainScreen(vm: AppViewModel) {
                     val typing = WindowInsets.isImeVisible
                     // Kit Dock: three full-screen pages that swipe, with a floating pill dock and page dots over them.
                     CompositionLocalProvider(LocalDockSpace provides if (typing) 0.dp else DOCK_SPACE) {
-                        Box(Modifier.fillMaxSize().countTaps()) {
+                        Box(Modifier.fillMaxSize()) {
                             // A bookmark says "Added" in the bar while Home and the bar are what is on screen.
                             val homeUp = HOME_DECK && !typing && pager.settledPage == TAB_HOME && BehindPanel.open == 0 && Covered.list.isEmpty()
                             androidx.compose.runtime.DisposableEffect(homeUp) { DockFilter.onHome = homeUp; onDispose { DockFilter.onHome = false } }

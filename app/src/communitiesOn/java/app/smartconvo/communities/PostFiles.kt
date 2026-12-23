@@ -64,7 +64,7 @@ internal object Downloads {
     val problems = mutableStateMapOf<String, String>()
 
     /** Documents that join the library, where they can be searched and read aloud. */
-    private val READ_HERE = setOf("pdf", "txt", "docx", "md")
+    val READ_HERE = setOf("pdf", "txt", "docx", "md")
 
     private fun done(p: Publication, f: PostFile) {
         running.remove("${p.id}|${f.index}")

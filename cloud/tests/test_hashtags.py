@@ -20,16 +20,16 @@ def test_the_longer_and_the_dark_list_have_no_repeats_and_fold_like_search_keywo
         assert rules.keyword_list(t) == [t]
 
 
-def test_the_dark_list_is_off():
+def test_the_dark_list_is_never_suggested():
     for _, tags in H.dark():
         for t in tags:
-            assert H.own([t]) == [] and t not in H.pick(t, t, [])
+            assert t not in H.pick(t, t, [])
 
 
 def test_nobody_makes_a_deep_dark_hashtag_while_it_is_off(monkeypatch):
     for _, tags in [g for g in H.dark() if g[0].startswith("[deep dark]")]:
         for t in tags:
-            assert H.off_limits(t) and H.off_limits(t.replace(" ", ""))
+            assert H.off_limits(t) and H.off_limits(t.replace(" ", "")) and H.own([t]) == []
     assert H.off_limits("serial killer")
     for t in ("mystery", "ghost stories", "heartbreak", "warli", "star wars", "tara comics"):
         assert not H.off_limits(t)
@@ -50,8 +50,10 @@ def test_the_list_is_short_and_folded_like_search_keywords():
         assert rules.keyword_list(t) == [t]
 
 
-def test_only_hashtags_on_the_list_are_kept():
-    assert H.own(["#StudyNotes", "study-notes", "Poem", "#RandomThing", "#", "mini_tools"]) == ["study notes", "poems", "mini tools"]
+def test_hashtags_are_the_lists_own_or_typed():
+    assert H.own(["#StudyNotes", "study-notes", "Poem", "#RandomThing", "random thing", "#", "mini_tools"]) == ["study notes", "poems", "random thing", "mini tools"]
+    assert H.own(["#", "a", "2026", "one two three four", "a word far too long to be one", "dore official", "नमस्ते"]) == []
+    assert H.own(["#RandomThing"], hidden={"random thing"}) == []
     assert H.own(["#Art"], hidden={"art"}) == []
     assert len(H.own([t for _, group in H.groups() for t in group])) == H.MAX_ON_POST
 

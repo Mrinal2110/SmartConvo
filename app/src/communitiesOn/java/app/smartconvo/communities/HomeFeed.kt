@@ -388,10 +388,16 @@ internal fun HomeFeed(host: CommunitiesHost) {
         applied = filter; heldPost = null
     }
     val shown = remember(posts, ofTag, applied) { postsFor(applied) }
+    var headHidden by remember { mutableStateOf(false) }
+    // A post on its way out: Home goes to its top, where the slim line is. Then the post takes the line's place.
+    LaunchedEffect(Posting.now) { if (Posting.now != null && Posting.state == Posting.State.GOING) { filter = null; headHidden = false; list.scrollToItem(0) } }
+    LaunchedEffect(Posting.made) {
+        val p = Posting.made ?: return@LaunchedEffect
+        if (posts.none { it.p.id == p.id }) posts = listOf(HomePost(p, "New")) + posts
+    }
 
     // The top bar: hides once the feed has scrolled hide_after_dp down, back on a show_again_dp scroll up or near
     // the top (prototype setupCollapsibleHeader). It slides with an even 260 ms ease, never half-way.
-    var headHidden by remember { mutableStateOf(false) }
     val hideAfterPx = with(density) { look.hideAfterDp.dp.toPx() }
     val showAgainPx = with(density) { look.showAgainDp.dp.toPx() }
     val nearTopPx = with(density) { 20.dp.toPx() }
@@ -519,6 +525,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                         else if (posts.isEmpty()) "Tap # at the top to choose what Home shows. There are no posts yet."
                         else "Tap # at the top to choose what Home shows. Until then, here is every post, newest first.", ink, boxed = true) { picking = true }
                 } }
+                Posting.now?.let { left -> item(key = "posting") { PostingLine(left, still) { Posting.back(); host.open("publish", "") } } }
                 itemsIndexed(shown, key = { _, h -> "p:" + h.p.id }) { i, h ->
                     val tag = sideTags["p:" + h.p.id]
                     FeedRow(
@@ -528,7 +535,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                     ) { FeedCard(
                         h, look, ink, keywords = keywords,
                         marks = CardMarks(h.p.id in useful, countOf(h.p, "useful"), h.p.id in reposted, countOf(h.p, "repost")),
-                        onOpen = { gated { detail = h; detailFile = h.p.mainFile } }, onSource = if (PlanGate.communityLocked && !homeLocked) null else ({ gated { host.open("community", h.p.communityId) } }),
+                        onOpen = { gated { detail = h; detailFile = h.p.mainFile } }, onSource = if (h.p.personal) ({ gated { host.open("person", h.p.communityHandle) } }) else if (PlanGate.communityLocked && !homeLocked) null else ({ gated { host.open("community", h.p.communityId) } }),
                         onFile = { f -> gated { detail = h; detailFile = f.index } }, onSave = { f -> gated { Saves.toggle(h.p, f) } },
                         onUseful = { gated { toggleMark(h.p, "useful") } }, onRepost = { gated { toggleMark(h.p, "repost") } },
                     ) }
@@ -537,7 +544,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                     EndText("Nothing in ${Keywords.tag(applied.orEmpty())} yet", "Tap it in the bar to show every post.", ink, boxed = true) { filter = null }
                 } }
                 // Hashtags are picked and nothing carries them yet: say so, never a blank page.
-                if (loaded && !busy && keywords.isNotEmpty() && posts.isEmpty() && applied == null && error == null && !(homeLocked && ended)) item(key = "empty") { FeedRow {
+                if (loaded && !busy && Posting.now == null && keywords.isNotEmpty() && posts.isEmpty() && applied == null && error == null && !(homeLocked && ended)) item(key = "empty") { FeedRow {
                     EndText("No posts yet", "New posts with your hashtags show here. Tap # to pick more.", ink) { picking = true }
                 } }
                 if (more != null && shown.isNotEmpty()) item(key = "more") { FeedRow {

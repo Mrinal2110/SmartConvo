@@ -3,19 +3,13 @@ package app.smartconvo.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -84,8 +78,6 @@ internal object DockFilter {
     var tag by mutableStateOf<String?>(null)
     /** Home's list of hashtags is open over the page, so the dock and the + step aside. */
     var covered by mutableStateOf(false)
-    /** Goes up with every tap anywhere on the three places. The bar grows back, and its ten seconds start again. */
-    var taps by mutableIntStateOf(0)
     /** Home is on screen with the bar, so a bookmark can say its word there. */
     var onHome = false
     /** A bookmark's word: true "Added", false "Removed". The number tells two in a row apart. */
@@ -99,11 +91,9 @@ internal object DockFilter {
 /** Starts at once and lands softly, with no bounce: the one speed of the tab bar and Home's posts. */
 internal val Settle = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
-private const val REST_MS = 10_000L
 private const val WORD_MS = 2_400L
 private const val STRETCH_MS = 360
 private val SLOT = 44.dp
-private val REST_SLOT = 27.dp
 
 /** What one slot of the bar shows. */
 private sealed interface Held {
@@ -112,44 +102,21 @@ private sealed interface Held {
     data class Word(val added: Boolean) : Held
 }
 
-/** Counts taps anywhere under it without taking them. A scroll isn't a tap. */
-internal fun Modifier.countTaps(): Modifier = pointerInput(Unit) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        while (true) {
-            val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-            if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) break
-            if (!c.pressed) { DockFilter.taps++; break }
-        }
-    }
-}
-
 /**
  * The tab bar: icons only. The current place sits in a drop of water that flows to the next icon as the page moves.
- * One place in it stretches to hold a hashtag ("#Art ×", a tap clears it) or a bookmark's word, then comes back. After ten
- * quiet seconds it is the same bar, only smaller; any tap makes it big again. While a hashtag is open it stays big.
+ * One place in it stretches to hold a hashtag ("#Art ×", a tap clears it) or a bookmark's word, then comes back. The bar
+ * itself is always there at its full size.
  * Dragging along it moves between places like swiping the page.
  */
 @Composable
 internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Unit, filterAt: Int = -1) {
     val reduce = LocalReduceMotion.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val drag = rememberDraggableState { pager.dispatchRawDelta(-it * 2.4f) }
     val filter = DockFilter.tag
     val word = DockFilter.word
-    val atHome = filterAt >= 0 && pager.settledPage == filterAt
 
     LaunchedEffect(word) { if (word != null) { delay(WORD_MS); DockFilter.quiet() } }
-    val screenReader = remember(context) { context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
-    var resting by remember { mutableStateOf(false) }
-    LaunchedEffect(pager.settledPage, filter, word, DockFilter.taps) {
-        resting = false
-        if (screenReader || word != null || (atHome && filter != null)) return@LaunchedEffect
-        delay(REST_MS)
-        resting = true
-    }
-    val rest by animateFloatAsState(if (resting) 1f else 0f, if (reduce) snap() else tween(300, easing = Settle), label = "rest")
 
     // The slot of the bookmark's word: the hashtag's own slot while one is open, else the first.
     val wordAt = if (word == null) -1 else if (filter != null) filterAt else 0
@@ -168,17 +135,17 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
             Held.Place -> SLOT
         }
     }
-    val widths = wants.map { want -> androidx.compose.ui.unit.lerp(animateDpAsState(want, if (reduce) snap() else tween(STRETCH_MS, easing = Settle), label = "slot").value, REST_SLOT, rest) }
+    val widths = wants.map { want -> animateDpAsState(want, if (reduce) snap() else tween(STRETCH_MS, easing = Settle), label = "slot").value }
 
     BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 18.dp).height(44.dp), contentAlignment = Alignment.Center) {
         // A long hashtag makes the bar wide: it then moves left a little, so it never touches the +.
         val all = wants.fold(8.dp) { a, w -> a + w }
         val nudge by animateDpAsState((all / 2 - maxWidth / 2 + 76.dp).coerceAtLeast(0.dp), if (reduce) snap() else tween(STRETCH_MS, easing = Settle), label = "nudge")
         Box(
-            Modifier.offset { androidx.compose.ui.unit.IntOffset(-nudge.roundToPx(), 0) }.height(androidx.compose.ui.unit.lerp(44.dp, 27.dp, rest))
+            Modifier.offset { androidx.compose.ui.unit.IntOffset(-nudge.roundToPx(), 0) }.height(44.dp)
                 .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f))
                 .clip(CircleShape).background(Card).border(1.dp, Line.copy(alpha = 0.6f), CircleShape)
-                .draggable(drag, Orientation.Horizontal, enabled = !resting, onDragStopped = { v ->
+                .draggable(drag, Orientation.Horizontal, onDragStopped = { v ->
                     scope.launch {
                         val target = when {
                             v < -600f -> pager.currentPage + 1; v > 600f -> pager.currentPage - 1
@@ -187,7 +154,7 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                         if (reduce) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = DropFlow)
                     }
                 })
-                .padding(androidx.compose.ui.unit.lerp(4.dp, 3.dp, rest)),
+                .padding(4.dp),
         ) {
             val pill = Pill
             // The drop, from the pager's live position (DockDrop.kt), then one soft settle where it lands.
@@ -243,7 +210,7 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                                         Icon(painterResource(if (what.added) app.smartconvo.R.drawable.nk_save_on else app.smartconvo.R.drawable.nk_save), null, Modifier.size(19.dp), tint = ink)
                                         BarText(if (what.added) "Added" else "Removed", ink, Modifier.padding(start = 7.dp).semantics { liveRegion = LiveRegionMode.Polite })
                                     }
-                                    Held.Place -> Icon(painterResource(placeIcon(name)), null, Modifier.size(19.dp).graphicsLayer { val k = 1f - 0.38f * rest; scaleX = k; scaleY = k }, tint = fg)
+                                    Held.Place -> Icon(painterResource(placeIcon(name)), null, Modifier.size(19.dp), tint = fg)
                                 }
                             }
                         }
@@ -251,8 +218,6 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                 }
             }
         }
-        // While it is small, a tap on a thumb-sized area only makes it big again; it opens nothing.
-        if (resting) Box(Modifier.size(120.dp, 44.dp).clickable(interactionSource = null, indication = null, onClickLabel = "Show the tabs") { DockFilter.taps++ })
     }
 }
 

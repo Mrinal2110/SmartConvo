@@ -422,6 +422,27 @@ def test_own_hashtags_up_to_five_post_in_them_and_delete(crowd):
 
 
 @emulated
+def test_words_and_hashtags_are_settled_after_the_upload(crowd):
+    meena, file = crowd["meena"], ("Lamp.txt", "text/plain", b"A brass lamp from my grandmother.")
+    r = start(meena, file, rights_confirmed=True)
+    pid = r.json()["publication"]["id"]
+    assert send(meena, pid, file) == [200]
+    typed = ["#BrassLamps", "Poem", "dore", "murder", *(f"lamp {w}" for w in ("one", "two", "three", "four", "five", "six", "seven"))]
+    p = meena.post(f"/publications/{pid}/publish", {"description": "  My  lamp ", "hashtags": typed}).json()["publication"]
+    assert p["description"] == "My lamp" and p["hashtags"][:3] == ["brass lamps", "poems", "lamp one"] and len(p["hashtags"]) == 9
+    assert pid in [i["id"] for i in crowd["reader"].get("/posts?keywords=brass%20lamps").json()["items"]]
+    assert meena.get("/me/hashtags").json()["items"] == []  # typing one on a post doesn't make it one of their five
+    # Posting in one of their own; one they never made is refused and the post still waits.
+    assert meena.post("/me/hashtags", {"tag": "MeenaLamps"}).status_code == 201
+    pid = start(meena, file).json()["publication"]["id"]
+    send(meena, pid, file)
+    assert meena.post(f"/publications/{pid}/publish", {"my_hashtag": "NotMine"}).status_code == 422
+    p = meena.post(f"/publications/{pid}/publish", {"hashtags": ["MeenaLamps", "art"], "my_hashtag": "MeenaLamps"}).json()["publication"]
+    assert p["my_hashtag"] == "meena lamps" and p["hashtags"] == ["meena lamps", "art"]
+    assert meena.client.delete("/v1/c/me/hashtags/meena lamps", headers=meena.h()).status_code == 200
+
+
+@emulated
 def test_a_deep_dark_word_cannot_be_an_own_hashtag_yet(crowd):
     who = Account(crowd["client"], "dark_maker", old=True)
     assert who.post("/me/hashtags", {"tag": "#TrueCrime"}).status_code == 422

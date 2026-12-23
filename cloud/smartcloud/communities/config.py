@@ -84,6 +84,7 @@ DEFAULTS = {
         "chip_sp": 9,            # edge keyword text size
         "chip_opacity": 42,      # how visible an unlit edge keyword is (percent)
         "chip_lit_scale": 108,   # how much a lit edge keyword grows (percent)
+        "tag_list_speed": 100,   # how fast hashtags pass when someone holds a side and slides (percent; lower is calmer)
         "side_dp": 32,           # space left and right of the cards (room for the edge keywords)
         "gap_dp": 14,            # space between cards
         "card_pad_dp": 18,       # padding inside a card
@@ -134,6 +135,7 @@ BOUNDS = {
     "chip_sp": (7, 14),
     "chip_opacity": (10, 100),
     "chip_lit_scale": (100, 130),
+    "tag_list_speed": (40, 200),
     "side_dp": (0, 48),
     "gap_dp": (0, 40),
     "card_pad_dp": (6, 32),

@@ -73,9 +73,16 @@ internal val PUBLISH_MIMES = arrayOf(
     "application/pdf", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 )
 
-/** A file chosen to publish, read on the phone first so readers get its pages and contents. */
-/** [text]: the start of its words, for suggesting hashtags. */
-internal class Picked(val name: String, val mime: String, val bytes: ByteArray, val pages: Int?, val contents: List<Pair<String, Int?>>, val text: String = "")
+/**
+ * A file chosen to publish, read on the phone first so readers get its pages and contents. [text]: the start of its words,
+ * for suggesting hashtags. [spaceId]: the My Space file it is; null when it came straight from the phone.
+ */
+internal class Picked(
+    val name: String, val mime: String, val bytes: ByteArray, val pages: Int?, val contents: List<Pair<String, Int?>>, val text: String = "",
+    val spaceId: String? = null,
+) {
+    val ending get() = endingOf(mime).let { if (it == "bin") name.substringAfterLast('.', "").lowercase().take(5).ifEmpty { "file" } else it }
+}
 
 private const val FILE_MAX = 25 * 1024 * 1024
 
@@ -98,8 +105,7 @@ internal suspend fun pickedFrom(context: android.content.Context, uri: android.n
         if (c.moveToFirst()) c.getString(0) else null
     } ?: "file"
     if (mime !in PUBLISH_MIMES) throw ApiError(0, "$name: choose a PDF, Word or text file.")
-    val bytes = withContext(Dispatchers.IO) { runCatching { cr.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() } ?: throw ApiError(0, "$name couldn't be opened.")
-    if (bytes.size > FILE_MAX) throw ApiError(0, "$name is over 25 MB. Files up to 25 MB.")
+    val bytes = bytesOf(context, uri, name)
     val doc = withContext(Dispatchers.Default) {
         runCatching {
             app.smartconvo.engine.extract.Importer.extract(
@@ -111,6 +117,62 @@ internal suspend fun pickedFrom(context: android.content.Context, uri: android.n
     return Picked(name, mime, bytes, doc.pageCount, headings(doc.blocks), startOf(doc.blocks))
 }
 
+/** At most [FILE_MAX] of it is ever read, so a huge file can't fill the phone's memory. */
+private suspend fun bytesOf(context: android.content.Context, uri: android.net.Uri, name: String): ByteArray {
+    val bytes = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val part = ByteArray(64 * 1024)
+                while (out.size() <= FILE_MAX) { val n = input.read(part); if (n < 0) break; out.write(part, 0, n) }
+                out.toByteArray()
+            }
+        }.getOrNull()
+    } ?: throw ApiError(0, "$name couldn't be opened.")
+    if (bytes.size > FILE_MAX) throw ApiError(0, "Files can be up to 25 MB")
+    if (bytes.isEmpty()) throw ApiError(0, "$name is empty.")
+    return bytes
+}
+
+/** Endings of things that install or run on a phone or computer. The cloud refuses them too, whatever they are called. */
+private val PROGRAMS = setOf("apk", "apks", "xapk", "aab", "exe", "msi", "bat", "cmd", "com", "scr", "ps1", "vbs", "jar", "dex", "so", "dll", "elf", "sh", "app", "dmg", "deb", "rpm", "iso", "docm", "xlsm", "pptm")
+
+/** The type of a file by its ending, as the cloud's own list (rules.MIME) has it. Phones often don't know code files. */
+internal fun mimeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
+    "pdf" -> "application/pdf"; "txt" -> "text/plain"; "md" -> "text/markdown"
+    "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    "jpg", "jpeg" -> "image/jpeg"; "png" -> "image/png"; "webp" -> "image/webp"; "gif" -> "image/gif"
+    "html", "htm" -> "text/html"; "css" -> "text/css"; "js" -> "text/javascript"; "py" -> "text/x-python"; "json" -> "application/json"
+    else -> "application/octet-stream"
+}
+
+/** Any file from the phone, for a post or for My Space. */
+internal suspend fun anyFileFrom(context: android.content.Context, uri: android.net.Uri): Picked {
+    val cr = context.contentResolver
+    val given = withContext(Dispatchers.IO) {
+        runCatching { cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }.getOrNull()
+    } ?: "File"
+    // A photo shared without an ending still says what it is.
+    val type = mimeOf(given).let { m -> if (m == "application/octet-stream") cr.getType(uri)?.takeIf { endingOf(it) != "bin" } ?: m else m }
+    if (given.substringAfterLast('.', "").lowercase() in PROGRAMS) throw ApiError(0, "Apps and programs can't be posted.")
+    return looked(given, type, bytesOf(context, uri, given))
+}
+
+/** Reads what a document says, for its pages and hashtags. One that can't be read can still be posted. */
+internal suspend fun looked(name: String, mime: String, bytes: ByteArray, spaceId: String? = null): Picked {
+    if (endingOf(mime) == "html") return Picked(name, mime, bytes, null, emptyList(), withContext(Dispatchers.Default) {
+        bytes.decodeToString().take(200_000).replace(Regex("(?is)<(script|style)\\b.*?</\\1>"), " ").replace(Regex("<[^>]*>"), " ").take(20_000)
+    }, spaceId)
+    val doc = if (endingOf(mime) !in setOf("pdf", "docx", "txt", "md")) null else withContext(Dispatchers.Default) {
+        runCatching {
+            app.smartconvo.engine.extract.Importer.extract(
+                if (endingOf(mime) == "md") "$name.txt" else nameWithExt(titleOf(name), mime), bytes, app.smartconvo.engine.extract.PdfTextSource { b -> app.smartconvo.data.PdfBoxTextSource().read(b) },
+            )
+        }.getOrNull()
+    }
+    return Picked(name, mime, bytes, doc?.pageCount, headings(doc?.blocks.orEmpty()), startOf(doc?.blocks.orEmpty()), spaceId)
+}
+
 /** A My Space file as it was added, or null when the original isn't kept or can't be posted. */
 internal suspend fun pickedFromSpace(vm: app.smartconvo.ui.AppViewModel, d: app.smartconvo.engine.DocumentRevision): Picked? {
     val mime = when (d.format) {
@@ -118,7 +180,7 @@ internal suspend fun pickedFromSpace(vm: app.smartconvo.ui.AppViewModel, d: app.
         app.smartconvo.engine.DocFormat.DOCX -> PUBLISH_MIMES[2]; else -> return null
     }
     val bytes = withContext(Dispatchers.IO) { runCatching { vm.originals.read(d.docId) }.getOrNull() }
-    return if (bytes == null || bytes.size > FILE_MAX) null else Picked(d.name, mime, bytes, d.pageCount, headings(d.blocks), startOf(d.blocks))
+    return if (bytes == null || bytes.size > FILE_MAX) null else Picked(d.name, mime, bytes, d.pageCount, headings(d.blocks), startOf(d.blocks), d.docId)
 }
 
 /**

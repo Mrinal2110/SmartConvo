@@ -147,16 +147,12 @@ class HashtagDialTest {
         assertEquals("budget", DockFilter.tag)
     }
 
-    @Test fun theDockRestsAndWakes() {
+    @Test fun theDockKeepsItsSize() {
         show()
-        DockFilter.taps++; wait(2) // any tap starts the ten seconds again
-        rule.mainClock.advanceTimeBy(8_500); wait(2)
-        rule.onNode(hasLabel("Show the tabs")).assertDoesNotExist()
-        rule.mainClock.advanceTimeBy(1_500); wait(6); shot("dock-rest")
-        rule.onNode(hasLabel("Show the tabs")).performTouchInput { down(center); advanceEventTime(50); up() }
-        wait(8); shot("dock-awake")
-        rule.onNode(hasLabel("Show the tabs")).assertDoesNotExist()
-        rule.onNodeWithText("Post number 0", substring = true).assertIsDisplayed()
+        val tab = { rule.onNode(hasLabel("Open dore")).fetchSemanticsNode().boundsInRoot }
+        val before = tab()
+        rule.mainClock.advanceTimeBy(30_000); wait(6)
+        assertEquals(before, tab())
     }
 
     @Test fun aTappedHashtagKeepsItsPostInPlace() {

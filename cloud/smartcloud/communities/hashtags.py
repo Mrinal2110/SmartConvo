@@ -1,7 +1,7 @@
 """Hashtags: one shared list, the same for posting and for finding. The short part (hashtags.txt, each with the words
 that suggest it) is always shown; the longer part (hashtags-more.txt, names only) can be searched when posting, and
-readers see one of those once a post carries it. hashtags-dark.txt is switched off ([DARK]). The phone suggests a few
-for a post and the person posting confirms them. Nothing outside the list is kept, and no hashtag is made up from a
+readers see one of those once a post carries it. hashtags-dark.txt is never suggested ([DARK]). The phone suggests a few
+for a post; the person posting takes some out or types their own (Mrinal, 23 Dec). No hashtag is made up from a
 file's words: on 248 test files that gave 653 hashtags, 94% of them used on one file only.
 
 Hashtags are stored folded (lowercase, words joined by one space: "study notes"); the phone writes #StudyNotes.
@@ -15,7 +15,9 @@ import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
-MAX_ON_POST = 5
+from . import rules
+
+MAX_ON_POST = 30  # what the phone picked (always 8) and plenty of the person's own
 SUGGESTED = 3
 DARK = False   # the dark side (hashtags-dark.txt): off until the owner decides on a light and dark feed
 
@@ -104,13 +106,34 @@ def short() -> frozenset[str]:
     return frozenset(t for _, tags in _list() for t in tags)
 
 
+def fold(raw: str) -> str:
+    """How hashtags are kept: "#RaviComics", "ravi-comics" and "Ravi Comics" are all "ravi comics"."""
+    text = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", raw.strip().lstrip("#"))
+    text = "".join(ch for ch in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(ch))
+    return " ".join(re.sub(r"[\s_-]+", " ", text).split())
+
+
+def problem(tag: str) -> str | None:
+    """Why a folded hashtag somebody typed can't be used, or None."""
+    if not re.fullmatch(r"[a-z0-9]+( [a-z0-9]+){0,2}", tag) or not 2 <= len(tag) <= 24 or tag.replace(" ", "").isdigit():
+        return "a hashtag is one to three words in English letters and numbers, up to 24 in all"  # search reads only these for now
+    if rules.abusive(tag) or tag.replace(" ", "").startswith(("dore", "docre", "smartconvo")):
+        return "choose a different hashtag"
+    if off_limits(tag):
+        return "this hashtag is not open yet; choose a different one"
+    return None
+
+
 def own(raw: list[str], hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
-    """The hashtags the person posting confirmed: only ones on the list, none an admin hid, at most MAX_ON_POST.
-    "#StudyNotes", "study-notes" and "study notes" are the same."""
+    """The hashtags the person posting confirmed or typed: the list's own spelling when it has one, none an admin hid, at
+    most MAX_ON_POST. "#StudyNotes", "study-notes" and "study notes" are the same; one that can't be used is left out."""
     out: list[str] = []
     for r in raw:
         spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(r).strip())
         t = _by_words().get(" ".join(_words(spaced)))
+        if not t:
+            typed = fold(str(r))
+            t = None if problem(typed) else typed
         if t and t not in hidden and t not in out:
             out.append(t)
     return out[:MAX_ON_POST]
@@ -144,10 +167,10 @@ def pick(title: str, description: str, blocks: list[dict], hidden: frozenset[str
 
 def of_post(p: dict, blocks: list[dict], hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
     """A post's hashtags: the person's own one first ("my_hashtag", already folded and checked when it was made), then
-    the ones confirmed from the list, or dore's own picks from it when none were."""
+    the ones they confirmed or typed, or dore's own picks from it when none were."""
     mine = p.get("my_hashtag")
-    listed = own(p.get("own_hashtags") or [], hidden) or pick(p.get("title", ""), p.get("description", ""), blocks, hidden)
-    return list(dict.fromkeys(([mine] if mine and mine not in hidden else []) + listed))
+    listed = own([t for t in p.get("own_hashtags") or [] if t != mine], hidden) or pick(p.get("title", ""), p.get("description", ""), blocks, hidden)
+    return list(dict.fromkeys(([mine] if mine and mine not in hidden else []) + listed))[:MAX_ON_POST]
 
 
 def search_words(words: list[str], tags: list[str]) -> list[str]:

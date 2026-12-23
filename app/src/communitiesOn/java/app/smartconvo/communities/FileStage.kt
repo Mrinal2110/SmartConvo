@@ -299,6 +299,34 @@ private fun PictureView(image: Drawable, name: String) {
     else AndroidView({ ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageDrawable(image) } }, Modifier.fillMaxSize().semantics { contentDescription = name })
 }
 
+/** A file's first page in a small frame of [wide], as it looks when it is opened. One that can't be shown says its [type]. */
+@Composable
+internal fun FileThumb(f: OpenedFile, wide: Dp, high: Dp, name: String, type: String) {
+    Box(Modifier.size(wide, high).clipToBounds(), contentAlignment = Alignment.TopCenter) {
+        when (val s = f.shown) {
+            is Shown.Written -> Sheet(wide) { s.pages.firstOrNull()?.let { WrittenView(it, wide) } }
+            is Shown.Pictures -> Sheet(wide) { DrawnPicture(s.pages, 0, wide, name) }
+            is Shown.Picture -> Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) { PictureView(s.image, name) }
+            is Shown.Live -> {
+                val full = 330.dp
+                val k = wide / full
+                var web by remember(s) { mutableStateOf<SealedWeb?>(null) }
+                DisposableEffect(s) { onDispose { web?.sleep(true) } }
+                AndroidView(
+                    factory = { c -> SealedWeb(c, s.page, opened = {}, stopped = f::stopped).also { web = it; it.big = true } }, onRelease = { it.close() },
+                    modifier = Modifier.requiredSizeFromTop(full, high / k).graphicsLayer { scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0.5f, 0f) }.semantics { contentDescription = "$name, running" },
+                )
+            }
+            null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(type, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Muted, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Sheet(wide: Dp, content: @Composable () -> Unit) = Box(Modifier.size(wide, wide * (PAGE_H.toFloat() / PAGE_W)).background(Color.White)) { content() }
+
 @Composable
 private fun DrawnPicture(pages: PagePictures, index: Int, wide: Dp, name: String) {
     val full = LocalContext.current.resources.displayMetrics.widthPixels

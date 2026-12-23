@@ -8,15 +8,13 @@ Discover or in the count of communities a person made. People follow the person,
 """
 
 import hashlib
-import re
-import unicodedata
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..auth import require_app
-from . import backend, rules
+from . import backend
 from . import hashtags as tagrules
 from .api import (Caller, PublicationIn, _counter_ref, _fs, _iso, _limit_for, _now, _profile, _take, caller, create_publication,
                   full_account, publication_out, publish, publishing_open, shown_name)
@@ -97,7 +95,7 @@ def _posts(db, uid: str, statuses: tuple, by: str, hashtag: str, before: str | N
     fs = _fs()
     q = db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", page_id(uid)))
     if hashtag.strip():
-        q = q.where(filter=fs.FieldFilter("my_hashtag", "==", fold(hashtag)))
+        q = q.where(filter=fs.FieldFilter("my_hashtag", "==", tagrules.fold(hashtag)))
     q = q.where(filter=fs.FieldFilter("status", "in", list(statuses)))
     if before:
         try:
@@ -135,29 +133,14 @@ def theirs(username: str, hashtag: str = Query(default="", max_length=60), befor
 OWN_HASHTAGS = 5
 
 
-def fold(raw: str) -> str:
-    """How hashtags are kept: "#RaviComics", "ravi-comics" and "Ravi Comics" are all "ravi comics"."""
-    text = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", raw.strip().lstrip("#"))
-    text = "".join(ch for ch in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(ch))
-    return " ".join(re.sub(r"[\s_-]+", " ", text).split())
-
-
-def _problem(tag: str) -> str | None:
-    if not re.fullmatch(r"[a-z0-9]+( [a-z0-9]+){0,2}", tag) or not 2 <= len(tag) <= 24 or tag.replace(" ", "").isdigit():
-        return "a hashtag is one to three words in English letters and numbers, up to 24 in all"  # search reads only these for now
-    if rules.abusive(tag) or tag.replace(" ", "").startswith(("dore", "docre", "smartconvo")):
-        return "choose a different hashtag"
-    return None
-
-
 def _ref(db, uid: str, tag: str):
     return db.collection("own_hashtags").document(f"{uid}_{tag.replace(' ', '-')}")
 
 
 def held(db, uid: str, raw: str, closing: bool = False) -> str | None:
     """The hashtag as it is kept, when this person has made it and isn't deleting it ([closing]: also then)."""
-    tag = fold(raw)
-    row = None if _problem(tag) else _ref(db, uid, tag).get().to_dict()
+    tag = tagrules.fold(raw)
+    row = None if tagrules.problem(tag) else _ref(db, uid, tag).get().to_dict()
     return tag if row and (closing or not row.get("closing")) else None
 
 
@@ -186,12 +169,10 @@ def my_hashtags(c: Caller = Depends(caller)) -> dict:
 def make_hashtag(body: HashtagIn, c: Caller = Depends(full_account)) -> dict:
     db = backend.get().db
     fs = _fs()
-    tag = fold(body.tag)
-    problem = _problem(tag)
+    tag = tagrules.fold(body.tag)
+    problem = tagrules.problem(tag)
     if problem:
         raise HTTPException(422, problem)
-    if tagrules.off_limits(tag):
-        raise HTTPException(422, "this hashtag is not open yet; choose a different one")
     # One record per person changes with every new hashtag, so two sent at once can't pass the limit together.
     ref, me = _ref(db, c.uid, tag), db.collection("users").document(c.uid)
 

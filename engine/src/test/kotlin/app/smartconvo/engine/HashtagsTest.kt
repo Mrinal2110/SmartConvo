@@ -38,6 +38,24 @@ class HashtagsTest {
         assertEquals(listOf("farming"), Hashtags.suggest("Untitled", "", "The crop was good. The farmer sold the crop. Irrigation helped."))
     }
 
+    @Test fun everyPostGetsEight() {
+        val rain = Hashtags.pick("Rain rules", "How our house keeps dry", "The bucket stands by the door. Empty the bucket. Lamps stay on when thunder comes, and thunder comes often.", listOf("docx"))
+        assertTrue(rain.containsAll(listOf("bucket", "thunder", "rain")), "$rain")
+        for (post in listOf(rain, Hashtags.pick("1", "", "", listOf("jpg")), Hashtags.pick("index", "", "", listOf("html", "css", "js")), Hashtags.pick("x", "", "", listOf("py")),
+            Hashtags.pick("", "", "", listOf("zip")), Hashtags.pick("Guide", "python game code tutorial quiz recipe travel art book story poem", "", listOf("pdf")))) {
+            assertEquals(Hashtags.PICKED, post.size, "$post")
+            assertEquals(post, post.map { Hashtags.typed(it) })
+        }
+        assertTrue("murder" !in Hashtags.pick("Murder", "murder", "murder murder", listOf("txt")))
+    }
+
+    @Test fun peopleTypeTheirOwn() {
+        assertEquals("ravi comics", Hashtags.typed("#RaviComics"))
+        assertEquals("study notes", Hashtags.typed("study-note"))
+        assertEquals("cafe days", Hashtags.typed("Café days"))
+        for (bad in listOf("", "#", "a", "2026", "one two three four", "नमस्ते", "serial killer", "what?")) assertEquals(null, Hashtags.typed(bad), bad)
+    }
+
     @Test fun neverMoreThanAskedAndOnlyFromTheList() {
         val got = Hashtags.suggest("Guide", "python game code tutorial quiz recipe travel art book story poem")
         assertEquals(Hashtags.SUGGESTED, got.size)
