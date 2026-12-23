@@ -56,7 +56,7 @@ def test_a_post_needs_only_a_description_and_a_file(school):
 
 
 def test_publishing_answers_with_the_words_it_found(school):
-    assert school["sci"]["hashtags"] == ["study notes"]  # from the shared list only
+    assert school["sci"]["hashtags"] == ["study notes", "science"]  # from the shared list only
     assert school["sci"]["keywords"]
     found = school["visitor"].get("/posts", params={"keywords": "chlorophyll"}).json()["items"]
     assert school["sci"]["id"] in [i["id"] for i in found]
@@ -246,8 +246,7 @@ def test_files_are_saved_and_counted_one_by_one(school):
     school["be"].write_blob(f"communities/{cid}/publications/{pid}/files/1", b, "text/plain")
     files = t.post(f"/publications/{pid}/publish").json()["publication"]["files"]
     assert [f["name"] for f in files] == ["Leaves", "Fractions.txt"]
-    assert "photosynthesis" in " ".join(files[0]["keywords"]) and "photosynthesis" not in " ".join(files[1]["keywords"])
-    assert "denominator" in " ".join(files[1]["keywords"])
+    assert files[0]["keywords"] == ["science"] and files[1]["keywords"] == ["maths"]  # each file's own, from the shared list
 
     def saves():
         return fan.get(f"/publications/{pid}").json()["publication"]["saves"]
@@ -408,7 +407,7 @@ def club(env):  # noqa: F811
     assert r.status_code == 201, r.text
     w["cid"] = r.json()["community"]["id"]
     assert w["reader"].put(f"/communities/{w['cid']}/follow").status_code == 200
-    w["post"] = _publish(w, w["owner"], w["cid"], file_name="Leaves.txt")
+    w["post"] = _publish(w, w["owner"], w["cid"], file_name="Leaves.txt", hashtags=["#Science"])
     return w
 
 
