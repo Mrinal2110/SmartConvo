@@ -36,7 +36,8 @@ export function reasonText(text: string | null | undefined): string {
 export const reasonsLine = (r: Record<string, number>) =>
   Object.entries(r).map(([k, n], i) => `${i ? reasonLabel(k).toLowerCase() : reasonLabel(k)} ${n}`).join(", ");
 
-export const WHAT: Record<What, string> = { community: "Community", ai: "the AI button" };
+/** Record still shows old steps about the AI button, which is gone. */
+export const WHAT: Record<What | "ai", string> = { community: "Community", ai: "the AI button" };
 type Target = "community" | "publication" | "photo";
 const moderate = (target: Target, id: string, action: string, reason_code = "other", note = "", strike = false) =>
   post("/moderation", { target, id, action, reason_code, note, strike });

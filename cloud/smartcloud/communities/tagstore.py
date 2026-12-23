@@ -52,13 +52,13 @@ def count(db, tags: list[str], kind: str, delta: int, batch=None) -> None:
         w.commit()
 
 
-NEVER = float("-inf")  # not 0: the clock counts from when the machine started, so 0 looks recent on a new one
-_hidden: dict[str, object] = {"at": NEVER, "tags": frozenset()}
+_hidden: dict[str, object] = {"at": None, "tags": frozenset()}  # at: when last read; None = never
 
 
 def hidden(db) -> frozenset[str]:
     """Hashtags an admin hid in Console (cached for a few minutes)."""
-    if time.monotonic() - float(_hidden["at"]) > HIDDEN_TTL:
+    # The clock counts from the machine's start, so "never read" can't be 0: a new server would skip the list.
+    if _hidden["at"] is None or time.monotonic() - float(_hidden["at"]) > HIDDEN_TTL:
         fs = _fs()
         tags = {(s.to_dict() or {}).get("tag", "") for s in
                 db.collection("hashtags").where(filter=fs.FieldFilter("hidden", "==", True)).limit(2000).stream()}
@@ -67,7 +67,7 @@ def hidden(db) -> frozenset[str]:
 
 
 def forget_hidden() -> None:
-    _hidden["at"] = NEVER
+    _hidden["at"] = None
 
 
 def _pinned(db) -> set[str]:

@@ -173,8 +173,8 @@ def test_home_settings_defaults_and_bounds():
     assert d["page_size"] == 20 and d["hide_after_dp"] == 60 and d["edge_dots"] is False and d["lit_by"] == "visible"
     with pytest.raises(ValueError):
         config.validate("home", {"page_size": 500})
-    d = config.validate("home", {"show_ask": False, "pages": 3, "hide_head": "no"})
-    assert d["show_ask"] is False and d["pages"] == 3 and d["hide_head"] is True and d["gap_dp"] == 14
+    d = config.validate("home", {"show_counts": False, "pages": 3, "hide_head": "no"})
+    assert d["show_counts"] is False and d["pages"] == 3 and d["hide_head"] is True and d["gap_dp"] == 14
     with pytest.raises(ValueError):
         config.validate("home", {"pages": 0})
     assert config.validate("home", {"edge_dots": True, "lit_by": "top"})["lit_by"] == "top"
@@ -184,12 +184,12 @@ def test_home_settings_defaults_and_bounds():
     assert "tilt10" not in d and "style" not in d and "camera" not in d
     with pytest.raises(ValueError):
         config.validate("home", {"card_min_dp": 900})
-    # 19 Dec (Bru): LED colours (admin only), file panel sizes, Like-only cards by default.
-    d = config.validate("home", {})
-    assert d["led_colours"] is True and d["panel_pad_dp"] == 12 and d["tile_dp"] == 46
-    assert not (d["show_file"] or d["show_ask"] or d["show_card_keywords"])
+    # 23 Dec: settings the app no longer reads are gone too, and an old stored value never comes back.
+    old = {"led_colours": True, "tile_dp": 46, "show_ask": True, "show_loved": True, "title_sp": 17}
+    d = config.validate("home", old)
+    assert not set(old) & set(d)
     # 20 Dec (round 1): the bulb and Repost replace the heart, bookmark icon on; their animation keys are checked.
-    assert d["show_useful"] and d["show_repost"] and d["show_bookmark"] and not d["show_loved"]
+    assert d["show_useful"] and d["show_repost"] and d["show_bookmark"]
     assert d["fx_on"] and d["fx_particles"] == 14 and d["fx_speed"] == 100 and d["fx_tint"] == "ink"
     assert config.validate("home", {"fx_tint": "colour", "fx_hex": "#00ff88"})["fx_hex"] == "#00FF88"
     assert config.validate("home", {"fx_tint": "rainbow", "fx_hex": "red"})["fx_tint"] == "ink"
@@ -201,20 +201,11 @@ def test_home_settings_defaults_and_bounds():
     assert config.validate("switches", {})["premium_gate"] is False
     assert config.validate("switches", {"premium_gate": True})["premium_gate"] is True
     with pytest.raises(ValueError):
-        config.validate("home", {"tile_dp": 200})
+        config.validate("home", {"headline_sp": 200})
     # 19 Dec (Master): full-width posts with lines by default; boxes on request.
     assert d["post_box"] == "lines" and config.validate("home", {"post_box": "boxes"})["post_box"] == "boxes"
     with pytest.raises(ValueError):
         config.validate("deck", {})
-
-
-def test_ink_button_settings_are_checked():
-    from smartcloud.communities import config
-    v = config.validate("ink_button", {"allow_usernames": ["@Master", "master", "x", "ok.name_1"], "label": "  dore AI ", "style": "neon"})
-    assert v["allow_usernames"] == ["master", "ok.name_1"] and v["label"] == "dore" and v["style"] == "ink"
-    import pytest
-    with pytest.raises(ValueError):
-        config.validate("ink_button", {"open_ms": 50})
 
 
 def test_motion_settings_are_checked():
@@ -225,7 +216,4 @@ def test_motion_settings_are_checked():
     for bad in ({"type_lps": 500}, {"hide_btn_ms": 0}, {"plane_close_ms": 9000}):
         with pytest.raises(ValueError):
             config.validate("motion", bad)
-    assert config.validate("ink_button", {})["scramble_ms"] == 70
-    with pytest.raises(ValueError):
-        config.validate("ink_button", {"scramble_ms": 5})
     assert config.validate("home", {})["file_dots"] is True
