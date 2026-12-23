@@ -132,8 +132,8 @@ private fun StillPage(ask: StillMaker.Ask) {
     }
 }
 
+/** True when nothing is drawn. Every point counts: one short line of code leaves only a few. */
 internal fun oneColour(b: Bitmap): Boolean {
-    val first = b.getPixel(b.width / 2, b.height / 2)
-    for (y in 4 until b.height step 9) for (x in 4 until b.width step 9) if (b.getPixel(x, y) != first) return false
-    return true
+    val points = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+    return points.all { it == points[0] }
 }
