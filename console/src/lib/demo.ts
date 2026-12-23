@@ -1,4 +1,4 @@
-import type { Alarm, AuditEntry, Community, Group, Installs, Match, Person, Publication, ReportItem, Settings, UserRow, WaitingFile, What } from "./types";
+import type { Alarm, AuditEntry, Community, Group, Installs, Match, Person, Publication, ReportItem, Settings, UserRow, WaitingFile } from "./types";
 
 // A made-up server in the browser, for working on the panel without a real one (npm run dev with VITE_DEMO=1).
 // It remembers changes until the page is reloaded. ?as=moderator shows what a moderator sees.
