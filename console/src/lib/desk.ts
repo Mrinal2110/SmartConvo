@@ -3,11 +3,12 @@ import { createContext, useContext } from "react";
 import { type Question, useDesk } from "../components/ui";
 import { post } from "./api";
 import { num, plural } from "./format";
-import type { Community, Me, Publication, ReportItem, What } from "./types";
+import type { Alarm, Community, Me, Publication, ReportItem, WaitingFile, What } from "./types";
 
 /** What is open in the side drawer. */
 export type Opened =
   | { kind: "report"; item: ReportItem } | { kind: "community"; item: Community } | { kind: "post"; item: Publication }
+  | { kind: "file"; item: WaitingFile } | { kind: "alarm"; item: Alarm }
   | { kind: "person"; uid: string } | { kind: "group"; id: string };
 type Room = { me: Me; admin: boolean; open: (o: Opened) => void; close: () => void };
 export const RoomContext = createContext<Room | null>(null);
@@ -84,6 +85,20 @@ export function useModeration() {
     removeCommunity: (c: Community) => removal({
       target: "community", id: c.id, name: c.name, strike: false, undo: true, title: `Remove ${c.name}?`,
       body: `The community and its ${num(c.publications)} posts go from every phone now. You can put it back.`,
+    }),
+    postFile: (f: WaitingFile) => after(act(() => post(`/waiting-files/${f.id}`, { decision: "post" }), `Posted ${f.title}`)),
+    refuseFile: (f: WaitingFile) => ask({
+      title: "Refuse this file?", body: "It never goes live. The person is told it wasn’t posted. You can put it back in this list for 30 days.",
+      note: "Why, for the record", noteNeeded: true, yes: "Refuse", stop: true,
+      run: async ({ note }) => { await post(`/waiting-files/${f.id}`, { decision: "refuse", note }); close(); say(`Refused ${f.title}`); },
+    }),
+    falseAlarm: (a: Alarm) => after(act(() => post(`/alarms/${a.id}`, { decision: "false_alarm" }),
+      a.hidden || a.paused ? "False alarm. Everything is back as it was" : "False alarm. Closed")),
+    attack: (a: Alarm) => ask({
+      title: `Close ${a.poster_name || "this person"}’s account?`,
+      body: `${a.publication_id ? "This post is removed and they are" : "They are"} signed out everywhere and can’t get back in. Their other posts stay up, so check those too. If it was a mistake, you can enable the account again under People${a.publication_id ? " and put the post back within 30 days" : ""}.`,
+      note: "Note", yes: "Close account", stop: true,
+      run: async ({ note }) => { await post(`/alarms/${a.id}`, { decision: "attack", note }); close(); say(`Closed ${a.poster_name || "the"}${a.poster_name ? "’s" : ""} account`); },
     }),
     putBack: (target: "publication" | "community", id: string, name: string) =>
       after(act(() => moderate(target, id, "restore", "other", "Put back"), `Put back ${name}`,

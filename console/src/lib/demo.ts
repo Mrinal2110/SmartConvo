@@ -1,4 +1,4 @@
-import type { AuditEntry, Community, Group, Installs, Match, Person, Publication, ReportItem, Settings, UserRow, What } from "./types";
+import type { Alarm, AuditEntry, Community, Group, Installs, Match, Person, Publication, ReportItem, Settings, UserRow, WaitingFile, What } from "./types";
 
 // A made-up server in the browser, for working on the panel without a real one (npm run dev with VITE_DEMO=1).
 // It remembers changes until the page is reloaded. ?as=moderator shows what a moderator sees.
@@ -144,6 +144,19 @@ let reports: ReportItem[] = [
   report({ target: "publication", id: "p2", count: 1, reasons: { privacy: 1 }, details: ["Has students’ phone numbers on page 2"], first_at: iso(0.3), title: "Sports day volunteer list", community: "Riverside Parents" }),
 ];
 
+let waitingFiles: WaitingFile[] = [
+  { id: "w1", title: "Monsoon short stories", description: "Twelve stories I wrote during the rains.", kind: "file", reason: "cant_open", since: iso(0.4), community_name: "Asha Rao",
+    files: [{ index: 0, name: "Monsoon short stories", mime: PDF, size: 2400000 }], author: "u5meera0", author_name: "Meera Nair", author_strikes: 0, author_uid: "u5meera000" },
+  { id: "w2", title: "House plan", description: "", kind: "file", reason: "unknown_type", since: iso(0.1), community_name: "Kabir Sethi",
+    files: [{ index: 0, name: "House plan", mime: "application/octet-stream", size: 810000 }], author: "u4kabir0", author_name: "Kabir Sethi", author_strikes: 0, author_uid: "u4kabir000" },
+];
+let alarms: Alarm[] = [
+  { id: "a1", publication_id: "a1", title: "Free recharge game", status: "hidden", mime: "text/html", kind: "file", kinds: { phone_files: 2, start_app: 1 }, files: [0], people: 3,
+    own: false, hidden: true, paused: true, first_at: iso(0.2), last_at: iso(0.02), poster_uid: "u6joseph00", poster_name: "Joseph Pinto", poster_strikes: 1 },
+  { id: "a2", publication_id: "a2", title: "Tide clock", status: "ready", mime: "text/html", kind: "file", kinds: { start_app: 1 }, files: [0], people: 1,
+    own: false, hidden: false, paused: false, first_at: iso(0.3), last_at: iso(0.3), poster_uid: "u5meera000", poster_name: "Meera Nair", poster_strikes: 0 },
+];
+
 const later = new Set<string>();
 type Log = AuditEntry & { group: string };
 const entry = (group: string, action: string, target_kind: string, target_id: string, x: Partial<Log> = {}): Log => ({
@@ -264,6 +277,8 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
       ga4: { connected: true, people: 140, sessions: 900, countries: [{ country: "India", people: 131 }, { country: "Other", people: 9 }], minutes_per_person: 34, minutes_per_session: 5 } });
     case "content": return json({ totals: { communities: 3, publications: 59, follows: 566, saves: 41, reactions: 96, space: users.reduce((t, u) => { for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] += u.space![k]; return t; }, { files: 0, pages: 0, words: 0, pictures: 0, tables: 0, topics: 0 }) } });
     case "reports": return json({ items: reports });
+    case "waiting-files": return json({ items: waitingFiles });
+    case "alarms": return mod ? json({ detail: "Only admins can do this." }, 403) : json({ items: alarms });
     case "installs": return json(installs(Number(q.get("days"))));
     case "settings": return json({ ...settings, editable: !mod });
     case "staff": return json({ items: staff });
@@ -295,6 +310,19 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
       return json({ items: groups.map(groupOut) });
   }
   if (p === "/moderation") return json(moderate(b));
+  if (at[0] === "waiting-files") {
+    const x = b as { decision: string; note?: string };
+    waitingFiles = waitingFiles.filter((f) => f.id !== at[1]);
+    log("content", x.decision === "post" ? "review.post" : "moderation.remove", "publication", at[1]!, { reason: x.note ?? "" });
+    return json({ ok: true });
+  }
+  if (at[0] === "alarms") {
+    const a = alarms.find((y) => y.id === at[1]), attack = (b as { decision: string }).decision === "attack";
+    alarms = alarms.filter((y) => y !== a);
+    if (attack) users.filter((u) => u.uid === a?.poster_uid).forEach((u) => { u.disabled = true; });
+    log("content", attack ? "alarm.attack" : "alarm.false", "publication", at[1]!);
+    return json({ ok: true });
+  }
   if (at[3] === "tick-later") { later.add(at[2]!); return json({ ok: true }); }
   if (p === "/access/match") return json(match(b));
   if (p === "/access/undo") { undos.get((b as { undo: string }).undo)?.(); return json({ ok: true }); }

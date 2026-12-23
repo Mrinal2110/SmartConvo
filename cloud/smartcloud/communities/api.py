@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ..auth import RateLimiter, require_app
-from . import audit, backend, config, rules
+from . import audit, backend, config, pdfread, rules, safety
 from . import hashtags as tagrules
 
 log = logging.getLogger("dore.communities")
@@ -755,6 +755,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         if not (_now() < pin_until <= _now() + timedelta(days=92)):
             raise HTTPException(422, "pin for up to three months")
     db = backend.get().db
+    safety.refuse_paused(db, c.uid)
     be = backend.get()
     fs = _fs()
     d = _community(db, cid)
@@ -861,7 +862,8 @@ async def upload_content(pid: str, request: Request, file: int = Query(default=0
 @router.post("/publications/{pid}/publish", dependencies=[Depends(publishing_open)])
 def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     """Checks the uploaded file (size, SHA-256, real file type), reads its words for hashtags and search,
-    marks it ready and tells followers once through the community's push topic."""
+    marks it ready and tells followers once through the community's push topic. A file dore can't understand
+    is marked waiting instead, for its poster and staff only, until staff decide (admin/safety.py)."""
     be = backend.get()
     db = be.db
     fs = _fs()
@@ -873,10 +875,12 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     d = _community(db, p["community_id"])
     if not _is_admin(d, c.uid):
         raise HTTPException(404, "publication not found")
-    if p["status"] == "ready":
+    if p["status"] in ("ready", "waiting"):
         return {"publication": publication_out(pid, p)}
     if p["status"] != "draft":
         raise HTTPException(409, "this publication can't be published")
+    safety.refuse_paused(db, c.uid)
+    unread: list[str] = []  # the files that couldn't be opened
     extra_blocks: list = []
     file_facts: dict[str, dict] = {}
 
@@ -898,8 +902,11 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
             raise HTTPException(422, "the uploaded file doesn't match what was declared")
         try:
             blocks = rules.extract_blocks(data, p["mime"])
-        except Exception:
-            blocks = []  # unreadable text (scan): notes still work, the check is just less sure
+        except pdfread.Busy:
+            raise HTTPException(503, "dore is busy reading other files, try again in a minute")
+        except Exception:  # noqa: BLE001 - damaged, or locked with a password
+            blocks = []
+            unread.append("f0")
         per_file["f0"] = (p.get("title", ""), blocks)
         look_at("f0", data, p["mime"])
         # Extra files of a multi-file post: each is checked the same way; their words feed hashtags and search
@@ -916,8 +923,11 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
                 raise HTTPException(422, f"file {i + 2} doesn't match what was declared")
             try:
                 found = rules.extract_blocks(fdata, f["mime"])
-            except Exception:  # noqa: BLE001 - a scan: no words from it
+            except pdfread.Busy:
+                raise HTTPException(503, "dore is busy reading other files, try again in a minute")
+            except Exception:  # noqa: BLE001 - damaged, or locked with a password
                 found = []
+                unread.append(f"f{i + 1}")
             extra_blocks += found
             per_file[f"f{i + 1}"] = (f.get("name", ""), found)
             look_at(f"f{i + 1}", fdata, f["mime"])
@@ -934,31 +944,44 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     # Each file's own keywords, for its details on Home.
     file_keywords = {k: tagrules.pick(name, "", found, hidden=hidden) if found else [] for k, (name, found) in per_file.items()}
     file_words = {k: sum(len(b["text"].split()) for b in found) for k, (_, found) in per_file.items()}
-    cref = db.collection("communities").document(p["community_id"])
-    outbox = db.collection("outbox").document(f"pub_{pid}")
+    read = {"keywords": keywords, "hashtags": tags, "file_keywords": file_keywords, "file_words": file_words,
+            "file_facts": file_facts}
+    held = None if c.official else safety.hold_reason(p, unread)
 
     @fs.transactional
     def run(txn):
         cur = pref.get(transaction=txn).to_dict()
         if cur["status"] != "draft":
             return cur
-        now = _now()
-        txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified")),
-                          "keywords": keywords, "hashtags": tags, "file_keywords": file_keywords,
-                          "file_words": file_words, "file_facts": file_facts})
-        tagstore.count(db, tags, d.get("kind", "other"), +1, batch=txn)
-        txn.update(cref, {"publications": fs.Increment(1), "last_published_at": now})
-        if cur.get("notify", True):
-            txn.set(outbox, {"kind": "topic", "topic": f"c_{p['community_id']}", "status": "pending", "attempts": 0,
-                             "title": d["name"], "body": cur["title"], "created_at": now,
-                             "data": {"type": "publication", "community_id": p["community_id"], "publication_id": pid}})
-        cur.update(status="ready", published_at=now, keywords=keywords, hashtags=tags, file_keywords=file_keywords,
-                   file_words=file_words, file_facts=file_facts)
-        return cur
+        cur.update(read)
+        if held:
+            wait = {"status": "waiting", "waiting_since": _now(), "waiting_reason": held}
+            txn.update(pref, {**read, **wait})
+            return {**cur, **wait}
+        return go_live(txn, db, pid, cur, d)
 
     out = run(db.transaction())
     drain_outbox(limit=5)
     return {"publication": publication_out(pid, out)}
+
+
+def go_live(txn, db, pid: str, cur: dict, d: dict) -> dict:
+    """Makes a checked post public, inside a transaction (after all reads): [cur] is the post with what was read from its
+    files, [d] its community. Counts its hashtags and tells followers once."""
+    from . import tagstore
+    now = _now()
+    live = {"status": "ready", "published_at": now, "verified": bool(d.get("verified")),
+            **{k: cur[k] for k in ("keywords", "hashtags", "file_keywords", "file_words", "file_facts")}}
+    txn.update(db.collection("publications").document(pid), live)
+    tagstore.count(db, cur["hashtags"], d.get("kind", "other"), +1, batch=txn)
+    txn.update(db.collection("communities").document(cur["community_id"]),
+               {"publications": _fs().Increment(1), "last_published_at": now})
+    if cur.get("notify", True):
+        txn.set(db.collection("outbox").document(f"pub_{pid}"), {
+            "kind": "topic", "topic": f"c_{cur['community_id']}", "status": "pending", "attempts": 0,
+            "title": d["name"], "body": cur["title"], "created_at": now,
+            "data": {"type": "publication", "community_id": cur["community_id"], "publication_id": pid}})
+    return {**cur, **live}
 
 
 @router.get("/publications/{pid}")
@@ -1374,6 +1397,8 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
     live = "active" if body.target == "community" else "ready"
     before = cur.get("status")
     after = before
+    if body.action in ("restore", "dismiss") and (before == "waiting" or cur.get("hidden_by_alarm")):
+        raise HTTPException(409, "decide this one under Waiting")
     if body.action in ("verify", "unverify"):
         if body.target != "community":
             raise HTTPException(422, "only communities carry the badge")
@@ -1388,7 +1413,7 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
     elif body.action == "restore":
         if cur.get("purged_at"):
             raise HTTPException(409, "the file was already deleted after the 30-day hold")
-        after = cur.get("status_before_removal") or live
+        after = cur.get("status_before_removal") or live  # "waiting": back to the list, still not public
         if after in ("removed", "hidden"):
             after = live
         ref.update({"status": after, "purge_after": fs.DELETE_FIELD, "removal_strike": fs.DELETE_FIELD, "reports": 0})
