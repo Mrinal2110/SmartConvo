@@ -20,8 +20,9 @@ DEFAULTS = {
         "new_account_days": 30,      # accounts younger than this get the lower daily limits
         "strict_after_strikes": 2,   # upheld reports before an account gets the lower limits again
         "communities_total": 3,      # communities one account can make in all (Bru, 22 Dec: three to start with)
-        "limits_new": {"publication": 5, "note": 10, "comment": 20, "report": 10},
-        "limits_old": {"publication": 30, "note": 30, "comment": 60, "report": 30},
+        # Posts: people post as much as they want (Mrinal, 23 Dec), so these are only there to stop a script.
+        "limits_new": {"publication": 100, "note": 10, "comment": 20, "report": 10},
+        "limits_old": {"publication": 300, "note": 30, "comment": 60, "report": 30},
     },
     "switches": {
         "usage_paused": False,       # analytics intake: accept and drop

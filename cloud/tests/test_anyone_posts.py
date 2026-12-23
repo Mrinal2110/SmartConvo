@@ -311,8 +311,6 @@ def test_two_first_posts_at_once_make_one_page(crowd):
         got = list(pool.map(lambda i: start(who, (f"{i}.txt", "text/plain", b"Words"), rights_confirmed=True), range(2)))
     assert [r.status_code for r in got] == [201, 201]
     assert len({r.json()["publication"]["community_id"] for r in got}) == 1
-    new = Account(crowd["client"], "newcomer")  # a new account: five posts a day
-    assert [start(new, (f"{i}.txt", "text/plain", b"Words"), rights_confirmed=True).status_code for i in range(6)] == [201] * 5 + [429]
 
 
 @emulated
