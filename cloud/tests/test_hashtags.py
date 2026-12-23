@@ -40,6 +40,13 @@ def test_confirmed_hashtags_win_over_picks():
     assert "maths" in H.of_post({"title": "Algebra revision"}, [])
 
 
+def test_a_persons_own_hashtag_comes_first_beside_the_list():
+    post = {"title": "Algebra revision", "own_hashtags": ["guides"], "my_hashtag": "ravi comics"}
+    assert H.of_post(post, []) == ["ravi comics", "guides"]
+    assert H.of_post(post, [], hidden={"ravi comics"}) == ["guides"]
+    assert "maths" in H.of_post({"title": "Algebra revision", "my_hashtag": "ravi comics"}, [])
+
+
 def test_a_hashtag_never_matches_a_post_that_only_says_the_word():
     assert H.search_words(["history", "photosynthesis"], ["science"]) == ["photosynthesis", "science"]
     assert H.search_words(["history"], ["history"]) == ["history"]
