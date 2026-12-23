@@ -19,8 +19,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: opens, build: ":app:assembleRelease -Pdore.offlineCheck=true" }
-          - { part: box, build: ":app:assembleDebug :app:assembleDebugAndroidTest" }
+          # The finished app starts on the oldest Android it is made for, on some in between, and on three sizes of screen.
+          - { part: opens, android: 26, phone: pixel, build: ":app:assembleRelease -Pdore.offlineCheck=true" }
+          - { part: opens, android: 29, phone: Nexus 4, build: ":app:assembleRelease -Pdore.offlineCheck=true" }
+          - { part: opens, android: 34, phone: pixel_tablet, build: ":app:assembleRelease -Pdore.offlineCheck=true" }
+          - { part: opens, android: 36, phone: pixel_6, build: ":app:assembleRelease -Pdore.offlineCheck=true" }
+          - { part: box, android: 36, phone: pixel_6, build: ":app:assembleDebug :app:assembleDebugAndroidTest" }
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space
@@ -37,10 +41,10 @@ jobs:
       - name: Try it
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 36
+          api-level: ${{ matrix.android }}
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: ${{ matrix.phone }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash .github/scripts/app-phone-check.sh ${{ matrix.part }}
