@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from ..auth import RateLimiter, require_app
+from ..auth import MAX_FILE_BODY, RateLimiter, require_app
 from . import audit, backend, config, rules
 from . import hashtags as tagrules
 
@@ -28,7 +28,11 @@ jobs = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])  # called 
 # so staff can change them from DoRe Console without a deploy.
 REMOVED_HOLD_DAYS = 30    # a removed publication's file is kept this long, so a mistaken takedown can be undone
 FEED_PAGE = 20
+ID = r"^[A-Za-z0-9_-]+$"  # ids and usernames sent inside a call: never empty, no slash
 NOTE_MAX = 600
+# Reports from accounts younger than this still reach staff, but don't hide anything by themselves: otherwise a few
+# accounts made this minute could take down any post.
+REPORTER_DAYS = 7
 REPLY_MAX = 2000
 
 
@@ -80,7 +84,8 @@ def caller(authorization: str | None = Header(default=None)) -> Caller:
     allowed = {p.strip() for p in os.environ.get("SC_SIGN_IN_PROVIDERS", "google.com,password").split(",") if p.strip()}
     if provider not in allowed:
         raise HTTPException(403, "sign in with Google or your email")
-    unverified = provider == "password" and not claims.get("email_verified", False)
+    unverified = (provider == "password" and not claims.get("email_verified", False)
+                  and not os.environ.get("SC_ALLOW_UNVERIFIED"))
     email = str(claims.get("email") or "").lower() if claims.get("email_verified") else ""
     return Caller(claims["uid"], provider == "anonymous", bool(claims.get("moderator")), unverified,
                   email=email, role=str(claims.get("role") or ""), name=str(claims.get("name") or ""), provider=provider)
@@ -91,7 +96,7 @@ def full_account(c: Caller = Depends(caller)) -> Caller:
     if c.anonymous:
         raise HTTPException(403, "sign in with your Google account or email to publish")
     # Email accounts take part in Community once the address is confirmed (keeps throwaway accounts out).
-    if c.unverified and not os.environ.get("SC_ALLOW_UNVERIFIED"):
+    if c.unverified:
         raise HTTPException(403, "confirm your email first: open the link we sent you")
     return c
 
@@ -426,7 +431,7 @@ def search(q: str = Query(min_length=1, max_length=60), c: Caller = Depends(call
 
 
 class AdminIn(BaseModel):
-    uid: str = Field(max_length=128)
+    uid: str = Field(pattern=ID, max_length=128)
 
 
 @router.post("/communities/{cid}/admins")
@@ -458,7 +463,7 @@ class FollowIn(BaseModel):
 
 
 @router.put("/communities/{cid}/follow")
-def follow(cid: str, body: FollowIn | None = None, c: Caller = Depends(caller)) -> dict:
+def follow(cid: str, body: FollowIn | None = None, c: Caller = Depends(full_account)) -> dict:
     db = backend.get().db
     fs = _fs()
     cref = db.collection("communities").document(cid)
@@ -654,7 +659,10 @@ def community_publications(cid: str, before: str | None = Query(default=None, ma
     q = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", cid))
          .where(filter=fs.FieldFilter("status", "==", "ready")))
     if before:
-        q = q.where(filter=fs.FieldFilter("published_at", "<", datetime.fromisoformat(before.replace("Z", "+00:00"))))
+        try:
+            q = q.where(filter=fs.FieldFilter("published_at", "<", datetime.fromisoformat(before.replace("Z", "+00:00"))))
+        except ValueError:
+            raise HTTPException(422, "before must be a time from a previous page")
     rows = [(s.id, s.to_dict()) for s in q.order_by("published_at", direction=fs.Query.DESCENDING).limit(FEED_PAGE + 1).stream()]
     now = _now()
     page = rows[:FEED_PAGE]
@@ -751,7 +759,10 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         raise HTTPException(422, "choose a different title")
     pin_until = None
     if body.pin_until:
-        pin_until = datetime.fromisoformat(body.pin_until).replace(tzinfo=timezone.utc) + timedelta(days=1)
+        try:
+            pin_until = datetime.fromisoformat(body.pin_until).replace(tzinfo=timezone.utc) + timedelta(days=1)
+        except (ValueError, OverflowError):
+            raise HTTPException(422, "that day doesn't exist")
         if not (_now() < pin_until <= _now() + timedelta(days=92)):
             raise HTTPException(422, "pin for up to three months")
     db = backend.get().db
@@ -829,7 +840,7 @@ def upload_error(pid: str, body: UploadErrorIn, c: Caller = Depends(full_account
     return {"ok": True}
 
 
-@router.put("/publications/{pid}/content")
+@router.put("/publications/{pid}/content", max_body_size=MAX_FILE_BODY)
 async def upload_content(pid: str, request: Request, file: int = Query(default=0, ge=0, le=MAX_FILES - 1),
                          c: Caller = Depends(full_account)) -> dict:
     """Fallback when the signed upload link is refused: the file comes through the API and is written to the
@@ -1102,7 +1113,7 @@ class NoteIn(BaseModel):
 
 
 @router.post("/publications/{pid}/notes", status_code=201)
-def create_note(pid: str, body: NoteIn, c: Caller = Depends(caller)) -> dict:
+def create_note(pid: str, body: NoteIn, c: Caller = Depends(full_account)) -> dict:
     """A reader's private question to the publisher. Personal identifiers are removed before the publisher sees it."""
     db = backend.get().db
     fs = _fs()
@@ -1177,7 +1188,7 @@ class ReplyIn(BaseModel):
 
 
 @router.post("/notes/{nid}/reply")
-def reply(nid: str, body: ReplyIn, c: Caller = Depends(caller)) -> dict:
+def reply(nid: str, body: ReplyIn, c: Caller = Depends(full_account)) -> dict:
     """One private reply per note; only the asker receives it."""
     db = backend.get().db
     fs = _fs()
@@ -1274,14 +1285,15 @@ def drop_push_token(body: TokenIn, c: Caller = Depends(caller)) -> dict:
 
 class ReportIn(BaseModel):
     target: str = Field(pattern="^(community|publication|photo)$")  # photo: a person's profile photo, id = username
-    id: str = Field(max_length=40)
+    id: str = Field(pattern=ID, max_length=40)
     reason: str = Field(pattern="^(copyright|impersonation|spam|abuse|privacy|other)$")
     detail: str = Field(default="", max_length=500)
 
 
 @router.post("/reports", status_code=201)
 def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
-    """One report per person per item. Enough distinct reporters hide the item until a moderator looks."""
+    """One report per person per item. Enough distinct reporters whose accounts aren't brand new hide the item until a
+    moderator looks (REPORTER_DAYS)."""
     db = backend.get().db
     fs = _fs()
     photo = body.target == "photo"
@@ -1298,7 +1310,9 @@ def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
         snap = tref.get()
         if not snap.exists or snap.to_dict().get("status") not in ("active", "ready"):
             raise HTTPException(404, "not found")
-    limit = _limit_for(_profile(db, c.uid), "report")
+    me = _profile(db, c.uid)
+    counts = _now() - me["created_at"] >= timedelta(days=REPORTER_DAYS)
+    limit = _limit_for(me, "report")
     counter = _counter_ref(db, c.uid, "report")
     rref = db.collection("reports").document(hashlib.sha256(f"{c.uid}:{body.target}:{target_id}".encode()).hexdigest()[:40])
 
@@ -1312,11 +1326,11 @@ def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
                        "detail": body.detail, "status": "open", "created_at": _now()})
         enough = config.get("moderation")["auto_hide_reports"]
         if photo:
-            hide = cur.get("photo_reports", 0) + 1 >= enough
-            txn.set(tref, {"photo_reports": fs.Increment(1), **({"photo_hidden": "reports"} if hide else {})}, merge=True)
+            hide = counts and cur.get("photo_reports_counted", 0) + 1 >= enough
+            txn.set(tref, {"photo_reports": fs.Increment(1), "photo_reports_counted": fs.Increment(int(counts)), **({"photo_hidden": "reports"} if hide else {})}, merge=True)
             return {"ok": True}
-        update = {"reports": fs.Increment(1)}
-        if cur.get("reports", 0) + 1 >= enough and not cur.get("verified"):
+        update = {"reports": fs.Increment(1), "reports_counted": fs.Increment(int(counts))}
+        if counts and cur.get("reports_counted", 0) + 1 >= enough and not cur.get("verified"):
             update["status"] = "hidden"
         txn.update(tref, update)
         return {"ok": True}
@@ -1326,7 +1340,7 @@ def report(body: ReportIn, c: Caller = Depends(full_account)) -> dict:
 
 class ModerateIn(BaseModel):
     target: str = Field(pattern="^(community|publication|photo)$")  # photo: id = the person's uid
-    id: str = Field(max_length=40)
+    id: str = Field(pattern=ID, max_length=40)
     action: str = Field(pattern="^(remove|restore|dismiss|verify|unverify)$")
     strike: bool = False  # count against the owner: new-account limits come back
     reason: str = Field(default="", max_length=300)
@@ -1342,10 +1356,10 @@ def _moderate_photo(be, actor_uid: str, body: ModerateIn) -> tuple[str, str]:
         raise HTTPException(422, "only communities carry the badge")
     before = "hidden" if cur.get("photo_hidden") else "shown"
     if body.action != "remove":
-        ref.update({"photo_hidden": None, "photo_reports": 0})
+        ref.update({"photo_hidden": None, "photo_reports": 0, "photo_reports_counted": 0})
         return before, "shown"
     from .pages import photo_path
-    ref.update({"photo_hidden": "staff", "photo_reports": 0, "photo_at": None, "photo_removed_by": actor_uid})
+    ref.update({"photo_hidden": "staff", "photo_reports": 0, "photo_reports_counted": 0, "photo_at": None, "photo_removed_by": actor_uid})
     be.delete_blob(photo_path(body.id))
     if body.strike:
         ref.update({"strikes": _fs().Increment(1)})
@@ -1391,7 +1405,8 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
         after = cur.get("status_before_removal") or live
         if after in ("removed", "hidden"):
             after = live
-        ref.update({"status": after, "purge_after": fs.DELETE_FIELD, "removal_strike": fs.DELETE_FIELD, "reports": 0})
+        ref.update({"status": after, "purge_after": fs.DELETE_FIELD, "removal_strike": fs.DELETE_FIELD, "reports": 0,
+                    "reports_counted": 0})
         owner = cur.get("owner_uid") or cur.get("author_uid")
         if before == "removed" and cur.get("removal_strike") and owner:  # taken down by mistake: the strike goes too
             oref = db.collection("users").document(owner)
@@ -1399,7 +1414,7 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
     else:  # dismiss
         if before == "hidden":
             after = live
-        ref.update({"status": after, "reports": 0})
+        ref.update({"status": after, "reports": 0, "reports_counted": 0})
     if body.target == "publication" and (before == "ready") != (after == "ready") and cur.get("hashtags"):
         # Hashtag counts follow live uploads: down when one is taken down, up again when it's restored.
         from . import tagstore
