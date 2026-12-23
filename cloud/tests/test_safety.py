@@ -144,7 +144,7 @@ def test_a_scan_with_no_words_is_not_held(s):
 
 # ------------------------------------------------------------------ the alarm
 
-def test_one_stranger_only_raises_the_alarm_and_two_stop_the_post(s):
+def test_one_stranger_only_raises_the_alarm_and_four_hide_the_post(s):
     bob = s["bob"]
     p = page(s, bob)
     before = uses(s)
@@ -154,12 +154,13 @@ def test_one_stranger_only_raises_the_alarm_and_two_stop_the_post(s):
     assert a["people"] == 1 and not a["hidden"] and not a["paused"] and a["kinds"] == {"phone_files": 2}
     assert "by" not in a and s["cat"].uid not in str(a)
     assert status(s, p["id"]) == "ready"
+    assert report(s["ann"], p["id"]).json()["stopped"] is False and report(s["eve"], p["id"]).json()["stopped"] is False
+    assert status(s, p["id"]) == "ready"
     assert report(s["dan"], p["id"], "start_app").json()["stopped"] is True
     a = alarm(s, p["id"])
-    assert a["people"] == 2 and a["hidden"] and a["paused"] and a["poster_name"] == "Bob"
+    assert a["people"] == 4 and a["hidden"] and not a["paused"] and a["poster_name"] == "Bob"
     assert status(s, p["id"]) == "hidden" and uses(s) == before - 1
-    r = post(s, bob)
-    assert r.status_code == 403 and r.json()["detail"]["code"] == "posting_paused"
+    assert post(s, bob)["status"] == "ready"  # other people's reports hide a post; they never stop its maker
     # The people who opened it carry on.
     assert post(s, s["cat"])["status"] == "ready"
     for action in ("restore", "dismiss"):  # a moderator can't lift it another way
@@ -167,7 +168,7 @@ def test_one_stranger_only_raises_the_alarm_and_two_stop_the_post(s):
     assert s["mod"].post(f"/alarms/{p['id']}", {"decision": "false_alarm"}).status_code == 403
 
     assert s["boss"].post(f"/alarms/{p['id']}", {"decision": "false_alarm"}).status_code == 200
-    assert status(s, p["id"]) == "ready" and uses(s) == before + 1 and alarm(s, p["id"]) is None  # +1: Cat's post
+    assert status(s, p["id"]) == "ready" and uses(s) == before + 2 and alarm(s, p["id"]) is None  # +2: Bob's and Cat's posts
     assert post(s, bob)["status"] == "ready"
     assert s["boss"].post(f"/alarms/{p['id']}", {"decision": "attack"}).status_code == 409
     # The same claim about the same file is settled; a new kind of attempt rings again, counting from nobody.
@@ -269,7 +270,9 @@ def test_new_accounts_ring_the_alarm_but_stop_nothing(s):
         assert report(x, p["id"]).json()["stopped"] is False
     a = alarm(s, p["id"])
     assert a["people"] == 4 and not a["hidden"] and "counted" not in a and status(s, p["id"]) == "ready"
-    assert report(s["dan"], p["id"]).json()["stopped"] is True  # the second account over a week old
+    for name in ("cat", "eve"):
+        assert report(s[name], p["id"]).json()["stopped"] is False
+    assert report(s["dan"], p["id"]).json()["stopped"] is True  # the fourth account over a week old
     assert s["boss"].post(f"/alarms/{p['id']}", {"decision": "false_alarm"}).status_code == 200
 
 

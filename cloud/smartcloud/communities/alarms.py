@@ -4,8 +4,8 @@ The phone has already stopped the file. Here the attempt is written down for the
 stopped until an admin decides (admin/safety.py). The person who opened the file is never touched.
 
 A report comes from somebody's phone, so it can be made up to get a creator into trouble. One stranger's report only
-raises the alarm. The post is hidden and its poster paused when the report comes from the poster's own account, or when
-MANY different people report the same post, not counting accounts made this week. No account is closed here.
+raises the alarm. MANY different people reporting the same post hide it until an admin looks, not counting accounts made
+this week. The poster is paused only by a report from their own account. No account is closed here.
 
 alarms/{post id}, or alarms/preview_{uid} for a file its creator was only trying out: who posted it, what was tried, how
 many people reported it. "by" (who reported) and "counted" (those whose account is old enough) never leave the server.
@@ -23,7 +23,7 @@ from .api import MAX_FILES, REPORTER_DAYS, Caller, _counter_ref, _fs, _now, _pro
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
-MANY = 2       # different people whose reports stop a post
+MANY = 4       # different people whose reports stop a post
 A_DAY = 20     # reports one person can send in a day
 KEEP = 50      # reporters remembered for one alarm
 # The types that run on a phone. Nothing in a PDF, a picture or plain text can try to leave the box.
@@ -85,7 +85,7 @@ def blocked(body: BlockedIn, c: Caller = Depends(full_account)) -> dict:
             txn.update(pref, {"status": "hidden", "hidden_by_alarm": True})
             tagstore.count(db, cur.get("hashtags") or [], group.get("kind", "other"), -1, batch=txn)
             a["hid"] = True
-        if stop and person and not a["paused"]:
+        if a["own"] and person and not a["paused"]:
             txn.set(db.collection("users").document(poster), {"posting_paused": fs.ArrayUnion([aref.id])}, merge=True)
             a["paused"] = True
         txn.set(aref, a)

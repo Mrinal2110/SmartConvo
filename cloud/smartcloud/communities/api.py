@@ -168,6 +168,23 @@ def _take(txn, ref, snap, limit: int) -> None:
     txn.set(ref, {"n": n + 1, "expire_at": _now() + timedelta(days=2)}, merge=True)
 
 
+OPENED_MB = 3000  # what one person can fetch in a day, counted in MB; a small file counts as one
+
+
+def _take_mb(db, uid: str, size: int | None) -> None:
+    """Counts a file on its way to a phone against the person's day."""
+    ref, mb = _counter_ref(db, uid, "opened"), 1 + (size or 0) // 1_000_000
+
+    @_fs().transactional
+    def run(txn) -> None:
+        n = (ref.get(transaction=txn).to_dict() or {}).get("n", 0)
+        if n + mb > OPENED_MB:
+            raise HTTPException(429, "you have opened a great many files today, try again tomorrow")
+        txn.set(ref, {"n": n + mb, "expire_at": _now() + timedelta(days=2)}, merge=True)
+
+    run(db.transaction())
+
+
 def _request_ref(db, uid: str, request_id: str | None):
     if not request_id:
         return None
@@ -984,6 +1001,7 @@ def get_supplies(pid: str, file: int = Query(default=0, ge=0, le=MAX_FILES - 1),
     still_there(p, file)
     if f"f{file}" not in (p.get("supplies") or {}):
         raise HTTPException(404, "this file brings nothing along")
+    _take_mb(be.db, c.uid, p["supplies"][f"f{file}"])
     return {"url": be.download_url(f"communities/{p['community_id']}/publications/{pid}/supplies-{file}"),
             "expires_in": backend.SIGNED_URL_MINUTES * 60}
 
@@ -1202,9 +1220,11 @@ def download(pid: str, file: int = Query(default=0, ge=0, le=MAX_FILES - 1), c: 
         if file > len(extra):
             raise HTTPException(404, "this post has no such file")
         f = extra[file - 1]
+        _take_mb(db, c.uid, f.get("size"))
         return {"kind": "file", "file": file, "url": be.file_url(f["storage_path"], f.get("name", ""), f["mime"]), "sha256": f["sha256"],
                 "size": f["size"], "mime": f["mime"], "title": f.get("name", ""),
                 "expires_in": backend.SIGNED_URL_MINUTES * 60}
+    _take_mb(db, c.uid, p.get("size"))
     name = p["title"] if p["mime"] != rules.UNKNOWN else p.get("file_name") or p["title"]  # an unknown kind keeps its ending
     return {"kind": "file", "url": be.file_url(p["storage_path"], name, p["mime"]), "sha256": p["sha256"], "size": p["size"],
             "mime": p["mime"], "title": p["title"], "expires_in": backend.SIGNED_URL_MINUTES * 60}

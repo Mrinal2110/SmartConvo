@@ -139,6 +139,16 @@ def test_the_numbers_beside_a_hashtag(school):
         kept.delete()
 
 
+def test_a_day_of_opening_files_has_an_end(school, monkeypatch):
+    from smartcloud.communities import api
+    at = f"/publications/{school['sci']['id']}/download"
+    assert school["visitor"].get(at).status_code == 200
+    monkeypatch.setattr(api, "OPENED_MB", 1)
+    assert school["visitor"].get(at).status_code == 429
+    monkeypatch.undo()
+    assert school["visitor"].get(at).status_code == 200
+
+
 def test_poster(school):
     cid, t, url = school["science"], school["teacher"], "/v1/c/communities/{}/poster"
     assert t.get(f"/communities/{cid}").json()["poster_at"] is None
