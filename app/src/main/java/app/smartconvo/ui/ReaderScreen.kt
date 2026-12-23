@@ -198,6 +198,11 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
         var sheet by remember { androidx.compose.runtime.mutableStateOf<String?>(null) } // "look" or "marks"
         var menuFor by remember { androidx.compose.runtime.mutableStateOf<Block?>(null) }
         val tone = readerTone(vm.readerTone)
+        // The page being read: the one at the top of the screen, or the last one at the end of the file.
+        val pageNow by remember(items) { androidx.compose.runtime.derivedStateOf {
+            val at = if (!state.canScrollForward && state.canScrollBackward) items.last().first else items.getOrNull((state.firstVisibleItemIndex - head).coerceAtLeast(0))?.first
+            if ((doc.pageCount ?: 1) < 2) null else doc.blocks.lastOrNull { at != null && it.ordinal <= at && it.locator.page != null }?.locator?.page ?: 1
+        } }
 
         Column(Modifier.fillMaxSize().background(tone.bg).statusBarsPadding().navigationBarsPadding()) {
             if (finding) FindBar(query, { query = it }, if (q.length < 2) null else matches.size, matchAt,
@@ -210,7 +215,7 @@ fun ReaderScreen(vm: AppViewModel, doc: DocumentRevision, testing: Boolean = fal
                     // Testing view (kit 05): the page is "What dore read", with the document under it.
                     Text(if (testing) "What dore read" else displayTitle(doc.name), style = Type.title.copy(fontSize = 20.sp, lineHeight = 24.sp), color = tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val left = app.smartconvo.engine.voice.ListenScript.minutesLeft(parts, 0, 1f)
-                    Text(listOfNotNull(if (testing) displayTitle(doc.name) else formatTag(doc.format), doc.pageCount?.let { partCount(doc.format, it) }, if (parts.isNotEmpty()) app.smartconvo.engine.voice.ListenScript.durationLabel(left) + " listen" else null).joinToString(" · "), fontSize = 12.sp, color = tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(if (testing) displayTitle(doc.name) else null, pageNow?.let { "${partLabel(doc.format, it)} of ${doc.pageCount}" } ?: partCount(doc.format, doc.pageCount ?: 1), if (testing) null else app.smartconvo.communities.CommunitiesEntry.sourceOf(doc.docId) ?: "My Space", if (parts.isNotEmpty()) app.smartconvo.engine.voice.ListenScript.durationLabel(left) + " listen" else null).joinToString(" · "), fontSize = 12.sp, color = tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 KitIconButton(app.smartconvo.R.drawable.nk_search, "Find in this file", tint = tone.text) { finding = true; vm.track(app.smartconvo.communities.Event.FIND_IN_FILE) }
                 KitIconButton(app.smartconvo.R.drawable.nk_flag, "Bookmarks", tint = tone.text) { sheet = "marks" }

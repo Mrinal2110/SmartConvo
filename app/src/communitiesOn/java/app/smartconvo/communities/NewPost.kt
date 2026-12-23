@@ -157,6 +157,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
         }
     }
 
+    StillPage() // under the page, where it can't be seen
     Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding().imePadding().padding(horizontal = 18.dp)) {
         KitTop("New post", { host.back() }, subtitle = post.community?.let { Seen.communities[it]?.name }, edge = 18.dp)
         Column(Modifier.weight(1f).verticalScroll(scroll)) {

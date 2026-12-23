@@ -95,7 +95,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var voiceName by mutableStateOf(prefs.getString("voice_name", null)); private set
     fun updateVoiceName(name: String?) { voiceName = name; prefs.edit().putString("voice_name", name).apply(); track(app.smartconvo.communities.Event.VOICE_CHOSEN) }
     /** Reader text size in sp, line spacing (1.3..1.9) and page tone ("theme", "paper", "sepia", "night"). */
-    var readerTextSize by mutableStateOf(reading.getFloat("text_size", 16f)); private set
+    var readerTextSize by mutableStateOf(reading.getFloat("text_size", 15.5f)); private set
     var readerSpacing by mutableStateOf(reading.getFloat("spacing", 1.6f)); private set
     var readerTone by mutableStateOf(reading.getString("tone", "theme") ?: "theme"); private set
     fun updateReaderLook(size: Float = readerTextSize, spacing: Float = readerSpacing, tone: String = readerTone) {
@@ -348,7 +348,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun importShared(uris: List<Uri>) {
         val resolver = getApplication<Application>().contentResolver
-        val (photos, files) = uris.partition { resolver.getType(it)?.startsWith("image/") == true }
+        // With Community built in, pictures, web pages and code are kept as they are; the rest goes to the library.
+        val (photos, files) = app.smartconvo.communities.CommunitiesEntry.keepAnyFile(uris).partition { resolver.getType(it)?.startsWith("image/") == true }
         if (files.isNotEmpty()) import(files)
         photos.forEach { uri ->
             imports += ImportStatus(displayName(uri), "Not imported", false, PHOTO_NOT_TAKEN)
@@ -569,6 +570,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (newDocId != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.IMPORT_SUCCESS, facts)
                 onDone?.invoke(newDocId)
             }
+        }
+    }
+
+    /** New words for a text file of the person's own. It stays the same file, with its tags and its place in the list of posts. */
+    fun replaceText(docId: String, text: String) {
+        val lib = library ?: return
+        val name = document(docId)?.name ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            val problem = try {
+                when (val r = lib.replace(docId, TxtExtractor.extract(name, bytes))) {
+                    is CommitResult.Committed -> { runCatching { originals.save(docId, bytes) }; null }
+                    is CommitResult.Rejected -> r.reason
+                }
+            } catch (e: ImportException) { e.reason }
+            withContext(Dispatchers.Main) { refresh(); UndoNote.show(problem ?: "Saved") }
         }
     }
 

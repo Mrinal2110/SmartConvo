@@ -83,11 +83,12 @@ object Hashtags {
     /**
      * Always [PICKED] hashtags for a post, best first: the list's that fit it, then the words its name, description and file
      * use most, then what its kind of file is. [endings]: its files' endings ("html", "py"), the one that opens first in front.
+     * One that isn't [offered] (an admin hid it) is passed over and the next one takes its place.
      */
-    fun pick(name: String, description: String, text: String, endings: List<String>): List<String> {
+    fun pick(name: String, description: String, text: String, endings: List<String>, offered: (String) -> Boolean = { true }): List<String> {
         val out = LinkedHashSet<String>()
         val seen = HashSet<String>()
-        fun add(raw: String) { if (out.size < PICKED) typed(raw)?.let { t -> if (seen.add(words(t).joinToString(" "))) out += t } }
+        fun add(raw: String) { if (out.size < PICKED) typed(raw)?.takeIf(offered)?.let { t -> if (seen.add(words(t).joinToString(" "))) out += t } }
         suggest(name, description, text, endings.firstOrNull().orEmpty(), PICKED - 1).forEach(::add)
         fun telling(s: String, least: Int) = WORD.findAll(Text.normalize(s)).map { it.value }.filter { it.length >= least && it !in PLAIN && !it.any(Char::isDigit) }.toList()
         // Said in the name or description, then used at least twice in the file, the most used first.

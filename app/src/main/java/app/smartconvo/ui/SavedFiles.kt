@@ -32,9 +32,12 @@ import kotlinx.coroutines.delay
 
 /**
  * A file bookmarked in Community, as My Space lists it. Nothing is downloaded: the row holds only its name and where
- * it came from, and the file is read from the cloud when it is opened. [id] is for [CommunitiesEntry] to open it by.
+ * it came from, and the file is read from the cloud when it is opened. [id] is for [CommunitiesEntry] to open it by;
+ * [docId] is its copy among dore's documents once it was downloaded.
  */
-data class SavedFile(val id: String, val name: String, val type: String, val community: String, val savedAtMillis: Long)
+data class SavedFile(val id: String, val name: String, val type: String, val community: String, val savedAtMillis: Long, val docId: String? = null,
+    /** "Web page", "Python" or "Picture"; empty for a document. */
+    val what: String = "")
 
 /** The short message at the bottom of the app after a bookmark changes, with Undo. One at a time. */
 object UndoNote {

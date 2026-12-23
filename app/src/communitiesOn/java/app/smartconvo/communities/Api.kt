@@ -592,12 +592,17 @@ object Api {
                     putThroughApi("/publications/${pub.id}/content" + (if (i > 0) "?file=$i" else ""), f.mime, f.bytes, sent)
                 }
             }
-            options.cover?.let { (img, type) -> putThroughApi("/publications/${pub.id}/cover", type, img) }
+            // Its small picture. A post without one still goes out.
+            options.cover?.let { (img, type) -> putCover(pub.id, img, type) }
             return pub
         } catch (e: Exception) {
             drop(pub.id)
             throw e
         }
+    }
+
+    suspend fun putCover(id: String, image: ByteArray, type: String) {
+        try { putThroughApi("/publications/$id/cover", type, image) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
     }
 
     /** Makes a sent post public with its words and hashtags. "waiting" in its status: someone at dore looks at a file first. */

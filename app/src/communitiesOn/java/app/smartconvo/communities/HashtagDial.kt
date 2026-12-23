@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -43,13 +46,16 @@ import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationExceptio
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -63,13 +69,15 @@ import app.smartconvo.ui.Muted
 import app.smartconvo.ui.TextHi
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /*
  * The hashtags of Home (0.9.95 design, Mrinal, 23 Dec):
- *  1. Every post on screen has its own hashtag at its side, left and right in turn ([SideTag]). It is part of the post's
- *     row, so it scrolls with it. It glides out as the post arrives and back as it leaves ([SideMotion]).
+ *  1. Every post on screen has its own hashtags beside it, and only its own: as many as fit in its height ([placeTags]).
+ *     They are part of the post's row, so they scroll with it, glide out as it arrives and back as it leaves ([SideMotion]).
  *  2. Tap one: only its posts show, and the tab bar stretches to hold its name (Dock).
  *  3. Hold a side and slide: the hashtags fan out ([Dial]). Let go to open one, move far across to cancel. A short tap
  *     between two hashtags opens the same list and keeps it open.
@@ -83,12 +91,46 @@ private const val HOLD_MS = 280L
 /** Starts and ends slowly, so nothing seems pushed. */
 internal fun soft(v: Float): Float { val x = v.coerceIn(0f, 1f); return x * x * x * (x * (x * 6 - 15) + 10) }
 
+/** Where one hashtag stands beside its post: which side, how far down the row and how tall it is, in dp, and its clock marks. */
+internal data class Placed(val index: Int, val left: Boolean, val top: Float, val high: Float, val marks: Int)
+
+/** A hashtag keeps to its own side, so the same one is always found in the same place. */
+internal fun homeSide(tag: String): Int = tag.sumOf { it.code } % 2
+
+/**
+ * Stands a post's hashtags at its two sides, inside its own height, so they never reach those of the next post. The first
+ * goes to its own side; each next one goes where there is more room. One that doesn't fit isn't shown. [long]: how long
+ * each name is when it lies on its side, in dp. The clock marks get shorter as it gets fuller.
+ */
+internal fun placeTags(tags: List<String>, long: List<Float>, height: Float): List<Placed> {
+    val mark = MARK.value
+    val zone = floor(height / mark) * mark
+    fun need(i: Int, marks: Int) = (ceil((long[i] + 10) / mark) + marks * 2) * mark
+    val on = listOf(mutableListOf<Int>(), mutableListOf())
+    val used = floatArrayOf(0f, 0f)
+    tags.forEachIndexed { i, t ->
+        val first = if (i == 0 || used[0] == used[1]) homeSide(t) else if (used[0] < used[1]) 0 else 1
+        val h = need(i, 0)
+        val side = listOf(first, 1 - first).firstOrNull { used[it] + h <= zone } ?: return@forEachIndexed
+        on[side] += i; used[side] += h
+    }
+    return on.flatMapIndexed { side, here ->
+        if (here.isEmpty()) return@flatMapIndexed emptyList()
+        val marks = floor((zone - used[side]) / (2 * mark * here.size)).toInt().coerceIn(0, 3)
+        val gap = (zone - used[side] - marks * 2 * mark * here.size) / (here.size + 1)
+        var y = gap + (height - zone) / 2
+        here.map { i -> val h = need(i, marks); Placed(i, side == 0, y, h, marks).also { y += h + gap } }
+    }
+}
+
 /** How far out a post's hashtag is (0 hidden, 1 out), for a post whose middle is [y] down a page [height] tall, in dp. */
 internal fun outAt(y: Float, height: Float): Float = soft((height - 50 - y) / 170) * soft((y - 10) / 130)
 
 /** Moves the hashtags with the scroll. Only see-through and sideways change, and nothing is measured while scrolling. */
 internal class SideMotion(private val list: LazyListState, private val density: Density) {
-    class Spot { var out by mutableFloatStateOf(0f); var near by mutableFloatStateOf(0f) }
+    /** One hashtag beside a post: where it stands in the post's row, in dp, and how far out it is. */
+    class Tag(val word: String, val at: Placed) { var out by mutableFloatStateOf(0f) }
+    class Spot { var tags by mutableStateOf<List<Tag>>(emptyList()); var near by mutableFloatStateOf(0f) }
     private val spots = HashMap<Any, Spot>()
     private var last = 0L
 
@@ -127,11 +169,14 @@ internal class SideMotion(private val list: LazyListState, private val density: 
         fun eased(from: Float, to: Float): Float = if (still || abs(to - from) < 0.004f) to else { busy = true; from + (to - from) * pull }
         posts.forEach {
             val s = spot(it.key)
-            s.out = eased(s.out, outAt(down(it.offset) + it.size / px / 2, height))
+            val row = down(it.offset)
+            // Both the post and the hashtag itself have to be well on the page.
+            val whole = outAt(row + it.size / px / 2, height)
+            s.tags.forEach { t -> t.out = eased(t.out, minOf(whole, outAt(row + t.at.top + t.at.high / 2, height))) }
             s.near = eased(s.near, if (it.key == reading) 1f else 0f)
         }
         val here = posts.mapTo(HashSet()) { it.key }
-        spots.forEach { (k, s) -> if (k !in here) { s.out = 0f; s.near = 0f } } // it starts from hidden when it comes back
+        spots.forEach { (k, s) -> if (k !in here) { s.tags.forEach { it.out = 0f }; s.near = 0f } } // it starts from hidden when it comes back
         return busy
     }
 }
@@ -156,37 +201,54 @@ private fun Modifier.sideways(left: Boolean): Modifier = layout { m, c ->
     }
 }
 
-/** One post's hashtag, in the strip beside it. Taps are found by [sideGestures]; [onTap] here is for screen readers. */
+private val SIDE_WORD = TextStyle(fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+private const val LONGEST = 180f
+
+/** One post's own hashtags, in the strips beside it. Taps are found by [sideGestures]; [onTap] here is for screen readers. */
 @Composable
-internal fun BoxScope.SideTag(tag: String, left: Boolean, spot: SideMotion.Spot, away: Boolean = false, onTap: () -> Unit) {
-    val name = Keywords.tag(tag)
+internal fun BoxScope.SideTags(tags: List<String>, spot: SideMotion.Spot, away: Boolean = false, onTap: (String) -> Unit) {
     // While one hashtag is open they are all away, and come back with the other posts.
     val here by animateFloatAsState(if (away) 0f else 1f, tween(if (LocalReduceMotion.current) 0 else 150), label = "side")
     if (away && here == 0f) return
-    Box(Modifier.matchParentSize()) {
-        Box(
-            Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd).width(SIDE)
-                .graphicsLayer {
-                    alpha = here * spot.out * (0.78f + 0.22f * spot.near)
-                    translationX = (if (left) -1 else 1) * (1 - spot.out) * 14.dp.toPx()
-                }
-                .drawBehind {
-                    drawRect(Bar)
-                    // Three longer marks lead up to the name from both ends.
-                    listOf(17 to 0.9f, 12 to 0.65f, 9 to 0.5f).forEachIndexed { n, (wide, strong) ->
-                        val w = wide.dp.toPx(); val h = 1.5.dp.toPx(); val y = MARK.toPx() * (2 - n) + 4.dp.toPx()
-                        val x = if (left) 0f else size.width - w
-                        drawRect(TextHi.copy(alpha = strong), Offset(x, y), Size(w, h))
-                        drawRect(TextHi.copy(alpha = strong), Offset(x, size.height - y - h), Size(w, h))
-                    }
-                }
-                .clearAndSetSemantics { contentDescription = "Show only $name"; role = Role.Button; onClick { onTap(); true } }
-                .padding(vertical = 41.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(name, Modifier.sideways(left).widthIn(max = 180.dp), color = Gold, fontSize = 13.sp, lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.matchParentSize()) {
+        val high = maxHeight.value
+        // Measured once for each post, never while scrolling.
+        val placed = remember(tags, high, density) {
+            val long = tags.map { (measurer.measure(Keywords.tag(it), SIDE_WORD, maxLines = 1, softWrap = false).size.width / density.density + 1).coerceAtMost(LONGEST) }
+            val was = spot.tags.associateBy { it.word }
+            placeTags(tags, long, high).map { p -> SideMotion.Tag(tags[p.index], p).also { t -> was[t.word]?.let { t.out = it.out } } }
         }
+        SideEffect { if (spot.tags !== placed) spot.tags = placed }
+        placed.forEach { t -> key(t.word) { SideTag(t, spot, { here }) { onTap(t.word) } } }
+    }
+}
+
+@Composable
+private fun BoxScope.SideTag(t: SideMotion.Tag, spot: SideMotion.Spot, here: () -> Float, onTap: () -> Unit) {
+    val name = Keywords.tag(t.word)
+    val left = t.at.left
+    Box(
+        Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd).offset(y = t.at.top.dp).width(SIDE).height(t.at.high.dp)
+            .graphicsLayer {
+                alpha = here() * t.out * (0.78f + 0.22f * spot.near)
+                translationX = (if (left) -1 else 1) * (1 - t.out) * 14.dp.toPx()
+            }
+            .drawBehind {
+                drawRect(Bar)
+                // Up to three longer marks lead up to the name from both ends.
+                listOf(17 to 0.9f, 12 to 0.65f, 9 to 0.5f).take(t.at.marks).forEachIndexed { n, (wide, strong) ->
+                    val w = wide.dp.toPx(); val h = 1.5.dp.toPx(); val y = MARK.toPx() * (t.at.marks - 1 - n) + 4.dp.toPx()
+                    val x = if (left) 0f else size.width - w
+                    drawRect(TextHi.copy(alpha = strong), Offset(x, y), Size(w, h))
+                    drawRect(TextHi.copy(alpha = strong), Offset(x, size.height - y - h), Size(w, h))
+                }
+            }
+            .clearAndSetSemantics { contentDescription = "Show only $name"; role = Role.Button; onClick { onTap(); true } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(name, Modifier.sideways(left).widthIn(max = LONGEST.dp), color = Gold, style = SIDE_WORD, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 

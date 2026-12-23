@@ -333,7 +333,7 @@ class CommunityShotTest {
     }
     @Test fun n04NewPost() {
         shot("n04-new-post", dark = false) { NewPostPage(host, "c1") }
-        tap("Post"); rule.onNodeWithText("Add a file first").assertExists()
+        tap("Upload"); org.junit.Assert.assertEquals("Add a file first", app.smartconvo.ui.UndoNote.now?.text)
         org.junit.Assert.assertEquals("term 2-timetable", titleOf("term_2-timetable.pdf"))
     }
     /** dore suggests hashtags from the shared list; a tap confirms one, and the rest of the list is one tap away. */
@@ -366,7 +366,7 @@ class CommunityShotTest {
     @Test fun f02Files() { files("f02-files", dark = false, allow = true); rule.onNodeWithText("Download").assertExists() }
     @Test fun f02FilesDark() = files("f02-files-dark", dark = true, allow = true)
     @Test fun f03FilesOnlineOnly() { files("f03-files-online-only", dark = false, allow = false); rule.onNodeWithText("Download").assertDoesNotExist() }
-    @Test fun f04SavedFile() = shot("f04-saved-file", dark = false) { SavedFilePage(host, "p1|0") }
+    @Test fun f04SavedFile() = shot("f04-saved-file", dark = false) { SpaceFilePage(host, "p1|0") }
     @Test fun f05MySpace() { Saves.use("a"); shot("f05-my-space", dark = false) { app.smartconvo.ui.SpaceScreen(vm) {} }; rule.onNodeWithText("The Little Prince").assertExists() }
     @Test fun f05MySpaceDark() { Saves.use("a"); shot("f05-my-space-dark", dark = true) { app.smartconvo.ui.SpaceScreen(vm) {} } }
     @Test fun f06HashtagTick() {

@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Delete filling up while it is held: the one red in the app, as drawn in the design. */
-private val HOLD_RED = Color(0xFFB4473F)
+internal val HOLD_RED = Color(0xFFB4473F)
 
 /** Counted once for each file and kept while the app runs, so a card opens with its numbers in place. */
 private val counted = java.util.concurrent.ConcurrentHashMap<String, FileNumbers>()

@@ -60,15 +60,21 @@ class ScreensShotTest {
     @Test fun reader() { val v = vm(); val d = v.documents.first { it.name.startsWith("Statement") }; shot("06-reader") { ReaderScreen(v, d) {} } }
     @Test fun readerLight() { val v = vm(); val d = v.documents.first { it.name.startsWith("Statement") }; shot("06-reader-light", dark = false) { ReaderScreen(v, d) {} } }
     @Test fun spaceLight() { val v = vm(); shot("03-my-space-light", dark = false) { SpaceScreen(v) {} } }
+    /** A document's details open from its three dots, More, then Details. */
+    private fun details(name: String) {
+        rule.onNodeWithContentDescription("Options for $name").performClick(); rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText("More").performClick(); rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText("Details").performClick(); rule.mainClock.advanceTimeBy(800)
+    }
     @Test fun spaceExpanded() {
         val v = vm()
-        shot("03-file-details-light", dark = false, then = { rule.onAllNodes(androidx.compose.ui.test.hasText("Statement Nov 23"))[0].performClick() }) { SpaceScreen(v) {} }
+        shot("03-file-details-light", dark = false, then = { details("Statement Nov 23") }) { SpaceScreen(v) {} }
     }
     // 19 Dec reorganisation: My Space without its title, details without Chat/Talk, the round + menu, search.
     @Test fun r40Space() { val v = vm(); shot("r40-my-space", dark = false) { SpaceScreen(v) {} } }
     @Test fun r41Details() {
         val v = vm()
-        shot("r41-file-details", dark = false, then = { rule.onAllNodesWithContentDescription("Show details")[0].performClick() }) { SpaceScreen(v) {} }
+        shot("r41-file-details", dark = false, then = { details("Statement Nov 23") }) { SpaceScreen(v) {} }
     }
     @Test fun r42AddMenu() {
         val v = vm()

@@ -98,10 +98,15 @@ internal fun isPicture(ending: String) = ending in setOf("jpg", "jpeg", "png", "
 internal class OpenedFile(val key: String, private val ending: String, private val onAttempt: (kind: String) -> Unit = {}) {
     var shown by mutableStateOf<Shown?>(null)
         private set
+    /** The phone's density its pages were laid out for. */
+    var madeAt = 1f
+        private set
     var problem by mutableStateOf<String?>(null)
     /** Every page is laid out, so their number is known. */
     var done by mutableStateOf(false)
         private set
+    /** Told the first error in the code, for the preview of something just pasted. */
+    var onCodeError: ((String) -> Unit)? = null
     /** What a tap on a page does while it is small. */
     var onTap by mutableStateOf<(() -> Unit)?>(null)
     val pager = PagerState { pageCount }
@@ -111,6 +116,7 @@ internal class OpenedFile(val key: String, private val ending: String, private v
     suspend fun open(context: Context, measurer: TextMeasurer, density: Density, bytes: suspend () -> ByteArray) {
         if (shown != null) return
         problem = null
+        madeAt = density.density
         try {
             if (live && !SealedWeb.canRunCode(context)) { problem = SealedWeb.TOO_OLD; return }
             val data = bytes()
@@ -216,7 +222,7 @@ private fun Live(f: OpenedFile, s: Shown.Live, grown: Float, fullWide: Dp, fullH
     val big = grown > 0f
     val from = web?.smallScale ?: 1f
     AndroidView(
-        factory = { c -> SealedWeb(c, s.page, opened = {}, stopped = f::stopped).also { web = it } },
+        factory = { c -> SealedWeb(c, s.page, opened = {}, stopped = f::stopped).also { web = it; it.onError = f.onCodeError } },
         update = { it.big = big },
         onRelease = { it.close() },
         modifier = (if (big) Modifier.requiredSizeFromTop(fullWide, fullHigh) else Modifier.fillMaxSize())

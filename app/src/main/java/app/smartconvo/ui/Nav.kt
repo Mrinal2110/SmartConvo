@@ -72,6 +72,7 @@ internal fun readDest(vm: AppViewModel, docId: String): Dest =
 val HOME_DECK: Boolean get() = app.smartconvo.communities.CommunitiesEntry.ENABLED
 
 const val TAB_SPACE = 0
+private val PASTE get() = if (HOME_DECK) "Paste text or code" else "Paste text"
 const val TAB_HOME = 1
 const val TAB_COMMUNITY = 2
 
@@ -182,7 +183,7 @@ fun MainScreen(vm: AppViewModel) {
                             }
                             // My Space imports fly in the paper-plane drawer (round 1): Add file, Paste, followed
                             // folders (start-up rescans too) and Share into dore. One drawer per batch, closed once seen.
-                            UploadDrawer(spaceFlight(vm, goneBatch, { goneBatch = it }, { picker.launch(PICK_MIMES) }), Modifier.align(Alignment.TopCenter)) {
+                            UploadDrawer(spaceFlight(vm, goneBatch, { goneBatch = it }, { picker.launch(ADD_MIMES) }), Modifier.align(Alignment.TopCenter)) {
                                 goneBatch = batchKey(vm)
                             }
                             // The round + beside the dock (Bru, 19 Dec; on Home too, Mrinal, 23 Dec): what can be added there.
@@ -196,9 +197,9 @@ fun MainScreen(vm: AppViewModel) {
                                     AddAction(app.smartconvo.R.drawable.nk_up, "New post") { host.open("publish", "") },
                                     AddAction(app.smartconvo.R.drawable.nk_people, "New community") { host.open("create", "") },
                                 ) else listOf(
-                                    AddAction(app.smartconvo.R.drawable.nk_file, "Add a file") { picker.launch(PICK_MIMES) },
-                                    AddAction(app.smartconvo.R.drawable.nk_paste, "Paste text") { pasting = true },
-                                    AddAction(app.smartconvo.R.drawable.nk_folder, "Follow a folder") { folderPicker.launch(null) },
+                                    AddAction(app.smartconvo.R.drawable.nk_file, "Add file") { picker.launch(ADD_MIMES) },
+                                    AddAction(app.smartconvo.R.drawable.nk_paste, PASTE) { pasting = true },
+                                    AddAction(app.smartconvo.R.drawable.nk_folder, "Follow folder") { folderPicker.launch(null) },
                                 ),
                             )
                         }
@@ -234,9 +235,9 @@ fun MainScreen(vm: AppViewModel) {
                     KitIconButton(app.smartconvo.R.drawable.nk_close, "Close") { adding = false }
                 }
                 Spacer(Modifier.height(6.dp))
-                AddChoice(app.smartconvo.R.drawable.nk_file, "Add a file", "PDF, Word, Excel, CSV, slides or EPUB") { adding = false; picker.launch(PICK_MIMES) }
-                AddChoice(app.smartconvo.R.drawable.nk_paste, "Paste text", "Turn copied text into a file") { adding = false; pasting = true }
-                AddChoice(app.smartconvo.R.drawable.nk_folder, "Follow a folder", "Downloads, Documents or WhatsApp: new files come in by themselves") { adding = false; folderPicker.launch(null) }
+                AddChoice(app.smartconvo.R.drawable.nk_file, "Add file", if (HOME_DECK) "Documents, pictures, web pages, code" else "PDF, Word, Excel, CSV, slides or EPUB") { adding = false; picker.launch(ADD_MIMES) }
+                AddChoice(app.smartconvo.R.drawable.nk_paste, PASTE, "Turn what you copied into a file") { adding = false; pasting = true }
+                AddChoice(app.smartconvo.R.drawable.nk_folder, "Follow folder", "Downloads, Documents or WhatsApp: new files come in by themselves") { adding = false; folderPicker.launch(null) }
             }
         }
     }
@@ -245,7 +246,12 @@ fun MainScreen(vm: AppViewModel) {
         onDismissRequest = { feedSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
     ) { FeedSheet(onClose = { feedSheet = false }) { feedSheet = false; backStack.retainAll { it == Dest.Tabs }; go(TAB_HOME) } }
-    if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; go(TAB_SPACE) }
+    if (pasting) PasteSheet(onClose = { pasting = false }) { kind, name, body ->
+        pasting = false
+        if (kind == Paste.TEXT) vm.importText(name, body.orEmpty()) else app.smartconvo.communities.CommunitiesEntry.keepCode(name, kind.ending, body.orEmpty())
+        go(TAB_SPACE)
+    }
+    SpaceEditSheet(vm)
 }
 
 /** Names one My Space import batch, so a drawer that was closed stays closed until the next batch. */

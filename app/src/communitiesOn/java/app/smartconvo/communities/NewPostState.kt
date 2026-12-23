@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -129,6 +130,11 @@ internal object NewPost {
         return listOf(if (used.isEmpty()) first else Picked(first.name, first.mime, page.toByteArray(), null, emptyList(), first.text, first.spaceId)) + (others - used)
     }
 
+    /** The small picture of the post's main file, as it looks when it is opened. A web page or code is drawn by [StillMaker]. */
+    private suspend fun stillOf(first: Picked): ByteArray? = runCatching {
+        if (runsCode(first.ending)) StillMaker.make(first) else stillOf(lead!!.open)
+    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+
     fun upload() {
         if (step != PostStep.FILES || items.isEmpty() || needsMain) return
         if (askRights && !rights) { UndoNote.show("Tick the promise first"); return }
@@ -137,12 +143,15 @@ internal object NewPost {
             try {
                 val files = withContext(Dispatchers.Default) { sending() }
                 val first = files.first()
+                val still = scope.async { stillOf(first) }
                 val draft = Api.startPost(
                     community, titleOf(first.name), files.map { PickedFile(titleOf(it.name), it.mime, it.bytes) },
                     PublishOptions(description = description.trim(), pages = first.pages, contents = first.contents, allowSaving = null), rights,
                 ) { p -> scope.launch { if (step == PostStep.SENDING && p.sent > progress) { progress = p.sent; says = "Uploading ${(p.sent * 100).toInt()}%" } } }
                 sent = draft
                 askRights = false
+                kotlinx.coroutines.withTimeoutOrNull(STILL_WAIT) { still.await() }?.let { Api.putCover(draft.id, it, "image/webp") }
+                still.cancel(); StillMaker.done()
                 progress = 1f; says = if (items.size == 1) "Reading your file" else "Reading your files"
                 val about = description
                 val found = withContext(Dispatchers.Default) { picked(files, about) }
@@ -190,7 +199,7 @@ internal object NewPost {
 
 /** The hashtags dore picks from a post's files: always [Hashtags.PICKED], without the ones an admin hid. */
 internal fun picked(files: List<Picked>, description: String): List<String> =
-    Hashtags.pick(files.joinToString(" . ") { titleOf(it.name) }, description, files.joinToString(" ") { it.text }, files.map { it.ending }).filter(app.smartconvo.ui.Keywords::offered)
+    Hashtags.pick(files.joinToString(" . ") { titleOf(it.name) }, description, files.joinToString(" ") { it.text }, files.map { it.ending }, app.smartconvo.ui.Keywords::offered)
 
 /** A web page with the styles and scripts it names, and the pictures, written into it, and which files those were. */
 internal fun wholePage(html: String, files: Map<String, Picked>): Pair<String, Set<Picked>> {

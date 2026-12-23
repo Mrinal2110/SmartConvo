@@ -253,7 +253,3 @@ internal fun ReadPage(host: CommunitiesHost, arg: String) {
     val doc = o.doc
     if (p == null || doc == null) Opening(o, host.back) else Reader(p, o.file, doc, 0, host.back, o.passage)
 }
-
-/** A bookmarked file opened from My Space, by "post|file": the reader, as for any My Space file. */
-@Composable
-internal fun SavedFilePage(host: CommunitiesHost, arg: String) = ReadPage(host, arg)

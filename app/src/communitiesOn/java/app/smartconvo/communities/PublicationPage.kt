@@ -299,7 +299,7 @@ internal fun Reader(p: Publication, file: Int, doc: DocumentRevision, start: Int
     val page = remember(ordinal, doc) { doc.blocks.firstOrNull { it.ordinal == ordinal }?.locator?.page }
     val paper = app.smartconvo.ui.ReaderPaper; val words = app.smartconvo.ui.ReaderText
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        Column(Modifier.padding(horizontal = 12.dp)) { KitTop(filesOf(p).getOrNull(file)?.name ?: p.title, back, edge = 12.dp, subtitle = heading ?: p.communityName) }
+        Column(Modifier.padding(horizontal = 12.dp)) { KitTop(filesOf(p).getOrNull(file)?.name ?: p.title, back, edge = 12.dp, subtitle = (page ?: if (doc.pageCount == null) null else 1)?.let { "Page $it of ${doc.pageCount ?: it} \u00B7 ${p.communityName}" } ?: heading ?: p.communityName) }
         Hairline()
         LazyColumn(Modifier.weight(1f).background(paper), state = list, contentPadding = PaddingValues(start = 22.dp, end = 10.dp, top = 16.dp, bottom = 24.dp)) {
             items(shown, key = { it.key }) { piece ->

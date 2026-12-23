@@ -47,8 +47,10 @@ internal val MIMES = arrayOf(
     // CSV and TSV: phones label them in several ways.
     "text/csv", "text/comma-separated-values", "application/csv", "text/tab-separated-values",
 )
-/** What "Add a file" offers. Image files are left out on purpose (Bru, 18 Dec). */
+/** The documents dore reads. */
 internal val PICK_MIMES = MIMES
+/** What "Add file" offers: anything, as a post takes (round 2, 23 Dec). The offline build keeps only documents. */
+internal val ADD_MIMES: Array<String> get() = if (app.smartconvo.communities.CommunitiesEntry.ENABLED) arrayOf("*/*") else MIMES
 
 /** Actions the screen headers share: the add sheet, Settings, and moving between places. */
 internal class Shell(
@@ -114,6 +116,11 @@ class MainActivity : ComponentActivity() {
     /** Share to dore and Open with dore: files come into My Space (shared text becomes a text file). */
     private fun receive(intent: android.content.Intent?) {
         intent ?: return
+        if (intent.data?.let(app.smartconvo.communities.CommunitiesEntry::openLink) == true) {
+            vm.pendingPlace = TAB_HOME
+            setIntent(android.content.Intent())
+            return
+        }
         val uris: List<android.net.Uri> = when (intent.action) {
             android.content.Intent.ACTION_SEND -> listOfNotNull(
                 if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)

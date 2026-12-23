@@ -21,7 +21,8 @@ internal data class SavedRow(
     val pid: String, val file: Int, val name: String, val type: String, val community: String, val at: Long,
 ) {
     val id get() = "$pid|$file"
-    fun asSavedFile() = app.smartconvo.ui.SavedFile(id, name, type, community, at)
+    fun asSavedFile() = app.smartconvo.ui.SavedFile(id, name, type, CommunitiesEntry.fromOf(this), at, Links.forFile(pid, file)?.docId,
+        type.lowercase().let { if (runsCode(it) || isPicture(it)) kindWords(it, 0) else "" })
 }
 
 /**

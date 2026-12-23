@@ -17,9 +17,13 @@ import androidx.compose.ui.unit.sp
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.PlanGate
+import kotlinx.coroutines.launch
 
 /** DoRe Communities, built into this APK (-Pdore.communities=true). */
 object CommunitiesEntry {
+    /** True when [link] is a shared post's link: Home then shows that post. */
+    fun openLink(link: android.net.Uri): Boolean = Arrived.from(link)
+
     const val ENABLED = true
 
     private var context: Application? = null
@@ -69,17 +73,95 @@ object CommunitiesEntry {
         PushTokens.register()
     }
 
-    /** The bookmarked files My Space lists: those whose copy isn't on this phone already (a copy has its own row). */
-    fun savedFiles(onPhone: Set<String>): List<app.smartconvo.ui.SavedFile> =
-        Saves.rows.filter { r -> Links.forFile(r.pid, r.file)?.docId !in onPhone }.map(SavedRow::asSavedFile)
+    /** The bookmarked files My Space lists under the person's own, downloaded or not. */
+    fun savedFiles(): List<app.smartconvo.ui.SavedFile> = Saves.rows.map(SavedRow::asSavedFile)
+
+    /** Who a bookmarked file came from: their @ID, or the name it was saved with until the post is read again. */
+    internal fun fromOf(r: SavedRow): String = Seen.publications[r.pid]?.communityHandle?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: r.community
+
+    /** The person's own pictures, web pages, code and other files kept just as they are. */
+    fun spaceFiles(): List<app.smartconvo.ui.SpaceItem> = SpaceFiles.rows.filter { it.from == null }
+        .map { app.smartconvo.ui.SpaceItem(it.id, app.smartconvo.communities.titleOf(it.name), it.ending.uppercase().ifEmpty { "FILE" }, kindWords(it.ending, it.size), it.at) }
+
+    /** Whether one of the person's own files is in a post of theirs. */
+    fun isPosted(id: String): Boolean = id in Posted.of
+
+    /** Takes one of the person's own kept files out, with Undo. */
+    fun deleteSpaceFile(id: String) {
+        val name = SpaceFiles.find(id)?.name?.let { app.smartconvo.communities.titleOf(it) } ?: return
+        val back = SpaceFiles.hide(id)
+        app.smartconvo.ui.UndoNote.show("Deleted $name", back)
+    }
+
+    /** A bookmarked file can be brought to the phone when its maker allows it and it isn't here yet. */
+    fun canDownload(id: String): Boolean {
+        val pid = id.substringBefore('|'); val file = id.substringAfter('|').toIntOrNull() ?: 0
+        return Seen.publications[pid]?.allowSaving == true && SpaceFiles.forFile(pid, file) == null && Links.forFile(pid, file) == null && id !in Downloads.running
+    }
+    fun download(vm: AppViewModel, id: String) {
+        val p = Seen.publications[id.substringBefore('|')] ?: return
+        filesOf(p).firstOrNull { it.index == id.substringAfter('|').toIntOrNull() }?.let { Downloads.start(vm, p, it) }
+    }
+
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+    /** What the library reads. Everything else a person adds is kept just as it is. */
+    private val DOCUMENTS = setOf("pdf", "docx", "txt", "xlsx", "xlsm", "pptx", "ppsx", "odt", "ods", "odp", "epub", "rtf", "doc", "xls", "ppt", "csv", "tsv", "md")
+
+    /** Keeps the pictures, web pages, code and other files among [uris], and returns the documents for the library to read. */
+    fun keepAnyFile(uris: List<android.net.Uri>): List<android.net.Uri> {
+        val phone = context ?: return uris
+        val cr = phone.contentResolver
+        fun nameOf(uri: android.net.Uri) = runCatching { cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }.getOrNull().orEmpty()
+        val (documents, others) = uris.partition { uri ->
+            val ending = nameOf(uri).substringAfterLast('.', "").lowercase()
+            ending in DOCUMENTS || (ending.isEmpty() && cr.getType(uri).orEmpty() in app.smartconvo.ui.PICK_MIMES)
+        }
+        if (others.isNotEmpty()) scope.launch {
+            var added = 0
+            for (uri in others) try {
+                val f = anyFileFrom(phone, uri)
+                SpaceFiles.add(f.name, f.mime, f.bytes); added++
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: Exception) { app.smartconvo.ui.UndoNote.show((e as? ApiError)?.message ?: "This file couldn't be kept on this phone."); added = -99 }
+            if (added > 0) app.smartconvo.ui.UndoNote.show(if (added == 1) "In My Space" else "$added files in My Space")
+        }
+        return documents
+    }
+
+    /** Keeps pasted code as a file. */
+    fun keepCode(name: String, ending: String, body: String) {
+        scope.launch {
+            runCatching { SpaceFiles.add("$name.$ending", mimeOf("x.$ending"), body.toByteArray()) }
+                .onSuccess { app.smartconvo.ui.UndoNote.show("In My Space") }.onFailure { app.smartconvo.ui.UndoNote.show("This file couldn't be kept on this phone.") }
+        }
+    }
+
+    /** What Edit opens for one of the person's kept files: its code, or its name alone. */
+    internal suspend fun editing(id: String): app.smartconvo.ui.Editing? {
+        val f = SpaceFiles.find(id) ?: return null
+        val kind = if (f.ending == "py") app.smartconvo.ui.Paste.PYTHON else app.smartconvo.ui.Paste.WEB
+        val body = if (f.ending in setOf("html", "htm", "py", "js", "css", "json")) SpaceFiles.read(id)?.decodeToString() else null
+        return app.smartconvo.ui.Editing(id, app.smartconvo.communities.titleOf(f.name), kind, body, wrap = f.ending == "html" || f.ending == "htm")
+    }
+    fun saveEdit(id: String, name: String, body: String?) {
+        val f = SpaceFiles.find(id) ?: return
+        val ending = f.name.substringAfterLast('.', "")
+        scope.launch {
+            runCatching { SpaceFiles.change(id, if (ending.isEmpty() || ending.length > 5) name else "$name.$ending", body?.toByteArray()) }
+                .onSuccess { app.smartconvo.ui.UndoNote.show("Saved") }.onFailure { app.smartconvo.ui.UndoNote.show("This file couldn't be kept on this phone.") }
+        }
+    }
+
+    /** What pasted text or code makes, before it is kept. */
+    @Composable fun Preview(ending: String, body: String, onProblem: (String) -> Unit) = PastePreview(ending, body, onProblem)
 
     fun unsave(id: String) = Saves.remove(id)
 
     /** The file is leaving My Space: its bookmark goes with it. Returns what brings the bookmark back, null when it had none. */
     fun dropBookmark(docId: String): (() -> Unit)? = Links.byDoc[docId]?.let { Saves.drop(it.publicationId, it.file) }
 
-    /** Whether this person may post in Community at all (it is hidden from everyone else). */
-    val canPost: Boolean get() = Dore.configured && Dore.signedIn.value && !PlanGate.communityLocked
+    /** Whether this person may post. Anyone signed in can, on their own page. */
+    val canPost: Boolean get() = Dore.configured && Dore.signedIn.value && !PlanGate.homeLocked
 
     /** The community a My Space file came from; null for the person's own files. */
     fun sourceOf(docId: String): String? = Links.byDoc[docId]?.communityName?.takeIf { it.isNotBlank() }
@@ -128,7 +210,7 @@ object CommunitiesEntry {
             "legal" -> LegalPage(arg, host.back)
             "saved" -> SavedPage(host)
             "read" -> ReadPage(host, arg)
-            "saved-file" -> SavedFilePage(host, arg)
+            "saved-file", "space-file" -> SpaceFilePage(host, arg)
             else -> androidx.compose.runtime.LaunchedEffect(route) { host.back() }
         }
     }

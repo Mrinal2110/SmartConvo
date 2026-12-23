@@ -45,10 +45,11 @@ class HashtagDialTest {
     private val asked = mutableListOf<String>()
 
     private val names = listOf("short stories", "art", "mini tools", "budget", "python", "comics", "housing", "exams", "recipes")
+    private val more = listOf("apps", "small projects", "made by me", "calculators", "interactive", "websites", "code") // the third post has eight
     private fun post(i: Int, tag: String) = JSONObject().put("id", "p$i").put("community_id", "c$i").put("community_handle", "c$i").put("community_name", "Person $i")
         .put("title", "File $i").put("description", "Post number $i, with something to read in it.").put("kind", "file").put("mime", "application/pdf").put("size", 4000).put("pages", 3)
         .put("status", "published").put("published_at", java.time.Instant.now().minusSeconds(i * 3600L).toString()).put("allow_saving", true).put("useful", 3).put("reposts", 1)
-        .put("hashtags", JSONArray().put(tag)).put("matched", JSONArray())
+        .put("hashtags", JSONArray().put(tag).apply { if (i == 2) more.forEach(::put) }).put("matched", JSONArray())
         .put("files", JSONArray().put(JSONObject().put("index", 0).put("name", "File $i").put("mime", "application/pdf").put("size", 4000).put("pages", 3)))
 
     private fun hasLabel(label: String) = androidx.compose.ui.test.SemanticsMatcher(label) { n ->
@@ -115,7 +116,7 @@ class HashtagDialTest {
         root.performTouchInput { repeat(10) { moveBy(Offset(0f, 54f * density / 5)) } }; wait(2); shot("slid")
         root.performTouchInput { up() }; wait(10)
         assertFalse(DockFilter.covered)
-        assertTrue("one was picked", DockFilter.tag in names)
+        assertTrue("one was picked", DockFilter.tag in names + more)
     }
 
     @Test fun farAcrossCancels() {
@@ -139,8 +140,8 @@ class HashtagDialTest {
 
     @Test fun aTapBetweenOpensTheListAndATapPicks() {
         show()
-        // The first post has its hashtag on the left, so the right side beside it is free.
-        rule.onRoot().performTouchInput { down(Offset(width - 20f, height * 0.2f)); advanceEventTime(50); up() }; wait(3)
+        // The first post has one hashtag, so the other side beside it is free.
+        rule.onRoot().performTouchInput { down(Offset(if (homeSide("short stories") == 0) width - 20f else 20f, height * 0.2f)); advanceEventTime(50); up() }; wait(3)
         rule.onNodeWithText("Tap one, or slide the list").assertIsDisplayed(); shot("list")
         val second = rule.onNode(hasContentDescription("#Budget")).fetchSemanticsNode().boundsInRoot
         rule.onRoot().performTouchInput { down(second.center); advanceEventTime(50); up() }; wait(5)
@@ -185,6 +186,21 @@ class HashtagDialTest {
         assertEquals("the admin panel's fast", 1.7f, pace(54f, 1.7f), 0.001f)
         assertTrue("quicker further away", pace(200f, 1f) > 200f / 54 + 2)
         assertEquals(-pace(120f, 1f), pace(-120f, 1f), 0.001f)
+    }
+
+    @Test fun hashtagsStandInsideTheirOwnPost() {
+        val tags = listOf("exams", "class 10", "school", "notes", "maths", "science", "physics", "tuition")
+        val long = tags.map { it.length * 8f }
+        val placed = placeTags(tags, long, 210f)
+        assertTrue("several fit, not all: ${placed.size}", placed.size in 4..7)
+        assertEquals("the first is always there", 0, placed.minOf { it.index }); assertEquals(homeSide("exams") == 0, placed.first { it.index == 0 }.left)
+        for (left in listOf(true, false)) placed.filter { it.left == left }.sortedBy { it.top }.let { side ->
+            side.forEach { assertTrue("$it", it.top >= 0 && it.top + it.high <= 210f) }
+            side.zipWithNext { a, b -> assertTrue("$a over $b", a.top + a.high <= b.top + 0.01f) }
+        }
+        val one = placeTags(listOf("exams"), listOf(45f), 210f).single()
+        assertEquals("alone it has all its clock marks", 3, one.marks); assertEquals("and stands in the middle", 105f, one.top + one.high / 2, 0.5f)
+        assertEquals("a post too small for it shows none", emptyList<Placed>(), placeTags(listOf("exams"), listOf(120f), 60f))
     }
 
     @Test fun softStartsAndEndsStill() {
