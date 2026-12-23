@@ -80,7 +80,7 @@ def _limits(app) -> dict:
 def test_only_file_routes_take_big_bodies():
     limits = _limits(appmod.app)
     assert {p.removeprefix("/v1/c"): n for p, n in limits.items()} == {
-        "/publications/{pid}/content": MAX_FILE_BODY, "/publications/{pid}/cover": MAX_PICTURE_BODY,
+        "/publications/{pid}/content": MAX_FILE_BODY, "/publications/{pid}/supplies": MAX_FILE_BODY, "/publications/{pid}/cover": MAX_PICTURE_BODY,
         "/communities/{cid}/poster": MAX_PICTURE_BODY, "/me/photo": MAX_PICTURE_BODY}
 
 

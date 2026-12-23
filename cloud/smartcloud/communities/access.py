@@ -217,7 +217,7 @@ def _shown(db, uid: str, pid: str) -> bool:
 # left open by accident.
 OPEN = {
     "GET /me/profile", "PATCH /me/profile", "POST /me/profile", "PUT /me/profile", "GET /usernames/{username}",
-    "GET /me/details", "PUT /me/details", "PUT /me/premium", "PUT /me/came-by", "GET /me/photo", "PUT /me/photo", "DELETE /me/photo",
+    "GET /me/details", "PUT /me/details", "PUT /me/premium", "PUT /me/came-by", "GET /me/tick", "POST /me/tick", "GET /me/photo", "PUT /me/photo", "DELETE /me/photo",
     "DELETE /me", "GET /app/look", "GET /app/latest", "POST /me/push-token", "DELETE /me/push-token", "POST /me/usage",
     # What is already mine: saved files in My Space, my alerts and questions, my own numbers and people.
     "GET /me/saves", "GET /me/marks", "DELETE /publications/{pid}/save", "GET /me/inbox", "POST /me/inbox/{item_id}/read",
@@ -235,7 +235,7 @@ OPEN = {
 PREVIEW = {"GET /posts", "GET /hashtags", "GET /hashtags/find"}
 PREVIEW_POST = {"GET /publications/{pid}/cover"}
 HOME = {
-    "GET /feed", "GET /me/activity", "GET /publications/{pid}", "GET /publications/{pid}/download",
+    "GET /feed", "GET /me/activity", "GET /publications/{pid}", "GET /publications/{pid}/download", "GET /publications/{pid}/supplies",
     "PUT /publications/{pid}/save", "PUT /publications/{pid}/view", "GET /publications/{pid}/passages",
     "GET /publications/{pid}/discussions", "PUT /publications/{pid}/useful", "PUT /publications/{pid}/repost",
     # Posting is open to everyone who gave their details (Mrinal, 23 Dec), on their own page; and a poster can be looked
@@ -246,7 +246,7 @@ HOME = {
 # The steps after a post is started. On a person's own page they open with the details, in a community with Community.
 FINISH = {
     "POST /publications/{pid}/upload-error", "PUT /publications/{pid}/content", "POST /publications/{pid}/publish",
-    "PUT /publications/{pid}/cover",
+    "PUT /publications/{pid}/cover", "PUT /publications/{pid}/supplies",
 }
 COMMUNITY = {
     "GET /discover", "GET /search", "POST /communities", "GET /communities/{cid}", "GET /handles/{handle}",

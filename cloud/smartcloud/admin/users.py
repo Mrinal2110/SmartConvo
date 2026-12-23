@@ -158,6 +158,7 @@ def erase(uid: str) -> dict:
         pages.erase_community(be, c.id)
         c.reference.delete()
     counts["communities"], counts["publications"] = len(owned), pubs
+    db.collection("tick_requests").document(uid).delete()
     people.erase(db, uid)
     social.erase(db, uid)
     pages.erase(be, uid)  # the questions they asked communities, and their photo

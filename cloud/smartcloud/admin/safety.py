@@ -44,6 +44,7 @@ def waiting_files(s: Staff = Depends(any_staff)) -> dict:
         "reason": d.get("waiting_reason"), "since": _iso(d["waiting_since"]), "community_name": d.get("community_name"),
         "files": [{k: f[k] for k in ("index", "name", "mime", "size")} for f in files_out(d)],
         "author": (d.get("author_uid") or "")[:8], "author_name": who.get(d.get("author_uid"), {}).get("name") or "",
+        "author_username": who.get(d.get("author_uid"), {}).get("username") or "",
         "author_strikes": int(who.get(d.get("author_uid"), {}).get("strikes") or 0),
         **({"author_uid": d.get("author_uid")} if s.admin else {})} for i, d in rows]}
 
@@ -112,7 +113,7 @@ def alarms(s: Staff = Depends(admin_only)) -> dict:
                     "status": p.get("status"), "mime": p.get("mime"), "kind": p.get("kind"),
                     "kinds": a["kinds"], "files": a["files"], "people": len(a["by"]), "own": a["own"],
                     "hidden": a["hid"], "paused": a["paused"], "first_at": _iso(a["first_at"]), "last_at": _iso(a["last_at"]),
-                    "poster_uid": a["poster_uid"] if u else None, "poster_name": u.get("name") or "",
+                    "poster_uid": a["poster_uid"] if u else None, "poster_name": u.get("name") or "", "poster_username": u.get("username") or "",
                     "poster_strikes": int(u.get("strikes") or 0)})
     return {"items": out}
 

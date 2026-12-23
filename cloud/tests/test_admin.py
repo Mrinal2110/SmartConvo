@@ -140,6 +140,9 @@ ROUTES = [  # (method, path, body, roles allowed)
     ("GET", "/installs", None, {"admin"}),
     ("GET", "/waiting-files", None, {"admin", "moderator"}),
     ("GET", "/alarms", None, {"admin"}),
+    ("GET", "/ticks", None, {"admin", "moderator"}),
+    ("GET", "/capacity", None, {"admin"}),
+    ("GET", "/speed", None, {"admin"}),
 ]
 
 
@@ -561,3 +564,123 @@ def test_people_follow_friends_and_feed(w):
     assert mine["followers"] == [] and mine["following"] == [] and mine["friends"] == []
     assert user.c("GET", "/people/oak_owner").json()["followers"] == 0
     assert "oak_owner" in [p["username"] for p in user.c("GET", "/people?q=oak").json()["people"]]
+
+
+# ------------------------------------------------------------------ round 3: ticks, hide for now, posting code, capacity
+
+def _verified(w, pid):
+    return bool(w["be"].db.collection("publications").document(pid).get().to_dict().get("verified"))
+
+
+def test_a_person_applies_and_only_staff_give_the_tick(w):
+    db = w["be"].db
+    p = Person(w["api"], w["app"], "asha")
+    tick = lambda: p.c("GET", "/me/tick").json()["state"]  # noqa: E731
+    ask = {"say": "I write the science page of our town's paper.", "proof": "https://example.test/asha"}
+    assert tick() == "off"
+    assert p.c("POST", "/me/tick", ask).status_code == 403  # no details yet: they are what staff check
+    db.collection("users").document(p.uid).set({"name": "Asha Rao", "username": "asha_t", "registration": {
+        "first_name": "Asha", "last_name": "Rao", "city": "Hubli", "completed_at": datetime.now(timezone.utc)}}, merge=True)
+    assert p.c("POST", "/me/tick", {**ask, "proof": "javascript:alert(1)"}).status_code == 422
+    r = p.c("POST", "/me/publications", {"title": "Rain", "kind": "text", "text": "It rained all night.", "rights_confirmed": True})
+    pid = r.json()["publication"]["id"]
+    assert p.c("POST", f"/publications/{pid}/publish").status_code == 200
+    assert p.c("POST", "/me/tick", ask).json() == {"state": "asked"} and tick() == "asked"
+    row = next(x for x in w["mod"].get("/ticks").json()["items"] if x["uid"] == p.uid)
+    assert (row["name"], row["place"], row["say"], row["posts"]) == ("Asha Rao", "Hubli", ask["say"], 1) and "mobile" not in json.dumps(row)
+    assert w["user"].get("/ticks").status_code == 403 and w["user"].post(f"/ticks/{p.uid}", {"decision": "give"}).status_code == 403
+
+    assert w["mod"].post(f"/ticks/{p.uid}", {"decision": "later"}).status_code == 200
+    assert tick() == "later" and p.c("POST", "/me/tick", ask).status_code == 429
+    assert p.uid not in {x["uid"] for x in w["boss"].get("/ticks").json()["items"]}
+    assert w["mod"].post(f"/ticks/{w['victim'].uid}", {"decision": "give"}).status_code == 403  # never asked: admins only
+    assert not _verified(w, pid)
+
+    assert w["boss"].post(f"/ticks/{p.uid}", {"decision": "give"}).status_code == 200
+    assert tick() == "on" and _verified(w, pid)  # also on what was posted before
+    assert p.c("POST", "/me/tick", ask).status_code == 409
+    have = w["mod"].get("/ticks?show=on").json()["items"]
+    assert have[0]["admin"] and p.uid in {x["uid"] for x in have}
+    assert w["boss"].get(f"/users/{p.uid}").json()["tick"] == {"on": True, "asked": None}
+    assert p.uid not in {c["owner_uid"] for c in w["boss"].get("/library/communities").json()["items"]}  # a person, not a community
+
+    assert w["boss"].post(f"/ticks/{p.uid}", {"decision": "take"}).status_code == 200
+    assert tick() == "off" and not _verified(w, pid)
+    assert w["boss"].post(f"/ticks/{w['boss'].uid}", {"decision": "take"}).status_code == 409  # admins always have it
+    assert w["boss"].c("GET", "/me/tick").json()["state"] == "on"
+
+
+def test_a_communitys_tick_shows_on_older_posts(w):
+    assert w["mod"].post("/moderation", {"target": "community", "id": w["cid"], "action": "verify"}).status_code == 200
+    assert _verified(w, w["pid"])
+    assert w["mod"].post("/moderation", {"target": "community", "id": w["cid"], "action": "unverify"}).status_code == 200
+    assert not _verified(w, w["pid"])
+
+
+def test_hide_for_now_keeps_the_report_open(w):
+    r = w["owner"].c("POST", f"/communities/{w['cid']}/publications",
+                     {"title": "Lost keys", "kind": "text", "text": "Keys found at the gate.", "rights_confirmed": True})
+    pid = r.json()["publication"]["id"]
+    assert w["owner"].c("POST", f"/publications/{pid}/publish").status_code == 200
+    assert w["user"].c("POST", "/reports", {"target": "publication", "id": pid, "reason": "spam"}).status_code == 201
+    body = {"target": "publication", "id": pid}
+    assert w["user"].post("/moderation/hide", body).status_code == 403
+    assert w["mod"].post("/moderation/hide", body).status_code == 200
+    assert w["mod"].post("/moderation/hide", body).status_code == 409
+    row = next(x for x in w["mod"].get("/reports").json()["items"] if x["id"] == pid)
+    assert row["status"] == "hidden" and row["auto_hidden"] is False and "owner_uid" not in row
+    assert w["user"].c("GET", f"/publications/{pid}").status_code == 404
+    assert w["mod"].post("/moderation", {**body, "action": "dismiss"}).status_code == 200
+    assert w["user"].c("GET", f"/publications/{pid}").status_code == 200
+    assert "hidden_by" not in w["be"].db.collection("publications").document(pid).get().to_dict()
+
+
+def test_an_admin_posts_code_as_themselves(w):
+    import hashlib
+    import io
+    import zipfile
+    boss, api = w["boss"], w["api"]
+    page = b"<!doctype html><title>Ball</title><canvas></canvas><script src='https://cdn.example.test/a.js'></script>"
+    meta = {"title": "Ball", "kind": "file", "mime": "text/html", "size": len(page), "sha256": hashlib.sha256(page).hexdigest(),
+            "hashtags": ["Games", "physics"]}
+    w["be"].db.collection("users").document(boss.uid).set({"username": "boss_t", "name": "Boss"}, merge=True)
+    assert w["mod"].post("/official/me/publications", meta).status_code == 403
+    assert boss.post("/official/me/publications", {**meta, "hashtags": ["a b"] * 9}).status_code == 422
+    r = boss.post("/official/me/publications", meta)
+    assert r.status_code == 201, r.text
+    pid = r.json()["publication"]["id"]
+    packet = io.BytesIO()
+    with zipfile.ZipFile(packet, "w") as z:
+        z.writestr("list.json", '{"held":[]}')
+    put = lambda what, data: api.put(f"/v1/admin/official/publications/{pid}/{what}", content=data, headers=boss.h()).status_code  # noqa: E731
+    assert put("supplies", b"no packet") == 422 and put("supplies", packet.getvalue()) == 200 and put("content", page) == 200
+    out = boss.post(f"/official/publications/{pid}/publish").json()["publication"]
+    assert out["status"] == "ready" and out["verified"] and out["personal"] and out["community_handle"] == "boss_t"
+    assert {"games", "physics"} <= set(out["hashtags"])
+    assert [p["title"] for p in boss.get("/official").json()["me"]["publications"]] == ["Ball"]
+    assert w["user"].c("GET", f"/publications/{pid}/supplies").json()["url"]
+    assert boss.post("/official/hashtags", {"title": "Chess for beginners"}).status_code == 200
+
+
+class _Monitoring:
+    """Google's answers, in the shape its counts come in."""
+    def series(self, metric, start, end, step, align, reduce, by=(), only=""):
+        point = {"interval": {"endTime": "2026-12-23T00:00:00Z"}, "value": {"doubleValue": 5.0}}
+        if metric.endswith("api/request_count"):
+            return [{"metric": {"labels": {"method": m}}, "points": [point]} for m in ("ReadObject", "WriteObject", "GetBucketMetadata")]
+        return [] if metric.endswith("total_bytes") else [{"points": [point, {**point, "value": {"int64Value": "3"}}]}]
+
+
+def test_capacity_says_when_nobody_measures(w, monkeypatch):
+    from smartcloud.admin import capacity
+    capacity._kept.clear()
+    assert w["mod"].get("/capacity").status_code == 403 and w["mod"].get("/speed").status_code == 403
+    out = w["boss"].get("/capacity").json()
+    assert out["connected"] is False and out["google"] == {} and out["ours"]["accounts"] >= 5
+    assert w["boss"].get("/speed?days=1").json() == {"connected": False, "days": 1, "usual": None, "slow": None, "steps": []}
+    monkeypatch.setattr(capacity, "_ask", lambda make: make(_Monitoring()))
+    capacity._kept.clear()
+    got = w["boss"].get("/capacity").json()["google"]
+    assert got["reads"] == 8 and got["dops"] == 5 and got["uops"] == 5 and got["store"] is None
+    assert w["boss"].get("/speed").json()["steps"][0]["calls"] in (3, 5)
+    capacity._kept.clear()
