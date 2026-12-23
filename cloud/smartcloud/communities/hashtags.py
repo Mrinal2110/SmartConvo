@@ -92,8 +92,11 @@ def pick(title: str, description: str, blocks: list[dict], hidden: frozenset[str
 
 
 def of_post(p: dict, blocks: list[dict], hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
-    """A post's hashtags: the ones confirmed, or dore's own picks from the list when an older app sent none."""
-    return own(p.get("own_hashtags") or [], hidden) or pick(p.get("title", ""), p.get("description", ""), blocks, hidden)
+    """A post's hashtags: the person's own one first ("my_hashtag", already folded and checked when it was made), then
+    the ones confirmed from the list, or dore's own picks from it when none were."""
+    mine = p.get("my_hashtag")
+    listed = own(p.get("own_hashtags") or [], hidden) or pick(p.get("title", ""), p.get("description", ""), blocks, hidden)
+    return list(dict.fromkeys(([mine] if mine and mine not in hidden else []) + listed))
 
 
 def search_words(words: list[str], tags: list[str]) -> list[str]:
