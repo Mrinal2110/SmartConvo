@@ -1,0 +1,354 @@
+"""Anybody posts (0.9.95): the page each person gets by itself, the lock, the new kinds of file, and what a hostile file
+or a hostile person can't do."""
+
+import hashlib
+import io
+import struct
+import time
+import zipfile
+from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
+from smartcloud.communities import access, backend, config, rules
+
+from test_communities import Account, env, pytestmark as emulated  # noqa: F401
+
+GIVEN = {"first_name": "Ravi", "last_name": "Kumar", "mobile": "9845012367", "country": "India", "state": "Karnataka", "city": "Mysuru"}
+PAGE = (b"<!DOCTYPE html><html><head><title>Rain on glass</title><style>.hiddenstyle{color:red}</style></head>"
+        b"<body><h1>Monsoon &amp; rain</h1><script>var secretword='<p>notshown</p>'</script><!-- <p>commented</p> -->"
+        b"<p>Water drops run down the window.</p><img src=x><table><tr><td>One</td></tr></table></body></html>")
+
+
+def webp(w=8, h=8) -> bytes:
+    return b"RIFF" + struct.pack("<I", 22) + b"WEBPVP8X" + struct.pack("<I", 10) + bytes(4) + (w - 1).to_bytes(3, "little") + (h - 1).to_bytes(3, "little")
+
+
+def gif(w=8, h=8) -> bytes:
+    return b"GIF89a" + struct.pack("<HH", w, h) + bytes(20)
+
+
+def png(w=8, h=8) -> bytes:
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", w, h) + bytes(20)
+
+
+def zipped(*names, body=b"x") -> bytes:
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w", zipfile.ZIP_DEFLATED) as z:
+        for n in names:
+            z.writestr(n, body)
+    return raw.getvalue()
+
+
+# ---------------------------------------------------------------- the rules on their own
+
+def test_new_kinds_are_known_by_their_bytes():
+    good = {"text/html": PAGE, "image/webp": webp(), "image/gif": gif(), "image/png": png(), "text/x-python": b"print('hi')\n",
+            "text/javascript": b"let a = 1", "text/css": b"p{}", "application/json": b"{}", "text/markdown": b"# Hi",
+            rules.UNKNOWN: zipped("sheet.xml")}
+    for mime, data in good.items():
+        assert rules.sniff(data, mime), mime
+    program = b"MZ\x90\x00" + bytes(60)
+    for mime in rules.MIME:
+        assert not rules.sniff(program, mime), mime
+    assert not rules.sniff(b"only words", "text/html")
+    assert not rules.sniff(PAGE, "image/webp") and not rules.sniff(PAGE, "image/gif")
+
+
+def test_a_small_picture_claiming_a_giant_size_is_refused():
+    for make, mime, side in ((png, "image/png", 60_000), (gif, "image/gif", 60_000), (webp, "image/webp", 16_000)):
+        assert rules.sniff(make(12_000, 16_000), mime)  # a 192-million-pixel phone photo is fine
+        assert not rules.sniff(make(side, side), mime), mime
+
+
+def test_programs_are_refused_also_inside_a_zip():
+    bad = [b"\x7fELF" + bytes(20), b"dex\n035\x00", b"#!/bin/sh\nrm -rf /", b"\xca\xfe\xba\xbe" + bytes(9), zipped("AndroidManifest.xml", "classes.dex"),
+           zipped("META-INF/MANIFEST.MF"), zipped("photos/cat.jpg", "photos/Setup.EXE"), zipped("a.exe. "), b"PK\x03\x04broken",
+           zipped("zeros", body=bytes(rules.ZIP_MAX + 1))]
+    for data in bad:
+        assert not rules.sniff(data, rules.UNKNOWN), data[:12]
+    assert rules.sniff(zipped("chapter1.xhtml", "META-INF/container.xml"), rules.UNKNOWN)
+
+
+def test_a_web_page_gives_its_words_and_not_its_code():
+    text = " ".join(b["text"] for b in rules.extract_blocks(PAGE, "text/html"))
+    assert "Monsoon & rain" in text and "Water drops run down the window." in text
+    for hidden in ("secretword", "notshown", "commented", "hiddenstyle"):
+        assert hidden not in text
+    assert rules.file_facts(PAGE, "text/html") == {"tables": 1, "pictures": 1}
+    assert rules.extract_blocks(b"secret = 1", "text/x-python") == []
+
+
+def test_a_web_page_made_to_be_slow_is_read_quickly():
+    start = time.time()
+    for unit in (b"<", b"<!--", b"<script>", b"<a ", b"&amp", b"&#", b"</", b"<p>x"):
+        rules.extract_blocks(unit * (5_000_000 // len(unit)), "text/html")
+        rules.sniff(unit * 1_000_000, "text/html")
+    assert time.time() - start < 40
+
+
+def test_names_cannot_trick_the_person_downloading():
+    assert rules.clean_name("Bill \u202efdp.exe\r\n\x00") == "Bill fdp.exe"
+    assert rules.clean_name("क्\u200dष") == "क्\u200dष"  # joiners that Indian scripts need stay
+    name = rules.download_name
+    assert name("Rain", "text/html") == "Rain.html" and name("Rain.htm", "text/html") == "Rain.html"
+    assert name("cat.jpeg", "image/jpeg") == "cat.jpg" and name("setup.exe", "text/html") == "setup.exe.html"
+    assert name("../../etc/passwd", "text/plain") == "etc passwd.txt"
+    assert name("Budget", rules.UNKNOWN, "Budget.xlsx") == "Budget.xlsx" and name("x", rules.UNKNOWN, "x.EXE") == "x.file"
+    assert name("", "application/pdf") == "file.pdf" and len(name("a" * 500, "application/pdf")) == 104
+
+
+def test_the_signed_link_itself_makes_a_page_a_download(monkeypatch):
+    """The real signing, with a made-up key: the download order is inside the signature."""
+    import google.auth
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from google.auth import credentials
+    from google.cloud import storage
+    from google.oauth2 import service_account
+    key = rsa.generate_private_key(65537, 2048).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+    who = service_account.Credentials.from_service_account_info(
+        {"client_email": "a@b.test", "token_uri": "https://x.test", "private_key": key})
+    monkeypatch.delenv("STORAGE_EMULATOR_HOST", raising=False)
+
+    class Fake:
+        token = None
+        service_account_email = None
+
+        def refresh(self, _):
+            pass
+    monkeypatch.setattr(google.auth, "default", lambda scopes=None: (Fake(), "p"))
+    monkeypatch.setattr(backend, "SIGNER_EMAIL", "")
+    be = backend.Backend.__new__(backend.Backend)
+    be.bucket = storage.Client(project="p", credentials=who).bucket("b")
+    assert isinstance(who, credentials.Signing)
+    q = parse_qs(urlparse(be.file_url("some/path", 'Rain "x"\r\nSet-Cookie: a.html', "text/html")).query)
+    assert q["response-content-type"] == ["application/octet-stream"] and "X-Goog-Signature" in q
+    order = q["response-content-disposition"][0]
+    assert order.startswith('attachment; filename="') and "\r" not in order and "\n" not in order and order.count('"') == 2
+    assert parse_qs(urlparse(be.file_url("p", "हिन्दी", "application/pdf")).query)["response-content-type"] == ["application/pdf"]
+    url, headers = be.upload_url("some/path", "text/html", 10)
+    assert headers["Content-Type"] == "application/octet-stream" and "content-type" in url.lower()
+
+
+# ---------------------------------------------------------------- against the emulators
+
+def start(who, *files, **more):
+    """files: (name, mime, bytes). Returns the answer of POST /me/publications."""
+    row = lambda f: {"mime": f[1], "size": len(f[2]), "sha256": hashlib.sha256(f[2]).hexdigest()}  # noqa: E731
+    return who.post("/me/publications", {"kind": "file", "file_name": files[0][0], **row(files[0]),
+                                         "files": [{"name": f[0], **row(f)} for f in files[1:]], **more})
+
+
+def send(who, pid, *files):
+    return [who.client.put(f"/v1/c/publications/{pid}/content?file={i}", headers=who.h(), content=f[2]).status_code for i, f in enumerate(files)]
+
+
+def post(who, *files, **more):
+    r = start(who, *files, rights_confirmed=True, **more)
+    assert r.status_code == 201, r.text
+    pid = r.json()["publication"]["id"]
+    assert send(who, pid, *files) == [200] * len(files)
+    return pid, who.post(f"/publications/{pid}/publish")
+
+
+@pytest.fixture(scope="module")
+def crowd(env):  # noqa: F811
+    client, be, _ = env
+    w = {n: Account(client, n, old=True) for n in ("ravi", "meena", "reader", "stranger")}
+    w["be"], w["client"] = be, client
+    for n in ("ravi", "meena"):
+        assert w[n].put("/me/profile", {"name": n.title() + " Rao", "username": f"{n}_draws"}).status_code == 200
+    yield w
+    be.db.collection("config").document("switches").delete()
+    config.invalidate()
+
+
+def _gate(w, on):
+    w["be"].db.collection("config").document("switches").set({"premium_gate": on})
+    config.invalidate()
+
+
+@emulated
+def test_anyone_posts_once_their_details_are_given(crowd):
+    ravi, reader = crowd["ravi"], crowd["reader"]
+    file = ("Rain.html", "text/html", PAGE)
+    _gate(crowd, True)
+    try:
+        r = start(ravi, file, rights_confirmed=True)
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "details_needed"
+        for who in (ravi, reader):
+            assert who.put("/me/details", GIVEN).status_code == 200
+        pid, r = post(ravi, file, description="Rain you can watch")
+        assert r.status_code == 200, r.text
+        p = r.json()["publication"]
+        assert p["status"] == "ready" and p["personal"] and p["title"] == "Rain" and p["mime"] == "text/html"
+        assert (p["community_name"], p["community_handle"]) == ("Ravi Rao", "ravi_draws") and p["allow_saving"]
+        cover = ravi.client.put(f"/v1/c/publications/{pid}/cover", headers={**ravi.h(), "Content-Type": "image/png"}, content=png())
+        assert cover.status_code == 200
+        # Others find it, open it, look the person up and follow them, all without Community.
+        assert pid in [i["id"] for i in reader.get("/posts").json()["items"]]
+        assert reader.get(f"/publications/{pid}/download").status_code == 200
+        page = reader.get("/people/ravi_draws").json()
+        assert [i["id"] for i in page["posts"]] == [pid] and page["communities"] == [] and "9845012367" not in str(page)
+        assert reader.put("/people/ravi_draws/follow").status_code == 200
+        assert pid in [i["id"] for i in reader.get("/feed").json()["items"]]
+        # Community itself is still closed.
+        for r in (ravi.post("/communities", {"name": "Ravi Club"}), ravi.get("/discover"), ravi.get("/people?q=mee")):
+            assert r.status_code == 403 and r.json()["detail"]["code"] == "community_closed"
+    finally:
+        _gate(crowd, False)
+
+
+@emulated
+def test_community_posts_are_still_finished_only_with_community(crowd):
+    who, db = Account(crowd["client"], "helper", old=True), crowd["be"].db
+    cid = who.post("/communities", {"name": "Terrace Garden Club"}).json()["community"]["id"]
+    pid = who.post(f"/communities/{cid}/publications", {"kind": "text", "text": "Seeds on Sunday", "rights_confirmed": True}).json()["publication"]["id"]
+    assert who.put("/me/details", GIVEN).status_code == 200
+    _gate(crowd, True)
+    try:
+        assert who.post(f"/publications/{pid}/publish").status_code == 403
+        access.set_community(db, who.uid, True, "staff")
+        assert who.post(f"/publications/{pid}/publish").status_code == 200
+    finally:
+        _gate(crowd, False)
+
+
+@emulated
+def test_every_kind_of_file_in_one_post(crowd):
+    meena = crowd["meena"]
+    files = [("Lamp.webp", "image/webp", webp()), ("Spin.gif", "image/gif", gif()), ("Rangoli.py", "text/x-python", b"print('Day 3')\n"),
+             ("notes.md", "text/markdown", b"# Colours\n\nTurmeric yellow and indigo."), ("Rain.html", "text/html", PAGE)]
+    pid, r = post(meena, *files)
+    assert r.status_code == 200, r.text
+    assert [f["mime"] for f in r.json()["publication"]["files"]] == [f[1] for f in files]
+    for i, end in enumerate(("Lamp.webp", "Spin.gif", "Rangoli.py", "notes.md", "Rain.html")):
+        d = crowd["reader"].get(f"/publications/{pid}/download?file={i}").json()
+        q = parse_qs(urlparse(d["url"]).query)
+        assert q["response_disposition"][0].startswith(f'attachment; filename="{end}"'), end
+        assert q["response_type"] == [files[i][1] if files[i][1].startswith("image/") else "application/octet-stream"]
+        assert d["sha256"] == hashlib.sha256(files[i][2]).hexdigest()
+    blob = crowd["be"].bucket.get_blob(f"communities/{r.json()['publication']['community_id']}/publications/{pid}/files/4")
+    assert blob.content_type == "application/octet-stream"  # never stored as a web page either
+
+
+@emulated
+def test_programs_cannot_be_posted(crowd):
+    ravi = crowd["ravi"]
+    for name in ("game.apk", "Setup.EXE", "photo.jpg.exe", "macro.docm", "x\u202egpj.exe"):
+        assert start(ravi, (name, rules.UNKNOWN, b"abc"), rights_confirmed=True).status_code == 422, name
+    assert start(ravi, ("a.txt", "text/plain", b"a"), ("b.scr", "text/plain", b"b"), rights_confirmed=True).status_code == 422
+    assert start(ravi, ("a.exe", "application/x-msdownload", b"a"), rights_confirmed=True).status_code == 422
+    # Renamed: the bytes give it away, the upload is deleted and nobody can open it.
+    pid, r = post(ravi, ("Cat.pdf", rules.UNKNOWN, b"MZ\x90\x00" + bytes(50)))
+    assert r.status_code == 422
+    assert crowd["reader"].get(f"/publications/{pid}").status_code == 404
+    page = crowd["be"].db.collection("publications").document(pid).get().to_dict()
+    assert page["status"] == "failed" and crowd["be"].read_blob(page["storage_path"], 1000) is None
+
+
+@emulated
+def test_nobody_posts_or_changes_things_for_someone_else(crowd):
+    ravi, stranger = crowd["ravi"], crowd["stranger"]
+    pid, r = post(ravi, ("Mine.txt", "text/plain", b"My own words here"))
+    cid = r.json()["publication"]["community_id"]
+    draft = start(ravi, ("Next.txt", "text/plain", b"Not ready"), rights_confirmed=True).json()["publication"]["id"]
+    body = {"kind": "text", "text": "As if I were Ravi", "rights_confirmed": True}
+    assert stranger.post(f"/communities/{cid}/publications", body).status_code == 403
+    assert send(stranger, draft, ("", "", b"Not ready")) == [404]
+    for r in (stranger.post(f"/publications/{draft}/publish"), stranger.get(f"/publications/{draft}"), stranger.get(f"/publications/{draft}/download"),
+              stranger.delete(f"/publications/{pid}"), stranger.delete(f"/publications/{pid}/files/0")):
+        assert r.status_code == 404
+    assert draft not in str(stranger.get("/me/publications").json()) and draft in str(ravi.get("/me/publications").json())
+    assert send(ravi, pid, ("", "", b"My own words here")) == [409]  # a live file can't be swapped, not even by its owner
+    # Nobody joins the page or becomes its helper.
+    assert stranger.put(f"/communities/{cid}/follow").status_code == 422
+    assert ravi.post(f"/communities/{cid}/admins", {"uid": stranger.uid}).status_code == 422
+
+
+@emulated
+def test_the_page_is_not_a_community_anywhere(crowd):
+    ravi, reader = crowd["ravi"], crowd["reader"]
+    post(ravi, ("One.txt", "text/plain", b"Some words to read"))
+    assert ravi.get("/me/profile").json()["communities"] == [] and ravi.get("/me/profile").json()["files"] >= 1
+    assert ravi.get("/me/following").json()["made"] == 0 and ravi.get("/me/following").json()["owned"] == []
+    assert ravi.get("/me/totals").json()["communities_run"] == 0 and ravi.get("/me/analytics").json()["communities"] == []
+    assert ravi.get("/me/analytics").json()["documents"] >= 1
+    assert all(not c["personal"] for c in reader.get("/discover").json()["communities"])
+    for q in ("Ravi Rao", "ravi_draws"):
+        assert reader.get("/search", params={"q": q}).json()["results"] == []
+    # All three communities can still be made, also one with the same name as a person.
+    made = [ravi.post("/communities", {"name": n}).status_code for n in ("Ravi Rao", "Lamp Makers", "Kolam Circle", "Fourth One")]
+    assert made == [201, 201, 201, 429]
+
+
+@emulated
+def test_a_new_name_shows_on_every_post(crowd):
+    meena = crowd["meena"]
+    pid, _ = post(meena, ("Two.txt", "text/plain", b"Two words more"))
+    assert meena.put("/me/profile", {"name": "Meena K", "username": "meena_paints"}).status_code == 200
+    p = crowd["reader"].get(f"/publications/{pid}").json()["publication"]
+    assert (p["community_name"], p["community_handle"]) == ("Meena K", "meena_paints")
+
+
+@emulated
+def test_the_right_to_share_is_confirmed_once(crowd):
+    who = Account(crowd["client"], "once", old=True)
+    f = ("a.txt", "text/plain", b"Words of mine")
+    assert start(who, f).status_code == 422
+    assert start(who, f, rights_confirmed=True).status_code == 201
+    assert start(who, f).status_code == 201
+
+
+@emulated
+def test_two_first_posts_at_once_make_one_page(crowd):
+    from concurrent.futures import ThreadPoolExecutor
+    who = Account(crowd["client"], "quick", old=True)
+    with ThreadPoolExecutor(2) as pool:
+        got = list(pool.map(lambda i: start(who, (f"{i}.txt", "text/plain", b"Words"), rights_confirmed=True), range(2)))
+    assert [r.status_code for r in got] == [201, 201]
+    assert len({r.json()["publication"]["community_id"] for r in got}) == 1
+    new = Account(crowd["client"], "newcomer")  # a new account: five posts a day
+    assert [start(new, (f"{i}.txt", "text/plain", b"Words"), rights_confirmed=True).status_code for i in range(6)] == [201] * 5 + [429]
+
+
+@emulated
+def test_a_page_staff_took_down_takes_no_posts(crowd):
+    from smartcloud.communities.api import ModerateIn, apply_moderation
+    who = Account(crowd["client"], "blocked", old=True)
+    pid, r = post(who, ("x.txt", "text/plain", b"Copied words"))
+    apply_moderation("staff", "admin", ModerateIn(target="community", id=r.json()["publication"]["community_id"], action="remove"), via="test")
+    assert crowd["reader"].get(f"/publications/{pid}").status_code == 404
+    r = start(who, ("y.txt", "text/plain", b"More"))
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "page_closed"
+
+
+@emulated
+def test_unfinished_uploads_are_cleared_after_a_week(crowd):
+    from smartcloud.admin.routes import purge_unfinished
+    ravi, be = crowd["ravi"], crowd["be"]
+    live, _ = post(ravi, ("Keep.txt", "text/plain", b"Keep these words"))
+    pid = start(ravi, ("Left.txt", "text/plain", b"Left behind"), rights_confirmed=True).json()["publication"]["id"]
+    assert send(ravi, pid, ("", "", b"Left behind")) == [200]
+    path = be.db.collection("publications").document(pid).get().to_dict()["storage_path"]
+    soon = datetime.now(timezone.utc)
+    purge_unfinished(soon + timedelta(days=6))
+    assert be.read_blob(path, 100)
+    assert purge_unfinished(soon + timedelta(days=8)) >= 1
+    assert be.read_blob(path, 100) is None and ravi.post(f"/publications/{pid}/publish").status_code == 409
+    assert crowd["reader"].get(f"/publications/{live}").status_code == 200
+
+
+@emulated
+def test_deleting_the_account_takes_the_page_and_its_files(crowd):
+    who, be = Account(crowd["client"], "leaver", old=True), crowd["be"]
+    who.put("/me/profile", {"name": "Lee", "username": "lee_leaves"})
+    pid, r = post(who, ("z.html", "text/html", PAGE))
+    cid = r.json()["publication"]["community_id"]
+    assert who.delete("/me").status_code == 200
+    assert not be.db.collection("communities").document(cid).get().exists
+    assert not be.db.collection("publications").document(pid).get().exists
+    assert not list(be.bucket.list_blobs(prefix=f"communities/{cid}/"))

@@ -1,8 +1,10 @@
 """Plain rules with no Firebase in them, so they are tested on their own: handles, look-alike names,
 search words, file checks and question clean-up."""
 
+import html
 import io
 import re
+import struct
 import unicodedata
 import zipfile
 
@@ -16,14 +18,30 @@ RESERVED = {
     "grievance", "legal", "abuse", "report", "staff", "google", "firebase", "android",
 }
 
-# Publication files: kinds the phone's import already reads. Checked by the first bytes, not the name.
+# Files a post can carry, by the type the phone declares; the value is also the ending a download gets. The bytes are
+# checked too (sniff), never only the name.
+UNKNOWN = "application/octet-stream"  # a kind dore doesn't know: a person at dore looks at it before it goes live
 MIME = {
     "application/pdf": "pdf",
     "text/plain": "txt",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
     "image/jpeg": "jpg",
     "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+    "text/html": "html",
+    "text/x-python": "py",
+    "text/javascript": "js",
+    "application/javascript": "js",
+    "text/css": "css",
+    "application/json": "json",
+    "text/markdown": "md",
+    UNKNOWN: "other",
 }
+PICTURES = ("jpg", "png", "webp", "gif")
+CODE = ("py", "js", "css", "json")
+WRITING = ("txt", "md", "html", *CODE)  # kinds that are plain text inside
+MAX_PIXELS = 250_000_000  # the biggest phone cameras give 200 million; a small file can claim billions and choke a phone
 MAX_FILE = 25 * 1024 * 1024
 MAX_TEXT_UPDATE = 20_000
 
@@ -165,35 +183,129 @@ def query_words(q: str) -> list[str]:
     return [w[:15] for w in _WORD.findall(_fold(q)) if len(w) >= 3][:5]
 
 
+def image_size(data: bytes) -> tuple[int, int] | None:
+    """Width and height read from a JPEG, PNG, WebP or GIF's own header; None when it isn't a readable image."""
+    try:
+        if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+            w, h = struct.unpack(">II", data[16:24])
+        elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            kind = data[12:16]
+            if kind == b"VP8X" and len(data) >= 30:
+                w, h = int.from_bytes(data[24:27], "little") + 1, int.from_bytes(data[27:30], "little") + 1
+            elif kind == b"VP8L" and len(data) >= 25 and data[20] == 0x2F:
+                bits = int.from_bytes(data[21:25], "little")
+                w, h = (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+            elif kind == b"VP8 " and data[23:26] == b"\x9d\x01\x2a":
+                w, h = (x & 0x3FFF for x in struct.unpack("<HH", data[26:30]))
+            else:
+                return None
+        elif data[:6] in (b"GIF87a", b"GIF89a"):
+            w, h = struct.unpack("<HH", data[6:10])
+        elif data[:2] == b"\xff\xd8":
+            i = 2
+            while True:
+                while data[i] == 0xFF and data[i + 1] == 0xFF:  # fill bytes
+                    i += 1
+                if data[i] != 0xFF:
+                    return None
+                marker = data[i + 1]
+                if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):  # start of frame
+                    h, w = struct.unpack(">HH", data[i + 5:i + 9])
+                    break
+                i += 2 + struct.unpack(">H", data[i + 2:i + 4])[0]
+        else:
+            return None
+    except (IndexError, struct.error):
+        return None
+    return (w, h) if w and h else None
+
+
+_PICTURE_START = {"jpg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n", "webp": b"RIFF", "gif": b"GIF8"}
+
+# Programs are never accepted, whatever they are called: by the name's ending, and by how the bytes start.
+PROGRAMS = frozenset("""apk apks xapk aab exe msi msix appx com scr pif bat cmd ps1 vbs vbe jse wsf wsh hta cpl dll sys drv
+jar jad class dex so elf bin run sh bash command app dmg pkg deb rpm appimage ipa iso img lnk reg inf scf url chm gadget
+docm dotm xlsm xltm xlam pptm potm ppsm""".split())
+_PROGRAM_START = (b"MZ", b"\x7fELF", b"dex\n", b"#!", b"!<arch>", b"\xed\xab\xee\xdb", b"\xca\xfe\xba\xbe", b"\xfe\xed\xfa",
+                  b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe", b"L\x00\x00\x00\x01\x14\x02\x00")
+
+
+def ending(name: str) -> str:
+    """"Rain.HTML " -> "html". Dots and spaces at the end don't hide it: Windows drops them."""
+    stem, dot, last = name.strip(" .").rpartition(".")
+    return last.strip().lower() if dot and stem else ""
+
+
+def program(data: bytes) -> bool:
+    """Is this something a phone or computer would run (or a zip holding one, or a zip that can't be looked into)?"""
+    if data.startswith(_PROGRAM_START):
+        return True
+    if data[:2] == b"PK":
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                inside = z.infolist()
+        except Exception:  # noqa: BLE001 - a broken zip fails in many ways
+            return True
+        if len(inside) > 10_000 or sum(i.file_size for i in inside) > ZIP_MAX:
+            return True  # zip bomb guard
+        return any(ending(i.filename) in PROGRAMS or i.filename in ("AndroidManifest.xml", "META-INF/MANIFEST.MF") for i in inside)
+    return False
+
+
+# Characters that turn the reading direction round, so "fdp.exe" can look like "exe.pdf". Real right-to-left text
+# doesn't need them, and the joiners Indian scripts use are not among them.
+_TURN = re.compile("[\u202a-\u202e\u2066-\u2069]")
+
+
+def clean_name(text: str) -> str:
+    """A title or a file's name, without line breaks, hidden control characters and direction tricks."""
+    return " ".join("".join(ch if ch.isprintable() or ch in "\u200c\u200d\u200e\u200f" else " " for ch in _TURN.sub("", text)).split())
+
+
+def download_name(name: str, mime: str, file_name: str = "") -> str:
+    """What a downloaded file is called. Its ending always follows what the file really is, never what somebody typed."""
+    kind = MIME.get(mime, "other")
+    if kind == "other":
+        kind = ending(file_name) or ending(name)
+        kind = kind if re.fullmatch(r"[a-z0-9]{1,8}", kind) and kind not in PROGRAMS else "file"
+    base = re.sub(r'[\\/:*?"<>|]+', " ", clean_name(name))
+    same = {"html": ("html", "htm"), "jpg": ("jpg", "jpeg")}.get(kind, (kind,))
+    if ending(base) in same:
+        base = base.strip(" .").rpartition(".")[0]
+    return f"{base.strip(' .')[:100].strip(' .') or 'file'}.{kind}"
+
+
 def sniff(data: bytes, mime: str) -> bool:
     """Do the bytes really look like the declared kind?"""
     kind = MIME.get(mime)
     if kind == "pdf":
         return data[:5] == b"%PDF-"
-    if kind == "jpg":
-        return data[:3] == b"\xff\xd8\xff"
-    if kind == "png":
-        return data[:8] == b"\x89PNG\r\n\x1a\n"
+    if kind in PICTURES:
+        size = image_size(data) if data.startswith(_PICTURE_START[kind]) else None
+        return size is not None and size[0] * size[1] <= MAX_PIXELS
+    if kind == "other":
+        return not program(data)
     if kind == "docx":
         if data[:4] != b"PK\x03\x04":
             return False
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
                 names = z.namelist()
-                if len(names) > 2000 or sum(i.file_size for i in z.infolist()) > 200 * 1024 * 1024:
+                if len(names) > 2000 or sum(i.file_size for i in z.infolist()) > ZIP_MAX:
                     return False  # zip bomb guard
                 return "word/document.xml" in names and z.getinfo("word/document.xml").file_size <= WORD_XML_MAX
         except zipfile.BadZipFile:
             return False
-    if kind == "txt":
+    if kind in WRITING:
         try:
             data.decode("utf-8")
         except UnicodeDecodeError:
             return False
-        return b"\x00" not in data
+        return b"\x00" not in data and (kind != "html" or bool(re.search(rb"<[a-zA-Z!]", data)))
     return False
 
 
+ZIP_MAX = 200 * 1024 * 1024  # what a zip or Word file may hold once opened
 WORD_XML_MAX = 20 * 1024 * 1024  # the text part of a Word file: a long book is about 5 MB
 
 
@@ -203,12 +315,51 @@ def _word_xml(data: bytes) -> str:
         return f.read(WORD_XML_MAX).decode("utf-8", "ignore")
 
 
+_SILENT = ("script", "style", "template", "noscript", "svg")  # what is inside these isn't the page's words
+_BREAKS = re.compile(r"/?(?:p|div|br|li|ul|ol|h[1-6]|tr|td|th|table|section|article|header|footer|title|blockquote|pre|button|option)\b", re.I)
+_TAG = re.compile(r"[a-zA-Z]+")
+
+
+def html_text(page: str) -> str:
+    """The words a web page shows. Nothing in it is run. One pass from "<" to "<", so the time grows only with its size;
+    words a script writes later aren't found."""
+    out: list[str] = []
+    until = ""  # inside a comment or a silent tag: what ends it
+    for i, part in enumerate(page.split("<")):
+        if until == "-->":
+            if "-->" not in part:
+                continue
+            until, part = "", "x>" + part.partition("-->")[2]
+        elif until:
+            if not part[:len(until)].lower() == until:
+                continue
+            until = ""
+        elif i == 0:
+            out.append(part)
+            continue
+        elif part.startswith("!--"):
+            if "-->" not in part:
+                until = "-->"
+                continue
+            part = "x>" + part.partition("-->")[2]
+        else:
+            tag = _TAG.match(part)
+            if tag and tag.group().lower() in _SILENT and not part.partition(">")[0].endswith("/"):
+                until = "/" + tag.group().lower()
+                continue
+        out.append("\n\n" if _BREAKS.match(part) else " ")
+        out.append(part.partition(">")[2])
+    return html.unescape("".join(out))
+
+
 def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
     """Paragraph blocks of the publication's text, used for hashtags, search words and counts."""
     kind = MIME.get(mime)
     texts: list[tuple[int | None, str]] = []
-    if kind == "txt":
+    if kind in ("txt", "md"):
         texts = [(None, data.decode("utf-8"))]
+    elif kind == "html":
+        texts = [(None, html_text(data.decode("utf-8")))]
     elif kind == "pdf":
         texts = [(i + 1, t) for i, t in enumerate(pdfread.pages(data, "text", page_limit))]
     elif kind == "docx":
@@ -235,9 +386,11 @@ def file_facts(data: bytes, mime: str, page_limit: int = 400) -> dict:
     """How many tables and pictures a file has, for its details. None: not known. A PDF only draws lines and words, so
     its tables can't be counted this way."""
     kind = MIME.get(mime)
-    if kind == "txt":
+    if kind == "html":
+        return {"tables": len(re.findall(rb"<table\b", data, re.I)), "pictures": len(re.findall(rb"<img\b", data, re.I))}
+    if kind in WRITING:
         return {"tables": 0, "pictures": 0}
-    if kind in ("jpg", "png"):
+    if kind in PICTURES:
         return {"tables": None, "pictures": 1}
     if kind == "docx":
         xml = _word_xml(data)

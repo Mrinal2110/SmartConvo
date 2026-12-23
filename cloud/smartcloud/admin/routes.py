@@ -297,7 +297,7 @@ def preview(pid: str, s: Staff = Depends(any_staff)) -> dict:
     if not d.get("storage_path") or d.get("purged_at") or "f0" in (d.get("files_gone") or {}):
         raise HTTPException(404, "the file is no longer stored")
     return {"kind": "file", "title": d.get("title"), "mime": d.get("mime"), "size": d.get("size"),
-            "url": be.download_url(d["storage_path"]), "expires_in": backend.SIGNED_URL_MINUTES * 60}
+            "url": be.file_url(d["storage_path"], d.get("file_name") or d.get("title") or "", d.get("mime") or ""), "expires_in": backend.SIGNED_URL_MINUTES * 60}
 
 
 # ------------------------------------------------------------------ users (admins)
@@ -700,7 +700,35 @@ def rollup_job(days: int = Query(default=1, ge=1, le=90), _: None = Depends(sche
 @router.post("/internal/purge")
 def purge_job(_: None = Depends(scheduler_job)) -> dict:
     """Daily: delete the files of publications removed more than 30 days ago."""
-    return {"purged": purge()}
+    return {"purged": purge(), "unfinished": purge_unfinished()}
+
+
+UNFINISHED_DAYS = 7
+
+
+def purge_unfinished(now: datetime | None = None) -> int:
+    """Posts that were started and never published: their uploaded files don't stay in storage unseen."""
+    be = backend.get()
+    fs = _fs()
+    now = now or datetime.now(timezone.utc)
+    old = (be.db.collection("publications").where(filter=fs.FieldFilter("status", "==", "draft"))
+           .where(filter=fs.FieldFilter("created_at", "<=", now - timedelta(days=UNFINISHED_DAYS)))
+           .order_by("created_at", direction=fs.Query.DESCENDING).limit(200))
+    n = 0
+    for snap in old.stream():
+        @fs.transactional
+        def close(txn, ref=snap.reference) -> bool:
+            if (ref.get(transaction=txn).to_dict() or {}).get("status") != "draft":
+                return False  # published a moment ago
+            txn.update(ref, {"status": "failed", "purged_at": now})
+            return True
+        if close(be.db.transaction()):
+            for path in all_paths(snap.id, snap.to_dict()):
+                be.delete_blob(path)
+            n += 1
+    if n:
+        audit.write(be.db, "scheduler", "system", "job.purge_unfinished", "publication", "", extra={"purged": n}, via="job")
+    return n
 
 
 def purge(now: datetime | None = None) -> int:
