@@ -93,10 +93,5 @@ class Library(
     fun find(docId: String): DocumentRevision? = synchronized(lock) { docs[docId] }
 
     companion object {
-        fun fmtBytes(b: Long): String = when {
-            b >= 1_000_000 -> String.format("%.1f MB", b / 1_000_000.0)
-            b >= 1_000 -> String.format("%.1f KB", b / 1_000.0)
-            else -> "$b bytes"
-        }
     }
 }

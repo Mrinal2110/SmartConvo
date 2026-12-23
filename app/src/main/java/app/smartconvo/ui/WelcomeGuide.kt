@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -21,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,31 +49,6 @@ private fun SlidePage(s: Slide, iconDp: Int = 96, modifier: Modifier = Modifier)
         Spacer(Modifier.height(if (iconDp >= 96) 32.dp else 16.dp))
         Text(s.title, style = if (iconDp >= 96) Type.title else Type.title.copy(fontSize = 20.sp, lineHeight = 26.sp), color = TextHi, textAlign = TextAlign.Center)
         Text(s.body, fontSize = if (iconDp >= 96) 16.sp else 14.sp, lineHeight = if (iconDp >= 96) 23.sp else 20.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
-    }
-}
-
-/**
- * The welcome slides on the Sign in page, where the picture was (handoff 19 Dec): swipe them, tap a dot, or let them
- * move on by themselves every [autoMs] ms.
- */
-@Composable
-internal fun WelcomeSlides(modifier: Modifier = Modifier, autoMs: Long = 4_000L) {
-    val pager = rememberPagerState { SLIDES.size }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(pager.currentPage, pager.isScrollInProgress) {
-        if (pager.isScrollInProgress) return@LaunchedEffect
-        kotlinx.coroutines.delay(autoMs)
-        pager.animateScrollToPage((pager.currentPage + 1) % SLIDES.size)
-    }
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i -> SlidePage(SLIDES[i], modifier = Modifier.fillMaxSize()) }
-        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.Center) {
-            repeat(SLIDES.size) { i ->
-                Box(Modifier.size(28.dp).pressable(label = "Slide ${i + 1}") { scope.launch { pager.animateScrollToPage(i) } }, contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(if (i == pager.currentPage) 18.dp else 7.dp, 7.dp).clip(CircleShape).background(if (i == pager.currentPage) Pill else Line))
-                }
-            }
-        }
     }
 }
 

@@ -254,7 +254,7 @@ def publication_out(pid: str, d: dict) -> dict:
             "files": files_out(d),
             # The words the cloud found in the post (title, description, the document): search words.
             "keywords": (d.get("keywords") or [])[:12],
-            # The upload's hashtags, best first (folded: "central limit theorem"; the phone writes #CentralLimitTheorem).
+            # The post's hashtags (folded: "study notes"; the phone writes #StudyNotes).
             "hashtags": d.get("hashtags") or []}
 
 
@@ -707,7 +707,7 @@ class PublicationIn(BaseModel):
     notify: bool = True
     pin_until: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     request_id: str | None = Field(default=None, max_length=64)
-    # The uploader's own hashtags (Bru, 19 Dec), shown first and counted with dore's own.
+    # The hashtags the person posting confirmed, from the shared list (hashtags.txt); others are dropped.
     hashtags: list[str] = Field(default_factory=list, max_length=30)
     # Up to 4 more files in the same post (Master, 20 Dec: at most 5 files per post).
     files: list[FileIn] = Field(default_factory=list, max_length=MAX_FILES - 1)
@@ -927,11 +927,10 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
                   json.dumps(blocks).encode(), "application/json")
     from . import hashtags as tagrules, tagstore
     hidden = tagstore.hidden(db)
-    # The uploader's own hashtags first, then dore's picks from the file; all of them are counted.
     words = blocks + extra_blocks
-    tags = tagrules.merge(tagrules.own(p.get("own_hashtags") or [], hidden), tagrules.pick(p.get("title", ""), p.get("description", ""), words, hidden=hidden))
+    tags = tagrules.of_post(p, words, hidden)
     # Hashtags join the search keywords, so a reader's picked hashtags find the upload through /posts.
-    keywords = list(dict.fromkeys(rules.post_keywords(p.get("title", ""), p.get("description", ""), words) + tags))
+    keywords = tagrules.search_words(rules.post_keywords(p.get("title", ""), p.get("description", ""), words), tags)
     # Each file's own keywords, for its details on Home.
     file_keywords = {k: tagrules.pick(name, "", found, hidden=hidden) if found else [] for k, (name, found) in per_file.items()}
     file_words = {k: sum(len(b["text"].split()) for b in found) for k, (_, found) in per_file.items()}
