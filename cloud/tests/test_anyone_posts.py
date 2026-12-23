@@ -5,6 +5,7 @@ import hashlib
 import io
 import struct
 import time
+import tracemalloc
 import zipfile
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
@@ -86,6 +87,38 @@ def test_a_web_page_made_to_be_slow_is_read_quickly():
         rules.extract_blocks(unit * (5_000_000 // len(unit)), "text/html")
         rules.sniff(unit * 1_000_000, "text/html")
     assert time.time() - start < 40
+
+
+def test_a_hostile_25_mb_file_does_not_use_up_the_memory():
+    """The server has 1 GB for everybody. What reading one file takes on top of the file itself stays small."""
+    full = rules.MAX_FILE
+    pages = [unit * (full // len(unit)) for unit in (b"<p>x", b"<img ")]
+    pages += ["😀".encode() + b"<p>" + b"a" * (full - 7)]
+    # Half a million empty parts, by the zip's own list; the parts themselves don't matter to who reads the list.
+    entry = b"PK\x01\x02" + bytes(24) + struct.pack("<H", 1) + bytes(16) + b"a"
+    n = full // len(entry) - 1
+    parts = b"PK\x03\x04" + entry * n + b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, n % 65536, n % 65536, n * len(entry), 4, 0)
+    start = time.time()
+    for mime, files in (("text/html", pages), (rules.UNKNOWN, [parts])):
+        for data in files:
+            tracemalloc.start()
+            ok = rules.sniff(data, mime)
+            if mime == "text/html":
+                rules.extract_blocks(data, mime)
+                rules.file_facts(data, mime)
+            else:
+                assert not ok
+            most = tracemalloc.get_traced_memory()[1]
+            tracemalloc.stop()
+            assert most < 150_000_000, (data[:12], most)
+    assert time.time() - start < 60
+
+
+def test_the_words_of_a_very_long_page_stop_at_the_limit():
+    assert rules.html_text(b"plain") == "plain" and rules.html_text(b"") == ""
+    assert rules.html_text(b"a<SCRIPT>no</p></Script>b<svg/>c<!-- d --><b") .split() == ["a", "b", "c"]
+    assert len(rules.html_text(b"<p>" + b"word " * 2_000_000)) <= rules.TEXT_MAX
+    assert "नमस्ते" in rules.html_text("<p>नमस्ते</p>".encode())
 
 
 def test_names_cannot_trick_the_person_downloading():
@@ -451,3 +484,15 @@ def test_posts_of_a_deleted_hashtag_stay_private_and_can_be_posted_again(crowd):
     be.delete_blob(path)
     assert who.post(f"/me/publications/{taken}/again").status_code == 409
     assert be.db.collection("publications").document(taken).get().to_dict()["status"] == "private"
+
+
+@emulated
+def test_a_name_changes_only_a_few_times_a_day(crowd):
+    who = Account(crowd["client"], "nila", old=True)
+    save = lambda name, username="nila_n": who.put("/me/profile", {"name": name, "username": username}).status_code  # noqa: E731
+    assert save("Nila") == 200  # the first name is free
+    assert [save("Nila") for _ in range(8)] == [200] * 8  # saving without a change is too
+    assert [save(f"Nila {ch}") for ch in "ABCDE"] == [200] * 5
+    assert save("Nila F") == 429 and save("Nila E", "nila_other") == 429
+    assert who.get("/me/profile").json()["name"] == "Nila E"
+    assert save("Nila E") == 200
