@@ -69,6 +69,7 @@ const ACTION_LABELS: Record<string, string> = {
   "official.publication_create": "Started a dore post", "official.publish": "Posted from dore",
   "access.apply": "Gave or took away access", "access.undo": "Undid an access change", "access.group": "Changed a group",
   "access.group_delete": "Deleted a group", "library.tick_later": "Left a community without the tick",
+  "review.post": "Let a waiting file go live", "alarm.attack": "Confirmed a break-out attempt", "alarm.false": "Closed a false alarm",
   "hashtag.pin": "Pinned a hashtag", "hashtag.unpin": "Unpinned a hashtag", "hashtag.hide": "Hid a hashtag", "hashtag.unhide": "Showed a hashtag",
 };
 /** Moderation actions are about something, so say what: "Removed a post". */

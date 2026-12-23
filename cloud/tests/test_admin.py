@@ -138,6 +138,8 @@ ROUTES = [  # (method, path, body, roles allowed)
     ("GET", "/access/options", None, {"admin"}),
     ("GET", "/access/groups", None, {"admin"}),
     ("GET", "/installs", None, {"admin"}),
+    ("GET", "/waiting-files", None, {"admin", "moderator"}),
+    ("GET", "/alarms", None, {"admin"}),
 ]
 
 

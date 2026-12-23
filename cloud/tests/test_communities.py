@@ -654,9 +654,16 @@ def test_useful_and_repost_count_once_and_come_back_on_a_new_phone(world):
 
 
 def test_post_with_several_files_checks_each_and_downloads_each(world):
+    import io
+
+    from reportlab.pdfgen import canvas
     o, f, be = world["owner"], world["follower"], world["be"]
     main = b"Exam timetable\n\nPhysics on 3 March."
-    extra = [b"Hall tickets\n\nBring your hall ticket.", b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"]
+    plan = io.BytesIO()
+    pdf = canvas.Canvas(plan)
+    pdf.drawString(72, 720, "Seat plan")
+    pdf.save()
+    extra = [b"Hall tickets\n\nBring your hall ticket.", plan.getvalue()]
     files = [{"name": "Hall tickets", "mime": "text/plain", "size": len(extra[0]), "sha256": hashlib.sha256(extra[0]).hexdigest()},
              {"name": "Seat plan", "mime": "application/pdf", "size": len(extra[1]), "sha256": hashlib.sha256(extra[1]).hexdigest(), "pages": 1}]
     body = {"title": "Exam pack", "kind": "file", "mime": "text/plain", "size": len(main),
