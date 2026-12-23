@@ -4,6 +4,7 @@ community, own analytics, and who follows whom. Same Firebase emulators as test_
 
 import hashlib
 import os
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -535,3 +536,34 @@ def test_a_deleted_file_leaves_the_post(club):
     assert owner.delete(f"/publications/{pid}/files/1").status_code == 200 and saved() == []
     assert reader.get(f"/publications/{pid}").status_code == 200
     assert owner.delete(f"/publications/{pid}").status_code == 200  # and the whole post can still go
+
+
+def _stored(club, pid: str) -> list[str]:
+    return [b.name for b in club["be"].bucket.list_blobs(prefix=f"communities/{club['cid']}/publications/{pid}/")]
+
+
+def test_nothing_of_a_deleted_post_stays_in_storage(club):
+    """The files, the text read from them and the cover all go, whether the post, a takedown's hold or the account ends."""
+    from smartcloud.admin.routes import purge
+    owner, words = club["owner"], b"The lighthouse keeper's private notes."
+
+    def post() -> str:
+        r = owner.post(f"/communities/{club['cid']}/publications", {
+            "kind": "file", "file_name": "Notes.txt", "mime": "text/plain", "size": len(words), "sha256": hashlib.sha256(words).hexdigest()})
+        pid = r.json()["publication"]["id"]
+        club["be"].write_blob(f"communities/{club['cid']}/publications/{pid}/original", words, "text/plain")
+        assert owner.post(f"/publications/{pid}/publish").status_code == 200
+        png = b"\x89PNG\r\n\x1a\n" + b"0" * 40
+        assert owner.client.put(f"/v1/c/publications/{pid}/cover", headers={**owner.h(), "content-type": "image/png"}, content=png).status_code == 200
+        assert len(_stored(club, pid)) == 3  # the file, its text, the cover
+        return pid
+
+    pid = post()
+    assert owner.delete(f"/publications/{pid}").status_code == 200
+    assert _stored(club, pid) == []
+
+    pid = post()
+    now = datetime.now(timezone.utc)
+    club["be"].db.collection("publications").document(pid).update({"status": "removed", "purge_after": now})
+    assert purge(now + timedelta(minutes=1)) >= 1
+    assert _stored(club, pid) == []

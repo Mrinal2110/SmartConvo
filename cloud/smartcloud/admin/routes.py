@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import RateLimiter, limiter, require_app
 from ..communities import access, audit, backend, config
-from ..communities.api import KIND_PATTERN, ModerateIn, apply_moderation, blob_paths
+from ..communities.api import KIND_PATTERN, ModerateIn, apply_moderation, all_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
 from . import analytics, audience, demo, grants, official, users
 from .auth import Staff, admin_fresh, admin_only, any_staff, scheduler_job
@@ -714,7 +714,7 @@ def purge(now: datetime | None = None) -> int:
     for snap in q.stream():
         d = snap.to_dict() or {}
         if not d.get("purged_at"):
-            for path in blob_paths(d):
+            for path in all_paths(snap.id, d):
                 be.delete_blob(path)
         snap.reference.update({"purged_at": now, "purge_after": fs.DELETE_FIELD})
         n += 1

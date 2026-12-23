@@ -1,8 +1,0 @@
-{
-  "version": 1,
-  "types": [
-    {"name": "battery_capacity", "asks": ["battery capacity", "mah", "battery size"], "units": ["mAh", "Ah", "Wh"], "reject_units": ["W"]},
-    {"name": "money", "asks": ["how much", "amount", "cost", "price", "fee", "rent", "salary"], "units": ["rs", "inr", "₹", "rupees"], "reject_units": ["%"]},
-    {"name": "duration", "asks": ["how long", "period", "duration", "notice"], "units": ["day", "days", "month", "months", "year", "years"], "reject_units": []}
-  ]
-}

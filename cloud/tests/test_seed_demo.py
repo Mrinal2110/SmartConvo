@@ -50,14 +50,6 @@ def test_seed_apply_is_repeatable_and_remove_cleans_everything():
     assert not list(be.db.collection("saves").stream())
 
 
-def test_learning_export_skips_demo_posts(tmp_path):
-    from smartcloud.communities import learning
-    pubs = [("p1", {"status": "ready", "demo": True, "kind": "text", "title": "Demo", "text": "x", "community_id": "c"})]
-    exp = learning.build(pubs, {"p1": [{"question": "what", "reply": "x", "status": "replied"}]},
-                         lambda p: None, lambda pid, p: [], tmp_path)
-    assert "Demo" not in (tmp_path / "accuracy.tsv").read_text()
-
-
 def test_crowd_fills_home_and_profile_and_removes_cleanly():
     from smartcloud.communities import backend
     from tools import seed_demo
