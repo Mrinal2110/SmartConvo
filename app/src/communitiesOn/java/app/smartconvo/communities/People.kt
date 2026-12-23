@@ -1,22 +1,17 @@
 package app.smartconvo.communities
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,11 +33,9 @@ import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.KitChips
 import app.smartconvo.ui.KitTop
 import app.smartconvo.ui.Card2
-import app.smartconvo.ui.Line
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.OnPill
 import app.smartconvo.ui.Pill
-import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.pressable
 
@@ -201,15 +193,6 @@ internal fun PersonRow(x: Person, action: String, primary: Boolean, onOpen: () -
             }
         }
         SmallButton(action, primary, onAction)
-    }
-}
-
-@Composable
-private fun Initials(name: String, sizeDp: Int) {
-    Box(Modifier.size(sizeDp.dp).clip(CircleShape).background(Color(0xFF161616)), contentAlignment = Alignment.Center) {
-        val letters = initials(name)
-        Text(letters, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-            fontSize = (sizeDp * when (letters.length) { 1 -> 0.42f; 2 -> 0.36f; else -> 0.3f }).sp)
     }
 }
 

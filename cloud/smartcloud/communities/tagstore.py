@@ -1,11 +1,11 @@
-"""Hashtag counts in Firestore, and the popular list the phone's # picker shows.
+"""Hashtag counts in Firestore, and the shared list the phone's # picker shows.
 
 One document per hashtag in "hashtags" (id: the folded hashtag with "-" for spaces):
-  tag        "central limit theorem"
+  tag        "study notes"
   uses       how many live uploads carry it (up on publish, down on withdraw or removal)
   kinds      {"school": 3, "books": 40, ...}: uses by the kind of community that uploaded
   last_used  when an upload last carried it
-  pinned     admin: top of the phone's list          hidden   admin: never shown, never picked again
+  pinned     admin: first in its group               hidden   admin: never shown, never picked again
 Only counts are kept: no person, no reader's picks.
 """
 
@@ -13,16 +13,14 @@ from __future__ import annotations
 
 import time
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 
 from ..auth import require_app
-from . import backend
+from . import backend, hashtags
 from .api import KINDS, Caller, _fs, _now, caller
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
-POPULAR_SCAN = 400       # hashtags read for the picker, most used first
-TOTAL = 150              # the phone shows this many, the most used across every upload (Bru, 21 Dec: 100 to 150)
 HIDDEN_TTL = 600         # seconds the hidden list is cached
 
 
@@ -71,34 +69,21 @@ def forget_hidden() -> None:
     _hidden["at"] = 0.0
 
 
-def popular(db, scan: int = POPULAR_SCAN, total: int = TOTAL) -> dict[str, list[dict]]:
-    """The [total] most used hashtags, sorted into the kinds of community that use them, pinned ones first. Hidden ones and ones no live upload carries are left out."""
+def _pinned(db) -> set[str]:
     fs = _fs()
-    groups: dict[str, list[dict]] = {k: [] for k in KINDS}
-    pinned: list[tuple[str, dict]] = []
-    seen: set[str] = set()
-    shown = 0
-    for s in db.collection("hashtags").where(filter=fs.FieldFilter("pinned", "==", True)).limit(200).stream():
-        pinned.append((s.id, s.to_dict() or {}))
-    rest = db.collection("hashtags").order_by("uses", direction=fs.Query.DESCENDING).limit(scan).stream()
-    for sid, d in pinned + [(s.id, s.to_dict() or {}) for s in rest]:
-        if sid in seen or d.get("hidden") or not d.get("tag"):
-            continue
-        seen.add(sid)
-        if d.get("uses", 0) <= 0 and not d.get("pinned"):
-            continue
-        if shown >= total:
-            break
-        groups[kind_of(d)].append({"tag": d["tag"], "uses": max(0, int(d.get("uses", 0))), "pinned": bool(d.get("pinned"))})
-        shown += 1
-    return groups
+    return {(s.to_dict() or {}).get("tag", "") for s in
+            db.collection("hashtags").where(filter=fs.FieldFilter("pinned", "==", True)).limit(200).stream()}
 
 
 @router.get("/hashtags")
-def list_hashtags(c: Caller = Depends(caller), total: int = Query(default=TOTAL, ge=1, le=TOTAL)) -> dict:
-    """The # picker: the most used hashtags, grouped by the kind of community that uses them, busiest group first."""
-    groups = popular(backend.get().db, total=total)
-    order = sorted((k for k in KINDS if groups[k]), key=lambda k: -sum(t["uses"] for t in groups[k]))
-    # Use counts are for DoRe Console only (Bru, 19 Dec): phones get the order, never the numbers.
-    return {"groups": [{"kind": k, "tags": [{"tag": t["tag"], "pinned": t["pinned"]} for t in groups[k]]}
-                       for k in order]}
+def list_hashtags(c: Caller = Depends(caller)) -> dict:
+    """The # picker: the shared list by group, pinned ones first, without the ones an admin hid. "kind" is the group's
+    name (older apps group by it too)."""
+    db = backend.get().db
+    gone, first = hidden(db), _pinned(db)
+    out = []
+    for name, tags in hashtags.groups():
+        shown = sorted((t for t in tags if t not in gone), key=lambda t: t not in first)
+        if shown:
+            out.append({"kind": name, "tags": [{"tag": t, "pinned": t in first} for t in shown]})
+    return {"groups": out}

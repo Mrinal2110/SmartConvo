@@ -59,12 +59,13 @@ import app.smartconvo.ui.Muted
 import app.smartconvo.ui.Overline
 import app.smartconvo.ui.Pill
 import app.smartconvo.ui.PillButton
+import app.smartconvo.ui.PostHashtags
 import app.smartconvo.ui.QuietButton
 import app.smartconvo.ui.Serif
 import app.smartconvo.ui.TextHi
 
 /**
- * New post (design of 22 Dec): a description and its files, and which community when there is more than one. The
+ * New post (design of 22 Dec): a description, its files, the hashtags people find it by, and which community when there is more than one. The
  * titles come from the files' names, and what readers may do comes from the community. [arg] is the community id,
  * optionally followed by "|doc=<id>" to share a file from My Space or "|draft=<id>" to finish an upload that stopped.
  * Notices, text updates and My Space files whose original isn't kept still use the older [PublishPage].
@@ -83,6 +84,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
     var mine by remember { mutableStateOf<List<Community>>(emptyList()) }
     var cid by rememberSaveable { mutableStateOf(fromDraft?.communityId ?: parts.first()) }
     var description by rememberSaveable { mutableStateOf(fromDraft?.description.orEmpty()) }
+    var tags by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var files by remember { mutableStateOf<List<Picked>>(emptyList()) }
     var promise by rememberSaveable { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
@@ -117,6 +119,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
         val c = current ?: return
         error = when {
             files.isEmpty() -> "Add a file first"
+            tags.isEmpty() -> "Tap at least one hashtag"
             !c.promised && !promise -> "Tick the promise first"
             else -> null
         }
@@ -127,7 +130,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
             val main = files.first()
             val p = Api.publishFiles(
                 c.id, titleOf(main.name), files.map { PickedFile(titleOf(it.name), it.mime, it.bytes) },
-                PublishOptions(description = description.trim(), pages = main.pages, contents = main.contents, allowSaving = null),
+                PublishOptions(description = description.trim(), pages = main.pages, contents = main.contents, allowSaving = null, hashtags = tags),
             ) { progress = it }
             Seen.keep(p)
             fromDraft?.let { d -> runCatching { Api.withdraw(d.id) }; Seen.publications.remove(d.id) }
@@ -171,6 +174,10 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
                 }
             }
             if (!sending && files.size < Api.MAX_FILES) QuietButton(if (reading) "Reading the file" else "Add file", icon = R.drawable.nk_file, enabled = !reading) { picker.launch(PUBLISH_MIMES) }
+            if (files.isNotEmpty() && !sending) {
+                val suggested = remember(description, files) { suggestTags("", description, files) }
+                PostHashtags(suggested, tags) { tags = it; error = null }
+            }
             if (current != null && !current.promised) { Spacer(Modifier.height(14.dp)); Promise(promise) { promise = it; error = null } }
             progress?.let { Sending(it) }
         }
@@ -204,7 +211,7 @@ private fun Sending(p: PublishProgress) {
     }
 }
 
-/** The post is up: the keywords dore found come in one by one. */
+/** The post is up: its hashtags come in one by one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Posted(p: Publication, community: String, modifier: Modifier) {
@@ -215,7 +222,7 @@ private fun Posted(p: Publication, community: String, modifier: Modifier) {
         Text(p.description.ifBlank { p.title }, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 27.sp, modifier = Modifier.padding(top = 12.dp))
         Text("In ${p.communityName.ifBlank { community }}", fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
         if (p.hashtags.isNotEmpty()) {
-            Overline("Keywords")
+            Overline("Hashtags")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 p.hashtags.take(shown).forEach { Text(Keywords.tag(it), fontSize = 15.sp) }
             }

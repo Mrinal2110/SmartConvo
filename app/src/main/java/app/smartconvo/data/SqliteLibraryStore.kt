@@ -13,7 +13,6 @@ import app.smartconvo.engine.DocumentRevision
 import app.smartconvo.engine.ExtractionNotes
 import app.smartconvo.engine.FieldSpan
 import app.smartconvo.engine.Origin
-import app.smartconvo.engine.doc.DoreDoc
 import app.smartconvo.engine.SourceLocator
 import app.smartconvo.engine.library.Folder
 import app.smartconvo.engine.library.FolderReport
@@ -23,6 +22,9 @@ import app.smartconvo.engine.library.NicknameStore
 import app.smartconvo.security.Vault
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** How blocks are stored. Written with each document, so a later change can tell old ones apart. */
+private const val FORMAT_VERSION = 1
 
 /**
  * Local SQLite storage of immutable extracted revisions and folders, and the chats earlier versions saved.
@@ -313,7 +315,7 @@ class SqliteLibraryStore(context: Context) :
                 put("skipped_pages", rev.notes.skippedPages.joinToString(","))
                 put("uncertain_pages", rev.notes.uncertainOrderPages.joinToString(","))
                 put("warnings", vault.seal(rev.notes.warnings.joinToString("\n")))
-                put("format_version", DoreDoc.FORMAT_VERSION)
+                put("format_version", FORMAT_VERSION)
             })
             for (b in rev.blocks) {
                 db.insertOrThrow("blocks", null, ContentValues().apply {

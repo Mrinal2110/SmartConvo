@@ -102,7 +102,6 @@ val OnAccent = Color(0xFF111111)
 val Yellow get() = Colors.p.yellow
 val Green get() = Colors.p.green
 val Blue get() = Colors.p.blue
-val Pink get() = Colors.p.pink
 val Danger get() = Colors.p.danger
 /** The one jewel tone: small marks only (the current place, a live state). Never a fill behind text. */
 val Gold get() = Colors.p.gold
@@ -186,12 +185,6 @@ val Headline = FontFamily(Font(R.font.archivo_headline, FontWeight.Bold))
  */
 const val COMPACT_TEXT = 0.92f
 
-/**
- * The name only: lowercase "dore" in Pacifico (SIL OFL, docs/third-party/Pacifico-OFL.txt), subset to
- * printable ASCII. Brand name and logo only, never body text. design/tokens.json font.wordmark.
- */
-val WordmarkFont = FontFamily(Font(R.font.wordmark, FontWeight.Normal))
-
 /** The letters of the "dore." logo (dore Glacier Identity, Wordmark-Blue.svg): the d carries an ice-blue glacier tip. */
 private val BrandPaths = listOf(
     "M52 45C48 41 43 40 39 40C17 40 2 60 2 82C2 96 10 103 22 103Q35 103 45 91Q45 103 57 103Q69 103 78 91L75 87Q64 97 67 82L81 22L66 4L46 8L45 13Q60 13 57 25ZM50 53L43 83Q37 93 31 93C17 93 29 47 43 47Q48 47 50 53Z",
@@ -250,8 +243,6 @@ fun Wordmark(sizeSp: Float, modifier: androidx.compose.ui.Modifier = androidx.co
 /** The few text sizes the app uses, by role. */
 object Type {
     // Scale (sp): 12 · 14 · 16 · 20 · 28 · 40 · 56. Body leading 1.5, display 1.1 to 1.2.
-    /** Screen titles and the greeting: Inter Bold, large. */
-    val display = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 42.sp, letterSpacing = (-0.5).sp)
     /** Sheet and page titles. */
     val title = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.2).sp)
     /** Small caps labels over groups ("RECENT", "STACKS"): tracked out (+0.08 em). */

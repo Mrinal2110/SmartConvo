@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -287,8 +286,8 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
         catch (_: Exception) { results = emptyList(); error = "Community search failed. Check your connection." }
     }
     val want = query.trim().lowercase().removePrefix("#").replace(" ", "")
-    val tags = if (!withPeople || want.length < 2) emptyList() else app.smartconvo.ui.Keywords.cloud.orEmpty()
-        .flatMap { it.second }.filter { (t, _) -> t.replace(" ", "").contains(want) }.distinctBy { it.first }.take(12)
+    val tags = if (!withPeople || want.length < 2) emptyList() else app.smartconvo.ui.Keywords.groups
+        .flatMap { it.second }.filter { t -> t.replace(" ", "").contains(want) }.distinct().take(12)
     Column {
         if (results.isNotEmpty()) Overline("Communities")
         results.forEach { c -> CommunityRow(c) { Seen.keep(c); host.open("community", c.id) } }
@@ -297,7 +296,7 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
         if (tags.isNotEmpty()) {
             Overline("Hashtags")
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tags.forEach { (t, _) ->  // no use counts for users: those are Console-only (Bru, 19 Dec)
+                tags.forEach { t ->  // no use counts for users: those are Console-only (Bru, 19 Dec)
                     val on = t in host.vm.keywords
                     app.smartconvo.ui.KitChip(app.smartconvo.ui.Keywords.tag(t), on) {
                         host.vm.updateKeywords(if (on) host.vm.keywords - t else (host.vm.keywords + t).distinct())
