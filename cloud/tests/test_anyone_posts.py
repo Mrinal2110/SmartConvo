@@ -432,7 +432,10 @@ def test_posts_of_a_deleted_hashtag_stay_private_and_can_be_posted_again(crowd):
     purge_unfinished(datetime.now(timezone.utc) + timedelta(days=30))
     assert be.read_blob(be.db.collection("publications").document(pid).get().to_dict()["storage_path"], 10_000) == PAGE
     # Staff putting something back never makes it public again.
+    count = lambda: be.db.collection("communities").document(be.db.collection("publications").document(pid).get().to_dict()["community_id"]).get().to_dict()["publications"]  # noqa: E731
+    had = count()
     act(taken, "restore"), act(hidden, "dismiss")
+    assert count() == had - 1  # the hidden one had stayed in the page's count
     assert {be.db.collection("publications").document(x).get().to_dict()["status"] for x in (taken, hidden)} == {"private"}
     # Posting it again: only its owner, only in a hashtag they have.
     assert stranger.post(f"/me/publications/{pid}/again").status_code == 404
