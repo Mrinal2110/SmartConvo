@@ -23,8 +23,8 @@ python: python
 recipes: recipe, cooking, ingredient, baking
 designs: poster, logo, typography, layout
 [Subjects]
-science: physics, chemistry, biology, experiment
-maths: math, mathematics, algebra, geometry, statistics, calculus
+science: physics, chemistry, biology, experiment, photosynthesis
+maths: math, mathematics, algebra, fraction, geometry, statistics, calculus
 history: historical, ancient, freedom struggle
 languages: grammar, vocabulary, translation, spoken english
 health: medicine, fitness, yoga, nutrition, mental health
