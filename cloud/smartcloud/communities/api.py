@@ -174,7 +174,8 @@ def _remember(txn, ref, response: dict) -> dict:
 # ---------------------------------------------------------------- shapes
 
 def community_out(cid: str, d: dict, following: bool | None = None) -> dict:
-    out = {"id": cid, "handle": d["handle"], "name": d["name"], "description": d.get("description", ""),
+    out = {"id": cid, "handle": d["handle"] or d.get("username") or "", "personal": bool(d.get("personal")),
+           "name": d["name"], "description": d.get("description", ""),
            "kind": d.get("kind", "other"),
            "verified": bool(d.get("verified")), "followers": d.get("followers", 0),
            "publications": d.get("publications", 0), "created_at": _iso(d.get("created_at")),
@@ -236,6 +237,8 @@ def still_there(p: dict, file: int) -> None:
 def publication_out(pid: str, d: dict) -> dict:
     return {"id": pid, "community_id": d["community_id"], "community_handle": d.get("community_handle"),
             "community_name": d.get("community_name"), "verified": bool(d.get("verified")),
+            # Posted on the person's own page: the handle is their @username and the name is theirs.
+            "personal": bool(d.get("personal")),
             "title": d["title"], "kind": d["kind"], "mime": d.get("mime"), "size": d.get("size"),
             "sha256": d.get("sha256"), "status": d["status"], "published_at": _iso(d.get("published_at")),
             "document_date": d.get("document_date"),
@@ -354,8 +357,8 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
         if _name_taken(db, name, name_ref.get(transaction=txn).to_dict()):
             raise HTTPException(409, "another community has this name, choose a different one")
         # Also the ones that were taken down, so removing one doesn't give a new try.
-        made = db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(limit + 1)
-        if sum(1 for _ in made.stream(transaction=txn)) >= limit:
+        made = db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(limit + 2)
+        if sum(1 for s in made.stream(transaction=txn) if not (s.to_dict() or {}).get("personal")) >= limit:
             raise HTTPException(429, f"you can make {limit} communities for now")
         now = _now()
         data = {"handle": handle, "name": name, "name_lc": name.lower(), "description": body.description.strip(),
@@ -470,6 +473,8 @@ def follow(cid: str, body: FollowIn | None = None, c: Caller = Depends(caller)) 
         csnap = cref.get(transaction=txn)
         if not csnap.exists or csnap.to_dict().get("status") != "active":
             raise HTTPException(404, "community not found")
+        if csnap.to_dict().get("personal"):
+            raise HTTPException(422, "this is a person's own page: follow the person")
         fsnap = fref.get(transaction=txn)
         txn.delete(db.collection("follow_skips").document(f"{c.uid}_{cid}"))
         if fsnap.exists:
@@ -520,7 +525,8 @@ def following(c: Caller = Depends(caller)) -> dict:
             item = community_out(snap.id, snap.to_dict(), True)
             item["muted"] = f.get("muted", False)
             out.append(item)
-    owned = list(db.collection("communities").where(filter=_fs().FieldFilter("owner_uid", "==", c.uid)).limit(50).stream())
+    owned = [s for s in db.collection("communities").where(filter=_fs().FieldFilter("owner_uid", "==", c.uid)).limit(50).stream()
+             if not s.to_dict().get("personal")]
     return {"following": out, "owned": [community_out(s.id, s.to_dict()) for s in owned
                                         if s.to_dict().get("status") == "active"],
             # "2 of 3": every community this account made counts, also ones that were taken down.
@@ -716,15 +722,16 @@ class PublicationIn(BaseModel):
 def _title_for(body: PublicationIn) -> str:
     """The title sent, or the file's name without its ending ("term_2-timetable.pdf" -> "term 2-timetable"), or a
     text update's first words."""
-    given = " ".join(body.title.split())
+    given = rules.clean_name(body.title)
     if given:
         return given
     if body.kind == "text":
         text = " ".join((body.text or "").split())
         return text if len(text) <= 80 else text[:80].rsplit(" ", 1)[0]
-    name = body.file_name.strip()
+    name = rules.clean_name(body.file_name)
     stem, dot, ending = name.rpartition(".")
-    return " ".join((stem if dot and stem and len(ending) <= 5 else name).replace("_", " ").split())[:140].strip()
+    # "1.pdf" keeps its whole name: a title has at least two letters.
+    return " ".join((stem if dot and len(stem) > 1 and len(ending) <= 5 else name).replace("_", " ").split())[:140].strip()
 
 
 @router.post("/communities/{cid}/publications", status_code=201, dependencies=[Depends(publishing_open)])
@@ -735,12 +742,15 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         raise HTTPException(422, "send a title or the file's name")
     if body.kind == "file":
         if body.mime not in rules.MIME or not body.size or not body.sha256:
-            raise HTTPException(422, "send mime (PDF, TXT, DOCX, JPEG or PNG), size and sha256")
+            raise HTTPException(422, f"send mime (one dore knows, or {rules.UNKNOWN}), size and sha256")
         if body.size > rules.MAX_FILE:
             raise HTTPException(413, "files up to 25 MB")
+        for name in (body.file_name, *(f.name for f in body.files)):
+            if rules.ending(rules.clean_name(name)) in rules.PROGRAMS:
+                raise HTTPException(422, f"{rules.clean_name(name)}: programs can't be posted")
         for f in body.files:
             if f.mime not in rules.MIME:
-                raise HTTPException(422, f"{f.name}: send a PDF, TXT, DOCX, JPEG or PNG")
+                raise HTTPException(422, f"{f.name}: send mime as one dore knows, or {rules.UNKNOWN}")
             if f.size > rules.MAX_FILE:
                 raise HTTPException(413, f"{f.name}: files up to 25 MB")
     elif not (body.text and body.text.strip()):
@@ -762,7 +772,8 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         raise HTTPException(403, "only this community's owner or admins can publish")
     if not (body.rights_confirmed or d.get("rights_confirmed_at")):
         raise HTTPException(422, "confirm that you own this or have the right to share it")
-    allow_saving = bool(d.get("allow_saving")) if body.allow_saving is None else body.allow_saving
+    personal = bool(d.get("personal"))
+    allow_saving = True if personal else bool(d.get("allow_saving")) if body.allow_saving is None else body.allow_saving
     allow_ask = d.get("allow_ask", True) if body.allow_ask is None else body.allow_ask
     limit = OFFICIAL_LIMIT if c.official else _limit_for(_profile(db, c.uid), "publication")
     pid = uuid.uuid4().hex[:20]
@@ -778,7 +789,8 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
             return done
         _take(txn, counter, counter.get(transaction=txn), limit)
         now = _now()
-        data = {"community_id": cid, "community_handle": d["handle"], "community_name": d["name"],
+        data = {"community_id": cid, "community_handle": d["handle"] or d.get("username") or "", "community_name": d["name"],
+                "personal": personal, "file_name": rules.clean_name(body.file_name),
                 "verified": bool(d.get("verified")), "title": title, "kind": body.kind,
                 "mime": body.mime if body.kind == "file" else "text/plain", "size": body.size, "sha256": body.sha256,
                 "storage_path": path if body.kind == "file" else None, "status": "draft",
@@ -789,7 +801,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
                 "contents": [x.model_dump() for x in body.contents], "allow_discussions": body.allow_discussions,
                 "notify": body.notify, "pinned_until": pin_until, "discussions": 0, "saves": 0, "reactions": {},
                 "own_hashtags": tagrules.own([h[:60] for h in body.hashtags]),
-                "files": [{"name": " ".join(f.name.split()), "mime": f.mime, "size": f.size, "sha256": f.sha256,
+                "files": [{"name": rules.clean_name(f.name) or "file", "mime": f.mime, "size": f.size, "sha256": f.sha256,
                            "pages": f.pages, "storage_path": f"communities/{cid}/publications/{pid}/files/{i + 1}"}
                           for i, f in enumerate(body.files)] if body.kind == "file" else []}
         if body.kind == "text":
@@ -854,7 +866,7 @@ async def upload_content(pid: str, request: Request, file: int = Query(default=0
     data = await request.body()
     if len(data) != target["size"] or hashlib.sha256(data).hexdigest() != target["sha256"]:
         raise HTTPException(422, "the file doesn't match what was declared")
-    be.write_blob(target["storage_path"], data, target["mime"])
+    be.write_blob(target["storage_path"], data, backend.stored_type(target["mime"]))
     return {"ok": True}
 
 
@@ -1031,10 +1043,11 @@ def download(pid: str, file: int = Query(default=0, ge=0, le=MAX_FILES - 1), c: 
         if file > len(extra):
             raise HTTPException(404, "this post has no such file")
         f = extra[file - 1]
-        return {"kind": "file", "file": file, "url": be.download_url(f["storage_path"]), "sha256": f["sha256"],
+        return {"kind": "file", "file": file, "url": be.file_url(f["storage_path"], f.get("name", ""), f["mime"]), "sha256": f["sha256"],
                 "size": f["size"], "mime": f["mime"], "title": f.get("name", ""),
                 "expires_in": backend.SIGNED_URL_MINUTES * 60}
-    return {"kind": "file", "url": be.download_url(p["storage_path"]), "sha256": p["sha256"], "size": p["size"],
+    name = p["title"] if p["mime"] != rules.UNKNOWN else p.get("file_name") or p["title"]  # an unknown kind keeps its ending
+    return {"kind": "file", "url": be.file_url(p["storage_path"], name, p["mime"]), "sha256": p["sha256"], "size": p["size"],
             "mime": p["mime"], "title": p["title"], "expires_in": backend.SIGNED_URL_MINUTES * 60}
 
 
@@ -1481,7 +1494,10 @@ def set_profile(body: ProfileIn, c: Caller = Depends(caller)) -> dict:
         txn.set(user_ref, patch, merge=True)
         return {"name": name, "username": username}
 
-    return run(db.transaction())
+    out = run(db.transaction())
+    from . import ownpage
+    ownpage.rename(db, c.uid)
+    return out
 
 
 @router.delete("/me")
