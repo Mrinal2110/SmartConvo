@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URL
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -113,6 +114,63 @@ class OpenFilesTest {
         open("Safety-check.html")
         until("the check to finish", 70) { js("document.title").let { it.contains("SAFE") || it.contains("LEAK") } }
         shot("safety"); assertEquals("\"SAFE\"", js("document.title"))
+    }
+
+    // ---- hostile files. Each tries to get out from the page, from pages inside it and from a background worker.
+
+    private fun hostile(name: String, html: String) = on { a -> a.openFile(MainActivity.Item(name, "", runToTheEnd = true) { html.toByteArray() }) }
+
+    @Test fun hostileCodeCannotGetOut() {
+        if (!runsCode()) return
+        // Shows that the watcher outside the phone sees a look-up when there is one.
+        runCatching { InetAddress.getByName("dory-control.example.com") }
+        hostile("Break-out.html", tools.context.assets.open("break-out.html").use { it.readBytes() }.decodeToString())
+        until("the attacks to finish", 90) { js("document.title").contains("done") }
+        shot("break-out")
+        val out = js("document.title"); say("Attacks: $out")
+        assertTrue(out, out.contains("done, 0 got out")); assertTrue(out, out.contains("5 places"))
+        // The bar with Back and the file's name belongs to the app; a page can't draw over it.
+        full(true); assertTrue(on { a -> val at = IntArray(2); a.content!!.getLocationInWindow(at); at[1] } >= on { (MainActivity.BAR * it.resources.displayMetrics.density).toInt() })
+        on { a -> assertTrue("still on its own page", (a.content as SealedWeb).web.url!!.endsWith(".invalid/")) }
+    }
+
+    @Test fun aBreakInIsClosedAndReported() {
+        if (!runsCode()) return
+        open("Break-in.html")
+        until("the break-in to be closed", 15) { on { it.results["Break-in.html"]?.note?.startsWith(SealedWeb.ALARM) == true } }
+        shot("break-in"); assertTrue(on { it.results["Break-in.html"]!!.alarms }.contains("tried to read files on the phone"))
+    }
+
+    @Test fun ordinaryPagesRaiseNoAlarm() {
+        if (!runsCode()) return
+        hostile("Ordinary.html", "<link rel=stylesheet href='https://fonts.googleapis.com/css2?family=Inter'><script src='https://cdn.jsdelivr.net/npm/lodash'></script><img src='file:///C:/Users/me/cat.png'><script>fetch('http://localhost:3000/api').catch(()=>{});alert('Saved');document.title='ok'</script>")
+        until("the page", 20) { js("document.title").contains("ok") }
+        Thread.sleep(1500); assertEquals(emptySet<String>(), on { (it.content as SealedWeb).alarms.toSet() })
+    }
+
+    @Test fun aMemoryEaterIsClosed() {
+        if (!runsCode()) return
+        hostile("Eats-memory.html", "<p>x<script>const a=[];function f(){for(let i=0;i<8;i++){const b=new Uint8Array(32<<20);b.fill(7);a.push(b)}setTimeout(f,0)}f()</script>")
+        until("the memory eater to be closed", 60) { on { a -> a.results["Eats-memory.html"]?.note != null } }
+        say("Memory eater: ${on { it.results["Eats-memory.html"]?.note }}, ${js("a.length")} blocks")
+        on { it.closeFile() }
+        open("Split-the-bill.html"); until("another file to work after it") { js("out.textContent").contains("460") }
+    }
+
+    @Test fun manyWorkersStopWithTheFile() {
+        if (!runsCode()) return
+        hostile("Many-workers.html", "<p>x<script>const u=URL.createObjectURL(new Blob(['for(;;);']));for(let i=0;i<40;i++)new Worker(u);for(let i=0;i<200;i++)alert('trapped '+i)</script>")
+        Thread.sleep(3000)
+        on { it.closeFile() }
+        open("Split-the-bill.html"); until("another file to work after it", 40) { js("out.textContent").contains("460") }
+    }
+
+    @Test fun aHiddenPageIsPaused() {
+        if (!runsCode()) return
+        open("Rain.html"); js("window.n=0;(function f(){n++;requestAnimationFrame(f)})()"); Thread.sleep(800)
+        on { (it.content as SealedWeb).sleep(true) }; Thread.sleep(500)
+        val before = js("n"); Thread.sleep(1500); assertEquals(before, js("n"))
+        on { (it.content as SealedWeb).sleep(false) }; Thread.sleep(800); assertTrue(js("n") != before)
     }
 
     @Test fun aStuckPageIsClosed() {

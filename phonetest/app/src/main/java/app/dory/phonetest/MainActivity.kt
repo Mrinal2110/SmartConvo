@@ -33,13 +33,15 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.animation.doOnEnd
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import kotlin.concurrent.thread
 
 /** A list of files; each opens as details, a preview, full screen and a download, as in the 0.9.95 design. */
 class MainActivity : ComponentActivity() {
-    class Item(val name: String, val about: String, val load: () -> ByteArray)
-    class Result(var millis: Long? = null, var fine: Boolean? = null, var note: String? = null)
+    class Item(val name: String, val about: String, val runToTheEnd: Boolean = false, val load: () -> ByteArray)
+    class Result(var millis: Long? = null, var fine: Boolean? = null, var note: String? = null, var alarms: Set<String> = emptySet())
 
     val items = listOf(
         sample("The-cat-minds-the-shop.pdf", "A comic in a PDF, three pages."),
@@ -49,7 +51,8 @@ class MainActivity : ComponentActivity() {
         sample("Rain.html", "An animation. Is it smooth? Tap it to make ripples."),
         sample("Wide-page.html", "A page made for a computer. You should see all of it."),
         sample("Rangoli.py", "Python code that draws a rangoli."),
-        sample("Safety-check.html", "A page that tries to get out. Every line should say Blocked."),
+        sample("Safety-check.html", "A page that tries to get out. Every line should say Blocked.", runToTheEnd = true),
+        sample("Break-in.html", "Hostile code after the phone's files. The app should close it and say why."),
         sample("Never-stops.html", "A page that gets stuck on purpose. The app should close it."),
     ).toMutableList()
     val results = LinkedHashMap<String, Result>()
@@ -78,7 +81,7 @@ class MainActivity : ComponentActivity() {
         if (uri != null && data != null) contentResolver.openOutputStream(uri)?.use { it.write(data) }
     }
 
-    private fun sample(name: String, about: String) = Item(name, about) { assets.open("s/$name").use { it.readBytes() } }
+    private fun sample(name: String, about: String, runToTheEnd: Boolean = false) = Item(name, about, runToTheEnd) { assets.open("s/$name").use { it.readBytes() } }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -92,6 +95,9 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, back)
         list()
     }
+
+    override fun onStart() { super.onStart(); (content as? SealedWeb)?.sleep(false) }
+    override fun onStop() { (content as? SealedWeb)?.sleep(true); super.onStop() }
 
     // ---- the list
 
@@ -119,11 +125,23 @@ class MainActivity : ComponentActivity() {
 
     private fun addPicked(uri: Uri) {
         val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "My file"
-        val item = Item(name, "Your own file.") { contentResolver.openInputStream(uri)!!.use { it.readBytes() } }
+        val item = Item(name, "Your own file.") { contentResolver.openInputStream(uri)!!.use(::upTo25MB) }
         items.removeAll { it.name == name }
         items.add(0, item)
         list()
         openFile(item)
+    }
+
+    /** Dory's own limit. A huge file is refused before it fills the memory. */
+    private fun upTo25MB(from: InputStream): ByteArray {
+        val out = ByteArrayOutputStream()
+        val part = ByteArray(1 shl 16)
+        while (true) {
+            val n = from.read(part)
+            if (n < 0) return out.toByteArray()
+            out.write(part, 0, n)
+            require(out.size() <= 25 shl 20) { "It is bigger than 25 MB." }
+        }
     }
 
     // ---- one file
@@ -191,7 +209,7 @@ class MainActivity : ComponentActivity() {
                 if (html != null && code && !SealedWeb.canRunCode) sorry(TOO_OLD)
                 else if (html != null) {
                     lateinit var web: SealedWeb
-                    web = SealedWeb(this, html, code, { opened(kind(item.name), SystemClock.elapsedRealtime() - began) }, { if (content === web) sorry(it) })
+                    web = SealedWeb(this, html, code, !item.runToTheEnd, { opened(kind(item.name), SystemClock.elapsedRealtime() - began) }, { if (content === web) { result.alarms = web.alarms; sorry(it) } })
                     show(web)
                 } else if (pdf == null) runCatching { Picture(this, data) }.onSuccess {
                     show(it)
@@ -217,7 +235,7 @@ class MainActivity : ComponentActivity() {
 
     private fun closeContent() {
         when (val c = content) {
-            is SealedWeb -> { c.firstError?.let { e -> open?.let { results[it.name]?.note = "Its own code said: $e" } }; c.close() }
+            is SealedWeb -> { open?.let { results[it.name]?.alarms = c.alarms }; c.firstError?.let { e -> open?.let { results[it.name]?.note = "Its own code said: $e" } }; c.close() }
             is PdfPages -> c.close()
         }
         (content?.parent as? FrameLayout)?.removeView(content)
@@ -296,6 +314,7 @@ class MainActivity : ComponentActivity() {
             append(name).append(": ").append(when (r.fine) { true -> "looks right"; false -> "SOMETHING'S OFF"; null -> "not judged" })
             r.millis?.let { append(", ${it} ms") }
             r.note?.let { append(", $it") }
+            if (r.alarms.isNotEmpty()) append(", ALARM: ").append(r.alarms.joinToString("; "))
             appendLine()
         }
     }
