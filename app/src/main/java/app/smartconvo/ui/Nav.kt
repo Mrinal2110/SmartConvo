@@ -78,7 +78,7 @@ const val TAB_COMMUNITY = 2
 
 /** Room the floating dock and its dots take at the bottom of each place; 0 while the keyboard is open. */
 internal val LocalDockSpace = androidx.compose.runtime.compositionLocalOf { 0.dp }
-internal val DOCK_SPACE = 76.dp
+internal val DOCK_SPACE = 84.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -177,7 +177,7 @@ fun MainScreen(vm: AppViewModel) {
                             ) {
                                 Dock(
                                     places, pager,
-                                    onSelect = { go(it) },
+                                    onSelect = { if (it == TAB_HOME && pager.settledPage == TAB_HOME) DockFilter.homeTaps++ else go(it) },
                                     filterAt = if (HOME_DECK) TAB_HOME else -1,
                                 )
                             }

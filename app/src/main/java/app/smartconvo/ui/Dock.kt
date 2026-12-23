@@ -22,10 +22,12 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -83,6 +85,8 @@ internal object DockFilter {
     private var words = 0
     fun say(added: Boolean) { word = ++words to added }
     fun quiet() { word = null }
+    /** Home's own icon was tapped while Home was open: to the newest post, or back to the one being read. */
+    var homeTaps by mutableIntStateOf(0)
 }
 
 /** Starts at once and lands softly, with no bounce: the one speed of the tab bar and Home's posts. */
@@ -91,6 +95,9 @@ internal val Settle = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f
 private const val WORD_MS = 2_400L
 private const val STRETCH_MS = 360
 private val SLOT = 44.dp
+private val SLOT_GAP = 6.dp
+/** The bar: a circle of the same size as the + with 4 dp around it. */
+private val DOCK_HIGH = 52.dp
 
 /** What one slot of the bar shows. */
 private sealed interface Held {
@@ -134,14 +141,14 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
     }
     val widths = wants.map { want -> animateDpAsState(want, if (reduce) snap() else tween(STRETCH_MS, easing = Settle), label = "slot").value }
 
-    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 18.dp).height(44.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 18.dp).height(DOCK_HIGH), contentAlignment = Alignment.Center) {
         // A long hashtag makes the bar wide: it then moves left a little, so it never touches the +.
-        val all = wants.fold(8.dp) { a, w -> a + w }
+        val all = wants.fold(8.dp + SLOT_GAP * places.lastIndex) { a, w -> a + w }
         val nudge by animateDpAsState((all / 2 - maxWidth / 2 + 76.dp).coerceAtLeast(0.dp), if (reduce) snap() else tween(STRETCH_MS, easing = Settle), label = "nudge")
         Box(
-            Modifier.offset { androidx.compose.ui.unit.IntOffset(-nudge.roundToPx(), 0) }.height(44.dp)
+            Modifier.offset { androidx.compose.ui.unit.IntOffset(-nudge.roundToPx(), 0) }.height(DOCK_HIGH)
                 .soft(CircleShape, high = true)
-                .clip(CircleShape).background(Card)
+                .clip(CircleShape).background(Card).border(1.dp, Line, CircleShape)
                 .draggable(drag, Orientation.Horizontal, onDragStopped = { v ->
                     scope.launch {
                         val target = when {
@@ -171,11 +178,11 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                 val pos = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, places.lastIndex.toFloat())
                 val i = pos.toInt().coerceAtMost(places.lastIndex - 1).coerceAtLeast(0)
                 val px = widths.map { it.toPx() }
-                fun slotAt(k: Int): ClosedFloatingPointRange<Float> = px.take(k).sum().let { it..(it + px[k]) }
+                fun slotAt(k: Int): ClosedFloatingPointRange<Float> = (px.take(k).sum() + k * SLOT_GAP.toPx()).let { it..(it + px[k]) }
                 path.waterDrop(slotAt(i), slotAt((i + 1).coerceAtMost(places.lastIndex)), pos - i, size.height, squash.value)
                 drawPath(path, pill)
             })
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SLOT_GAP)) {
                 places.forEachIndexed { i, name ->
                     val pos = pager.currentPage + pager.currentPageOffsetFraction
                     val near = (1f - abs(pos - i)).coerceIn(0f, 1f) // 1 = the drop is on this icon
@@ -207,7 +214,7 @@ internal fun Dock(places: List<String>, pager: PagerState, onSelect: (Int) -> Un
                                         Icon(painterResource(if (what.added) app.smartconvo.R.drawable.nk_save_on else app.smartconvo.R.drawable.nk_save), null, Modifier.size(19.dp), tint = ink)
                                         BarText(if (what.added) "Added" else "Removed", ink, Modifier.padding(start = 7.dp).semantics { liveRegion = LiveRegionMode.Polite })
                                     }
-                                    Held.Place -> Icon(painterResource(placeIcon(name)), null, Modifier.size(19.dp), tint = fg)
+                                    Held.Place -> Icon(painterResource(placeIcon(name)), null, Modifier.size(20.dp), tint = fg)
                                 }
                             }
                         }
@@ -229,7 +236,7 @@ internal val DropFlow = tween<Float>(460, easing = androidx.compose.animation.co
 
 private fun placeIcon(name: String): Int = when (name) {
     "My Space" -> app.smartconvo.R.drawable.nk_stack
-    "Communities", "Community" -> app.smartconvo.R.drawable.nk_people
+    "Communities", "Community" -> app.smartconvo.R.drawable.nk_hash
     else -> app.smartconvo.R.drawable.nk_wave
 }
 
@@ -267,7 +274,7 @@ internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<A
             )
         }
         Column(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 18.dp),
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 22.dp),
             horizontalAlignment = Alignment.End,
         ) {
             // One white card, as in the design: it grows out of the +.
@@ -297,8 +304,8 @@ internal fun AddButton(open: Boolean, onOpen: (Boolean) -> Unit, actions: List<A
             val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 45f else 0f, tween(if (reduce) 0 else 220, easing = Motion.Ui), label = "plus")
             Box(
                 Modifier.size(44.dp).graphicsLayer { rotationZ = turn }
-                    .soft(RoundedCornerShape(15.dp), high = true)
-                    .clip(RoundedCornerShape(15.dp)).background(Pill)
+                    .soft(CircleShape, high = true)
+                    .clip(CircleShape).background(Pill)
                     .pressable(label = only?.label ?: if (open) "Close" else "Add") { if (only != null) only.run() else onOpen(!open) }
                     .semantics { role = Role.Button },
                 contentAlignment = Alignment.Center,

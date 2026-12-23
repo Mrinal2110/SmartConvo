@@ -392,15 +392,15 @@ private fun SpaceBar(open: Boolean, query: String, onQuery: (String) -> Unit, on
     val keys = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(open) { if (open) runCatching { focus.requestFocus() } else keys.clearFocus() }
     BoxWithConstraints(Modifier.fillMaxWidth().bleed(18.dp).padding(horizontal = PLACE_INSET).height(BAR_HEIGHT)) {
-        val whole = maxWidth - BAR_BUTTON - 8.dp
+        val whole = maxWidth - BAR_BUTTON - BAR_GAP
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).graphicsLayer { alpha = (1f - 2f * k).coerceAtLeast(0f); clip = true }) { if (k < 1f) PlaceTitle("My Space") }
             Row(
-                Modifier.width(BAR_BUTTON + (whole - BAR_BUTTON) * k).height(BAR_BUTTON).soft(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(Card)
+                Modifier.width(BAR_BUTTON + (whole - BAR_BUTTON) * k).height(BAR_BUTTON).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(Pill, Card, k))
                     .then(if (open) Modifier else Modifier.pressable(label = "Search", onClick = onOpen).semantics { contentDescription = "Search"; role = Role.Button }),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(BAR_BUTTON), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(BAR_GLYPH), tint = TextHi) }
+                Box(Modifier.size(BAR_BUTTON), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.nk_search), null, Modifier.size(BAR_GLYPH), tint = androidx.compose.ui.graphics.lerp(OnPill, TextHi, k)) }
                 if (open) {
                     BasicTextField(
                         query, onQuery, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search My Space" }, singleLine = true,
@@ -409,7 +409,7 @@ private fun SpaceBar(open: Boolean, query: String, onQuery: (String) -> Unit, on
                     KitIconButton(R.drawable.nk_close, "Close search", size = 18, onClick = onClose)
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(BAR_GAP))
             PlaceAction(R.drawable.nk_person, if (app.smartconvo.communities.CommunitiesEntry.ENABLED) "Profile" else "Settings") { shell.onProfile() }
         }
     }

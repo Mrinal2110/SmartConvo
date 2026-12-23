@@ -199,7 +199,7 @@ object CommunitiesEntry {
         }
         when (route) {
             "publication" -> PublicationPage(host, arg)
-            "community" -> CommunityPage(host, arg.substringBefore('|'), if (arg.endsWith("|questions")) 2 else 0)
+            "community" -> CommunityPage(host, arg.substringBefore('|'))
             "publish" -> NewPostPage(host, arg)
             "create" -> CreatePage(host)
             "notes" -> {

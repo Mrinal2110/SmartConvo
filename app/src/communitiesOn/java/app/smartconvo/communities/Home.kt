@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.aspectRatio
@@ -23,6 +24,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -212,28 +214,21 @@ private fun followWord(x: Person) = if (x.youFollow) "Following" else if (x.foll
 @Composable
 private fun Quiet(text: String) = Text(text, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(vertical = 4.dp))
 
-/** A community on Discover: its photo in one of the two shapes (tall 4:5 or wide 8:5), its name, followers and Follow. */
+/** A community on Discover: its card, all of them one size, with Follow on it. */
 @Composable
 private fun CommunityTile(c: Community, onOpen: () -> Unit, onFollow: () -> Unit) {
-    Column(Modifier.padding(bottom = 18.dp)) {
-        Column(Modifier.fillMaxWidth().pressable(label = "Open ${c.name}", onClick = onOpen)) {
-            val at = c.posterAt
-            val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
-            if (at != null) Poster(c.id, at, Modifier.fillMaxWidth().aspectRatio(if ((c.posterRatio ?: 1f) > WIDE) 8f / 5f else 4f / 5f), 16)
-            else Box(Modifier.fillMaxWidth().aspectRatio(8f / 5f).clip(shape).background(app.smartconvo.ui.Card2), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.nk_people), null, Modifier.size(28.dp), tint = Muted)
-            }
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(c.name, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, color = TextHi, modifier = Modifier.weight(1f, fill = false))
-                Verified(c.verified)
-            }
-            Text(count(c.followers, "follower"), fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 1.dp))
-        }
-        if (!c.isAdmin) Box(Modifier.padding(top = 8.dp)) { SmallButton(if (c.following) "Following" else "Follow", primary = !c.following, onClick = onFollow) }
+    CommunityCard(c.card, c.name, c.verified, 148.dp, Modifier.padding(bottom = 12.dp), line = count(c.followers, "follower"), onOpen = onOpen) { paper, ink ->
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+        if (!c.isAdmin) Box(
+            Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp).height(32.dp).clip(shape)
+                .then(if (c.following) Modifier.border(1.5.dp, ink.copy(alpha = 0.45f), shape) else Modifier.background(ink))
+                .pressable(label = (if (c.following) "Stop following " else "Follow ") + c.name, onClick = onFollow).padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(if (c.following) "Following" else "Follow", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (c.following) ink else paper) }
     }
 }
 
-/** A community in a list: its photo, name and followers, and Follow at the right unless it is yours. */
+/** A community in a list: its letter, name and followers, and Follow at the right unless it is yours. */
 @Composable
 private fun FollowRow(c: Community, onOpen: () -> Unit, onFollow: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

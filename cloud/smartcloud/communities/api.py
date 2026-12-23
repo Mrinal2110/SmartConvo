@@ -421,6 +421,7 @@ def get_community(cid: str, c: Caller = Depends(caller)) -> dict:
         check = db.collection("community_checks").document(cid).get().to_dict() or {}
         out["your_role"] = check.get("role", "") if check.get("by") == c.uid else ""
     out["role"] = "owner" if c.uid == d["owner_uid"] else "admin" if c.uid in d.get("admins", []) else "reader"
+    out["owner"] = None if d.get("personal") else usernames(db, [d["owner_uid"]]).get(d["owner_uid"])
     # Its posts come to me because I follow the person who owns it (and I haven't stopped this one).
     from .people import follows_through_owner
     out["through_person"] = follows_through_owner(db, c.uid, d["owner_uid"], cid)

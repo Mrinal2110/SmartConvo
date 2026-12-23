@@ -78,7 +78,7 @@ fun KitTop(title: String, onBack: (() -> Unit)?, subtitle: String? = null, edge:
     ) {
         if (onBack != null) {
             BackButton(onBack)
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(BAR_GAP))
         } else Spacer(Modifier.width((edge - BAR_INSET).coerceAtLeast(0.dp)))
         Column(Modifier.weight(1f)) {
             Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.ds, lineHeight = 19.ds, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -89,15 +89,30 @@ fun KitTop(title: String, onBack: (() -> Unit)?, subtitle: String? = null, edge:
 }
 
 /** Space between the screen edge and the first or last button of every top bar. */
-internal val BAR_INSET = 8.dp
+internal val BAR_INSET = 18.dp
 /** Height of every top bar row. */
 internal val BAR_HEIGHT = 60.dp
-/** Size of every top-bar button. It answers a finger 48 dp wide, which Compose sees to. */
-internal val BAR_BUTTON = 42.dp
+/** Every icon button in the app is a circle this big (Mrinal, 23 Dec), with the same glyph in it. */
+internal val BAR_BUTTON = 44.dp
 /** The glyph in it. */
 internal val BAR_GLYPH = 20.dp
 /** Space between the screen edge and the buttons of My Space, Home and Community: as far in as the page. */
 internal val PLACE_INSET = 18.dp
+/** Space between two circles beside each other. */
+internal val BAR_GAP = 12.dp
+
+/**
+ * The app's one icon button: a filled circle. Black at the top of a page and for +; [Card2] beside files and posts;
+ * see-through over a picture. The plain [KitIconButton] is only for what stands inside a row of text.
+ */
+@Composable
+fun CircleButton(icon: Int, description: String, modifier: Modifier = Modifier, fill: Color = Pill, ink: Color = OnPill, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        modifier.size(BAR_BUTTON).clip(CircleShape).background(fill).pressable(label = description, enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = description; role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(icon), null, Modifier.size(BAR_GLYPH), tint = ink) }
+}
 
 /**
  * Lets a row inside a page with [edge] side padding reach the screen edges, so top bars line up on every page
@@ -114,23 +129,11 @@ fun Modifier.bleed(edge: Dp): Modifier = layout { m, c ->
 
 /** The one back button: same size, glyph, colour and press feel on every page. */
 @Composable
-fun BackButton(onClick: () -> Unit, tint: Color = TextHi) {
-    Box(
-        Modifier.size(BAR_BUTTON).clip(CircleShape).pressable(label = "Back", onClick = onClick)
-            .semantics { contentDescription = "Back"; role = Role.Button },
-        contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(app.smartconvo.R.drawable.nk_back), null, Modifier.size(BAR_GLYPH), tint = tint) }
-}
+fun BackButton(onClick: () -> Unit, fill: Color = Pill, tint: Color = OnPill) = CircleButton(app.smartconvo.R.drawable.nk_back, "Back", fill = fill, ink = tint, onClick = onClick)
 
 /** A round top-bar button for the three places (Search, Profile, Inbox, Chats): one size, one fill, one glyph size. */
 @Composable
-internal fun PlaceAction(icon: Int, description: String, fill: Color = Card, ink: Color = TextHi, onClick: () -> Unit) {
-    Box(
-        Modifier.size(BAR_BUTTON).soft(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(fill).pressable(label = description, onClick = onClick)
-            .semantics { contentDescription = description; role = Role.Button },
-        contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(icon), null, Modifier.size(BAR_GLYPH), tint = ink) }
-}
+internal fun PlaceAction(icon: Int, description: String, fill: Color = Pill, ink: Color = OnPill, onClick: () -> Unit) = CircleButton(icon, description, fill = fill, ink = ink, onClick = onClick)
 
 /**
  * The top bar of My Space, dore and Community: [start] on the left, then [extra] buttons, then Search and Profile,
@@ -139,7 +142,7 @@ internal fun PlaceAction(icon: Int, description: String, fill: Color = Card, ink
  */
 @Composable
 internal fun PlaceTopBar(
-    edge: Dp, fill: Color = Card, ink: Color = TextHi,
+    edge: Dp, fill: Color = Pill, ink: Color = OnPill,
     extra: @Composable RowScope.() -> Unit = {}, start: @Composable RowScope.() -> Unit = {},
     /** Which place's things Search looks through: "space", "community" or "all". */
     searchScope: String = "all",
@@ -155,10 +158,10 @@ internal fun PlaceTopBar(
         Spacer(Modifier.weight(1f))
         extra()
         PlaceAction(app.smartconvo.R.drawable.nk_search, "Search", fill, ink) { if (searchScope == "all") shell.onSearch() else shell.onSearchIn(searchScope) }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(BAR_GAP))
         Box {
             PlaceAction(app.smartconvo.R.drawable.nk_person, if (profileDot) "Profile and settings, new in your inbox" else "Profile and settings", fill, ink) { shell.onProfile() }
-            if (profileDot) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(9.dp).clip(CircleShape).background(Gold))
+            if (profileDot) Box(Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape).background(Bg).padding(2.dp).clip(CircleShape).background(Gold))
         }
     }
 }

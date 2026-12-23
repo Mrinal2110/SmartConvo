@@ -91,8 +91,8 @@ internal object Seen {
     /** The cover, just big enough to fill a [widthPx] x [heightPx] tile. Downloads and decodes off the main thread. */
     suspend fun cover(id: String, widthPx: Int, heightPx: Int): ImageBitmap? = picture(id, widthPx, heightPx) { Api.cover(id) }
 
-    /** A community's photo, the same way. [at] is when it was put up, so a new photo replaces the one kept here. */
-    suspend fun poster(cid: String, at: String, widthPx: Int, heightPx: Int): ImageBitmap? = picture("$cid@$at", widthPx, heightPx) { Api.poster(cid) }
+    /** The photo at the top of a post; [at] is when it was put up. */
+    suspend fun face(username: String, at: String, px: Int): ImageBitmap? = picture("photo@$at", px, px) { Api.photo(username)?.let { Api.picture(it.url) } }
 
     /** A person's photo, the same way. */
     suspend fun photo(p: Photo, widthPx: Int, heightPx: Int): ImageBitmap? = picture("photo@${p.at}", widthPx, heightPx) { Api.picture(p.url) }
@@ -220,16 +220,6 @@ internal fun CommunityRow(c: Community, note: String? = null, onClick: () -> Uni
             }
             Text(note ?: count(c.followers, "follower"), fontSize = 14.sp, color = Muted, maxLines = 1)
         }
-    }
-}
-
-/** A community's photo, small and tall, or the people icon while it has none. Never initials (Bru, 21 Dec). */
-@Composable
-internal fun CommunityMark(c: Community, width: Int = 42) {
-    val at = c.posterAt
-    if (at != null) Poster(c.id, at, Modifier.size(width.dp, (width * 5 / 4).dp), 10)
-    else Box(Modifier.size(width.dp, (width * 5 / 4).dp).clip(RoundedCornerShape(10.dp)).background(Card2), contentAlignment = Alignment.Center) {
-        Icon(painterResource(R.drawable.nk_people), null, Modifier.size((width / 2).dp), tint = Muted)
     }
 }
 

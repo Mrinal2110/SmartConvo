@@ -76,9 +76,10 @@ data class Community(
     val role: String = "reader",
     /** school, books, society, coaching or other: Discover's chips. */
     val kind: String = "other",
-    /** When its photo was put up (null: none), and the photo's width divided by its height. */
-    val posterAt: String? = null,
-    val posterRatio: Float? = null,
+    /** Its card: a colour and a drawn background. */
+    val card: CardLook = CardLook(),
+    /** The @username of who made it (the community's own page only). */
+    val owner: String? = null,
     /** Its posts reach me because I follow the person who owns it. */
     val throughPerson: Boolean = false,
     /** What readers may do with new posts here, chosen when it was made. */
@@ -124,6 +125,9 @@ data class Publication(
     val myHashtag: String? = null,
     /** The file that opens first, picked by the poster. */
     val mainFile: Int = 0,
+    /** For the round face at the top of a post on Home: a community's card, or when the person's photo was put up. */
+    val card: CardLook? = null,
+    val photoAt: String? = null,
 ) {
     /** Who posted it: @username for a person, the name for a community. # is only for hashtags. */
     val byline: String get() = who(communityHandle.takeIf { personal }, communityName)
@@ -351,9 +355,11 @@ object Api {
         o.getString("id"), o.getString("handle"), o.getString("name"), o.str("description").orEmpty(),
         o.optBoolean("verified"), o.optInt("followers"), o.optInt("publications"), o.optBoolean("following"),
         o.optBoolean("muted"), o.optString("role", "reader"), o.optString("kind", "other"),
-        o.str("poster_at"), o.optDouble("poster_ratio").takeIf { !it.isNaN() }?.toFloat(), o.optBoolean("through_person"),
+        card(o) ?: CardLook(colourOf(o.getString("name"))), o.str("owner"), o.optBoolean("through_person"),
         o.optBoolean("allow_ask", true), o.optBoolean("allow_saving"), o.optBoolean("rights_confirmed"),
     )
+
+    private fun card(o: JSONObject): CardLook? = o.optJSONObject("card")?.let { CardLook(it.optString("colour", "stone"), it.optString("art", "plain")) }
 
     private fun publication(o: JSONObject) = Publication(
         o.getString("id"), o.getString("community_id"), o.str("community_handle").orEmpty(), o.str("community_name").orEmpty(),
@@ -377,6 +383,7 @@ object Api {
             )
         },
         o.optBoolean("allow_ask", true), o.optBoolean("personal"), o.str("my_hashtag"), o.optInt("main_file"),
+        card(o), o.str("photo_at"),
     )
 
     private fun discussion(o: JSONObject) = Discussion(
@@ -404,15 +411,18 @@ object Api {
      * the promise hold for every post in it, so posts don't ask again.
      */
     suspend fun create(
-        name: String, description: String, kind: String, role: String, proof: String, allowAsk: Boolean, allowSaving: Boolean, requestId: String,
+        name: String, description: String, kind: String, role: String, proof: String, allowAsk: Boolean, allowSaving: Boolean, requestId: String, card: CardLook,
     ): Community {
         val body = JSONObject().put("name", name).put("description", description).put("kind", kind).put("role", role).put("proof", proof)
-            .put("allow_ask", allowAsk).put("allow_saving", allowSaving).put("rights_confirmed", true).put("request_id", requestId)
+            .put("allow_ask", allowAsk).put("allow_saving", allowSaving).put("rights_confirmed", true).put("request_id", requestId).put("colour", card.colour).put("art", card.art)
         return community(call("POST", "/communities", body).getJSONObject("community")).copy(role = "owner")
     }
 
     /** The owner's one promise for a community made before it was asked at the start. */
     suspend fun promise(id: String) = community(call("POST", "/communities/$id/settings", JSONObject().put("rights_confirmed", true)).getJSONObject("community"))
+
+    /** Changes the community's card. */
+    suspend fun setCard(id: String, card: CardLook) { call("POST", "/communities/$id/settings", JSONObject().put("colour", card.colour).put("art", card.art)) }
 
     suspend fun stats(id: String): CommunityStats {
         val o = call("GET", "/communities/$id/stats")
@@ -446,10 +456,6 @@ object Api {
         question(call("POST", "/questions/$id/answer", JSONObject().put("text", text)).getJSONObject("question"))
     suspend fun deleteQuestion(id: String) { call("DELETE", "/questions/$id") }
 
-    /** The community's photo, or null when it has none. */
-    suspend fun poster(id: String): ByteArray? = runCatching { get(call("GET", "/communities/$id/poster").getString("url")) }.getOrNull()
-    suspend fun putPoster(id: String, jpeg: ByteArray) = putThroughApi("/communities/$id/poster", "image/jpeg", jpeg)
-    suspend fun dropPoster(id: String) { call("DELETE", "/communities/$id/poster") }
 
     /** Returns the push topic; the caller subscribes or unsubscribes the phone. */
     suspend fun follow(id: String, muted: Boolean = false): String =

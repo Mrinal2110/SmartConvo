@@ -69,16 +69,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-/** Above this width to height, a community's photo goes across the top; otherwise the name sits to its right. */
-internal const val WIDE = 1.15f
-
 /** What a community's page last showed, so going back to it finds the same tab at the same place at once. */
 private class PageData {
     var posts: List<Publication>? = null
     var drafts: List<Publication> = emptyList()
     var stats: CommunityStats? = null
-    var doubts: List<Doubt>? = null
-    var questions: List<CommunityQuestion>? = null
 }
 
 private val pages = object : LinkedHashMap<String, PageData>(8, 0.75f, true) {
@@ -86,12 +81,11 @@ private val pages = object : LinkedHashMap<String, PageData>(8, 0.75f, true) {
 }
 
 /**
- * One community: its photo, name and numbers, follow, then three tabs. Files: its posts, pinned first. Doubts: what
- * readers asked about a file. Questions: what people ask about the community itself. The owner and admins answer both
- * here; everyone else sees "Waiting for an answer".
+ * One community: its card, name and numbers, follow, then its files, pinned first. The people who run it change the card
+ * with the pencil on it.
  */
 @Composable
-internal fun CommunityPage(host: CommunitiesHost, id: String, openTab: Int = 0) {
+internal fun CommunityPage(host: CommunitiesHost, id: String) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val kept = remember(id) { pages.getOrPut(id) { PageData() } }
@@ -99,13 +93,11 @@ internal fun CommunityPage(host: CommunitiesHost, id: String, openTab: Int = 0) 
     var pubs by remember { mutableStateOf(kept.posts) }
     var drafts by remember { mutableStateOf(kept.drafts) }
     var stats by remember { mutableStateOf(kept.stats) }
-    var doubts by remember { mutableStateOf(kept.doubts) }
-    var questions by remember { mutableStateOf(kept.questions) }
-    var tab by rememberSaveable { mutableIntStateOf(openTab) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
+    var carding by remember { mutableStateOf(false) }
     var withdrawing by remember { mutableStateOf<Publication?>(null) }
     val list = rememberLazyListState()
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -120,35 +112,14 @@ internal fun CommunityPage(host: CommunitiesHost, id: String, openTab: Int = 0) 
         }
     }
     LaunchedEffect(id) { load(); CommunitiesEntry.event(Event.COMMUNITY_OPEN) }
-    LaunchedEffect(id, tab) {
-        scope.work({}, { error = it }) {
-            if (tab == 1) { doubts = Api.doubts(id); kept.doubts = doubts }
-            if (tab == 2) { questions = Api.questions(id); kept.questions = questions }
-        }
-    }
-    val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.work({ busy = it }, { error = it }) {
-            val jpeg = uprightJpeg(context, uri) ?: throw ApiError(0, "That picture couldn't be used.")
-            Api.putPoster(id, jpeg)
-            c = Seen.keep(Api.community(id))
-        }
-    }
-
     val cur = c
     LazyColumn(Modifier.fillMaxSize().imePadding(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
         item(key = "top") {
             KitTop("", host.back) {
                 if (cur != null) Box {
-                    KitIconButton(R.drawable.nk_more, "More") { menu = true }
+                    app.smartconvo.ui.CircleButton(R.drawable.nk_more, "More") { menu = true }
                     DropdownMenu(menu, { menu = false }, containerColor = Card) {
                         if (cur.isAdmin) {
-                            DropdownMenuItem({ Text(if (cur.posterAt == null) "Add a photo" else "Change photo") }, {
-                                menu = false; photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            })
-                            if (cur.posterAt != null) DropdownMenuItem({ Text("Remove photo", color = Danger) }, {
-                                menu = false
-                                scope.work({ busy = it }, { error = it }) { Api.dropPoster(id); c = Seen.keep(Api.community(id)) }
-                            })
                             DropdownMenuItem({ Text("Post a notice") }, { menu = false; host.open("publish", cur.id + "|notice") })
                             DropdownMenuItem({ Text("Private questions") }, { menu = false; host.open("notes", cur.id) })
                         } else DropdownMenuItem({ Text("Report") }, { menu = false; reporting = true })
@@ -157,7 +128,7 @@ internal fun CommunityPage(host: CommunitiesHost, id: String, openTab: Int = 0) 
             }
         }
         if (cur != null) item(key = "head") {
-            Header(cur)
+            Header(cur) { carding = true }
             Numbers(stats ?: CommunityStats(cur.publications, cur.followers, -1, -1))
             Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
@@ -174,59 +145,28 @@ internal fun CommunityPage(host: CommunitiesHost, id: String, openTab: Int = 0) 
                     }
                 }
             }
-            KitTabs(listOf("Files", "Doubts", "Questions"), tab, Modifier.padding(bottom = 8.dp)) { tab = it; error = null }
+            Overline("Files")
         }
         if (error != null) item(key = "error") { Status(error, true) }
         if (busy && cur == null) item(key = "wait") { Spinner() }
-        if (cur != null) when (tab) {
-            0 -> {
-                if (drafts.isNotEmpty()) {
-                    item { Overline("Didn't finish uploading") }
-                    items(drafts, key = { "d" + it.id }) { p ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            // Tap to finish it: the publish page opens with its details filled in.
-                            Box(Modifier.weight(1f)) { PublicationRow(p, note = "Tap to finish") { host.open("publish", "${p.communityId}|draft=${p.id}") } }
-                            TextButton(onClick = { withdrawing = p }) { Text("Discard", color = Danger) }
-                        }
-                    }
-                }
-                val posts = pubs
-                if (posts == null) { if (busy) item { Spinner() } }
-                else if (posts.isEmpty()) item { Status("No files yet.") }
-                // Every file on its own line; a tap opens its post.
-                items(posts.orEmpty().flatMap { p -> filesOf(p).map { p to it } }, key = { (p, f) -> "p${p.id}|${f.index}" }) { (p, f) ->
-                    val note = listOfNotNull(if (p.pinnedUntil != null) "Pinned" else null, f.pages?.let { count(it, "page") }, if (f.comments > 0) count(f.comments, "comment") else "No comments")
-                    FileLine(p, f, note.joinToString(" · ")) { host.open("publication", p.id) }
-                }
-            }
-            1 -> {
-                val rows = doubts
-                if (rows == null) { if (error == null) item { Spinner() } }
-                else if (rows.isEmpty()) item { Status("No doubts yet. Readers ask them beside a passage while reading a file.") }
-                items(rows.orEmpty(), key = { "q" + it.id }) { d ->
-                    Asked(d.name, d.createdAt, d.text, d.answer, canAnswer = cur.isAdmin && d.answer == null, about = d.fileName,
-                        onAbout = { host.open("read", "${d.publicationId}|${fileOfPassage(d.passage)}") }) { text ->
-                        Api.discuss(d.publicationId, d.passage, "", "", text, replyTo = d.id)
-                        doubts = rows?.map { if (it.id == d.id) it.copy(answer = text) else it }; kept.doubts = doubts
+        if (cur != null) {
+            if (drafts.isNotEmpty()) {
+                item { Overline("Didn't finish uploading") }
+                items(drafts, key = { "d" + it.id }) { p ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Tap to finish it: the publish page opens with its details filled in.
+                        Box(Modifier.weight(1f)) { PublicationRow(p, note = "Tap to finish") { host.open("publish", "${p.communityId}|draft=${p.id}") } }
+                        TextButton(onClick = { withdrawing = p }) { Text("Discard", color = Danger) }
                     }
                 }
             }
-            else -> {
-                if (!cur.isAdmin) item(key = "ask") {
-                    Composer("Ask ${cur.name}", "Ask") { text -> questions = listOf(Api.askCommunity(id, text)) + questions.orEmpty(); kept.questions = questions }
-                }
-                val rows = questions
-                if (rows == null) { if (error == null) item { Spinner() } }
-                else if (rows.isEmpty()) item { Status(if (cur.isAdmin) "No questions yet. They show up here when someone asks about ${cur.name}." else "No questions yet.") }
-                items(rows.orEmpty(), key = { "c" + it.id }) { q ->
-                    Asked(q.name, q.createdAt, q.text, q.answer, canAnswer = cur.isAdmin && q.answer == null,
-                        onDelete = if (q.mine || cur.isAdmin) ({
-                            scope.work({}, { error = it }) { Api.deleteQuestion(q.id); questions = questions?.filterNot { it.id == q.id }; kept.questions = questions }
-                        }) else null) { text ->
-                        val done = Api.answerQuestion(q.id, text)
-                        questions = questions?.map { if (it.id == q.id) done else it }; kept.questions = questions
-                    }
-                }
+            val posts = pubs
+            if (posts == null) { if (busy) item { Spinner() } }
+            else if (posts.isEmpty()) item { Status("No files yet.") }
+            // Every file on its own line; a tap opens its post.
+            items(posts.orEmpty().flatMap { p -> filesOf(p).map { p to it } }, key = { (p, f) -> "p${p.id}|${f.index}" }) { (p, f) ->
+                val note = listOfNotNull(if (p.pinnedUntil != null) "Pinned" else null, f.pages?.let { count(it, "page") }, if (f.comments > 0) count(f.comments, "comment") else "No comments")
+                FileLine(p, f, note.joinToString(" · ")) { host.open("publication", p.id) }
             }
         }
     }
@@ -241,49 +181,52 @@ internal fun CommunityPage(host: CommunitiesHost, id: String, openTab: Int = 0) 
             dismissButton = { TextButton(onClick = { withdrawing = null }) { Text("Cancel", color = TextHi) } },
         )
     }
+    if (carding && cur != null) CardSheet(cur) { look ->
+        carding = false
+        if (look != cur.card) {
+            c = Seen.keep(cur.copy(card = look))
+            scope.work({}, { error = it; c = Seen.keep(cur) }) { Api.setCard(id, look) }
+        }
+    }
     if (reporting && cur != null) ReportDialog("community", cur.id) { reporting = false }
 }
 
 /** The file a passage id points into: "b4" is in the main file, "f2-b4" in the second extra one. */
 internal fun fileOfPassage(passage: String): Int = Regex("^f([1-9])-").find(passage)?.groupValues?.get(1)?.toInt() ?: 0
 
-/** The photo in one of two shapes: wide across the top (8:5), or tall at the left (4:5) with the name at its right. */
+/** The card with the name on it, then what the community is about and who made it. */
 @Composable
-private fun Header(c: Community) {
-    val name = @Composable {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(c.name, style = Type.title, modifier = Modifier.weight(1f, fill = false))
-                Verified(c.verified)
-            }
-            if (c.description.isNotEmpty()) Text(c.description, fontSize = 15.sp, lineHeight = 21.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
-        }
+private fun Header(c: Community, onCard: () -> Unit) {
+    CommunityCard(c.card, c.name, c.verified, 150.dp, big = true) { paper, ink ->
+        if (c.isAdmin) app.smartconvo.ui.CircleButton(R.drawable.nk_rename, "Change the card", Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp), fill = ink, ink = paper, onClick = onCard)
     }
-    val at = c.posterAt
-    when {
-        at == null -> Row(verticalAlignment = Alignment.CenterVertically) { CommunityMark(c, 64); Spacer(Modifier.width(16.dp)); Box(Modifier.weight(1f)) { name() } }
-        (c.posterRatio ?: 1f) > WIDE -> Column { Poster(c.id, at, Modifier.fillMaxWidth().aspectRatio(8f / 5f)); Spacer(Modifier.padding(top = 14.dp)); name() }
-        else -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Poster(c.id, at, Modifier.width(128.dp).aspectRatio(4f / 5f)); Spacer(Modifier.width(16.dp)); Box(Modifier.weight(1f)) { name() }
+    Text(listOfNotNull("@${c.handle}", c.owner?.let { "by @$it" }).joinToString(" "), fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 12.dp))
+    if (c.description.isNotEmpty()) Text(c.description, fontSize = 15.sp, lineHeight = 21.sp, color = TextHi, modifier = Modifier.padding(top = 6.dp))
+}
+
+/** Colour and background for a card that is already there, kept when the panel closes. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun CardSheet(c: Community, onClose: (CardLook) -> Unit) {
+    var look by remember { mutableStateOf(c.card) }
+    app.smartconvo.ui.Panel(
+        onDismissRequest = { onClose(look) }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Card, contentColor = TextHi, shape = app.smartconvo.ui.SHEET_SHAPE,
+    ) {
+        Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 28.dp)) {
+            Text("Change the card", style = Type.title, modifier = Modifier.padding(bottom = 12.dp))
+            CommunityCard(look, c.name, c.verified, 104.dp, big = true)
+            CardPicker(look) { look = it }
+            Box(Modifier.padding(top = 20.dp)) { PillButton("Done", modifier = Modifier.fillMaxWidth(), visual = 48.dp) { onClose(look) } }
         }
     }
 }
 
-@Composable
-internal fun Poster(cid: String, at: String, modifier: Modifier, corner: Int = 18) {
-    var picture by remember(cid, at) { mutableStateOf<ImageBitmap?>(null) }
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(corner.dp)).background(Card2)) {
-        val w = constraints.maxWidth; val h = constraints.maxHeight
-        LaunchedEffect(cid, at, w, h) { picture = runCatching { Seen.poster(cid, at, w, h) }.getOrNull() }
-        picture?.let { Image(it, "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-    }
-}
-
-/** Files, followers, useful and doubts. A number the cloud didn't give (-1) is left out. */
+/** Files, followers and useful. A number the cloud didn't give (-1) is left out. */
 @Composable
 private fun Numbers(s: CommunityStats) {
     Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf((if (s.documents == 1) "file" else "files") to s.documents, (if (s.followers == 1) "follower" else "followers") to s.followers, "useful" to s.useful, (if (s.doubts == 1) "doubt" else "doubts") to s.doubts).filter { it.second >= 0 }.forEach { (label, n) ->
+        listOf((if (s.documents == 1) "file" else "files") to s.documents, (if (s.followers == 1) "follower" else "followers") to s.followers, "useful" to s.useful).filter { it.second >= 0 }.forEach { (label, n) ->
             Column(Modifier.weight(1f)) {
                 Text("%,d".format(n), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = TextHi)
                 Text(label, fontSize = 13.sp, color = Muted)
