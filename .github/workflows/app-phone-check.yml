@@ -14,7 +14,13 @@ permissions:
 jobs:
   try:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: opens, build: ":app:assembleRelease -Pdore.offlineCheck=true" }
+          - { part: box, build: ":app:assembleDebug :app:assembleDebugAndroidTest" }
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space
@@ -23,7 +29,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
       - name: Build
-        run: ./gradlew :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest -Pdore.communities=true -Psmartconvo.abis=x86_64 --console=plain
+        run: ./gradlew ${{ matrix.build }} -Pdore.communities=true -Psmartconvo.abis=x86_64 --console=plain
       - name: Let the simulator use the machine's fast path
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -37,4 +43,4 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash .github/scripts/app-phone-check.sh
+          script: bash .github/scripts/app-phone-check.sh ${{ matrix.part }}

@@ -30,14 +30,14 @@ KINDS = {
     "application/json": "JSON", "text/markdown": "Markdown", "text/csv": "Table", "application/epub+zip": "Book",
 }
 LOGO = (
-    '<svg class="logo" viewBox="6 6 263 101" role="img" aria-label="dore">'
+    '<svg class="logo" viewBox="6 6 268 101" role="img" aria-label="dore">'
     '<g transform="translate(4 2) scale(1)">'
     '<path fill="currentColor" fill-rule="evenodd" d="M52 45C48 41 43 40 39 40C17 40 2 60 2 82C2 96 10 103 22 103Q35 103 45 91Q45 103 57 103Q69 103 78 91L75 87Q64 97 67 82L81 22L66 4L46 8L45 13Q60 13 57 25ZM50 53L43 83Q37 93 31 93C17 93 29 47 43 47Q48 47 50 53Z"/>'
     '<path fill="#78CAFF" d="M66 4L81 22H62Z"/>'
     '<path fill="currentColor" fill-rule="evenodd" d="M105 40C83 40 69 56 69 77C69 94 80 103 98 103C120 103 135 86 135 66C135 49 123 40 105 40ZM108 46C119 46 108 97 97 97C85 97 96 46 108 46Z"/>'
     '<path fill="currentColor" fill-rule="evenodd" d="M130 47L131 42L164 40L161 56Q171 39 181 40C199 40 194 70 178 67Q171 65 172 56Q166 58 160 70L153 101L131 102L141 58Q144 47 130 47Z"/>'
     '<path fill="currentColor" fill-rule="evenodd" d="M208 77Q206 95 220 93Q229 92 238 83L242 87Q231 103 210 103C169 103 181 40 223 40C257 40 250 76 208 77ZM209 71C224 70 235 46 225 46Q216 46 209 71Z"/>'
-    '<circle cx="257" cy="91" r="12" fill="var(--dot,#FFD450)"/>'
+    '<circle cx="257" cy="91" r="12" fill="currentColor"/>'
     '</g>'
     '</svg>'
 )
