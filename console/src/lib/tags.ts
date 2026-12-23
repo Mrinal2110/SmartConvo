@@ -11,3 +11,11 @@ export function repick({ tags, picked, refused }: Tags, items: string[], most: n
   const now = items.filter((t) => ![...own, ...refused].some((x) => same(x, t))).slice(0, Math.max(0, most - own.length));
   return { tags: [...now, ...own], picked: now };
 }
+
+/** The hashtags that hold what is typed, those that start with it first. */
+export function holding(all: string[], typed: string, most = 8): string[] {
+  const want = typed.replace(/[# ]/g, "").toLowerCase();
+  if (!want) return [];
+  const run = (t: string) => t.replaceAll(" ", "");
+  return all.filter((t) => run(t).includes(want)).sort((a, b) => Number(run(b).startsWith(want)) - Number(run(a).startsWith(want)) || a.length - b.length).slice(0, most);
+}

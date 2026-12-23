@@ -23,7 +23,7 @@ class ContentTagsTest {
     @Test fun aCodePinIsTechnologyAndCodeAndWhatIsInIt() {
         val got = Hashtags.pick("x", "", Hashtags.saidInCode(solar, "html"), listOf("html"))
         assertEquals(listOf("technology", "code"), got.take(2)); assertTrue(got.size in 5..8, "$got")
-        assertTrue("planets" in got && "gravity" in got, "$got")
+        assertTrue("planets" in got && "science" in got, "$got")
         assertEquals(listOf("technology", "code"), Hashtags.pick("x", "", "", listOf("py")).take(2))
     }
 
@@ -31,14 +31,9 @@ class ContentTagsTest {
         val text = "Bees visit flowers for nectar. Pollination happens when bees carry pollen from flower to flower. Without bees, pollination stops and orchards lose their fruit. " +
             "Farmers keep hives beside orchards. A hive needs water and shade. Pollination feeds us."
         val got = Hashtags.pick("Untitled", "", text, listOf("pdf"))
-        assertTrue(listOf("bees", "pollination", "orchards").all { it in got }, "$got"); assertTrue(got.size >= 5, "$got")
-        val named = Hashtags.pick("Garden talk", "", text, listOf("pdf"))
-        assertTrue(named.indexOf("bees") in 0 until named.indexOf("garden").let { if (it < 0) 9 else it }, "$named")
-    }
-
-    @Test fun wordsThatGoTogetherStayTogether() {
-        val got = Hashtags.pick("", "", "The water cycle has four steps. Rain is part of the water cycle. The water cycle never ends.", listOf("txt"))
-        assertTrue("water cycle" in got, "$got")
+        assertTrue(got.first() == "beekeeping" && "flowers" in got, "$got"); assertTrue(Hashtags.all.containsAll(got), "$got")
+        val named = Hashtags.pick("Travel talk", "", text, listOf("pdf"))
+        assertTrue(named.first() == "beekeeping" && "travel" in named, "$named")
     }
 
     @Test fun techIsTechnology() {

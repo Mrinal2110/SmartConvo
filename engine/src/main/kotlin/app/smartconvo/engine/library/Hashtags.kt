@@ -9,10 +9,10 @@ import app.smartconvo.engine.index.Text
  * folded ("study notes") and shown as #StudyNotes. The cloud has the same list and rules (communities/hashtags.py).
  */
 object Hashtags {
-    /** A post carries at most this many: room for what dore picked and plenty of the person's own. */
-    const val MAX_ON_POST = 30
+    /** A post carries at most this many. */
+    const val MAX_ON_POST = 7
     /** The most dore picks for a post (Mrinal, 23 Dec). The person keeps them, takes some out, or adds their own. */
-    const val PICKED = 8
+    const val PICKED = 7
     const val SUGGESTED = 3
     /** The dark side: off until the owner decides on a light and dark feed. */
     private const val DARK = false
@@ -26,7 +26,7 @@ object Hashtags {
             if (line.startsWith("[")) out += line.trim('[', ']') to mutableListOf()
             else {
                 val name = line.substringBefore(':').trim()
-                out.last().second += Tag(name, (listOf(name) + line.substringAfter(':').split(',')).map(::words).distinct())
+                out.last().second += Tag(name, (listOf(name) + line.substringAfter(':').split(',')).map(::words).distinct(), under(name, null))
             }
         }
         out
@@ -37,15 +37,20 @@ object Hashtags {
         var group = ""
         (lines("hashtags-more.txt") + if (DARK) lines("hashtags-dark.txt") else emptyList()).forEach { line ->
             if (line.startsWith("[")) group = line.trim('[', ']')
-            else line.split(',').map { it.trim() }.forEach { out += Tag(it, listOf(words(it)), BROADER[group]) }
+            else line.split(',').map { it.trim() }.forEach { out += Tag(it, listOf(words(it)), under(it, group)) }
         }
         out
     }
-    /** Groups of the longer list whose hashtags all belong under one of the short list. The other groups are too mixed. */
-    private val BROADER = mapOf(
-        "Art and drawing" to "art", "Science" to "science", "Maths" to "maths", "Languages" to "languages", "Business and work" to "business",
-        "Money" to "money", "Health and wellbeing" to "health", "Food" to "recipes", "Sports and games" to "sports",
-    )
+    /** The tree (hashtags-parents.txt): the hashtag each one falls under, and each group of the longer list. */
+    private val tree: Pair<Map<String, String>, Map<String, String>> by lazy {
+        val all = lines("hashtags-parents.txt").flatMap { line -> line.substringAfter(':').split(',').map { it.trim() to line.substringBefore(':').trim() } }
+        val (groups, own) = all.partition { it.first.startsWith("[") }
+        own.toMap() to groups.associate { it.first.trim('[', ']') to it.second }
+    }
+    private fun under(tag: String, group: String?): String? = (tree.first[tag] ?: group?.let { tree.second[it] })?.takeIf { it != "none" && it != tag }
+    /** The hashtag this one falls under ("cricket" -> "sports"). [added]: see [pick]. */
+    fun parent(tag: String, added: Map<String, String> = emptyMap()): String? = parents[tag] ?: added[tag]?.let { tree.second[it] }
+    private val parents: Map<String, String> by lazy { (sections.flatMap { it.second } + more).mapNotNull { t -> t.broader?.let { t.name to it } }.toMap() }
     private fun lines(file: String): List<String> =
         Hashtags::class.java.getResource("/$file")!!.readText().lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
 
@@ -114,66 +119,103 @@ object Hashtags {
     }
 
     /**
-     * Up to [PICKED] hashtags for a post, best first. What is in it leads (Mrinal, 23 Dec): the list's that its [text] is about,
-     * then the words it keeps coming back to. Its [name] and [description] have a few places at the end, then its kind of file.
-     * Code always gets [FOR_CODE]. Fewer when fewer fit: one that fits any file (#Sharing) connects nothing.
-     * [endings]: its files' endings ("html", "py"), the one that opens first in front. For code, [text] is [saidInCode].
+     * Up to [PICKED] hashtags for a post being written, only from the list and [added]: the best fit first, each followed by the
+     * one it falls under. Fewer when fewer fit. [endings]: its files' endings ("html", "py"), the one that opens first in front, or
+     * "article". For code, [text] is [saidInCode]. [added]: the words an admin put in the list since (hashtag to group), from the cloud.
      * The admin panel picks the same way (hashtags.for_new in the cloud); both are checked with testdata/hashtags-examples.txt.
      * One that isn't [offered] (an admin hid it) is passed over and the next one takes its place.
      */
-    fun pick(name: String, description: String, text: String, endings: List<String>, offered: (String) -> Boolean = { true }): List<String> {
+    fun pick(name: String, description: String, text: String, endings: List<String>, offered: (String) -> Boolean = { true }, added: Map<String, String> = emptyMap()): List<String> {
         val out = LinkedHashSet<String>()
-        val seen = HashSet<String>()
-        fun add(raw: String) { if (out.size < PICKED) typed(raw)?.takeIf(offered)?.let { t -> if (seen.add(words(t).joinToString(" "))) out += t } }
-        fun fresh(raw: String): Boolean { val inside = out.flatMap { words(it) }.toSet(); return words(raw).none { it in inside } } // "pitch" beside #PitchDecks adds nothing
-        if (endings.any { it.lowercase() in CODE }) FOR_CODE.forEach(::add)
-        val head = suggest(name, description, "", endings.firstOrNull().orEmpty(), Int.MAX_VALUE).filter(offered).take(PICKED)
-        val own = WORD.findAll(Text.normalize("$name $description")).map { it.value }.filter { it.length >= 4 && it !in PLAIN && singular(it) !in PLAIN && !it.any(Char::isDigit) }.toList()
-        val told = telling(text)
-        suggest("", "", text, "", Int.MAX_VALUE).filter(offered).take(FROM_LIST).forEach(::add)
-        val places = PICKED - minOf(FROM_HEAD, (head + own).distinct().size)
-        for (t in told.often) if (out.size < places && fresh(t)) add(t)
-        head.forEach(::add)
-        own.filter(::fresh).take(OWN_WORDS).forEach { if (fresh(it)) add(it) }
-        for (t in told.often) if (fresh(t)) add(t)
-        for (t in told.once) if (out.size < ENOUGH && fresh(t)) add(t)
-        endings.forEach { KINDS[it.lowercase()].orEmpty().forEach(::add) }
+        val kind = endings.firstOrNull()?.lowercase().orEmpty()
+        val last = KIND[kind]?.takeIf(offered)
+        fun add(tag: String, most: Int) { for (t in listOfNotNull(tag, parent(tag, added))) if (out.size < most && offered(t)) out += t }
+        if (endings.any { it.lowercase() in CODE }) FOR_CODE.forEach { add(it, PICKED) }
+        if (kind == "py") add("python", PICKED)
+        for (t in fitting(name, description, text, added)) add(t, if (last != null && last !in out) PICKED - 1 else PICKED)
+        if (last != null) add(last, PICKED)
         return out.toList()
     }
-    private const val FROM_LIST = 3
-    private const val FROM_HEAD = 2
-    /** Words said only once fill up to this many. */
-    private const val ENOUGH = 5
+
+    /**
+     * The hashtags of the list that a post is about, the best fit first. A hashtag counts when its own name comes up often enough
+     * for the length of the text, more in a heading, or when several different words that point to it do: one alone is not enough.
+     * In a short text its name once is enough when another one of its family is there too. The title and description are hints:
+     * they add, and never lead.
+     */
+    private fun fitting(title: String, description: String, text: String, added: Map<String, String>): List<String> {
+        val body = ArrayList<String>()
+        val weight = ArrayList<Int>()
+        for ((line, counts) in weighed(text)) words(line).forEach { body += it; weight += counts }
+        val at = HashMap<String, MutableList<Int>>()
+        body.forEachIndexed { i, w -> at.getOrPut(w) { mutableListOf() } += i }
+        val head = words("$title . $description")
+        val short = body.size < FEW
+        val least = if (short) 2 else maxOf(3, body.size / 1000)
+        fun hits(cue: List<String>) = at[cue.first()].orEmpty().filter { i -> i + cue.size <= body.size && cue.indices.all { body[i + it] == cue[it] } }
+        class Found(val tag: String, val top: String, val named: Int, val pointed: Int, val different: Int, val first: Int, val hint: Boolean, val titled: Boolean)
+        val family = HashMap<String, Int>()
+        val found = (signs + added.keys.map { Signs(it, listOf(words(it)), emptyList()) }).mapNotNull { s ->
+            val named = s.names.flatMap(::hits).toSet()
+            val there = s.points.map { it to hits(it) }.filter { it.second.isNotEmpty() }
+            // Words that point to other hashtags as well prove nothing without one that points only here.
+            val pointed = if (named.isNotEmpty() || there.any { pointing[it.first] == 1 }) there.map { it.second } else emptyList()
+            val titled = s.names.any { count(head, it) > 0 }
+            // A pointing word in the title helps only what the content points to as well.
+            val hint = titled || (named.isNotEmpty() || pointed.isNotEmpty()) && s.points.any { count(head, it) > 0 }
+            if (named.isEmpty() && pointed.isEmpty() && !hint) return@mapNotNull null
+            val top = parent(s.tag, added) ?: s.tag
+            if (s.tag != top && named.isNotEmpty()) family.merge(top, 1, Int::plus)
+            Found(s.tag, top, named.sumOf { weight[it] }, pointed.sumOf { h -> minOf(3, h.sumOf { weight[it] }) }, pointed.size,
+                (named + pointed.map { it.first() }).minOrNull() ?: body.size, hint, titled)
+        }
+        val fits = found.filter { it.named >= least || it.hint || it.different >= (if (short) 3 else 4) || it.named > 0 && (it.different > 0 || short && (family[it.top] ?: 0) > 1) }
+            .map { it to it.named + (if (it.different > 1 || it.named > 0 || it.hint) it.pointed else 0) + (if (it.different > 1) it.different else 0) + (if (it.hint) HINT else 0) }
+        val best = fits.maxOfOrNull { it.second } ?: 0
+        return fits.filter { (f, n) -> n * 5 >= best || f.titled }.sortedWith(compareBy({ -it.second }, { it.first.first }, { it.first.tag })).map { it.first.tag }
+    }
+
+    /**
+     * A text's lines, each with how much its words count: three times in a heading (a short line that says something, first of all
+     * or before a longer one). What comes back on page after page is read once.
+     */
+    private fun weighed(text: String): List<Pair<String, Int>> {
+        val lines = text.take(MOST_READ).replace(LINK, " ").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        fun key(line: String) = line.replace(Regex("[0-9]+"), "")
+        val times = lines.groupingBy(::key).eachCount()
+        val seen = HashSet<String>()
+        val kept = lines.filter { seen.add(key(it)) || times.getValue(key(it)) < 3 }
+        return kept.mapIndexed { i, x ->
+            val said = WORD.findAll(Text.normalize(x)).map { it.value }.toList()
+            val heading = said.size <= 9 && x.length <= 80 && x.last() !in ".,;:?" && said.any(::saysSomething) && (i == 0 || (kept.getOrNull(i + 1)?.length ?: 0) > x.length)
+            x to if (heading) 3 else 1
+        }
+    }
+    private fun saysSomething(w: String) = w.length >= 4 && w.none(Char::isDigit) && w !in PLAIN && singular(w) !in PLAIN
+
+    /** Words of a short text; what the title or description adds. */
+    private const val FEW = 400
+    private const val HINT = 2
+    private const val MOST_READ = 200_000
+    /**
+     * A hashtag, the words and phrases that mean it, and those that only point to it: hashtags.txt and hashtags-cues.txt
+     * ("cricket: wicket, innings"). Everyday words are no sign of a subject.
+     */
+    private class Signs(val tag: String, val names: List<List<String>>, val points: List<List<String>>)
+    private val signs: List<Signs> by lazy {
+        fun clean(raw: List<List<String>>, but: List<List<String>> = emptyList()) = raw.distinct().filter { it.isNotEmpty() && it !in but && !(it.size == 1 && it[0] in PLAIN) }
+        fun file(name: String) = lines(name).filter { ':' in it }.flatMap { line -> line.substringAfter(':').split(',').map { line.substringBefore(':').trim() to words(it) } }.groupBy({ it.first }, { it.second })
+        val same = file("hashtags-same.txt")
+        val cues = file("hashtags-cues.txt")
+        (sections.flatMap { it.second } + more).distinctBy { it.name }.map { t ->
+            val names = listOf(words(t.name)) + same[t.name].orEmpty()
+            Signs(t.name, clean(names), clean(t.words + cues[t.name].orEmpty(), names))
+        }
+    }
+    /** How many hashtags each word points to. */
+    private val pointing: Map<List<String>, Int> by lazy { signs.flatMap { it.points }.groupingBy { it }.eachCount() }
     private val CODE = setOf("html", "htm", "js", "mjs", "jsx", "tsx", "ts", "py")
     private val FOR_CODE = listOf("technology", "code")
-
-    /** [often]: the words and pairs of words a text keeps using, most used first. [once]: the others that say something. */
-    private class Told(val often: List<String>, val once: List<String>)
-
-    private fun telling(text: String): Told {
-        // Words on two sides of a full stop don't belong together: "" keeps them apart.
-        val said = text.take(MOST_READ).replace(LINK, " ").split(APART).flatMap { part -> WORD.findAll(Text.normalize(part)).map { it.value } + "" }
-        fun tells(w: String) = w.length in 4..18 && w !in PLAIN && singular(w) !in PLAIN && w.none(Char::isDigit)
-        val count = LinkedHashMap<String, Int>()
-        val spelled = HashMap<String, HashMap<String, Int>>() // the way it is written most: "stories" or "story"
-        val pairs = LinkedHashMap<String, Int>()
-        said.forEachIndexed { i, w ->
-            if (!tells(w)) return@forEachIndexed
-            val k = singular(w)
-            count.merge(k, 1, Int::plus); spelled.getOrPut(k) { HashMap() }.merge(w, 1, Int::plus)
-            val next = said.getOrNull(i + 1)
-            if (next != null && next != w && tells(next) && w.length + next.length < 24) pairs.merge("$w $next", 1, Int::plus)
-        }
-        fun word(k: String) = spelled.getValue(k).entries.sortedWith(compareBy({ -it.value }, { it.key })).first().key
-        // A word has to come up more often in a long text, so a passing one doesn't count.
-        val least = when { said.size < 400 -> 2; said.size < 3_000 -> 3; else -> 5 }
-        val together = pairs.filter { (p, n) -> n >= least && p.split(' ').all { n * 2 >= count.getValue(singular(it)) } }
-        val inPairs = together.keys.flatMap { it.split(' ') }.map(::singular).toSet()
-        val often = (together.toList() + count.filter { (k, n) -> n >= least && k !in inPairs }.map { word(it.key) to it.value }).sortedByDescending { it.second }.map { it.first }
-        return Told(often.take(PICKED * 2), if (said.size < 400) count.filter { it.value < least && it.key.length > 4 }.keys.map(::word) else emptyList())
-    }
-    private val APART = Regex("[.!?;:,|()\\[\\]\\n\"]+")
-    private const val MOST_READ = 200_000
 
     /**
      * What a piece of code says to the people who use it: its title, headings, buttons and other words on the page, the
@@ -183,36 +225,33 @@ object Hashtags {
         val raw = code.take(MOST_READ * 2)
         val out = StringBuilder()
         fun script(t: String) {
-            COMMENT.findAll(t).forEach { m -> m.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.let { out.append(it).append(" . ") } }
+            COMMENT.findAll(t).forEach { m -> m.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.let { out.append(it).append('\n') } }
             STRING.findAll(t).map { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }.orEmpty().replace(TAG, " ").replace(Regex("\\$\\{[^\\}]*\\}|\\\\."), " ") }
-                .filter { s -> SENTENCE.matches(s.trim()) }.forEach { out.append(it).append(" . ") }
-            JSX.findAll(t).forEach { out.append(it.groupValues[1]).append(" . ") }
+                .filter { s -> SENTENCE.matches(s.trim()) }.forEach { out.append(it).append('\n') }
+            JSX.findAll(t).forEach { out.append(it.groupValues[1]).append('\n') }
         }
         if (ending.lowercase() !in setOf("html", "htm")) script(raw)
         else {
             SCRIPT.findAll(raw).forEach { if (it.groupValues[1].length < MOST_READ && !it.groupValues[1].startsWith("data:")) script(it.groupValues[1]) }
-            SHOWN.findAll(raw).forEach { out.append(it.groupValues[1]).append(" . ") }
-            out.append(raw.replace(SCRIPT, " ").replace(STYLE, " ").replace(TAG, " ").replace(Regex("&[a-z#0-9]+;"), " "))
+            SHOWN.findAll(raw).forEach { out.append(it.groupValues[1]).append('\n') }
+            out.append(raw.replace(SCRIPT, " ").replace(STYLE, " ").replace(BLOCK, "\n").replace(TAG, " ").replace(Regex("&[a-z#0-9]+;"), " "))
         }
         return out.toString()
     }
     private val SCRIPT = Regex("(?is)<script\\b[^>]*>(.*?)</script>")
     private val STYLE = Regex("(?is)<style\\b.*?</style>")
     private val TAG = Regex("(?s)<[^>]*>")
+    /** A tag that starts or ends a line of its own on the page. */
+    private val BLOCK = Regex("(?i)</?(?:title|h[1-6]|p|div|li|button|br|section|header|footer|nav|tr|td|th|label|option)\\b[^>]*>")
     private val SHOWN = Regex("(?i)\\b(?:alt|title|placeholder|aria-label|content)\\s*=\\s*\"([^\"]{4,200})\"")
     private val COMMENT = Regex("(?s)/\\*(.{4,600}?)\\*/|(?m)(?:^|\\s)//([^\\n]{4,200})|(?m)^\\s*#([^\\n]{4,200})")
     private val STRING = Regex("\"([^\"\\n]{4,300})\"|'([^'\\n]{4,300})'|`([^`]{4,2000})`")
     /** Words as people write them: a capital at the start or a space inside, and nothing that belongs to code. */
     private val SENTENCE = Regex("(?s)(?=[A-Z]|\\S+\\s)[^{}=;<>_#/\\\\]*[A-Za-z]{3}[^{}=;<>_#/\\\\]*")
     private val JSX = Regex(">\\s*([A-Z][A-Za-z ,.!?']{3,120})\\s*</")
-    private const val OWN_WORDS = 3
 
-    /** What is true of any file with this ending. A document's ending says nothing about it. */
-    private val KINDS = mapOf(
-        "py" to listOf("python", "code"), "html" to listOf("web pages"), "htm" to listOf("web pages"), "css" to listOf("web pages"), "js" to listOf("code"),
-        "jpg" to listOf("pictures"), "jpeg" to listOf("pictures"), "png" to listOf("pictures"), "webp" to listOf("pictures"), "gif" to listOf("pictures"),
-        "json" to listOf("data"), "csv" to listOf("data"), "xlsx" to listOf("spreadsheets"), "pptx" to listOf("presentations"),
-    )
+    /** The kind of post it is, where it isn't the subject: one place is kept for it, after what fits the content. */
+    private val KIND = mapOf("article" to "articles", "html" to "web pages", "htm" to "web pages", "pptx" to "presentations", "ppsx" to "presentations")
     /** Words that say nothing about what a post is about: everyday words, and those of buttons and code. */
     private val PLAIN: Set<String> by lazy { lines("hashtags-plain.txt").flatMap { it.split(' ') }.toSet() }
     /** Every hashtag by its folded words, and the other words for some of them (hashtags-same.txt): "tech" is "technology". */

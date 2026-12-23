@@ -42,17 +42,18 @@ class HashtagsTest {
         assertEquals(listOf("farming"), Hashtags.suggest("Untitled", "", "The crop was good. The farmer sold the crop. Irrigation helped."))
     }
 
-    @Test fun aPostGetsUpToEightAndNoFiller() {
-        val rain = Hashtags.pick("Rain rules", "How our house keeps dry", "The bucket stands by the door. Empty the bucket.", listOf("docx"))
-        assertEquals(listOf("bucket", "rain", "rules", "house"), rain)
-        assertEquals(listOf("pictures"), Hashtags.pick("1", "", "", listOf("jpg")))
+    @Test fun aPostGetsUpToSevenOfTheListAndNoFiller() {
+        assertEquals(emptyList(), Hashtags.pick("Rain rules", "How our house keeps dry", "The bucket stands by the door. Empty the bucket.", listOf("docx")))
+        assertEquals(listOf("cricket", "sports", "articles"), Hashtags.pick("", "", "Cricket on Sunday\nWe played cricket by the lake until it was dark.", listOf("article")))
         assertEquals(listOf("technology", "code", "web pages"), Hashtags.pick("index", "", "", listOf("html", "css", "js")))
         assertEquals(listOf("technology", "code", "python"), Hashtags.pick("x", "", "", listOf("py")))
         assertEquals(emptyList(), Hashtags.pick("", "", "", listOf("zip")))
         val full = Hashtags.pick("Guide", "python game code tutorial quiz recipe travel art book story poem", "", listOf("pdf"))
         assertEquals(Hashtags.PICKED, full.size, "$full")
-        for (post in listOf(rain, full)) assertEquals(post, post.map { Hashtags.typed(it) })
-        assertTrue("rain" !in Hashtags.pick("Rain rules", "", "", listOf("docx")) { it != "rain" })
+        assertTrue(Hashtags.all.containsAll(full))
+        assertEquals(full, full.map { Hashtags.typed(it) })
+        assertEquals(listOf("sports"), Hashtags.pick("Cricket", "", "", listOf("docx"), { it != "cricket" }))
+        assertEquals(listOf("bees", "farming"), Hashtags.pick("", "", "Bees at work\nThe bees came back in the evening, all of them.", listOf("pdf"), added = mapOf("bees" to "Farming and nature")))
         assertTrue("murder" !in Hashtags.pick("Murder", "murder", "murder murder", listOf("txt")))
     }
 

@@ -227,6 +227,10 @@ const hashtags = [
   tag("central limit theorem", "books", 96), tag("free pdf download", "other", 44, { hidden: true }),
 ];
 
+const hashtagList = [{ name: "Kinds of work", tags: ["stories", "study notes", "articles", "games"] }, { name: "Subjects", tags: ["science", "technology", "code", "nature"] }, { name: "Farming and nature", tags: ["forests", "monsoon", "rivers"] }];
+const words = [["mangroves", 14, 6], ["college fest", 0, 9], ["water cycle", 7, 0], ["kettle", 5, 0], ["tara comics", 0, 3], ["parking", 3, 1]].map(([t, posts, typed]) =>
+  ({ id: String(t).replaceAll(" ", "-"), tag: String(t), posts: Number(posts), typed: Number(typed), last: iso(1), state: "open" }));
+
 function match(m: Match) {
   const pool = usable().filter((u) => u.role !== "admin"), ok = (u: U) => has(u) !== m.on;
   if (m.by === "name") return { people: pool.filter((u) => ok(u) && `${u.name} ${u.username}`.toLowerCase().includes(m.q!.toLowerCase())).slice(0, m.limit).map(brief), matches: 0, already: 0, missing: [] };
@@ -306,6 +310,8 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     case "publications": return json({ kind: "text", title: "Sample", text: "Read chapters 3 and 4. Solve exercise 4.2." });
     case "audit": return page(audit.filter((e) => (!q.get("group") || e.group === q.get("group")) && (!mod || e.actor === "9e1f22aa")));
     case "hashtags": {
+      if (at[1] === "list") return json({ groups: hashtagList });
+      if (at[1] === "backlog") return json({ items: words.filter((w) => w.state === (q.get("show") ?? "open")), editable: !mod });
       const kind = q.get("kind"), show = q.get("show");
       const items = hashtags.filter((t) => (kind === "all" || t.kind === kind) && (show === "all" || (show === "pinned" ? t.pinned : t.hidden)) && t.tag.replaceAll(" ", "").startsWith(text.replaceAll(" ", "")));
       return json({ items, total: items.length, editable: !mod });
@@ -339,7 +345,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     return json({ ok: true });
   }
   if (p === "/official/bring") return json({ items: [] });
-  if (p === "/official/hashtags") return json({ items: q.get("mime") === "text/html" ? ["technology", "code", "science", "planets", "orbit", "gravity"] : ["stories", "study notes", "science", "rivers", "monsoon"] });
+  if (p === "/official/hashtags") return json({ items: q.get("mime") === "text/html" ? ["technology", "code", "planets", "science", "games", "web pages"] : ["science", "rivers", "nature", "monsoon", "articles"] });
   if (p === "/moderation") return json(moderate(b));
   if (at[0] === "waiting-files") {
     const x = b as { decision: string; note?: string };
@@ -379,6 +385,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     for (const [k, v] of Object.entries(sections)) { log("app", "settings.update", "config", k, { reason, before: settings[k as "home"], after: v }); Object.assign(settings, { [k]: v }); }
     return json({ ok: true, changed: Object.keys(sections) });
   }
+  if (at[0] === "hashtags" && at[1] === "backlog") { const w = words.find((x) => x.id === at[2])!, d = b as { group?: string; state?: string }; w.state = d.group ? "added" : d.state!; return json({ ok: true }); }
   if (at[0] === "hashtags") { const t = hashtags.find((x) => x.id === decodeURIComponent(at[1]!))!; Object.assign(t, b); return json({ ok: true }); }
   if (at[0] === "staff") {
     if (method === "DELETE") staff = staff.filter((s) => s.uid !== at[1]);

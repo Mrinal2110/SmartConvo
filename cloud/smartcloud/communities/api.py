@@ -871,6 +871,9 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
     req = _request_ref(db, c.uid, body.request_id)
     path = f"communities/{cid}/publications/{pid}/original"
 
+    from . import tagstore
+    own_hashtags = tagrules.own([h[:60] for h in body.hashtags], added=tagstore.added(db))
+
     @fs.transactional
     def run(txn):
         done = _replay(req.get(transaction=txn)) if req else None
@@ -889,7 +892,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
                 "description": " ".join(body.description.split()), "pages": body.pages,
                 "contents": [x.model_dump() for x in body.contents], "allow_discussions": body.allow_discussions,
                 "notify": body.notify, "pinned_until": pin_until, "discussions": 0, "saves": 0, "reactions": {},
-                "own_hashtags": tagrules.own([h[:60] for h in body.hashtags]),
+                "own_hashtags": own_hashtags,
                 "my_hashtag": my_hashtag, "main_file": body.main_file,
                 "files": [{"name": rules.clean_name(f.name) or "file", "mime": f.mime, "size": f.size, "sha256": f.sha256,
                            "pages": f.pages, "storage_path": f"communities/{cid}/publications/{pid}/files/{i + 1}"}
@@ -1046,7 +1049,8 @@ def publish(pid: str, c: Caller = Depends(full_account), body: PublishIn | None 
     if body and body.description is not None:
         settled["description"] = " ".join(body.description.split())
     if body and body.hashtags is not None:
-        settled["own_hashtags"] = tagrules.own([h[:60] for h in body.hashtags])
+        from . import tagstore
+        settled["own_hashtags"] = tagrules.own([h[:60] for h in body.hashtags], added=tagstore.added(db))
     if body and body.my_hashtag and p.get("personal"):
         from . import ownpage
         settled["my_hashtag"] = ownpage.held(db, c.uid, body.my_hashtag)
@@ -1119,7 +1123,12 @@ def publish(pid: str, c: Caller = Depends(full_account), body: PublishIn | None 
     # Each file's own keywords, for its details on Home.
     file_keywords = {k: tagrules.pick(name, "", found, hidden=hidden) if found else [] for k, (name, found) in per_file.items()}
     file_words = {k: sum(len(b["text"].split()) for b in found) for k, (_, found) in per_file.items()}
-    read = {"keywords": keywords, "hashtags": tags, "file_keywords": file_keywords, "file_words": file_words,
+    # Words outside the list wait in the backlog for an admin, from the moment the post is live.
+    new = tagstore.added(db)
+    code = p.get("mime") in tagrules.CODE_MIME
+    outside = {"words": [] if code else tagrules.outside("\n".join(str(b.get("text", "")) for b in words), new),
+               "typed": [t for t in p.get("own_hashtags") or [] if t in tags and not tagrules.known(t, new)][:tagrules.PICKED]}
+    read = {"outside": outside, "keywords": keywords, "hashtags": tags, "file_keywords": file_keywords, "file_words": file_words,
             "file_facts": file_facts}
     held = None if c.official else safety.hold_reason(p, unread)
 
@@ -1149,6 +1158,8 @@ def go_live(txn, db, pid: str, cur: dict, d: dict) -> dict:
             **{k: cur[k] for k in ("keywords", "hashtags", "file_keywords", "file_words", "file_facts")}}
     txn.update(db.collection("publications").document(pid), live)
     tagstore.count(db, cur["hashtags"], d.get("kind", "other"), +1, batch=txn)
+    out = cur.get("outside") or {}
+    tagstore.waiting(db, out.get("words") or [], out.get("typed") or [], batch=txn)
     txn.update(db.collection("communities").document(cur["community_id"]),
                {"publications": _fs().Increment(1), "last_published_at": now})
     if cur.get("notify", True):

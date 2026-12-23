@@ -5,7 +5,11 @@ One document per hashtag in "hashtags" (id: the folded hashtag with "-" for spac
   uses       how many live uploads carry it (up on publish, down on withdraw or removal)
   kinds      {"school": 3, "books": 40, ...}: uses by the kind of community that uploaded
   last_used  when an upload last carried it
+  listed_in  admin: the group it was put in, for a word that was not in the list (hashtags*.txt)
   pinned     admin: first in its group               hidden   admin: never shown, never picked again
+"hashtag_words" is the backlog, one document per word outside the list: {"tag", "posts": how many posts kept using it, "typed": how
+many people typed it as a hashtag, "last", "state": "added" or "ignored" once an admin decided}.
+"summaries/hashtags_changed" changes with every count, so each server knows when to read its lists again.
 Only counts are kept: no person, no reader's picks.
 """
 
@@ -14,6 +18,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+import uuid
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query
@@ -51,12 +56,33 @@ def count(db, tags: list[str], kind: str, delta: int, batch=None) -> None:
         if delta > 0:
             data["last_used"] = _now()
         w.set(db.collection("hashtags").document(doc_id(t)), data, merge=True)
+    w.set(_changed(db), {"at": _now(), "id": uuid.uuid4().hex})
     if own:
         w.commit()
 
 
+def _changed(db):
+    return db.collection("summaries").document("hashtags_changed")
+
+
+def look_again(db) -> None:
+    """After an admin's change: every server reads its lists again."""
+    _changed(db).set({"at": _now(), "id": uuid.uuid4().hex})
+    forget_hidden()
+
+
+def _keep_up(db) -> None:
+    """Forgets the lists kept here when a post or an admin changed them since, on this server or another. One read."""
+    now = (_changed(db).get().to_dict() or {}).get("id")
+    if now != _seen["id"]:
+        forget_hidden()
+        _seen["id"] = now
+
+
+_seen: dict[str, object] = {"id": None}
 _hidden: dict[str, object] = {"at": None, "tags": frozenset()}   # at None: not read yet
 _used: dict[str, object] = {"at": None, "tags": frozenset()}
+_added: dict[str, object] = {"at": None, "tags": {}}
 
 
 def _most_used(q, field: str):
@@ -83,8 +109,25 @@ def used(db) -> frozenset[str]:
     return _cached(db, _used, "uses", ">", 0)
 
 
+def added(db) -> dict[str, str]:
+    """{hashtag: group} for the words an admin put in the list since the app was made (cached for a few minutes)."""
+    if _added["at"] is None or time.monotonic() - float(_added["at"]) > HIDDEN_TTL:  # type: ignore[arg-type]
+        found = [s.to_dict() or {} for s in db.collection("hashtags").where(filter=_fs().FieldFilter("listed_in", ">", "")).limit(2000).stream()]
+        _added.update(at=time.monotonic(), tags={d["tag"]: d["listed_in"] for d in sorted(found, key=lambda d: d["tag"])})
+    return _added["tags"]  # type: ignore[return-value]
+
+
 def forget_hidden() -> None:
-    _hidden["at"] = _used["at"] = None
+    _hidden["at"] = _used["at"] = _added["at"] = None
+
+
+def waiting(db, words: list[str], typed: list[str], batch) -> None:
+    """Puts words outside the list in the backlog, or counts them once more: [words] the post keeps using, [typed] the
+    hashtags its maker typed."""
+    fs = _fs()
+    for t in dict.fromkeys([*typed, *words]):
+        batch.set(db.collection("hashtag_words").document(doc_id(t)), {
+            "tag": t, "posts": fs.Increment(int(t in words)), "typed": fs.Increment(int(t in typed)), "last": _now()}, merge=True)
 
 
 def _pinned(db) -> set[str]:
@@ -94,12 +137,25 @@ def _pinned(db) -> set[str]:
 
 
 @router.get("/hashtags")
-def list_hashtags(c: Caller = Depends(caller)) -> dict:
+def list_hashtags(active: bool = Query(default=False), c: Caller = Depends(caller)) -> dict:
     """The # picker: the short list by group, then the longer list's hashtags that a post carries or an admin pinned;
-    pinned ones first, without the ones an admin hid. "kind" is the group's name (older apps group by it too)."""
+    pinned ones first, without the ones an admin hid. "kind" is the group's name (older apps group by it too).
+    [active]: only hashtags that at least one live post carries (Master, 23 Dec). Phones up to build 119 don't ask for it: they
+    take a hashtag that is missing here for one an admin hid, and would never pick it for a first post. With it come "added", the
+    words an admin put in the list, and "hidden", so the phone picks as the server does."""
     db = backend.get().db
-    gone, first = hidden(db), _pinned(db)
+    _keep_up(db)
+    gone, first, new = hidden(db), _pinned(db), added(db)
     out = []
+    if active:
+        there = used(db)
+        for name, tags in hashtags.groups() + hashtags.more():
+            tags = [*tags, *(t for t, group in new.items() if group == name)]
+            shown = sorted((t for t in tags if t in there and t not in gone), key=lambda t: t not in first)
+            if shown:
+                out.append({"kind": name, "tags": [{"tag": t, "pinned": t in first} for t in shown]})
+        return {"groups": out, "hidden": sorted(gone), "added": [
+            {"tag": t, "group": g, "parent": hashtags.group_parent(g)} for t, g in new.items() if t not in gone]}
     there = used(db) | first
     for name, tags in hashtags.groups() + [(name, [t for t in tags if t in there]) for name, tags in hashtags.more()]:
         shown = sorted((t for t in tags if t not in gone), key=lambda t: t not in first)
@@ -174,6 +230,7 @@ def find_hashtags(q: str = Query(max_length=60), c: Caller = Depends(caller)) ->
         return {"tags": []}
     db = backend.get().db
     fs = _fs()
+    _keep_up(db)
     # Read now as well, so a hashtag posted a minute ago is found before the cached list has it.
     fresh = (db.collection("hashtags").where(filter=fs.FieldFilter("tag", ">=", want))
              .where(filter=fs.FieldFilter("tag", "<", want + "\uf8ff")).limit(FOUND).stream())

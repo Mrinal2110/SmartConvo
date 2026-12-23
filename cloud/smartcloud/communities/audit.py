@@ -15,7 +15,7 @@ ACTIONS = (
     "access.apply", "access.undo", "access.group", "access.group_delete", "library.tick_later",
     "review.post", "alarm.attack", "alarm.false",
     "moderation.hide", "tick.give", "tick.later", "tick.take",
-    "hashtag.pin", "hashtag.unpin", "hashtag.hide", "hashtag.unhide",
+    "hashtag.pin", "hashtag.unpin", "hashtag.hide", "hashtag.unhide", "hashtag.add", "hashtag.ignore", "hashtag.reopen",
 )
 
 # The Record page's four filters.

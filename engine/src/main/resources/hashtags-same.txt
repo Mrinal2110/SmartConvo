@@ -9,7 +9,7 @@ web pages: website, web site, html
 javascript: js
 typescript: ts
 machine learning: ml
-app development: app, mobile app
+app development: mobile app
 data visualisation: data visualization
 openai: chatgpt, chat gpt, gpt
 maths: mathematics
@@ -39,3 +39,20 @@ health: healthcare, wellness
 travel: travelling, traveling
 farming: farm, farmer
 home organisation: home organization
+trekking: trek
+hiking: hike
+camping: camp
+swimming: swim, swimmer
+cycling: bicycle, cyclist
+cooking: cook
+gardening tips: gardening
+complaint letters: complaint
+teachers: educator
+trees: tree plantation
+drawings: draw
+singing: singer
+dance: dancer, dancing
+photography tips: photography, photographer
+electricity: electric
+astronomy: astronomer
+budgeting: monthly budget
