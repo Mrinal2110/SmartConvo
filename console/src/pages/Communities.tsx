@@ -11,7 +11,7 @@ type Show = "all" | "asked" | "verified" | "removed";
 const wantsTick = (c: Community) => !c.verified && c.status === "active" && !!c.check?.proof;
 const kindName = (k?: string) => COMMUNITY_KINDS[k as CommunityKind] ?? "–";
 export const stateName = (s: string | null) =>
-  ({ active: "Up", ready: "Up", hidden: "Hidden", removed: "Removed", withdrawn: "Taken down by owner", draft: "Not posted", waiting: "Waiting for you", failed: "Failed" })[s ?? ""] ?? s ?? "–";
+  ({ active: "Up", ready: "Up", hidden: "Hidden", removed: "Removed", withdrawn: "Taken down by owner", draft: "Not posted", waiting: "Waiting for you", private: "Kept private by owner", failed: "Failed" })[s ?? ""] ?? s ?? "–";
 const Tick = () => <BadgeCheck className="i" style={{ verticalAlign: -4 }} aria-label="Verified" />;
 
 export function Communities({ find }: { find: string }) {

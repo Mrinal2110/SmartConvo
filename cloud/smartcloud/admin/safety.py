@@ -150,9 +150,13 @@ def decide_alarm(aid: str, body: AlarmDecisionIn, s: Staff = Depends(admin_only)
             raise HTTPException(409, "somebody already decided this one")
         if post.get("hidden_by_alarm"):
             back = not attack and post["status"] == "hidden"
-            txn.update(pref, {"hidden_by_alarm": fs.DELETE_FIELD, **({"status": "ready"} if back else {})})
-            if back:
+            private = bool(post.get("kept_private"))  # its owner took it down meanwhile: it goes back to them alone
+            txn.update(pref, {"hidden_by_alarm": fs.DELETE_FIELD,
+                              **({"status": "private" if private else "ready"} if back else {})})
+            if back and not private:
                 tagstore.count(db, post.get("hashtags") or [], group.get("kind", "other"), +1, batch=txn)
+            elif back:  # hiding it left its page's count as it was; now it is down for good
+                txn.update(db.collection("communities").document(post["community_id"]), {"publications": fs.Increment(-1)})
         if cur["paused"] and not attack:
             txn.update(db.collection("users").document(poster), {"posting_paused": fs.ArrayRemove([aid])})
         settled = cur.get("settled") or []
@@ -162,7 +166,7 @@ def decide_alarm(aid: str, body: AlarmDecisionIn, s: Staff = Depends(admin_only)
 
     post = close(db.transaction())
     if attack:
-        if post and post["status"] in ("ready", "hidden", "waiting", "draft"):
+        if post and post["status"] in ("ready", "hidden", "waiting", "draft", "private"):
             apply_moderation(s.uid, s.role, ModerateIn(target="publication", id=pid, action="remove", strike=True,
                                                        reason="other: tried to break out of its box"), via="console")
         if users.close_account(be, poster):
