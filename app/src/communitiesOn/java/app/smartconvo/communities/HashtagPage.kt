@@ -87,7 +87,6 @@ import app.smartconvo.ui.Type
 import app.smartconvo.ui.UndoNote
 import app.smartconvo.ui.ds
 import app.smartconvo.ui.foundHashtags
-import app.smartconvo.ui.hashtagTopics
 import app.smartconvo.ui.pressable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -123,9 +122,9 @@ internal fun shortCount(n: Int): String = when {
     else -> "${n / 1_000_000}" + (n / 100_000 % 10).let { if (it == 0) "" else ".$it" } + "M"
 }
 
-/** "1.2K posts · 131K reach". A small reach isn't told, and a hashtag nobody used yet is "New". */
+/** "1.2K posts · 131K reach". A small reach isn't told, and one without posts says so. */
 internal fun tagLine(n: TagNumbers?): String =
-    if (n == null || n.posts == 0) "New" else "${shortCount(n.posts)} ${if (n.posts == 1) "post" else "posts"}" + if (n.reach < 10) "" else " · ${shortCount(n.reach)} reach"
+    if (n == null || n.posts == 0) "No posts yet" else "${shortCount(n.posts)} ${if (n.posts == 1) "post" else "posts"}" + if (n.reach < 10) "" else " · ${shortCount(n.reach)} reach"
 
 private const val YOURS = "Yours"
 
@@ -142,10 +141,10 @@ internal fun HashtagPage(vm: AppViewModel, hash: Modifier = Modifier, onSee: ((S
     val numbers = HashtagNumbers.all
     LaunchedEffect(Unit) {
         launch { HashtagNumbers.refresh() }
-        if (Keywords.cloud == null) launch { loadHashtags() }
+        launch { loadHashtags() }
         launch { runCatching { Api.myHashtags() }.onFailure { if (it is CancellationException) throw it }.getOrNull()?.let { l -> made = l.map { it.first } } }
     }
-    val topics = remember(Keywords.cloud) { hashtagTopics() }
+    val topics = remember(Keywords.cloud, Keywords.hidden) { Keywords.groups }
     fun busiest(l: List<String>) = l.sortedByDescending { numbers[it]?.posts ?: 0 }
     // Taking a hashtag off keeps its line until another category is tapped, so a slip is easy to undo.
     var kept by remember { mutableStateOf(picked) }
@@ -188,7 +187,7 @@ internal fun HashtagPage(vm: AppViewModel, hash: Modifier = Modifier, onSee: ((S
                 }
                 LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(start = BAR_INSET, end = 6.dp, top = 6.dp, bottom = 16.dp)) {
                     if (lines.isEmpty()) item(key = "none") {
-                        Text(if (typed.isNotEmpty()) "No hashtag like that yet." else "Nothing here yet. Pick a category and tap + beside a hashtag.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 20.dp, end = 12.dp))
+                        Text(if (typed.isNotEmpty()) "No posts with a hashtag like that yet." else if (topics.isEmpty()) "Hashtags show here as soon as somebody posts with them." else "Nothing here yet. Pick a category and tap + beside a hashtag.", fontSize = 14.ds, lineHeight = 20.ds, color = Muted, modifier = Modifier.padding(top = 20.dp, end = 12.dp))
                     }
                     items(lines, key = { it }) { t ->
                         TagRow(t, numbers[t], HashtagNumbers.known, t in picked, open == t, onOpen = { open = if (open == t) null else t }, onSee = onSee?.takeIf { (numbers[t]?.posts ?: 0) > 0 }, onToggle = { toggle(t) })

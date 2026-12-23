@@ -47,14 +47,26 @@ import kotlinx.coroutines.delay
  */
 object Keywords {
     const val MAX = 21
-    /** Sign-up needs at least this many (round 1, Master 20 Dec), so Home has something to show from day one. */
-    const val MIN = 7
 
-    /** The cloud's copy of the list, without the ones an admin hid (Community fills it in); null until it has answered. */
+    /** Hashtags with at least one live post, by group, as the cloud last said (Community fills it in); null until it has answered. */
     var cloud by mutableStateOf<List<Pair<String, List<String>>>?>(null)
+    /** Hashtags an admin hid: never offered, picked or shown. */
+    var hidden by mutableStateOf<Set<String>>(emptySet())
+    /** Words an admin added to the list since this app was made: hashtag to the broader one it belongs under. */
+    var added by mutableStateOf<Map<String, String?>>(emptyMap())
 
-    /** The list by group: the cloud's copy, else the one in the app. */
-    val groups: List<Pair<String, List<String>>> get() = cloud.orEmpty().filter { it.second.isNotEmpty() }.ifEmpty { Hashtags.groups }
+    /**
+     * What people choose and browse: only hashtags somebody posted with (Mrinal, 23 Dec), so none of them opens an empty
+     * Home. One comes with its first live post and goes with its last. Empty groups are not there.
+     */
+    val groups: List<Pair<String, List<String>>> get() {
+        val live = cloud.orEmpty().map { (n, l) -> n to l.filter(::offered) }.filter { it.second.isNotEmpty() }
+        val tags = live.flatMap { it.second }.toSet()
+        val known = HASHTAG_TOPICS.map { (n, l) -> n to l.filter { it in tags } }.filter { it.second.isNotEmpty() }
+        val placed = known.flatMap { it.second }.toSet()
+        return known + live.map { (n, l) -> n to l.filter { it !in placed } }.filter { it.second.isNotEmpty() }
+    }
+    fun busiest(l: List<String>): List<String> = l.sortedByDescending { posts[it] ?: 0 }
 
     /** Asks the cloud for hashtags that hold what was typed, people's own ones too (Community fills it in). */
     var search: (suspend (String) -> List<String>)? = null
@@ -63,9 +75,15 @@ object Keywords {
     var posts by mutableStateOf<Map<String, Int>>(emptyMap())
     var loadPosts: (suspend () -> Unit)? = null
 
-    /** False for a hashtag of the short list that an admin hid. (The cloud drops a hidden one of the longer list itself.) */
-    fun offered(k: String): Boolean = k !in short || groups.any { k in it.second }
-    private val short: Set<String> by lazy { Hashtags.groups.flatMap { it.second }.toSet() }
+    fun offered(k: String): Boolean = k !in hidden
+
+    /** For a post being written: the whole list, used or not, that holds what was typed; those that start with it first. */
+    fun listed(typed: String): List<String> {
+        val want = typed.trim().lowercase().removePrefix("#").replace(" ", "")
+        if (want.length < 2) return emptyList()
+        return (listOfNotNull(Hashtags.typed(want)?.takeIf { it in Hashtags.all || it in added }) + (Hashtags.all + added.keys).filter { it.replace(" ", "").contains(want) }.sortedByDescending { it.replace(" ", "").startsWith(want) })
+            .distinct().filter(::offered)
+    }
 
     /** "study notes" -> "#StudyNotes". */
     fun tag(k: String): String = "#" + k.split(' ', '-', '_').filter { it.isNotEmpty() }.joinToString("") { it.replaceFirstChar(Char::uppercaseChar) }
@@ -111,8 +129,7 @@ internal fun PostHashtags(suggested: List<String>, picked: List<String>, onChang
         val want = find.trim().lowercase().removePrefix("#").replace(" ", "")
         if (want.isEmpty()) Hashtags.groups.forEach { (group, list) -> Overline(group); Chips(list.filter(Keywords::offered)) }
         else {
-            // The ones that start with the typed letters first.
-            val found = Hashtags.all.filter { it.replace(" ", "").contains(want) && Keywords.offered(it) }.plus(cloud).distinct().sortedByDescending { it.replace(" ", "").startsWith(want) }.take(30)
+            val found = (Keywords.listed(find) + cloud).distinct().take(30)
             Overline(if (found.isEmpty()) "No hashtag like that yet" else "Found")
             Chips(found)
         }

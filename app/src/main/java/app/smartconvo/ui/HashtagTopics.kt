@@ -122,6 +122,3 @@ internal val HASHTAG_TOPICS: List<Pair<String, List<String>>> = listOf(
         "photography tips|radio|magic tricks|stand up comedy|hobbies|collecting|coins|stamp collecting"
     ),
 ).map { (name, tags) -> name to tags.split('|') }
-
-/** The categories without what an admin hid. */
-internal fun hashtagTopics(): List<Pair<String, List<String>>> = HASHTAG_TOPICS.map { (n, l) -> n to l.filter(Keywords::offered) }.filter { it.second.isNotEmpty() }

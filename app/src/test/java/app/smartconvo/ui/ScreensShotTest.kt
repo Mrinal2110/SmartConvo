@@ -161,7 +161,7 @@ class ScreensShotTest {
     // The experiment's screens.
     @Test fun welcome() { val v = vm(); shot("40-welcome-light", dark = false) { WelcomeGuide(v) } }
     @Test fun welcomeDark() { val v = vm(); shot("40-welcome-dark") { WelcomeGuide(v) } }
-    @Test fun keywords() { val v = vm(); v.updateKeywords(listOf("water", "exams", "tax")); shot("41-keywords-light", dark = false) { FirstHashtags(v.keywords, { v.updateKeywords(it) }) {} } }
+    @Test fun keywords() { val v = vm(); Keywords.cloud = listOf("Life" to listOf("water", "tax"), "School" to listOf("exams")); v.updateKeywords(listOf("water", "exams", "tax")); shot("41-keywords-light", dark = false) { FirstHashtags(v.keywords, { v.updateKeywords(it) }) {} } }
     @Test fun spaceTags() {
         val v = vm()
         v.createFolder("Money", v.documents.map { it.docId }.toSet())

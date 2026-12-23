@@ -761,9 +761,13 @@ object Api {
     /** A page saved from [lastPostsRaw]; empty when it doesn't parse. */
     fun postsOf(raw: String): PostsPage = runCatching { postsFrom(JSONObject(raw)) }.getOrDefault(PostsPage(emptyList(), null))
 
-    /** The shared hashtag list by group, without the ones an admin hid. */
-    suspend fun hashtags(): List<Pair<String, List<String>>> = call("GET", "/hashtags").optJSONArray("groups").map { g ->
-        g.optString("kind") to g.optJSONArray("tags").map { it.getString("tag") }
+    /** Fills [app.smartconvo.ui.Keywords]: the hashtags with live posts by group, the ones an admin hid, and the ones an admin added to the list. */
+    suspend fun hashtags() {
+        val o = call("GET", "/hashtags?active=true")
+        val k = app.smartconvo.ui.Keywords
+        k.hidden = o.optJSONArray("hidden")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty().toSet()
+        k.added = o.optJSONArray("added").map { it.getString("tag") to it.str("parent") }.toMap()
+        k.cloud = o.optJSONArray("groups").map { g -> g.optString("kind") to g.optJSONArray("tags").map { it.getString("tag") } }
     }
 
     /** Hashtags that hold [q] and that a live post carries, people's own ones too. */

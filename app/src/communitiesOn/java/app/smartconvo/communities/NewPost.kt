@@ -358,8 +358,14 @@ private fun Words(value: String, onChange: (String) -> Unit, hint: String) {
 @Composable
 internal fun TagsSection(tags: List<String>, still: Boolean, where: String, onCut: (String) -> Unit, onAdd: (String) -> Boolean) {
     val full = tags.size >= Hashtags.MAX_ON_POST
+    var typed by rememberSaveable { mutableStateOf("") }
     Column(Modifier.padding(top = 22.dp)) {
-        Rise(0, still) { Label("Hashtags") }
+        Rise(0, still) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Label("Hashtags") }
+                Text("${tags.size}/${Hashtags.MAX_ON_POST}", fontSize = 13.5.ds, fontWeight = FontWeight.SemiBold, color = if (full) TextHi else Muted, modifier = Modifier.semantics { contentDescription = "${tags.size} of ${Hashtags.MAX_ON_POST} hashtags" })
+            }
+        }
         Rise(1, still) {
             Text(
                 if (full) "Take one out to add your own." else if (tags.isEmpty()) "Add at least one, so people can find it." else "Found in your $where. Take out any, or add your own.",
@@ -380,24 +386,32 @@ internal fun TagsSection(tags: List<String>, still: Boolean, where: String, onCu
                     }
                 }
             }
-            if (!full) TagField(onAdd)
+            if (!full) TagField(typed, { typed = it }, onAdd)
+        }
+        // While typing, the whole list is there to choose from, also hashtags nobody has posted with.
+        val found = if (full) emptyList() else (Keywords.listed(typed) + app.smartconvo.ui.foundHashtags(typed)).distinct().filter { it !in tags }.take(8)
+        if (found.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            found.forEach { t ->
+                Box(Modifier.height(44.dp).border(1.dp, Line, RoundedCornerShape(13.dp)).clip(RoundedCornerShape(13.dp)).pressable(label = "Add ${Keywords.tag(t)}") { typed = ""; onAdd(t) }.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+                    Text(Keywords.tag(t), fontSize = 14.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun TagField(onAdd: (String) -> Boolean) {
-    var typed by rememberSaveable { mutableStateOf("") }
+private fun TagField(typed: String, onType: (String) -> Unit, onAdd: (String) -> Boolean) {
     var on by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(13.dp)
     val style = TextStyle(fontSize = 16.ds, color = TextHi, fontFamily = app.smartconvo.ui.Serif)
     fun put() {
         if (typed.isBlank()) return
-        if (onAdd(typed)) typed = "" else UndoNote.show("One to three words in English letters and numbers")
+        if (onAdd(typed)) onType("") else UndoNote.show("One to three words in English letters and numbers")
     }
     BasicTextField(
-        typed, { typed = it.replace("\n", "").take(24) },
-        Modifier.width(176.dp).onFocusChanged { if (on && !it.isFocused) put(); on = it.isFocused }.semantics { contentDescription = "Add your own hashtag" },
+        typed, { onType(it.replace("\n", "").take(24)) },
+        Modifier.width(176.dp).onFocusChanged { on = it.isFocused }.semantics { contentDescription = "Add your own hashtag" },
         textStyle = style, singleLine = true, cursorBrush = SolidColor(TextHi),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false), keyboardActions = KeyboardActions(onDone = { put() }),
         decorationBox = { field ->

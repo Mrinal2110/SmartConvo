@@ -282,10 +282,14 @@ internal fun Spinner() = Centered { androidx.compose.material3.CircularProgressI
 internal fun hashtagLine(tags: List<String>): String =
     tags.take(20).joinToString("  ") { app.smartconvo.ui.Keywords.tag(it) } + if (tags.size > 20) "  +${tags.size - 20} more" else ""
 
-/** Fills the # list from the cloud once per run (Home, Community and its search all use it). */
+private var hashtagsAt = 0L
+
+/** The hashtags with posts, from the cloud: asked again after a minute, so a first post's hashtag shows soon after it. */
 internal suspend fun loadHashtags() {
     app.smartconvo.ui.Keywords.search = Api::findHashtags
     app.smartconvo.ui.Keywords.loadPosts = HashtagNumbers::refresh
-    if (app.smartconvo.ui.Keywords.cloud != null) return
-    runCatching { Api.hashtags() }.getOrNull()?.let { g -> app.smartconvo.ui.Keywords.cloud = g }
+    if (app.smartconvo.ui.Keywords.cloud != null && System.currentTimeMillis() - hashtagsAt < 60_000) return
+    try { Api.hashtags(); hashtagsAt = System.currentTimeMillis() }
+    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+    catch (_: Exception) { } // without a connection the last answer stays
 }

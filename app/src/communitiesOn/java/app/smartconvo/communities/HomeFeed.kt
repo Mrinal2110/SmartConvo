@@ -137,6 +137,8 @@ internal object HomeCache {
     var hasActivity = false // whether the bell shows at all
     var look: HomeLook? = null
     var keywords: List<String> = emptyList()
+    /** None of their hashtags has a post yet, so Home shows every post. */
+    var every = false
     /** The posts end because the rest waits for the person's details. */
     var locked = false
     /** "Open your feed" came up by itself at the end of the free posts, once each time dore runs. */
@@ -164,7 +166,7 @@ internal object HomeCache {
     }
 
     fun clear(context: android.content.Context) {
-        posts = null; more = null; unread = 0; hasActivity = false; look = null; username = null; keywords = emptyList(); locked = false; asked = false
+        posts = null; more = null; unread = 0; hasActivity = false; look = null; username = null; keywords = emptyList(); every = false; locked = false; asked = false
         prefs(context).edit().clear().apply()
         DockFilter.tag = null
         PlanGate.reset()
@@ -290,6 +292,8 @@ internal fun HomeFeed(host: CommunitiesHost) {
     // Home before the details (Bru, 22 Dec): pick hashtags, look at the first posts, then "Open your feed".
     val homeLocked = PlanGate.homeLocked
     var ended by remember { mutableStateOf(HomeCache.locked) }
+    // Nobody posted with their hashtags yet: Home shows every post and says so, never a blank page (Mrinal, 23 Dec).
+    var every by remember { mutableStateOf(HomeCache.every) }
     // Before the details the posts are only to look at: opening one, a file, Useful, Repost and Save ask for them.
     fun gated(go: () -> Unit) = PlanGate.gated(go)
     val ink = appInk()
@@ -301,7 +305,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
         if (homeLocked && keywords.isEmpty()) { // the free posts are counted, so they start after the hashtags are picked
             posts = emptyList(); more = null; ended = false; loaded = true
             HomeCache.refreshLook(context)?.let { look = it }
-            if (Keywords.cloud == null) loadHashtags()
+            loadHashtags()
             return@LaunchedEffect
         }
         if (refresh == 0 && keywords == HomeCache.keywords && HomeCache.posts != null && !(HomeCache.locked && !homeLocked)) return@LaunchedEffect // fresh this run
@@ -316,7 +320,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                 val inbox = async { runCatching { Api.inbox() }.getOrNull() }
                 launch { lookJob.await()?.let { look = it } }
                 launch { inbox.await()?.let { unread = it.unread; HomeCache.unread = it.unread; hasActivity = it.show; HomeCache.hasActivity = it.show } }
-                if (Keywords.cloud == null) launch { loadHashtags() }
+                launch { loadHashtags() }
                 Saves.refresh()
                 if (HomeCache.username == null) launch {
                     runCatching { Api.myProfile() }.getOrNull()?.username?.let { HomeCache.username = it; prefs.edit().putString("me", it).apply() }
@@ -332,10 +336,12 @@ internal fun HomeFeed(host: CommunitiesHost) {
                 fun show(list: List<HomePost>) {
                     posts = list.distinctBy { it.p.id }.sortedByDescending { it.p.publishedAt.orEmpty() }
                     loaded = true
-                    HomeCache.posts = posts; HomeCache.more = more; HomeCache.keywords = keywords; HomeCache.locked = ended
+                    HomeCache.posts = posts; HomeCache.more = more; HomeCache.keywords = keywords; HomeCache.locked = ended; HomeCache.every = every
                 }
 
-                val page = first.await()
+                var page = first.await()
+                every = page != null && page.items.isEmpty() && !page.locked && keywords.isNotEmpty()
+                if (every) page = Api.posts(emptyList(), null, look.pageSize)
                 if (page == null) {
                     val d = runCatching { Api.discover("all") }.getOrNull()
                     more = null; ended = false
@@ -357,7 +363,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                 show(got)
                 for (n in 1 until look.pages) {
                     val c = more ?: break
-                    val older = Api.posts(keywords, c, look.pageSize)
+                    val older = Api.posts(if (every) emptyList() else keywords, c, look.pageSize)
                     got += older.items.map { (p, m) -> HomePost(Seen.keep(p), reasonFor(m), m) }
                     more = older.next
                     show(got)
@@ -406,7 +412,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
     var heldPost by remember { mutableStateOf<String?>(null) }
     var bridge by remember { mutableStateOf<List<HomePost>?>(null) }
     var onScreen by remember { mutableStateOf<List<HomePost>>(emptyList()) }
-    val before = if (Dore.configured && keywords.isEmpty() && loaded) 1 else 0 // the "Pick your hashtags" row
+    val before = if (Dore.configured && loaded && (keywords.isEmpty() || (every && filter == null && posts.isNotEmpty()))) 1 else 0 // the "Pick your hashtags" row, or the one that says theirs have no posts
     if (applied != filter && bridge == null) {
         val next = postsFor(filter)
         val keys = next.map { "p:" + it.p.id }
@@ -508,7 +514,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
         val cur = more
         if (nearEnd && cur != null && cur != failedAt && !busy && !loadingMore) {
             loadingMore = true
-            val got = try { Api.posts(keywords, cur, look.pageSize) }
+            val got = try { Api.posts(if (every) emptyList() else keywords, cur, look.pageSize) }
                 catch (e: kotlinx.coroutines.CancellationException) { loadingMore = false; throw e }
                 catch (_: Exception) { null }
             loadingMore = false
@@ -593,6 +599,9 @@ internal fun HomeFeed(host: CommunitiesHost) {
                         else if (posts.isEmpty()) "Tap # at the top to choose what Home shows. There are no posts yet."
                         else "Tap # at the top to choose what Home shows. Until then, here is every post, newest first.", ink, boxed = true) { roll.open() }
                 } }
+                if (every && loaded && applied == null && posts.isNotEmpty()) item(key = "every") { FeedRow {
+                    EndText("No posts for your hashtags yet", "They come first as soon as somebody posts. Until then, here is every post.", ink, boxed = true) { roll.open() }
+                } }
                 Posting.now?.let { left -> item(key = "posting") { PostingLine(left, still) { Posting.back(); host.open("publish", "") } } }
                 items(shown, key = { h -> "p:" + h.p.id }) { h ->
                     val tags = sideTags["p:" + h.p.id].orEmpty()
@@ -615,7 +624,7 @@ internal fun HomeFeed(host: CommunitiesHost) {
                 } }
                 // Hashtags are picked and nothing carries them yet: say so, never a blank page.
                 if (loaded && !busy && Posting.now == null && keywords.isNotEmpty() && posts.isEmpty() && applied == null && error == null && !(homeLocked && ended)) item(key = "empty") { FeedRow {
-                    EndText("No posts yet", "New posts with your hashtags show here. Tap # to pick more.", ink) { roll.open() }
+                    EndText("No posts yet", "New posts show here as soon as somebody posts.", ink) { roll.open() }
                 } }
                 if (more != null && shown.isNotEmpty()) item(key = "more") { FeedRow {
                     if (more == failedAt) EndText("Couldn't load more", "Tap to try again.", ink, boxed = true) { failedAt = null }

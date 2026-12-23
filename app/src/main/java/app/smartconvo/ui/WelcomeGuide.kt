@@ -56,7 +56,7 @@ private class Slide(val title: String, val body: String, val icon: Int)
 private val SLIDES = listOf(
     Slide("All your files, easy to read", "PDFs, Word, sheets, slides and books open in one place. Read them, or listen while dore reads them aloud.", app.smartconvo.R.drawable.nk_read),
     Slide("Your files stay on this phone", "My Space is yours alone. dore reads your files on the phone, with no internet needed. Nothing leaves the phone unless you choose to share it.", app.smartconvo.R.drawable.nk_stack),
-    Slide("Pick what you care about", "Choose ${Keywords.MIN} to ${Keywords.MAX} hashtags. Posts that carry them come to your Home. Your hashtags stay on this phone.", app.smartconvo.R.drawable.nk_tag),
+    Slide("Pick what you care about", "Choose the hashtags you like. Posts that carry them come to your Home. Your hashtags stay on this phone.", app.smartconvo.R.drawable.nk_tag),
 )
 
 /** One welcome slide: round icon, title, body. */
@@ -109,28 +109,26 @@ private fun Dots(pages: Int, now: Int, onOpen: (Int) -> Unit) = Row(Modifier.fil
 private const val STEP = 16
 
 /**
- * "What do you want to see?": swiped pages, the busiest hashtags first and then one page for each category. Home opens
- * after [Keywords.MIN] picks.
+ * "What do you want to see?": every hashtag somebody posted with, the busiest first, and then one page for each category.
+ * However many there are, that many show, and one pick is enough. With no posts at all there is nothing to pick.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FirstHashtags(picked: List<String>, onChange: (List<String>) -> Unit, onDone: () -> Unit) {
     var find by remember { mutableStateOf("") }
-    val topics = remember(Keywords.cloud) { hashtagTopics() }
+    val topics = remember(Keywords.cloud, Keywords.hidden) { Keywords.groups }
     val busy = Keywords.posts
     LaunchedEffect(Unit) { Keywords.loadPosts?.invoke() }
     val pages = remember(topics, busy) {
-        fun sorted(l: List<String>) = l.sortedByDescending { busy[it] ?: 0 }
-        // Before anybody has posted, the first of every category stand in for the busiest.
-        val top = (sorted(topics.flatMap { it.second }.filter { (busy[it] ?: 0) > 0 }) + topics.map { it.second.first() }).distinct().take(14)
-        listOf("Popular" to top) + topics.map { (n, l) -> n to sorted(l) }
+        listOf("With posts now" to Keywords.busiest(topics.flatMap { it.second }.distinct())) + topics.takeIf { it.size > 1 }.orEmpty().map { (n, l) -> n to Keywords.busiest(l) }
     }
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
     val more = remember { mutableStateMapOf<String, Int>() }
     val want = find.trim().lowercase().removePrefix("#").replace(" ", "")
     val cloud = foundHashtags(find)
-    val need = (Keywords.MIN - picked.size).coerceAtLeast(0)
+    val none = topics.isEmpty() // nobody has posted, or no connection: Home shows whatever comes
+    val ready = none || picked.isNotEmpty()
 
     @Composable
     fun Chips(list: List<String>, tail: (@Composable () -> Unit)? = null) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -151,7 +149,9 @@ internal fun FirstHashtags(picked: List<String>, onChange: (List<String>) -> Uni
         KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
         if (want.isNotEmpty()) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
             val found = (topics.flatMap { it.second } + cloud).distinct().filter { it.replace(" ", "").contains(want) }.sortedByDescending { it.replace(" ", "").startsWith(want) }.take(24)
-            if (found.isEmpty()) Text("No hashtag like that yet.", fontSize = 15.ds, color = Muted) else Chips(found)
+            if (found.isEmpty()) Text("No posts with a hashtag like that yet.", fontSize = 15.ds, color = Muted) else Chips(found)
+        } else if (none) Column(Modifier.weight(1f).padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Text(if (Keywords.cloud == null) "The hashtags need a connection. You can pick them later with # at the top of Home." else "There are no posts yet, so there is nothing to pick. Hashtags show here as soon as somebody posts.", fontSize = 15.ds, lineHeight = 22.ds, color = Muted)
         } else {
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i ->
                 val (name, list) = pages[i]
@@ -166,11 +166,11 @@ internal fun FirstHashtags(picked: List<String>, onChange: (List<String>) -> Uni
                     }))
                 }
             }
-            Dots(pages.size, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
+            if (pages.size > 1) Dots(pages.size, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
         }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (need > 0) "${picked.size} of ${Keywords.MIN}" else "${picked.size} picked", fontSize = 15.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.width(92.dp).semantics { liveRegion = LiveRegionMode.Polite })
-            PillButton(if (need > 0) "Pick $need more" else "Open Home", modifier = Modifier.weight(1f), visual = 52.dp, enabled = need == 0, onClick = onDone)
+            Text(if (none) "" else "${picked.size} picked", fontSize = 15.ds, fontWeight = FontWeight.SemiBold, color = TextHi, modifier = Modifier.width(92.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            PillButton(if (ready) "Open Home" else "Pick at least one", modifier = Modifier.weight(1f), visual = 52.dp, enabled = ready, onClick = onDone)
         }
     }
 }
