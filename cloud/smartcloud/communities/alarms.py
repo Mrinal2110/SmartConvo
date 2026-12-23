@@ -19,12 +19,11 @@ from pydantic import BaseModel, Field
 
 from ..auth import require_app
 from . import backend, tagstore
-from .api import MAX_FILES, Caller, _counter_ref, _fs, _now, _profile, _take, full_account
+from .api import MAX_FILES, REPORTER_DAYS, Caller, _counter_ref, _fs, _now, _profile, _take, full_account
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
 MANY = 2       # different people whose reports stop a post
-REPORTER_DAYS = 7  # a younger account only rings the alarm, or a few made this minute could stop any post
 A_DAY = 20     # reports one person can send in a day
 KEEP = 50      # reporters remembered for one alarm
 # The types that run on a phone. Nothing in a PDF, a picture or plain text can try to leave the box.

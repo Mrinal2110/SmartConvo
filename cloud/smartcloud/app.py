@@ -4,13 +4,15 @@ CPU only, no AI model. The files in My Space stay on the phone; only what a pers
 questions about files is parked on the branch parked/question-answering, with its server parts.
 """
 
+import logging
 import os
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
-from .auth import RateLimiter, limiter
+from .auth import MAX_BODY, RateLimiter, limiter
 
-app = FastAPI(title="dore", version="0.9.4", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="dore", version="0.9.4", docs_url=None, redoc_url=None, openapi_url=None,
+              max_body_size=MAX_BODY)
 light = limiter(RateLimiter(per_minute=30, burst=10))
 
 if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off until the project exists
@@ -18,6 +20,20 @@ if os.environ.get("SC_COMMUNITIES") == "1":  # DoRe Communities (Firebase); off 
     app.include_router(api.jobs)
     for part in (api, alarms, access, social, people, pages, ownpage, tagstore):
         app.include_router(part.router, dependencies=[Depends(access.check)])
+
+    # An id the database itself refuses ("__x__") is a wrong address, not a fault of the server.
+    from fastapi.responses import JSONResponse
+    from google.api_core.exceptions import InvalidArgument
+
+    @app.exception_handler(InvalidArgument)
+    def wrong_id(request: Request, e: InvalidArgument) -> JSONResponse:
+        logging.getLogger("smartcloud").warning("the database refused %s: %s", request.url.path, e.message)
+        return JSONResponse({"detail": "not found"}, 404)
+
+    @app.exception_handler(UnicodeEncodeError)
+    def half_a_letter(request: Request, e: UnicodeEncodeError) -> JSONResponse:
+        """Text with half a character in it ("\\ud800"), which no keyboard makes and the database can't store."""
+        return JSONResponse({"detail": "that text has a broken character in it"}, 422)
 
     # The testers' QR code (Master, 20 Dec): scan, and the newest tester APK downloads straight away. No sign-in,
     # no GitHub: a redirect to a 10-minute link to the APK CI put in the Community bucket (app/latest.json).

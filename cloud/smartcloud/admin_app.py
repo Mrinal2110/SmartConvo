@@ -7,8 +7,10 @@ endpoints, so neither can be reached through the other. Started with SC_APP=smar
 from fastapi import FastAPI
 
 from .admin.routes import router
+from .auth import MAX_BODY
 
-app = FastAPI(title="DoRe Console API", version="1.0.0", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="DoRe Console API", version="1.0.0", docs_url=None, redoc_url=None, openapi_url=None,
+              max_body_size=MAX_BODY)
 app.include_router(router)
 
 

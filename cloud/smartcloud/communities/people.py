@@ -11,7 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..auth import require_app
 from . import backend, rules
-from .api import Caller, _dore_admin, _fs, _iso, _now, caller, community_out, publication_out, shown_name, tally
+from .api import (Caller, _dore_admin, _fs, _iso, _now, caller, community_out, full_account, publication_out, shown_name,
+                  tally)
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 LIST_MAX = 500
@@ -66,7 +67,7 @@ def _set(db, follower: str, followee: str, on: bool) -> bool:
 
 
 @router.put("/people/{username}/follow")
-def follow_person(username: str, c: Caller = Depends(caller)) -> dict:
+def follow_person(username: str, c: Caller = Depends(full_account)) -> dict:
     db = backend.get().db
     uid = _uid_for(db, username)
     if uid == c.uid:

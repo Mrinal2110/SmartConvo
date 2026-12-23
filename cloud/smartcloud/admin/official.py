@@ -14,6 +14,7 @@ import hashlib
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from ..auth import MAX_FILE_BODY
 from ..communities import audit, backend, rules
 from ..communities.api import (KIND_PATTERN, Caller, CommunityIn, PublicationIn, community_out, create_community,
                                create_publication, publication_out, publish)
@@ -101,7 +102,7 @@ def new_post(cid: str, body: OfficialPostIn, s: Staff = Depends(admin_only)) -> 
     return {"publication": draft["publication"]}
 
 
-@router.put("/publications/{pid}/content")
+@router.put("/publications/{pid}/content", max_body_size=MAX_FILE_BODY)
 async def put_content(pid: str, request: Request, s: Staff = Depends(admin_only)) -> dict:
     be = backend.get()
     db = be.db

@@ -14,6 +14,13 @@ APPCHECK_PROJECT = os.environ.get("SC_APPCHECK_PROJECT_NUMBER", "")  # empty = o
 # logs them and lets them through. Firebase sign-in is still checked on every Communities call.
 APPCHECK_MODE = os.environ.get("SC_APPCHECK_MODE", "enforce")
 _log = logging.getLogger("smartcloud.appcheck")
+
+# The most one call may send, checked while it arrives. The server has 1 GB of memory, and a body is read before anyone
+# has shown who they are, so without a limit a few huge calls from a stranger would stop it. Only the calls that carry
+# a file take more.
+MAX_BODY = 1024 * 1024
+MAX_PICTURE_BODY = 2 * 1024 * 1024   # covers, posters and photos: 1.5 MB, checked again with a clear message
+MAX_FILE_BODY = 26 * 1024 * 1024     # files: 25 MB
 _JWKS_URL = "https://firebaseappcheck.googleapis.com/v1/jwks"
 _jwks_client = jwt.PyJWKClient(_JWKS_URL, cache_keys=True, lifespan=6 * 3600) if APPCHECK_PROJECT else None
 
