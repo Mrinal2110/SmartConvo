@@ -7,4 +7,8 @@ adb shell am instrument -w app.dory.phonetest.test/androidx.test.runner.AndroidJ
 adb logcat -d -s PHONETEST:I | tee shots/log.txt
 adb logcat -d -b crash > shots/crash.txt
 adb exec-out run-as app.dory.phonetest tar c -C files shots | tar x --strip-components=1 -C shots
+# The pictures and the app, as text in the log, for when the files themselves can't be fetched.
+for f in shots/*.png; do convert "$f" -resize 360x "${f%.png}.jpg"; done
+tar cz -C shots $(cd shots && ls *.jpg) | base64 -w 0 | sed 's/^/=====SHOTS /'; echo
+[ -n "$PRINT_APP" ] && base64 -w 0 phonetest/app/build/outputs/apk/debug/app-debug.apk | sed 's/^/=====APP /'; echo
 grep -q "^OK (" shots/result.txt

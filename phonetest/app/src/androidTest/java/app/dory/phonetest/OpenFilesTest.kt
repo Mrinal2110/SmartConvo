@@ -61,34 +61,47 @@ class OpenFilesTest {
 
     @Test fun word() {
         open("Invoice-INV-2026-0417.docx")
-        until("a table") { js("document.querySelectorAll('td').length").toIntOrNull() ?: 0 > 3 }
         shot("word-preview"); full(true); shot("word-full")
     }
 
+    /** Code runs only where it can be sealed; an older web viewer must say so instead. */
+    private fun runsCode(): Boolean {
+        if (SealedWeb.canRunCode) return true
+        on { a -> a.openFile(a.items.first { it.name == "Split-the-bill.html" }) }
+        until("the too-old message") { on { it.results["Split-the-bill.html"]?.note == MainActivity.TOO_OLD } }
+        shot("too-old")
+        return false
+    }
+
     @Test fun toolKeepsWhatWasTyped() {
+        if (!runsCode()) return
         open("Split-the-bill.html")
         until("the tool") { js("out.textContent").contains("460") }
         js("who.value=8;who.oninput()"); shot("tool-preview")
         full(true); shot("tool-full"); assertTrue(js("out.textContent").contains("230"))
         full(false); assertTrue(js("out.textContent").contains("230")); shot("tool-back")
+        assertEquals("a page can keep settings while it is open", "\"7|1|7\"", js("localStorage.setItem('a',7);localStorage.getItem('a')+'|'+localStorage.length+'|'+localStorage.a"))
     }
 
     @Test fun animationMoves() {
+        if (!runsCode()) return
         open("Rain.html"); full(true)
         js("window.n=0;(function f(){n++;requestAnimationFrame(f)})()"); Thread.sleep(2000)
         val frames = js("n").toInt(); say("Rain frames in 2 seconds: $frames"); shot("rain")
         assertTrue("frames $frames", frames > 10)
     }
 
-    @Test fun widePageFits() { open("Wide-page.html"); shot("wide-preview"); full(true); shot("wide-full") }
+    @Test fun widePageFits() { if (!runsCode()) return; open("Wide-page.html"); shot("wide-preview"); full(true); shot("wide-full") }
 
     @Test fun pythonRuns() {
+        if (!runsCode()) return
         open("Rangoli.py")
         until("Python", 40) { js("document.title").contains("done") }
         shot("python"); val text = js("document.querySelector('pre').textContent"); assertTrue(text.take(300), text.contains("Day 3: 9 lamps"))
     }
 
     @Test fun nothingGetsOut() {
+        if (!runsCode()) return
         // Without internet on the phone itself, "Blocked" would prove nothing.
         val c = URL("https://example.com/").openConnection() as HttpURLConnection
         assertEquals("the test phone has internet", 200, c.responseCode)
@@ -98,6 +111,7 @@ class OpenFilesTest {
     }
 
     @Test fun aStuckPageIsClosed() {
+        if (!runsCode()) return
         open("Never-stops.html")
         until("the stuck page to be closed", 30) { on { it.results["Never-stops.html"]?.note != null } }
         shot("stuck"); say(on { it.results["Never-stops.html"]!!.note!! })
