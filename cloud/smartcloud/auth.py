@@ -1,5 +1,4 @@
-"""Who may call: only the real app (Firebase App Check token, when configured), within rate limits,
-and only for what the user agreed to (consent scopes sent by the app)."""
+"""Who may call: only the real app (Firebase App Check token, when configured), within rate limits."""
 
 import ipaddress
 import logging
@@ -44,15 +43,6 @@ async def require_app(x_firebase_appcheck: str | None = Header(default=None)) ->
         _log.warning("allowed in monitor mode: %s", problem)
         return
     raise HTTPException(401, problem)
-
-
-def consent(scope: str):
-    """Dependency: the request must carry the user's consent for this kind of data."""
-    async def dep(x_sc_consent: str | None = Header(default=None)) -> None:
-        scopes = {s.strip() for s in (x_sc_consent or "").split(",")}
-        if scope not in scopes:
-            raise HTTPException(403, f"user consent '{scope}' required")
-    return dep
 
 
 class RateLimiter:

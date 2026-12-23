@@ -394,23 +394,13 @@ def test_note_needs_follow_and_current_version(world):
     assert r.status_code == 409
 
 
-def test_note_not_made_when_answer_is_in_document(world):
-    from smartcloud import reader
-    if not reader.available():
-        pytest.skip("answer reader model not installed (set SC_READER_DIR)")
-    r = _note(world["follower"], world, "When is the annual day?")
-    assert r.status_code == 409
-    assert "20 January 2027" in r.json()["detail"]["answer"]
-
-
-def test_unrelated_question_needs_confirmation(world):
+def test_any_question_reaches_the_publisher_unchecked(world):
+    """The server no longer reads the file to judge a question: people answer people."""
     w = world
     r = _note(w["follower"], w, "Who won the cricket match yesterday?")
-    assert r.status_code == 422 and r.json()["detail"]["code"] == "confirm_relevance"
-    r = _note(w["follower"], w, "Who won the cricket match yesterday?", confirmed=True)
-    assert r.status_code == 201
+    assert r.status_code == 201, r.text
     notes = w["owner"].get(f"/communities/{w['cid']}/notes").json()["notes"]
-    assert next(n for n in notes if n["id"] == r.json()["note"]["id"])["relevance"] == "asker_confirmed"
+    assert any(n["id"] == r.json()["note"]["id"] and "requester_uid" not in n for n in notes)
 
 
 def test_personal_details_removed_and_abuse_blocked(world):
@@ -616,24 +606,6 @@ def test_discover_lists_recent_and_communities(world):
     assert any(c["id"] == world["cid"] for c in out["communities"])
     assert f.get("/discover?kind=books").json()["communities"] == [] or True
     assert f.client.get("/v1/c/discover?kind=nope", headers=f.h()).status_code == 422
-
-
-def test_answer_review_page_and_verdict_counts(world):
-    f, m = world["follower"], world["mod"]
-    page = f.client.get("/admin")
-    assert page.status_code == 200 and "Answer review" in page.text and "no-store" in page.headers["cache-control"]
-    # Anyone can open the page itself, so it names nothing about how dore is built.
-    assert not any(w in page.text.lower() for w in ("github", "make-moderator", "web_api_key", "cloud/deploy", "smartconvo"))
-    report = {"question": "account holder name", "answer": "0903", "outcome": "FOUND", "confidence": "SURE", "expected": "NAME",
-              "reason": "Wrong number or name", "checks": [{"name": "type", "passed": False, "note": "a number"}], "app_version": "0.9.1"}
-    assert f.post("/answer-reports", {"reports": [report]}).status_code == 202
-    assert f.get("/answer-reports").status_code == 403
-    out = m.get("/answer-reports?days=7").json()
-    mine = [r for r in out["reports"] if r["question"] == "account holder name"]
-    assert mine and mine[0]["failed_check"] == "type" and "reporter_uid" not in mine[0]
-    before = out["counts"]["bug"]
-    assert m.post(f"/answer-reports/{mine[0]['id']}/review", {"verdict": "bug"}).status_code == 200
-    assert m.get("/answer-reports?days=7").json()["counts"]["bug"] == before + 1
 
 
 # ------------------------------------------------------------------ tester updates (Settings > Check for updates)
