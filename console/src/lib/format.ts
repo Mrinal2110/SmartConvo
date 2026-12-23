@@ -40,6 +40,8 @@ const TYPES: Record<string, string> = {
   "application/pdf": "PDF", "text/plain": "Text", "image/jpeg": "Picture", "image/png": "Picture",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "PowerPoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.slideshow": "PowerPoint",
 };
 export const fileType = (kind: string | null, mime: string | null | undefined) => (kind === "text" ? "Text" : TYPES[mime ?? ""] ?? "File");
 /** "1 report", "2 reports". */

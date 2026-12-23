@@ -71,6 +71,9 @@ class OpenPostTest {
         post("w", "Kabir Sethi", "Split a bill with friends.", "file", "<h1>Hi</h1>".toByteArray(), file(0, "Split the bill", "text/html")),
     )
 
+    private val slides = java.io.File("../testdata/slides/deck.pptx").readBytes()
+    private var onHome = posts
+
     private fun hasLabel(label: String) = SemanticsMatcher(label) { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
     private fun wait(times: Int = 10) = repeat(times) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(8) }
     private fun shot(name: String) { rule.onRoot().captureRoboImage("build/screens/open/$name.png") }
@@ -89,15 +92,16 @@ class OpenPostTest {
                 override fun close() {}
             }
         }
-        Api.fakeBytes = { url -> if (url.endsWith("1")) painting else ByteArray(4) }
+        Api.fakeBytes = { url -> if (url.endsWith("1")) painting else if (url.endsWith("s")) slides else ByteArray(4) }
         Api.fake = { method, path, _ ->
             asked += "$method $path"
             when {
                 path.startsWith("/app/look") -> JSONObject().put("home", JSONObject()).put("plan", JSONObject().put("premium_gate", true).put("details", true).put("community", true).put("preview_posts", 20))
-                path.startsWith("/posts") -> JSONObject().put("items", JSONArray(posts))
+                path.startsWith("/posts") -> JSONObject().put("items", JSONArray(onHome))
                 path == "/publications/a/download" -> JSONObject().put("kind", "text").put("text", story.decodeToString()).put("sha256", sha(story))
                 path == "/publications/b/download" -> JSONObject().put("kind", "file").put("url", "https://x/0").put("sha256", sha(ByteArray(4)))
                 path == "/publications/b/download?file=1" -> JSONObject().put("url", "https://x/1").put("sha256", sha(painting)).put("title", "Two boats at dusk").put("mime", "image/png")
+                path == "/publications/s/download" -> JSONObject().put("kind", "file").put("url", "https://x/s").put("sha256", sha(slides)).put("mime", PPTX)
                 path.startsWith("/people/") -> JSONObject().put("username", path.removePrefix("/people/").substringBefore('/')).put("name", "x").put("bio", "I post a short story every Friday.").put("you_follow", method == "PUT")
                 else -> JSONObject()
             }
@@ -142,6 +146,21 @@ class OpenPostTest {
         assertTrue(Saves.has("b", 1))
         shot("all-downloaded")
         rule.onNodeWithText("All downloaded").assertExists()
+    }
+
+    /** A PowerPoint file opens as its slides, wide and one beside the other, with their design. */
+    @Test fun aPowerPointOpensAsItsSlides() {
+        onHome = listOf(post("s", "Ananya Rao", "Our first deck.", "file", slides, file(0, "A quieter way to share work", PPTX)))
+        show(); open("Details of A quieter way to share work"); wait(30)
+        rule.onNodeWithText("1 of 6").assertExists()
+        rule.onNodeWithText("6 slides", substring = true).assertExists()
+        rule.onNodeWithContentDescription("A quieter way to share work, slide 1. A quieter way\nto share work", substring = true).assertExists()
+        shot("slides-small")
+        rule.onNodeWithContentDescription("Full screen").performClick(); wait(30)
+        shot("slides-full")
+        rule.onRoot().performTouchInput { swipe(center.copy(x = right * 0.9f), center.copy(x = right * 0.1f), 200) }; wait(30)
+        rule.onNodeWithText("2 of 6").assertExists()
+        shot("slides-full-2")
     }
 
     @Test fun followAndClose() {

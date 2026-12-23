@@ -102,7 +102,7 @@ internal fun NoteCard(n: Note, replyBox: (@Composable () -> Unit)? = null) {
 internal fun fileName(p: Publication): String {
     val ext = when (p.mime) {
         "application/pdf" -> "pdf"; "text/plain" -> "txt"; "image/jpeg" -> "jpg"; "image/png" -> "png"
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"; else -> "bin"
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"; PPTX -> "pptx"; PPSX -> "ppsx"; else -> "bin"
     }
     return p.title.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().take(80) + "." + ext
 }

@@ -208,10 +208,15 @@ internal fun extOf(kind: String, mime: String?): String {
 /** A post's files, main file first; an older cloud (no list) or a text update is one file. */
 internal fun filesOf(p: Publication): List<PostFile> = p.files.ifEmpty { listOf(PostFile(0, p.title, p.mime, p.size, p.pages)) }
 
+/** PowerPoint files, to edit and to show. */
+internal const val PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+internal const val PPSX = "application/vnd.openxmlformats-officedocument.presentationml.slideshow"
+
 /** The ending a file of this type has, as the cloud's own list (rules.MIME) has it. */
 internal fun endingOf(mime: String?): String = when (mime) {
     "application/pdf" -> "pdf"; "text/plain" -> "txt"; "image/jpeg" -> "jpg"; "image/png" -> "png"; "image/webp" -> "webp"; "image/gif" -> "gif"
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
+    PPTX -> "pptx"; PPSX -> "ppsx"
     "text/html" -> "html"; "text/x-python" -> "py"; "text/javascript", "application/javascript" -> "js"; "text/css" -> "css"
     "application/json" -> "json"; "text/markdown" -> "md"; else -> "bin"
 }

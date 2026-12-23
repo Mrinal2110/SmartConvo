@@ -201,3 +201,29 @@ def test_a_post_is_not_refused_because_its_push_is_busy(post, monkeypatch):
 
     monkeypatch.setattr(api, "_fs", Busy)
     post["make"]()
+
+
+def _pptx(slides: dict[int, str], extra: tuple[str, ...] = ()) -> bytes:
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("ppt/presentation.xml", "<p:presentation/>")
+        z.writestr("ppt/notesSlides/notesSlide1.xml", "<a:p><a:t>only for me</a:t></a:p>")
+        for n, xml in slides.items():
+            z.writestr(f"ppt/slides/slide{n}.xml", xml)
+        for name in extra:
+            z.writestr(name, b"x")
+    return raw.getvalue()
+
+
+def test_powerpoint_is_a_known_kind():
+    kind = next(m for m, k in rules.MIME.items() if k == "pptx")
+    data = _pptx({10: "<p:sld><a:p><a:t>Last</a:t></a:p></p:sld>",
+                  1: "<p:sld><p:pic/><a:tbl></a:tbl><a:p><a:t>Tea</a:t><a:t> &amp; ginger</a:t></a:p><a:p><a:t>Ten days</a:t></a:p></p:sld>",
+                  2: '<p:sld show="0"><a:p><a:t>Hidden slide</a:t></a:p></p:sld>'})
+    assert rules.sniff(data, kind)
+    # In the order of the slides, without the hidden one and without the speaker's notes.
+    assert [(b["page"], b["text"]) for b in rules.extract_blocks(data, kind)] == [(1, "Tea & ginger"), (1, "Ten days"), (10, "Last")]
+    assert rules.file_facts(data, kind) == {"tables": 1, "pictures": 1}
+    assert not rules.sniff(_docx("<w:p/>"), kind)
+    assert not rules.sniff(_pptx({1: "<p:sld/>"}, ("ppt/vbaProject.bin",)), kind)
+    assert not rules.sniff(data, DOCX)

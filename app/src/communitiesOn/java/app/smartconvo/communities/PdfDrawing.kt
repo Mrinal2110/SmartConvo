@@ -96,6 +96,10 @@ class PdfDrawing : Service() {
 /** The pages of something drawn as pictures. */
 internal interface PagePictures {
     val count: Int
+    /** How high a page is next to its width, when it has a shape of its own; null for paper. */
+    val high: Float? get() = null
+    /** What is written on a page that has been drawn, for a screen reader. */
+    fun words(index: Int): String? = null
     /** The page [wide] pixels across, or null when it can't be drawn. */
     suspend fun page(index: Int, wide: Int): Bitmap?
     fun close()
