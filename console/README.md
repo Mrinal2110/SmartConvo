@@ -7,7 +7,7 @@ The staff-only web app for dore: people and access, reports, posts, app settings
 | Waiting (files dore can't understand, open reports, requests for the verified tick) | admin, moderator |
 | Waiting, break-out alarms (posted code that tried to leave its box) | admin |
 | Reports, Communities, Posts, Hashtags, From dore | admin, moderator |
-| People (give Community or the AI button to many people at once, groups, one person's account) | admin |
+| People (give Community to many people at once, groups, one person's account) | admin |
 | QR code (to install dore, how it spreads and where) | admin |
 | App controls, Switches, Policies | admin |
 | Numbers (opt-in usage counts) | admin, moderator |

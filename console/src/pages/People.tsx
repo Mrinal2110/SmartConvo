@@ -2,9 +2,9 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { useState } from "react";
 import { Drawer, Empty, Find, Head, KV, Loaded, Problem, Seg, Switch, useDesk, useSettled } from "../components/ui";
 import { del, get, post, put, qs } from "../lib/api";
-import { useAccess, useRoom, WHAT } from "../lib/desk";
+import { useAccess, useRoom } from "../lib/desk";
 import { num, plural, PLATFORM_LABEL, when } from "../lib/format";
-import type { AccessOptions, Group, GroupFull, Match, Matched, Page, Person, Platform, UserRow, What } from "../lib/types";
+import type { AccessOptions, Group, GroupFull, Match, Matched, Page, Person, Platform, UserRow } from "../lib/types";
 
 export function People({ find, group }: { find: string; group: string }) {
   const [part, setPart] = useState<"give" | "find">(find ? "find" : "give");
@@ -33,7 +33,7 @@ function Give({ saveTo }: { saveTo: string }) {
   const options = useQuery({ queryKey: ["access", "options"], queryFn: () => get<AccessOptions>("/access/options") });
   const groups = useGroups();
   const [on, setOn] = useState(true);
-  const [what, setWhat] = useState<What>("community");
+  const what = "community";
   const [by, setBy] = useState<Match["by"]>("filter");
   const [say, setSay] = useState<Say>({ order: "new", limit: 50, place: "", days: "", did: "", seed: 1 });
   const [paste, setPaste] = useState("");
@@ -75,8 +75,6 @@ function Give({ saveTo }: { saveTo: string }) {
     setBusy(false);
     if (ok) { clear(); setSave(""); setName(""); }
   };
-  const pickWhat = (v: string) => { setWhat(v as What); setPicked([]); reset(); };
-  const whats = <><option value="community">Community</option><option value="ai">the AI button</option></>;
   const verb = on ? "Give" : "Take", prep = on ? "to" : "from";
   return (
     <section>
@@ -86,7 +84,7 @@ function Give({ saveTo }: { saveTo: string }) {
       </div>
       {by === "filter" ? (
         <p className="say">
-          {verb} <select aria-label="What" value={what} onChange={(e) => pickWhat(e.target.value)}>{whats}</select> {prep}{" "}
+          {verb} Community {prep}{" "}
           <input aria-label="How many" type="text" inputMode="numeric" maxLength={3} value={say.limit || ""} onChange={(e) => change({ limit: Math.min(MAX, parseInt(e.target.value) || 0) })} />{" "}
           <select aria-label="Which" value={say.order} onChange={(e) => change({ order: e.target.value as Say["order"] })}>
             <option value="new">newest</option><option value="active">most active</option><option value="old">earliest</option><option value="random">random</option></select>{" "}
@@ -99,7 +97,7 @@ function Give({ saveTo }: { saveTo: string }) {
         </p>
       ) : (
         <>
-          <div className="bulk"><span>{verb}</span><select className="f" aria-label="What" style={{ width: 180 }} value={what} onChange={(e) => pickWhat(e.target.value)}>{whats}</select><span>{prep} these people</span></div>
+          <div className="bulk"><span>{verb} Community {prep} these people</span></div>
           {by === "list" ? (
             <label className="lb">Emails or usernames, in any order<textarea className="f" rows={4} spellCheck={false} value={paste} onChange={(e) => { setPaste(e.target.value); reset(); }} /></label>
           ) : (
@@ -119,7 +117,7 @@ function Give({ saveTo }: { saveTo: string }) {
             people.length > go.length && `${people.length - go.length} left out`,
             by === "list" && !!match?.already && `${num(match.already)} ${on ? "already have it" : "don’t have it"}`,
             by === "list" && list.length > MAX && `only the first ${MAX} are read`,
-            on && what === "community" && !!late && `${num(late)} get in once they give their details`,
+            on && !!late && `${num(late)} get in once they give their details`,
           ].filter(Boolean).join(" · ")}</span>
           {by === "filter" && say.order === "random" && <button className="link" onClick={() => change({ seed: say.seed + 1 })}>Pick others</button>}
           {by !== "filter" && !!people.length && <button className="link" onClick={clear}>Start over</button>}
@@ -151,7 +149,7 @@ function Suggestions({ people, pick }: { people: Person[]; pick: (p: Person) => 
 
 // ------------------------------------------------------------------ groups
 
-type Change = { community?: boolean; ai?: boolean; remove_uids?: string[] };
+type Change = { community?: boolean; remove_uids?: string[] };
 function useGroupChange() {
   const { act } = useDesk();
   return (id: string, body: Change, done: string) => {
@@ -159,10 +157,10 @@ function useGroupChange() {
     return act(async () => { undo = (await put<{ undo: string }>(`/access/groups/${id}`, body)).undo; }, done, () => post("/access/undo", { undo }));
   };
 }
-function GroupSwitch({ g, what }: { g: Group; what: What }) {
+function GroupSwitch({ g }: { g: Group }) {
   const change = useGroupChange();
-  return <Switch label={`${what === "ai" ? "AI button" : "Community"} for ${g.name}`} on={what === "ai" ? g.ai : g.community}
-    onChange={(on) => change(g.id, { [what]: on }, `${on ? "Gave" : "Took"} ${WHAT[what]} ${on ? "to" : "from"} ${g.name}, ${plural(g.count, "person", "people")}`)} />;
+  return <Switch label={`Community for ${g.name}`} on={g.community}
+    onChange={(on) => change(g.id, { community: on }, `${on ? "Gave" : "Took"} Community ${on ? "to" : "from"} ${g.name}, ${plural(g.count, "person", "people")}`)} />;
 }
 
 function Groups() {
@@ -173,11 +171,11 @@ function Groups() {
       <div className="sh"><h2>Groups</h2><span className="meta">Turn a whole round of testers on or off</span></div>
       <Loaded q={q}>
         {q.data?.items.length ? <>
-          <div className="grps"><div className="gh meta" aria-hidden="true"><span /><span>Community</span><span>AI button</span></div></div>
+          <div className="grps"><div className="gh meta" aria-hidden="true"><span /><span>Community</span></div></div>
           <ul className="grps">{q.data.items.map((g) => (
             <li key={g.id}><div><button className="link" onClick={() => open({ kind: "group", id: g.id })}>{g.name}</button><br />
               <span className="meta">{plural(g.count, "person", "people")}</span></div>
-              <GroupSwitch g={g} what="community" /><GroupSwitch g={g} what="ai" /></li>
+              <GroupSwitch g={g} /></li>
           ))}</ul></> : <Empty>Choose people above and save them as a group.</Empty>}
       </Loaded>
     </section>
@@ -192,7 +190,7 @@ export function GroupDrawer({ id, onClose }: { id: string; onClose: () => void }
   const g = q.data;
   const remove = () => ask({
     title: `Delete ${g!.name}?`, yes: "Delete", stop: true,
-    body: "The people stay. Anyone who had Community or the AI button only through this group loses it.",
+    body: "The people stay. Anyone who had Community only through this group loses it.",
     run: async () => {
       let undo = "";
       const ok = await act(async () => { undo = (await del<{ undo: string }>(`/access/groups/${id}`)).undo; }, `Deleted the group ${g!.name}`, () => post("/access/undo", { undo }));
@@ -203,8 +201,7 @@ export function GroupDrawer({ id, onClose }: { id: string; onClose: () => void }
   return (
     <Drawer title={g?.name ?? "Group"} sub={g && plural(g.count, "person", "people")} onClose={onClose}>
       <Loaded q={q}>{g && <>
-        <div className="gates"><h3>Community</h3><GroupSwitch g={g} what="community" /></div>
-        <div className="gates"><h3>AI button</h3><GroupSwitch g={g} what="ai" /></div>
+        <div className="gates"><h3>Community</h3><GroupSwitch g={g} /></div>
         <div>
           <h3>People</h3>
           {g.people.length ? <><p className="meta">Tap a name to take that person out of the group.</p>

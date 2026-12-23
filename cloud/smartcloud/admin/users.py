@@ -58,7 +58,6 @@ def row(record, profile: dict, staff_doc: dict | None, known: dict | None = None
         # Whether they gave the details that open Home, and whether an admin let them into Community.
         "details_given": bool((profile.get("registration") or {}).get("completed_at")),
         "community": admin or access.allowed(profile, "community", known),
-        "ai": admin or access.allowed(profile, "ai", known),
         "came_by": profile.get("came_by"),
         **{k: v for k, v in grants.person("", profile).items() if k in ("name", "username", "place")},
         # My Space, as totals only: the app never sends file names or text.

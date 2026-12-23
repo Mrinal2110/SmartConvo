@@ -56,7 +56,7 @@ def test_a_post_needs_only_a_description_and_a_file(school):
 
 
 def test_publishing_answers_with_the_words_it_found(school):
-    assert school["sci"]["hashtags"] == ["science", "study notes"]  # from the shared list only
+    assert school["sci"]["hashtags"] == ["science", "study notes"]  # from the shared list only, best first
     assert school["sci"]["keywords"]
     found = school["visitor"].get("/posts", params={"keywords": "chlorophyll"}).json()["items"]
     assert school["sci"]["id"] in [i["id"] for i in found]
@@ -281,8 +281,10 @@ def test_files_are_saved_and_counted_one_by_one(school):
     assert [f["views"] for f in fan.get(f"/publications/{pid}").json()["publication"]["files"]] == [0, 1]
 
 
-def test_the_picker_shows_the_shared_list_in_groups(school):
+def test_the_picker_shows_the_shared_list_in_groups(school, monkeypatch):
+    from types import SimpleNamespace
     from smartcloud.communities import hashtags, tagstore
+    monkeypatch.setattr(tagstore, "time", SimpleNamespace(monotonic=lambda: 5.0))  # a server started 5 seconds ago
     db, fan = school["be"].db, school["fan"]
     db.collection("hashtags").document("recipes").set({"tag": "recipes", "pinned": True}, merge=True)
     db.collection("hashtags").document("games").set({"tag": "games", "hidden": True}, merge=True)
@@ -293,6 +295,7 @@ def test_the_picker_shows_the_shared_list_in_groups(school):
     assert "uses" not in str(fan.get("/hashtags").json())  # the numbers stay in the console
     for t in ("recipes", "games"):
         db.collection("hashtags").document(t).delete()
+    tagstore.forget_hidden()
     tagstore.forget_hidden()
 
 

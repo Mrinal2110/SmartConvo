@@ -1686,19 +1686,7 @@ def app_look(c: Caller = Depends(caller)) -> dict:
     access.register(db, c, me)
     admin = _dore_admin(db, c)
     return {"home": config.get("home"), "plan": access.plan(me, admin, db),
-            "ink": _ink_for(db, me, admin), "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat")}
-
-
-def _ink_for(db, me: dict, admin: bool) -> dict | None:
-    """The AI ink button's settings, for DoRe admins and the people Console allows (one by one, in a group, or on the
-    older list of usernames); None hides the button."""
-    from . import access
-    ink = config.get("ink_button")
-    if not ink["enabled"]:
-        return None
-    listed = (me.get("username") or "").lower() in ink["allow_usernames"] and (me.get("ai_access") or {}).get("on") is not False
-    return {k: v for k, v in ink.items() if k != "allow_usernames"} \
-        if admin or listed or access.allowed(me, "ai", access.groups(db)) else None
+            "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat")}
 
 
 def _dore_admin(db, c: Caller) -> bool:
