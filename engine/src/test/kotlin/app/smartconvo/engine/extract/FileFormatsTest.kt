@@ -3,10 +3,6 @@ package app.smartconvo.engine.extract
 import app.smartconvo.engine.BlockKind
 import app.smartconvo.engine.DocFormat
 import app.smartconvo.engine.ExtractedDocument
-import app.smartconvo.engine.library.InMemoryStore
-import app.smartconvo.engine.library.Library
-import app.smartconvo.engine.qa.AnswerEngine
-import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -22,12 +18,6 @@ class FileFormatsTest {
     private fun read(name: String): ExtractedDocument = Importer.extract(name, bytes(name), null)
     private fun cell(doc: ExtractedDocument, header: String, row: Int) =
         doc.blocks.first { it.kind == BlockKind.CELL && it.header == header && it.locator.row == row }.text
-
-    private fun ask(name: String, q: String): String {
-        val l = Library("personal", InMemoryStore())
-        l.add(read(name))
-        return AnswerEngine(l, { LocalDate.of(2026, 12, 18) }).ask(q).display
-    }
 
     // ------------------------------------------------------------------ Excel number formats
 
@@ -68,12 +58,6 @@ class FileFormatsTest {
         assertEquals("15000000000", f.format("1.5E+10", "0.00E+00")) // scientific falls back to General
         assertEquals("12345678901", f.format("12345678901", null))
         assertEquals("not a number", f.format("not a number", "0.00"))
-    }
-
-    @Test fun `a question about a formatted date gets the date, not a serial number`() {
-        val a = ask("formats.xlsx", "when was the rent paid")
-        assertTrue("1 Nov 2023" in a, a)
-        assertTrue("45231" !in a, a)
     }
 
     // ------------------------------------------------------------------ Word page numbers
@@ -142,11 +126,6 @@ class FileFormatsTest {
         assertEquals(DocFormat.RTF, FormatDetector.detect(rtf.toByteArray(), "note.txt"))
     }
 
-    @Test fun `rtf question is answered`() {
-        val a = ask("policy.rtf", "how many days of paid leave")
-        assertTrue("24" in a, a)
-    }
-
     // ------------------------------------------------------------------ old Office files
 
     @Test fun `old word doc reads text and tables`() {
@@ -177,8 +156,7 @@ class FileFormatsTest {
         assertEquals("₹45,000.50", cell(doc, "Amount", 1))
         assertEquals("Rent", cell(doc, "Item", 1))
         assertEquals(2, doc.blocks.first { it.text == "Notes" }.locator.page) // second sheet
-        val a = ask("formats.xls", "what is the amount for internet")
-        assertTrue("1,199" in a, a)
+        assertTrue(doc.blocks.any { "1,199" in it.text })
     }
 
     @Test fun `old powerpoint ppt reads slides in order with titles`() {
@@ -189,8 +167,7 @@ class FileFormatsTest {
         assertEquals(BlockKind.HEADING, doc.blocks.first { it.text == "Funding" }.kind)
         assertEquals(2, doc.blocks.first { it.text.startsWith("We are raising") }.locator.page)
         assertTrue("Contact: hello@greenleaf.example" in texts) // a text box, not a placeholder
-        val a = ask("deck.ppt", "who founded it")
-        assertTrue("Kavya Rao" in a, a)
+        assertTrue(texts.any { "Kavya Rao" in it })
     }
 
     @Test fun `damaged old office files are refused with a message`() {

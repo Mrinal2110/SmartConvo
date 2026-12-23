@@ -1,3 +1,0 @@
-word-families.txt.gz: synonym groups derived from Open English WordNet (https://github.com/globalwordnet/english-wordnet),
-CC BY 4.0, itself derived from Princeton WordNet 3.0 (WordNet License, Princeton University). Trimmed to single words in
-each word's two most common senses, plus a hand-written list of everyday business and document words (DORE, same licence as the app).

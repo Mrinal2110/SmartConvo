@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.smartconvo.R
 import app.smartconvo.engine.DocumentRevision
-import app.smartconvo.engine.qa.AnswerEngine
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.CommunitiesHost
@@ -211,7 +210,7 @@ private class OpenFile(arg: String) {
     /** The passage a line of Activity is about: the reader opens there with its comments up. */
     val passage = arg.split('|').getOrNull(2)?.ifBlank { null }
     var post by mutableStateOf(Seen.publications[pid])
-    var doc by mutableStateOf<Pair<DocumentRevision, AnswerEngine>?>(null)
+    var doc by mutableStateOf<DocumentRevision?>(null)
     var error by mutableStateOf<String?>(null)
     var tries by mutableIntStateOf(0)
 
@@ -250,29 +249,10 @@ private fun Opening(o: OpenFile, back: () -> Unit) {
 internal fun ReadPage(host: CommunitiesHost, arg: String) {
     val o = rememberOpenFile(arg)
     val p = o.post
-    val doc = o.doc?.first
+    val doc = o.doc
     if (p == null || doc == null) Opening(o, host.back) else Reader(p, o.file, doc, 0, host.back, o.passage)
 }
 
-/**
- * A bookmarked file opened from My Space, by "post|file": its chat, as for any My Space file, with Read at the top.
- * dore answers from the copy in memory. When the owner doesn't allow asking, it opens in the reader instead.
- */
+/** A bookmarked file opened from My Space, by "post|file": the reader, as for any My Space file. */
 @Composable
-internal fun SavedFilePage(host: CommunitiesHost, arg: String) {
-    val o = rememberOpenFile(arg)
-    val p = o.post
-    val open = o.doc
-    var privately by remember { mutableStateOf<String?>(null) }
-    if (p == null || open == null) { Opening(o, host.back); return }
-    if (!p.allowAsk) { Reader(p, o.file, open.first, 0, host.back); return }
-    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-        Box(Modifier.padding(horizontal = 20.dp)) {
-            KitTop(o.name, host.back, subtitle = p.communityName) { KitIconButton(R.drawable.nk_read, "Read") { host.open("read", arg) } }
-        }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
-            AskInMemory(p, open.first, open.second) { privately = it }
-        }
-    }
-    privately?.let { q -> AskPublisherDialog(Link(p.id, "", p.sha256, p.title, p.communityName), q) { privately = null } }
-}
+internal fun SavedFilePage(host: CommunitiesHost, arg: String) = ReadPage(host, arg)

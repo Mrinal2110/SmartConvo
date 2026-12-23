@@ -36,7 +36,7 @@ private class Slide(val title: String, val body: String, val icon: Int)
 
 // Community is not named here: it stays out of sight until an admin opens it for someone.
 private val SLIDES = listOf(
-    Slide("Ask your files anything", "PDFs, Word, sheets and slides. dore answers with the exact passage, and lights it up on the page behind the chat.", app.smartconvo.R.drawable.nk_chat),
+    Slide("All your files, easy to read", "PDFs, Word, sheets, slides and books open in one place. Read them, or listen while dore reads them aloud.", app.smartconvo.R.drawable.nk_read),
     Slide("Your files stay on this phone", "My Space is yours alone. dore reads your files on the phone, with no internet needed. Nothing leaves the phone unless you choose to share it.", app.smartconvo.R.drawable.nk_stack),
     Slide("Pick what you care about", "Choose ${Keywords.MIN} to ${Keywords.MAX} hashtags. Posts that carry them come to your Home. Your hashtags stay on this phone.", app.smartconvo.R.drawable.nk_tag),
 )

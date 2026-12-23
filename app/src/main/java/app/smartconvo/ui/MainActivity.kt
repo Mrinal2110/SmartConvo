@@ -101,8 +101,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.smartconvo.engine.AnswerRecord
-import app.smartconvo.engine.Citation
 
 internal val SHEET_SHAPE = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 internal val MIMES = arrayOf(
@@ -125,7 +123,7 @@ internal val PICK_MIMES = MIMES
 /** Actions the screen headers share: the add sheet, Settings, and moving between places. */
 internal class Shell(
     val onAdd: () -> Unit, val onSettings: () -> Unit,
-    val onLibrary: () -> Unit = {}, val onChat: () -> Unit = {}, val onCommunities: () -> Unit = {},
+    val onLibrary: () -> Unit = {}, val onCommunities: () -> Unit = {},
     /** The avatar: the Profile (kit 07) when Community is built in, otherwise Settings. */
     val onProfile: () -> Unit = onSettings,
     /** The one Search page. */
@@ -138,8 +136,6 @@ internal val LocalShell = staticCompositionLocalOf { Shell({}, {}) }
 /** What the Communities screens may do in the rest of the app (the module itself is behind a build flag). */
 class CommunitiesHost(
     val vm: AppViewModel,
-    val openChat: (docId: String) -> Unit,
-    val openDocument: (docId: String) -> Unit,
     val back: () -> Unit,
     /** Opens a Community page full screen on the app's back stack (route name and its argument). */
     val open: (route: String, arg: String) -> Unit = { _, _ -> },
@@ -234,67 +230,4 @@ internal fun AddChoice(icon: Int, title: String, subtitle: String, onClick: () -
         }
     }
     Hairline()
-}
-
-// ------------------------------------------------------------------------------------------ evidence
-
-/** Slide-up sheet with the exact source passages (highlighted) and any calculation. */
-@Composable
-fun EvidenceSheet(vm: AppViewModel, a: AnswerRecord, onClose: () -> Unit = {}, onShow: (Citation) -> Unit = {}) {
-    val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Evidence", style = Type.title, modifier = Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(kit(app.smartconvo.R.drawable.nk_close), "Close evidence", tint = Muted) }
-        }
-        // The document's name once, not on every source line.
-        a.citations.map { it.docName }.distinct().singleOrNull()?.let { name ->
-            Text(name.substringBeforeLast('.').replace('_', ' '), fontSize = 13.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.height(6.dp))
-        val manyDocs = a.citations.map { it.docId }.distinct().size > 1
-        a.citations.forEachIndexed { i, c -> SourcePassage(vm, c, Accents[i % Accents.size], manyDocs) { onShow(c) } }
-        if (a.calculation.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Text("Calculation", fontWeight = FontWeight.SemiBold)
-            a.calculation.forEach { Text("• $it", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 4.dp)) }
-        }
-        if (a.isIdentifier && a.rawValue != null) {
-            OutlinedButton(onClick = { copy(context, a.rawValue!!) }, modifier = Modifier.padding(top = 12.dp)) { Text("Copy ${a.rawValue}") }
-        }
-    }
-}
-
-@Composable
-private fun SourcePassage(vm: AppViewModel, c: Citation, accent: Color, manyDocs: Boolean, onShow: () -> Unit) {
-    // Revalidate: a citation whose revision was replaced or deleted is shown as stale.
-    val current = vm.blockText(c.docId, c.revision, c.blockOrdinal)
-    Column(Modifier.padding(vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-            Spacer(Modifier.width(8.dp))
-            val where = if (manyDocs) "${c.docName.substringBeforeLast('.').replace('_', ' ')} · ${c.shortLabel()}" else c.shortLabel()
-            Text(where, fontSize = 12.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (current != null) TextButton(onClick = onShow) { Text("Show in document", fontSize = 12.sp) }
-        }
-        Spacer(Modifier.height(8.dp))
-        if (current == null) {
-            Text("This source was replaced or removed. Ask again to use the current documents.", color = Danger)
-        } else {
-            val text = buildAnnotatedString {
-                append(current.substring(0, c.start))
-                withStyle(SpanStyle(background = Yellow, color = OnAccent, fontWeight = FontWeight.SemiBold)) { append(current.substring(c.start, c.end)) }
-                append(current.substring(c.end))
-            }
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card2).padding(14.dp)) {
-                Text(text, fontSize = 15.sp, lineHeight = 22.sp)
-            }
-        }
-    }
-}
-
-internal fun copy(context: Context, value: String) {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("DoRe value", value))
-    Toast.makeText(context, "Copied $value", Toast.LENGTH_SHORT).show()
 }
