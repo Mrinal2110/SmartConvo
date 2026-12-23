@@ -1426,6 +1426,8 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
         if before == "hidden":
             after = live
         ref.update({"status": after, "reports": 0})
+    if body.target == "publication" and before == "hidden" and after == "private":  # hiding it had left it in the page's count
+        db.collection("communities").document(cur["community_id"]).update({"publications": fs.Increment(-1)})
     if body.target == "publication" and (before == "ready") != (after == "ready") and cur.get("hashtags"):
         # Hashtag counts follow live uploads: down when one is taken down, up again when it's restored.
         from . import tagstore
