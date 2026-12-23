@@ -449,6 +449,7 @@ def test_a_deep_dark_word_cannot_be_an_own_hashtag_yet(crowd):
     assert who.get("/me/hashtags").json()["items"] == []
 
 
+@emulated
 def test_two_hashtags_sent_at_once_still_stop_at_five(crowd):
     from concurrent.futures import ThreadPoolExecutor
     who = Account(crowd["client"], "rush", old=True)
