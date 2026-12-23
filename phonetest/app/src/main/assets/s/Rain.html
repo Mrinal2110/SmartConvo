@@ -1,0 +1,45 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width">
+<style>
+  body { margin: 0; overflow: hidden; background: #10243a }
+  p { position: fixed; left: 18px; bottom: 12px; margin: 0; font: 600 15px system-ui; color: #cfe6ff }
+</style>
+<canvas id="c"></canvas>
+<p>Tap anywhere to make a ripple</p>
+<script>
+  const g = c.getContext("2d");
+  const drops = [], rings = [];
+  const size = () => { c.width = innerWidth; c.height = innerHeight };
+  onresize = size;
+  size();
+  for (let i = 0; i < 70; i++)
+    drops.push({ x: Math.random(), y: Math.random(), v: .006 + Math.random() * .01 });
+  onpointerdown = e => rings.push({ x: e.clientX, y: e.clientY, r: 2 });
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function frame() {
+    g.clearRect(0, 0, c.width, c.height);
+    g.strokeStyle = "#7db7ee";
+    for (const d of drops) {
+      d.y += d.v;
+      if (d.y > 1) {
+        if (Math.random() < .2) rings.push({ x: d.x * c.width, y: c.height * (.7 + Math.random() * .3), r: 1 });
+        d.y = 0; d.x = Math.random();
+      }
+      g.beginPath();
+      g.moveTo(d.x * c.width, d.y * c.height);
+      g.lineTo(d.x * c.width, d.y * c.height + 13);
+      g.stroke();
+    }
+    for (const r of rings) {
+      r.r += .7;
+      g.globalAlpha = Math.max(0, 1 - r.r / 46);
+      g.beginPath();
+      g.ellipse(r.x, r.y, r.r, r.r * .4, 0, 0, 7);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    while (rings.length && rings[0].r > 46) rings.shift();
+    if (!calm) requestAnimationFrame(frame);
+  }
+  frame();
+</script>

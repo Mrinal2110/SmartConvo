@@ -1,0 +1,21 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width">
+<style>
+  body { margin: 0; padding: 18px; font: 16px system-ui; background: #fff4d6; color: #2b1a00 }
+  h1 { font-size: 21px; margin: 0 0 12px }
+  label { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 }
+  input { width: 96px; font: inherit; padding: 7px; border: 2px solid #2b1a00; border-radius: 9px; background: #fff; color: #2b1a00 }
+  output { display: block; margin-top: 14px; font-size: 32px; font-weight: 800 }
+</style>
+<h1>Split the bill</h1>
+<label>Bill, Rs. <input id="bill" type="number" value="1840"></label>
+<label>Friends <input id="who" type="number" value="4" min="1"></label>
+<output id="out"></output>
+<script>
+  const show = () => {
+    const each = bill.value / Math.max(1, who.value);
+    out.textContent = "Rs. " + each.toFixed(2) + " each";
+  };
+  bill.oninput = who.oninput = show;
+  show();
+</script>
