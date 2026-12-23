@@ -6,42 +6,15 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
-import app.smartconvo.ui.Card2
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val PICTURE_PX = 1600
 /** The cloud takes pictures up to 1.5 MB. */
 private const val PICTURE_MAX = 1_500_000
-
-/** A person's photo, cropped to 4:5 like every tall photo. */
-@Composable
-internal fun PersonPhoto(photo: Photo, name: String, modifier: Modifier = Modifier) {
-    var picture by remember(photo.at) { mutableStateOf<ImageBitmap?>(null) }
-    BoxWithConstraints(modifier.width(168.dp).aspectRatio(4f / 5f).clip(RoundedCornerShape(18.dp)).background(Card2)) {
-        val w = constraints.maxWidth; val h = constraints.maxHeight
-        LaunchedEffect(photo.at, w, h) { picture = runCatching { Seen.photo(photo, w, h) }.getOrNull() }
-        picture?.let { Image(it, "Photo of $name", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-    }
-}
 
 /**
  * The picked picture as the cloud wants it: turned the right way up, at most [PICTURE_PX] on its long side, a JPEG of

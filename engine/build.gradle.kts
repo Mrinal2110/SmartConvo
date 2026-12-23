@@ -34,8 +34,6 @@ tasks.withType<Test>().configureEach {
     systemProperty("smartconvo.probeQ", providers.gradleProperty("smartconvo.probeQ").getOrElse(""))
     systemProperty("smartconvo.debugPage", providers.gradleProperty("smartconvo.debugPage").getOrElse("1"))
     systemProperty("smartconvo.layout", providers.gradleProperty("smartconvo.layout").getOrElse(""))
-    // DoreDocTest can write each sample's DoRe JSON here for inspection.
-    systemProperty("smartconvo.doreOut", providers.gradleProperty("smartconvo.doreOut").getOrElse(""))
     testLogging.showStandardStreams = providers.gradleProperty("smartconvo.showTestOutput").isPresent
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

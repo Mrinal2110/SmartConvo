@@ -3,13 +3,11 @@ package app.smartconvo.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -31,42 +29,32 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.smartconvo.engine.library.Hashtags
 
 /**
- * Hashtags (were "keywords" until 19 Dec): what the person wants to see on Home. Home shows uploads that carry one
- * of them. They are saved on this phone; Home sends them to the cloud only to search uploads, and the cloud does not
- * keep them. The # list comes from the cloud ([cloud]: the most used hashtags in uploads, grouped by the kind of
- * community that uses them); before it arrives, or offline, the fixed [GROUPS] below. A person picks up to [MAX].
- * Stored folded, like the cloud's: lowercase, words joined by a space ("street food"); shown as #StreetFood.
+ * Hashtags: what the person wants to see on Home, which shows posts that carry one of them. They come from one short
+ * shared list, the same one posts are given ([Hashtags]). The person's picks are saved on this phone; Home sends them to
+ * the cloud only to find posts, and the cloud does not keep them. A person picks up to [MAX].
+ * Stored folded: lowercase, words joined by a space ("study notes"); shown as #StudyNotes.
  */
 object Keywords {
     const val MAX = 21
     /** Sign-up needs at least this many (round 1, Master 20 Dec), so Home has something to show from day one. */
     const val MIN = 7
-    val GROUPS: List<Pair<String, List<String>>> = listOf(
-        "Topics" to listOf("tech", "science", "farming", "education", "health", "policy", "finance", "jobs", "exams", "admissions", "scholarships", "research", "climate", "water", "roads", "housing", "transport", "energy", "tax", "budget", "law", "safety", "sports", "arts", "music", "history", "books", "library", "maths", "physics", "coding", "ai", "startups", "business", "environment", "tourism", "culture", "festivals", "events", "notices"),
-        "Farming & food" to listOf("seeds", "irrigation", "weather", "markets", "millets", "rice", "dairy", "fisheries", "organic", "recipes", "mangoes", "spices", "street food", "nutrition", "baking"),
-        "Places" to listOf("pune", "mumbai", "hyderabad", "chennai", "bengaluru", "delhi", "kerala", "texas", "austin", "dallas", "london", "dubai", "singapore", "toronto", "new york"),
-        "People & life" to listOf("students", "teachers", "parents", "children", "seniors", "women", "careers", "training", "internships", "volunteering", "mental health", "fitness", "cricket", "football", "yoga"),
-        "Work & money" to listOf("banking", "insurance", "pensions", "permits", "courts", "media", "news", "robotics", "space", "engineering", "medicine", "monsoon", "maps", "vaccines", "results"),
-    )
 
-    /** The cloud's popular hashtags by kind (Community fills it in); null until it has answered. */
-    var cloud by mutableStateOf<List<Pair<String, List<Pair<String, Int>>>>?>(null)
+    /** The cloud's copy of the list, without the ones an admin hid (Community fills it in); null until it has answered. */
+    var cloud by mutableStateOf<List<Pair<String, List<String>>>?>(null)
 
-    /** "street food" -> "#StreetFood". */
+    /** The list by group: the cloud's copy, else the one in the app. */
+    val groups: List<Pair<String, List<String>>> get() = cloud.orEmpty().filter { it.second.isNotEmpty() }.ifEmpty { Hashtags.groups }
+
+    /** "study notes" -> "#StudyNotes". */
     fun tag(k: String): String = "#" + k.split(' ', '-', '_').filter { it.isNotEmpty() }.joinToString("") { it.replaceFirstChar(Char::uppercaseChar) }
-
 }
 
-/** The kinds of community, as the # list groups them. */
-private val KIND_NAMES = mapOf("school" to "Schools", "government" to "Government", "company" to "Companies", "residents" to "Residents", "club" to "Clubs", "books" to "Books",
-    "society" to "Societies", "coaching" to "Coaching", "other" to "Other")
-
 /**
- * The hashtag picker: a search box, the ones you picked, then groups of chips (Schools, Books, Societies, Coaching,
- * Other, most used first; how many uploads carry each is shown only in DoRe Console), a count and the limit. Used on Home (#), in Settings and
- * at the end of the welcome guide.
+ * The hashtag picker: a search box, the ones you picked, then the list by group, a count and the limit. Used on Home (#),
+ * in Settings and at the end of the welcome guide.
  *
  * With [onDone] the picks are only kept when the tick at the top is tapped: closing the sheet leaves them as they were.
  * Without it (the welcome guide, which has its own button) every tap is kept at once through [onChange].
@@ -79,9 +67,6 @@ internal fun KeywordPicker(kept: List<String>, modifier: Modifier = Modifier, on
     val pick: (List<String>) -> Unit = if (onDone != null) { l -> draft = l } else onChange
     var find by remember { mutableStateOf("") }
     val want = find.trim().lowercase().removePrefix("#")
-    val fromCloud = Keywords.cloud
-    val groups: List<Pair<String, List<Pair<String, Int?>>>> = fromCloud?.filter { it.second.isNotEmpty() }?.map { (kind, tags) -> (KIND_NAMES[kind] ?: kind.replaceFirstChar(Char::uppercaseChar)) to tags.map { it.first to it.second } }
-        ?: Keywords.GROUPS.map { (g, l) -> g to l.map { it to null } }
     fun matches(k: String) = want.isEmpty() || k.contains(want) || k.replace(" ", "").contains(want.replace(" ", ""))
     Column(modifier) {
         // The title, the count and the tick stay put while the hashtags scroll.
@@ -90,13 +75,13 @@ internal fun KeywordPicker(kept: List<String>, modifier: Modifier = Modifier, on
             Text("${picked.size}/${Keywords.MAX}", color = Muted, fontSize = 14.sp)
             if (onDone != null) KitIconButton(app.smartconvo.R.drawable.nk_check, "Save hashtags") { onDone(draft) }
         }
-        Text("Uploads that carry them come to Home. Saved on this phone; used only to find uploads.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("Posts that carry them come to Home. Saved on this phone; used only to find posts.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
         KitField(find, { find = it.take(40) }, "Find a hashtag", Modifier.padding(top = 12.dp))
         Column(Modifier.verticalScroll(rememberScrollState())) {
             @Composable
-            fun Chips(list: List<Pair<String, Int?>>) {
+            fun Chips(list: List<String>) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    list.forEach { (k, _) ->
+                    list.forEach { k ->
                         val on = k in picked
                         val full = !on && picked.size >= Keywords.MAX
                         Row(
@@ -113,14 +98,38 @@ internal fun KeywordPicker(kept: List<String>, modifier: Modifier = Modifier, on
                 }
             }
             val mine = picked.filter(::matches)
-            if (mine.isNotEmpty()) { Overline("Yours"); Chips(mine.map { it to null }) }
+            if (mine.isNotEmpty()) { Overline("Yours"); Chips(mine) }
             var any = mine.isNotEmpty()
-            groups.forEach { (group, list) ->
-                val shown = list.filter { (k, _) -> k !in picked && matches(k) }
+            Keywords.groups.forEach { (group, list) ->
+                val shown = list.filter { k -> k !in picked && matches(k) }
                 if (shown.isNotEmpty()) { any = true; Overline(group); Chips(shown) }
             }
             if (!any && want.isNotEmpty()) Text("No hashtag like \"${find.trim()}\" yet.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+/**
+ * The hashtags of a post being written: dore's suggestions first, and the whole list behind "More hashtags". A tap confirms
+ * one. Nothing is chosen by itself, and a post carries up to [Hashtags.MAX_ON_POST].
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PostHashtags(suggested: List<String>, picked: List<String>, onChange: (List<String>) -> Unit) {
+    var all by remember { mutableStateOf(false) }
+    @Composable
+    fun Chips(list: List<String>) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        list.forEach { k ->
+            val on = k in picked
+            KitChip(Keywords.tag(k), on) { if (on) onChange(picked - k) else if (picked.size < Hashtags.MAX_ON_POST) onChange(picked + k) }
+        }
+    }
+    Overline("Hashtags")
+    Text("People find your post by these. Tap up to ${Hashtags.MAX_ON_POST}.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 10.dp))
+    if (all) Keywords.groups.forEach { (group, list) -> Overline(group); Chips(list) }
+    else {
+        Chips((picked + suggested).distinct())
+        QuietButton("More hashtags", Modifier.padding(top = 10.dp)) { all = true }
     }
 }

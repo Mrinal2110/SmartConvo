@@ -19,7 +19,6 @@ The active work is the **document-reading engine** on branch **`claude/engine-le
 | `docs/ENGINE-TREE.md` | Every area, scores of the live app, main and this branch, what is missing |
 | `docs/LEARNING-LOG.md` | What each round taught |
 | `docs/QUESTION-PLAN.md` | Design for understanding the question first |
-| `docs/reports/` | The old-versus-now report for the owner |
 
 The live app is pre-release `dore-0.9.91-7b20bd3`. Merged into `main` but not released: medical, places, law and large tables (PR #61). Sections 1 to 7 describe the whole product; the branch table in section 5 is older.
 

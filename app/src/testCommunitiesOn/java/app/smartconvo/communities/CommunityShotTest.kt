@@ -1,13 +1,14 @@
 package app.smartconvo.communities
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onFirst
@@ -207,7 +208,7 @@ class CommunityShotTest {
     @Test fun r01HomeHashtags() { vm.updateKeywords(listOf("central limit theorem", "admissions")); shot("r01-home-hashtags", dark = false) { HomeFeed(host) } }
     @Test fun r02HomeNoHashtags() { vm.updateKeywords(emptyList()); shot("r02-home-no-hashtags", dark = false) { HomeFeed(host) } }
     @Test fun r03HashtagPicker() {
-        app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions" to 842, "exam timetable" to 611), "coaching" to listOf("jee mains" to 1204, "neet" to 990))
+        app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions", "exam timetable"), "coaching" to listOf("jee mains", "neet"))
         shot("r03-hashtag-picker", dark = false) { app.smartconvo.ui.KeywordPicker(listOf("admissions")) {} }
     }
     @Test fun r10Discover() = shot("r10-community-discover", dark = false) { CommunityHome(host) }
@@ -333,6 +334,18 @@ class CommunityShotTest {
         tap("Post"); rule.onNodeWithText("Add a file first").assertExists()
         org.junit.Assert.assertEquals("term 2-timetable", titleOf("term_2-timetable.pdf"))
     }
+    /** dore suggests hashtags from the shared list; a tap confirms one, and the rest of the list is one tap away. */
+    @Test fun n05PostHashtags() {
+        app.smartconvo.ui.Keywords.cloud = null
+        val file = Picked("Water_Cycle.pdf", "application/pdf", ByteArray(1), 1, emptyList(), "A tutorial.")
+        val suggested = suggestTags("", "A comic for the science exam", listOf(file))
+        org.junit.Assert.assertEquals(listOf("comics", "science", "exams"), suggested)
+        var picked by androidx.compose.runtime.mutableStateOf(emptyList<String>())
+        shot("n05-post-hashtags", dark = false) { androidx.compose.foundation.layout.Column { app.smartconvo.ui.PostHashtags(suggested, picked) { picked = it } } }
+        org.junit.Assert.assertEquals(emptyList<String>(), picked)
+        tap("#Comics"); org.junit.Assert.assertEquals(listOf("comics"), picked)
+        tap("More hashtags"); rule.onNodeWithText("Kinds of work", substring = true, ignoreCase = true).assertExists()
+    }
     // Each file of a post has its own bookmark, its own details, and Download only when the owner allows it.
     @Test fun f01HomeFileBookmarks() {
         Saves.use("a"); vm.updateKeywords(listOf("central limit theorem", "admissions"))
@@ -356,7 +369,7 @@ class CommunityShotTest {
     @Test fun f05MySpaceDark() { Saves.use("a"); shot("f05-my-space-dark", dark = true) { app.smartconvo.ui.SpaceScreen(vm) {} } }
     @Test fun f06HashtagTick() {
         var kept: List<String>? = null
-        app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions" to 842, "exam timetable" to 611), "coaching" to listOf("jee mains" to 1204, "neet" to 990))
+        app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions", "exam timetable"), "coaching" to listOf("jee mains", "neet"))
         shot("f06-hashtag-tick", dark = false) { app.smartconvo.ui.KeywordPicker(listOf("admissions"), androidx.compose.ui.Modifier.padding(20.dp), onDone = { kept = it }) }
         tap("#Neet"); org.junit.Assert.assertNull(kept)
         rule.onNodeWithContentDescription("Save hashtags").performClick()
@@ -368,7 +381,7 @@ class CommunityShotTest {
     @Test fun r24People() = shot("r24-people", dark = false) { PeoplePage(host, 2) }
     @Test fun r25Person() = shot("r25-person", dark = false) { PersonPage(host, "greenreader") }
     @Test fun r30SearchCommunity() {
-        app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions" to 842))
+        app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions"))
         shot("r30-search-community", dark = false) { CommunitySearchResults(host, "adm", withPeople = true) }
     }
 }
