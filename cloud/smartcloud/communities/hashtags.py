@@ -1,8 +1,8 @@
 """Hashtags: one shared list, the same for posting and for finding. The short part (hashtags.txt, each with the words
 that suggest it) is always shown; the longer part (hashtags-more.txt, names only) can be searched when posting, and
 readers see one of those once a post carries it. hashtags-dark.txt is never suggested ([DARK]). The phone suggests a few
-for a post; the person posting takes some out or types their own (Mrinal, 23 Dec). No hashtag is made up from a
-file's words: on 248 test files that gave 653 hashtags, 94% of them used on one file only.
+for a post; the person posting takes some out or types their own (Mrinal, 23 Dec). hashtags-same.txt has the words that
+mean one of the list, so #Tech and #Technology are one (Master, 23 Dec).
 
 Hashtags are stored folded (lowercase, words joined by one space: "study notes"); the phone writes #StudyNotes.
 The phone has the same list and the same rules (engine library/Hashtags.kt). Plain Python, no Firebase in it.
@@ -19,6 +19,7 @@ from . import rules
 
 MAX_ON_POST = 30  # what the phone picked (up to 8) and plenty of the person's own
 SUGGESTED = 3
+PICKED = 8        # what is picked for a new post, for the person to take out or add to
 DARK = False   # the dark side (hashtags-dark.txt): off until the owner decides on a light and dark feed
 
 _WORD = re.compile(r"[a-z0-9]+")
@@ -108,6 +109,29 @@ def _by_words() -> dict[str, str]:
 
 
 @lru_cache(maxsize=1)
+def same() -> dict[str, str]:
+    """{another word for it: hashtag}, from hashtags-same.txt, folded ("tech": "technology")."""
+    out: dict[str, str] = {}
+    for line in Path(__file__).with_name("hashtags-same.txt").read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("#"):
+            tag, _, others = line.partition(":")
+            out.update((o.strip(), tag.strip()) for o in others.split(","))
+    return out
+
+
+@lru_cache(maxsize=1)
+def _by_letters() -> dict[str, str]:
+    """Every hashtag of the list by its letters alone, however it is spaced, and by the words that mean it."""
+    out = {"".join(_words(o)): t for o, t in same().items()}
+    return out | {w.replace(" ", ""): t for w, t in _by_words().items()}
+
+
+def main_name(tag: str) -> str:
+    """The hashtag a word stands for: "tech" is "technology", "studynotes" is "study notes". Any other stays as it is."""
+    return _by_letters().get("".join(_words(tag))) or _by_letters().get("".join(_words("".join(tag.split())))) or tag
+
+
+@lru_cache(maxsize=1)
 def short() -> frozenset[str]:
     return frozenset(t for _, tags in _list() for t in tags)
 
@@ -136,8 +160,8 @@ def own(raw: list[str], hidden: frozenset[str] | set[str] = frozenset()) -> list
     out: list[str] = []
     for r in raw:
         spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(r).strip())
-        t = _by_words().get(" ".join(_words(spaced)))
-        if not t:
+        t = main_name(spaced)
+        if t not in _by_words().values():
             typed = fold(str(r))
             t = None if problem(typed) else typed
         if t and t not in hidden and t not in out:
@@ -195,11 +219,72 @@ def of_post(p: dict, blocks: list[dict], hidden: frozenset[str] | set[str] = fro
     the ones they confirmed or typed, or dore's own picks from it when none were."""
     mine = p.get("my_hashtag")
     listed = own([t for t in p.get("own_hashtags") or [] if t != mine], hidden) or pick(p.get("title", ""), p.get("description", ""), blocks, hidden)
-    return list(dict.fromkeys(([mine] if mine and mine not in hidden else []) + listed))[:MAX_ON_POST]
+    # Their own #tech stays theirs, and the post is found under #technology as well.
+    first = [t for t in (mine, main_name(mine)) if t not in hidden] if mine else []
+    return list(dict.fromkeys(first + listed))[:MAX_ON_POST]
 
 
 def search_words(words: list[str], tags: list[str]) -> list[str]:
     """What /posts searches: the post's words and its hashtags. A word that is also a hashtag of the short
     list counts only when the post carries that hashtag, so #History never brings up a post that merely says "history".
     Words of the longer list stay: there are too many, and a typed search for "india" should still find them."""
-    return list(dict.fromkeys([w for w in words if w not in short()] + tags))
+    return list(dict.fromkeys([w for w in words if w not in short() and same().get(w) not in short()] + tags))
+
+
+# What says nothing about a post's subject, beside rules.STOP: everyday words, and what buttons and code comments say.
+_PLAIN = frozenset("""across against almost along already although always among another anything around asked away back became began
+begin behind best better came cannot come comes different early enough ever everyone everything example far final find first five
+found four full gave give given goes going gone good great hand help here however important inside instead keep kept knew know known large
+last late later least left less let like line list little long look looked lot main maybe mean means menu mind need needs never new
+next nothing number often old open others part people perhaps place please point put quite rather really right said same saw say says second see seem seen
+set seven several show shown side six small some someone something sometimes soon start still sure take taken tell ten thing things think
+third thought three time times today together told took toward try turn type under unit upon use used user using usually value want wanted way
+week well went whether whole without word work world would write year years yesterday
+add app back button cancel check clear click close color colour copy data default delete demo done download drag drop edit element enter error
+file function height hello home image index info input item items key label link load loading login message mode mouse name none object off okay
+output pause play press ready reload remove reset result return row run save script search select selected send settings size step stop submit
+tap test text title toggle true false update view width window your undefined null var const class div span style html body head http https www com
+untitled document draft report figure table chapter slide""".split())
+
+
+def _telling(blocks: list[dict]) -> list[str]:
+    """The words a text keeps coming back to, the most used first: at least three times, and not only in one paragraph when
+    there are many."""
+    n: dict[str, int] = {}
+    seen: dict[str, str] = {}
+    where: dict[str, int] = {}
+    total = 0
+    for b in blocks:
+        ws = [w for w in rules._WORD.findall(rules._fold(_LINK.sub(" ", str(b.get("text", ""))))) if w.isascii()]
+        total += len(ws)
+        for w in ws:
+            s = _singular(w)
+            if len(s) >= 4 and not any(c.isdigit() for c in s) and not {w, s} & (rules.STOP | _PLAIN):
+                n[s] = n.get(s, 0) + 1
+                seen.setdefault(s, w)
+        for s in {_singular(w) for w in ws}:
+            where[s] = where.get(s, 0) + 1
+    least = max(3, total // 1000)
+    return [seen[s] for s in sorted(n, key=lambda s: (-n[s], s)) if n[s] >= least and (len(blocks) < 8 or where[s] > 1)]
+
+
+CODE_PIN = ("technology", "code")  # every code pin starts with these (Master, 23 Dec)
+
+
+def for_new(title: str, description: str, blocks: list[dict], code: bool = False,
+            hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
+    """Up to PICKED hashtags for a post being written, chosen before it goes up. The content leads: the list's hashtags
+    that fit it, then the words it keeps coming back to, then telling words of the title and description."""
+    head = [{"text": f"{title} . {description}"}]
+    said = [w for w in dict.fromkeys(rules._WORD.findall(rules._fold(head[0]["text"]))) if len(w) >= 4 and not {w, _singular(w)} & (rules.STOP | _PLAIN)]
+    out: list[str] = []
+    inside: set[str] = set()
+    for t in [*(CODE_PIN if code else ()), *pick("", "", blocks, hidden, PICKED), *pick(title, description, blocks, hidden, PICKED),
+              *_telling(blocks), *said[:3]]:
+        got = own([t], hidden)
+        if len(out) == PICKED:
+            break
+        if got and got[0] not in out and (got[0] in _by_words().values() or not set(_words(t)) & inside):
+            out += got
+            inside |= set(_words(got[0]))
+    return out

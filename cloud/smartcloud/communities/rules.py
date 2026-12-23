@@ -419,6 +419,29 @@ def html_text(page: bytes) -> str:
     return html.unescape(b"".join(out).decode("utf-8", "ignore"))
 
 
+_SAID = re.compile(r"""//[^\n]{0,400}|/\*.{0,2000}?\*/|\#[ \t][^\n]{0,400}|\"\"\".{0,2000}?\"\"\"|\"(?:[^"\\\n]|\\.){0,400}\"|'(?:[^'\\\n]|\\.){0,400}'|`[^`]{0,2000}`|(?<=>)[^<>{}\n;]{2,400}(?=<)""", re.S)
+_CODE_SIZE = 1_000_000
+
+
+def code_text(data: bytes, mime: str) -> str:
+    """What a piece of code says to people: the words its page shows, its comments, and the sentences in its strings. Names of
+    variables, tags, addresses and settings are left out."""
+    kind = MIME.get(mime)
+    parts = [html_text(data)] if kind == "html" else []
+    source = data[:_CODE_SIZE].decode("utf-8", "ignore")
+    if kind == "html":
+        titles = re.search(r"<title[^>]{0,200}>([^<]{1,300})", source, re.I)
+        parts.append(html.unescape(titles.group(1)) if titles else "")
+        source = "\n".join(m.group(1) for m in re.finditer(r"<script\b(?![^>]{0,300}\bapplication/)[^>]{0,1000}>(.*?)</script", source, re.S | re.I))
+    for m in _SAID.finditer(source):
+        words = re.sub(r"<[^>]{0,300}>|\$\{[^}]{0,200}\}|https?:\S+", " ", m.group()).strip("/*#\"'`<> \t\n")
+        # A string without a capital, a space or a mark is a setting ("click", "div.card"), not something said.
+        if m.group()[0] in "\"'`" and not re.search(r"[A-Za-z]{2,}[ ,.!?]+[A-Za-z]{2,}|^[A-Z][a-z]{2,}$", words) or re.search(r"[{};=]|rgba?\(|\dpx", words):
+            continue
+        parts.append(words)
+    return "\n\n".join(p for p in parts if p)
+
+
 def extract_blocks(data: bytes, mime: str, page_limit: int = 400) -> list[dict]:
     """Paragraph blocks of the publication's text, used for hashtags, search words and counts."""
     kind = MIME.get(mime)

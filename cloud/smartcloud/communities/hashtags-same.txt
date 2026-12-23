@@ -1,0 +1,41 @@
+# Words that mean a hashtag of the list: "hashtag: words". Whoever types or picks one of them gets the hashtag, so #Tech and
+# #Technology are one. Only words that mean the same, never a narrower subject. Plurals and spaces ("ecommerce" for
+# "e commerce") need no line. The app has the same file (engine/src/main/resources); cloud/tests/test_hashtags.py keeps the
+# two equal.
+technology: tech, technical
+ai: artificial intelligence, gen ai
+code: coding, programming, programmer, coder, source code
+web pages: website, web site, html
+javascript: js
+typescript: ts
+machine learning: ml
+app development: app, mobile app
+data visualisation: data visualization
+openai: chatgpt, chat gpt, gpt
+maths: mathematics
+science: scientific
+history: historical
+education: educational
+exams: examination
+general knowledge: gk
+study notes: note
+books: ebook, e book
+poems: poetry
+science fiction: scifi, sci fi
+art: artwork
+watercolour: watercolor
+colour theory: color theory
+colouring pages: coloring pages
+jewellery: jewelry
+diy: do it yourself
+games: gaming
+cinema: movie, film
+football: soccer
+money: finance
+business: businesses
+jobs: career
+resumes: cv, curriculum vitae
+health: healthcare, wellness
+travel: travelling, traveling
+farming: farm, farmer
+home organisation: home organization
