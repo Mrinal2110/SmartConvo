@@ -21,8 +21,10 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewMediaIntegrityApiStatusConfig
 import java.io.ByteArrayInputStream
 import java.util.UUID
 
@@ -36,14 +38,16 @@ import java.util.UUID
  *     page a stranger even to itself.
  *  4. Loading from the network is switched off, and the way out leads to a dead end ([deadEnd]).
  *  5. Call-style connections, which the policy doesn't cover, are taken away before any page code runs.
- *  6. A page that hangs or eats the memory is closed, and one that isn't on screen is paused.
+ *  6. A page can't make "link" tags, the one thing seen to make the web viewer look up an outside address by itself
+ *     ([withoutLinks] for what the maker wrote, [BEFORE_THE_PAGE] for what the page writes while it runs).
+ *  7. A page that hangs or eats the memory is closed, and one that isn't on screen is paused.
  *
  * [runsCode] is off for documents, which Dory turns into plain pages.
  */
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
 class SealedWeb(
     context: Context,
-    page: ByteArray,
+    made: ByteArray,
     runsCode: Boolean,
     /** Closes the file at its first real attempt on the phone. Off only for the test pages that must run to their end. */
     private val closeOnAlarm: Boolean,
@@ -51,6 +55,7 @@ class SealedWeb(
     private val stopped: (why: String) -> Unit,
 ) : FrameLayout(context) {
     private val home = "https://f${UUID.randomUUID().toString().replace("-", "")}.invalid/"
+    private val page = withoutLinks(made)
     private val main = Handler(Looper.getMainLooper())
     private val began = SystemClock.elapsedRealtime()
     private var answered = began
@@ -84,6 +89,9 @@ class SealedWeb(
             builtInZoomControls = true
             displayZoomControls = false
         }
+        // Newer web viewers hand every page a way to ask Google about the app it runs in.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEBVIEW_MEDIA_INTEGRITY_API_STATUS)) WebSettingsCompat.setWebViewMediaIntegrityApiStatus(
+            web.settings, WebViewMediaIntegrityApiStatusConfig.Builder(WebViewMediaIntegrityApiStatusConfig.WEBVIEW_MEDIA_INTEGRITY_API_DISABLED).build())
         ServiceWorkerController.getInstance().apply {
             serviceWorkerWebSettings.blockNetworkLoads = true
             setServiceWorkerClient(object : ServiceWorkerClient() {
@@ -180,7 +188,7 @@ class SealedWeb(
         private const val CHECK_EVERY = 1_000L
         private const val STUCK_AFTER = 6_000L
         private const val POLICY = "default-src data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src data: blob:; frame-src 'none'; " +
-            "object-src 'none'; form-action 'none'; base-uri 'none'; sandbox allow-scripts allow-forms"
+            "object-src 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types default; sandbox allow-scripts allow-forms"
         private val HEADERS = mapOf(
             "Content-Security-Policy" to POLICY,
             "Permissions-Policy" to "camera=(), microphone=(), geolocation=(), clipboard-read=(), clipboard-write=(), display-capture=(), usb=(), serial=(), hid=(), midi=(), payment=(), publickey-credentials-get=()",
@@ -198,7 +206,20 @@ class SealedWeb(
         val canRunCode get() = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
 
         /** Also gives the page a memory for its settings, which a stranger page otherwise lacks. It lasts while the file is open. */
-        private const val BEFORE_THE_PAGE = "for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','WebTransport'])" +
+        private const val BEFORE_THE_PAGE = "(()=>{" +
+            // Every way of turning text into page parts goes through this one rule, which the browser itself enforces.
+            "const no=t=>(''+t).replace(/<([\\w.-]+:)?link(?![\\w-])/gi,'<meta');" +
+            "try{trustedTypes.createPolicy('default',{createHTML:no,createScript:s=>s,createScriptURL:s=>s})}catch(e){}" +
+            "const D=Document.prototype,mk=D.createElement,mkNS=D.createElementNS,isLink=n=>/(^|:)link$/i.test(''+n);" +
+            "D.createElement=function(n,o){n=''+n;return mk.call(this,isLink(n)?'meta':n,o)};" +
+            "D.createElementNS=function(u,n,o){n=''+n;return mkNS.call(this,u,isLink(n)?'meta':n,o)};" +
+            "const CE=self.CustomElementRegistry&&CustomElementRegistry.prototype;if(CE){const d=CE.define;CE.define=function(n,c,o){if(o&&o.extends!==undefined)throw new TypeError('Not available here');return d.call(this,n,c)}}" +
+            "try{delete self.XSLTProcessor}catch(e){}" +
+            "const X=XMLHttpRequest.prototype,rd=Object.getOwnPropertyDescriptor(X,'response').get;Object.defineProperty(X,'responseXML',{get:()=>null});" +
+            "Object.defineProperty(X,'response',{get(){return this.responseType==='document'?null:rd.call(this)}});" +
+            "const pf=DOMParser.prototype.parseFromString;DOMParser.prototype.parseFromString=function(t,k){return pf.call(this,/<!ENTITY/i.test(''+t)?'':t,k)};" +
+            "try{delete self.android}catch(e){}})();" +
+            "for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','WebTransport'])" +
             "try{delete window[k];Object.defineProperty(window,k,{value:undefined})}catch(e){}" +
             "try{delete Navigator.prototype.gpu}catch(e){}" +
             // Message boxes are off, because a page could trap someone in them. The words show as a note in the page instead.
@@ -210,6 +231,21 @@ class SealedWeb(
             "deleteProperty:(t,n)=>(m.delete(n),true),ownKeys:()=>[...m.keys()],has:(t,n)=>m.has(n)," +
             "getOwnPropertyDescriptor:(t,n)=>m.has(n)?{value:m.get(n),writable:true,enumerable:true,configurable:true}:undefined});" +
             "try{Object.defineProperty(window,k,{value:s})}catch(e){}}"
+
+        /**
+         * The maker's page with every "link" tag turned into one that does nothing. The things such tags bring in, like styles
+         * and icons from the internet, are refused anyway. Read and sent as plain UTF-8, so another encoding can't hide a tag.
+         */
+        fun withoutLinks(made: ByteArray): ByteArray {
+            val text = when {
+                made.size > 1 && made[0] == 0xFF.toByte() && made[1] == 0xFE.toByte() -> String(made, Charsets.UTF_16LE)
+                made.size > 1 && made[0] == 0xFE.toByte() && made[1] == 0xFF.toByte() -> String(made, Charsets.UTF_16BE)
+                else -> made.decodeToString()
+            }
+            return text.removePrefix("\uFEFF").replace(LINK, "<meta").toByteArray()
+        }
+
+        private val LINK = Regex("<(?:[\\w.-]+:)?link(?![\\w-])", RegexOption.IGNORE_CASE)
 
         private fun refused() = WebResourceResponse("text/plain", "utf-8", 403, "Refused", emptyMap(), ByteArrayInputStream(ByteArray(0)))
     }
