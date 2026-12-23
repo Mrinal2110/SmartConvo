@@ -186,9 +186,11 @@ class MainActivity : ComponentActivity() {
                 if (open !== item || detail !== d) return@runOnUiThread
                 val (data, html, pdf) = made.getOrElse { sorry("This file couldn't be opened. ${it.message.orEmpty()}"); return@runOnUiThread }
                 bytes = data
-                if (html != null) {
+                val code = kind(item.name) != "Document"
+                if (html != null && code && !SealedWeb.canRunCode) sorry(TOO_OLD)
+                else if (html != null) {
                     lateinit var web: SealedWeb
-                    web = SealedWeb(this, html, { opened(kind(item.name), SystemClock.elapsedRealtime() - began) }, { if (content === web) sorry(it) })
+                    web = SealedWeb(this, html, code, { opened(kind(item.name), SystemClock.elapsedRealtime() - began) }, { if (content === web) sorry(it) })
                     show(web)
                 } else runCatching { PdfPages(this, pdf!!) }.onSuccess {
                     show(it)
@@ -321,8 +323,9 @@ class MainActivity : ComponentActivity() {
         addView(b, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
     }
 
-    private companion object {
+    companion object {
         const val BAR = 52
+        const val TOO_OLD = "This phone's web viewer is too old to run this safely. Update \"Android System WebView\" in the Play Store, then try again."
         const val INK = 0xFF16181B.toInt()
         const val GREY = 0xFF5B6169.toInt()
         const val CARD = 0xFFF0F2F4.toInt()

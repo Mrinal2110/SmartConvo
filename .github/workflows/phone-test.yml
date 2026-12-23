@@ -29,6 +29,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.api == 34
         with: { name: phone-test-app, path: phonetest/app/build/outputs/apk/debug/*.apk, retention-days: 14 }
+      - name: Picture tools
+        run: which convert || sudo apt-get install -y -qq imagemagick
       - name: Let the emulator use the machine's fast path
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -41,7 +43,7 @@ jobs:
           arch: x86_64
           profile: pixel_5
           disable-animations: false
-          script: bash phonetest/try.sh
+          script: PRINT_APP=${{ matrix.api == 34 && '1' || '' }} bash phonetest/try.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-${{ matrix.api }}", path: shots, retention-days: 14 }
