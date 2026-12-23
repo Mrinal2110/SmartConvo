@@ -226,7 +226,7 @@ OPEN = {
     "DELETE /communities/{cid}/follow", "DELETE /people/{username}/follow", "DELETE /people/{username}/friend",
     "DELETE /publications/{pid}", "DELETE /publications/{pid}/files/{file}", "DELETE /questions/{qid}", "DELETE /discussions/{did}", "DELETE /publications/{pid}/useful",
     "DELETE /publications/{pid}/repost", "DELETE /communities/{cid}/poster",
-    "POST /reports", "GET /me/publications",
+    "POST /reports", "GET /me/publications", "GET /me/hashtags", "DELETE /me/hashtags/{tag}",
     # Staff only, checked on their own.
     "POST /moderation", "GET /moderation/reports", "GET /usage/summary",
 }
@@ -240,7 +240,7 @@ HOME = {
     "GET /publications/{pid}/discussions", "PUT /publications/{pid}/useful", "PUT /publications/{pid}/repost",
     # Posting is open to everyone who gave their details (Mrinal, 23 Dec), on their own page; and a poster can be looked
     # up and followed.
-    "POST /me/publications", "GET /people/{username}", "GET /people/{username}/photo", "PUT /people/{username}/follow",
+    "POST /me/publications", "POST /me/hashtags", "GET /people/{username}/publications", "GET /people/{username}", "GET /people/{username}/photo", "PUT /people/{username}/follow",
     "PUT /publications/{pid}/reactions", "POST /publications/{pid}/discussions", "POST /publications/{pid}/notes",
 }
 # The steps after a post is started. On a person's own page they open with the details, in a community with Community.

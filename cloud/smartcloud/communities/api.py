@@ -254,7 +254,8 @@ def publication_out(pid: str, d: dict) -> dict:
             "reactions": d.get("reactions") or {},
             # The bulb (Useful) and Repost counts (round 1, 20 Dec).
             "useful": max(0, d.get("useful", 0)), "reposts": max(0, d.get("reposts", 0)),
-            "files": files_out(d),
+            "files": files_out(d), "main_file": d.get("main_file", 0),
+            "my_hashtag": d.get("my_hashtag"),  # the poster's own hashtag it was posted in, if any
             # The words the cloud found in the post (title, description, the document): search words.
             "keywords": (d.get("keywords") or [])[:12],
             # The upload's hashtags, best first (folded: "central limit theorem"; the phone writes #CentralLimitTheorem).
@@ -717,6 +718,10 @@ class PublicationIn(BaseModel):
     hashtags: list[str] = Field(default_factory=list, max_length=30)
     # Up to 4 more files in the same post (Master, 20 Dec: at most 5 files per post).
     files: list[FileIn] = Field(default_factory=list, max_length=MAX_FILES - 1)
+    # Which file opens first: the poster picks it when a post is code in several files (Mrinal, 23 Dec). 0 is the first.
+    main_file: int = Field(default=0, ge=0, le=MAX_FILES - 1)
+    # One of the person's own hashtags (ownpage.py), to post in it. Only on their own page.
+    my_hashtag: str = Field(default="", max_length=60)
 
 
 def _title_for(body: PublicationIn) -> str:
@@ -757,6 +762,8 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         raise HTTPException(422, "a text update needs text")
     elif body.files:
         raise HTTPException(422, "a text update can't carry files")
+    if body.main_file > len(body.files):
+        raise HTTPException(422, "the main file is one of the files in the post")
     if rules.abusive(title) or rules.abusive(body.description):
         raise HTTPException(422, "choose a different title")
     pin_until = None
@@ -773,6 +780,10 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
     if not (body.rights_confirmed or d.get("rights_confirmed_at")):
         raise HTTPException(422, "confirm that you own this or have the right to share it")
     personal = bool(d.get("personal"))
+    from . import ownpage
+    my_hashtag = ownpage.held(db, c.uid, body.my_hashtag) if body.my_hashtag.strip() and personal else None
+    if body.my_hashtag.strip() and not my_hashtag:
+        raise HTTPException(422, "make this hashtag first, then post in it")
     allow_saving = True if personal else bool(d.get("allow_saving")) if body.allow_saving is None else body.allow_saving
     allow_ask = d.get("allow_ask", True) if body.allow_ask is None else body.allow_ask
     limit = OFFICIAL_LIMIT if c.official else _limit_for(_profile(db, c.uid), "publication")
@@ -800,7 +811,8 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
                 "description": " ".join(body.description.split()), "pages": body.pages,
                 "contents": [x.model_dump() for x in body.contents], "allow_discussions": body.allow_discussions,
                 "notify": body.notify, "pinned_until": pin_until, "discussions": 0, "saves": 0, "reactions": {},
-                "own_hashtags": tagrules.own([h[:60] for h in body.hashtags]),
+                "own_hashtags": tagrules.own([h[:60] for h in ([my_hashtag] if my_hashtag else []) + body.hashtags]),
+                "my_hashtag": my_hashtag, "main_file": body.main_file,
                 "files": [{"name": rules.clean_name(f.name) or "file", "mime": f.mime, "size": f.size, "sha256": f.sha256,
                            "pages": f.pages, "storage_path": f"communities/{cid}/publications/{pid}/files/{i + 1}"}
                           for i, f in enumerate(body.files)] if body.kind == "file" else []}
