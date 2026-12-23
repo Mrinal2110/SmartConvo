@@ -624,6 +624,8 @@ def erase(db, uid: str) -> None:
             pass
 
     db.collection("previews").document(uid).delete()
+    for s in db.collection("own_hashtags").where(filter=fs.FieldFilter("uid", "==", uid)).limit(100).stream():
+        s.reference.delete()
     for s in db.collection("saves").where(filter=fs.FieldFilter("uid", "==", uid)).limit(1000).stream():
         r = s.to_dict()
         pref = db.collection("publications").document(r["publication_id"])

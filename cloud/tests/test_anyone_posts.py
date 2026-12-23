@@ -352,3 +352,57 @@ def test_deleting_the_account_takes_the_page_and_its_files(crowd):
     assert not be.db.collection("communities").document(cid).get().exists
     assert not be.db.collection("publications").document(pid).get().exists
     assert not list(be.bucket.list_blobs(prefix=f"communities/{cid}/"))
+
+
+@emulated
+def test_own_hashtags_up_to_five_post_in_them_and_delete(crowd):
+    who, reader, stranger = Account(crowd["client"], "maker5", old=True), crowd["reader"], crowd["stranger"]
+    who.put("/me/profile", {"name": "Tara", "username": "tara_makes"})
+    make = lambda t: who.post("/me/hashtags", {"tag": t})  # noqa: E731
+    assert [make(t).status_code for t in ("#TaraComics", "tara-comics", "Lamp Ideas", "kolam", "tiny games", "night sky")] == [201] * 6
+    assert [i["tag"] for i in who.get("/me/hashtags").json()["items"]] == ["tara comics", "lamp ideas", "kolam", "tiny games", "night sky"]
+    assert make("sixth").status_code == 429
+    for bad in ("", "#", "a", "one two three four", "DoreOfficial", "<b>", "12345", "x" * 50, "a/b"):
+        assert make(bad).status_code == 422, bad
+    f = lambda i: (f"Page {i}.txt", "text/plain", b"Words for a comic page")  # noqa: E731
+    first, r = post(who, f(1), my_hashtag="#TaraComics")
+    second, _ = post(who, f(2), my_hashtag="tara comics")
+    other, _ = post(who, f(3))
+    p = r.json()["publication"]
+    assert p["my_hashtag"] == "tara comics" and p["hashtags"][0] == "tara comics"
+    assert start(who, f(4), rights_confirmed=True, my_hashtag="never made").status_code == 422
+    # Someone else makes the same hashtag: finding it shows both.
+    assert start(stranger, f(5), rights_confirmed=True, my_hashtag="tara comics").status_code == 422
+    assert stranger.post("/me/hashtags", {"tag": "Tara Comics"}).status_code == 201
+    theirs, _ = post(stranger, f(5), my_hashtag="tara comics")
+    found = lambda: {i["id"] for i in reader.get("/posts", params={"keywords": "tara comics"}).json()["items"]}  # noqa: E731
+    assert found() == {first, second, theirs}
+    ids = lambda who, path: [i["id"] for i in who.get(path).json()["items"]]  # noqa: E731
+    assert ids(reader, "/people/tara_makes/publications?hashtag=TaraComics") == [second, first] == ids(who, "/me/publications?hashtag=tara comics")
+    assert ids(reader, "/people/tara_makes/publications") == [other, second, first]
+    assert reader.get("/people/tara_makes").json()["hashtags"][0] == {"tag": "tara comics", "posts": 2}
+    # Deleting it keeps the posts, leaves other people's alone and makes room for a new one.
+    assert who.delete("/me/hashtags/tara comics").status_code == 200 and who.delete("/me/hashtags/tara comics").status_code == 404
+    assert found() == {theirs} and ids(reader, "/people/tara_makes/publications") == [other, second, first]
+    assert make("sixth").status_code == 201
+    assert who.delete("/me").status_code == 200
+    from google.cloud.firestore import FieldFilter
+    assert not list(crowd["be"].db.collection("own_hashtags").where(filter=FieldFilter("uid", "==", who.uid)).stream())
+
+
+@emulated
+def test_two_hashtags_sent_at_once_still_stop_at_five(crowd):
+    from concurrent.futures import ThreadPoolExecutor
+    who = Account(crowd["client"], "rush", old=True)
+    assert [who.post("/me/hashtags", {"tag": f"tag{i}x"}).status_code for i in range(4)] == [201] * 4
+    with ThreadPoolExecutor(2) as pool:
+        got = list(pool.map(lambda i: who.post("/me/hashtags", {"tag": f"last{i}x"}).status_code, range(2)))
+    assert sorted(got) == [201, 429] and len(who.get("/me/hashtags").json()["items"]) == 5
+
+
+@emulated
+def test_the_poster_picks_the_main_file(crowd):
+    files = [("style.css", "text/css", b"p{color:red}"), ("index.html", "text/html", PAGE)]
+    pid, r = post(crowd["meena"], *files, main_file=1)
+    assert r.json()["publication"]["main_file"] == 1
+    assert start(crowd["meena"], *files, rights_confirmed=True, main_file=2).status_code == 422
