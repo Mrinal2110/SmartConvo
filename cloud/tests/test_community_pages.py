@@ -56,7 +56,7 @@ def test_a_post_needs_only_a_description_and_a_file(school):
 
 
 def test_publishing_answers_with_the_words_it_found(school):
-    assert school["sci"]["hashtags"] == ["study notes", "science"]  # from the shared list only
+    assert school["sci"]["hashtags"] == ["science", "study notes", "photosynthesis"]  # from the shared list only
     assert school["sci"]["keywords"]
     found = school["visitor"].get("/posts", params={"keywords": "chlorophyll"}).json()["items"]
     assert school["sci"]["id"] in [i["id"] for i in found]
@@ -246,7 +246,7 @@ def test_files_are_saved_and_counted_one_by_one(school):
     school["be"].write_blob(f"communities/{cid}/publications/{pid}/files/1", b, "text/plain")
     files = t.post(f"/publications/{pid}/publish").json()["publication"]["files"]
     assert [f["name"] for f in files] == ["Leaves", "Fractions.txt"]
-    assert files[0]["keywords"] == ["science"] and files[1]["keywords"] == ["maths"]  # each file's own, from the shared list
+    assert files[0]["keywords"] == ["science"] and files[1]["keywords"] == ["maths", "fractions"]  # each file's own, from the shared list
 
     def saves():
         return fan.get(f"/publications/{pid}").json()["publication"]["saves"]
@@ -286,12 +286,14 @@ def test_the_picker_shows_the_shared_list_in_groups(school):
     db, fan = school["be"].db, school["fan"]
     db.collection("hashtags").document("recipes").set({"tag": "recipes", "pinned": True}, merge=True)
     db.collection("hashtags").document("games").set({"tag": "games", "hidden": True}, merge=True)
+    db.collection("hashtags").document("cricket").set({"tag": "cricket", "uses": 1}, merge=True)
     tagstore.forget_hidden()
     groups = {g["kind"]: [t["tag"] for t in g["tags"]] for g in fan.get("/hashtags").json()["groups"]}
-    assert list(groups) == [name for name, _ in hashtags.groups()]
+    assert list(groups)[:3] == [name for name, _ in hashtags.groups()]
+    assert groups["Sports and games"] == ["cricket"]  # of the longer list, only what a post carries
     assert groups["Kinds of work"][0] == "recipes" and "games" not in groups["Kinds of work"]
     assert "uses" not in str(fan.get("/hashtags").json())  # the numbers stay in the console
-    for t in ("recipes", "games"):
+    for t in ("recipes", "games", "cricket"):
         db.collection("hashtags").document(t).delete()
     tagstore.forget_hidden()
 

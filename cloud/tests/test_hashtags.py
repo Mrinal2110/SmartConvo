@@ -3,11 +3,33 @@ from pathlib import Path
 from smartcloud.communities import hashtags as H
 from smartcloud.communities import rules
 
-ENGINE = Path(__file__).parents[2] / "engine/src/main/resources/hashtags.txt"
+ENGINE = Path(__file__).parents[2] / "engine/src/main/resources"
 
 
-def test_the_app_has_the_same_list():
-    assert ENGINE.read_bytes() == (Path(H.__file__).with_name("hashtags.txt")).read_bytes()
+def test_the_app_has_the_same_lists():
+    for name in ("hashtags.txt", "hashtags-more.txt", "hashtags-dark.txt"):
+        assert (ENGINE / name).read_bytes() == Path(H.__file__).with_name(name).read_bytes()
+
+
+def test_the_longer_and_the_dark_list_have_no_repeats_and_fold_like_search_keywords():
+    short, more, dark = ([t for _, tags in g for t in tags] for g in (H.groups(), H.more(), H.dark()))
+    assert 950 <= len(short + more) <= 1100 and 300 <= len(dark) <= 400
+    every = short + more + dark
+    assert len({" ".join(H._words(t)) for t in every}) == len(every)
+    for t in every:
+        assert rules.keyword_list(t) == [t]
+
+
+def test_the_dark_list_is_off():
+    for _, tags in H.dark():
+        for t in tags:
+            assert H.own([t]) == [] and t not in H.pick(t, t, [])
+
+
+def test_the_longer_list_needs_the_title_or_description():
+    assert "cricket" in H.pick("Cricket scorebook", "", [])
+    assert "cricket" not in H.pick("Letter", "", [{"text": "cricket " * 9}])
+    assert H.own(["#MughalEmpire"]) == ["mughal empire"]
 
 
 def test_the_list_is_short_and_folded_like_search_keywords():
@@ -30,8 +52,8 @@ def test_picks_from_the_title_and_description():
 
 
 def test_a_word_in_the_file_counts_from_three_uses():
-    assert H.pick("Letter", "", [{"text": "We walked to the school and went home."}]) == []
-    assert H.pick("Letter", "", [{"text": "The crop was good. The farmer sold the crop. Irrigation helped."}]) == ["farming"]
+    assert H.pick("Untitled", "", [{"text": "We walked to the school and went home."}]) == []
+    assert H.pick("Untitled", "", [{"text": "The crop was good. The farmer sold the crop. Irrigation helped."}]) == ["farming"]
 
 
 def test_confirmed_hashtags_win_over_picks():
