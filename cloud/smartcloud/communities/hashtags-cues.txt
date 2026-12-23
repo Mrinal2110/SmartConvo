@@ -1,0 +1,352 @@
+# Words that point to a hashtag without naming it: a text about batters, wickets and overs is about #Cricket. "hashtag: words",
+# lowercase and singular; two-word entries count as one. A hashtag's own name always points to it and isn't repeated here.
+# One of these alone proves nothing; several different ones do. The cloud has an equal copy; cloud/tests/test_hashtags.py checks it.
+[Kinds of work]
+stories: she said, he said, once, whispered, looked at, grandmother, that night, that morning, never told
+short stories: she said, he said, whispered, that night, that morning, the end, looked at her, looked at him, said nothing
+poems: stanza, rhyme, couplet, moonlight, o my
+recipes: ingredient, tbsp, tsp, tablespoon, teaspoon, simmer, saute, fry, boil, knead, preheat, serve, pinch of, chop, stir, marinate, method, garnish
+guides: step, how to, what you need, before you start, tip
+study notes: definition, chapter, exercise, theorem, important point, exam question, class note
+worksheets: fill in the blank, name of the student, match the following, circle the, tick the correct, true or false, blank
+quizzes: question, correct answer, score, multiple choice, option
+manuals: installation, troubleshooting, warning, operating, warranty, specification
+presentations: slide, agenda, thank you, seminar
+pitch decks: investor, funding, traction, market size, business model, the ask, our solution, the problem, raising, revenue, founder, pitch, seed round
+business plans: revenue, business model, break even, investment, projection, market size, capital
+research papers: abstract, methodology, hypothesis, literature review, reference, finding, conclusion
+lab reports: apparatus, observation, aim, procedure, sample, laboratory
+interviews: interviewer, asked, answered, tell us about
+book reviews: author, novel, plot, reader, recommend, chapter
+film reviews: director, actor, scene, screenplay, plot, watch
+letters: dear, yours sincerely, yours faithfully, regards, sir, madam
+official letters: subject, yours faithfully, yours sincerely, respected sir, to whom, ref, sir, commissioner, request you
+complaint letters: complaint, yours faithfully, subject, request you, not worked, grievance, repair, refund, commissioner
+application letters: apply for, yours faithfully, leave application, request you, position
+calculators: calculate, calculator, total, interest rate, input, formula, result
+planners: schedule, weekly, to do, plan, goal
+trackers: track, log, streak, daily, entry
+checklists: checklist, tick, to do, done
+newsletters: issue, edition, subscribe, this month
+diaries: dear diary, today i, i felt
+[Art and making]
+drawings: pencil, sketch, shading, eraser, outline
+paintings: brush, palette, canvas, acrylic, pigment
+sculpture: bronze, carve, statue, cast, marble, chisel, clay
+pottery: clay, kiln, glaze, wheel, pot, ceramic
+architecture: building, tower, facade, column, dome, arch, granite, blueprint, architect
+interior design: sofa, wall colour, curtain, room, furniture, lighting
+photography tips: camera, lens, aperture, shutter, exposure, iso, tripod
+sewing: stitch, needle, thread, fabric, hem, bobbin, seam
+knitting: yarn, needle, purl, stitch, row
+embroidery: thread, stitch, hoop, needle, motif
+woodworking: wood, plank, saw, sandpaper, drill, chisel, plywood
+origami: fold, crease, paper, square sheet
+home repair: leak, tap, screw, drill, plumber, repair, paint, wall
+electronics projects: circuit, resistor, led, breadboard, solder, battery, wire
+[Code and computers]
+python: import, pandas, numpy, def, pip, matplotlib
+games: player, score, level, your turn, wins, game over, high score, restart, new game, opponent
+browser games: player, score, your turn, game over, arrow key, new game, restart, high score, player wins, tap to play
+strategy games: turn, opponent, move, wins, board
+mini tools: calculator, converter, generator, counter, timer, tracker
+animations: orbit, bounce, particle, spinning, rotate, drag to turn
+simulations: simulate, simulation, gravity, particle, orbit, drag to turn
+data analysis: data, csv, average, mean, dataset, chart, survey data, dashboard, median
+data science: dataset, model, regression, prediction, feature, training data
+machine learning: model, training, neural network, prediction, dataset, classifier
+ai: chatbot, neural network, language model, prompt, gpt, claude, machine learning
+chatbots: ask me, message, reply, assistant, bot
+charts: bar chart, line chart, pie chart, axis, legend, plot, graph
+dashboards: metric, chart, kpi, weekly report, filter
+web development: frontend, backend, server, deploy, framework, api
+app development: app, android, ios, release, feature, user interface, play store
+databases: query, table, index, schema, record
+algorithms: complexity, recursion, graph, node, sort, binary search
+cybersecurity: password, hacker, phishing, encryption, malware, breach
+online safety: password, scam, otp, stranger, privacy, phishing
+arduino: sensor, pin, sketch, breadboard, led
+robotics: robot, motor, sensor, servo
+spreadsheets: column, row, formula, cell, pivot, sheet
+technology: software, device, computer, smartphone, app, gadget, internet, digital
+[Science]
+science: experiment, hypothesis, energy, cell, atom, evaporation, condensation, precipitation, gravity, molecule, laboratory, chlorophyll, planet, temperature, vapour, scientist, oxygen, carbon dioxide
+physics: force, velocity, acceleration, energy, momentum, newton, friction, wave, mass
+chemistry: acid, base, reaction, molecule, compound, element, solution, ion, bond
+biology: cell, tissue, organism, enzyme, species, membrane, nucleus
+botany: leaf, stem, root, chlorophyll, petal, pollen
+photosynthesis: chlorophyll, sunlight, carbon dioxide, leaf, glucose, oxygen
+genetics: gene, chromosome, inherit, mutation, trait
+human body: lung, kidney, heart, liver, bone, muscle, blood, brain
+heart: artery, pulse, blood pressure, valve, beat
+planets: saturn, jupiter, mercury, venus, orbit, solar system, mars, neptune, uranus
+space: astronaut, orbit, galaxy, star, rocket, solar system, telescope, satellite, planet
+astronomy: star, galaxy, telescope, constellation, nebula, solar system, planet, orbit, eclipse
+weather: rain, cloud, temperature, humidity, forecast, wind, storm, precipitation, evaporation, sunny
+climate change: carbon, emission, warming, greenhouse, sea level, fossil fuel
+earthquakes: magnitude, tremor, fault line, epicentre, aftershock
+volcanoes: lava, eruption, magma, crater, ash
+geology: rock, sediment, mineral, layer, crust
+oceans: sea, tide, wave, coral, current, coast
+electricity: current, voltage, resistance, ohm, wire, circuit
+psychology: behaviour, mind, emotion, therapy, cognitive, personality
+vaccines: dose, immunity, vaccinate, antibody, booster
+viruses: infection, spread, outbreak, host cell
+dinosaurs: fossil, extinct, jurassic, tyrannosaurus
+insects: bee, ant, beetle, wing, antenna, larva
+birds: nest, feather, beak, wing, sparrow, parrot, birdsong, migrate
+animals: lion, tiger, elephant, zoo, paw, fur, mammal
+[Maths]
+maths: equation, formula, solve, x2, theorem, fraction, sum, multiply, divide, triangle, number, quadratic, integer
+algebra: equation, quadratic, variable, polynomial, factor, root, coefficient, discriminant, expression, linear equation
+equations: solve, quadratic, root, unknown, both sides, linear equation
+geometry: triangle, circle, angle, area, perimeter, radius, parallel, polygon
+trigonometry: sine, cosine, tangent, angle, sin, cos, hypotenuse
+calculus: derivative, integral, limit, differentiate, integrate
+statistics: mean, median, mode, average, deviation, variance, sample
+probability: dice, coin toss, chance, outcome, random, event
+fractions: numerator, denominator, half, quarter, one third
+percentages: percent, discount, increase, decrease, out of hundred
+maths formulas: formula, equation, theorem, solve
+[Studying]
+education: student, teacher, school, classroom, learning, syllabus, curriculum, exam
+exams: marks, question paper, syllabus, revision, mock test, hall ticket, exam
+class notes: chapter, exercise, definition, class note, example
+class ten: class 10, tenth, board exam, class x
+class twelve: class 12, twelfth, board exam, class xii
+homework: exercise, answer the following, worksheet, fill in the blank
+study tips: revise, flashcard, focus, memorise, timetable, practice test
+scholarships: scholarship, eligibility, stipend, apply before, merit
+admissions: admission, entrance, application form, seat, counselling, eligibility
+internships: intern, stipend, mentor, duration of
+upsc: civil service, prelim, mains, ias
+neet: medical entrance, mbbs, biology
+jee: iit, engineering entrance, jee main
+libraries: librarian, borrow, bookshelf, reading room, new book, issue counter
+reading practice: read aloud, passage, comprehension
+primary school: worksheet, colour the, fill in the blank, class three, class four, class five
+public speaking: audience, stage fright, speech, microphone, speaker
+grammar: noun, verb, adjective, tense, pronoun, sentence, preposition
+vocabulary: meaning, synonym, antonym, new word
+translation: translate, translator, original language
+[History and society]
+history: century, empire, king, queen, dynasty, war, ancient, reign, ruler, kingdom, battle, colonial, inscription, throne
+indian history: chola, mughal, maratha, gupta, maurya, ashoka, akbar, vijayanagara, raja raja, freedom struggle, british rule
+chola dynasty: chola, raja raja, rajendra, thanjavur, brihadisvara, nataraja
+vijayanagara: hampi, krishnadevaraya, virupaksha, vittala
+mughal empire: akbar, babur, shah jahan, aurangzeb, taj mahal, humayun
+maratha empire: shivaji, peshwa, raigad
+freedom fighters: gandhi, bhagat singh, nehru, subhas, satyagraha, quit india, independence
+ancient egypt: pharaoh, pyramid, nile, mummy, hieroglyph
+ancient rome: caesar, gladiator, senate, colosseum
+monuments: ruin, tower, fort, stone, carved, chariot, statue, built in, heritage site
+temples: shrine, gopuram, vimana, deity, priest, sanctum, idol, mandapa
+forts: rampart, moat, bastion, siege
+heritage: conservation, tradition, unesco, old town, ancestor, ruin
+archaeology: excavation, artefact, pottery shard, dig, ruin
+geography: continent, latitude, longitude, plateau, valley, river, climate, delta
+rivers: bank, flood, stream, tributary, delta, dam
+government: ministry, municipal, commissioner, policy, public service, department, scheme, ward, collector
+civics: municipal, ward, citizen, public service, commissioner, vote, council
+law: court, judge, act, section, legal, clause, advocate, penalty, tribunal
+contracts: agreement, party, clause, terms and conditions, hereby, termination, signature
+consumer rights: refund, defective, warranty, complaint, consumer forum
+elections: vote, candidate, ballot, constituency, poll
+economics: demand, supply, inflation, gdp, market, trade
+philosophy: ethics, truth, existence, socrates, plato, meaning of life
+volunteering: volunteer, drive, ngo, donate, community service
+nonprofits: foundation, donor, charity, ngo, outreach, donation
+journalism: reporter, editor, headline, source, newsroom
+[Stories and genres]
+fiction: she said, he said, whispered, character, that night
+fantasy: dragon, wizard, magic, sword, kingdom, spell, elf
+science fiction: spaceship, alien, robot, planet, future, android, colony
+detective stories: detective, clue, murder, suspect, inspector, alibi
+romance: kiss, love, her eyes, his hand, heart
+adventure: treasure, jungle, map, escape, cave
+fables: fox, crow, moral of the story, lion, tortoise
+fairy tales: princess, prince, witch, castle, once upon a time
+bedtime stories: sleep, moon, little, good night, once upon a time
+mythology: god, goddess, demon, myth, zeus, shiva, vishnu, indra
+ramayana: rama, sita, hanuman, ravana, lakshmana, ayodhya
+mahabharata: arjuna, krishna, pandava, kaurava, draupadi, kurukshetra, bhima
+family stories: grandmother, grandfather, mother, father, daughter, son, brother, sister, album
+friendship: friend, best friend, together, secret
+writing tips: write, draft, sentence, reader, paragraph, edit
+characters: hero, villain, backstory, protagonist
+literature: novelist, poet, prose, author, metaphor
+[Business and work]
+business: customer, company, sale, revenue, profit, market, client, startup, product, investor, founder
+startups: founder, investor, funding, traction, seed, our solution, business model, raising, launch, co founder, pitch
+small business: shop, owner, customer, stock, supplier, licence
+entrepreneurship: founder, startup, own business, venture, idea, risk
+human resources: employee, leave, hr, payroll, recruitment, sick leave, annual leave, resignation, offer letter, maternity leave, notice period
+jobs: salary, vacancy, employer, hiring, candidate, job title, resume, joining date, position, employee
+job interviews: interviewer, candidate, tell me about yourself, strength, weakness
+resumes: experience, skill, education, reference, objective, employed
+freelancing: client, invoice, gig, hourly rate, portfolio, contract
+remote work: work from home, video call, co working, laptop, remote
+marketing: campaign, brand, audience, customer, advert, promotion
+digital marketing: seo, click, campaign, instagram, ad, conversion
+social media: instagram, follower, post, youtube, influencer, whatsapp
+sales: customer, target, discount, deal, lead, commission
+customer service: customer, helpline, support, complaint, refund
+retail: store, shelf, stock, price, shopper
+invoices: invoice, gstin, bill to, due date, quantity, amount payable, subtotal
+project management: milestone, deadline, task, stakeholder, sprint
+time management: deadline, schedule, priority, calendar, task, procrastinate
+productivity: focus, task, distraction, deadline, routine, to do list
+leadership: leader, team, vision, decision, delegate
+restaurants: menu, chef, table, diner, waiter, cafe, kitchen, order
+market research: survey, respondent, competitor, segment, market size
+[Money]
+money: rupee, salary, saving, expense, bank, interest, loan, payment, price, budget, income
+budgeting: expense, income, budget, saving, monthly
+saving: save money, deposit, expense, piggy bank, emergency fund
+investing: return, portfolio, share, risk, fund, sip, dividend, investor
+stock market: share, sensex, nifty, broker, trading, dividend
+mutual funds: sip, nav, fund, portfolio, returns
+banking: account, deposit, branch, cheque, balance, atm, bank
+loans: emi, interest rate, principal, lender, borrow, repayment, monthly instalment, instalment
+credit cards: card holder, minimum amount due, apr, late fee, credit limit, annual percentage rate, emi, card
+insurance: premium, claim, policy holder, cover, nominee, insured
+taxes: tax, deduction, return, assessee, tax payer, tds
+income tax: tax slab, deduction, tds, pan, assessment year, itr
+gst: gstin, cgst, sgst, input tax credit
+real estate: property, plot, flat, broker, square feet, rent, lease
+financial planning: retirement, goal, saving, investment, emi, insurance
+personal finance: budget, saving, debt, credit score, expense, emi, card
+upi: scan, payment, qr code, transfer
+fraud awareness: scam, otp, fraud, fake call, phishing
+[Health]
+health: doctor, disease, symptom, medicine, body, patient, sleep, diet, exercise, headache, stress, hospital, treatment, breath, illness, vitamin
+fitness: workout, exercise, gym, muscle, squat, push up, warm up, stamina, yoga, stretch
+exercise: rep, set, push up, squat, plank, warm up, workout
+yoga: asana, pose, mat, breath, pranayama, surya namaskar, posture
+meditation: breath, calm, mindful, stillness, sit quietly, inhale, exhale
+breathing exercises: breathe in, breathe out, inhale, exhale, hold your breath, breath, pranayama
+mindfulness: present moment, breath, aware, calm, notice
+stress relief: stress, calm, relax, anxiety, breathe, tension
+mental wellbeing: anxiety, stress, mood, therapy, depression, calm, mental health, feeling
+sleep: asleep, bed, midnight, insomnia, sleepy, wake, nap, alarm, tired, melatonin, bedtime
+nutrition: protein, vitamin, calorie, fibre, carbohydrate, mineral
+healthy eating: vegetable, fruit, protein, sugar, portion, whole grain
+weight loss: calorie, diet, fat, weight, kilo
+diabetes care: blood sugar, insulin, glucose, hba1c, diabetic
+first aid: wound, bandage, bleeding, burn, cpr, emergency
+pregnancy: trimester, baby, due date, scan, midwife
+baby care: diaper, feeding, newborn, infant, breast milk
+skin care: sunscreen, moisturiser, acne, skin, face wash
+hair care: shampoo, scalp, hair oil, dandruff, hair fall
+habits: routine, every day, streak, habit, trigger, stopped, quit
+self improvement: habit, goal, learn, better, discipline, practice
+motivation: goal, never give up, dream, inspire, discipline
+parenting: child, toddler, parent, bedtime, tantrum
+[Food]
+cooking: fry, boil, stir, oil, pan, salt, chop, simmer, gravy, masala, cook, kitchen, ingredient
+baking: oven, flour, dough, bake, yeast, preheat, batter bowl, baking powder
+cakes: sponge, icing, frosting, bake, cream, flour
+bread: dough, yeast, flour, loaf, knead, crust
+curries: gravy, masala, turmeric, tamarind, chilli powder, coconut milk, curry leaf, simmer
+seafood: fish, prawn, crab, seer fish, shrimp, squid
+rice dishes: rice, basmati, pulao, steamed rice, fried rice
+biryani: basmati, dum, saffron, layered rice, marinate
+spices: turmeric, chilli, cumin, coriander, cardamom, clove, cinnamon, pepper, masala
+south indian food: dosa, idli, sambar, coconut, curry leaf, tamarind, rasam
+north indian food: paneer, roti, naan, dal makhani, paratha
+drinks: juice, lemonade, sherbet, glass, ice
+coffee: caffeine, espresso, bean, brew, latte, cup of coffee, decaf
+tea: chai, leaf, brew, kettle, teapot
+desserts: sugar, cream, sweet, pudding, custard
+snacks: samosa, pakoda, chips, biscuit, evening snack
+street food: pani puri, chaat, stall, vendor, vada pav
+[Farming and nature]
+farming: farmer, field, crop, seed, harvest, soil, plough, tractor, acre, fertiliser, irrigation, sowing
+agriculture: crop, yield, farmer, fertiliser, soil, harvest, acre
+irrigation: drip, sprinkler, pump, canal, pipe, well, dripper
+crops: paddy, wheat, maize, harvest, sowing, yield
+vegetables: tomato, brinjal, chilli, potato, onion, carrot, cabbage
+organic farming: compost, manure, pesticide free, neem, natural
+terrace gardens: pot, terrace, balcony, seedling, compost
+gardening tips: pot, prune, seedling, water the plant, compost, sunlight, garden
+flowers: rose, petal, jasmine, bloom, bouquet, nectar
+beekeeping: bee, hive, honey, queen bee, beekeeper, nectar
+trees: sapling, branch, bark, planted, banyan, neem, planting
+nature: forest, river, bird, tree, wildlife, mountain, lake, flower, bee, animal, mangrove, leaf
+forests: jungle, tree, canopy, deforestation, woodland, mangrove
+wildlife: tiger, elephant, sanctuary, safari, poaching, leopard, habitat
+environment: pollution, plastic, climate, waste, emission, ecosystem, recycle, planting, green
+water saving: rainwater, tank, leak, well, groundwater, drip, waste of water
+recycling: recycle, recycled, scrap, plastic, waste, reuse, bin
+waste management: waste, garbage, landfill, compost, scrap, segregate, dustbin, collection
+pollution: smoke, plastic, emission, air quality, dust, sewage
+sustainability: carbon, renewable, reuse, green, footprint, recycled
+clean energy: solar, wind, renewable, panel, battery
+solar power: panel, inverter, rooftop, photovoltaic, kilowatt
+monsoon: rain, flood, cloud, june, umbrella, downpour
+dogs: puppy, bark, leash, breed, walk the dog
+cats: kitten, purr, litter, whisker
+[Travel and places]
+travel: trip, hotel, itinerary, tourist, flight, train, visit, luggage, passport, sightseeing, check in, booking, day one, route, destination, camp
+itineraries: day one, day two, day three, day 1, day 2, itinerary, morning, evening
+camping: tent, campfire, camp, sleeping bag, lakeside, campsite, dome tent
+trekking: trek, trail, summit, base camp, backpack, altitude
+hiking: trail, hill, boots, backpack, summit
+road trips: highway, drive, petrol, toll, route
+train travel: night train, station, platform, berth, sleeper class, ticket
+budget travel: hostel, cheap, rs, cost, split cost, room rent
+travel guides: how to reach, best time, where to stay, what to see, entry ticket, things to do
+travel tips: carry, best time, book early, pack, what it cost, entry ticket
+packing lists: pack, suitcase, sunscreen, charger, socks
+pilgrimage: temple, shrine, darshan, holy, yatra
+birdwatching: binocular, bird watching, species, birdsong, wetland
+hyderabad: charminar, golconda, hitec city, gachibowli, telangana, hussain sagar
+bengaluru: bangalore, koramangala, indiranagar, lalbagh
+chennai: marina beach, mylapore, t nagar
+mumbai: bombay, bandra, marine drive, dadar, dharavi
+delhi: red fort, qutub, connaught place, chandni chowk
+tamil nadu: chennai, madurai, thanjavur, coimbatore, yelagiri, ooty, tamil
+karnataka: bengaluru, mysuru, hampi, hospet, coorg
+kerala: kochi, munnar, backwater, alappuzha, malayali, thrissur
+rajasthan: jaipur, udaipur, jodhpur, jaisalmer, thar
+goa: panjim, calangute, anjuna
+himalayas: everest, ladakh, manali, spiti, sherpa
+[Sports]
+sports: match, team, player, coach, tournament, score, championship, league, stadium, batter, bowler, goal, referee, medal
+cricket: batter, batsman, bowler, wicket, innings, over, spinner, crease, umpire, lbw, sixer, run, pitch, ipl, batting, bowling, fielder
+football: goalkeeper, penalty, striker, midfielder, corner kick, fifa, offside
+badminton: racket, shuttle, smash, net, court
+tennis: racket, serve, court, wimbledon, forehand, backhand
+chess: checkmate, bishop, knight, pawn, rook, opening, queen side
+running: marathon, jog, pace, kilometre, running shoe, runner
+cycling: bicycle, pedal, helmet, cycle, ride, gear, cyclist
+swimming: pool, freestyle, stroke, dive, lap
+sports training: drill, coach, practice, warm up, technique, stamina, net session
+gymnastics: vault, beam, somersault, floor routine
+[Music, film and stage]
+music: song, guitar, melody, rhythm, singer, chord, tune, concert, album, raga, tabla, beat, instrument
+guitar: chord, strum, fret, string, pick, acoustic
+guitar chords: chord, fret, strum, g major, c major
+piano: key, keyboard, octave, pianist, sheet music
+songs: sang, singer, lyric, chorus, tune, melody
+singing: voice, singer, sang, pitch, scale, vocal
+carnatic music: raga, kriti, tala, thyagaraja, mridangam
+hindustani music: raga, khayal, tabla, gharana
+dance: dancer, step, choreography, stage, rhythm
+theatre: stage, actor, rehearsal, audience, act one, curtain
+cinema: film, director, actor, actress, screen, box office, scene
+film making: camera, shot, script, edit, director, scene
+[Culture and everyday]
+festivals: diya, puja, celebrate, rangoli, lamp, sweet, procession, fireworks
+diwali: diya, lamp, firework, lakshmi, rangoli, cracker
+weddings: bride, groom, venue, wedding, guest, mehndi, invitation
+birthdays: birthday, cake, balloon, candle, turns five, party, invite
+spirituality: soul, prayer, god, inner peace, divine
+home organisation: shelf, declutter, drawer, storage, wardrobe, tidy
+cleaning: dust, mop, stain, vinegar, detergent, scrub
+road safety: helmet, seat belt, speed limit, traffic, accident, zebra crossing, street light
+cars: engine, mileage, petrol, gear, dealer, sedan, suv
+motorbikes: scooter, bike, helmet, mileage, two wheeler
+hobbies: spare time, collect, weekend, beginner, for fun
+kids activities: craft, colour, play, child, game for children, puzzle
+inspiring stories: never gave up, struggle, at last, dream, against all odds
