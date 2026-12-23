@@ -10,7 +10,6 @@ import hashlib
 import json
 import logging
 import os
-import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -198,6 +197,12 @@ MAX_FILES = 5  # files in one post (Master, 20 Dec): the main file plus up to 4 
 def blob_paths(p: dict) -> list[str]:
     """Every stored file of an upload: the main file, then the extra files of a multi-file post."""
     return [x for x in [p.get("storage_path")] + [f.get("storage_path") for f in (p.get("files") or [])] if x]
+
+
+def all_paths(pid: str, p: dict) -> list[str]:
+    """Everything stored for a post: its files, the text read from them (blocks.json) and the cover picture."""
+    base = f"communities/{p['community_id']}/publications/{pid}"
+    return list(dict.fromkeys([*blob_paths(p), f"{base}/blocks.json", p.get("cover_path") or f"{base}/cover"]))
 
 
 def files_out(d: dict) -> list[dict]:
@@ -855,7 +860,7 @@ async def upload_content(pid: str, request: Request, file: int = Query(default=0
 
 @router.post("/publications/{pid}/publish", dependencies=[Depends(publishing_open)])
 def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
-    """Checks the uploaded file (size, SHA-256, real file type), keeps its text for the question check,
+    """Checks the uploaded file (size, SHA-256, real file type), reads its words for hashtags and search,
     marks it ready and tells followers once through the community's push topic."""
     be = backend.get()
     db = be.db
@@ -1051,7 +1056,7 @@ def withdraw(pid: str, c: Caller = Depends(full_account)) -> dict:
         db.collection("communities").document(p["community_id"]).update({"publications": _fs().Increment(-1)})
         from . import tagstore
         tagstore.count(db, p.get("hashtags") or [], d.get("kind", "other"), -1)
-    for path in blob_paths(p):
+    for path in all_paths(pid, p):
         be.delete_blob(path)
     return {"ok": True}
 
@@ -1093,26 +1098,14 @@ class NoteIn(BaseModel):
     question: str = Field(min_length=3, max_length=NOTE_MAX)
     content_sha256: str = Field(pattern="^[0-9a-f]{64}$")  # which version of the file the phone read
     phone_status: str = Field(default="RELEVANT_NOT_FOUND", pattern="^(RELEVANT_NOT_FOUND|PARTIAL)$")
-    confirmed: bool = False  # the asker said "yes, this is about this publication"
+    confirmed: bool = False  # sent by apps up to 0.9.95; nothing is checked against the file any more
     request_id: str | None = Field(default=None, max_length=64)
-
-
-def _reader():
-    from .. import reader
-    if not reader.available():
-        return None
-    return reader.read
 
 
 @router.post("/publications/{pid}/notes", status_code=201)
 def create_note(pid: str, body: NoteIn, c: Caller = Depends(caller)) -> dict:
-    """A question the phone could not answer from this publication goes privately to its publisher.
-
-    The phone's verdict is advisory. The server reads the publication's text again: if the answer is in
-    it, no note is made and the answer comes back; if the question shares nothing with it, the asker
-    must confirm first. Personal identifiers are removed before the publisher sees anything."""
-    be = backend.get()
-    db = be.db
+    """A reader's private question to the publisher. Personal identifiers are removed before the publisher sees it."""
+    db = backend.get().db
     fs = _fs()
     d, p = _readable(db, pid, c)
     if p["status"] != "ready":
@@ -1129,15 +1122,6 @@ def create_note(pid: str, body: NoteIn, c: Caller = Depends(caller)) -> dict:
         done = _replay(req.get())
         if done:
             return done
-    raw = be.read_blob(f"communities/{p['community_id']}/publications/{pid}/blocks.json", 50 * 1024 * 1024)
-    blocks = json.loads(raw) if raw else []
-    verdict = rules.judge_question(question, p["title"], blocks, read=_reader())
-    if verdict["verdict"] == "found":
-        raise HTTPException(409, detail={"code": "answer_found", "answer": verdict["answer"],
-                                         "page": verdict.get("page")})
-    if verdict["verdict"] == "unclear" and not body.confirmed:
-        raise HTTPException(422, detail={"code": "confirm_relevance",
-                                         "message": "Is this question about this publication?"})
     limit = _limit_for(_profile(db, c.uid), "note")
     counter = _counter_ref(db, c.uid, "note")
     nid = uuid.uuid4().hex[:20]
@@ -1154,7 +1138,6 @@ def create_note(pid: str, body: NoteIn, c: Caller = Depends(caller)) -> dict:
         now = _now()
         txn.set(nref, {"community_id": p["community_id"], "publication_id": pid, "publication_title": p["title"],
                        "requester_uid": c.uid, "question": question, "phone_status": body.phone_status,
-                       "relevance": verdict["verdict"] if not body.confirmed else "asker_confirmed",
                        "status": "pending", "reply": None, "created_at": now, "replied_at": None})
         for uid in recipients:
             txn.set(db.collection("users").document(uid).collection("inbox").document(f"n_{nid}"),
@@ -1169,13 +1152,11 @@ def create_note(pid: str, body: NoteIn, c: Caller = Depends(caller)) -> dict:
     return out
 
 
-def note_out(nid: str, n: dict, for_publisher: bool) -> dict:
-    out = {"id": nid, "publication_id": n["publication_id"], "publication_title": n.get("publication_title"),
+def note_out(nid: str, n: dict) -> dict:
+    # Never the asker's id: publishers see questions, not people.
+    return {"id": nid, "publication_id": n["publication_id"], "publication_title": n.get("publication_title"),
            "community_id": n["community_id"], "question": n["question"], "status": n["status"],
            "reply": n.get("reply"), "created_at": _iso(n.get("created_at")), "replied_at": _iso(n.get("replied_at"))}
-    if for_publisher:
-        out["relevance"] = n.get("relevance")  # never the asker's id: publishers see questions, not people
-    return out
 
 
 @router.get("/communities/{cid}/notes")
@@ -1189,7 +1170,7 @@ def community_notes(cid: str, status: str = Query(default="pending", pattern="^(
     q = (db.collection("notes").where(filter=fs.FieldFilter("community_id", "==", cid))
          .where(filter=fs.FieldFilter("status", "==", status))
          .order_by("created_at", direction=fs.Query.DESCENDING).limit(50))
-    return {"notes": [note_out(s.id, s.to_dict(), True) for s in q.stream()]}
+    return {"notes": [note_out(s.id, s.to_dict()) for s in q.stream()]}
 
 
 class ReplyIn(BaseModel):
@@ -1229,7 +1210,7 @@ def reply(nid: str, body: ReplyIn, c: Caller = Depends(caller)) -> dict:
 
     out = run(db.transaction())
     drain_outbox(limit=5)
-    return {"note": note_out(nid, out, True)}
+    return {"note": note_out(nid, out)}
 
 
 @router.get("/me/questions")
@@ -1238,7 +1219,7 @@ def my_questions(c: Caller = Depends(caller)) -> dict:
     fs = _fs()
     q = (db.collection("notes").where(filter=fs.FieldFilter("requester_uid", "==", c.uid))
          .order_by("created_at", direction=fs.Query.DESCENDING).limit(100))
-    return {"questions": [note_out(s.id, s.to_dict(), False) for s in q.stream()]}
+    return {"questions": [note_out(s.id, s.to_dict()) for s in q.stream()]}
 
 
 OLD_ALERTS = ("new_note", "note_reply")
@@ -1461,75 +1442,6 @@ def open_reports(c: Caller = Depends(moderator)) -> dict:
                         for s in q.stream()]}
 
 
-# ---------------------------------------------------------------- answer reports (admin Answer review)
-
-class AnswerReportIn(BaseModel):
-    reports: list[dict] = Field(max_length=50)
-
-
-_REPORT_KEYS = {"question": 300, "answer": 300, "outcome": 20, "confidence": 10, "expected": 10, "reason": 60, "app_version": 20}
-# The answer quotes the reporter's own document. India's DPDP Rules 2025, rule 8(3): keep processing records at least
-# one year, then erase (Firestore TTL). Deleting the account removes them sooner.
-REPORT_DAYS = 365
-
-
-@router.post("/answer-reports", status_code=202)
-def answer_reports(body: AnswerReportIn, c: Caller = Depends(full_account)) -> dict:
-    """Answers people marked wrong from the long-press menu: the question, dore's answer (which quotes a few
-    words of their document, and the app says so before sending), the kind of value asked for and the four check
-    results. Never the rest of the document. Read by moderators on the Answer review page; deleted after
-    REPORT_DAYS, or with the account."""
-    db = backend.get().db
-    for r in body.reports:
-        row = {k: str(r.get(k, ""))[:n] for k, n in _REPORT_KEYS.items()}
-        checks = [{"name": str(x.get("name", ""))[:20], "passed": x.get("passed") if isinstance(x.get("passed"), bool) else None,
-                   "note": str(x.get("note", ""))[:120]} for x in (r.get("checks") or [])[:6] if isinstance(x, dict)]
-        failed = next((x["name"] for x in checks if x["passed"] is False), "none")
-        db.collection("answer_reports").add({**row, "checks": checks, "failed_check": failed, "status": "open",
-                                             "reporter_uid": c.uid, "created_at": _now(),
-                                             "expire_at": _now() + timedelta(days=REPORT_DAYS)})
-    return {"ok": True}
-
-
-@router.get("/answer-reports")
-def answer_review(days: int = 30, c: Caller = Depends(moderator)) -> dict:
-    """The Answer review page: open reports, newest first, and counts by kind of question and failing check."""
-    db = backend.get().db
-    q = db.collection("answer_reports").where(filter=_fs().FieldFilter("status", "==", "open")).limit(300)
-    rows = [{"id": s.id, **{k: (_iso(v) if isinstance(v, datetime) else v) for k, v in s.to_dict().items() if k != "reporter_uid"}}
-            for s in q.stream()]
-    rows.sort(key=lambda r: r.get("created_at") or "", reverse=True)
-    by_kind: dict[str, dict] = {}
-    for r in rows:
-        k = by_kind.setdefault(r.get("expected") or "other", {"reports": 0, "checks": {}})
-        k["reports"] += 1
-        k["checks"][r.get("failed_check", "none")] = k["checks"].get(r.get("failed_check", "none"), 0) + 1
-    # Verdicts given in the last [days] days, for the page's cards.
-    since = _now() - timedelta(days=max(1, min(days, 90)))
-    counts = {"bug": 0, "right": 0, "rule": 0}
-    closed = db.collection("answer_reports").where(filter=_fs().FieldFilter("status", "==", "closed")).limit(1000)
-    for s in closed.stream():
-        d = s.to_dict()
-        at = d.get("reviewed_at")
-        if d.get("verdict") in counts and (not isinstance(at, datetime) or at >= since):
-            counts[d["verdict"]] += 1
-    return {"reports": rows[:100], "by_kind": by_kind, "counts": counts}
-
-
-class ReviewIn(BaseModel):
-    verdict: str = Field(pattern="^(bug|right|rule)$")
-
-
-@router.post("/answer-reports/{rid}/review")
-def review_answer(rid: str, body: ReviewIn, c: Caller = Depends(moderator)) -> dict:
-    """A person's verdict: a real bug (becomes a regression test), right after all, or needs a new rule."""
-    ref = backend.get().db.collection("answer_reports").document(rid[:60])
-    if not ref.get().exists:
-        raise HTTPException(404, "report not found")
-    ref.update({"status": "closed", "verdict": body.verdict, "reviewed_by": c.uid, "reviewed_at": _now()})
-    return {"ok": True}
-
-
 # ---------------------------------------------------------------- delete my account (DPDP erasure)
 
 class ProfileIn(BaseModel):
@@ -1598,9 +1510,8 @@ def delete_me(c: Caller = Depends(caller)) -> dict:
             if p.to_dict().get("status") == "ready" and p.to_dict().get("hashtags"):
                 from . import tagstore  # counts follow live uploads, so a deleted account's uploads stop counting
                 tagstore.count(db, p.to_dict()["hashtags"], d.get("kind", "other"), -1)
-            for path in blob_paths(p.to_dict()):
+            for path in all_paths(p.id, p.to_dict()):
                 be.delete_blob(path)
-            be.delete_blob(f"communities/{com.id}/publications/{p.id}/blocks.json")
             p.reference.delete()
         if d.get("handle"):
             db.collection("handles").document(d["handle"]).delete()
