@@ -5,7 +5,7 @@ import type { Settings } from "./types";
 export type Value = number | boolean | string;
 export type Control = {
   key: string; name: string; help: string; fine?: boolean; unit?: string;
-  kind: "number" | "switch" | "choice" | "text" | "color"; options?: Record<string, string>; max?: number;
+  kind: "number" | "switch" | "choice" | "color"; options?: Record<string, string>;
 };
 type Extra = { unit?: string; fine?: true };
 const n = (key: string, name: string, help = "", x: Extra = {}): Control => ({ key, name, help, kind: "number", ...x });
@@ -17,7 +17,6 @@ const sp = { unit: " sp" }, dp = { unit: " dp", fine: true } as const, ms = { un
 export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
   { name: "Posts", sub: "How a post reads on Home.", controls: [
     n("home.headline_sp", "Headline size", "The short bold line that opens a post.", sp),
-    n("home.body_sp", "Text size", "Smaller text in a post.", sp),
     t("home.show_source", "Who posted", "The name on the left."),
     t("home.show_date", "Time", "“2 hours ago” on the right."),
     t("home.show_verified", "Verified tick", "The tick after a verified community."),
@@ -34,8 +33,6 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
     n("home.side_dp", "Side space", "Room for hashtags at the edges.", dp),
     n("home.corner_dp", "Corners", "How round a post is.", dp),
     n("home.card_min_dp", "Least height", "0 is as tall as the content.", dp),
-    n("home.panel_pad_dp", "File space", "Space inside the file block.", dp),
-    n("home.tile_dp", "File icon", "Width of the file type icon.", dp),
     c("home.post_box", "Shape", "Full width with lines, or boxes.", { lines: "Lines", boxes: "Boxes" }, fine),
   ] },
   { name: "Buttons", sub: "What sits under a post, and how it moves when tapped.", controls: [
@@ -52,7 +49,6 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
   { name: "Hashtags", sub: "The reader’s hashtags at both edges of Home.", controls: [
     t("home.keyword_chips", "Edge hashtags", "Show them at the edges."),
     c("home.lit_by", "Light up for", "Which posts light their hashtags.", { visible: "All on screen", top: "Top post" }),
-    t("home.led_colours", "Light colors", "Each lit post gets a color. Off keeps it black and white."),
     n("home.chip_sp", "Text size", "Edge hashtag size.", sp),
     t("home.edge_dots", "Dots", "Unlit hashtags become small dots.", fine),
     n("home.chip_opacity", "Unlit strength", "How visible an unlit one is.", { unit: "%", fine: true }),
@@ -98,35 +94,8 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
     n("moderation.new_account_days", "New account", "Accounts younger than this get the lower daily limits.", { unit: " days" }),
     n("moderation.strict_after_strikes", "Strikes", "Upheld reports before an account drops to the lower limits."),
   ] },
-  { name: "AI button", sub: "The ink button at the bottom left. Admins and the people you choose see it.", controls: [
-    t("ink_button.enabled", "Show button", "Off hides it from everyone, admins too."),
-    c("ink_button.style", "Style", "How it opens.", { ink: "Ink", drops: "Drops", circle: "Circle" }),
-    t("ink_button.lite_on_low_end", "Lighter on slow phones", "They always get the plain circle."),
-    { key: "ink_button.label", name: "Label", help: "Up to 4 letters.", kind: "text", max: 4 },
-    t("ink_button.scramble_on", "Scramble text", "“Coming soon” settles out of random letters.", fine),
-    c("ink_button.easing", "Feel", "How the opening speeds up and slows down.",
-      { "0.16,1,0.3,1": "Quick start", "0.05,0.7,0.1,1": "Stronger", "0.2,0,0,1": "Android", "0.33,0,0.67,1": "Even" }, fine),
-    n("ink_button.open_ms", "Open", "Time to open.", ms),
-    n("ink_button.close_ms", "Close", "Time to close.", ms),
-    n("ink_button.lobes", "Waves", "Around the edge.", fine),
-    n("ink_button.amp_dp", "Wave height", "", dp),
-    n("ink_button.rough_dp", "Roughness", "", dp),
-    n("ink_button.swirl_x10", "Swirl", "In tenths.", fine),
-    n("ink_button.points", "Edge points", "", fine),
-    n("ink_button.size_dp", "Size", "", dp),
-    n("ink_button.margin_dp", "Side gap", "", dp),
-    n("ink_button.reveal_at", "Content at", "", { unit: "%", fine: true }),
-    n("ink_button.fade_ms", "Content fade", "", ms),
-    n("ink_button.scramble_ms", "Letter time", "", ms),
-  ] },
   { name: "Older app", sub: "Parts the new design took out. They only change phones that haven’t updated.", controls: [
-    n("home.title_sp", "Title size", "The old post title.", sp),
-    t("home.show_loved", "Heart", "Replaced by the bulb."),
-    t("home.show_file", "Open file button", "The arrow on a post."),
-    t("home.show_ask", "Ask button", "Chat is only in My Space now."),
-    t("home.show_card_keywords", "Hashtags on posts", "Posts carry none now."),
     t("home.show_char_count", "Characters used", "“120/300”."),
-    t("home.double_tap_source", "Double tap", "Opened who posted."),
     n("motion.plane_ms", "Paper plane", "Its glide between steps.", { unit: " ms" }),
     n("motion.plane_close_ms", "Plane closes", "After it lands.", { unit: " ms" }),
     n("motion.hide_btn_ms", "Hide button", "When it appears.", { unit: " ms" }),

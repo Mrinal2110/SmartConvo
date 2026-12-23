@@ -1,4 +1,4 @@
-import type { AuditEntry, Community, Group, Installs, Match, Person, Publication, ReportItem, Settings, UserRow, What } from "./types";
+import type { AuditEntry, Community, Group, Installs, Match, Person, Publication, ReportItem, Settings, UserRow } from "./types";
 
 // A made-up server in the browser, for working on the panel without a real one (npm run dev with VITE_DEMO=1).
 // It remembers changes until the page is reloaded. ?as=moderator shows what a moderator sees.
@@ -78,7 +78,7 @@ function overview(q: URLSearchParams) {
 }
 
 
-type U = UserRow & { day: number; seen: number; access: boolean; aiOn: boolean };
+type U = UserRow & { day: number; seen: number; access: boolean };
 const FIRST = "Aarav Ananya Arjun Bhavna Chirag Diya Esha Farhan Gauri Harsh Isha Jaya Karan Lakshmi Manav Neha Omkar Pooja Rahul Sana Tarun Uma Varun Zoya".split(" ");
 const LAST = "Iyer Reddy Shetty Kulkarni Menon Gupta Das Pillai Joshi Khan Mehta Bose Rao Singh Naik Fernandes Shah Hegde".split(" ");
 const CITY = [["Mysuru", "Karnataka"], ["Bengaluru", "Karnataka"], ["Pune", "Maharashtra"], ["Mumbai", "Maharashtra"], ["Kochi", "Kerala"], ["Jaipur", "Rajasthan"], ["Hyderabad", "Telangana"], ["Chennai", "Tamil Nadu"]] as const;
@@ -90,7 +90,7 @@ const person = (uid: string, name: string, x: Partial<U> = {}): U => {
   return {
     uid, name, username: name.toLowerCase().replace(/[^a-z]+/g, "."), email_masked: `${name[0]!.toLowerCase()}•••@example.com`, providers: ["google.com"],
     created_at: iso(day), last_sign_in: iso(seen), disabled: false, strikes: 0, role: null, exists: true, place: details ? city[0] : "", details_given: details,
-    usage: { android: { app_version: "0.9.91", first_seen: iso(day), last_seen: iso(seen) } }, access: false, aiOn: false, day, seen, publications: 0, communities: [],
+    usage: { android: { app_version: "0.9.91", first_seen: iso(day), last_seen: iso(seen) } }, access: false, day, seen, publications: 0, communities: [],
     came_by: day > 25 ? null : "plain",
     space: { files, pages: files * 13, words: files * 3900, pictures: files * 2, tables: files, topics: files * 3 },
     registration: details ? { first_name: name.split(" ")[0]!, last_name: name.split(" ").slice(1).join(" "), country: "India", state: city[1], city: city[0], mobile_masked: "+91•••••210", completed_at: iso(day) } : null, ...x,
@@ -105,11 +105,11 @@ let users: U[] = [
 ];
 type G = Group & { uids: string[] };
 let groups: G[] = [
-  { id: "g1", name: "First testers", count: 0, community: true, ai: false, uids: users.filter((u) => u.details_given && !u.role).slice(0, 24).map((u) => u.uid) },
-  { id: "g2", name: "Karnataka schools", count: 0, community: false, ai: false, uids: users.filter((u) => u.registration?.state === "Karnataka").slice(-12).map((u) => u.uid) },
+  { id: "g1", name: "First testers", count: 0, community: true, uids: users.filter((u) => u.details_given && !u.role).slice(0, 24).map((u) => u.uid) },
+  { id: "g2", name: "Karnataka schools", count: 0, community: false, uids: users.filter((u) => u.registration?.state === "Karnataka").slice(-12).map((u) => u.uid) },
 ];
-const has = (u: U, w: What) => (w === "community" ? u.access : u.aiOn) || groups.some((g) => (w === "community" ? g.community : g.ai) && g.uids.includes(u.uid));
-const full = (u: U): UserRow => ({ ...u, community: has(u, "community"), ai: has(u, "ai") });
+const has = (u: U) => u.access || groups.some((g) => g.community && g.uids.includes(u.uid));
+const full = (u: U): UserRow => ({ ...u, community: has(u) });
 const brief = (u: U): Person => ({ uid: u.uid, name: u.name!, username: u.username!, place: u.place!, created_at: u.created_at, details: !!u.details_given });
 const groupOut = ({ uids, ...g }: G): Group => ({ ...g, count: uids.length });
 const usable = () => users.filter((u) => !u.disabled);
@@ -161,9 +161,7 @@ const settings: Settings = {
   moderation: { auto_hide_reports: 5, new_account_days: 30, strict_after_strikes: 2, communities_total: 3,
     limits_new: { publication: 5, note: 10, comment: 20, report: 10 }, limits_old: { publication: 30, note: 30, comment: 60, report: 30 } },
   switches: { usage_paused: false, publishing_paused: false, premium_gate: true },
-  home: {page_size: 20, pages: 3, preload: 4, pull_refresh: true, pull_dp: 60, hide_head: true, hide_after_dp: 60, show_again_dp: 4, keyword_chips: true, edge_dots: false, lit_by: "visible", chip_sp: 9, chip_opacity: 42, chip_lit_scale: 108, side_dp: 32, gap_dp: 14, card_pad_dp: 18, corner_dp: 22, headline_sp: 21, title_sp: 17, body_sp: 13, desc_lines: 4, card_min_dp: 0, focus_border: true, show_source: true, show_date: true, show_verified: true, show_pinned: true, show_type_tag: true, show_file_size: true, show_card_keywords: false, show_reason: false, mark_keywords: false, show_file: false, show_bookmark: true, show_loved: false, show_ask: false, show_counts: true, show_char_count: false, show_end: true, double_tap_source: true, led_colours: true, panel_pad_dp: 12, tile_dp: 46, post_box: "lines", show_useful: true, show_repost: true, fx_on: true, fx_particles: 14, fx_speed: 100, fx_tint: "ink", fx_hex: "#F5B83D", file_dots: true},
-  ink_button: { enabled: true, allow_usernames: [], style: "ink", lite_on_low_end: true, open_ms: 520, close_ms: 340,
-    easing: "0.16,1,0.3,1", lobes: 6, amp_dp: 16, rough_dp: 5, swirl_x10: 6, points: 32, size_dp: 50, margin_dp: 12, label: "AI", reveal_at: 70, fade_ms: 180, scramble_on: true, scramble_ms: 70 },
+  home: {page_size: 20, pages: 3, preload: 4, pull_refresh: true, pull_dp: 60, hide_head: true, hide_after_dp: 60, show_again_dp: 4, keyword_chips: true, edge_dots: false, lit_by: "visible", chip_sp: 9, chip_opacity: 42, chip_lit_scale: 108, side_dp: 32, gap_dp: 14, card_pad_dp: 18, corner_dp: 22, headline_sp: 21, desc_lines: 4, card_min_dp: 0, focus_border: true, show_source: true, show_date: true, show_verified: true, show_pinned: true, show_type_tag: true, show_file_size: true, show_reason: false, mark_keywords: false, show_bookmark: true, show_counts: true, show_char_count: false, show_end: true, post_box: "lines", show_useful: true, show_repost: true, fx_on: true, fx_particles: 14, fx_speed: 100, fx_tint: "ink", fx_hex: "#F5B83D", file_dots: true},
   motion: { type_on: true, type_lps: 45, type_max_ms: 1800, plane_ms: 900, plane_close_ms: 900, hide_btn_ms: 2000, space_lines: true,
     row_delay_ms: 55, details_ms: 380, delete_hold_ms: 2000, tag_drift_s: 14 },
   files: { expand_in_space: true, show_opened: true, show_keywords: true, show_top_word: true, show_picture_text: true },
@@ -172,11 +170,9 @@ const settings: Settings = {
   legal: { privacy: "# Your own files\nFiles you add to My Space stay on your phone.", terms: "# Using dore\nUse it lawfully and be kind to other people." },
   bounds: { auto_hide_reports: [2, 100], new_account_days: [0, 365], strict_after_strikes: [1, 50], limit: [0, 1000],
     page_size: [5, 50], pages: [1, 10], preload: [1, 15], pull_dp: [30, 150], hide_after_dp: [0, 300], show_again_dp: [0, 60],
-    chip_sp: [7, 14], chip_opacity: [10, 100], chip_lit_scale: [100, 130], side_dp: [0, 48], gap_dp: [0, 40], card_pad_dp: [6, 32], panel_pad_dp: [6, 28], tile_dp: [32, 80],
-    corner_dp: [0, 40], title_sp: [11, 30], body_sp: [9, 20], desc_lines: [0, 12], card_min_dp: [0, 600], fx_particles: [0, 30], fx_speed: [50, 200],
-    open_ms: [200, 1200], close_ms: [150, 1000], lobes: [2, 12], amp_dp: [0, 40], rough_dp: [0, 14], swirl_x10: [0, 25], points: [16, 64],
-    size_dp: [40, 60], margin_dp: [8, 24], reveal_at: [40, 100], fade_ms: [0, 400],
-    scramble_ms: [30, 200], type_lps: [10, 120], type_max_ms: [500, 5000], plane_ms: [300, 3000], plane_close_ms: [0, 3000], hide_btn_ms: [500, 10000],
+    chip_sp: [7, 14], chip_opacity: [10, 100], chip_lit_scale: [100, 130], side_dp: [0, 48], gap_dp: [0, 40], card_pad_dp: [6, 32],
+    corner_dp: [0, 40], desc_lines: [0, 12], card_min_dp: [0, 600], fx_particles: [0, 30], fx_speed: [50, 200],
+    type_lps: [10, 120], type_max_ms: [500, 5000], plane_ms: [300, 3000], plane_close_ms: [0, 3000], hide_btn_ms: [500, 10000],
     row_delay_ms: [0, 120], details_ms: [150, 700], delete_hold_ms: [1000, 3000], tag_drift_s: [6, 30], text_sp: [12, 18],
     headline_sp: [16, 28], communities_total: [1, 10], preview_posts: [10, 30] },
   editable: true,
@@ -199,7 +195,7 @@ const hashtags = [
 ];
 
 function match(m: Match) {
-  const pool = usable().filter((u) => u.role !== "admin"), ok = (u: U) => has(u, m.what) !== m.on;
+  const pool = usable().filter((u) => u.role !== "admin"), ok = (u: U) => has(u) !== m.on;
   if (m.by === "name") return { people: pool.filter((u) => ok(u) && `${u.name} ${u.username}`.toLowerCase().includes(m.q!.toLowerCase())).slice(0, m.limit).map(brief), matches: 0, already: 0, missing: [] };
   if (m.by === "list") {
     const people: Person[] = [], missing: string[] = [];
@@ -218,14 +214,14 @@ function match(m: Match) {
 }
 const undos = new Map<string, () => void>();
 function undoable(run: () => void) {
-  const g = structuredClone(groups), u = users.map((x) => [x.access, x.aiOn] as const), id = crypto.randomUUID();
-  undos.set(id, () => { groups = g; users.forEach((x, i) => { [x.access, x.aiOn] = u[i]!; }); });
+  const g = structuredClone(groups), u = users.map((x) => x.access), id = crypto.randomUUID();
+  undos.set(id, () => { groups = g; users.forEach((x, i) => { x.access = u[i]!; }); });
   run();
   return { undo: id };
 }
-function setOne(uids: string[], w: What, on: boolean) {
-  users.filter((u) => uids.includes(u.uid)).forEach((u) => { if (w === "community") u.access = on; else u.aiOn = on; });
-  if (!on) groups.forEach((g) => { if (w === "community" ? g.community : g.ai) g.uids = g.uids.filter((x) => !uids.includes(x)); });
+function setOne(uids: string[], on: boolean) {
+  users.filter((u) => uids.includes(u.uid)).forEach((u) => { u.access = on; });
+  if (!on) groups.forEach((g) => { if (g.community) g.uids = g.uids.filter((x) => !uids.includes(x)); });
 }
 function installs(n: number): Installs {
   const by = users.filter((u) => u.came_by);
@@ -290,7 +286,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
       return json({ items: L.slice(from, from + size), next: L.length > from + size ? String(from + size) : null, total: L.length });
     }
     case "access":
-      if (at[1] === "options") return json({ places: [...new Set(users.map((u) => u.place!).filter(Boolean))].sort(), accounts: usable().length, in_community: usable().filter((u) => has(u, "community")).length, sees_ai: usable().filter((u) => has(u, "ai")).length });
+      if (at[1] === "options") return json({ places: [...new Set(users.map((u) => u.place!).filter(Boolean))].sort(), accounts: usable().length, in_community: usable().filter((u) => has(u)).length });
       if (at[2]) { const g = groups.find((x) => x.id === at[2]); return g ? json({ ...groupOut(g), people: users.filter((u) => g.uids.includes(u.uid)).map(brief) }) : json({ detail: "This group no longer exists." }, 404); }
       return json({ items: groups.map(groupOut) });
   }
@@ -299,20 +295,20 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
   if (p === "/access/match") return json(match(b));
   if (p === "/access/undo") { undos.get((b as { undo: string }).undo)?.(); return json({ ok: true }); }
   if (p === "/access/apply") {
-    const x = b as { what: What; on: boolean; uids: string[]; group?: string; new_group?: string };
+    const x = b as { on: boolean; uids: string[]; group?: string; new_group?: string };
     log("people", "user.access", "user", x.uids[0]!, { after: x.on });
     return json(undoable(() => {
-      if (x.new_group) groups.push({ id: crypto.randomUUID(), name: x.new_group, count: 0, community: x.what === "community", ai: x.what === "ai", uids: x.uids });
-      else if (x.group) { const g = groups.find((y) => y.id === x.group)!; if (!(x.what === "community" ? g.community : g.ai)) setOne(x.uids, x.what, true); g.uids = [...new Set([...g.uids, ...x.uids])]; }
-      else setOne(x.uids, x.what, x.on);
+      if (x.new_group) groups.push({ id: crypto.randomUUID(), name: x.new_group, count: 0, community: true, uids: x.uids });
+      else if (x.group) { const g = groups.find((y) => y.id === x.group)!; if (!g.community) setOne(x.uids, true); g.uids = [...new Set([...g.uids, ...x.uids])]; }
+      else setOne(x.uids, x.on);
     }));
   }
   if (at[0] === "access" && at[1] === "groups") {
-    const g = groups.find((x) => x.id === at[2])!, x = (b ?? {}) as { community?: boolean; ai?: boolean; remove_uids?: string[] };
+    const g = groups.find((x) => x.id === at[2])!, x = (b ?? {}) as { community?: boolean; remove_uids?: string[] };
     if (method === "DELETE") return json(undoable(() => { groups = groups.filter((y) => y !== g); }));
     return json(undoable(() => {
       if (x.remove_uids) g.uids = g.uids.filter((u) => !x.remove_uids!.includes(u));
-      for (const w of ["community", "ai"] as const) if (x[w] !== undefined) { g[w] = x[w]; if (!x[w]) users.filter((u) => g.uids.includes(u.uid)).forEach((u) => { if (w === "community") u.access = false; else u.aiOn = false; }); }
+      if (x.community !== undefined) { g.community = x.community; if (!x.community) users.filter((u) => g.uids.includes(u.uid)).forEach((u) => { u.access = false; }); }
     }));
   }
   if (p === "/settings") {

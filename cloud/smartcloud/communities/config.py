@@ -34,30 +34,6 @@ DEFAULTS = {
     "legal": {"privacy": PRIVACY, "terms": TERMS},
     # With the lock on: how many of the newest posts Home shows before the person gives their details (Bru, 22 Dec).
     "access": {"preview_posts": 20},
-    # The AI ink button (Master 20 Dec, design "Ink button studio"): bottom left on the dock row, the mirror of the +.
-    # Tapping it floods the screen in ink and opens a placeholder screen. Hidden for everyone except DoRe admins and
-    # the usernames listed here; the cloud sends these settings only to people allowed to see the button.
-    "ink_button": {
-        "enabled": True,
-        "allow_usernames": [],       # who sees it besides admins, typed in Console (username, no @)
-        "style": "ink",              # ink, drops (ink with a few drops) or circle (clean circle)
-        "lite_on_low_end": True,     # low-RAM phones always get the clean circle
-        "open_ms": 520,
-        "close_ms": 340,
-        "easing": "0.16,1,0.3,1",    # cubic bezier, the same four numbers as Android PathInterpolator
-        "lobes": 6,                  # waves around the ink's edge
-        "amp_dp": 16,                # wave height
-        "rough_dp": 5,               # edge roughness
-        "swirl_x10": 6,              # swirl, in tenths (6 = 0.6)
-        "points": 32,                # edge points (curves join them)
-        "size_dp": 50,
-        "margin_dp": 12,
-        "label": "AI",               # up to 4 letters
-        "reveal_at": 70,             # percent of the flood before the opened screen's content appears
-        "fade_ms": 180,
-        "scramble_on": True,         # "Coming soon" on the opened screen decodes from random letters (Master 20 Dec)
-        "scramble_ms": 70,           # one letter settles every this many ms
-    },
     # Motion outside Home (Master 20 Dec): dore's chat answers, the paper-plane upload drawer and My Space rows.
     # Sent to every app with the Home look; phones with animations turned off skip the motion either way.
     "motion": {
@@ -104,21 +80,15 @@ DEFAULTS = {
         "keyword_chips": True,   # the reader's keywords at the left and right edges ("LEDs"): the only things that light up
         "edge_dots": False,      # edge keywords as small dots; only lit ones show their word
         "lit_by": "visible",     # visible = every post mostly on screen lights its keywords; top = only the top post
-        "led_colours": True,     # each lit post gets its own LED colour (red, green, blue; max 3): its border and its edge
-                                 # hashtags light in that colour (Bru 19 Dec). Off = the plain system theme. Admin only.
         "chip_sp": 9,            # edge keyword text size
         "chip_opacity": 42,      # how visible an unlit edge keyword is (percent)
         "chip_lit_scale": 108,   # how much a lit edge keyword grows (percent)
         "side_dp": 32,           # space left and right of the cards (room for the edge keywords)
         "gap_dp": 14,            # space between cards
         "card_pad_dp": 18,       # padding inside a card
-        "panel_pad_dp": 12,      # padding inside the file panel (the box with the file, title and details)
-        "tile_dp": 46,           # width of the file-type icon in the panel
         "post_box": "lines",     # lines = full-width posts with a thin line between them; boxes = each post in a box (Master 19 Dec)
         "corner_dp": 22,         # card corners (the app's cards)
         "headline_sp": 21,       # a post's headline (22 Dec: its description in short bold type; 23 in the prototype was a little big)
-        "title_sp": 17,          # title text size (Nunito, like every title in the app)
-        "body_sp": 13,           # description text size
         "desc_lines": 4,         # headline lines before it is cut; the app never cuts it below 4 (0 = the post's name instead)
         "card_min_dp": 0,        # least card height; 0 = as tall as its content (round 1, 20 Dec: was 210, posts are boxless)
         "focus_border": True,    # cards on screen get a stronger border
@@ -128,15 +98,11 @@ DEFAULTS = {
         "show_pinned": True,     # card: PINNED badge
         "show_type_tag": True,   # card: the .PDF tile in the file box
         "show_file_size": True,  # card: "notes · 1.2 MB · 14 pages"
-        "show_card_keywords": False,  # card: the post's keyword tags (plain, never lit: Bru)
         "show_reason": False,    # card: "Following" / "Mentions #water"
         "mark_keywords": False,  # card: the reader's keywords in bold in the description
-        "show_file": False,      # card: download (open the file)
         "show_bookmark": True,   # bookmark icon at the right of the actions (round 1)
-        "show_loved": False,     # the old heart; replaced by the bulb and Repost (round 1, 20 Dec)
         "show_useful": True,     # the bulb (Useful) with its count
         "show_repost": True,     # Repost with its count
-        "show_ask": False,
         "show_counts": True,     # numbers next to the bulb and Repost
         # The bulb's rising embers and Repost's ratchet and rings (Master's animations).
         "fx_on": True,           # off = icons change with no animation
@@ -147,7 +113,6 @@ DEFAULTS = {
         "file_dots": True,       # dotted line between a post and its files (and between files)
         "show_char_count": False,  # "120/300" characters used
         "show_end": True,        # "You're all caught up" after the last post
-        "double_tap_source": True,  # double tap a card opens who posted it (one tap opens the file sheet)
     },
 }
 
@@ -171,28 +136,12 @@ BOUNDS = {
     "side_dp": (0, 48),
     "gap_dp": (0, 40),
     "card_pad_dp": (6, 32),
-    "panel_pad_dp": (6, 28),
-    "tile_dp": (32, 80),
     "corner_dp": (0, 40),
-    "title_sp": (11, 30),
     "headline_sp": (16, 28),
-    "body_sp": (9, 20),
     "desc_lines": (0, 12),
     "card_min_dp": (0, 600),
     "fx_particles": (0, 30),
     "fx_speed": (50, 200),
-    "open_ms": (200, 1200),
-    "close_ms": (150, 1000),
-    "lobes": (2, 12),
-    "amp_dp": (0, 40),
-    "rough_dp": (0, 14),
-    "swirl_x10": (0, 25),
-    "points": (16, 64),
-    "size_dp": (40, 60),
-    "margin_dp": (8, 24),
-    "reveal_at": (40, 100),
-    "fade_ms": (0, 400),
-    "scramble_ms": (30, 200),
     "type_lps": (10, 120),
     "type_max_ms": (500, 5000),
     "plane_ms": (300, 3000),
@@ -206,23 +155,9 @@ BOUNDS = {
 }
 
 # Settings that are one word from a fixed list.
-CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes"), "fx_tint": ("ink", "colour"),
-           "style": ("ink", "drops", "circle"),
-           "easing": ("0.16,1,0.3,1", "0.05,0.7,0.1,1", "0.2,0,0,1", "0.33,0,0.67,1")}
+CHOICES = {"lit_by": ("visible", "top"), "post_box": ("lines", "boxes"), "fx_tint": ("ink", "colour")}
 # Free text settings and their longest length.
-FREE_TEXT = {"label": 4, "privacy": 40_000, "terms": 40_000}
-_USERNAME = re.compile(r"^[a-z0-9_.]{2,30}$")
-MAX_ALLOWED = 200
-
-
-def usernames(value) -> list[str]:
-    """Usernames as Console sends them: lower case, no @, no repeats, only real-looking ones, at most MAX_ALLOWED."""
-    out: list[str] = []
-    for u in value if isinstance(value, list) else []:
-        u = str(u).strip().lstrip("@").lower()
-        if _USERNAME.match(u) and u not in out:
-            out.append(u)
-    return out[:MAX_ALLOWED]
+FREE_TEXT = {"privacy": 40_000, "terms": 40_000}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 _lock = threading.Lock()
@@ -239,8 +174,6 @@ def _merge(default: dict, stored: dict) -> dict:
             out[k] = s if isinstance(s, bool) else v
         elif isinstance(v, int):
             out[k] = s if isinstance(s, int) and not isinstance(s, bool) else v
-        elif isinstance(v, list):
-            out[k] = usernames(s) if s is not None else list(v)
         elif isinstance(v, str) and k in FREE_TEXT:
             out[k] = s.strip()[:FREE_TEXT[k]] if isinstance(s, str) and s.strip() else v
         elif isinstance(v, str):
@@ -293,7 +226,7 @@ def validate(name: str, value: dict) -> dict:
             for kind, n in merged[group].items():
                 if not lo <= n <= hi:
                     raise ValueError(f"{group}.{kind} must be between {lo} and {hi}")
-    if name in ("home", "ink_button", "motion", "files", "chat", "access"):
+    if name in ("home", "motion", "files", "chat", "access"):
         for key, v in DEFAULTS[name].items():
             if isinstance(v, int) and not isinstance(v, bool):
                 lo, hi = BOUNDS[key]
