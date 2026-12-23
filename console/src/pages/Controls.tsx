@@ -12,10 +12,10 @@ export type Draft = Record<string, Value>;
 type Props = { draft: Draft; setDraft: (d: Draft) => void };
 export const useSettings = () => useQuery({ queryKey: ["settings"], queryFn: () => get<Settings>("/settings") });
 
-export function Controls({ draft, setDraft }: Props) {
+export function Controls({ draft, setDraft, start }: Props & { start: string }) {
   const q = useSettings();
   const s = q.data;
-  const [name, setName] = useState(GROUPS[0]!.name);
+  const [name, setName] = useState((GROUPS.find((g) => g.name === start) ?? GROUPS[0]!).name);
   const [fine, setFine] = useState<Record<string, boolean>>({});
   const group = GROUPS.find((g) => g.name === name)!;
   const set = (key: string, v: Value) => {

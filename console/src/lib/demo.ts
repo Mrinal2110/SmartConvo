@@ -1,4 +1,4 @@
-import type { Alarm, AuditEntry, Community, Group, Installs, Match, Person, Publication, ReportItem, Settings, UserRow, WaitingFile } from "./types";
+import type { Alarm, AuditEntry, Capacity, Community, Group, Installs, Match, Person, Publication, ReportItem, Settings, Speed, TickRow, UserRow, WaitingFile } from "./types";
 
 // A made-up server in the browser, for working on the panel without a real one (npm run dev with VITE_DEMO=1).
 // It remembers changes until the page is reloaded. ?as=moderator shows what a moderator sees.
@@ -127,7 +127,7 @@ const PDF = "application/pdf";
 const publication = (id: string, title: string, cid: string, at: number, x: Partial<Publication> = {}): Publication => {
   const c = communities.find((y) => y.id === cid)!;
   return { id, title, kind: "file", mime: PDF, size: 182000, status: "ready", community_id: cid, community_handle: c.handle, community_name: c.name, verified: c.verified, reports: 0, allow_saving: true,
-    created_at: iso(at), published_at: iso(at), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: null, author_uid: c.owner_uid, author_name: c.owner_name, useful: 6, reposts: 2, ...x };
+    created_at: iso(at), published_at: iso(at), removed_at: null, removed_reason: null, purge_after: null, purged_at: null, author: null, author_uid: c.owner_uid, author_name: c.owner_name, useful: 6, reposts: 2, opened: 48, files: 1, size_all: x.size ?? 182000, ...x };
 };
 let publications: Publication[] = [
   publication("p1", "Term 2 exam timetable", "c3", 0.2, { useful: 41 }),
@@ -139,9 +139,10 @@ let publications: Publication[] = [
 const report = (x: Partial<ReportItem> & Pick<ReportItem, "target" | "id" | "count" | "reasons" | "title">): ReportItem => ({
   details: [], first_at: iso(1), last_at: iso(0.3), community: null, community_id: null, status: "ready", verified: false, kind: "file", mime: PDF, allow_saving: false, auto_hidden: false, owner: null, owner_strikes: 0, ...x });
 let reports: ReportItem[] = [
-  report({ target: "publication", id: "p4", count: 5, reasons: { copyright: 4, spam: 1 }, details: ["This is a scan of a paid textbook", "Copied from the publisher’s site"], first_at: iso(2), title: "Class 10 maths guide, all chapters", community: "Bright Minds Coaching", status: "hidden", auto_hidden: true, owner_strikes: 1 }),
-  report({ target: "photo", id: "u6joseph00", count: 2, reasons: { impersonation: 2 }, details: ["This is a photo of an actor"], title: "Joseph Pinto", owner_strikes: 1, photo_url: null }),
-  report({ target: "publication", id: "p2", count: 1, reasons: { privacy: 1 }, details: ["Has students’ phone numbers on page 2"], first_at: iso(0.3), title: "Sports day volunteer list", community: "Riverside Parents" }),
+  report({ target: "publication", id: "p4", count: 5, reasons: { copyright: 4, spam: 1 }, details: ["This is a scan of a paid textbook", "Copied from the publisher’s site"], first_at: iso(2), title: "Class 10 maths guide, all chapters", community: "Bright Minds Coaching", status: "hidden", auto_hidden: true, owner_strikes: 1, owner_name: "Joseph Pinto", owner_username: "joseph.pinto", owner_uid: "u6joseph00" }),
+  report({ target: "photo", id: "u6joseph00", count: 2, reasons: { impersonation: 2 }, details: ["This is a photo of an actor"], title: "Joseph Pinto", owner_strikes: 1, owner_name: "Joseph Pinto", owner_username: "joseph.pinto", owner_uid: "u6joseph00", photo_url: null }),
+  report({ target: "publication", id: "p2", count: 1, reasons: { privacy: 1 }, details: ["Has students’ phone numbers on page 2"], first_at: iso(0.3), title: "Sports day volunteer list", community: "Riverside Parents", owner_name: "Meera Nair", owner_username: "meera.nair", owner_uid: "u5meera000" }),
+  ...users.slice(12, 22).map((u, i) => report({ target: "publication", id: `r${i}`, count: 1 + i % 4, reasons: { [["spam", "copyright", "abuse", "other"][i % 4]!]: 1 + i % 4 }, first_at: iso(0.1 + i * 0.4), title: ["Win a phone today", "Physics notes, full book", "About our neighbours", "Old bus timings"][i % 4]!, owner_name: u.name, owner_username: u.username!, owner_uid: u.uid })),
 ];
 
 let waitingFiles: WaitingFile[] = [
@@ -156,6 +157,24 @@ let alarms: Alarm[] = [
   { id: "a2", publication_id: "a2", title: "Tide clock", status: "ready", mime: "text/html", kind: "file", kinds: { start_app: 1 }, files: [0], people: 1,
     own: false, hidden: false, paused: false, first_at: iso(0.3), last_at: iso(0.3), poster_uid: "u5meera000", poster_name: "Meera Nair", poster_strikes: 0 },
 ];
+
+const tickRow = (u: U, at: number, say: string, proof = ""): TickRow => ({ uid: u.uid, name: u.name!, username: u.username!, place: u.place!, at: iso(at), say, proof, strikes: u.strikes, admin: u.role === "admin", posts: u.publications ?? 0 });
+let asking: TickRow[] = [
+  tickRow(users[1]!, 1.3, "I run the parents’ group at Riverside School and post its notices.", "riversideschool.example/staff"),
+  tickRow(users[9]!, 0.2, "I draw the comics people know as Little Tram."),
+];
+let ticked: TickRow[] = [tickRow(users[0]!, 30, ""), tickRow(users[11]!, 6, "")];
+const GB = 1024 ** 3;
+/** ?google=off shows the panel before Google's counts are connected. */
+const capacity = (on: boolean): Capacity => {
+  const now = new Date(), month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 8));
+  return { connected: on, google: on ? { reads: 37_400, writes: 2_100, dbsize: 0.21 * GB, down: 41.2 * GB, store: 1.4 * GB, dops: 9_300, uops: 410, cpu: 22_000, req: null } : {},
+    ours: { files: 63, bytes: 0.24 * GB, bytes_30_days: 0.2 * GB, people: 131, accounts: users.length }, at: now.toISOString(), day_from: new Date(now.getTime() - 9 * 3600_000).toISOString(), month_from: month.toISOString() };
+};
+const speed = (on: boolean, n: number): Speed => {
+  const steps = on ? Array.from({ length: n === 1 ? 24 : n }, (_, i, a = n === 1 ? 24 : n) => ({ at: new Date(Date.now() - (a - 1 - i) * (n === 1 ? 3600_000 : 86400_000)).toISOString(), usual: 90 + wave(i, 40, 25, 1), slow: 600 + wave(i, 200, 90, 2), calls: wave(i, 700, 380, 0) })) : [];
+  return { connected: on, days: n, usual: on ? 140 : null, slow: on ? 1240 : null, steps };
+};
 
 const later = new Set<string>();
 type Log = AuditEntry & { group: string };
@@ -199,6 +218,7 @@ let staff = [
 ];
 const official = [{ community: { id: "o1", handle: "dore_guides", name: "dore guides", description: "", kind: "books", verified: true, followers: 231, publications: 2 },
   publications: [{ id: "op1", title: "How to ask a file a question", kind: "text", status: "ready", published_at: iso(1) }, { id: "op2", title: "What dore can read", kind: "file", mime: PDF, status: "ready", published_at: iso(13) }] }];
+const mine: (typeof official)[number]["publications"] = [];
 const tag = (name: string, kind: string, uses: number, x: { pinned?: boolean; hidden?: boolean } = {}) =>
   ({ id: name.replaceAll(" ", "-"), tag: name, kind, uses, pinned: !!x.pinned, hidden: !!x.hidden, last_used: iso(1) });
 const hashtags = [
@@ -263,8 +283,9 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
   const q = new URLSearchParams(query), at = p.split("/").slice(1), b = body as never;
   const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
   const mod = new URLSearchParams(location.search).get("as") === "moderator";
+  const live = new URLSearchParams(location.search).get("google") !== "off";
   const text = (q.get("q") ?? "").toLowerCase(), page = <T,>(items: T[]) => json({ items, next: null, total: items.length });
-  if (mod && ["users", "access", "installs", "staff"].includes(at[0]!)) return json({ detail: "Only admins can do this." }, 403);
+  if (mod && ["users", "access", "installs", "staff", "capacity", "speed"].includes(at[0]!)) return json({ detail: "Only admins can do this." }, 403);
   if (method === "GET") switch (at[0]) {
     case "me": return json(mod ? { uid: "9e1f22aa33", email: "moderator@example.com", name: "Demo Moderator", role: "moderator" } : { uid: "d00e5a11b2c3", email: "owner@example.com", name: "Demo Admin", role: "admin" });
     case "overview": return json(overview(q));
@@ -275,10 +296,13 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     case "reports": return json({ items: reports });
     case "waiting-files": return json({ items: waitingFiles });
     case "alarms": return mod ? json({ detail: "Only admins can do this." }, 403) : json({ items: alarms });
+    case "ticks": return json({ items: q.get("show") === "on" ? ticked : asking });
+    case "capacity": return json(capacity(live));
+    case "speed": return json(speed(live, Number(q.get("days"))));
     case "installs": return json(installs(Number(q.get("days"))));
     case "settings": return json({ ...settings, editable: !mod });
     case "staff": return json({ items: staff });
-    case "official": return json({ items: official });
+    case "official": return json({ items: official, me: mod ? null : { name: "Demo Admin", username: "demo.admin", publications: mine } });
     case "publications": return json({ kind: "text", title: "Sample", text: "Read chapters 3 and 4. Solve exercise 4.2." });
     case "audit": return page(audit.filter((e) => (!q.get("group") || e.group === q.get("group")) && (!mod || e.actor === "9e1f22aa")));
     case "hashtags": {
@@ -293,7 +317,7 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
         && (!tick || (tick === "verified" ? c.verified : !c.verified && c.status === "active" && !!c.check?.proof && !later.has(c.id)))));
     }
     case "users": {
-      if (at[1]) { const u = users.find((x) => x.uid === at[1]); return u ? json(full(u)) : json({ detail: "This account no longer exists." }, 404); }
+      if (at[1]) { const u = users.find((x) => x.uid === at[1]); return u ? json({ ...full(u), tick: { on: ticked.some((x) => x.uid === u.uid), asked: asking.filter((x) => x.uid === u.uid).map((x) => ({ say: x.say, proof: x.proof, at: x.at!, later: false }))[0] ?? null } }) : json({ detail: "This account no longer exists." }, 404); }
       const show = q.get("show"), size = 50, from = Number(q.get("cursor") ?? 0);
       const L = users.map(full).filter((u) => `${u.name} ${u.username} ${u.username}@example.com`.toLowerCase().includes(text)
         && (!show || (show === "community" ? u.community : show === "none" ? !u.community && !u.disabled : show === "off" ? u.disabled : !u.details_given)));
@@ -305,6 +329,17 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
       if (at[2]) { const g = groups.find((x) => x.id === at[2]); return g ? json({ ...groupOut(g), people: users.filter((u) => g.uids.includes(u.uid)).map(brief) }) : json({ detail: "This group no longer exists." }, 404); }
       return json({ items: groups.map(groupOut) });
   }
+  if (p === "/moderation/hide") { const { id, target } = b as { id: string; target: string }; reports = reports.map((r) => (r.id === id ? { ...r, status: "hidden" } : r)); publications = publications.map((x) => (x.id === id ? { ...x, status: "hidden" } : x)); log("content", "moderation.hide", target, id); return json({ ok: true }); }
+  if (at[0] === "ticks") {
+    const { decision } = b as { decision: string }, uid = at[1]!, u = users.find((x) => x.uid === uid)!, was = asking.find((x) => x.uid === uid);
+    asking = asking.filter((x) => x.uid !== uid);
+    if (decision === "give") ticked.push(was ?? tickRow(u, 0, ""));
+    if (decision === "take") ticked = ticked.filter((x) => x.uid !== uid);
+    log("content", `tick.${decision}`, "user", uid);
+    return json({ ok: true });
+  }
+  if (p === "/official/bring") return json({ items: [] });
+  if (p === "/official/hashtags") return json({ items: ["stories", "study notes", "science"] });
   if (p === "/moderation") return json(moderate(b));
   if (at[0] === "waiting-files") {
     const x = b as { decision: string; note?: string };
@@ -359,6 +394,11 @@ export async function demoFetch(method: string, path: string, body?: unknown): P
     return json({ ok: true, email: `${u.username}@example.com`, mobile: "+91 00000 00210" });
   }
   if (p === "/official/communities") { const c = b as { handle: string; name: string; kind: string; description: string }; official.unshift({ community: { ...c, id: c.handle, verified: true, followers: 0, publications: 0 }, publications: [] }); return json({ community: c }); }
-  if (at[0] === "official" && at[3] === "publications") { const o = official.find((x) => x.community.id === at[2])!; const publication = { id: crypto.randomUUID(), status: "ready", published_at: iso(0), ...(b as { title: string; kind: string }) }; o.publications.unshift(publication); return json({ publication }); }
+  if (at[0] === "official" && at.at(-1) === "publications") {
+    const publication = { id: crypto.randomUUID(), status: "ready", published_at: iso(0), ...(b as { title: string; kind: string }) };
+    (at[1] === "me" ? mine : official.find((x) => x.community.id === at[2])!.publications).unshift(publication);
+    return json({ publication });
+  }
+  if (at[0] === "official" && at[1] === "publications") return json({ ok: true });
   return json({ detail: "The sample server doesn’t do this." }, 404);
 }

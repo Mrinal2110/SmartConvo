@@ -74,14 +74,6 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
     t("files.show_top_word", "Top word", "The word used most."),
     t("files.show_picture_text", "Words in pictures", "Text read inside pictures."),
   ] },
-  { name: "Chat", sub: "Asking a file.", controls: [
-    n("chat.text_sp", "Text size", "Messages in a chat.", sp),
-    t("chat.spotlight", "Spotlight", "Lights the line that answers. On until the person turns it off."),
-    t("chat.source_line", "Source line", "“Page 2, line 4” under an answer."),
-    t("motion.type_on", "Typed answers", "Answers appear letter by letter."),
-    n("motion.type_lps", "Typing speed", "Letters a second.", fine),
-    n("motion.type_max_ms", "Longest typing", "Long answers speed up to fit.", ms),
-  ] },
   { name: "Motion", sub: "How things move outside Home.", controls: [
     n("motion.delete_hold_ms", "Hold to delete", "How long Delete must be held.", { unit: " ms" }),
     n("motion.details_ms", "Details open", "How long a row takes to grow.", { unit: " ms" }),
@@ -96,12 +88,12 @@ export const GROUPS: { name: string; sub: string; controls: Control[] }[] = [
     n("moderation.new_account_days", "New account", "Accounts younger than this get the lower daily limits.", { unit: " days" }),
     n("moderation.strict_after_strikes", "Strikes", "Upheld reports before an account drops to the lower limits."),
   ] },
-  { name: "Older app", sub: "Parts the new design took out. They only change phones that haven’t updated.", controls: [
-    t("home.show_char_count", "Characters used", "“120/300”."),
-    n("motion.plane_ms", "Paper plane", "Its glide between steps.", { unit: " ms" }),
-    n("motion.plane_close_ms", "Plane closes", "After it lands.", { unit: " ms" }),
-    n("motion.hide_btn_ms", "Hide button", "When it appears.", { unit: " ms" }),
-  ] },
+];
+
+/** Settings the server still has for older apps, which the panel no longer offers (Master, 23 Dec). */
+export const LEFT_OUT = [
+  "chat.text_sp", "chat.spotlight", "chat.source_line", "motion.type_on", "motion.type_lps", "motion.type_max_ms",
+  "home.show_char_count", "motion.plane_ms", "motion.plane_close_ms", "motion.hide_btn_ms",
 ];
 
 /** The daily limits table under Limits: moderation.limits_new.<kind> and moderation.limits_old.<kind>. */

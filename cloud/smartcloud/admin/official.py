@@ -12,6 +12,11 @@ Posting a file takes three calls, like the app: create the draft (title, mime, s
 web page brings along), publish. A text update is created and published in one go.
 """
 
+import base64
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urljoin, urlsplit
+
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
@@ -176,3 +181,58 @@ def suggest(body: WordsIn, s: Staff = Depends(admin_only)) -> dict:
     """Hashtags that fit what is being written, best first, as the app picks them."""
     db = backend.get().db
     return {"items": tagrules.pick(body.title, "", [{"text": body.text}], tagstore.hidden(db), 5)}
+
+
+# Where the libraries, styles and fonts of a code pin may be fetched from. Exact names, never anything else a page names.
+BRING_FROM = {"cdn.jsdelivr.net", "unpkg.com", "esm.sh", "cdnjs.cloudflare.com", "cdn.tailwindcss.com", "fonts.googleapis.com",
+              "fonts.gstatic.com"}
+BRING_MOST = 12 * 1024 * 1024  # what the app lets a page bring along
+BROWSER = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+
+
+def _allowed(address: str) -> bool:
+    u = urlsplit(address)
+    return u.scheme == "https" and u.netloc.lower() in BRING_FROM
+
+
+def _bring(client: httpx.Client, address: str) -> dict | None:
+    """One file from those sites, also after a site sends us on. None when it isn't there or is too big."""
+    at = address
+    try:
+        for _ in range(6):
+            if not _allowed(at):
+                return None
+            with client.stream("GET", at) as r:
+                if r.is_redirect:
+                    at = urljoin(at, r.headers.get("location", ""))
+                    continue
+                if r.status_code != 200:
+                    return None
+                data = bytearray()
+                for part in r.iter_bytes():
+                    data += part
+                    if len(data) > BRING_MOST:
+                        return None
+                kind = r.headers.get("content-type", "application/octet-stream").split(";")[0].strip().lower()
+                return {"address": address, "from": at, "type": kind, "data": bytes(data)}
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError):
+        pass
+    return None
+
+
+class BringIn(BaseModel):
+    addresses: list[str] = Field(min_length=1, max_length=40)
+
+
+@router.post("/bring")
+def bring(body: BringIn, s: Staff = Depends(admin_only)) -> dict:
+    """The libraries and fonts a code pin names, so they can be posted along with it and readers' phones never go there.
+    What can't be had is left out of the answer."""
+    with httpx.Client(timeout=10, follow_redirects=False, headers={"User-Agent": BROWSER}) as client, ThreadPoolExecutor(6) as pool:
+        got = [g for g in pool.map(lambda a: _bring(client, a), body.addresses) if g]
+    out, room = [], BRING_MOST
+    for g in got:
+        if len(g["data"]) <= room:
+            room -= len(g["data"])
+            out.append({**g, "data": base64.b64encode(g["data"]).decode()})
+    return {"items": out}

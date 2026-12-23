@@ -1,15 +1,21 @@
-import { X } from "lucide-react";
+import { BadgeCheck, X } from "lucide-react";
 import {
-  createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState,
+  createContext, type FormEvent, type ReactNode, use, useCallback, useContext, useEffect, useMemo, useRef, useState,
 } from "react";
 import { createPortal } from "react-dom";
 
+/** The tabs of the menu place this page is in. They sit under the page's heading. */
+export const TabsContext = createContext<ReactNode>(null);
+
 export function Head({ title, sub, children }: { title: ReactNode; sub: ReactNode; children?: ReactNode }) {
   return (
+    <>
     <header className="head">
       <div><h1>{title}</h1><p className="sub">{sub}</p></div>
       {children && <div className="tools">{children}</div>}
     </header>
+    {use(TabsContext)}
+    </>
   );
 }
 
@@ -49,6 +55,31 @@ export function Loaded({ q, children }: { q: { isLoading: boolean; error: unknow
   if (q.error) return <Problem error={q.error} retry={() => q.refetch()} />;
   return <>{children}</>;
 }
+
+/** Something that turns pages: "11 to 20 of 34", Previous, Next. */
+export function Pager({ page, size, shown, total, more, busy, onPage }: { page: number; size: number; shown: number; total?: number | null; more: boolean; busy?: boolean; onPage: (p: number) => void }) {
+  if (!page && !more) return null;
+  return (
+    <div className="pg"><span className="meta num">{page * size + 1} to {page * size + shown}{total !== null && total !== undefined && ` of ${total.toLocaleString("en-IN")}`}</span>
+      <button className="b" disabled={!page} onClick={() => onPage(page - 1)}>Previous</button><button className="b" disabled={!more || busy} onClick={() => onPage(page + 1)}>Next</button></div>
+  );
+}
+
+/** Pages of ten out of a list that comes in bigger pieces. */
+export function usePages<T>(list: { hasNextPage: boolean; fetchNextPage: () => Promise<unknown> }, items: T[], size = 10) {
+  const [at, setAt] = useState(0);
+  const page = Math.min(at, Math.max(0, Math.ceil(items.length / size) - 1));
+  const setPage = async (p: number) => {
+    if (items.length < (p + 1) * size && list.hasNextPage) await list.fetchNextPage();
+    setAt(p);
+  };
+  return { page, rows: items.slice(page * size, page * size + size), more: items.length > (page + 1) * size || list.hasNextPage, setPage: (p: number) => void setPage(p) };
+}
+
+/** How full something is. Yellow once it needs a thought. */
+export const Meter = ({ full }: { full: number }) => <span className={`m ${full >= 70 ? "hot" : ""}`}><i style={{ width: `${Math.min(100, Math.max(0, full))}%` }} /></span>;
+
+export const Tick = () => <BadgeCheck className="i tick" aria-label="Has the tick" />;
 
 export function KV({ rows }: { rows: (readonly [string, ReactNode] | false | null | undefined)[] }) {
   return <dl className="kv">{rows.filter((r) => !!r).map(([k, v]) => <Pair key={k} k={k} v={v} />)}</dl>;

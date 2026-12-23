@@ -1,7 +1,6 @@
-import { BadgeCheck } from "lucide-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Drawer, Empty, Find, Head, KV, Loaded, Seg, useSettled } from "../components/ui";
+import { Drawer, Empty, Find, Head, KV, Loaded, Seg, Tick, useSettled } from "../components/ui";
 import { get, qs } from "../lib/api";
 import { DORE, reasonText, useModeration, useRoom } from "../lib/desk";
 import { num, when } from "../lib/format";
@@ -12,7 +11,6 @@ const wantsTick = (c: Community) => !c.verified && c.status === "active" && !!c.
 const kindName = (k?: string) => COMMUNITY_KINDS[k as CommunityKind] ?? "–";
 export const stateName = (s: string | null) =>
   ({ active: "Up", ready: "Up", hidden: "Hidden", removed: "Removed", withdrawn: "Taken down by owner", draft: "Not posted", waiting: "Waiting for you", private: "Kept private by owner", failed: "Failed" })[s ?? ""] ?? s ?? "–";
-const Tick = () => <BadgeCheck className="i" style={{ verticalAlign: -4 }} aria-label="Verified" />;
 
 export function Communities({ find }: { find: string }) {
   const { open } = useRoom();
@@ -61,7 +59,7 @@ export function CommunityDrawer({ c, onClose }: { c: Community; onClose: () => v
         <div>
           <h3 style={{ marginBottom: 10 }}>What they said about themselves</h3>
           <KV rows={[["Role", c.check.role || "Not given"], ["Official link", c.check.proof || "Not given"]]} />
-          <p className="meta" style={{ marginTop: 8 }}>Open the link yourself before you verify. dore hasn’t checked it.</p>
+          <p className="meta" style={{ marginTop: 8 }}>Open the link yourself before you give the tick. dore hasn’t checked it.</p>
         </div>
       )}
       <KV rows={[
@@ -73,7 +71,7 @@ export function CommunityDrawer({ c, onClose }: { c: Community; onClose: () => v
       ]} />
       <div className="acts2">
         {c.status === "removed" ? <button className="b k" onClick={() => m.putBack("community", c.id, c.name)}>Put back</button> : <>
-          {c.verified ? <button className="b" onClick={() => m.tick(c, false)}>Take tick away</button> : <button className="b k" onClick={() => m.tick(c, true)}>Verify</button>}
+          {c.owner === DORE ? null : c.verified ? <button className="b" onClick={() => m.tick(c, false)}>Take tick away</button> : <button className="b k" onClick={() => m.tick(c, true)}>Give the tick</button>}
           <button className="b stop" onClick={() => m.removeCommunity(c)}>Remove community</button>
         </>}
       </div>

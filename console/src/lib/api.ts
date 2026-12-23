@@ -46,6 +46,7 @@ export const del = <T,>(path: string, body: unknown = {}) => api<T>("DELETE", pa
 
 /** A file's bytes as they are (official content uploads): no JSON, the file's own type. */
 export async function putBytes<T>(path: string, data: ArrayBuffer, mime: string): Promise<T> {
+  if (DEMO) return (await (await import("./demo")).demoFetch("PUT", path)).json();
   const r = await fetch(`/v1/admin${path}`, {
     method: "PUT", headers: { ...(await headers()), "Content-Type": mime }, body: data,
     credentials: "omit", cache: "no-store",

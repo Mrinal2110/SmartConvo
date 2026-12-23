@@ -1,52 +1,55 @@
-import {
-  BookOpen, Building, ChartColumn, FileText, Flag, Hash, History, Inbox, KeyRound, type LucideIcon, Menu, Power, QrCode, Shield, SlidersHorizontal, Users,
-} from "lucide-react";
+import { ChartColumn, FileText, Gauge, History, Inbox, type LucideIcon, Menu, Plus, SlidersHorizontal, Users } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { User } from "firebase/auth";
 import { Component, useCallback, useEffect, useMemo, useState } from "react";
 import { Logo } from "./components/Logo";
-import { DeskProvider, Problem, Wait } from "./components/ui";
+import { DeskProvider, Problem, TabsContext, Wait } from "./components/ui";
 import { ApiError, get } from "./lib/api";
 import { type Opened, RoomContext } from "./lib/desk";
 import { signIn, signOut, watch } from "./lib/firebase";
 import { type Look, savedLook, setLook } from "./lib/theme";
 import type { Me } from "./lib/types";
+import { CapDrawer, Caps, Crowd, Speed } from "./pages/Capacity";
 import { Codes } from "./pages/Codes";
 import { Communities, CommunityDrawer } from "./pages/Communities";
 import { Controls, type Draft, Slip } from "./pages/Controls";
-import { FromDore } from "./pages/FromDore";
 import { Hashtags } from "./pages/Hashtags";
-import { Numbers } from "./pages/Numbers";
-import { GroupDrawer, People, PersonDrawer } from "./pages/People";
+import { Doing, Numbers, Space } from "./pages/Numbers";
+import { FindPerson, GiveAccess, GroupDrawer, GroupsPage, PersonDrawer } from "./pages/People";
 import { Policies, type PolicyDraft } from "./pages/Policies";
+import { NOTHING, Post, type Writing } from "./pages/Post";
 import { PostDrawer, Posts } from "./pages/Posts";
 import { Record } from "./pages/Record";
-import { ReportDrawer, Reports } from "./pages/Reports";
+import { ReportDrawer } from "./pages/Reports";
 import { AlarmDrawer, FileDrawer } from "./pages/Safety";
 import { Staff } from "./pages/Staff";
 import { Switches } from "./pages/Switches";
-import { useAlarms, useReports, useTickRequests, useWaitingFiles, Waiting } from "./pages/Waiting";
+import { Ticks } from "./pages/Ticks";
+import { useWaiting, Waiting } from "./pages/Waiting";
 
 const DEMO = import.meta.env.DEV && import.meta.env.VITE_DEMO === "1";
 
-type PageId = "waiting" | "reports" | "people" | "codes" | "communities" | "posts" | "hashtags" | "own" | "controls" | "switches" | "policies" | "numbers" | "record" | "staff";
-type Entry = { id: PageId; name: string; icon: LucideIcon; admin?: true };
-const NAV: { name: string; pages: Entry[] }[] = [
-  { name: "", pages: [{ id: "waiting", name: "Waiting", icon: Inbox }, { id: "reports", name: "Reports", icon: Flag },
-    { id: "people", name: "People", icon: Users, admin: true }, { id: "codes", name: "QR code", icon: QrCode, admin: true }] },
-  { name: "Content", pages: [{ id: "communities", name: "Communities", icon: Building }, { id: "posts", name: "Posts", icon: FileText },
-    { id: "hashtags", name: "Hashtags", icon: Hash }, { id: "own", name: "From dore", icon: BookOpen }] },
-  { name: "App", pages: [{ id: "controls", name: "App controls", icon: SlidersHorizontal, admin: true }, { id: "switches", name: "Switches", icon: Power, admin: true },
-    { id: "policies", name: "Policies", icon: Shield, admin: true }] },
-  { name: "Records", pages: [{ id: "numbers", name: "Numbers", icon: ChartColumn }, { id: "record", name: "Record", icon: History }, { id: "staff", name: "Staff", icon: KeyRound, admin: true }] },
+type Entry = { id: string; name: string; admin?: true };
+type Section = { name: string; icon: LucideIcon; pages: Entry[] };
+/** Eight places in the menu. The pages inside each one are tabs. */
+const MENU: Section[] = [
+  { name: "Post", icon: Plus, pages: [{ id: "post", name: "Post", admin: true }] },
+  { name: "Waiting", icon: Inbox, pages: [{ id: "waiting", name: "Waiting" }] },
+  { name: "People", icon: Users, pages: [{ id: "people", name: "Give access", admin: true }, { id: "find", name: "Find a person", admin: true }, { id: "groups", name: "Groups", admin: true }, { id: "codes", name: "QR code", admin: true }] },
+  { name: "Content", icon: FileText, pages: [{ id: "posts", name: "Posts" }, { id: "communities", name: "Communities" }, { id: "hashtags", name: "Hashtags" }, { id: "ticks", name: "Ticks" }] },
+  { name: "Capacity", icon: Gauge, pages: [{ id: "caps", name: "Caps", admin: true }, { id: "crowd", name: "If more people come", admin: true }, { id: "speed", name: "Speed", admin: true }] },
+  { name: "Numbers", icon: ChartColumn, pages: [{ id: "numbers", name: "People" }, { id: "doing", name: "What they do" }, { id: "space", name: "My Space" }] },
+  { name: "App", icon: SlidersHorizontal, pages: [{ id: "controls", name: "App controls", admin: true }, { id: "switches", name: "Switches", admin: true }, { id: "policies", name: "Policies", admin: true }] },
+  { name: "Records", icon: History, pages: [{ id: "record", name: "Record" }, { id: "staff", name: "Staff", admin: true }] },
 ];
-const PAGES = NAV.flatMap((g) => g.pages);
+/** Addresses from before the menu changed. */
+const MOVED: globalThis.Record<string, string> = { reports: "waiting", own: "post" };
 
 /** The page is in the address: #people?q=asha. */
 function useAddress() {
   const read = () => {
     const [id, query] = location.hash.replace(/^#\/?/, "").split("?");
-    return { id: id || "waiting", query: new URLSearchParams(query), key: location.hash };
+    return { id: MOVED[id!] ?? (id || "waiting"), query: new URLSearchParams(query), key: location.hash };
   };
   const [at, setAt] = useState(read);
   useEffect(() => {
@@ -119,6 +122,7 @@ function Panel({ me }: { me: Me }) {
         {opened?.kind === "file" && <FileDrawer key={opened.item.id} f={opened.item} onClose={close} />}
         {opened?.kind === "alarm" && <AlarmDrawer key={opened.item.id} a={opened.item} onClose={close} />}
         {opened?.kind === "person" && <PersonDrawer key={opened.uid} uid={opened.uid} onClose={close} />}
+        {opened?.kind === "cap" && <CapDrawer key={opened.item.key} c={opened.item} onClose={close} />}
         {opened?.kind === "group" && <GroupDrawer key={opened.id} id={opened.id} onClose={close} />}
       </DeskProvider>
     </RoomContext>
@@ -136,20 +140,21 @@ class PageGuard extends Component<{ children: React.ReactNode }, { error: unknow
 
 function Shell({ me, admin }: { me: Me; admin: boolean }) {
   const at = useAddress();
-  const page = PAGES.find((p) => p.id === at.id && (admin || !p.admin)) ?? PAGES[0]!;
+  const menuFor = useMemo(() => MENU.map((s) => ({ ...s, pages: s.pages.filter((p) => admin || !p.admin) })).filter((s) => s.pages.length), [admin]);
+  const section = menuFor.find((s) => s.pages.some((p) => p.id === at.id)) ?? menuFor.find((s) => s.name === "Waiting")!;
+  const page = section.pages.find((p) => p.id === at.id) ?? section.pages[0]!;
   const [menu, setMenu] = useState(false);
   const [look, pickLook] = useState<Look>(savedLook);
   const [draft, setDraft] = useState<Draft>({});
   const [policy, setPolicy] = useState<PolicyDraft>({});
-  const reports = useReports().data?.items.length ?? 0;
-  const ticks = useTickRequests().data?.length ?? 0;
-  const files = useWaitingFiles().data?.items.length ?? 0;
-  const alarms = useAlarms(admin).data?.items.length ?? 0;
-  const waiting = reports + ticks + files + alarms;
-  const count: Partial<globalThis.Record<PageId, number>> = { waiting, reports, communities: ticks, controls: Object.keys(draft).length };
-  const unsaved = Object.keys(draft).length > 0 || Object.values(policy).some((v) => v !== undefined);
+  const [writing, setWriting] = useState<Writing>(NOTHING);
+  const [picked, setPicked] = useState<string[]>([]);
+  const things = useWaiting().items, waiting = things.length;
+  const changes = Object.keys(draft).length;
+  const count: globalThis.Record<string, number> = { waiting, ticks: things.filter((w) => w.kind === "tick").length, controls: changes };
+  const unsaved = changes > 0 || !!(writing.text || writing.code || writing.file || writing.given) || Object.values(policy).some((v) => v !== undefined);
   useEffect(() => { document.title = `${page.name} · dore admin panel`; }, [page.name]);
-  useEffect(() => { setMenu(false); }, [at.key]);
+  useEffect(() => { setMenu(false); setPicked([]); }, [at.key]);
   useEffect(() => {
     if (!menu) return;
     const key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
@@ -165,14 +170,12 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
   return (
     <div className={menu ? "menu" : ""}>
       <div id="app">
-        <div id="top"><button aria-label="Open menu" aria-expanded={menu} onClick={() => setMenu(true)}><Menu className="i" /></button><Logo className="l" />{waiting > 0 && <mark>{waiting} waiting</mark>}</div>
+        <div id="top"><button aria-label="Open menu" aria-expanded={menu} onClick={() => setMenu(true)}><Menu className="i" /></button><Logo className="l" /><span className="sp" />{waiting > 0 && <mark>{waiting} waiting</mark>}{admin && page.id !== "post" && <a className="b k" href="#post"><Plus className="i" aria-hidden />Post</a>}</div>
         <div id="side">
           <div className="logo"><Logo />admin</div>
-          <nav aria-label="Pages">{NAV.map((g) => {
-            const pages = g.pages.filter((p) => admin || !p.admin);
-            return !!pages.length && <div key={g.name}>{g.name && <div className="grp">{g.name}</div>}{pages.map((p) => (
-              <a key={p.id} href={`#${p.id}`} aria-current={p === page ? "page" : undefined}><p.icon className="i" aria-hidden />{p.name}{!!count[p.id] && <mark>{count[p.id]}</mark>}</a>
-            ))}</div>;
+          <nav aria-label="Pages">{menuFor.map((s) => {
+            const n = s.pages.reduce((t, p) => t + (p.id === "ticks" ? 0 : count[p.id] ?? 0), 0); // tick requests are already among the waiting
+            return <a key={s.name} href={`#${s.pages[0]!.id}`} className={s.name === "Post" ? "new" : undefined} aria-current={s === section ? "page" : undefined}><s.icon className="i" aria-hidden />{s.name}{n > 0 && <mark>{n}</mark>}</a>;
           })}</nav>
           <div className="who">
             <div><b>{me.name || me.email}</b><br />{admin ? "Admin" : "Moderator"}</div>
@@ -180,25 +183,34 @@ function Shell({ me, admin }: { me: Me; admin: boolean }) {
             <button className="link" onClick={() => signOut()}>Sign out</button>
           </div>
         </div>
-        <main id="main" key={at.key}><PageGuard>
-          {page.id === "waiting" && <Waiting />}
-          {page.id === "reports" && <Reports />}
-          {page.id === "people" && <People find={at.query.get("q") ?? ""} group={at.query.get("group") ?? ""} />}
+        <main id="main" key={at.key}><TabsContext value={section.pages.length > 1 ? <nav className="tabs" aria-label={section.name}>{section.pages.map((p) => (
+          <a key={p.id} href={`#${p.id}`} aria-current={p === page ? "page" : undefined}>{p.name}{!!count[p.id] && <mark>{count[p.id]}</mark>}</a>
+        ))}</nav> : null}><PageGuard>
+          {page.id === "post" && <Post w={writing} setW={setWriting} />}
+          {page.id === "waiting" && <Waiting picked={picked} setPicked={setPicked} />}
+          {page.id === "people" && <GiveAccess group={at.query.get("group") ?? ""} />}
+          {page.id === "find" && <FindPerson find={at.query.get("q") ?? ""} />}
+          {page.id === "groups" && <GroupsPage />}
           {page.id === "codes" && <Codes />}
-          {page.id === "communities" && <Communities find={at.query.get("q") ?? ""} />}
           {page.id === "posts" && <Posts find={at.query.get("q") ?? ""} />}
+          {page.id === "communities" && <Communities find={at.query.get("q") ?? ""} />}
           {page.id === "hashtags" && <Hashtags />}
-          {page.id === "own" && <FromDore />}
-          {page.id === "controls" && <Controls draft={draft} setDraft={setDraft} />}
+          {page.id === "ticks" && <Ticks />}
+          {page.id === "caps" && <Caps />}
+          {page.id === "crowd" && <Crowd />}
+          {page.id === "speed" && <Speed />}
+          {page.id === "numbers" && <Numbers />}
+          {page.id === "doing" && <Doing />}
+          {page.id === "space" && <Space />}
+          {page.id === "controls" && <Controls draft={draft} setDraft={setDraft} start={at.query.get("group") ?? ""} />}
           {page.id === "switches" && <Switches />}
           {page.id === "policies" && <Policies draft={policy} setDraft={setPolicy} />}
-          {page.id === "numbers" && <Numbers />}
           {page.id === "record" && <Record />}
           {page.id === "staff" && <Staff />}
-        </PageGuard></main>
+        </PageGuard></TabsContext></main>
       </div>
       <div id="veil" onClick={() => setMenu(false)} />
-      {admin && <Slip draft={draft} setDraft={setDraft} />}
+      {admin && !picked.length && <Slip draft={draft} setDraft={setDraft} />}
     </div>
   );
 }

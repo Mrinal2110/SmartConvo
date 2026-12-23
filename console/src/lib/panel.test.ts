@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { changes } from "../pages/Record";
 import { tried } from "../pages/Safety";
 import { reasonText } from "./desk";
-import { BY_KEY, GROUPS, range, read, sections, show } from "./controls";
+import { BY_KEY, GROUPS, LEFT_OUT, range, read, sections, show } from "./controls";
 import { demoFetch } from "./demo";
 import { actionLabel, change, day, hashtag, people } from "./format";
 import type { Settings } from "./types";
@@ -30,11 +30,11 @@ describe("format", () => {
 });
 
 describe("app controls", () => {
-  it("cover every setting the server has, and nothing it doesn't have", () => {
+  it("cover every setting the server has but the ones left out on purpose, and nothing it doesn't have", () => {
     const leaves = (v: unknown, at: string): string[] =>
       v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).flatMap(([k, x]) => leaves(x, at ? `${at}.${k}` : k)) : [at];
     const server = (["home", "motion", "files", "chat", "access", "moderation"] as const).flatMap((k) => leaves(s[k], k));
-    expect(Object.keys(BY_KEY).sort()).toEqual(server.sort());
+    expect([...Object.keys(BY_KEY), ...LEFT_OUT].sort()).toEqual(server.sort());
   });
   it("take every range from the server, with today's value inside it", () => {
     for (const c of GROUPS.flatMap((g) => g.controls).filter((x) => x.kind === "number")) {

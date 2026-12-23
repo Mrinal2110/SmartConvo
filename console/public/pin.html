@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code pin</title>
+<!-- Runs the code of a pin before it is posted. firebase.json gives this page a policy of its own: it is a stranger to the
+     panel (no sign-in, no storage, no calls home) and reaches only the sites a pin's libraries may come from. -->
+<script>
+addEventListener("message", (e) => {
+  if (e.source !== parent || typeof e.data?.pin !== "string") return;
+  document.open();
+  document.write(e.data.pin);
+  document.close();
+}, { once: true });
+parent.postMessage({ pinReady: true }, "*");
+</script>

@@ -322,7 +322,10 @@ def library_publications(status: str | None = Query(default=None, pattern="^(dra
                        (lambda _, d: _starts(q, d.get("title"), d.get("community_name"))) if q else None)
     authors = _names(db, [d.get("author_uid") for _, d in rows])
     items = [{"id": i, **{k: _iso(d.get(k)) for k in _PUBLICATION_FIELDS}, "author": _short(d.get("author_uid")),
-              "author_name": authors.get(d.get("author_uid"), ""), **({"author_uid": d.get("author_uid")} if s.admin else {})}
+              "author_name": authors.get(d.get("author_uid"), ""), **({"author_uid": d.get("author_uid")} if s.admin else {}),
+              # A post with several files is opened as often as its most opened file, so nobody counts twice.
+              "opened": max([0, *(d.get("file_views") or {}).values()]), "files": 1 + len(d.get("files") or []),
+              "size_all": sum(f.get("size") or 0 for f in [d, *(d.get("files") or [])])}
              for i, d in rows]
     return {"items": items, "next": items[-1]["id"] if more else None}
 

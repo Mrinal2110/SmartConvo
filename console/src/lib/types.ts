@@ -27,7 +27,12 @@ export type ReportItem = {
   target: "community" | "publication" | "photo"; id: string; count: number; reasons: Record<string, number>;
   details: string[]; first_at: string; last_at: string; title: string | null; community: string | null;
   community_id: string | null; status: string | null; verified: boolean; kind: string | null; mime: string | null;
-  allow_saving: boolean; auto_hidden: boolean; owner: string | null; owner_strikes: number;
+  allow_saving: boolean;
+  /** Hidden by enough reports, not by staff. Something staff hid for now only has status "hidden". */
+  auto_hidden: boolean; owner: string | null; owner_strikes: number;
+  owner_name?: string; owner_username?: string;
+  /** Only sent to admins, except for a photo, whose id is the account. */
+  owner_uid?: string | null;
   photo_url?: string | null;
 };
 
@@ -35,7 +40,7 @@ export type ReportItem = {
 export type WaitingFile = {
   id: string; title: string; description: string; kind: string; reason: "cant_open" | "unknown_type"; since: string;
   community_name: string | null; files: { index: number; name: string; mime: string | null; size: number | null }[];
-  author: string; author_name: string; author_strikes: number;
+  author: string; author_name: string; author_username?: string; author_strikes: number;
   /** Only sent to admins. */
   author_uid?: string;
 };
@@ -46,7 +51,7 @@ export type Alarm = {
   kinds: Partial<Record<"phone_files" | "other_app_data" | "start_app", number>>; files: number[]; people: number;
   /** The report came from the poster's own account. */
   own: boolean; hidden: boolean; paused: boolean; first_at: string; last_at: string;
-  poster_uid: string | null; poster_name: string; poster_strikes: number;
+  poster_uid: string | null; poster_name: string; poster_username?: string; poster_strikes: number;
 };
 
 export type Community = {
@@ -66,6 +71,8 @@ export type Publication = {
   reports: number; allow_saving: boolean; created_at: string; published_at: string | null; removed_at: string | null;
   removed_reason: string | null; purge_after: string | null; purged_at: string | null; author: string | null;
   useful?: number; reposts?: number; author_name?: string | null;
+  /** People who opened it, how many files it has, and how big they are together. */
+  opened?: number; files?: number; size_all?: number;
   /** Only sent to admins. */
   author_uid?: string | null;
 };
@@ -110,6 +117,8 @@ export type UserRow = {
   registration?: { first_name: string; last_name: string; country: string; state: string; city: string;
     mobile_masked: string; completed_at: string | null } | null;
   community_access?: { on: boolean; by: string | null; at: string | null };
+  /** The tick, and what they wrote if they applied. later: staff said not now. */
+  tick?: { on: boolean; asked: { say: string; proof: string; at: string; later: boolean } | null };
 };
 
 /** The kinds of community, the same list as the server's (cloud/smartcloud/communities/api.py KINDS). */
@@ -201,5 +210,26 @@ export type Audience = {
 };
 
 export type OfficialCommunity = { id: string; handle: string; name: string; description: string; kind: string; verified: boolean; followers: number; publications: number };
-export type OfficialPost = { id: string; title: string; kind: "file" | "text"; status: string; category?: string; published_at: string | null; created_at?: string | null; mime?: string };
+export type OfficialPost = { id: string; title: string; kind: "file" | "text"; status: string; category?: string; published_at: string | null; created_at?: string | null; mime?: string; hashtags?: string[] };
 export type OfficialItem = { community: OfficialCommunity; publications: OfficialPost[] };
+/** The admin's own page, for posting as themselves. No username: they have to choose one in the app first. */
+export type Official = { items: OfficialItem[]; me: { name: string; username: string; publications: OfficialPost[] } | null };
+
+/** A person and the tick: what they wrote when they applied, or since when they have it. Admins always do. */
+export type TickRow = {
+  uid: string; name: string; username: string | null; place: string; at: string | null; say: string; proof: string; strikes: number; admin: boolean; posts: number;
+};
+
+/** Google's counts by free amount, in bytes, seconds or times. null: nobody counts it, or not connected yet. */
+export type Used = Partial<Record<"reads" | "writes" | "dbsize" | "down" | "store" | "dops" | "uops" | "cpu" | "req", number | null>>;
+export type Capacity = {
+  connected: boolean; google: Used;
+  /** What dore counts itself. */
+  ours: { files: number; bytes: number; bytes_30_days: number; people: number; accounts: number };
+  at: string; day_from: string; month_from: string;
+};
+/** How long the server takes to answer, in milliseconds. usual: half of the answers. slow: 1 in 20 takes this long or more. */
+export type Speed = {
+  connected: boolean; days: number; usual: number | null; slow: number | null;
+  steps: { at: string; usual: number | null; slow: number | null; calls: number }[];
+};

@@ -143,6 +143,7 @@ ROUTES = [  # (method, path, body, roles allowed)
     ("GET", "/ticks", None, {"admin", "moderator"}),
     ("GET", "/capacity", None, {"admin"}),
     ("GET", "/speed", None, {"admin"}),
+    ("POST", "/official/bring", {"addresses": ["https://example.com/a.js"]}, {"admin"}),
 ]
 
 
@@ -684,3 +685,32 @@ def test_capacity_says_when_nobody_measures(w, monkeypatch):
     assert got["reads"] == 8 and got["dops"] == 5 and got["uops"] == 5 and got["store"] is None
     assert w["boss"].get("/speed").json()["steps"][0]["calls"] in (3, 5)
     capacity._kept.clear()
+
+
+def test_bring_fetches_only_from_the_listed_sites():
+    """A code pin's page names the addresses, so the server must not follow them anywhere else."""
+    import httpx
+
+    from smartcloud.admin.official import BRING_MOST, _bring
+    asked = []
+
+    def site(r: httpx.Request) -> httpx.Response:
+        asked.append(str(r.url))
+        if r.url.path == "/moved":
+            return httpx.Response(302, headers={"location": "/lib@1.js"})
+        if r.url.path == "/inside":
+            return httpx.Response(302, headers={"location": "http://169.254.169.254/token"})
+        if r.url.path == "/big":
+            return httpx.Response(200, content=b"x" * (BRING_MOST + 1))
+        return httpx.Response(200, content=b"code", headers={"content-type": "text/javascript; charset=utf-8"})
+
+    with httpx.Client(transport=httpx.MockTransport(site)) as c:
+        got = _bring(c, "https://unpkg.com/moved")
+        assert got == {"address": "https://unpkg.com/moved", "from": "https://unpkg.com/lib@1.js", "type": "text/javascript", "data": b"code"}
+        assert _bring(c, "https://unpkg.com/big") is None
+        assert _bring(c, "https://unpkg.com/inside") is None
+        asked.clear()
+        for bad in ("http://unpkg.com/a.js", "https://unpkg.com.evil.example/a.js", "https://me@unpkg.com/a.js", "https://unpkg.com:8443/a.js",
+                    "https://localhost/a", "file:///etc/passwd", "https://[bad/a", ""):
+            assert _bring(c, bad) is None, bad
+        assert not asked
