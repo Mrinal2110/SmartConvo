@@ -32,9 +32,8 @@ describe("app controls", () => {
   it("cover every setting the server has, and nothing it doesn't have", () => {
     const leaves = (v: unknown, at: string): string[] =>
       v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).flatMap(([k, x]) => leaves(x, at ? `${at}.${k}` : k)) : [at];
-    const server = (["home", "ink_button", "motion", "files", "chat", "access", "moderation"] as const).flatMap((k) => leaves(s[k], k));
-    // Who sees the AI button is chosen under People.
-    expect(Object.keys(BY_KEY).sort()).toEqual(server.filter((k) => k !== "ink_button.allow_usernames").sort());
+    const server = (["home", "motion", "files", "chat", "access", "moderation"] as const).flatMap((k) => leaves(s[k], k));
+    expect(Object.keys(BY_KEY).sort()).toEqual(server.sort());
   });
   it("take every range from the server, with today's value inside it", () => {
     for (const c of GROUPS.flatMap((g) => g.controls).filter((x) => x.kind === "number")) {
@@ -65,7 +64,7 @@ describe("record", () => {
     expect(changes({ action: "settings.update", target_id: "home", before: s.home, after: { ...s.home, headline_sp: 24 } })).toBe("Headline size 21 sp to 24 sp");
     expect(changes({ action: "settings.update", target_id: "switches", before: { premium_gate: false }, after: { premium_gate: true } })).toBe("Lock off to on");
     expect(changes({ action: "access.apply", target_id: "", before: null, after: { what: "community", on: true, people: 19 } })).toBe("Gave Community to 19 people");
-    expect(changes({ action: "access.group", target_id: "g", before: { community: true, ai: false }, after: { community: true, ai: false }, extra: { removed: ["a"] } })).toBe("Took 1 person out");
+    expect(changes({ action: "access.group", target_id: "g", before: { community: true }, after: { community: true }, extra: { removed: ["a"] } })).toBe("Took 1 person out");
     expect(actionLabel("moderation.remove", "publication")).toBe("Removed a post");
     expect(reasonText("copyright: a scan")).toBe("Copyright. a scan");
     expect(reasonText("Asked by email: a takedown")).toBe("Asked by email: a takedown");

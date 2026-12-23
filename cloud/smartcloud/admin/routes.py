@@ -549,7 +549,6 @@ def revoke(uid: str, s: Staff = Depends(admin_fresh)) -> dict:
 def get_settings(s: Staff = Depends(any_staff)) -> dict:
     config.invalidate()
     return {"moderation": config.get("moderation"), "switches": config.get("switches"), "home": config.get("home"),
-            "ink_button": config.get("ink_button"),
             "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat"),
             "access": config.get("access"), "legal": config.get("legal"),
             "bounds": config.BOUNDS, "editable": s.admin,
@@ -564,7 +563,6 @@ class SettingsIn(BaseModel):
     moderation: dict | None = None
     switches: dict | None = None
     home: dict | None = None
-    ink_button: dict | None = None
     motion: dict | None = None
     files: dict | None = None
     chat: dict | None = None
@@ -577,7 +575,7 @@ class SettingsIn(BaseModel):
 def put_settings(body: SettingsIn, s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
     changed = {}
-    for name in ("moderation", "switches", "home", "ink_button", "motion", "files", "chat", "access", "legal"):
+    for name in ("moderation", "switches", "home", "motion", "files", "chat", "access", "legal"):
         value = getattr(body, name)
         if value is None:
             continue

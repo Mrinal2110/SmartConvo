@@ -165,7 +165,7 @@ def groups(db, fresh: bool = False) -> dict[str, dict]:
 
 
 def allowed(me: dict, what: str, known: dict[str, dict]) -> bool:
-    """Whether [me] was given [what] ("community" or "ai"): by an admin directly, or by a group they are in."""
+    """Whether [me] was given [what] ("community"): by an admin directly, or by a group they are in."""
     return bool((me.get(f"{what}_access") or {}).get("on")) or any(known.get(g, {}).get(what) for g in me.get("groups") or [])
 
 
