@@ -31,6 +31,7 @@ sourceSets["test"].resources.srcDir(rootProject.file("testdata"))
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     systemProperty("smartconvo.debugPdf", providers.gradleProperty("smartconvo.debugPdf").getOrElse(""))
+    systemProperty("smartconvo.probeQ", providers.gradleProperty("smartconvo.probeQ").getOrElse(""))
     systemProperty("smartconvo.debugPage", providers.gradleProperty("smartconvo.debugPage").getOrElse("1"))
     systemProperty("smartconvo.layout", providers.gradleProperty("smartconvo.layout").getOrElse(""))
     // DoreDocTest can write each sample's DoRe JSON here for inspection.
