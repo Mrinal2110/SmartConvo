@@ -422,6 +422,12 @@ def test_own_hashtags_up_to_five_post_in_them_and_delete(crowd):
 
 
 @emulated
+def test_a_deep_dark_word_cannot_be_an_own_hashtag_yet(crowd):
+    who = Account(crowd["client"], "dark_maker", old=True)
+    assert who.post("/me/hashtags", {"tag": "#TrueCrime"}).status_code == 422
+    assert who.get("/me/hashtags").json()["items"] == []
+
+
 def test_two_hashtags_sent_at_once_still_stop_at_five(crowd):
     from concurrent.futures import ThreadPoolExecutor
     who = Account(crowd["client"], "rush", old=True)

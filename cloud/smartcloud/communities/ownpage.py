@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import require_app
 from . import backend, rules
+from . import hashtags as tagrules
 from .api import (Caller, PublicationIn, _counter_ref, _fs, _iso, _limit_for, _now, _profile, _take, caller, create_publication,
                   full_account, publication_out, publish, publishing_open, shown_name)
 from .people import _uid_for
@@ -189,6 +190,8 @@ def make_hashtag(body: HashtagIn, c: Caller = Depends(full_account)) -> dict:
     problem = _problem(tag)
     if problem:
         raise HTTPException(422, problem)
+    if tagrules.off_limits(tag):
+        raise HTTPException(422, "this hashtag is not open yet; choose a different one")
     # One record per person changes with every new hashtag, so two sent at once can't pass the limit together.
     ref, me = _ref(db, c.uid, tag), db.collection("users").document(c.uid)
 
