@@ -4,6 +4,7 @@
 Everything here waits behind one switch, config/switches "premium_gate". Off: nobody is refused. On:
   Home       shows the newest posts, up to config/access "preview_posts", to anyone signed in; the rest opens once
              the person's details are complete (users/{uid}.registration)
+  Posting    opens with the details too, on the person's own page (ownpage.py).
   Community  opens for dore's admins, and for people an admin allowed: one by one (users/{uid}.community_access), in a
              saved group (access_groups/{gid}), or by installing with the Community QR code. They give their details too.
              Running a community gives no way in (Bru, 22 Dec: "locked for everyone except admin").
@@ -141,6 +142,9 @@ def set_details(body: DetailsIn, c: Caller = Depends(caller)) -> dict:
     if not me.get("name"):  # the name others see, until the person writes another in their profile
         patch["name"] = f"{d['first_name']} {d['last_name']}"
     ref.set(patch, merge=True)
+    if "name" in patch:
+        from . import ownpage
+        ownpage.rename(db, c.uid)
     return details_out(d)
 
 
@@ -222,7 +226,7 @@ OPEN = {
     "DELETE /communities/{cid}/follow", "DELETE /people/{username}/follow", "DELETE /people/{username}/friend",
     "DELETE /publications/{pid}", "DELETE /publications/{pid}/files/{file}", "DELETE /questions/{qid}", "DELETE /discussions/{did}", "DELETE /publications/{pid}/useful",
     "DELETE /publications/{pid}/repost", "DELETE /communities/{cid}/poster",
-    "POST /reports", "POST /blocked",
+    "POST /reports", "POST /blocked", "GET /me/publications", "GET /me/hashtags", "DELETE /me/hashtags/{tag}",
     # Staff only, checked on their own.
     "POST /moderation", "GET /moderation/reports", "GET /usage/summary",
 }
@@ -234,7 +238,15 @@ HOME = {
     "GET /feed", "GET /me/activity", "GET /publications/{pid}", "GET /publications/{pid}/download",
     "PUT /publications/{pid}/save", "PUT /publications/{pid}/view", "GET /publications/{pid}/passages",
     "GET /publications/{pid}/discussions", "PUT /publications/{pid}/useful", "PUT /publications/{pid}/repost",
+    # Posting is open to everyone who gave their details (Mrinal, 23 Dec), on their own page; and a poster can be looked
+    # up and followed.
+    "POST /me/publications", "POST /me/publications/{pid}/again", "POST /me/hashtags", "GET /people/{username}/publications", "GET /people/{username}", "GET /people/{username}/photo", "PUT /people/{username}/follow",
     "PUT /publications/{pid}/reactions", "POST /publications/{pid}/discussions", "POST /publications/{pid}/notes",
+}
+# The steps after a post is started. On a person's own page they open with the details, in a community with Community.
+FINISH = {
+    "POST /publications/{pid}/upload-error", "PUT /publications/{pid}/content", "POST /publications/{pid}/publish",
+    "PUT /publications/{pid}/cover",
 }
 COMMUNITY = {
     "GET /discover", "GET /search", "POST /communities", "GET /communities/{cid}", "GET /handles/{handle}",
@@ -242,10 +254,8 @@ COMMUNITY = {
     "GET /communities/{cid}/questions", "POST /communities/{cid}/questions", "POST /questions/{qid}/answer",
     "PUT /communities/{cid}/follow", "POST /communities/{cid}/settings", "PUT /communities/{cid}/poster",
     "GET /communities/{cid}/poster", "POST /communities/{cid}/admins", "DELETE /communities/{cid}/admins/{uid}",
-    "POST /communities/{cid}/publications", "POST /publications/{pid}/upload-error", "PUT /publications/{pid}/content",
-    "POST /publications/{pid}/publish", "PUT /publications/{pid}/cover", "GET /communities/{cid}/notes",
-    "POST /notes/{nid}/reply", "GET /me/doubts", "GET /people", "GET /people/{username}", "GET /people/{username}/photo",
-    "PUT /people/{username}/follow",
+    "POST /communities/{cid}/publications", "GET /communities/{cid}/notes",
+    "POST /notes/{nid}/reply", "GET /me/doubts", "GET /people",
 }
 
 
@@ -261,6 +271,9 @@ def check(request: Request, c: Caller = Depends(caller)) -> None:
     if key in PREVIEW_POST and (now["details"] or _shown(db, c.uid, request.path_params["pid"])):
         return
     if now["details"] and (key in HOME or now["community"]) or _dore_admin(db, c):
+        return
+    if now["details"] and key in FINISH and (
+            db.collection("publications").document(request.path_params["pid"]).get().to_dict() or {}).get("personal"):
         return
     if not now["details"]:
         raise HTTPException(403, detail={"code": "details_needed", "message": "open your feed first: a few details are missing"})

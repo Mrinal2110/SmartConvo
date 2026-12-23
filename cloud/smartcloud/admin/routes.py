@@ -11,8 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..auth import RateLimiter, limiter, require_app
-from ..communities import access, audit, backend, config
-from ..communities.api import KIND_PATTERN, ModerateIn, apply_moderation, all_paths
+from ..communities import access, audit, backend, config, rules
+from ..communities.api import KIND_PATTERN, MAX_FILES, ModerateIn, apply_moderation, all_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
 from . import analytics, audience, demo, grants, official, safety, users
 from .auth import Staff, admin_fresh, admin_only, any_staff, scheduler_job
@@ -285,8 +285,9 @@ def library_publications(status: str | None = Query(default=None, pattern="^(dra
 
 
 @router.get("/publications/{pid}/preview")
-def preview(pid: str, s: Staff = Depends(any_staff)) -> dict:
-    """The file through a 10-minute signed link (or the text of a text update). Logged every time."""
+def preview(pid: str, file: int = Query(default=0, ge=0, le=MAX_FILES - 1), s: Staff = Depends(any_staff)) -> dict:
+    """One file of a post through a 10-minute signed link, always as a download (or the text of a text update). Logged
+    every time. ?file=N: the Nth extra file; "files" says how many the post has."""
     be = backend.get()
     snap = be.db.collection("publications").document(pid).get()
     if not snap.exists:
@@ -295,10 +296,14 @@ def preview(pid: str, s: Staff = Depends(any_staff)) -> dict:
     audit.write(be.db, s.uid, s.role, "publication.preview", "publication", pid)
     if d.get("kind") == "text":
         return {"kind": "text", "title": d.get("title"), "text": d.get("text", "")}
-    if not d.get("storage_path") or d.get("purged_at") or "f0" in (d.get("files_gone") or {}):
+    extra = d.get("files") or []
+    if file > len(extra):
+        raise HTTPException(404, "this post has no such file")
+    f = extra[file - 1] if file else {**d, "name": (d.get("file_name") if d.get("mime") == rules.UNKNOWN else "") or d.get("title") or ""}
+    if not f.get("storage_path") or d.get("purged_at") or f"f{file}" in (d.get("files_gone") or {}):
         raise HTTPException(404, "the file is no longer stored")
-    return {"kind": "file", "title": d.get("title"), "mime": d.get("mime"), "size": d.get("size"),
-            "url": be.download_url(d["storage_path"]), "expires_in": backend.SIGNED_URL_MINUTES * 60}
+    return {"kind": "file", "file": file, "files": 1 + len(extra), "title": f.get("name", ""), "mime": f.get("mime"), "size": f.get("size"),
+            "url": be.file_url(f["storage_path"], f.get("name", ""), f.get("mime") or ""), "expires_in": backend.SIGNED_URL_MINUTES * 60}
 
 
 # ------------------------------------------------------------------ users (admins)
@@ -700,7 +705,36 @@ def rollup_job(days: int = Query(default=1, ge=1, le=90), _: None = Depends(sche
 @router.post("/internal/purge")
 def purge_job(_: None = Depends(scheduler_job)) -> dict:
     """Daily: delete the files of publications removed more than 30 days ago."""
-    return {"purged": purge()}
+    return {"purged": purge(), "unfinished": purge_unfinished()}
+
+
+UNFINISHED_DAYS = 7
+
+
+def purge_unfinished(now: datetime | None = None) -> int:
+    """Posts that were started and never published: their uploaded files don't stay in storage unseen."""
+    be = backend.get()
+    fs = _fs()
+    now = now or datetime.now(timezone.utc)
+    old = (be.db.collection("publications").where(filter=fs.FieldFilter("status", "==", "draft"))
+           .where(filter=fs.FieldFilter("created_at", "<=", now - timedelta(days=UNFINISHED_DAYS)))
+           .order_by("created_at", direction=fs.Query.DESCENDING).limit(200))
+    n = 0
+    for snap in old.stream():
+        @fs.transactional
+        def close(txn, ref=snap.reference) -> bool:
+            cur = ref.get(transaction=txn).to_dict() or {}
+            if cur.get("status") != "draft" or cur.get("kept_private"):
+                return False  # published a moment ago, or a private post being posted again
+            txn.update(ref, {"status": "failed", "purged_at": now})
+            return True
+        if close(be.db.transaction()):
+            for path in all_paths(snap.id, snap.to_dict()):
+                be.delete_blob(path)
+            n += 1
+    if n:
+        audit.write(be.db, "scheduler", "system", "job.purge_unfinished", "publication", "", extra={"purged": n}, via="job")
+    return n
 
 
 def purge(now: datetime | None = None) -> int:

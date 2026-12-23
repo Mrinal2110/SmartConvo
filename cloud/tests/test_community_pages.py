@@ -56,7 +56,7 @@ def test_a_post_needs_only_a_description_and_a_file(school):
 
 
 def test_publishing_answers_with_the_words_it_found(school):
-    assert school["sci"]["hashtags"] == ["study notes", "science"]  # from the shared list only
+    assert school["sci"]["hashtags"] == ["science", "study notes"]  # from the shared list only
     assert school["sci"]["keywords"]
     found = school["visitor"].get("/posts", params={"keywords": "chlorophyll"}).json()["items"]
     assert school["sci"]["id"] in [i["id"] for i in found]

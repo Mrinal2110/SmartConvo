@@ -317,8 +317,11 @@ def test_new_account_publication_limit(world, env):
     n = Account(env[0], "newpub")
     cid = n.post("/communities", {"handle": "newpub_club", "name": "Newpub Club"}).json()["community"]["id"]
     body = {"title": "Post", "kind": "text", "text": "Hi", "rights_confirmed": True}
+    counter = world["be"].db.collection("counters").document(f"{n.uid}_publication_{datetime.now(timezone.utc):%Y%m%d}")
     codes = [n.post(f"/communities/{cid}/publications", body).status_code for _ in range(6)]
-    assert codes == [201] * 5 + [429]
+    assert codes == [201] * 6  # people post as much as they want; the limit only stops a script
+    counter.update({"n": 99})
+    assert [n.post(f"/communities/{cid}/publications", body).status_code for _ in range(2)] == [201, 429]
 
 
 # ------------------------------------------------------------------ reading files
