@@ -3,9 +3,10 @@ whole API against the Firebase emulators and swap only the push sender."""
 
 import hashlib
 import os
+import re
 import threading
 from datetime import timedelta
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 PROJECT = os.environ.get("SC_FIREBASE_PROJECT", os.environ.get("GOOGLE_CLOUD_PROJECT", "demo-dore"))
 BUCKET = os.environ.get("SC_COMMUNITY_BUCKET", f"{PROJECT}.firebasestorage.app")
@@ -17,6 +18,14 @@ SIGNED_URL_MINUTES = 10
 
 _lock = threading.Lock()
 _backend = None
+
+
+# Types a browser only shows and never runs. Every other file is stored and sent as plain bytes.
+PASSIVE = ("application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif")
+
+
+def stored_type(mime: str) -> str:
+    return mime if mime in PASSIVE else "application/octet-stream"
 
 
 def emulated() -> bool:
@@ -77,28 +86,41 @@ class Backend:
         self.pusher = pusher or Pusher()
 
     # ---- signed links: the only way a phone touches a publisher file ----
-    def _sign(self, path: str, method: str, content_type: str | None = None, headers: dict | None = None) -> str:
+    def _sign(self, path: str, method: str, content_type: str | None = None, headers: dict | None = None,
+              answer: dict | None = None) -> str:
         host = os.environ.get("STORAGE_EMULATOR_HOST")
         if host:  # emulator: no signing service; tests upload with the admin client instead
             base = host if host.startswith("http") else f"http://{host}"
-            return f"{base}/v0/b/{BUCKET}/o/{quote(path, safe='')}?alt=media&emulated=1"
+            return f"{base}/v0/b/{BUCKET}/o/{quote(path, safe='')}?alt=media&emulated=1" + (
+                "&" + urlencode(answer) if answer else "")
         import google.auth
         from google.auth.transport.requests import Request
         creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
         creds.refresh(Request())
         return self.bucket.blob(path).generate_signed_url(
             version="v4", expiration=timedelta(minutes=SIGNED_URL_MINUTES), method=method,
-            content_type=content_type, headers=headers,
+            content_type=content_type, headers=headers, **(answer or {}),
             service_account_email=SIGNER_EMAIL or getattr(creds, "service_account_email", None),
             access_token=creds.token)
 
     def upload_url(self, path: str, content_type: str, max_bytes: int) -> tuple[str, dict]:
         # Generation 0: the link works only while nothing is there, so a file that was checked can't be replaced by it.
+        content_type = stored_type(content_type)
         headers = {"x-goog-content-length-range": f"0,{max_bytes}", "x-goog-if-generation-match": "0"}
         return self._sign(path, "PUT", content_type, headers), {"Content-Type": content_type, **headers}
 
     def download_url(self, path: str) -> str:
         return self._sign(path, "GET")
+
+    def file_url(self, path: str, name: str, mime: str) -> str:
+        """A posted file, always sent as a download with a harmless type, so a page somebody posted never opens as a
+        live website from Google's address. Both are part of the signature: changing them breaks the link."""
+        from .rules import download_name
+        full = download_name(name, mime, name)
+        plain = re.sub(r"[^A-Za-z0-9 ._()-]", "_", full)
+        return self._sign(path, "GET", answer={
+            "response_disposition": f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(full, safe='')}",
+            "response_type": stored_type(mime)})
 
     def read_blob(self, path: str, limit: int) -> bytes | None:
         blob = self.bucket.blob(path)

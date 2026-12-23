@@ -6,8 +6,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class HashtagsTest {
-    @Test fun theListIsShortAndHasNoRepeats() {
-        assertTrue(Hashtags.all.size in 30..50, "${Hashtags.all.size}")
+    @Test fun aShortListALongerOneAndNoRepeats() {
+        assertTrue(Hashtags.groups.sumOf { it.second.size } in 30..50)
+        assertTrue(Hashtags.all.size in 950..1100, "${Hashtags.all.size}")
         assertEquals(Hashtags.all.distinct(), Hashtags.all)
         assertEquals(listOf("Kinds of work", "Subjects", "Made with"), Hashtags.groups.map { it.first })
     }
@@ -21,14 +22,20 @@ class HashtagsTest {
         assertEquals("money", Hashtags.suggest("Household budget", "").first())
     }
 
+    @Test fun theLongerListNeedsTheNameOrDescriptionAndTheDarkOneIsOff() {
+        assertTrue("cricket" in Hashtags.suggest("Cricket scorebook", ""))
+        assertTrue("cricket" !in Hashtags.suggest("Letter", "", "cricket ".repeat(9)))
+        assertTrue("murder" !in Hashtags.all && "murder" !in Hashtags.suggest("Murder", "murder"))
+    }
+
     @Test fun aFileTypeSpeaksForItself() {
         assertEquals("web pages", Hashtags.suggest("index", "", extension = "html").first())
         assertTrue(Hashtags.suggest("index", "", extension = "py").containsAll(listOf("python", "code")))
     }
 
     @Test fun oneWordInALongFileIsNotEnough() {
-        assertEquals(emptyList(), Hashtags.suggest("Letter", "", "We walked to the school and went home."))
-        assertEquals(listOf("farming"), Hashtags.suggest("Letter", "", "The crop was good. The farmer sold the crop. Irrigation helped."))
+        assertEquals(emptyList(), Hashtags.suggest("Untitled", "", "We walked to the school and went home."))
+        assertEquals(listOf("farming"), Hashtags.suggest("Untitled", "", "The crop was good. The farmer sold the crop. Irrigation helped."))
     }
 
     @Test fun neverMoreThanAskedAndOnlyFromTheList() {

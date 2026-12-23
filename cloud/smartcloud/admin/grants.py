@@ -1,4 +1,4 @@
-"""Who has Community and the AI button, for many people at once (Bru, 22 Dec: "bulk access ... don't give a huge list").
+"""Who has Community, for many people at once (Bru, 22 Dec: "bulk access ... don't give a huge list").
 
 An admin describes people (place, joined since, seen, has files), pastes a list, or searches a name; sees who matches;
 and gives or takes access in one step that can be undone exactly for a day. Saved groups give access to everyone in them,
@@ -21,8 +21,8 @@ router = APIRouter()
 MANY = 500          # people in one step
 SCAN = 20000        # accounts read for one search
 UNDO_HOURS = 24
-What = Literal["community", "ai"]
-KEPT = ("community_access", "ai_access", "groups", "groups_out")  # what a step may change on a person
+What = Literal["community"]
+KEPT = ("community_access", "groups", "groups_out")  # what a step may change on a person
 FIELDS = ("name", "username", "registration", "created_at", "usage", "space", "publications", "came_by", "came_at", *KEPT)
 
 
@@ -82,8 +82,7 @@ def options(s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
     known, all_, staff = access.groups(db, fresh=True), everyone(db), admins(db)
     return {"places": sorted({place(d) for _, d in all_} - {""}), "accounts": len(all_),
-            "in_community": sum(1 for u, d in all_ if u in staff or access.allowed(d, "community", known)),
-            "sees_ai": sum(1 for u, d in all_ if u in staff or access.allowed(d, "ai", known))}
+            "in_community": sum(1 for u, d in all_ if u in staff or access.allowed(d, "community", known))}
 
 
 class MatchIn(BaseModel):
@@ -203,7 +202,7 @@ def apply(body: ApplyIn, s: Staff = Depends(admin_only)) -> dict:
         gid = uuid.uuid4().hex[:12]
         made = (gid, None)
         db.collection("access_groups").document(gid).set(
-            {"name": name, "community": body.what == "community", "ai": body.what == "ai", "created_at": _now(), "by": s.uid})
+            {"name": name, "community": True, "created_at": _now(), "by": s.uid})
         known = access.groups(db, fresh=True)
     people, staff = _people(db, body.uids), admins(db)
     patches = {}
@@ -270,7 +269,7 @@ def _members(db, gid: str, limit: int = SCAN):
 
 
 def _group(gid: str, g: dict, count: int) -> dict:
-    return {"id": gid, "name": g.get("name", ""), "count": count, "community": bool(g.get("community")), "ai": bool(g.get("ai"))}
+    return {"id": gid, "name": g.get("name", ""), "count": count, "community": bool(g.get("community"))}
 
 
 @router.get("/access/groups")
@@ -302,7 +301,6 @@ def get_group(gid: str, s: Staff = Depends(admin_only)) -> dict:
 
 class GroupIn(BaseModel):
     community: bool | None = None
-    ai: bool | None = None
     remove_uids: list[str] = Field(default_factory=list, max_length=MANY)
 
 
@@ -310,15 +308,15 @@ class GroupIn(BaseModel):
 def put_group(gid: str, body: GroupIn, s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
     g = _group_or_404(db, gid)
-    new = {**g, **{k: v for k in ("community", "ai") if (v := getattr(body, k)) is not None}}
+    new = g if body.community is None else {**g, "community": body.community}
     if new != g:
         db.collection("access_groups").document(gid).set(new)
     people = {u: d for u, d in _people(db, body.remove_uids).items() if gid in (d.get("groups") or [])}
     patches = {u: {"groups": [x for x in d["groups"] if x != gid], "groups_out": sorted({*(d.get("groups_out") or []), gid})}
                for u, d in people.items()}
     undo = _change(db, patches, people, (gid, g) if new != g else None)
-    audit.write(db, s.uid, s.role, "access.group", "group", gid, before={k: g.get(k) for k in ("community", "ai")},
-                after={k: new.get(k) for k in ("community", "ai")}, extra={"removed": sorted(patches), "undo": undo})
+    audit.write(db, s.uid, s.role, "access.group", "group", gid, before={"community": g.get("community")},
+                after={"community": new.get("community")}, extra={"removed": sorted(patches), "undo": undo})
     return {"undo": undo}
 
 

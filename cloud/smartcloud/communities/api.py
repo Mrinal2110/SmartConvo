@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ..auth import RateLimiter, require_app
-from . import audit, backend, config, rules
+from . import audit, backend, config, pdfread, rules, safety
 from . import hashtags as tagrules
 
 log = logging.getLogger("dore.communities")
@@ -174,7 +174,8 @@ def _remember(txn, ref, response: dict) -> dict:
 # ---------------------------------------------------------------- shapes
 
 def community_out(cid: str, d: dict, following: bool | None = None) -> dict:
-    out = {"id": cid, "handle": d["handle"], "name": d["name"], "description": d.get("description", ""),
+    out = {"id": cid, "handle": d["handle"] or d.get("username") or "", "personal": bool(d.get("personal")),
+           "name": d["name"], "description": d.get("description", ""),
            "kind": d.get("kind", "other"),
            "verified": bool(d.get("verified")), "followers": d.get("followers", 0),
            "publications": d.get("publications", 0), "created_at": _iso(d.get("created_at")),
@@ -236,6 +237,8 @@ def still_there(p: dict, file: int) -> None:
 def publication_out(pid: str, d: dict) -> dict:
     return {"id": pid, "community_id": d["community_id"], "community_handle": d.get("community_handle"),
             "community_name": d.get("community_name"), "verified": bool(d.get("verified")),
+            # Posted on the person's own page: the handle is their @username and the name is theirs.
+            "personal": bool(d.get("personal")),
             "title": d["title"], "kind": d["kind"], "mime": d.get("mime"), "size": d.get("size"),
             "sha256": d.get("sha256"), "status": d["status"], "published_at": _iso(d.get("published_at")),
             "document_date": d.get("document_date"),
@@ -251,7 +254,8 @@ def publication_out(pid: str, d: dict) -> dict:
             "reactions": d.get("reactions") or {},
             # The bulb (Useful) and Repost counts (round 1, 20 Dec).
             "useful": max(0, d.get("useful", 0)), "reposts": max(0, d.get("reposts", 0)),
-            "files": files_out(d),
+            "files": files_out(d), "main_file": d.get("main_file", 0),
+            "my_hashtag": d.get("my_hashtag"),  # the poster's own hashtag it was posted in, if any
             # The words the cloud found in the post (title, description, the document): search words.
             "keywords": (d.get("keywords") or [])[:12],
             # The post's hashtags (folded: "study notes"; the phone writes #StudyNotes).
@@ -354,8 +358,8 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
         if _name_taken(db, name, name_ref.get(transaction=txn).to_dict()):
             raise HTTPException(409, "another community has this name, choose a different one")
         # Also the ones that were taken down, so removing one doesn't give a new try.
-        made = db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(limit + 1)
-        if sum(1 for _ in made.stream(transaction=txn)) >= limit:
+        made = db.collection("communities").where(filter=fs.FieldFilter("owner_uid", "==", c.uid)).limit(limit + 2)
+        if sum(1 for s in made.stream(transaction=txn) if not (s.to_dict() or {}).get("personal")) >= limit:
             raise HTTPException(429, f"you can make {limit} communities for now")
         now = _now()
         data = {"handle": handle, "name": name, "name_lc": name.lower(), "description": body.description.strip(),
@@ -470,6 +474,8 @@ def follow(cid: str, body: FollowIn | None = None, c: Caller = Depends(caller)) 
         csnap = cref.get(transaction=txn)
         if not csnap.exists or csnap.to_dict().get("status") != "active":
             raise HTTPException(404, "community not found")
+        if csnap.to_dict().get("personal"):
+            raise HTTPException(422, "this is a person's own page: follow the person")
         fsnap = fref.get(transaction=txn)
         txn.delete(db.collection("follow_skips").document(f"{c.uid}_{cid}"))
         if fsnap.exists:
@@ -520,7 +526,8 @@ def following(c: Caller = Depends(caller)) -> dict:
             item = community_out(snap.id, snap.to_dict(), True)
             item["muted"] = f.get("muted", False)
             out.append(item)
-    owned = list(db.collection("communities").where(filter=_fs().FieldFilter("owner_uid", "==", c.uid)).limit(50).stream())
+    owned = [s for s in db.collection("communities").where(filter=_fs().FieldFilter("owner_uid", "==", c.uid)).limit(50).stream()
+             if not s.to_dict().get("personal")]
     return {"following": out, "owned": [community_out(s.id, s.to_dict()) for s in owned
                                         if s.to_dict().get("status") == "active"],
             # "2 of 3": every community this account made counts, also ones that were taken down.
@@ -711,20 +718,25 @@ class PublicationIn(BaseModel):
     hashtags: list[str] = Field(default_factory=list, max_length=30)
     # Up to 4 more files in the same post (Master, 20 Dec: at most 5 files per post).
     files: list[FileIn] = Field(default_factory=list, max_length=MAX_FILES - 1)
+    # Which file opens first: the poster picks it when a post is code in several files (Mrinal, 23 Dec). 0 is the first.
+    main_file: int = Field(default=0, ge=0, le=MAX_FILES - 1)
+    # One of the person's own hashtags (ownpage.py), to post in it. Only on their own page.
+    my_hashtag: str = Field(default="", max_length=60)
 
 
 def _title_for(body: PublicationIn) -> str:
     """The title sent, or the file's name without its ending ("term_2-timetable.pdf" -> "term 2-timetable"), or a
     text update's first words."""
-    given = " ".join(body.title.split())
+    given = rules.clean_name(body.title)
     if given:
         return given
     if body.kind == "text":
         text = " ".join((body.text or "").split())
         return text if len(text) <= 80 else text[:80].rsplit(" ", 1)[0]
-    name = body.file_name.strip()
+    name = rules.clean_name(body.file_name)
     stem, dot, ending = name.rpartition(".")
-    return " ".join((stem if dot and stem and len(ending) <= 5 else name).replace("_", " ").split())[:140].strip()
+    # "1.pdf" keeps its whole name: a title has at least two letters.
+    return " ".join((stem if dot and len(stem) > 1 and len(ending) <= 5 else name).replace("_", " ").split())[:140].strip()
 
 
 @router.post("/communities/{cid}/publications", status_code=201, dependencies=[Depends(publishing_open)])
@@ -735,18 +747,23 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         raise HTTPException(422, "send a title or the file's name")
     if body.kind == "file":
         if body.mime not in rules.MIME or not body.size or not body.sha256:
-            raise HTTPException(422, "send mime (PDF, TXT, DOCX, JPEG or PNG), size and sha256")
+            raise HTTPException(422, f"send mime (one dore knows, or {rules.UNKNOWN}), size and sha256")
         if body.size > rules.MAX_FILE:
             raise HTTPException(413, "files up to 25 MB")
+        for name in (body.file_name, *(f.name for f in body.files)):
+            if rules.ending(rules.clean_name(name)) in rules.PROGRAMS:
+                raise HTTPException(422, f"{rules.clean_name(name)}: programs can't be posted")
         for f in body.files:
             if f.mime not in rules.MIME:
-                raise HTTPException(422, f"{f.name}: send a PDF, TXT, DOCX, JPEG or PNG")
+                raise HTTPException(422, f"{f.name}: send mime as one dore knows, or {rules.UNKNOWN}")
             if f.size > rules.MAX_FILE:
                 raise HTTPException(413, f"{f.name}: files up to 25 MB")
     elif not (body.text and body.text.strip()):
         raise HTTPException(422, "a text update needs text")
     elif body.files:
         raise HTTPException(422, "a text update can't carry files")
+    if body.main_file > len(body.files):
+        raise HTTPException(422, "the main file is one of the files in the post")
     if rules.abusive(title) or rules.abusive(body.description):
         raise HTTPException(422, "choose a different title")
     pin_until = None
@@ -755,6 +772,7 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         if not (_now() < pin_until <= _now() + timedelta(days=92)):
             raise HTTPException(422, "pin for up to three months")
     db = backend.get().db
+    safety.refuse_paused(db, c.uid)
     be = backend.get()
     fs = _fs()
     d = _community(db, cid)
@@ -762,7 +780,12 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
         raise HTTPException(403, "only this community's owner or admins can publish")
     if not (body.rights_confirmed or d.get("rights_confirmed_at")):
         raise HTTPException(422, "confirm that you own this or have the right to share it")
-    allow_saving = bool(d.get("allow_saving")) if body.allow_saving is None else body.allow_saving
+    personal = bool(d.get("personal"))
+    from . import ownpage
+    my_hashtag = ownpage.held(db, c.uid, body.my_hashtag) if body.my_hashtag.strip() and personal else None
+    if body.my_hashtag.strip() and not my_hashtag:
+        raise HTTPException(422, "make this hashtag first, then post in it")
+    allow_saving = True if personal else bool(d.get("allow_saving")) if body.allow_saving is None else body.allow_saving
     allow_ask = d.get("allow_ask", True) if body.allow_ask is None else body.allow_ask
     limit = OFFICIAL_LIMIT if c.official else _limit_for(_profile(db, c.uid), "publication")
     pid = uuid.uuid4().hex[:20]
@@ -778,7 +801,8 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
             return done
         _take(txn, counter, counter.get(transaction=txn), limit)
         now = _now()
-        data = {"community_id": cid, "community_handle": d["handle"], "community_name": d["name"],
+        data = {"community_id": cid, "community_handle": d["handle"] or d.get("username") or "", "community_name": d["name"],
+                "personal": personal, "file_name": rules.clean_name(body.file_name),
                 "verified": bool(d.get("verified")), "title": title, "kind": body.kind,
                 "mime": body.mime if body.kind == "file" else "text/plain", "size": body.size, "sha256": body.sha256,
                 "storage_path": path if body.kind == "file" else None, "status": "draft",
@@ -788,8 +812,9 @@ def create_publication(cid: str, body: PublicationIn, c: Caller = Depends(full_a
                 "description": " ".join(body.description.split()), "pages": body.pages,
                 "contents": [x.model_dump() for x in body.contents], "allow_discussions": body.allow_discussions,
                 "notify": body.notify, "pinned_until": pin_until, "discussions": 0, "saves": 0, "reactions": {},
-                "own_hashtags": tagrules.own([h[:60] for h in body.hashtags]),
-                "files": [{"name": " ".join(f.name.split()), "mime": f.mime, "size": f.size, "sha256": f.sha256,
+                "own_hashtags": tagrules.own([h[:60] for h in ([my_hashtag] if my_hashtag else []) + body.hashtags]),
+                "my_hashtag": my_hashtag, "main_file": body.main_file,
+                "files": [{"name": rules.clean_name(f.name) or "file", "mime": f.mime, "size": f.size, "sha256": f.sha256,
                            "pages": f.pages, "storage_path": f"communities/{cid}/publications/{pid}/files/{i + 1}"}
                           for i, f in enumerate(body.files)] if body.kind == "file" else []}
         if body.kind == "text":
@@ -854,14 +879,15 @@ async def upload_content(pid: str, request: Request, file: int = Query(default=0
     data = await request.body()
     if len(data) != target["size"] or hashlib.sha256(data).hexdigest() != target["sha256"]:
         raise HTTPException(422, "the file doesn't match what was declared")
-    be.write_blob(target["storage_path"], data, target["mime"])
+    be.write_blob(target["storage_path"], data, backend.stored_type(target["mime"]))
     return {"ok": True}
 
 
 @router.post("/publications/{pid}/publish", dependencies=[Depends(publishing_open)])
 def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     """Checks the uploaded file (size, SHA-256, real file type), reads its words for hashtags and search,
-    marks it ready and tells followers once through the community's push topic."""
+    marks it ready and tells followers once through the community's push topic. A file dore can't understand
+    is marked waiting instead, for its poster and staff only, until staff decide (admin/safety.py)."""
     be = backend.get()
     db = be.db
     fs = _fs()
@@ -873,10 +899,12 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     d = _community(db, p["community_id"])
     if not _is_admin(d, c.uid):
         raise HTTPException(404, "publication not found")
-    if p["status"] == "ready":
+    if p["status"] in ("ready", "waiting"):
         return {"publication": publication_out(pid, p)}
     if p["status"] != "draft":
         raise HTTPException(409, "this publication can't be published")
+    safety.refuse_paused(db, c.uid)
+    unread: list[str] = []  # the files that couldn't be opened
     extra_blocks: list = []
     file_facts: dict[str, dict] = {}
 
@@ -898,8 +926,11 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
             raise HTTPException(422, "the uploaded file doesn't match what was declared")
         try:
             blocks = rules.extract_blocks(data, p["mime"])
-        except Exception:
-            blocks = []  # unreadable text (scan): notes still work, the check is just less sure
+        except pdfread.Busy:
+            raise HTTPException(503, "dore is busy reading other files, try again in a minute")
+        except Exception:  # noqa: BLE001 - damaged, or locked with a password
+            blocks = []
+            unread.append("f0")
         per_file["f0"] = (p.get("title", ""), blocks)
         look_at("f0", data, p["mime"])
         # Extra files of a multi-file post: each is checked the same way; their words feed hashtags and search
@@ -916,8 +947,11 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
                 raise HTTPException(422, f"file {i + 2} doesn't match what was declared")
             try:
                 found = rules.extract_blocks(fdata, f["mime"])
-            except Exception:  # noqa: BLE001 - a scan: no words from it
+            except pdfread.Busy:
+                raise HTTPException(503, "dore is busy reading other files, try again in a minute")
+            except Exception:  # noqa: BLE001 - damaged, or locked with a password
                 found = []
+                unread.append(f"f{i + 1}")
             extra_blocks += found
             per_file[f"f{i + 1}"] = (f.get("name", ""), found)
             look_at(f"f{i + 1}", fdata, f["mime"])
@@ -934,31 +968,44 @@ def publish(pid: str, c: Caller = Depends(full_account)) -> dict:
     # Each file's own keywords, for its details on Home.
     file_keywords = {k: tagrules.pick(name, "", found, hidden=hidden) if found else [] for k, (name, found) in per_file.items()}
     file_words = {k: sum(len(b["text"].split()) for b in found) for k, (_, found) in per_file.items()}
-    cref = db.collection("communities").document(p["community_id"])
-    outbox = db.collection("outbox").document(f"pub_{pid}")
+    read = {"keywords": keywords, "hashtags": tags, "file_keywords": file_keywords, "file_words": file_words,
+            "file_facts": file_facts}
+    held = None if c.official else safety.hold_reason(p, unread)
 
     @fs.transactional
     def run(txn):
         cur = pref.get(transaction=txn).to_dict()
         if cur["status"] != "draft":
             return cur
-        now = _now()
-        txn.update(pref, {"status": "ready", "published_at": now, "verified": bool(d.get("verified")),
-                          "keywords": keywords, "hashtags": tags, "file_keywords": file_keywords,
-                          "file_words": file_words, "file_facts": file_facts})
-        tagstore.count(db, tags, d.get("kind", "other"), +1, batch=txn)
-        txn.update(cref, {"publications": fs.Increment(1), "last_published_at": now})
-        if cur.get("notify", True):
-            txn.set(outbox, {"kind": "topic", "topic": f"c_{p['community_id']}", "status": "pending", "attempts": 0,
-                             "title": d["name"], "body": cur["title"], "created_at": now,
-                             "data": {"type": "publication", "community_id": p["community_id"], "publication_id": pid}})
-        cur.update(status="ready", published_at=now, keywords=keywords, hashtags=tags, file_keywords=file_keywords,
-                   file_words=file_words, file_facts=file_facts)
-        return cur
+        cur.update(read)
+        if held:
+            wait = {"status": "waiting", "waiting_since": _now(), "waiting_reason": held}
+            txn.update(pref, {**read, **wait})
+            return {**cur, **wait}
+        return go_live(txn, db, pid, cur, d)
 
     out = run(db.transaction())
     drain_outbox(limit=5)
     return {"publication": publication_out(pid, out)}
+
+
+def go_live(txn, db, pid: str, cur: dict, d: dict) -> dict:
+    """Makes a checked post public, inside a transaction (after all reads): [cur] is the post with what was read from its
+    files, [d] its community. Counts its hashtags and tells followers once."""
+    from . import tagstore
+    now = _now()
+    live = {"status": "ready", "published_at": now, "verified": bool(d.get("verified")),
+            **{k: cur[k] for k in ("keywords", "hashtags", "file_keywords", "file_words", "file_facts")}}
+    txn.update(db.collection("publications").document(pid), live)
+    tagstore.count(db, cur["hashtags"], d.get("kind", "other"), +1, batch=txn)
+    txn.update(db.collection("communities").document(cur["community_id"]),
+               {"publications": _fs().Increment(1), "last_published_at": now})
+    if cur.get("notify", True):
+        txn.set(db.collection("outbox").document(f"pub_{pid}"), {
+            "kind": "topic", "topic": f"c_{cur['community_id']}", "status": "pending", "attempts": 0,
+            "title": d["name"], "body": cur["title"], "created_at": now,
+            "data": {"type": "publication", "community_id": cur["community_id"], "publication_id": pid}})
+    return {**cur, **live}
 
 
 @router.get("/publications/{pid}")
@@ -1030,10 +1077,11 @@ def download(pid: str, file: int = Query(default=0, ge=0, le=MAX_FILES - 1), c: 
         if file > len(extra):
             raise HTTPException(404, "this post has no such file")
         f = extra[file - 1]
-        return {"kind": "file", "file": file, "url": be.download_url(f["storage_path"]), "sha256": f["sha256"],
+        return {"kind": "file", "file": file, "url": be.file_url(f["storage_path"], f.get("name", ""), f["mime"]), "sha256": f["sha256"],
                 "size": f["size"], "mime": f["mime"], "title": f.get("name", ""),
                 "expires_in": backend.SIGNED_URL_MINUTES * 60}
-    return {"kind": "file", "url": be.download_url(p["storage_path"]), "sha256": p["sha256"], "size": p["size"],
+    name = p["title"] if p["mime"] != rules.UNKNOWN else p.get("file_name") or p["title"]  # an unknown kind keeps its ending
+    return {"kind": "file", "url": be.file_url(p["storage_path"], name, p["mime"]), "sha256": p["sha256"], "size": p["size"],
             "mime": p["mime"], "title": p["title"], "expires_in": backend.SIGNED_URL_MINUTES * 60}
 
 
@@ -1371,9 +1419,12 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
     if not snap.exists:
         raise HTTPException(404, "not found")
     cur = snap.to_dict()
-    live = "active" if body.target == "community" else "ready"
+    # kept_private: its owner deleted the hashtag it was in meanwhile, so it doesn't come back in public (ownpage.py).
+    live = "active" if body.target == "community" else "private" if cur.get("kept_private") else "ready"
     before = cur.get("status")
     after = before
+    if body.action in ("restore", "dismiss") and (before == "waiting" or cur.get("hidden_by_alarm")):
+        raise HTTPException(409, "decide this one under Waiting")
     if body.action in ("verify", "unverify"):
         if body.target != "community":
             raise HTTPException(422, "only communities carry the badge")
@@ -1388,7 +1439,7 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
     elif body.action == "restore":
         if cur.get("purged_at"):
             raise HTTPException(409, "the file was already deleted after the 30-day hold")
-        after = cur.get("status_before_removal") or live
+        after = cur.get("status_before_removal") or live  # "waiting": back to the list, still not public
         if after in ("removed", "hidden"):
             after = live
         ref.update({"status": after, "purge_after": fs.DELETE_FIELD, "removal_strike": fs.DELETE_FIELD, "reports": 0})
@@ -1400,6 +1451,8 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
         if before == "hidden":
             after = live
         ref.update({"status": after, "reports": 0})
+    if body.target == "publication" and before == "hidden" and after == "private":  # hiding it had left it in the page's count
+        db.collection("communities").document(cur["community_id"]).update({"publications": fs.Increment(-1)})
     if body.target == "publication" and (before == "ready") != (after == "ready") and cur.get("hashtags"):
         # Hashtag counts follow live uploads: down when one is taken down, up again when it's restored.
         from . import tagstore
@@ -1480,7 +1533,10 @@ def set_profile(body: ProfileIn, c: Caller = Depends(caller)) -> dict:
         txn.set(user_ref, patch, merge=True)
         return {"name": name, "username": username}
 
-    return run(db.transaction())
+    out = run(db.transaction())
+    from . import ownpage
+    ownpage.rename(db, c.uid)
+    return out
 
 
 @router.delete("/me")
@@ -1630,19 +1686,7 @@ def app_look(c: Caller = Depends(caller)) -> dict:
     access.register(db, c, me)
     admin = _dore_admin(db, c)
     return {"home": config.get("home"), "plan": access.plan(me, admin, db),
-            "ink": _ink_for(db, me, admin), "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat")}
-
-
-def _ink_for(db, me: dict, admin: bool) -> dict | None:
-    """The AI ink button's settings, for DoRe admins and the people Console allows (one by one, in a group, or on the
-    older list of usernames); None hides the button."""
-    from . import access
-    ink = config.get("ink_button")
-    if not ink["enabled"]:
-        return None
-    listed = (me.get("username") or "").lower() in ink["allow_usernames"] and (me.get("ai_access") or {}).get("on") is not False
-    return {k: v for k, v in ink.items() if k != "allow_usernames"} \
-        if admin or listed or access.allowed(me, "ai", access.groups(db)) else None
+            "motion": config.get("motion"), "files": config.get("files"), "chat": config.get("chat")}
 
 
 def _dore_admin(db, c: Caller) -> bool:

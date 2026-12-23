@@ -1,4 +1,5 @@
 """Demo seed (tools/seed_demo.py): made-up communities and posts through the app's own code, tagged, removable."""
+import json
 import os
 
 import httpx
@@ -32,7 +33,7 @@ def test_seed_apply_is_repeatable_and_remove_cleans_everything():
     blocks = be.read_blob(f"communities/{pdf['community_id']}/publications/" +
                           next(s.id for s in be.db.collection("publications").stream() if s.to_dict()["title"] == pdf["title"]) +
                           "/blocks.json", 10_000_000)
-    assert blocks and b"Rs" in blocks or b"am" in blocks
+    assert blocks and json.loads(blocks)[0]["text"]  # whichever file came first: not all of them say "Rs"
     assert sum(1 for s in be.db.collection("communities").stream() if s.to_dict().get("verified")) == 4
 
     # Running again creates nothing twice.

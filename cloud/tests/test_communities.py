@@ -317,8 +317,11 @@ def test_new_account_publication_limit(world, env):
     n = Account(env[0], "newpub")
     cid = n.post("/communities", {"handle": "newpub_club", "name": "Newpub Club"}).json()["community"]["id"]
     body = {"title": "Post", "kind": "text", "text": "Hi", "rights_confirmed": True}
+    counter = world["be"].db.collection("counters").document(f"{n.uid}_publication_{datetime.now(timezone.utc):%Y%m%d}")
     codes = [n.post(f"/communities/{cid}/publications", body).status_code for _ in range(6)]
-    assert codes == [201] * 5 + [429]
+    assert codes == [201] * 6  # people post as much as they want; the limit only stops a script
+    counter.update({"n": 99})
+    assert [n.post(f"/communities/{cid}/publications", body).status_code for _ in range(2)] == [201, 429]
 
 
 # ------------------------------------------------------------------ reading files
@@ -654,9 +657,16 @@ def test_useful_and_repost_count_once_and_come_back_on_a_new_phone(world):
 
 
 def test_post_with_several_files_checks_each_and_downloads_each(world):
+    import io
+
+    from reportlab.pdfgen import canvas
     o, f, be = world["owner"], world["follower"], world["be"]
     main = b"Exam timetable\n\nPhysics on 3 March."
-    extra = [b"Hall tickets\n\nBring your hall ticket.", b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"]
+    plan = io.BytesIO()
+    pdf = canvas.Canvas(plan)
+    pdf.drawString(72, 720, "Seat plan")
+    pdf.save()
+    extra = [b"Hall tickets\n\nBring your hall ticket.", plan.getvalue()]
     files = [{"name": "Hall tickets", "mime": "text/plain", "size": len(extra[0]), "sha256": hashlib.sha256(extra[0]).hexdigest()},
              {"name": "Seat plan", "mime": "application/pdf", "size": len(extra[1]), "sha256": hashlib.sha256(extra[1]).hexdigest(), "pages": 1}]
     body = {"title": "Exam pack", "kind": "file", "mime": "text/plain", "size": len(main),
@@ -717,37 +727,28 @@ def test_premium_sign_up_is_kept_and_reported_with_the_look(world):
     assert world["guest"].put("/me/premium", {"name": "Guest", "mobile": "9876543210", "city": "Pune"}).status_code in (401, 403)
 
 
-def test_ink_button_only_for_admins_and_listed_usernames(world):
+def test_a_console_admin_is_known_in_the_app_by_verified_email(world):
     from smartcloud.communities import config
-    s, f, db = world["stranger"], world["follower"], world["be"].db
+    s, db = world["stranger"], world["be"].db
+    db.collection("config").document("switches").set({"premium_gate": True})
     config.invalidate()
     look = s.get("/app/look").json()
-    assert look["ink"] is None and look["motion"]["type_on"] is True and look["motion"]["type_lps"] == 45
-    db.collection("users").document(s.uid).set({"username": "asha_r"}, merge=True)
-    db.collection("config").document("ink_button").set(config.validate("ink_button", {"allow_usernames": ["@Asha_R", "bad name!"]}))
-    config.invalidate()
-    ink = s.get("/app/look").json()["ink"]
-    assert ink["label"] == "AI" and ink["size_dp"] == 50 and "allow_usernames" not in ink
-    assert f.get("/app/look").json()["ink"] is None
-    db.collection("staff").document(f.uid).set({"active": True, "role": "admin"})
-    assert f.get("/app/look").json()["ink"] is not None
-    db.collection("staff").document(f.uid).delete()
-    db.collection("config").document("ink_button").delete()
-    config.invalidate()
+    assert "ink" not in look and look["motion"]["type_on"] is True and look["motion"]["type_lps"] == 45
     # An admin who signed in to Console with Google but to the app with another account on the same verified email.
     from firebase_admin import auth
     be = world["be"]
     r = world["rival"]
     email = auth.get_user(r.uid, app=be.app).email
-    assert r.get("/app/look").json()["ink"] is None
+    assert r.get("/app/look").json()["plan"]["community"] is False
     db.collection("staff").document("console-google-uid").set({"email": email, "role": "admin", "active": True})
-    assert r.get("/app/look").json()["ink"] is None  # email not verified yet: not trusted
+    assert r.get("/app/look").json()["plan"]["community"] is False  # email not verified yet: not trusted
     auth.update_user(r.uid, email_verified=True, app=be.app)
     tok = httpx.post(_auth_url("accounts:signInWithPassword"), json={"email": email, "password": "secret123", "returnSecureToken": True}).json()
     old, r.token = r.token, tok["idToken"]
-    assert r.get("/app/look").json()["ink"] is not None
+    assert r.get("/app/look").json()["plan"]["community"] is True
     db.collection("staff").document("console-google-uid").set({"active": False}, merge=True)
-    assert r.get("/app/look").json()["ink"] is None
+    assert r.get("/app/look").json()["plan"]["community"] is False
     db.collection("staff").document("console-google-uid").delete()
     r.token = old
+    db.collection("config").document("switches").delete()
     config.invalidate()
