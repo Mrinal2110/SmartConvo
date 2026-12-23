@@ -3,7 +3,6 @@ fastapi==0.168.0
 uvicorn==0.40.0
 httpx==0.28.1
 pypdfium2==5.15.2           # Communities: text of published PDFs (Apache-2.0 / BSD-3)
-symspellpy==6.10.2          # its list of everyday English words, for hashtags (MIT)
 pyjwt[crypto]==2.15.1       # Firebase App Check token check
 firebase-admin==7.8.0       # Communities: Auth token check, Firestore, Storage, FCM (Apache-2.0)
 reportlab==4.4.4         # Console > Demo data: the made-up PDFs (BSD)
