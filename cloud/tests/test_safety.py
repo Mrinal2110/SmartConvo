@@ -36,7 +36,7 @@ def post(s, p: Person, data: bytes = b"Mango pickle recipe. Mango pickle needs s
     cid = home_of(p)
     r = p.c("POST", f"/communities/{cid}/publications", {
         "kind": "file", "file_name": "My file", "mime": mime, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
-        "hashtags": ["mango pickle"], **more})
+        "hashtags": ["comics"], **more})
     if r.status_code != 201:
         return r
     pid = r.json()["publication"]["id"]
@@ -55,7 +55,7 @@ def status(s, pid):
 
 
 def uses(s):
-    return (s["be"].db.collection("hashtags").document("mango-pickle").get().to_dict() or {}).get("uses", 0)
+    return (s["be"].db.collection("hashtags").document("comics").get().to_dict() or {}).get("uses", 0)
 
 
 def alarm(s, aid):
