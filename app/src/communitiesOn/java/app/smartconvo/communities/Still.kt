@@ -100,7 +100,12 @@ internal object StillMaker {
 /** Where [StillMaker]'s page stands while its picture is taken: behind the page that asked, so it is never seen. */
 @Composable
 internal fun StillPage() {
-    val ask = StillMaker.now ?: return
+    // Each file gets a box of its own: a second one asked for at once would otherwise find the first one's page.
+    StillMaker.now?.let { ask -> androidx.compose.runtime.key(ask) { StillPage(ask) } }
+}
+
+@Composable
+private fun StillPage(ask: StillMaker.Ask) {
     val context = LocalContext.current
     if (!SealedWeb.canRunCode(context)) { LaunchedEffect(ask) { ask.answer.complete(null) }; return }
     val page = remember(ask) { OpenedFile.livePage(context, ask.file.ending, ask.file.bytes) }

@@ -102,6 +102,7 @@ internal object NewPost {
     /** Back to Upload, for changed files or Cancel. */
     fun reset() {
         job?.cancel(); job = null
+        StillMaker.done()
         sent?.let { p -> scope.launch { Api.drop(p.id) } }
         sent = null
         step = PostStep.FILES; progress = 0f; tags = emptyList()
