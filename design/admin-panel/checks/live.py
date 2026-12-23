@@ -23,5 +23,8 @@ for who in ("user","victim"):
     r=w[who].c("POST","/reports",{"target":"publication","id":w["pid"],"reason":"spam","detail":"Looks wrong"}); print("report",r.status_code,r.text[:200])
 json.dump({"boss":w["boss"].token,"mod":w["mod"].token,"email":w["boss"].email,"cid":w["cid"],"pid":w["pid"],"owner":w["owner"].uid,"victim":w["victim"].uid,"vmail":w["victim"].email},open("/tmp/srv/tok.json","w"))
 from smartcloud.admin_app import app
+db.collection("users").document(w["boss"].uid).set({"username":"boss_admin","name":"Boss Admin"},merge=True)
+v=w["victim"]; db.collection("users").document(v.uid).set({"registration":{"first_name":"Asha","last_name":"Rao","city":"Hubli","state":"Karnataka","country":"India","mobile":"+919845012367","completed_at":now},"name":"Asha Rao","username":"asha.rao"},merge=True)
+r=v.c("POST","/me/tick",{"say":"I write the science page of our paper.","proof":"https://example.test/asha"}); print("tick",r.status_code,r.text[:200])
 print("ready",flush=True)
 uvicorn.run(app,host="127.0.0.1",port=8081,log_level="info")

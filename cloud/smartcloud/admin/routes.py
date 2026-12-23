@@ -11,10 +11,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..auth import RateLimiter, limiter, require_app
-from ..communities import access, audit, backend, config, rules
-from ..communities.api import KIND_PATTERN, MAX_FILES, ModerateIn, apply_moderation, all_paths
+from ..communities import access, audit, backend, config, rules, tagstore
+from ..communities import ticks as tick_store
+from ..communities.api import ID, KIND_PATTERN, MAX_FILES, ModerateIn, apply_moderation, all_paths
 from ..communities.usage import GA4_ID, GA4_PLATFORMS, GA4_SECRET, PLATFORMS, RETENTION_DAYS
-from . import analytics, audience, demo, grants, official, safety, users
+from . import analytics, audience, capacity, demo, grants, official, safety, ticks, users
 from .auth import Staff, admin_fresh, admin_only, any_staff, scheduler_job
 
 LIMIT = RateLimiter(per_minute=120, burst=40)  # per client address; staff are few, this only stops runaway loops
@@ -23,6 +24,8 @@ router.include_router(official.router)
 router.include_router(demo.router)
 router.include_router(grants.router)
 router.include_router(safety.router)
+router.include_router(ticks.router)
+router.include_router(capacity.router)
 PAGE = 50
 
 
@@ -85,8 +88,9 @@ def content(s: Staff = Depends(any_staff)) -> dict:
 
     pubs = db.collection("publications")
     coms = db.collection("communities")
+    up = coms.where(filter=fs.FieldFilter("status", "==", "active"))
     totals = {
-        "communities": count(coms.where(filter=fs.FieldFilter("status", "==", "active"))),
+        "communities": count(up) - count(up.where(filter=fs.FieldFilter("personal", "==", True))),  # without people's own pages
         "publications": count(pubs.where(filter=fs.FieldFilter("status", "==", "ready"))),
         "follows": count(db.collection("follows")),
         "saves": count(db.collection("saves")),
@@ -126,8 +130,46 @@ def moderate(body: ConsoleModerateIn, s: Staff = Depends(any_staff)) -> dict:
     if body.action == "remove" and not body.note.strip() and body.reason_code == "other":
         raise HTTPException(422, "say why this is removed")
     body.reason = body.reason_code + (f": {body.note.strip()}" if body.note.strip() else "")
-    return apply_moderation(s.uid, s.role, ModerateIn(**body.model_dump(include=set(ModerateIn.model_fields))),
-                            via="console")
+    out = apply_moderation(s.uid, s.role, ModerateIn(**body.model_dump(include=set(ModerateIn.model_fields))),
+                           via="console")
+    db = backend.get().db
+    if body.action in ("verify", "unverify"):  # the tick also shows on what the community has already posted
+        tick_store.show(db, body.id, body.action == "verify")
+    elif body.target != "photo":
+        db.collection("communities" if body.target == "community" else "publications").document(body.id).update(
+            {"hidden_by": _fs().DELETE_FIELD})
+    return out
+
+
+class HideIn(BaseModel):
+    target: str = Field(pattern="^(community|publication)$")
+    id: str = Field(pattern=ID, max_length=40)
+    note: str = Field(default="", max_length=280)
+
+
+@router.post("/moderation/hide")
+def hide(body: HideIn, s: Staff = Depends(any_staff)) -> dict:
+    """"Hide for now": nobody sees it while staff look into it. Its reports stay open, so it stays under Waiting until
+    somebody decides; "dismiss" there brings it back."""
+    db = backend.get().db
+    fs = _fs()
+    ref = db.collection("communities" if body.target == "community" else "publications").document(body.id)
+
+    @fs.transactional
+    def run(txn) -> dict:
+        d = ref.get(transaction=txn).to_dict()
+        if d is None:
+            raise HTTPException(404, "not found")
+        if d.get("status") not in ("active", "ready"):
+            raise HTTPException(409, "it isn't up")
+        group = db.collection("communities").document(d["community_id"]).get(transaction=txn).to_dict() or {} if body.target == "publication" else {}
+        txn.update(ref, {"status": "hidden", "hidden_by": "staff"})
+        if d.get("hashtags"):
+            tagstore.count(db, d["hashtags"], group.get("kind", "other"), -1, batch=txn)
+        return d
+    before = run(db.transaction())["status"]
+    audit.write(db, s.uid, s.role, "moderation.hide", body.target, body.id, body.note.strip(), before=before, after="hidden")
+    return {"ok": True, "status": "hidden"}
 
 
 def _reported_photo(db, uid: str) -> dict:
@@ -140,7 +182,8 @@ def _reported_photo(db, uid: str) -> dict:
         url = None
     return {"title": d.get("name") or d.get("username"), "community": None, "community_id": None,
             "status": "hidden" if d.get("photo_hidden") else "shown", "verified": False, "kind": None, "mime": None,
-            "allow_saving": False, "auto_hidden": d.get("photo_hidden") == "reports", "owner": _short(uid),
+            "allow_saving": False, "auto_hidden": d.get("photo_hidden") == "reports", "owner": _short(uid), "owner_uid": uid,
+            "owner_name": d.get("name") or "", "owner_username": d.get("username") or "",
             "owner_strikes": int(d.get("strikes", 0)), "photo_url": url}
 
 
@@ -168,16 +211,16 @@ def reports(s: Staff = Depends(any_staff)) -> dict:
         snap = db.collection(col).document(g["id"]).get()
         d = snap.to_dict() if snap.exists else {}
         owner = d.get("owner_uid") or d.get("author_uid")
-        strikes = 0
-        if owner:
-            u = db.collection("users").document(owner).get()
-            strikes = int((u.to_dict() or {}).get("strikes", 0)) if u.exists else 0
+        person = (db.collection("users").document(owner).get().to_dict() or {}) if owner else {}
+        strikes = int(person.get("strikes") or 0)
         out.append({**{k: _iso(v) for k, v in g.items()},
                     "title": d.get("title") or d.get("name"), "community": d.get("community_name") or d.get("handle"),
                     "community_id": d.get("community_id") or (g["id"] if g["target"] == "community" else None),
                     "status": d.get("status"), "verified": bool(d.get("verified")), "kind": d.get("kind"),
                     "mime": d.get("mime"), "allow_saving": bool(d.get("allow_saving")),
-                    "auto_hidden": d.get("status") == "hidden", "owner": _short(owner), "owner_strikes": strikes})
+                    "auto_hidden": d.get("status") == "hidden" and d.get("hidden_by") != "staff", "owner": _short(owner),
+                    "owner_name": person.get("name") or "", "owner_username": person.get("username") or "", "owner_strikes": strikes,
+                    **({"owner_uid": owner} if s.admin else {})})
     out.sort(key=lambda x: x["first_at"])
     return {"items": out}
 
@@ -210,9 +253,9 @@ def library_communities(status: str | None = Query(default=None, pattern="^(acti
         asked = {x.id for x in db.collection("community_checks").stream() if not (x.to_dict() or {}).get("later_at")}
 
     def fits(i: str, d: dict) -> bool:
-        return (tick != "asked" or (i in asked and not d.get("verified"))) and (tick != "verified" or bool(d.get("verified"))) \
+        return not d.get("personal") and (tick != "asked" or (i in asked and not d.get("verified"))) and (tick != "verified" or bool(d.get("verified"))) \
             and (not q or _starts(q, d.get("name"), d.get("handle")))
-    rows, more = _page(query, "communities", cursor, fits if tick or q else None)
+    rows, more = _page(query, "communities", cursor, fits)
     owners = _names(db, [d.get("owner_uid") for _, d in rows])
     items = [{"id": i, **{k: _iso(d.get(k)) for k in _COMMUNITY_FIELDS}, "kind": d.get("kind", "other"),
               "owner": _short(d.get("owner_uid")), "owner_name": owners.get(d.get("owner_uid"), ""),
@@ -279,7 +322,10 @@ def library_publications(status: str | None = Query(default=None, pattern="^(dra
                        (lambda _, d: _starts(q, d.get("title"), d.get("community_name"))) if q else None)
     authors = _names(db, [d.get("author_uid") for _, d in rows])
     items = [{"id": i, **{k: _iso(d.get(k)) for k in _PUBLICATION_FIELDS}, "author": _short(d.get("author_uid")),
-              "author_name": authors.get(d.get("author_uid"), ""), **({"author_uid": d.get("author_uid")} if s.admin else {})}
+              "author_name": authors.get(d.get("author_uid"), ""), **({"author_uid": d.get("author_uid")} if s.admin else {}),
+              # A post with several files is opened as often as its most opened file, so nobody counts twice.
+              "opened": max([0, *(d.get("file_views") or {}).values()]), "files": 1 + len(d.get("files") or []),
+              "size_all": sum(f.get("size") or 0 for f in [d, *(d.get("files") or [])])}
              for i, d in rows]
     return {"items": items, "next": items[-1]["id"] if more else None}
 
@@ -356,8 +402,9 @@ def get_user(uid: str, s: Staff = Depends(admin_only)) -> dict:
     out = users.row(rec, prof.to_dict() if prof.exists else {}, st.to_dict() if st.exists else None)
     out["communities"] = [{"id": c.id, "handle": (c.to_dict() or {}).get("handle"), "status": (c.to_dict() or {}).get("status")}
                           for c in db.collection("communities").where(
-                              filter=fs.FieldFilter("owner_uid", "==", uid)).limit(50).stream()]
+                              filter=fs.FieldFilter("owner_uid", "==", uid)).limit(50).stream() if not (c.to_dict() or {}).get("personal")]
     out["registration"] = users.registration(prof.to_dict() or {})
+    out["tick"] = {"on": out["role"] == "admin" or tick_store.has(db, uid), "asked": ticks.asked(uid, db)}
     given = (prof.to_dict() or {}).get("community_access") or {}
     out["community_access"] = {"on": bool(given.get("on")), "by": _short(given.get("by")), "at": _iso(given.get("at"))}
     out["publications"] = sum(1 for _ in db.collection("publications").where(

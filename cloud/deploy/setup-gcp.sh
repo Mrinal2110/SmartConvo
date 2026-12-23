@@ -19,7 +19,7 @@ gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudb
   iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com firestore.googleapis.com \
   secretmanager.googleapis.com cloudscheduler.googleapis.com fcm.googleapis.com firebaserules.googleapis.com bigquery.googleapis.com \
   firebasestorage.googleapis.com firebase.googleapis.com \
-  firebaseappcheck.googleapis.com identitytoolkit.googleapis.com
+  firebaseappcheck.googleapis.com identitytoolkit.googleapis.com monitoring.googleapis.com
 
 echo "== Artifact Registry (container images)"
 gcloud artifacts repositories describe dore --location "$REGION" >/dev/null 2>&1 || \
@@ -62,7 +62,8 @@ gcloud iam service-accounts describe "$ADMIN_SA" >/dev/null 2>&1 || \
   gcloud iam service-accounts create dore-admin --display-name "DoRe Console API"
 # Firestore, Auth admin (roles, disable, delete accounts), and its own signed links for previews.
 # + BigQuery read for the Firebase Analytics export (countries, time in app on the Overview's Audience panel).
-for role in roles/datastore.user roles/firebaseauth.admin roles/bigquery.dataViewer roles/bigquery.jobUser; do
+# + Monitoring read for Capacity: how much of Google's free amounts is used, and how fast the server answers.
+for role in roles/datastore.user roles/firebaseauth.admin roles/bigquery.dataViewer roles/bigquery.jobUser roles/monitoring.viewer; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$ADMIN_SA" --role "$role" --condition None >/dev/null
 done
 gcloud iam service-accounts add-iam-policy-binding "$ADMIN_SA" --member "serviceAccount:$ADMIN_SA" \

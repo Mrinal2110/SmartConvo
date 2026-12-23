@@ -7,7 +7,7 @@ type Key = keyof Settings["switches"];
 const ROWS: { key: Key; name: string; about: string; on: string; off: string }[] = [
   { key: "premium_gate", name: "Lock", about: "Home needs a person’s details, and Community needs your yes. Off opens everything to everyone.",
     on: "People without details see only the free posts. Community goes away for everyone except admins and the people you gave it to.", off: "Home and Community open for everyone at once." },
-  { key: "publishing_paused", name: "Pause posting", about: "No new posts or communities. Reading, following and questions carry on.",
+  { key: "publishing_paused", name: "Pause posting", about: "No new posts or communities. Reading and following carry on.",
     on: "Nobody can post or make a community until you turn this off.", off: "People can post and make communities again." },
   { key: "usage_paused", name: "Pause usage counts", about: "Counts sent by phones are thrown away. Numbers will show a gap.",
     on: "Nothing is counted until you turn this off. The gap can’t be filled later.", off: "Counting starts again." },

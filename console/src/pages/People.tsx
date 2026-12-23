@@ -1,21 +1,19 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Drawer, Empty, Find, Head, KV, Loaded, Problem, Seg, Switch, useDesk, useSettled } from "../components/ui";
+import { Drawer, Empty, Find, Head, KV, Loaded, Pager, Problem, Seg, Switch, Tick, useDesk, usePages, useSettled } from "../components/ui";
 import { del, get, post, put, qs } from "../lib/api";
-import { useAccess, useRoom } from "../lib/desk";
+import { useAccess, useModeration, useRoom } from "../lib/desk";
 import { num, plural, PLATFORM_LABEL, when } from "../lib/format";
 import type { AccessOptions, Group, GroupFull, Match, Matched, Page, Person, Platform, UserRow } from "../lib/types";
 
-export function People({ find, group }: { find: string; group: string }) {
-  const [part, setPart] = useState<"give" | "find">(find ? "find" : "give");
-  return (
-    <>
-      <Head title="People" sub="Only admins have Community until you give it. Everyone else has Home and My Space.">
-        <Seg label="Part of the page" value={part} onChange={setPart} options={[["give", "Give access"], ["find", "Find a person"]]} />
-      </Head>
-      {part === "give" ? <><Give key={group} saveTo={group} /><Groups /></> : <Directory start={find} />}
-    </>
-  );
+export function GiveAccess({ group }: { group: string }) {
+  return <><Head title="Give access" sub="Only admins have Community until you give it. Everyone else has Home and My Space." /><Give key={group} saveTo={group} /></>;
+}
+export function FindPerson({ find }: { find: string }) {
+  return <><Head title="Find a person" sub="Open one to see details, strikes and actions." /><Directory start={find} /></>;
+}
+export function GroupsPage() {
+  return <><Head title="Groups" sub="Turn a whole round of testers on or off." /><Groups /></>;
 }
 
 const whoIs = (p: { name?: string; username?: string | null; uid: string }) => p.name || (p.username ? `@${p.username}` : `Account ${p.uid.slice(0, 6)}`);
@@ -167,8 +165,6 @@ function Groups() {
   const { open } = useRoom();
   const q = useGroups();
   return (
-    <section>
-      <div className="sh"><h2>Groups</h2><span className="meta">Turn a whole round of testers on or off</span></div>
       <Loaded q={q}>
         {q.data?.items.length ? <>
           <div className="grps"><div className="gh meta" aria-hidden="true"><span /><span>Community</span></div></div>
@@ -176,9 +172,8 @@ function Groups() {
             <li key={g.id}><div><button className="link" onClick={() => open({ kind: "group", id: g.id })}>{g.name}</button><br />
               <span className="meta">{plural(g.count, "person", "people")}</span></div>
               <GroupSwitch g={g} /></li>
-          ))}</ul></> : <Empty>Choose people above and save them as a group.</Empty>}
+          ))}</ul><p style={{ marginTop: 14 }}><a className="link" href="#people">Choose people for a new group</a></p></> : <Empty>Choose people under <a className="link" href="#people">Give access</a> and save them as a group.</Empty>}
       </Loaded>
-    </section>
   );
 }
 
@@ -219,14 +214,13 @@ export function GroupDrawer({ id, onClose }: { id: string; onClose: () => void }
 // ------------------------------------------------------------------ looking someone up
 
 type Show = "all" | "community" | "none" | "nodetails" | "off";
-const ROWS = 8;
+const ROWS = 10;
 
 function Directory({ start }: { start: string }) {
   const { open } = useRoom();
   const give = useAccess();
   const [show, setShow] = useState<Show>("all");
   const [text, setText] = useState(start);
-  const [page, setPage] = useState(0);
   const q = useSettled(text.trim());
   const list = useInfiniteQuery({
     queryKey: ["users", show, q],
@@ -235,12 +229,7 @@ function Directory({ start }: { start: string }) {
   });
   const got = list.data?.pages.flatMap((p) => p.items) ?? [];
   const total = list.data?.pages[0]?.total ?? null;
-  const rows = got.slice(page * ROWS, page * ROWS + ROWS);
-  const more = got.length > (page + 1) * ROWS || list.hasNextPage;
-  const next = async () => {
-    if (got.length < (page + 2) * ROWS && list.hasNextPage) await list.fetchNextPage();
-    setPage(page + 1);
-  };
+  const { page, rows, more, setPage } = usePages(list, got, ROWS);
   return (
     <>
       <div className="bulk"><Find label="Name, username or email" value={text} onChange={(v) => { setText(v); setPage(0); }} />
@@ -259,8 +248,7 @@ function Directory({ start }: { start: string }) {
               </tr>
             ))}</tbody>
           </table>
-          <div className="pg"><span className="meta num">{num(page * ROWS + 1)} to {num(page * ROWS + rows.length)}{total !== null && ` of ${num(total)}`}</span>
-            <button className="b" disabled={!page} onClick={() => setPage(page - 1)}>Previous</button><button className="b" disabled={!more || list.isFetchingNextPage} onClick={next}>Next</button></div>
+          <Pager page={page} size={ROWS} shown={rows.length} total={total} more={more} busy={list.isFetchingNextPage} onPage={setPage} />
         </> : <Empty>{q ? `Nobody matches “${q}”.` : "Nobody here."}</Empty>}
       </Loaded>
     </>
@@ -296,13 +284,14 @@ export function PersonDrawer({ uid, onClose }: { uid: string; onClose: () => voi
   const phone = u && Object.entries(u.usage).sort((a, b) => (b[1]?.last_seen ?? "").localeCompare(a[1]?.last_seen ?? ""))[0];
   const place = u?.registration ? [u.registration.city, u.registration.state, u.registration.country].filter(Boolean).join(", ") : u?.place;
   return (
-    <Drawer title={who} onClose={onClose} sub={u && [u.username && `@${u.username}`, u.role && (u.role === "admin" ? "Admin" : "Moderator"), u.disabled && "disabled"].filter(Boolean).join(" · ")}>
+    <Drawer title={<>{who} {u?.tick?.on && <Tick />}</>} onClose={onClose} sub={u && [u.username && `@${u.username}`, u.role && (u.role === "admin" ? "Admin" : "Moderator"), u.disabled && "disabled"].filter(Boolean).join(" · ")}>
       <Loaded q={q}>{u && <>
         {!u.disabled && u.role !== "admin" && (
           <div className="gates"><div><h3>Community</h3><p className="meta">{!u.community ? "They don’t see Community at all." : u.details_given ? "They can follow, post and make communities." : "Opens once they give their details."}</p></div>
             <Switch label="Community" on={!!u.community} onChange={(on) => give("community", on, [uid], who)} /></div>
         )}
-        <div><h3 style={{ marginBottom: 10 }}>Details</h3><KV rows={[
+        <PersonTick u={u} who={who} />
+        <div><h3 style={{ marginBottom: 10 }}>Details they registered with</h3><KV rows={[
           ["Email", seen.email ?? (u.email_masked ? <>{u.email_masked} <button className="link" onClick={() => reveal("email")}>Show</button></> : "None")],
           !!u.registration?.mobile_masked && ["Mobile", seen.mobile ?? <>{u.registration.mobile_masked} <button className="link" onClick={() => reveal("mobile")}>Show</button></>],
           ["Place", place || "Not given yet"], ["Joined", when(u.created_at)],
@@ -325,5 +314,20 @@ export function PersonDrawer({ uid, onClose }: { uid: string; onClose: () => voi
         )}
       </>}</Loaded>
     </Drawer>
+  );
+}
+
+/** The tick: what they wrote when they applied, or the switch-off for one they have. */
+function PersonTick({ u, who }: { u: UserRow; who: string }) {
+  const m = useModeration(), t = u.tick, p = { uid: u.uid, name: who };
+  if (!t || u.role === "admin") return u.role === "admin" ? <div className="gates"><div><h3>Tick</h3><p className="meta">Admins always have it.</p></div></div> : null;
+  if (t.asked && !t.asked.later && !t.on) return (
+    <div><h3 style={{ marginBottom: 8 }}>Applied for the tick</h3><p className="quote">“{t.asked.say}”</p>
+      <p className="meta" style={{ marginTop: 8 }}>{t.asked.proof ? `Their link: ${t.asked.proof}. Open it yourself first.` : "They gave no link."}</p>
+      <div className="acts2" style={{ marginTop: 12 }}><button className="b" onClick={() => m.personLater(p)}>Not now</button><button className="b k" onClick={() => m.personTick(p, true)}>Approve</button></div></div>
+  );
+  return (
+    <div className="gates"><div><h3>Tick</h3><p className="meta">{t.on ? "Shows beside their name and on their posts." : t.asked?.later ? "They asked, and you said not now." : u.details_given ? "Off. They haven’t applied." : "Off. They haven’t given their details."}</p></div>
+      {t.on ? <button className="b stop" onClick={() => m.personTick(p, false)}>Take away</button> : u.details_given && <button className="b" onClick={() => m.personTick(p, true)}>Give the tick</button>}</div>
   );
 }

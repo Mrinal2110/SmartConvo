@@ -34,10 +34,18 @@ export function when(iso: string | null | undefined): string {
 }
 
 export const bytes = (n: number | null) =>
-  n === null ? "–" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+  n === null ? "–" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(1)} GB`;
+/** 1,204 or 1.2 million. */
+export const big = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} million` : nf.format(Math.round(n)));
+/** How long ago, as short as a row allows: now, 5 h, 3 d. */
+export const ago = (iso: string | null | undefined) => {
+  if (!iso) return "";
+  const h = (Date.now() - new Date(iso).getTime()) / 3600000;
+  return h < 1 ? "now" : h < 24 ? `${Math.floor(h)} h` : `${Math.round(h / 24)} d`;
+};
 
 const TYPES: Record<string, string> = {
-  "application/pdf": "PDF", "text/plain": "Text", "image/jpeg": "Picture", "image/png": "Picture",
+  "application/pdf": "PDF", "text/plain": "Text", "text/markdown": "Text", "text/html": "Code pin", "text/x-python": "Code pin", "text/javascript": "Code pin", "application/javascript": "Code pin", "image/webp": "Picture", "image/gif": "Picture", "image/jpeg": "Picture", "image/png": "Picture",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": "PowerPoint",
@@ -62,6 +70,7 @@ export const eventLabel = (n: string) => EVENT_LABELS[n] ?? n;
 
 const ACTION_LABELS: Record<string, string> = {
   "moderation.remove": "Removed", "moderation.restore": "Put back", "moderation.dismiss": "Kept",
+  "moderation.hide": "Hid for now:", "tick.give": "Gave the tick to a person", "tick.later": "Not now: a person’s tick", "tick.take": "Took the tick from a person",
   "moderation.verify": "Gave the tick to", "moderation.unverify": "Took the tick from", "publication.preview": "Opened a file",
   "user.reveal_email": "Saw an email", "user.reveal_mobile": "Saw a mobile number", "user.access": "Changed Community access",
   "user.disable": "Disabled an account", "user.enable": "Enabled an account", "user.strikes_reset": "Cleared strikes",

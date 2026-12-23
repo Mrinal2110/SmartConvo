@@ -4,15 +4,14 @@ The staff-only web app for dore: people and access, reports, posts, app settings
 
 | Page | Who |
 | --- | --- |
-| Waiting (files dore can't understand, open reports, requests for the verified tick) | admin, moderator |
-| Waiting, break-out alarms (posted code that tried to leave its box) | admin |
-| Reports, Communities, Posts, Hashtags, From dore | admin, moderator |
-| People (give Community to many people at once, groups, one person's account) | admin |
-| QR code (to install dore, how it spreads and where) | admin |
-| App controls, Switches, Policies | admin |
-| Numbers (opt-in usage counts) | admin, moderator |
-| Record (what staff did) | admin (all), moderator (own) |
-| Staff | admin |
+| Post (an article, a file or a code pin, as dore or as yourself) | admin |
+| Waiting (files to check, reports, tick requests; alarms from posted code are for admins) | admin, moderator |
+| People: Give access, Find a person, Groups, QR code | admin |
+| Content: Posts, Communities, Hashtags, Ticks | admin, moderator |
+| Capacity: Caps (use against Google's free amounts), If more people come, Speed | admin |
+| Numbers: People, What they do, My Space (opt-in usage counts) | admin, moderator |
+| App: App controls, Switches, Policies | admin |
+| Records: Record (moderators see their own actions), Staff | admin, moderator |
 
 Every read and write goes through `/v1/admin` on the console API (`cloud/smartcloud/admin`), which checks
 the staff role on every call. The browser never talks to Firestore directly.
@@ -26,12 +25,19 @@ React 19, Vite, TypeScript, TanStack Query, Lucide icons, uqr (QR codes), PDF.js
 `src/lib/controls.ts` lists every app setting with its name and explanation. A new setting on the server needs a line
 there; a test compares it with the sample settings in `src/lib/demo.ts`. Allowed ranges come from the server.
 
+A code pin is joined in the browser (`src/lib/pin.ts`, the same rules as the app's code box) and runs in `public/pin.html`: a
+sandboxed frame with its own content security policy in `firebase.json`, no sign-in and no calls to other sites. The libraries and
+fonts it names are fetched by the server (`/official/bring`, a short list of sites) and posted along with it.
+
+Capacity needs the Cloud Monitoring API and `roles/monitoring.viewer` for the `dore-admin` service account. Until then the panel says
+"Not counted yet". The free amounts and prices are in `src/lib/capacity.ts`, with the day they were looked up.
+
 ## Run it
 
 ```sh
 npm ci
 VITE_DEMO=1 npm run dev        # made-up data, no server or sign-in (development only)
-                               # add ?as=moderator to see what a moderator sees
+                               # ?as=moderator shows what a moderator sees, ?google=off the panel before Google's counts
 npm test && npm run build      # what CI runs
 ```
 

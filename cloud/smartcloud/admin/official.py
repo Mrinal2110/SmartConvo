@@ -5,19 +5,26 @@ them, are verified from the start (Discover lists verified communities first) an
 keep people's own posting in check. Everything else goes through the same code as the app (communities/api.py):
 handle rules, file checks (size, SHA-256, real file type), text extraction and the follower notification.
 
-Posting a file takes three calls, like the app: create the draft (title, mime, size, sha256), send the bytes,
-publish. A text update is created and published in one go.
+Staff can also post as themselves (Master, 23 Dec): then it goes on that admin's own page, like a post from their phone,
+with the tick admins always have. Which admin posted something as dore stands only in the audit log.
+
+Posting a file takes three calls, like the app: create the draft (title, mime, size, sha256), send the bytes (and what a
+web page brings along), publish. A text update is created and published in one go.
 """
 
-import hashlib
+import base64
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urljoin, urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from ..auth import MAX_FILE_BODY
-from ..communities import audit, backend, rules
-from ..communities.api import (KIND_PATTERN, Caller, CommunityIn, PublicationIn, community_out, create_community,
-                               create_publication, publication_out, publish)
+from ..communities import audit, backend, ownpage, rules, tagstore, ticks
+from ..communities import hashtags as tagrules
+from ..communities.api import (KIND_PATTERN, MAX_FILES, Caller, CommunityIn, FileIn, PublicationIn, community_out,
+                               create_community, create_publication, publication_out, publish, put_supplies, upload_content)
 from .auth import Staff, admin_only, any_staff
 
 OFFICIAL_UID = "dore-official"
@@ -33,12 +40,21 @@ def _official() -> Caller:
     return Caller(OFFICIAL_UID, anonymous=False, moderator=True, official=True)
 
 
-def _official_community(db, cid: str) -> dict:
-    snap = db.collection("communities").document(cid).get()
-    d = snap.to_dict() if snap.exists else None
+def _poster(db, cid: str, s: Staff) -> Caller:
+    """Who a post in [cid] is by: dore for its own communities, the admin for their own page. No other place is open."""
+    if cid == ownpage.page_id(s.uid):
+        return Caller(s.uid, anonymous=False, moderator=True, official=True)
+    d = db.collection("communities").document(cid).get().to_dict()
     if not d or d.get("owner_uid") != OFFICIAL_UID or d.get("status") == "removed":
         raise HTTPException(404, "official community not found")
-    return d
+    return _official()
+
+
+def _draft_by(db, pid: str, s: Staff) -> Caller:
+    p = db.collection("publications").document(pid).get().to_dict()
+    if not p:
+        raise HTTPException(404, "publication not found")
+    return _poster(db, p["community_id"], s)
 
 
 @router.get("")
@@ -55,7 +71,17 @@ def list_official(s: Staff = Depends(any_staff)) -> dict:
         pubs.sort(key=lambda p: p.get("published_at") or p.get("created_at") or "", reverse=True)
         items.append({"community": community_out(snap.id, d), "publications": pubs})
     items.sort(key=lambda x: x["community"]["name"].lower())
-    return {"items": items}
+    return {"items": items, "me": _me(db, s) if s.admin else None}
+
+
+def _me(db, s: Staff) -> dict:
+    """The admin's own page and what they posted from here. The page is made with their first post, so it can be missing."""
+    fs = _fs()
+    me = db.collection("users").document(s.uid).get().to_dict() or {}
+    pubs = [publication_out(p.id, p.to_dict()) for p in db.collection("publications").where(
+        filter=fs.FieldFilter("community_id", "==", ownpage.page_id(s.uid))).where(
+        filter=fs.FieldFilter("from_console", "==", True)).limit(100).stream()]
+    return {"name": ownpage.shown_name(me), "username": me.get("username") or "", "publications": pubs}
 
 
 class OfficialCommunityIn(BaseModel):
@@ -79,6 +105,9 @@ def new_community(body: OfficialCommunityIn, s: Staff = Depends(admin_only)) -> 
 class OfficialPostIn(BaseModel):
     title: str = Field(min_length=2, max_length=140)
     kind: str = Field(pattern="^(file|text)$")
+    file_name: str = Field(default="", max_length=200)
+    hashtags: list[str] = Field(default_factory=list, max_length=8)
+    files: list[FileIn] = Field(default_factory=list, max_length=MAX_FILES - 1)
     text: str | None = Field(default=None, max_length=rules.MAX_TEXT_UPDATE)
     mime: str | None = Field(default=None, max_length=100)
     size: int | None = Field(default=None, ge=1)
@@ -92,45 +121,118 @@ class OfficialPostIn(BaseModel):
 
 @router.post("/communities/{cid}/publications", status_code=201)
 def new_post(cid: str, body: OfficialPostIn, s: Staff = Depends(admin_only)) -> dict:
+    return _start(cid, body, s)
+
+
+@router.post("/me/publications", status_code=201)
+def new_post_as_me(body: OfficialPostIn, s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
-    _official_community(db, cid)
-    draft = create_publication(cid, PublicationIn(**body.model_dump(), rights_confirmed=True), _official())
+    if not (db.collection("users").document(s.uid).get().to_dict() or {}).get("username"):
+        raise HTTPException(409, "sign in to the app once and choose a username first")
+    if not ticks.has(db, s.uid):
+        ticks.give(db, s.uid)
+    return _start(ownpage.page_id(s.uid), body, s)
+
+
+def _start(cid: str, body: OfficialPostIn, s: Staff) -> dict:
+    db = backend.get().db
+    who = _poster(db, cid, s)
+    draft = create_publication(cid, PublicationIn(**body.model_dump(), rights_confirmed=True), who)
     pid = draft["publication"]["id"]
+    db.collection("publications").document(pid).update({"from_console": True})
     audit.write(db, s.uid, s.role, "official.publication_create", "publication", pid)
     if body.kind == "text":
-        return _publish(db, pid, s)
+        return _publish(db, pid, who, s)
     return {"publication": draft["publication"]}
 
 
 @router.put("/publications/{pid}/content", max_body_size=MAX_FILE_BODY)
-async def put_content(pid: str, request: Request, s: Staff = Depends(admin_only)) -> dict:
-    be = backend.get()
-    db = be.db
-    snap = db.collection("publications").document(pid).get()
-    p = snap.to_dict() if snap.exists else None
-    if not p:
-        raise HTTPException(404, "publication not found")
-    _official_community(db, p["community_id"])
-    if p["status"] != "draft" or p["kind"] != "file":
-        raise HTTPException(409, "this publication isn't waiting for a file")
-    data = await request.body()
-    if len(data) != p["size"] or hashlib.sha256(data).hexdigest() != p["sha256"]:
-        raise HTTPException(422, "the file doesn't match what was declared")
-    be.write_blob(p["storage_path"], data, backend.stored_type(p["mime"]))
-    return {"ok": True}
+async def put_content(pid: str, request: Request, file: int = Query(default=0, ge=0, le=MAX_FILES - 1),
+                      s: Staff = Depends(admin_only)) -> dict:
+    return await upload_content(pid, request, file, _draft_by(backend.get().db, pid, s))
+
+
+@router.put("/publications/{pid}/supplies", max_body_size=MAX_FILE_BODY)
+async def put_tools(pid: str, request: Request, file: int = Query(default=0, ge=0, le=MAX_FILES - 1),
+                    s: Staff = Depends(admin_only)) -> dict:
+    """What a code pin names from the internet, fetched once in the console, as the app does it on a phone."""
+    return await put_supplies(pid, request, file, _draft_by(backend.get().db, pid, s))
 
 
 @router.post("/publications/{pid}/publish")
 def publish_post(pid: str, s: Staff = Depends(admin_only)) -> dict:
     db = backend.get().db
-    snap = db.collection("publications").document(pid).get()
-    if not snap.exists:
-        raise HTTPException(404, "publication not found")
-    _official_community(db, snap.to_dict()["community_id"])
-    return _publish(db, pid, s)
+    return _publish(db, pid, _draft_by(db, pid, s), s)
 
 
-def _publish(db, pid: str, s: Staff) -> dict:
-    out = publish(pid, _official())
+def _publish(db, pid: str, who: Caller, s: Staff) -> dict:
+    out = publish(pid, who)
     audit.write(db, s.uid, s.role, "official.publish", "publication", pid)
     return out
+
+
+class WordsIn(BaseModel):
+    title: str = Field(default="", max_length=140)
+    text: str = Field(default="", max_length=rules.MAX_TEXT_UPDATE)
+
+
+@router.post("/hashtags")
+def suggest(body: WordsIn, s: Staff = Depends(admin_only)) -> dict:
+    """Hashtags that fit what is being written, best first, as the app picks them."""
+    db = backend.get().db
+    return {"items": tagrules.pick(body.title, "", [{"text": body.text}], tagstore.hidden(db), 5)}
+
+
+# Where the libraries, styles and fonts of a code pin may be fetched from. Exact names, never anything else a page names.
+BRING_FROM = {"cdn.jsdelivr.net", "unpkg.com", "esm.sh", "cdnjs.cloudflare.com", "cdn.tailwindcss.com", "fonts.googleapis.com",
+              "fonts.gstatic.com"}
+BRING_MOST = 12 * 1024 * 1024  # what the app lets a page bring along
+BROWSER = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+
+
+def _allowed(address: str) -> bool:
+    u = urlsplit(address)
+    return u.scheme == "https" and u.netloc.lower() in BRING_FROM
+
+
+def _bring(client: httpx.Client, address: str) -> dict | None:
+    """One file from those sites, also after a site sends us on. None when it isn't there or is too big."""
+    at = address
+    try:
+        for _ in range(6):
+            if not _allowed(at):
+                return None
+            with client.stream("GET", at) as r:
+                if r.is_redirect:
+                    at = urljoin(at, r.headers.get("location", ""))
+                    continue
+                if r.status_code != 200:
+                    return None
+                data = bytearray()
+                for part in r.iter_bytes():
+                    data += part
+                    if len(data) > BRING_MOST:
+                        return None
+                kind = r.headers.get("content-type", "application/octet-stream").split(";")[0].strip().lower()
+                return {"address": address, "from": at, "type": kind, "data": bytes(data)}
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError):
+        pass
+    return None
+
+
+class BringIn(BaseModel):
+    addresses: list[str] = Field(min_length=1, max_length=40)
+
+
+@router.post("/bring")
+def bring(body: BringIn, s: Staff = Depends(admin_only)) -> dict:
+    """The libraries and fonts a code pin names, so they can be posted along with it and readers' phones never go there.
+    What can't be had is left out of the answer."""
+    with httpx.Client(timeout=10, follow_redirects=False, headers={"User-Agent": BROWSER}) as client, ThreadPoolExecutor(6) as pool:
+        got = [g for g in pool.map(lambda a: _bring(client, a), body.addresses) if g]
+    out, room = [], BRING_MOST
+    for g in got:
+        if len(g["data"]) <= room:
+            room -= len(g["data"])
+            out.append({**g, "data": base64.b64encode(g["data"]).decode()})
+    return {"items": out}

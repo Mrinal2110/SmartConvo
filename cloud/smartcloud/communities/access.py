@@ -219,7 +219,7 @@ def _shown(db, uid: str, pid: str) -> bool:
 # left open by accident.
 OPEN = {
     "GET /me/profile", "PATCH /me/profile", "POST /me/profile", "PUT /me/profile", "GET /usernames/{username}",
-    "GET /me/details", "PUT /me/details", "PUT /me/premium", "PUT /me/came-by", "GET /me/photo", "PUT /me/photo", "DELETE /me/photo",
+    "GET /me/details", "PUT /me/details", "PUT /me/premium", "PUT /me/came-by", "GET /me/tick", "POST /me/tick", "GET /me/photo", "PUT /me/photo", "DELETE /me/photo",
     "DELETE /me", "GET /app/look", "GET /app/latest", "POST /me/push-token", "DELETE /me/push-token", "POST /me/usage",
     # What is already mine: saved files in My Space, my alerts and questions, my own numbers and people.
     "GET /me/saves", "GET /me/marks", "DELETE /publications/{pid}/save", "GET /me/inbox", "POST /me/inbox/{item_id}/read",

@@ -7,20 +7,6 @@ import type { Alarm, WaitingFile } from "../lib/types";
 
 const WHY = { cant_open: "Damaged, or locked with a password", unknown_type: "A type dore doesn’t know" } as const;
 
-export function FileRow({ f }: { f: WaitingFile }) {
-  const { open } = useRoom();
-  const m = useModeration();
-  return (
-    <li>
-      <div className="t">
-        <button className="link" onClick={() => open({ kind: "file", item: f })}>{f.title || "No title"}</button>
-        <span className="meta">{WHY[f.reason]} · {f.author_name || f.author} · {when(f.since)}</span>
-      </div>
-      <div className="acts"><button className="b" onClick={() => m.refuseFile(f)}>Refuse</button><button className="b k" onClick={() => m.postFile(f)}>Post it</button></div>
-    </li>
-  );
-}
-
 export function FileDrawer({ f, onClose }: { f: WaitingFile; onClose: () => void }) {
   const { open } = useRoom();
   const m = useModeration();
@@ -38,7 +24,7 @@ export function FileDrawer({ f, onClose }: { f: WaitingFile; onClose: () => void
         ["Strikes", f.author_strikes],
         ["Now", <mark>Only they and staff can see it</mark>],
       ]} />
-      <div className="acts2"><button className="b stop" onClick={() => m.refuseFile(f)}>Refuse</button><button className="b k" onClick={() => m.postFile(f)}>Post it</button></div>
+      <div className="acts2"><button className="b stop" onClick={() => m.refuseFiles([f])}>Refuse</button><button className="b k" onClick={() => m.postFiles([f])}>Post it</button></div>
     </Drawer>
   );
 }
@@ -49,20 +35,6 @@ export const tried = (a: Pick<Alarm, "kinds">) =>
   `Tried to ${(Object.keys(a.kinds) as (keyof typeof TRIED)[]).map((k) => TRIED[k]).join(" and ")}`;
 const seen = (a: Alarm) => (a.own ? "On the poster’s own phone" : `Reported by ${plural(a.people, "person", "people")}`);
 const title = (a: Alarm) => (a.publication_id ? a.title || "No title" : "A file not posted yet");
-
-export function AlarmRow({ a }: { a: Alarm }) {
-  const { open } = useRoom();
-  return (
-    <li>
-      <div className="t">
-        <button className="link" onClick={() => open({ kind: "alarm", item: a })}>{title(a)}</button>
-        <span className="meta"><mark>{tried(a)}</mark> · {a.poster_name || "dore"} · {seen(a)} · {when(a.last_at)}</span>
-      </div>
-      {/* No quick answer here: a wrong "false alarm" puts a hostile file back on every phone. */}
-      <div className="acts"><button className="b" onClick={() => open({ kind: "alarm", item: a })}>Look</button></div>
-    </li>
-  );
-}
 
 export function AlarmDrawer({ a, onClose }: { a: Alarm; onClose: () => void }) {
   const { me, open } = useRoom();

@@ -14,13 +14,14 @@ ACTIONS = (
     "official.community_create", "official.publication_create", "official.publish", "demo.load", "demo.remove", "demo.link", "demo.people",
     "access.apply", "access.undo", "access.group", "access.group_delete", "library.tick_later",
     "review.post", "alarm.attack", "alarm.false",
+    "moderation.hide", "tick.give", "tick.later", "tick.take",
     "hashtag.pin", "hashtag.unpin", "hashtag.hide", "hashtag.unhide",
 )
 
 # The Record page's four filters.
 GROUPS = {
     "app": tuple(a for a in ACTIONS if a.split(".")[0] in ("settings", "hashtag", "job", "demo")),
-    "content": tuple(a for a in ACTIONS if a.split(".")[0] in ("moderation", "publication", "official", "library", "review", "alarm")),
+    "content": tuple(a for a in ACTIONS if a.split(".")[0] in ("moderation", "publication", "official", "library", "review", "alarm", "tick")),
     "people": tuple(a for a in ACTIONS if a.split(".")[0] in ("user", "access")),
     "staff": tuple(a for a in ACTIONS if a.split(".")[0] == "staff"),
 }
