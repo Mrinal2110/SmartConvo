@@ -38,7 +38,7 @@ jobs:
       - name: Screen tests on the JVM (offline build, then Community build)
         continue-on-error: true
         run: |
-          ./gradlew :app:testDebugUnitTest --console=plain --continue -Proborazzi.test.record=true --tests '*ScreensShotTest*' --tests '*SourceJumpTest*' || echo "::warning::offline screen tests had failures"
+          ./gradlew :app:testDebugUnitTest --console=plain --continue -Proborazzi.test.record=true --tests '*ScreensShotTest*' || echo "::warning::offline screen tests had failures"
           mkdir -p shots-out && cp app/build/screens/*.png shots-out/ 2>/dev/null || true
           ./gradlew :app:testDebugUnitTest --console=plain --continue -Pdore.communities=true -Proborazzi.test.record=true --tests '*CommunityShotTest*' || echo "::warning::community screen tests had failures"
           cp app/build/screens/*.png shots-out/ 2>/dev/null || true

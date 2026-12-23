@@ -113,7 +113,6 @@ val ReaderText get() = if (Colors.p.dark) Color(0xFFDDD8CF) else Colors.p.textHi
 val Lit get() = if (Colors.p.dark) Color(0xFFE2AB4A) else Color(0xFFF5B83D)
 /** Gold that may carry words (passes WCAG AA on the canvas). Keep gold to 5% of a screen or less. */
 val GoldText get() = Colors.p.goldText
-val Accents get() = listOf(Yellow, Green, Blue, Pink)
 
 /** Fast start, soft landing: the easing used for screen and row entrances. */
 val Smooth = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)

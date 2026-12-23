@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.sp
 import app.smartconvo.R
 import app.smartconvo.engine.BlockKind
 import app.smartconvo.engine.DocumentRevision
-import app.smartconvo.engine.qa.AnswerEngine
 import app.smartconvo.ui.BookSerif
 import app.smartconvo.ui.Card
 import app.smartconvo.ui.Card2
@@ -145,7 +144,7 @@ private fun TableView(t: Piece.Table) {
 private fun passageId(file: Int, ordinal: Int) = if (file == 0) "b$ordinal" else "f$file-b$ordinal"
 
 /** Opens one file of a publication in memory only: its own small library, never mixed with My Space (beta). */
-internal suspend fun openInMemory(p: Publication, file: Int = 0): Pair<DocumentRevision, AnswerEngine> = withContext(Dispatchers.IO) {
+internal suspend fun openInMemory(p: Publication, file: Int = 0): DocumentRevision = withContext(Dispatchers.IO) {
     val got = if (file == 0) null else Api.downloadFile(p, file)
     val bytes = got?.bytes ?: Api.download(p)
     val lib = app.smartconvo.engine.library.Library("community", app.smartconvo.engine.library.InMemoryStore())
@@ -154,7 +153,7 @@ internal suspend fun openInMemory(p: Publication, file: Int = 0): Pair<DocumentR
         name, bytes, app.smartconvo.engine.extract.PdfTextSource { b -> app.smartconvo.data.PdfBoxTextSource().read(b) },
     )
     when (val r = lib.add(extracted)) {
-        is app.smartconvo.engine.library.CommitResult.Committed -> r.revision to AnswerEngine(lib)
+        is app.smartconvo.engine.library.CommitResult.Committed -> r.revision
         is app.smartconvo.engine.library.CommitResult.Rejected -> throw app.smartconvo.engine.extract.ImportException(r.reason)
     }
 }
@@ -162,7 +161,7 @@ internal suspend fun openInMemory(p: Publication, file: Int = 0): Pair<DocumentR
 /**
  * Kit 11: a publication. Cover, title, who published it, then its files ([PostFiles]: Read, Save, and Download when the
  * publisher allows it), the description and the contents. Reading opens the reader (kit 13), where each passage has its
- * discussion and reactions (kit 17). Asking dore happens only in My Space.
+ * discussion and reactions (kit 17).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -173,7 +172,7 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
     var community by remember { mutableStateOf<Community?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var mem by remember { mutableStateOf<Pair<DocumentRevision, AnswerEngine>?>(null) }
+    var mem by remember { mutableStateOf<DocumentRevision?>(null) }
     var reading by remember { mutableStateOf<Int?>(null) }
     var menu by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
@@ -195,18 +194,18 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
     /** The text, from My Space when saved there, else opened in memory once. */
     fun withDoc(then: (DocumentRevision) -> Unit) {
         link?.let { l -> host.vm.document(l.docId)?.let { then(it); return } }
-        mem?.let { then(it.first); return }
+        mem?.let { then(it); return }
         error = null
         scope.work({ busy = it }, { error = if (it.contains("can't do that", true)) "Follow ${pub.communityName} to read it." else it }) {
             try { mem = openInMemory(pub) } catch (e: app.smartconvo.engine.extract.ImportException) { throw ApiError(0, e.message ?: "Couldn't read it.") }
-            then(mem!!.first)
+            then(mem!!)
         }
     }
 
     val start = reading
     if (start != null) {
         BackHandler { reading = null }
-        val doc = link?.let { host.vm.document(it.docId) } ?: mem?.first
+        val doc = link?.let { host.vm.document(it.docId) } ?: mem
         if (doc != null) { Reader(pub, 0, doc, start, back = { reading = null }); return }
     }
 
@@ -278,39 +277,6 @@ internal fun PublicationPage(host: CommunitiesHost, id: String) {
     }
     privately?.let { q -> AskPublisherDialog(Link(pub.id, link?.docId.orEmpty(), pub.sha256, pub.title, pub.communityName), q) { privately = null } }
     if (reporting) ReportDialog("publication", pub.id) { reporting = false }
-}
-
-/** Ask about a publication that isn't saved: dore answers from the copy in memory; else ask the publisher. */
-@Composable
-internal fun AskInMemory(p: Publication, doc: DocumentRevision, engine: AnswerEngine, sendPrivately: (String) -> Unit) {
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var question by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf<app.smartconvo.engine.AnswerRecord?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-        Text("Ask about ${doc.name.substringBeforeLast('.')}", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-        Spacer(Modifier.height(12.dp))
-        KitField(question, { question = it.take(500); answer = null }, "Your question", minLines = 2)
-        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton("Ask", enabled = !busy && question.isNotBlank(), visual = 38.dp, busy = busy) {
-                busy = true; error = null
-                scope.work({ busy = it }, { error = it }) {
-                    answer = withContext(Dispatchers.Default) { engine.ask(question.trim()) }
-                    CommunitiesEntry.event(answer?.outcome?.let { Event.answer(it) })
-                }
-            }
-            QuietButton("Ask ${p.communityName} privately", enabled = question.isNotBlank()) { sendPrivately(question.trim()) }
-        }
-        Status(error, true)
-        answer?.let { a ->
-            Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(Card2).padding(14.dp)) {
-                Text(a.display, fontSize = 17.sp, lineHeight = 24.sp)
-                a.citations.take(2).forEach { c -> Text("“${c.spanText}”", fontFamily = BookSerif, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 8.dp)) }
-            }
-        }
-        Text("Answers come only from ${doc.name.substringBeforeLast('.')}.", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 12.dp))
-    }
 }
 
 /**

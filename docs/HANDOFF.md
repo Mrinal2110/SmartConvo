@@ -1,10 +1,13 @@
 # DoRe (ex-SmartConvo): project handoff
 
+> **2026-12-23: answering questions about files is parked** (branch `parked/question-answering`). What this page says about
+> chat, answers and the learning branch describes 0.9.94, not the current app. See `PROJECT_STATE.md`.
+
 This file explains how to keep working on DoRe from any tool or machine. It covers what is where, how to build and test it, what the cloud needs, and the product rules to keep.
 
 ## 0. Continue here
 
-Read `START-HERE.md` first. It has the present state, the unfinished branches and the next steps. The engine's own notes are in `PROJECT_STATE.md`, `docs/ENGINE-TREE.md`, `docs/LEARNING-LOG.md` and `docs/QUESTION-PLAN.md`. Sections 5 and 6 below are old.
+Read `START-HERE.md` first. It has the present state, the unfinished branches and the next steps. The current direction is in `PROJECT_STATE.md`. The answering engine's own notes are on the branch `parked/question-answering`. Sections 5 and 6 below are old.
 
 ## 1. What the product is
 

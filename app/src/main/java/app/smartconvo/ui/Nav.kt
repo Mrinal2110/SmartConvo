@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import app.smartconvo.engine.AnswerRecord
 import kotlinx.coroutines.launch
 
 /**
@@ -53,19 +52,13 @@ import kotlinx.coroutines.launch
  */
 sealed interface Dest {
     data object Tabs : Dest
-    data class DocChat(val docId: String) : Dest
-    /** A stack as one place (Glacier Stack chat / Stack talk). */
-    data class StackChat(val stackId: String, val talk: Boolean = false) : Dest
-    /** The file itself; [page] opens it there and [marks] are cited blocks drawn on their pages (PDF). */
-    data class FileView(val docId: String, val page: Int? = null, val marks: List<Int> = emptyList(), val unsure: Boolean = false) : Dest
-    /** dore's text view; [focus] is a cited block, and [start]..[end] the exact cited characters in it. */
-    data class WhatDoreRead(val docId: String, val focus: Int? = null, val start: Int? = null, val end: Int? = null) : Dest
+    /** The file itself: its pages, or its text and tables. */
+    data class FileView(val docId: String) : Dest
+    /** dore's text view: Listen, find in the file, bookmarks and the page's look. */
+    data class WhatDoreRead(val docId: String) : Dest
     data object Settings : Dest
-    /** The dore chat (all your files), opened from Home's chat button when Home is the deck. */
-    data object DoreChat : Dest
     /** Search; [scope] is the place it was opened from: "space", "community" or "all". */
     data class Search(val scope: String = "all") : Dest
-    data class Talk(val docId: String? = null) : Dest
     /** A Community page, by route and argument (the module is behind a build flag, so it names its own pages). */
     data class Extra(val route: String, val arg: String) : Dest
 }
@@ -75,34 +68,34 @@ internal class Navigator(val push: (Dest) -> Unit, val pop: () -> Unit, val tab:
 internal val LocalNav = androidx.compose.runtime.staticCompositionLocalOf { Navigator({}, {}, {}) }
 
 /**
- * Talk to dore (the spoken conversation and Listen) is hidden for now: Chat is the one screen (Bru, 2026-12-16).
- * Its code stays; set this to true to bring back the Talk button, the Talk | Chat tabs and Talk on My Space.
+ * Where a tapped file opens: its own pages when dore can draw them, else dore's text view. Office and EPUB originals
+ * would leave dore for another app, so they open as text; "Open the original" in the file's menu still hands them over.
  */
-const val TALK_ENABLED = false
+internal fun readDest(vm: AppViewModel, docId: String): Dest =
+    if (vm.originals.has(docId) && vm.document(docId)?.format?.let(::drawnHere) == true) Dest.FileView(docId) else Dest.WhatDoreRead(docId)
 
-/**
- * Home is the deck of posts (people and communities you follow, and your keywords) when Community is built in;
- * the dore chat then opens from Home's chat button. The offline build keeps the dore chat in the middle.
- */
+/** Home is the deck of posts, and is there only when Community is built in. The offline build has My Space alone. */
 val HOME_DECK: Boolean get() = app.smartconvo.communities.CommunitiesEntry.ENABLED
 
 const val TAB_SPACE = 0
-const val TAB_DORE = 1
+const val TAB_HOME = 1
 const val TAB_COMMUNITY = 2
 
 /** Room the floating dock and its dots take at the bottom of each place; 0 while the keyboard is open. */
 internal val LocalDockSpace = androidx.compose.runtime.compositionLocalOf { 0.dp }
-/** Ticks when dore is tapped in the dock while already on dore: the composer takes the cursor. */
-internal val LocalComposerFocus = androidx.compose.runtime.staticCompositionLocalOf { androidx.compose.runtime.mutableIntStateOf(0) }
 internal val DOCK_SPACE = 76.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(vm: AppViewModel) {
     // Community is there only for people who may open it (Console's lock).
-    val places = if (app.smartconvo.communities.CommunitiesEntry.ENABLED && !PlanGate.communityLocked) listOf("My Space", "dore", "Community") else listOf("My Space", "dore")
+    val places = when {
+        !HOME_DECK -> listOf("My Space")
+        PlanGate.communityLocked -> listOf("My Space", "dore")
+        else -> listOf("My Space", "dore", "Community")
+    }
     // The place dore opens on: Home, or My Space until the person has given their details (Bru, 22 Dec).
-    val first = if (PlanGate.homeLocked) TAB_SPACE else TAB_DORE
+    val first = if (!HOME_DECK || PlanGate.homeLocked) TAB_SPACE else TAB_HOME
     // A cold start always opens there with nothing stacked on top. Rotating, folding, a dark-mode switch or Android
     // closing the app in the background keep the tab and every page you opened, so back still knows where to go.
     val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = first) { places.size }
@@ -118,16 +111,13 @@ fun MainScreen(vm: AppViewModel) {
     }
     fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
 
-    var source by remember { mutableStateOf<AnswerRecord?>(null) }
     // "Open your feed", and which page is Community (-1 when it isn't there).
     var feedSheet by remember { mutableStateOf(false) }
     var goneBatch by remember { mutableStateOf("") }
     val communityTab = if (places.size > TAB_COMMUNITY) TAB_COMMUNITY else -1
-    val navContext = androidx.compose.ui.platform.LocalContext.current
     var adding by remember { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.importShared(uris) }
-    LaunchedEffect(source) { if (source != null) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.SOURCE_OPEN) }
     val top = backStack.lastOrNull()
     LaunchedEffect(top) {
         if (top is Dest.FileView || top is Dest.WhatDoreRead) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.READING_OPEN)
@@ -138,18 +128,15 @@ fun MainScreen(vm: AppViewModel) {
     LaunchedEffect(Unit) { vm.scanFolders() }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) { vm.watchFolder(uri); go(TAB_SPACE) } }
     val nav = Navigator(::push, ::pop, ::go)
-    // A single file's chat opens the source straight away: the PDF page, or the text with the answer's sentence lit.
-    val openDirect: (AnswerRecord) -> Unit = { a -> SourceJump.open(vm, nav, navContext, a) }
-    val composerFocus = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val host = CommunitiesHost(
-        vm, openChat = { push(Dest.DocChat(it)) }, openDocument = { push(Dest.FileView(it)) }, back = { pop() },
+        vm, back = { pop() },
         open = { r, a -> push(Dest.Extra(r, a)) }, openSettings = { push(Dest.Settings) },
         openSearch = { push(Dest.Search("community")) },
     )
     CompositionLocalProvider(
         LocalNav provides nav,
         LocalShell provides Shell(
-            { adding = true }, { push(Dest.Settings) }, onLibrary = { go(TAB_SPACE) }, onChat = { if (HOME_DECK) push(Dest.DoreChat) else go(TAB_DORE) }, onCommunities = { go(TAB_COMMUNITY) },
+            { adding = true }, { push(Dest.Settings) }, onLibrary = { go(TAB_SPACE) }, onCommunities = { go(TAB_COMMUNITY) },
             onProfile = { if (app.smartconvo.communities.CommunitiesEntry.ENABLED) push(Dest.Extra("profile", "")) else push(Dest.Settings) },
             onSearch = { push(Dest.Search()) }, onSearchIn = { push(Dest.Search(it)) },
         ),
@@ -172,33 +159,27 @@ fun MainScreen(vm: AppViewModel) {
                     LaunchedEffect(places.size) { if (pager.currentPage > places.lastIndex) pager.scrollToPage(first) }
                     val typing = WindowInsets.isImeVisible
                     // Kit Dock: three full-screen pages that swipe, with a floating pill dock and page dots over them.
-                    CompositionLocalProvider(LocalDockSpace provides if (typing) 0.dp else DOCK_SPACE, LocalComposerFocus provides composerFocus) {
+                    CompositionLocalProvider(LocalDockSpace provides if (typing) 0.dp else DOCK_SPACE) {
                         Box(Modifier.fillMaxSize()) {
                             if (vm.busy) LaunchHold(Modifier.align(Alignment.Center))
                             else if (vm.loadError != null) LoadFailed(vm.loadError!!, Modifier.align(Alignment.Center)) { vm.retryOpen() }
                             // Swipe left and right between the places; lists inside scroll first.
                             else HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { places[it] }) { page ->
                                 when (page) {
-                                    TAB_SPACE -> Box(Modifier.fillMaxSize().statusBarsPadding()) { SpaceScreen(vm, onOpen = { push(Dest.DocChat(it)) }) }
+                                    TAB_SPACE -> Box(Modifier.fillMaxSize().statusBarsPadding()) { SpaceScreen(vm, onOpen = { push(readDest(vm, it)) }) }
                                     TAB_COMMUNITY -> Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Screen(host) }
-                                    else -> if (HOME_DECK) app.smartconvo.communities.CommunitiesEntry.Home(host) { push(Dest.DoreChat) }
-                                        else AskScreen(vm, docId = null, onOpenSource = { source = it }, active = pager.currentPage == TAB_DORE && top == Dest.Tabs)
+                                    else -> app.smartconvo.communities.CommunitiesEntry.Home(host)
                                 }
                             }
                             androidx.compose.animation.AnimatedVisibility(
-                                !typing, Modifier.align(Alignment.BottomCenter),
+                                !typing && places.size > 1, Modifier.align(Alignment.BottomCenter),
                                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
                                 exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 },
                             ) {
                                 Dock(
                                     places, pager,
-                                    onSelect = { i ->
-                                        when {
-                                            i == TAB_DORE && pager.currentPage == TAB_DORE -> composerFocus.intValue++
-                                            else -> go(i)
-                                        }
-                                    },
-                                    filterAt = if (HOME_DECK) TAB_DORE else -1,
+                                    onSelect = { go(it) },
+                                    filterAt = if (HOME_DECK) TAB_HOME else -1,
                                 )
                             }
                             // My Space imports fly in the paper-plane drawer (round 1): Add file, Paste, followed
@@ -213,7 +194,7 @@ fun MainScreen(vm: AppViewModel) {
                             var plusOpen by remember { mutableStateOf(false) }
                             val place = pager.targetPage
                             LaunchedEffect(place) { plusOpen = false }
-                            if (!typing && !vm.busy && vm.loadError == null && place != TAB_DORE) AddButton(
+                            if (!typing && !vm.busy && vm.loadError == null && place != TAB_HOME) AddButton(
                                 plusOpen, { plusOpen = it },
                                 if (place == communityTab) listOf(
                                     AddAction(app.smartconvo.R.drawable.nk_up, "New post") { host.open("publish", "") },
@@ -227,49 +208,24 @@ fun MainScreen(vm: AppViewModel) {
                         }
                     }
                 }
-                entry<Dest.DocChat> { d -> FilePlace(vm, d.docId, null, startTalk = false, onOpenSource = openDirect, active = top == d) }
-                entry<Dest.StackChat> { d -> FilePlace(vm, null, d.stackId, startTalk = d.talk, onOpenSource = { source = it }, active = top == d) }
                 entry<Dest.FileView> { d ->
                     val doc = vm.document(d.docId)
                     if (doc == null) LaunchedEffect(Unit) { pop() }
-                    else OriginalViewer(
-                        vm.originals, doc, page = d.page, marks = d.marks.mapNotNull { doc.blocks.getOrNull(it) }, unsure = d.unsure,
-                        onTextView = { push(Dest.WhatDoreRead(d.docId, d.marks.firstOrNull())) },
-                    ) { pop() }
+                    else OriginalViewer(vm.originals, doc, onTextView = { push(Dest.WhatDoreRead(d.docId)) }) { pop() }
                 }
                 entry<Dest.WhatDoreRead> { d ->
                     val doc = vm.document(d.docId)
                     if (doc == null) LaunchedEffect(Unit) { pop() }
-                    else ReaderScreen(
-                        vm, doc, d.focus,
-                        highlight = if (d.start != null && d.end != null && d.end > d.start) d.start until d.end else null,
-                        facts = FactsHook(vm.factsVersion, { vm.keyFacts(doc) }, { vm.factHistory(doc, it) }, { l, v -> vm.correctFact(doc, l, v) }, { vm.undoFact(doc, it) }),
-                        testing = vm.showWhatDoreRead,
-                    ) { pop() }
+                    else ReaderScreen(vm, doc, testing = vm.showWhatDoreRead) { pop() }
                 }
                 entry<Dest.Settings> { FullScreen { SettingsScreen(vm, onBack = { pop() }, onLegal = { push(Dest.Extra("legal", it)) }) } }
-                entry<Dest.DoreChat> { FullScreen { AskScreen(vm, docId = null, onOpenSource = { source = it }, active = top == Dest.DoreChat, onBack = { pop() }) } }
                 entry<Dest.Search> { d -> FullScreen { SearchScreen(vm, host, d.scope, onBack = { pop() }) } }
-                entry<Dest.Talk> { d -> if (d.docId != null) FilePlace(vm, d.docId, null, startTalk = true, onOpenSource = { source = it }, active = top == d) else FullScreen { TalkScreen(vm, null, onEnd = { pop() }) } }
                 // Community pages (publication, profile, publish, …) open full screen over the places.
                 entry<Dest.Extra> { d -> FullScreen { Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Route(host, d.route, d.arg) } } }
             },
         )
     }
     UndoBar()
-    source?.let { a ->
-        Panel(
-            onDismissRequest = { source = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-        ) {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            EvidenceSheet(vm, a, onClose = { source = null }) { c ->
-                source = null
-                // "Show in document": the file itself when it is kept, else the reading view at that passage.
-                SourceJump.open(vm, nav, context, a, c)
-            }
-        }
-    }
     if (adding) {
         Panel(
             onDismissRequest = { adding = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -291,7 +247,7 @@ fun MainScreen(vm: AppViewModel) {
     if (feedSheet) Panel(
         onDismissRequest = { feedSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE,
-    ) { FeedSheet(onClose = { feedSheet = false }) { feedSheet = false; backStack.retainAll { it == Dest.Tabs }; go(TAB_DORE) } }
+    ) { FeedSheet(onClose = { feedSheet = false }) { feedSheet = false; backStack.retainAll { it == Dest.Tabs }; go(TAB_HOME) } }
     if (pasting) PasteTextDialog(onDismiss = { pasting = false }) { name, text -> vm.importText(name, text); pasting = false; go(TAB_SPACE) }
 }
 
@@ -331,7 +287,7 @@ private fun spaceFlight(vm: AppViewModel, gone: String, close: (String) -> Unit,
 
 /**
  * Page-to-page motion for the back stack: one duration and one curve everywhere. The page on top never fades: a
- * see-through chat let its Spotlight page show over My Space on the way back. So every page pushed on top must paint
+ * see-through page let the one behind it show on the way back. So every page pushed on top must paint
  * its own background (FullScreen does it for those that don't).
  */
 internal object PageMotion {
@@ -372,13 +328,8 @@ internal fun encodeDest(d: Dest): String {
         Dest.Tabs -> o.put("k", "tabs")
         Dest.Settings -> o.put("k", "settings")
         is Dest.Search -> o.put("k", "search").put("scope", d.scope)
-        Dest.DoreChat -> o.put("k", "dore")
-        is Dest.DocChat -> o.put("k", "doc").put("doc", d.docId)
-        is Dest.StackChat -> o.put("k", "stack").put("stack", d.stackId).put("talk", d.talk)
-        is Dest.FileView -> o.put("k", "file").put("doc", d.docId).put("page", d.page ?: -1).put("unsure", d.unsure)
-            .put("marks", org.json.JSONArray(d.marks))
-        is Dest.WhatDoreRead -> o.put("k", "read").put("doc", d.docId).put("focus", d.focus ?: -1).put("start", d.start ?: -1).put("end", d.end ?: -1)
-        is Dest.Talk -> o.put("k", "talk").put("doc", d.docId ?: "")
+        is Dest.FileView -> o.put("k", "file").put("doc", d.docId)
+        is Dest.WhatDoreRead -> o.put("k", "read").put("doc", d.docId)
         is Dest.Extra -> o.put("k", "extra").put("route", d.route).put("arg", d.arg)
     }
     return o.toString()
@@ -386,22 +337,14 @@ internal fun encodeDest(d: Dest): String {
 
 internal fun decodeDest(s: String): Dest? {
     val o = org.json.JSONObject(s)
-    fun int(k: String) = o.optInt(k, -1).takeIf { it >= 0 }
     return when (o.getString("k")) {
         "tabs" -> Dest.Tabs
         "settings" -> Dest.Settings
         "search" -> Dest.Search(o.optString("scope").ifEmpty { "all" })
-        "dore" -> Dest.DoreChat
-        "doc" -> Dest.DocChat(o.getString("doc"))
-        "stack" -> Dest.StackChat(o.getString("stack"), o.optBoolean("talk"))
-        "file" -> Dest.FileView(
-            o.getString("doc"), int("page"),
-            o.optJSONArray("marks")?.let { a -> List(a.length()) { a.getInt(it) } }.orEmpty(), o.optBoolean("unsure"),
-        )
-        "read" -> Dest.WhatDoreRead(o.getString("doc"), int("focus"), int("start"), int("end"))
-        "talk" -> Dest.Talk(o.optString("doc").ifEmpty { null })
+        "file" -> Dest.FileView(o.getString("doc"))
+        "read" -> Dest.WhatDoreRead(o.getString("doc"))
         "extra" -> Dest.Extra(o.getString("route"), o.getString("arg"))
-        else -> null
+        else -> null // a page this version no longer has
     }
 }
 

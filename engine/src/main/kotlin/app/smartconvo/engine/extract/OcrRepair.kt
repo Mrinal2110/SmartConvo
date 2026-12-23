@@ -1,7 +1,5 @@
 package app.smartconvo.engine.extract
 
-import app.smartconvo.engine.qa.Typos
-
 /**
  * Fixes words the scan reader was unsure of by snapping them to the nearest known word: first the words
  * read clearly elsewhere in the same document, then common document words ("Customner:" → "Customer:",
@@ -31,7 +29,7 @@ object OcrRepair {
         var best: String? = null; var bestD = Int.MAX_VALUE; var bestF = -1; var tie = false
         for ((c, f) in vocab) {
             if (kotlin.math.abs(c.length - low.length) > maxD) continue
-            val d = Typos.distance(low, c, maxD)
+            val d = distance(low, c, maxD)
             if (d > maxD) continue
             when {
                 d < bestD || d == bestD && f > bestF -> { best = c; bestD = d; bestF = f; tie = false }
@@ -39,6 +37,25 @@ object OcrRepair {
             }
         }
         return best?.takeIf { !tie }?.let { pre + keepCase(body, it) + post }
+    }
+
+    /** Optimal string alignment distance (insert, delete, replace, swap neighbours), stopping early past [cap]. */
+    private fun distance(a: String, b: String, cap: Int): Int {
+        val d = Array(a.length + 1) { IntArray(b.length + 1) }
+        for (i in 0..a.length) d[i][0] = i
+        for (j in 0..b.length) d[0][j] = j
+        for (i in 1..a.length) {
+            var rowMin = Int.MAX_VALUE
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                var v = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) v = minOf(v, d[i - 2][j - 2] + 1)
+                d[i][j] = v
+                rowMin = minOf(rowMin, v)
+            }
+            if (rowMin > cap) return cap + 1
+        }
+        return d[a.length][b.length]
     }
 
     private fun core(t: String) = SPLIT.matchEntire(t)?.groupValues?.get(2)?.takeIf { it.length >= 3 }

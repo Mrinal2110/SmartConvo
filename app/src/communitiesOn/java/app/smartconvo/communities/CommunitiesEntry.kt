@@ -5,7 +5,6 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,18 +13,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.smartconvo.engine.AnswerRecord
-import app.smartconvo.engine.Outcome
 import app.smartconvo.ui.AppViewModel
-import app.smartconvo.ui.Blue
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.PlanGate
-import app.smartconvo.ui.Scope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withLock
 
 /** DoRe Communities, built into this APK (-Pdore.communities=true). */
 object CommunitiesEntry {
@@ -68,7 +60,6 @@ object CommunitiesEntry {
         PushTokens.init(app)
         Dore.init(app)
         Usage.init(app)
-        WordPacks.init(app)
         analytics = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE).getBoolean("analytics", false)
         // The manifest turns Firebase Analytics off by default; switch it on again for people who opted in.
         runCatching { com.google.firebase.analytics.FirebaseAnalytics.getInstance(app).setAnalyticsCollectionEnabled(analytics) }
@@ -94,9 +85,9 @@ object CommunitiesEntry {
     @Composable
     fun Screen(host: CommunitiesHost) = CommunityHome(host)
 
-    /** Home, the centre place: the deck of posts. [openChat] opens the dore chat (all your files). */
+    /** Home, the centre place: the deck of posts. */
     @Composable
-    fun Home(host: CommunitiesHost, openChat: () -> Unit) = HomeFeed(host, openChat)
+    fun Home(host: CommunitiesHost) = HomeFeed(host)
 
     /** Communities in the app's one Search page. */
     @Composable
@@ -193,24 +184,6 @@ object CommunitiesEntry {
         }
     }
 
-    /** Answer reports go to the admin Answer review page; they wait on the phone until they are sent. */
-    fun reportAnswer(report: org.json.JSONObject) {
-        val app = context ?: return
-        val prefs = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE)
-        val queue = org.json.JSONArray(prefs.getString("answer_reports", "[]")).put(report)
-        prefs.edit().putString("answer_reports", queue.toString()).apply()
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { sendReports() }
-    }
-
-    private val sending = kotlinx.coroutines.sync.Mutex()
-    private suspend fun sendReports() = sending.withLock {
-        val app = context ?: return@withLock
-        val prefs = app.getSharedPreferences("dore_beta", android.content.Context.MODE_PRIVATE)
-        val queue = org.json.JSONArray(prefs.getString("answer_reports", "[]"))
-        if (queue.length() == 0 || !Dore.configured || !Dore.signedIn.value) return@withLock
-        runCatching { Api.reportAnswers(queue) }.onSuccess { prefs.edit().putString("answer_reports", "[]").apply() }
-    }
-
     /** Settings > Notifications, for this phone. */
     val notifications: Boolean get() = PushTokens.enabled
     fun setNotifications(on: Boolean) = PushTokens.set(on)
@@ -253,22 +226,4 @@ object CommunitiesEntry {
                 fontSize = 13.sp, color = app.smartconvo.ui.Muted)
         }
     }
-
-    @Composable
-    fun AnswerFooter(vm: AppViewModel, question: String, answer: AnswerRecord) {
-        val scope = vm.scope as? Scope.OneDocument ?: return
-        val link = Links.byDoc[scope.docId] ?: return
-        if (!Forwarding.offer(answer.outcome)) return
-        var open by remember { mutableStateOf(false) }
-        Text(
-            "Ask ${link.communityName} privately", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Blue,
-            modifier = Modifier.padding(top = 2.dp).clip(CircleShape).clickable { open = true }.padding(horizontal = 6.dp, vertical = 8.dp),
-        )
-        if (open) AskPublisherDialog(link, question) { open = false }
-    }
-}
-
-/** When a question may go to the publisher (the server checks again on its side). */
-object Forwarding {
-    fun offer(outcome: Outcome): Boolean = outcome == Outcome.MISSING
 }

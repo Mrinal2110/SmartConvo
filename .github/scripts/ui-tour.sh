@@ -2,7 +2,7 @@
 # Installs the app and its instrumentation test, runs one screenshot test class (default: the UI tour)
 # on the running emulator, and pulls what it saved in files/shots into ./screenshots.
 set -euo pipefail
-class=${1:-app.smartconvo.ScreenshotTourTest}
+class=${1:-app.smartconvo.ReadingTourTest}
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell settings put global window_animation_scale 0

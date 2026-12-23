@@ -43,7 +43,6 @@ data class HomeLook(
     // The AI ink button's settings; null = hidden (the cloud sends them only to admins and listed usernames).
     val ink: app.smartconvo.ui.InkSettings? = null,
     val motion: app.smartconvo.ui.MotionSettings = app.smartconvo.ui.MotionSettings(),
-    val chat: app.smartconvo.ui.ChatSettings = app.smartconvo.ui.ChatSettings(),
     // What a post's file details show (Console "Files").
     val showOpened: Boolean = true, val showFileKeywords: Boolean = true,
     val fileDots: Boolean = true,
@@ -117,7 +116,7 @@ data class Publication(
     val reposts: Int = 0,
     /** The post's files, main file first (empty for a text update or an older cloud: then it is one file). */
     val files: List<PostFile> = emptyList(),
-    /** The publisher lets readers ask dore about it. */
+    /** The publisher lets readers ask dore about it. Kept from the server; nothing asks while answering is parked. */
     val allowAsk: Boolean = true,
 )
 
@@ -487,13 +486,12 @@ object Api {
         )
     }
 
-    /** Chat typing, the upload drawer and My Space lines (Console App look). Defaults when an older cloud sends none. */
+    /** The upload drawer and My Space lines (Console App look). Defaults when an older cloud sends none. */
     private fun motionOf(o: JSONObject?): app.smartconvo.ui.MotionSettings {
         val d = app.smartconvo.ui.MotionSettings()
         if (o == null) return d
         fun i(k: String, def: Int, lo: Int, hi: Int) = if (o.has(k)) o.optInt(k, def).coerceIn(lo, hi) else def
         return app.smartconvo.ui.MotionSettings(
-            typeOn = o.optBoolean("type_on", d.typeOn), typeLps = i("type_lps", d.typeLps, 10, 120), typeMaxMs = i("type_max_ms", d.typeMaxMs, 500, 5000),
             planeMs = i("plane_ms", d.planeMs, 300, 3000), planeCloseMs = i("plane_close_ms", d.planeCloseMs, 0, 3000),
             hideBtnMs = i("hide_btn_ms", d.hideBtnMs, 500, 10000), spaceLines = o.optBoolean("space_lines", d.spaceLines),
             detailsMs = i("details_ms", d.detailsMs, 0, 1500), deleteHoldMs = i("delete_hold_ms", d.deleteHoldMs, 500, 5000), tagDriftS = i("tag_drift_s", d.tagDriftS, 4, 60),
@@ -508,11 +506,9 @@ object Api {
     }
 
     private fun lookOf(o: JSONObject): HomeLook {
-        val files = o.optJSONObject("files"); val chat = o.optJSONObject("chat")
-        val c = app.smartconvo.ui.ChatSettings()
+        val files = o.optJSONObject("files")
         return lookFrom(o.optJSONObject("home"), o.optJSONObject("plan")).copy(
             ink = inkOf(o.optJSONObject("ink")), motion = motionOf(o.optJSONObject("motion")),
-            chat = if (chat == null) c else app.smartconvo.ui.ChatSettings(chat.optInt("text_sp", c.textSp).coerceIn(12, 18), chat.optBoolean("spotlight", c.spotlight), chat.optBoolean("source_line", c.sourceLine)),
             showOpened = files?.optBoolean("show_opened", true) ?: true, showFileKeywords = files?.optBoolean("show_keywords", true) ?: true,
         )
     }
@@ -810,8 +806,7 @@ object Api {
         )
     }
 
-    /** Answer reports for the admin Answer review page: question, answer, the kind of value and the checks. */
-    suspend fun reportAnswers(reports: org.json.JSONArray) { call("POST", "/answer-reports", JSONObject().put("reports", reports)) }
+
 
     /** Deletes this account's data on the server (DPDP: erasure on request). */
     suspend fun deleteMe() { call("DELETE", "/me") }
