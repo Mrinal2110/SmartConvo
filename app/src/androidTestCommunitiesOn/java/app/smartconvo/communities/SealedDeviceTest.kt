@@ -89,8 +89,11 @@ class SealedDeviceTest {
     }
 
     @Test fun pythonRuns() {
-        open("py", "for i in range(3):\n    print('lamp', i + 1)\n".toByteArray())
-        until("Python", 60) { "lamp 3" in js("document.body.innerText") }
+        val f = open("py", "for i in range(3):\n    print('lamp', i + 1)\n".toByteArray())
+        val errors = mutableListOf<String>()
+        f.onCodeError = { errors += it }
+        fun says() = js("document.title+' | '+document.querySelector('pre').textContent")
+        runCatching { until("Python", 60) { "lamp 3" in says() } }.onFailure { shot("python-failed"); throw AssertionError("problem=${f.problem} page=${says()} errors=$errors", it) }
         shot("python")
     }
 
@@ -122,7 +125,7 @@ class SealedDeviceTest {
     @Test fun aPageAndCodeGetTheirPicture() {
         rule.setContent { SmartConvoTheme(false) { StillPage(); Box(Modifier.fillMaxSize().background(Color.White)) } }
         for ((ending, data) in listOf("html" to "<body style='margin:0;background:#fde8d7'><h1 style='color:#5a1f2b'>Seven</h1>", "py" to "print('a lamp')\n")) {
-            val picture = runBlocking { withTimeoutOrNull(30_000) { StillMaker.make(Picked("a.$ending", "text/plain", data.toByteArray(), null, emptyList(), data)) } }
+            val picture = runBlocking { withTimeoutOrNull(40_000) { StillMaker.make(Picked("a.$ending", "text/plain", data.toByteArray(), null, emptyList(), data)) } }
             assertNotNull("a picture of the $ending file", picture)
             val b = BitmapFactory.decodeByteArray(picture, 0, picture!!.size)
             assertEquals(480 to 640, b.width to b.height); assertTrue(!oneColour(b)); shot("still-$ending", b)

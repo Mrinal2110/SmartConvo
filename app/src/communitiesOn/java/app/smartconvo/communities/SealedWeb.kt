@@ -64,6 +64,9 @@ internal class SealedWeb(
     var onError: ((String) -> Unit)? = null
     private val web = WebView(context)
 
+    /** Python says so in the page's title once its code has ended. */
+    val finished: Boolean get() = !over && web.title == "Python done"
+
     var big = false
         set(value) { if (field != value) { field = value; requestLayout() } }
     /** How tall the page wants to be, in pixels of this view. It only grows, so the preview doesn't jump. */

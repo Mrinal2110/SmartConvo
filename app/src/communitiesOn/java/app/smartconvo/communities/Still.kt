@@ -44,9 +44,10 @@ import kotlinx.coroutines.withContext
 private const val STILL_W = 480
 private const val STILL_H = 640
 /** A post isn't held up longer than this for its picture. */
-internal const val STILL_WAIT = 6_000L
-/** What a page gets to draw itself before its picture is taken. */
-private const val SETTLE_MS = 1_600L
+internal const val STILL_WAIT = 8_000L
+/** What a page gets to draw itself before its picture is taken, and how often it is tried. */
+private const val SETTLE_MS = 1_000L
+private const val LOOKS = 6
 
 private fun blank() = Bitmap.createBitmap(STILL_W, STILL_H, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
 
@@ -104,17 +105,23 @@ internal fun StillPage() {
     if (!SealedWeb.canRunCode(context)) { LaunchedEffect(ask) { ask.answer.complete(null) }; return }
     val page = remember(ask) { OpenedFile.livePage(context, ask.file.ending, ask.file.bytes) }
     var web by remember(ask) { mutableStateOf<SealedWeb?>(null) }
-    LaunchedEffect(ask, web) {
-        val w = web ?: return@LaunchedEffect
-        delay(SETTLE_MS)
-        val b = blank()
-        val ok = runCatching { w.draw(Canvas(b).apply { val k = STILL_W / w.width.coerceAtLeast(1).toFloat(); scale(k, k) }) }.isSuccess
+    var there by remember(ask) { mutableStateOf(false) }
+    LaunchedEffect(ask, web, there) {
+        val w = web?.takeIf { there } ?: return@LaunchedEffect
+        // A page draws itself in steps, and Python has to start first; a slow phone gets a few more looks.
+        repeat(LOOKS) {
+            delay(SETTLE_MS)
+            if (ask.file.ending == "py" && !w.finished) return@repeat
+            val b = blank()
+            val ok = runCatching { w.draw(Canvas(b).apply { val k = STILL_W / w.width.coerceAtLeast(1).toFloat(); scale(k, k) }) }.isSuccess
+            if (ok && !oneColour(b)) { ask.answer.complete(packed(b)); return@LaunchedEffect }
+        }
         // A page drawn only by the graphics chip comes out empty: then the file's type stands in its place.
-        ask.answer.complete(if (ok && !oneColour(b)) packed(b) else null)
+        ask.answer.complete(null)
     }
     Box(Modifier.fillMaxSize().clipToBounds().clearAndSetSemantics {}, contentAlignment = Alignment.TopCenter) {
         AndroidView(
-            factory = { c -> SealedWeb(c, page, opened = {}, stopped = { _, _ -> ask.answer.complete(null) }).also { it.big = true; web = it } },
+            factory = { c -> SealedWeb(c, page, opened = { there = true }, stopped = { _, _ -> ask.answer.complete(null) }).also { it.big = true; web = it } },
             onRelease = { it.close() }, modifier = Modifier.requiredSize(330.dp, 440.dp).background(androidx.compose.ui.graphics.Color.White),
         )
     }
