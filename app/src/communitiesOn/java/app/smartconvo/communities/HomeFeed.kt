@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -90,7 +89,6 @@ import app.smartconvo.ui.Serif
 import app.smartconvo.ui.CommunitiesHost
 import app.smartconvo.ui.DockFilter
 import app.smartconvo.ui.PlanGate
-import app.smartconvo.ui.GoldText
 import app.smartconvo.ui.KeywordPicker
 import app.smartconvo.ui.Keywords
 import app.smartconvo.ui.Line
@@ -166,7 +164,6 @@ internal object HomeCache {
         posts = null; more = null; unread = 0; hasActivity = false; look = null; keywords = emptyList(); locked = false; asked = false
         prefs(context).edit().clear().apply()
         DockFilter.tag = null
-        app.smartconvo.ui.InkGate.settings = null
         PlanGate.reset()
         Seen.clear()
     }
@@ -209,9 +206,6 @@ internal fun extOf(kind: String, mime: String?): String {
 /** A post's files, main file first; an older cloud (no list) or a text update is one file. */
 internal fun filesOf(p: Publication): List<PostFile> = p.files.ifEmpty { listOf(PostFile(0, p.title, p.mime, p.size, p.pages)) }
 
-/** "1.2 MB · 14 pages" for one file. */
-internal fun fileMeta(f: PostFile): String = listOfNotNull(homeSize(f.size), f.pages?.let { if (it == 1) "1 page" else "$it pages" }).joinToString(" · ")
-
 /** A file name with its extension, for adding a downloaded file to My Space. */
 internal fun nameWithExt(name: String, mime: String?): String {
     val ext = when (mime) {
@@ -223,9 +217,6 @@ internal fun nameWithExt(name: String, mime: String?): String {
 }
 
 internal fun homeSize(bytes: Long): String = if (bytes < 1_000_000) "${(bytes / 1024).coerceAtLeast(1)} KB" else "%.1f MB".format(bytes / 1_000_000.0)
-
-/** "notes · 1.2 MB · 14 pages" */
-private fun metaLine(p: Publication): String = listOfNotNull(p.category.takeIf { it.isNotBlank() }, homeSize(p.size), p.pages?.let { "$it pages" }).joinToString(" · ")
 
 /** The upload's hashtags: the reader's own first, then the cloud's picks (older uploads: its search words). */
 private fun tagsOf(h: HomePost): List<String> = (h.matched + h.p.hashtags.ifEmpty { h.p.keywords }).distinct().take(4)
@@ -240,10 +231,6 @@ private class FeedInk(val bg: Color, val text: Color, val muted: Color, val elev
 
 @Composable
 private fun appInk(): FeedInk = FeedInk(Card, TextHi, Muted, Card2, Line)
-
-/** File-type tag: one neutral grey for every type (handoff 19 Dec: no colours anywhere; the type is in the letters). */
-@Suppress("UNUSED_PARAMETER")
-private fun typeColor(ext: String): Color = Color(0xFF52525B)
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -286,7 +273,6 @@ internal fun HomeFeed(host: CommunitiesHost) {
     // Home before the details (Bru, 22 Dec): pick hashtags, look at the first posts, then "Open your feed".
     val homeLocked = PlanGate.homeLocked
     var ended by remember { mutableStateOf(HomeCache.locked) }
-    LaunchedEffect(look.ink) { app.smartconvo.ui.InkGate.settings = look.ink }
     // Before the details the posts are only to look at: opening one, a file, Useful, Repost and Save ask for them.
     fun gated(go: () -> Unit) = PlanGate.gated(go)
     val ink = appInk()
@@ -757,20 +743,6 @@ private fun DottedLine(color: Color) {
             cap = androidx.compose.ui.graphics.StrokeCap.Round,
             pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.1f, 4.dp.toPx())))
     })
-}
-
-@Composable
-private fun CardIcon(icon: Int, label: String, on: Boolean, count: Int?, ink: FeedInk, onClick: () -> Unit) {
-    Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).pressable(label = label, onClick = onClick).padding(6.dp).alpha(if (on) 1f else 0.75f),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box {
-            Icon(painterResource(icon), label, Modifier.size(18.dp), tint = ink.text)
-            if (on) Box(Modifier.align(Alignment.BottomEnd).size(6.dp).clip(CircleShape).background(ink.text))
-        }
-        if (count != null) Text("$count", fontSize = 10.sp, color = ink.muted, modifier = Modifier.padding(start = 3.dp))
-    }
 }
 
 /** The post actions with their animations (Master's files): the bulb's rising embers, Repost's ratchet and rings. */

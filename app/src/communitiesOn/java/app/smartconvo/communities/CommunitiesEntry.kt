@@ -1,7 +1,6 @@
 package app.smartconvo.communities
 
 import android.app.Application
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
