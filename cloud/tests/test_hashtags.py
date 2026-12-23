@@ -26,6 +26,17 @@ def test_the_dark_list_is_off():
             assert H.own([t]) == [] and t not in H.pick(t, t, [])
 
 
+def test_nobody_makes_a_deep_dark_hashtag_while_it_is_off(monkeypatch):
+    for _, tags in [g for g in H.dark() if g[0].startswith("[deep dark]")]:
+        for t in tags:
+            assert H.off_limits(t) and H.off_limits(t.replace(" ", ""))
+    assert H.off_limits("serial killer")
+    for t in ("mystery", "ghost stories", "heartbreak", "warli", "star wars", "tara comics"):
+        assert not H.off_limits(t)
+    monkeypatch.setattr(H, "DARK", True)
+    assert not H.off_limits("murder")
+
+
 def test_the_longer_list_needs_the_title_or_description():
     assert "cricket" in H.pick("Cricket scorebook", "", [])
     assert "cricket" not in H.pick("Letter", "", [{"text": "cricket " * 9}])
