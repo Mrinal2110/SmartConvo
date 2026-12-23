@@ -130,6 +130,10 @@ internal object NewPost {
         val one = withContext(Dispatchers.Default) { joined(now) }
         if (one == now || step == PostStep.SENDING || items.map { it.file } != now) return
         reset()
+        become(one)
+    }
+
+    private fun become(one: List<Picked>) {
         val kept = items.filter { it.file in one }
         (items - kept.toSet()).forEach { it.open.close() }
         items = one.map { f -> kept.firstOrNull { it.file === f } ?: PostItem(f) }
@@ -151,7 +155,11 @@ internal object NewPost {
         step = PostStep.SENDING; progress = 0f; says = "Uploading 0%"
         job = scope.launch {
             try {
-                val files = withContext(Dispatchers.Default) { sending() }
+                // Files from My Space, or added a moment ago, may not be together yet.
+                val now = items.map { it.file }
+                val one = withContext(Dispatchers.Default) { joined(now) }
+                if (one != now) become(one)
+                val files = sending()
                 val first = files.first()
                 val supplies = suppliesOf(context.applicationContext, files)
                 val still = scope.async { stillOf(first, supplies[0] ?: Supplies.NONE) }

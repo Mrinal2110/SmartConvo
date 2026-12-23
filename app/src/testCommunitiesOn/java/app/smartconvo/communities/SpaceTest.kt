@@ -130,15 +130,22 @@ class SpaceTest {
         tap("Undo"); assertEquals(2, SpaceFiles.rows.size)
     }
 
-    @Test fun pasteRunsBeforeItIsKept() {
-        show(); tap("Add"); shot("add-menu"); tap("Paste text or code")
-        tap("Python"); tap("Preview"); rule.onNodeWithText("Add to My Space").assertDoesNotExist()
-        UndoNote.clear(); tap("Text"); tap("Use an example"); wait(20); shot("paste-text")
-        rule.onNodeWithText("Add to My Space").performScrollTo().performClick(); wait(20)
-        assertTrue(vm.documents.any { it.name == "Packing list.txt" })
-        tap("Add"); tap("Paste text or code"); tap("Python"); tap("Use an example"); wait(10); shot("paste-python")
-        rule.onNodeWithText("Add to My Space").performScrollTo().performClick(); wait(20)
-        assertEquals("Times table.py", SpaceFiles.rows.first().name); assertEquals("PY", CommunitiesEntry.spaceFiles().first().type)
+    @Test fun theOneBoxTakesWordsAndCode() {
+        fun paste(text: String) {
+            tap("Add"); tap("Your code"); tap("Preview"); assertEquals("Paste your code or add it first", UndoNote.now?.text)
+            rule.onNodeWithText("Python").assertDoesNotExist(); rule.onNodeWithText("Post").assertDoesNotExist()
+            rule.onNodeWithContentDescription("Your code").performTextReplacement(text); wait(2)
+            tap("Preview"); wait(20)
+        }
+        show(); paste("Packing list\nTwo shirts and one warm jacket."); shot("box-words")
+        rule.onNodeWithText("Keep").performScrollTo().performClick(); wait(20)
+        assertTrue(vm.documents.any { it.name.startsWith("Packing list") })
+        paste("for i in range(1, 11):\n    print(i * 7)"); shot("box-python")
+        rule.onNodeWithText("Keep").performScrollTo().performClick(); wait(20)
+        assertEquals("PY", CommunitiesEntry.spaceFiles().first().type)
+        paste("<h1>Hello</h1>"); shot("box-page")
+        rule.onNodeWithText("Keep").performScrollTo().performClick(); wait(20)
+        assertEquals("<h1>Hello</h1>", runBlocking { SpaceFiles.read(SpaceFiles.rows.first().id)!!.decodeToString() })
     }
 
     @Test fun editing() {

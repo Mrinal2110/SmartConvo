@@ -183,9 +183,12 @@ class SealedDeviceTest {
         val b = CodeBox.pasted("```jsx\nimport React, { useState } from 'react';\nimport { Heart } from 'lucide-react';\nimport { LineChart, Line } from 'recharts';\nexport default function App() {\n  const [n, set] = useState(1);\n  return (\n    <div className=\"p-4 flex gap-2\"><button id=\"b\" onClick={() => set(n + 1)}>Liked {n}</button><Heart/><LineChart width={200} height={90} data={[{a:1},{a:3}]}><Line dataKey=\"a\" isAnimationActive={false}/></LineChart></div>\n  );\n}\n```") as Boxed.Runs
         var brought = Supplies.NONE
         val f = open(b.ending, b.bytes) { p -> Suppliers.gather(context, p).also { brought = it } }
-        val asks = "[document.querySelector('#b')?.textContent,!!document.querySelector('svg.lucide-heart'),!!document.querySelector('.recharts-line path'),getComputedStyle(document.querySelector('#root>div')||document.body).display].join(' ')"
+        val asks = "[document.querySelector('#b')?.textContent,!!document.querySelector('svg.lucide-heart'),!!document.querySelector('.recharts-line path'),getComputedStyle(document.querySelector('#root>div')||document.documentElement).display].join(' ')"
         val errors = mutableListOf<String>(); f.onCodeError = { errors += it }
-        runCatching { until("React", 60) { js(asks) == "\"Liked 1 true true flex\"" } }.onFailure { throw AssertionError("page says ${js(asks)} missing=${brought.missing} live=${brought.live} errors=$errors brought=${brought.addresses.size}", it) }
+        runCatching { until("React", 60) { js(asks) == "\"Liked 1 true true flex\"" } }.onFailure {
+            js("window.why='';Promise.allSettled(['react','react/jsx-runtime','react-dom/client','lucide-react','recharts'].map(n=>import(n))).then(r=>window.why=r.map(x=>x.reason?String(x.reason):'ok').join(' | '));0"); Thread.sleep(4_000)
+            throw AssertionError("page says ${js(asks)} why=${js("window.why")} missing=${brought.missing} live=${brought.live} errors=$errors brought=${brought.addresses}", it)
+        }
         js("document.querySelector('#b').click()"); until("the tap") { "Liked 2" in js(asks) }
         shot("react"); Log.i("DEVICESHOT", "react-size ${brought.pack().size} files ${brought.addresses.size}")
     }

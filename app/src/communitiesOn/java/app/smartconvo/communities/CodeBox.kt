@@ -200,7 +200,7 @@ internal object CodeBox {
         "const made=Babel.transform(code,{filename:'app.tsx',plugins:[shown],presets:[['react',{runtime:'automatic'}],['typescript',{allExtensions:true,isTSX:true}]]}).code;" +
         "const s=document.createElement('script');s.type='module';s.textContent=made+" +
         "\"\\n;{const c=window.doreApp||(typeof App!=='undefined'?App:null);if(c)Promise.all([import('react'),import('react-dom/client')]).then(([r,d])=>d.createRoot(document.getElementById('root')).render(r.createElement(c)))}\";" +
-        "document.body.append(s)})()"
+        "s.onerror=()=>console.error('A library this code uses could not be loaded');document.body.append(s)})()"
 
     private val FENCE = Regex("```([\\w+-]*)[^\\n]*\\n([\\s\\S]*?)```")
     private val HTML_START = Regex("^(?:<!doctype|<\\?xml|<!--|<(?:html|head|body|script|style|meta|title|link|div|main|section|canvas|svg|button|h1|p)\\b)", RegexOption.IGNORE_CASE)

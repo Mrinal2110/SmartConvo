@@ -138,9 +138,8 @@ class NewPostTest {
         show(); page()
         listOf(file("Birthday_invite.html", invite), file("Shop opening notes.txt", notes), file("style.css", "h1 { color: red }".toByteArray()), file("game.js", "let n = 0".toByteArray())).forEach(NewPost::add)
         wait(15); shot("files")
-        tap("Upload"); rule.onNodeWithText("Tap the main file first").assertExists()
-        rule.onNodeWithContentDescription("Birthday invite, tap to open this first").performClick(); wait()
-        rule.onNodeWithText("Birthday invite opens first.").assertExists(); shot("main")
+        // Nobody is asked which file is the main one.
+        rule.onNodeWithText("Tap the main file first").assertDoesNotExist()
         hold = java.util.concurrent.CountDownLatch(1)
         tap("Upload"); shot("uploading"); rule.onNodeWithText("Cancel").assertExists()
         hold!!.countDown(); hold = null; wait(20); shot("uploaded"); later(800)
