@@ -240,7 +240,7 @@ HOME = {
     "GET /publications/{pid}/discussions", "PUT /publications/{pid}/useful", "PUT /publications/{pid}/repost",
     # Posting is open to everyone who gave their details (Mrinal, 23 Dec), on their own page; and a poster can be looked
     # up and followed.
-    "POST /me/publications", "POST /me/hashtags", "GET /people/{username}/publications", "GET /people/{username}", "GET /people/{username}/photo", "PUT /people/{username}/follow",
+    "POST /me/publications", "POST /me/publications/{pid}/again", "POST /me/hashtags", "GET /people/{username}/publications", "GET /people/{username}", "GET /people/{username}/photo", "PUT /people/{username}/follow",
     "PUT /publications/{pid}/reactions", "POST /publications/{pid}/discussions", "POST /publications/{pid}/notes",
 }
 # The steps after a post is started. On a person's own page they open with the details, in a community with Community.

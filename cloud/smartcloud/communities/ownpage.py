@@ -17,15 +17,16 @@ from pydantic import BaseModel, Field
 
 from ..auth import require_app
 from . import backend, rules
-from .api import (Caller, PublicationIn, _fs, _iso, _now, _profile, caller, create_publication, full_account,
-                  publication_out, publishing_open, shown_name)
+from .api import (Caller, PublicationIn, _counter_ref, _fs, _iso, _limit_for, _now, _profile, _take, caller, create_publication,
+                  full_account, publication_out, publish, publishing_open, shown_name)
 from .people import _uid_for
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 KIND = "person"  # not one of api.KINDS, so nobody can make a community of this kind
 PAGE = 30
-# What a person sees of their own posts. "waiting": someone at dore looks at the file first.
-MINE = ("draft", "waiting", "ready", "hidden", "removed")
+# What a person sees of their own posts. "waiting": someone at dore looks at the file first. "private":
+# its hashtag was deleted; only they can open it, and they can post it again.
+MINE = ("draft", "waiting", "ready", "private", "hidden", "removed")
 
 
 def page_id(uid: str) -> str:
@@ -152,10 +153,11 @@ def _ref(db, uid: str, tag: str):
     return db.collection("own_hashtags").document(f"{uid}_{tag.replace(' ', '-')}")
 
 
-def held(db, uid: str, raw: str) -> str | None:
-    """The hashtag as it is kept, when this person has made it."""
+def held(db, uid: str, raw: str, closing: bool = False) -> str | None:
+    """The hashtag as it is kept, when this person has made it and isn't deleting it ([closing]: also then)."""
     tag = fold(raw)
-    return tag if not _problem(tag) and _ref(db, uid, tag).get().exists else None
+    row = None if _problem(tag) else _ref(db, uid, tag).get().to_dict()
+    return tag if row and (closing or not row.get("closing")) else None
 
 
 def hashtags_of(db, uid: str) -> list[dict]:
@@ -208,26 +210,79 @@ def make_hashtag(body: HashtagIn, c: Caller = Depends(full_account)) -> dict:
 
 @router.delete("/me/hashtags/{tag}")
 def delete_hashtag(tag: str, c: Caller = Depends(caller)) -> dict:
-    """The hashtag goes; the posts stay on the person's page without it."""
-    from . import tagstore
+    """The hashtag goes and my posts in it go from dore; their files stay mine, private, and can be posted again
+    (Mrinal, 23 Dec). Other people's posts under the same hashtag are theirs and stay."""
     db = backend.get().db
     fs = _fs()
-    tag = held(db, c.uid, tag)
+    tag = held(db, c.uid, tag, closing=True)
     if tag is None:
         raise HTTPException(404, "you have no such hashtag")
-    _ref(db, c.uid, tag).delete()  # first, so no new post goes in while the old ones change
+    ref = _ref(db, c.uid, tag)
+    ref.update({"closing": True})  # first, so no new post goes in; asking again finishes one that was cut short
     q = (db.collection("publications").where(filter=fs.FieldFilter("community_id", "==", page_id(c.uid)))
          .where(filter=fs.FieldFilter("my_hashtag", "==", tag)))
-    batch, n, live = db.batch(), 0, 0
     for s in q.stream():
-        p = s.to_dict()
-        live += p.get("status") == "ready" and tag in (p.get("hashtags") or [])
-        batch.update(s.reference, {"my_hashtag": None, **{k: fs.ArrayRemove([tag]) for k in ("hashtags", "keywords", "own_hashtags")}})
-        n += 1
-        if n % 400 == 0:
-            batch.commit()
-            batch = db.batch()
-    batch.commit()
-    if live:
-        tagstore.count(db, [tag], KIND, -live)
+        _keep_private(db, s.reference, tag)
+    ref.delete()
     return {"items": hashtags_of(db, c.uid), "limit": OWN_HASHTAGS}
+
+
+def _keep_private(db, ref, tag: str) -> None:
+    """Takes one post down and keeps its files for its owner. One that staff hid or removed stays that way, and if staff
+    put it back it comes back private, never public."""
+    from . import tagstore
+    fs = _fs()
+
+    @fs.transactional
+    def run(txn) -> None:
+        p = ref.get(transaction=txn).to_dict() or {}
+        if p.get("my_hashtag") != tag:
+            return
+        patch = {"my_hashtag": None, "own_hashtags": [t for t in p.get("own_hashtags") or [] if t != tag]}
+        if p["status"] in ("ready", "waiting"):
+            patch.update(status="private", kept_private=True)
+        elif p["status"] in ("hidden", "removed"):
+            patch.update(kept_private=True, **({"status_before_removal": "private"} if p["status"] == "removed" else {}))
+        txn.update(ref, patch)
+        if p["status"] == "ready":
+            txn.update(db.collection("communities").document(p["community_id"]), {"publications": fs.Increment(-1)})
+            tagstore.count(db, p.get("hashtags") or [], KIND, -1, batch=txn)
+
+    run(db.transaction())
+
+
+class AgainIn(BaseModel):
+    my_hashtag: str = Field(default="", max_length=60)
+
+
+@router.post("/me/publications/{pid}/again", dependencies=[Depends(publishing_open)])
+def post_again(pid: str, body: AgainIn, c: Caller = Depends(full_account)) -> dict:
+    """Posts a private one again, in one of my hashtags or in none. Its files are checked like a new post's, and it counts
+    as one of today's posts."""
+    db = backend.get().db
+    fs = _fs()
+    tag = held(db, c.uid, body.my_hashtag) if body.my_hashtag.strip() else None
+    if body.my_hashtag.strip() and not tag:
+        raise HTTPException(422, "make this hashtag first, then post in it")
+    ref = db.collection("publications").document(pid)
+    counter, limit = _counter_ref(db, c.uid, "publication"), _limit_for(_profile(db, c.uid), "publication")
+
+    @fs.transactional
+    def start(txn) -> dict:
+        p = ref.get(transaction=txn).to_dict() or {}
+        if p.get("community_id") != page_id(c.uid) or p.get("status") != "private":
+            raise HTTPException(404, "you have no such private post")
+        _take(txn, counter, counter.get(transaction=txn), limit)
+        listed = [t for t in p.get("own_hashtags") or [] if t != tag]
+        txn.update(ref, {"status": "draft", "my_hashtag": tag, "own_hashtags": ([tag] if tag else []) + listed})
+        return p
+
+    before = start(db.transaction())
+    try:
+        out = publish(pid, c)
+    except Exception:
+        if (ref.get().to_dict() or {}).get("status") == "draft":  # not posted: private as it was, with its files
+            ref.update({k: before.get(k) for k in ("status", "my_hashtag", "own_hashtags")})
+        raise
+    ref.update({"kept_private": False})
+    return out

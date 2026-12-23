@@ -1396,7 +1396,8 @@ def apply_moderation(actor_uid: str, role: str, body: ModerateIn, via: str) -> d
     if not snap.exists:
         raise HTTPException(404, "not found")
     cur = snap.to_dict()
-    live = "active" if body.target == "community" else "ready"
+    # kept_private: its owner deleted the hashtag it was in meanwhile, so it doesn't come back in public (ownpage.py).
+    live = "active" if body.target == "community" else "private" if cur.get("kept_private") else "ready"
     before = cur.get("status")
     after = before
     if body.action in ("verify", "unverify"):

@@ -723,8 +723,9 @@ def purge_unfinished(now: datetime | None = None) -> int:
     for snap in old.stream():
         @fs.transactional
         def close(txn, ref=snap.reference) -> bool:
-            if (ref.get(transaction=txn).to_dict() or {}).get("status") != "draft":
-                return False  # published a moment ago
+            cur = ref.get(transaction=txn).to_dict() or {}
+            if cur.get("status") != "draft" or cur.get("kept_private"):
+                return False  # published a moment ago, or a private post being posted again
             txn.update(ref, {"status": "failed", "purged_at": now})
             return True
         if close(be.db.transaction()):
