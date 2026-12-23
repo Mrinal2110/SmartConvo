@@ -81,6 +81,18 @@ val communitiesManifest: File = layout.buildDirectory.file("generated/communitie
                 "            <intent-filter><action android:name=\"com.google.firebase.MESSAGING_EVENT\" /></intent-filter>\n" +
                 "        </service>\n    </application>",
         )
+        // "Open in dore" on a shared post's page (dore://post/ID). Only the ID is taken from it.
+        .replace(
+            "        </activity>",
+            """            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dore" android:host="post" />
+            </intent-filter>
+        </activity>""",
+        )
+    check(text.contains("android:scheme=\"dore\"")) { "the shared link's address is missing from the manifest" }
     check(text.contains("android.permission.INTERNET\" />") && text.contains("PushService")) { "communities manifest not generated" }
     out.parentFile.mkdirs()
     if (!out.exists() || out.readText() != text) out.writeText(text)
@@ -162,6 +174,7 @@ android {
     if (communities) sourceSets["test"].java.srcDir("src/testCommunitiesOn/java")
     if (communities) sourceSets["main"].manifest.srcFile(communitiesManifest)
     if (communities) sourceSets["main"].assets.srcDir("src/communitiesOn/assets")
+    if (communities) sourceSets["main"].res.srcDir("src/communitiesOn/res")
     // The sample documents shared with the engine's JVM suite (testdata/).
     sourceSets["androidTest"].assets.srcDir(rootProject.file("testdata"))
     packaging {

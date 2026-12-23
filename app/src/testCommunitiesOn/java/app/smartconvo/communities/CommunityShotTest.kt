@@ -197,7 +197,17 @@ class CommunityShotTest {
         repeat(40) { rule.mainClock.advanceTimeBy(100); ShadowLooper.idleMainLooper(); Thread.sleep(30) }
         rule.onRoot().captureRoboImage("build/screens/13-discussion.png")
     }
-    @Test fun signIn() = shot("18-sign-in") { SignInScreen() }
+    // The files on the page never stop drifting, so the clock is moved by hand.
+    private fun signIn(name: String, dark: Boolean) {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { SmartConvoTheme(dark) { androidx.compose.material3.Surface(color = Bg) { SignInScreen() } } }
+        repeat(20) { rule.mainClock.advanceTimeBy(100) }
+        rule.onRoot().captureRoboImage("build/screens/$name.png")
+        rule.onNodeWithText("Continue with Google").assertExists()
+        rule.onNodeWithText("I signed up with email before").assertExists()
+    }
+    @Test fun signIn() = signIn("18-sign-in", dark = false)
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun signInOnASmallPhone() = signIn("18-sign-in-small", dark = true)
     // The experiment's Home: the deck of posts with its top bar, rows and Loved / Bookmark / Ask.
     @Test fun homeDeck() { vm.updateKeywords(listOf("water", "exams", "science")); shot("30-home-deck", dark = true) { HomeFeed(host) } }
     @Test fun homeDeckLight() { vm.updateKeywords(listOf("water", "exams")); shot("30-home-deck-light", dark = false) { HomeFeed(host) } }

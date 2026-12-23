@@ -113,7 +113,7 @@ import kotlinx.coroutines.delay
  * New post (round 2, 23 Dec): files, a description, one button that uploads them, then the hashtags found in them and the
  * same button posts. It goes on the person's own page; no community is needed. [arg] is a community's id to post there
  * instead, optionally followed by "|doc=<id>" or "|space=<id>" for a My Space file, "|tag=<hashtag>", or "|draft=<id>" to
- * finish an upload that stopped. Notices, text updates and My Space files whose original isn't kept still use the older
+ * finish an upload that stopped. "|here" is the Community tab: they choose which of their communities, or their page. Notices, text updates and My Space files whose original isn't kept still use the older
  * [PublishPage]. The post itself is kept in [NewPost], so leaving this page loses nothing.
  */
 @Composable
@@ -131,6 +131,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
     var reading by remember { mutableStateOf(false) }
     var explained by rememberSaveable { mutableStateOf(false) }
     var taken by rememberSaveable { mutableStateOf(false) } // what [arg] brought is in; coming back doesn't add it again
+    var mine by remember { mutableStateOf<List<Community>>(emptyList()) } // the ones they post for
     val post = NewPost
     val busy = post.step == PostStep.SENDING || post.step == PostStep.SENT
     val scroll = rememberScrollState()
@@ -143,6 +144,10 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
         fromDraft?.let { d -> if (post.description.isBlank()) post.description = d.description; Api.drop(d.id); Seen.publications.remove(d.id) }
         given("space")?.let { fromSpace(it) }?.let(post::add)
         given("doc")?.let { host.vm.document(it) }?.let { d -> pickedFromSpace(host.vm, d)?.let(post::add) ?: run { older = true } }
+    }
+    if ("here" in parts) LaunchedEffect(Unit) {
+        mine = try { Api.following().second } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        if (post.community == null && post.items.isEmpty()) mine.firstOrNull()?.let { post.into(it.id) }
     }
     LaunchedEffect(post.step) {
         // The hashtags come in under the description: bring them into view.
@@ -159,10 +164,14 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
 
     StillPage() // under the page, where it can't be seen
     Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding().imePadding().padding(horizontal = 18.dp)) {
-        KitTop("New post", { host.back() }, subtitle = post.community?.let { Seen.communities[it]?.name }, edge = 18.dp)
+        KitTop("New post", { host.back() }, subtitle = post.community?.takeIf { mine.isEmpty() }?.let { Seen.communities[it]?.name }, edge = 18.dp)
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             ConfirmEmailBanner()
             if (fromDraft != null && post.items.isEmpty()) Text("Choose the files again to finish this post.", fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 8.dp))
+            if (mine.isNotEmpty()) {
+                Label("Post to", Modifier.padding(top = 10.dp, bottom = 8.dp))
+                Choices(mine.map { it.name } + "Your page", mine.indexOfFirst { it.id == post.community }.let { if (it < 0) mine.size else it }) { if (!busy) post.into(mine.getOrNull(it)?.id) }
+            }
             Row(Modifier.padding(top = 10.dp, bottom = 6.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label("Files")
                 Box(Modifier.semantics { stateDescription = if (explained) "Open" else "Closed" }) { KitIconButton(R.drawable.nk_info, "Which files can I add?", tint = if (explained) TextHi else Muted, size = 18) { explained = !explained } }

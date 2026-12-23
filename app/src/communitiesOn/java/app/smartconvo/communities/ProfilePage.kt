@@ -199,7 +199,7 @@ internal fun ProfilePage(host: CommunitiesHost) {
             }
         }
         if (canPost) (me?.postsLeft).let { left ->
-            ProfileStrip(left?.let { if (it == 1) "1 post\nleft today" else "$it posts\nleft today" } ?: "Post to your\ncommunities", "Post files", portrait.tint, Modifier.align(Alignment.BottomCenter), enabled = left != 0) { host.open("publish", "") }
+            ProfileStrip(left?.let { if (it == 1) "1 post\nleft today" else "$it posts\nleft today" } ?: "Post to your\ncommunities", "Post files", portrait.tint, Modifier.align(Alignment.BottomCenter), enabled = left != 0) { host.open("publish", "|here") }
         }
     }
     if (editing) app.smartconvo.ui.Panel({ editing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card, contentColor = TextHi, shape = SHEET_SHAPE) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Card2
@@ -63,7 +65,7 @@ import app.smartconvo.ui.pressable
 
 // ------------------------------------------------------------------ sign in (kit 18)
 
-/** First launch: the dore name, one line, and Continue with Google. Documents stay on the phone. */
+/** First launch: files drifting, the dore name, one line, and Continue with Google. Documents stay on the phone. */
 @Composable
 internal fun SignInScreen() {
     val context = LocalContext.current
@@ -74,20 +76,23 @@ internal fun SignInScreen() {
     var reading by remember { mutableStateOf<String?>(null) } // the Terms or the Privacy policy, open over this page
     if (email) { EmailScreen(onBack = { email = false }); return }
     reading?.let { name -> androidx.activity.compose.BackHandler { reading = null }; Box(Modifier.fillMaxSize().background(app.smartconvo.ui.Bg).statusBarsPadding()) { LegalPage(name) { reading = null } }; return }
-    // Morning Glacier 18: the page colour, the "dore." logo, the night lake fading in and out, then two buttons.
     val dark = app.smartconvo.ui.Colors.p.dark
-    Column(
-        Modifier.fillMaxSize().background(app.smartconvo.ui.Bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // The drawn name in the middle with the line under it (Bru, 22 Dec). The app icon is not on this page.
-        Spacer(Modifier.weight(1f))
-        app.smartconvo.ui.BrandMark(72f)
+    // Round 2: five files drift above, then the drawn name, one line and Google (Bru, 22 Dec).
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(app.smartconvo.ui.Bg)) {
+    val tall = maxHeight
+    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+    // The files take the room the words leave: smaller together on a short phone, gone when there is none.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
+        val scale = minOf(maxWidth / 390.dp, maxHeight / 420.dp, 1.3f)
+        if (scale > 0.35f) DriftingFiles(scale, Modifier.size((390 * scale).dp, (420 * scale).dp))
+    }
+    Column(Modifier.heightIn(max = tall).statusBarsPadding().verticalScroll(rememberScrollState())) {
+        app.smartconvo.ui.BrandMark(40f, Modifier.padding(start = 26.dp))
         Text(
-            "Your files, in one place.", fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 38.sp, lineHeight = 42.sp, color = app.smartconvo.ui.TextHi,
-            textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp).padding(top = 26.dp),
+            "Your files can have fun too.", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 38.sp, lineHeight = 40.sp, letterSpacing = (-0.035).em, color = TextHi,
+            style = androidx.compose.ui.text.TextStyle(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+            modifier = Modifier.padding(start = 26.dp, end = 26.dp, top = 16.dp, bottom = 16.dp),
         )
-        Spacer(Modifier.weight(1f))
         Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
             val line = app.smartconvo.ui.Line
             Row(
@@ -101,7 +106,7 @@ internal fun SignInScreen() {
                     },
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("G", color = Color(0xFF4285F4), fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                androidx.compose.foundation.Image(painterResource(R.drawable.google_g), null, Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
                 Text("Continue with Google", color = Color(0xFF0A0A0A), fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
@@ -127,6 +132,8 @@ internal fun SignInScreen() {
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp).pressable(enabled = !busy) { email = true }.padding(12.dp),
             )
         }
+    }
+    }
     }
 }
 

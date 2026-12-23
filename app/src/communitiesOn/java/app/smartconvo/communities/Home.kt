@@ -188,7 +188,7 @@ internal fun CommunityHome(host: CommunitiesHost) {
                         line {
                             val full = made?.let { it.first >= it.second } == true
                             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (mine.isNotEmpty()) SheetButton("New post", primary = true, modifier = Modifier.weight(1f)) { host.open("publish", "") }
+                                if (mine.isNotEmpty()) SheetButton("New post", primary = true, modifier = Modifier.weight(1f)) { host.open("publish", "|here") }
                                 SheetButton("New community", primary = mine.isEmpty(), modifier = Modifier.weight(1f)) {
                                     if (full) android.widget.Toast.makeText(context, "You can have ${made?.second} communities for now", android.widget.Toast.LENGTH_SHORT).show()
                                     else host.open("create", "")

@@ -146,14 +146,14 @@ fun SettingsScreen(vm: AppViewModel, onLegal: (String) -> Unit = {}, onBack: () 
 
                 CommunitiesEntry.StaffConsoleRow()
 
-                Section("Testing") {
-                    SwitchRow("What dore read", "Shows what was found in a file at the top of its text view", vm.showWhatDoreRead) { vm.updateShowWhatDoreRead(it) }
-                    CommunitiesEntry.UpdateRow()
-                }
-
                 if (CommunitiesEntry.ENABLED) Section("Policies") {
                     SetRow("Privacy policy") { onLegal("privacy") }
                     SetRow("Terms") { onLegal("terms") }
+                }
+
+                Section("For testers") {
+                    CommunitiesEntry.UpdateRow()
+                    SwitchRow("What dore read", "Shows what was found in a file at the top of its text view", vm.showWhatDoreRead) { vm.updateShowWhatDoreRead(it) }
                 }
 
                 Section("About") {

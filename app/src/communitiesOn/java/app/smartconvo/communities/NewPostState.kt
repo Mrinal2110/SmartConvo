@@ -188,6 +188,7 @@ internal object NewPost {
     /** A post that didn't go out comes back to the page, still uploaded when the server has it. */
     fun again(left: Posting.Left) {
         clear()
+        community = left.draft.communityId.takeIf { !left.draft.personal }
         items = left.files.map { PostItem(it) }
         main = null
         description = left.description

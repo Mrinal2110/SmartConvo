@@ -194,7 +194,7 @@ fun MainScreen(vm: AppViewModel) {
                                 plusOpen, { plusOpen = it },
                                 if (HOME_DECK && place == TAB_HOME) listOf(AddAction(app.smartconvo.R.drawable.nk_plus, "New post") { PlanGate.gated { host.open("publish", "") } })
                                 else if (place == communityTab) listOf(
-                                    AddAction(app.smartconvo.R.drawable.nk_up, "New post") { host.open("publish", "") },
+                                    AddAction(app.smartconvo.R.drawable.nk_up, "New post") { host.open("publish", "|here") },
                                     AddAction(app.smartconvo.R.drawable.nk_people, "New community") { host.open("create", "") },
                                 ) else listOf(
                                     AddAction(app.smartconvo.R.drawable.nk_file, "Add file") { picker.launch(ADD_MIMES) },

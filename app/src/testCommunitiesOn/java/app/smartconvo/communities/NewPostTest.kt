@@ -122,6 +122,17 @@ class NewPostTest {
         assertTrue(asked.none { it.second.endsWith("publications") })
     }
 
+    @Test fun fromTheCommunityTabTheyChooseWhereItGoes() {
+        val c = { id: String, name: String -> JSONObject().put("id", id).put("handle", id).put("name", name) }
+        val before = Api.fake!!
+        Api.fake = { m, path, b -> if (path == "/me/following") JSONObject().put("following", JSONArray()).put("owned", JSONArray().put(c("c1", "Lake Road Library")).put(c("c2", "Chess Club"))) else before(m, path, b) }
+        rule.setContent { SmartConvoTheme(false) { androidx.compose.material3.Surface(color = Bg) { NewPostPage(CommunitiesHost(vm, {}), "|here") } } }
+        wait(20); shot("where")
+        assertEquals("c1", NewPost.community)
+        rule.onNodeWithText("Chess Club").performClick(); wait(); assertEquals("c2", NewPost.community)
+        rule.onNodeWithText("Your page").performClick(); wait(); assertEquals(null, NewPost.community)
+    }
+
     @Test fun aPostWithCodeGoesOutWhole() {
         show(); page()
         listOf(file("Birthday_invite.html", invite), file("Shop opening notes.txt", notes), file("style.css", "h1 { color: red }".toByteArray()), file("game.js", "let n = 0".toByteArray())).forEach(NewPost::add)
