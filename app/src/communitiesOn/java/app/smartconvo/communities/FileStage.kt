@@ -107,6 +107,8 @@ internal class OpenedFile(val key: String, private val ending: String, private v
         private set
     /** Told the first error in the code, for the preview of something just pasted. */
     var onCodeError: ((String) -> Unit)? = null
+    /** Told an outside address the page asked for and didn't get, for the preview. */
+    var onRefused: ((String) -> Unit)? = null
     /** What a tap on a page does while it is small. */
     var onTap by mutableStateOf<(() -> Unit)?>(null)
     val pager = PagerState { pageCount }
@@ -227,7 +229,7 @@ private fun Live(f: OpenedFile, s: Shown.Live, grown: Float, fullWide: Dp, fullH
     val big = grown > 0f
     val from = web?.smallScale ?: 1f
     AndroidView(
-        factory = { c -> SealedWeb(c, s.page, s.supplies, opened = {}, stopped = f::stopped).also { web = it; it.onError = f.onCodeError } },
+        factory = { c -> SealedWeb(c, s.page, s.supplies, opened = {}, stopped = f::stopped).also { web = it; it.onError = f.onCodeError; it.onRefused = f.onRefused } },
         update = { it.big = big },
         onRelease = { it.close() },
         modifier = (if (big) Modifier.requiredSizeFromTop(fullWide, fullHigh) else Modifier.fillMaxSize())

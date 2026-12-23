@@ -15,16 +15,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /*
- * The common tools ([Tool]) a web page asks for, fetched once on its maker's phone in the very version it names, and kept
- * beside the page. The page itself is never changed. Where it runs there is still no internet: the sealed box
- * answers the exact addresses in here from this copy and refuses every other one.
+ * What a web page names from the internet: libraries, fonts, pictures, sounds. It is fetched once on its maker's phone, in
+ * the very version it names, and kept beside the page. The page itself is never changed. Where it runs there is still no
+ * internet: the sealed box answers the exact addresses in here from this copy and refuses every other one.
  */
 
-/** One file of a tool, as its own site gave it. */
+/** One of those files, as its own site gave it. */
 internal class Supply(val type: String, val bytes: ByteArray)
 
-/** [held]: by address. [missing]: what the page names and couldn't be had. */
-internal class Supplies(held: Map<String, Supply>, val missing: List<String> = emptyList()) {
+/** [held]: by address. [missing]: what the page names and couldn't be had. [live]: what it asks for afresh every time it runs, which can't be brought along. */
+internal class Supplies(held: Map<String, Supply>, val missing: List<String> = emptyList(), val live: List<String> = emptyList()) {
     private val held: Map<String, Pair<String, Supply>> = held.entries.associate { sameAs(it.key) to (it.key to it.value) }
     val isEmpty get() = held.isEmpty()
     val addresses: List<String> get() = held.values.map { it.first }
@@ -40,7 +40,7 @@ internal class Supplies(held: Map<String, Supply>, val missing: List<String> = e
             val list = JSONArray()
             held.values.forEachIndexed { i, (address, s) -> list.put(JSONObject().put("address", address).put("type", s.type).put("file", "$i")) }
             fun put(name: String, bytes: ByteArray) { zip.putNextEntry(ZipEntry(name).apply { time = 0 }); zip.write(bytes); zip.closeEntry() }
-            put(LIST, JSONObject().put("held", list).put("missing", JSONArray(missing)).toString().toByteArray())
+            put(LIST, JSONObject().put("held", list).put("missing", JSONArray(missing)).put("live", JSONArray(live)).toString().toByteArray())
             held.values.forEachIndexed { i, (_, s) -> put("$i", s.bytes) }
         }
         return out.toByteArray()
@@ -68,11 +68,29 @@ internal class Supplies(held: Map<String, Supply>, val missing: List<String> = e
             val o = JSONObject(files.getValue(LIST).decodeToString())
             val list = o.getJSONArray("held")
             Supplies(
-                (0 until list.length()).map { list.getJSONObject(it) }.filter { Tool.at(it.getString("address")) != null && TYPE.matches(it.getString("type")) }
+                (0 until list.length()).map { list.getJSONObject(it) }.filter { outside(it.getString("address")) && brought(it.getString("type")) }
                     .associate { it.getString("address") to Supply(it.getString("type"), files.getValue(it.getString("file"))) },
-                o.optJSONArray("missing").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it).take(300) } },
+                texts(o.optJSONArray("missing")), texts(o.optJSONArray("live")),
             )
         }.getOrNull()
+        private fun texts(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getString(it).take(300) }
+
+        /** A plain address on the public internet: https, a site's name (not a number), no sign-in and no other door. */
+        fun outside(address: String): Boolean {
+            if (address.length > MOST_LONG) return false
+            val host = ADDRESS.find(address)?.groupValues?.get(1)?.lowercase() ?: return false
+            return host.substringAfterLast('.').any { it.isLetter() } && NOT_PUBLIC.none { host.endsWith(it) }
+        }
+        private const val MOST_LONG = 2_000
+        private val ADDRESS = Regex("^https://((?:[a-z0-9_-]+\\.)+[a-z][a-z0-9-]*)(?::443)?(?:[/?#][^\\s\\\\]*)?$", RegexOption.IGNORE_CASE)
+        private val NOT_PUBLIC = listOf(".invalid", ".local", ".localhost", ".internal", ".lan", ".home", ".corp", ".test", ".arpa", ".onion")
+
+        /** Libraries, styles, fonts, pictures, sounds and films. Another site's web page is none of these. */
+        fun brought(type: String): Boolean = TYPE.matches(type) && type.lowercase().let { t ->
+            t.substringBefore('/') in setOf("image", "font", "audio", "video") || t in KINDS || t.startsWith("application/font") || t.startsWith("application/x-font")
+        }
+        private val KINDS = setOf("text/javascript", "application/javascript", "application/x-javascript", "text/ecmascript", "application/ecmascript", "text/css", "text/plain",
+            "application/json", "application/octet-stream", "binary/octet-stream", "application/vnd.ms-fontobject", "application/wasm")
 
         val TYPE = Regex("[a-z0-9.+-]+/[a-z0-9.+-]+", RegexOption.IGNORE_CASE)
 
@@ -111,13 +129,14 @@ internal class Fetched(val from: String, val type: String, val bytes: ByteArray)
  * Finds what a page names and has it fetched with [fetch]. It only reads the page's text and runs none of its code, so
  * nothing about the phone or its owner can end up in an address.
  */
-internal class Gatherer(private val fetch: suspend (String) -> Fetched?) {
+internal class Gatherer(private val inTime: () -> Boolean = { true }, private val fetch: suspend (String) -> Fetched?) {
     /** [name]: the address as the page will ask for it. [real]: where it is, when a site sent us on. */
     private class Want(val name: String, val real: String, val kind: Kind)
     private enum class Kind { SCRIPT, MODULE, STYLE, OTHER }
 
-    suspend fun gather(html: String): Supplies {
-        val page = html.replace(COMMENT, "")
+    /** [own]: the page's own files. What they name is brought along too, and what they are is never looked for outside. */
+    suspend fun gather(html: String, own: OwnFiles = OwnFiles.NONE): Supplies {
+        val page = (html + own.written()).replace(COMMENT, "")
         val held = LinkedHashMap<String, Supply>()
         val missing = LinkedHashSet<String>()
         val seen = HashSet<String>()
@@ -128,10 +147,10 @@ internal class Gatherer(private val fetch: suspend (String) -> Fetched?) {
             val now = next.filter { seen.add(Supplies.sameAs(it.name)) }.take(Supplies.MOST_FILES - held.size)
             next = emptyList()
             for (some in now.chunked(AT_ONCE)) {
-                val got = coroutineScope { some.map { w -> async { w to (if (Tool.at(w.name) != null && Tool.at(w.real) != null) fetch(w.real) else null) } }.awaitAll() }
+                val got = coroutineScope { some.map { w -> async { w to (if (inTime() && Supplies.outside(w.name) && Supplies.outside(w.real)) fetch(w.real) else null) } }.awaitAll() }
                 for ((w, f) in got) {
                     // A site that answers with a web page is saying the file isn't there.
-                    if (f == null || f.bytes.size > room || (f.type == "text/html" && w.kind != Kind.OTHER) || !Supplies.TYPE.matches(f.type)) { missing += w.name; continue }
+                    if (f == null || f.bytes.size > room || !Supplies.brought(f.type)) { missing += w.name; continue }
                     room -= f.bytes.size
                     held[w.name] = Supply(f.type, f.bytes)
                     // What a file names is found from where it really stands, and asked for from where the page thinks it is.
@@ -140,9 +159,9 @@ internal class Gatherer(private val fetch: suspend (String) -> Fetched?) {
                 }
             }
         }
-        // Live data and other sites inside the page can't be brought along.
-        LIVE.findAll(page).forEach { missing += it.groupValues[1] }
-        return Supplies(held, missing.toList())
+        // Fresh information, a server of the page's own and other sites inside the page can't be brought along.
+        val live = LIVE.findAll(page).map { it.groupValues.drop(1).first(String::isNotEmpty) }.filter { !it.startsWith("/") || own.find(it.substringBefore('?')) == null }.distinct().toList()
+        return Supplies(held, missing.filter { it !in live }, live)
     }
 
     private fun want(link: String, base: String, real: String, kind: Kind): Want? {
@@ -170,7 +189,8 @@ internal class Gatherer(private val fetch: suspend (String) -> Fetched?) {
         names.values.filter { !it.endsWith("/") }.forEach { n -> outside(n, Kind.MODULE)?.let { out += it } }
         out += inStyle(page, HERE, HERE, page)
         SCRIPT.findAll(page).forEach { out += inModule(it.groupValues[1], HERE, HERE, names) }
-        // A tool the page's code loads later by its whole address; and pictures and sounds, to tell the maker about.
+        PICTURES.findAll(page).forEach { m -> outside(m.value, Kind.OTHER)?.let { out += it } }
+        // A library the page's code loads later by its whole address; and pictures and sounds.
         FILE.findAll(page).forEach { m -> outside(m.value, if (m.groupValues[1].lowercase() in setOf("js", "mjs")) Kind.SCRIPT else Kind.OTHER)?.let { out += it } }
         return out.sortedBy { it.kind == Kind.OTHER } // tools and fonts first, should there be too much
     }
@@ -238,7 +258,9 @@ internal class Gatherer(private val fetch: suspend (String) -> Fetched?) {
         private val FROM = Regex("(?:^|[;\\s}*/)])(?:import|export)\\b\\s*(?:[\\w$*{}\\s,]+?\\bfrom\\s*|[\\w$*{}\\s,]*\\}\\s*from\\s*|\\*\\s*from\\s*)?[\"']([^\"'\\n]+)[\"']")
         private val CALLED = Regex("\\bimport\\(\\s*[\"'`]([^\"'`\\n]+)[\"'`]\\s*\\)")
         private val FILE = Regex("https://[^\\s\"'`<>()\\\\]+?\\.(js|mjs|css|png|jpe?g|webp|gif|svg|avif|woff2?|ttf|otf|mp3|ogg|wav|m4a)(?:\\?[^\\s\"'`<>()\\\\]*)?(?=[\"'`])", RegexOption.IGNORE_CASE)
-        private val LIVE = Regex("(?:\\b(?:fetch|get|post|open|WebSocket|EventSource)\\((?:\\s*[\"'](?:GET|POST)[\"']\\s*,)?\\s*|<iframe\\b[^>]*?\\bsrc\\s*=\\s*)[\"'`]((?:https|wss)://[^\"'`\\s\\$]+)", RegexOption.IGNORE_CASE)
+        /** Sites that hand out pictures by addresses without an ending. */
+        private val PICTURES = Regex("https://(?:images\\.unsplash\\.com|source\\.unsplash\\.com|picsum\\.photos|i\\.imgur\\.com|placehold\\.co|via\\.placeholder\\.com|images\\.pexels\\.com|cdn\\.pixabay\\.com|upload\\.wikimedia\\.org|randomuser\\.me/api/portraits|ui-avatars\\.com|api\\.dicebear\\.com)/[^\\s\"'`<>()\\\\$]+(?=[\"'`)])", RegexOption.IGNORE_CASE)
+        private val LIVE = Regex("(?:\\b(?:fetch|axios(?:\\.\\w+)?|\\$\\.(?:get|post|getJSON|ajax)|new\\s+(?:WebSocket|EventSource))\\(\\s*|\\.open\\(\\s*[\"'](?:GET|POST|PUT)[\"']\\s*,\\s*|<iframe\\b[^>]*?\\bsrc\\s*=\\s*)[\"'`]((?:https?|wss?)://[^\"'`\\s$]+|/api[^\"'`\\s$]*)", RegexOption.IGNORE_CASE)
         private val ESCAPED = Regex("\\\\u([0-9a-f]{4})|\\\\u\\{([0-9a-f]+)\\}|&#x([0-9a-f]+);|\\\\([0-9a-f]{4,6})\\b", RegexOption.IGNORE_CASE)
 
         fun attribute(tag: String, name: String): String? =

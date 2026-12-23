@@ -26,7 +26,7 @@ object CommunitiesEntry {
     fun canDownload(id: String): Boolean = false
     fun download(vm: AppViewModel, id: String) {}
     fun keepAnyFile(uris: List<android.net.Uri>): List<android.net.Uri> = uris
-    fun keepCode(name: String, ending: String, body: String) {}
+    @Composable internal fun CodeBoxSheet(vm: AppViewModel, onClose: () -> Unit, onKept: () -> Unit, onPost: (id: String) -> Unit) {}
     internal suspend fun editing(id: String): app.smartconvo.ui.Editing? = null
     fun saveEdit(id: String, name: String, body: String?) {}
     /** Only text can be pasted here, so it is shown as it is. */

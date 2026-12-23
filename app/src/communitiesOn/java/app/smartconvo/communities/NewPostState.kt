@@ -64,9 +64,8 @@ internal object NewPost {
     private var mine: List<String> = emptyList()
 
     val several get() = items.size > 1
-    /** Several files with code in them, and the one that opens first isn't chosen. */
-    val needsMain get() = several && main == null && items.any { runsCode(it.file.ending) || it.file.ending == "css" }
-    val lead get() = main ?: items.firstOrNull()
+    /** The one that opens first: code when there is any, unless the person tapped another. */
+    val lead get() = main ?: items.firstOrNull { runsCode(it.file.ending) } ?: items.firstOrNull()
 
     fun use(uid: String?) { if (uid != account) { account = uid; clear() } }
 
@@ -122,13 +121,19 @@ internal object NewPost {
     }
     fun cutTag(t: String) { tags = tags - t; own = own - t }
 
-    /** What goes up: the file that opens first leads. A web page takes in the styles and scripts it names, so it is whole wherever it opens. */
-    private fun sending(): List<Picked> {
-        val first = lead!!.file
-        val others = items.map { it.file } - first
-        if (first.ending != "html") return listOf(first) + others
-        val (page, used) = wholePage(first.bytes.decodeToString(), others.associateBy { it.name.lowercase() })
-        return listOf(if (used.isEmpty()) first else Picked(first.name, first.mime, page.toByteArray(), null, emptyList(), first.text, first.spaceId)) + (others - used)
+    /** What goes up: the file that opens first leads. */
+    private fun sending(): List<Picked> = lead!!.file.let { first -> listOf(first) + (items.map { it.file } - first) }
+
+    /** Files of one piece of code become one, whichever order they were added in. */
+    suspend fun join() {
+        val now = items.map { it.file }
+        val one = withContext(Dispatchers.Default) { joined(now) }
+        if (one == now || step == PostStep.SENDING || items.map { it.file } != now) return
+        reset()
+        val kept = items.filter { it.file in one }
+        (items - kept.toSet()).forEach { it.open.close() }
+        items = one.map { f -> kept.firstOrNull { it.file === f } ?: PostItem(f) }
+        main = null
     }
 
     /** The small picture of the post's main file, as it looks when it is opened. A web page or code is drawn by [StillMaker]. */
@@ -141,7 +146,7 @@ internal object NewPost {
         .associate { (i, f) -> i to Suppliers.gather(context, withContext(Dispatchers.Default) { OpenedFile.livePage(context, f.ending, f.bytes) }) }
 
     fun upload(context: Context) {
-        if (step != PostStep.FILES || items.isEmpty() || needsMain) return
+        if (step != PostStep.FILES || items.isEmpty()) return
         if (askRights && !rights) { UndoNote.show("Tick the promise first"); return }
         step = PostStep.SENDING; progress = 0f; says = "Uploading 0%"
         job = scope.launch {
@@ -211,24 +216,23 @@ internal object NewPost {
 internal fun picked(files: List<Picked>, description: String): List<String> =
     Hashtags.pick(files.joinToString(" . ") { titleOf(it.name) }, description, files.joinToString(" ") { it.text }, files.map { it.ending }, app.smartconvo.ui.Keywords::offered)
 
-/** A web page with the styles and scripts it names, and the pictures, written into it, and which files those were. */
-internal fun wholePage(html: String, files: Map<String, Picked>): Pair<String, Set<Picked>> {
-    val used = LinkedHashSet<Picked>()
-    fun find(link: String) = files[link.substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/').lowercase()]
-    fun text(f: Picked) = f.bytes.decodeToString()
-    var page = Regex("(?i)<link\\b[^>]*?href\\s*=\\s*[\"']?([^\"'>\\s]+)[^>]*>").replace(html) { m ->
-        val f = find(m.groupValues[1])?.takeIf { it.ending == "css" } ?: return@replace m.value
-        used += f; "<style>${text(f)}</style>"
-    }
-    page = Regex("(?is)<script\\b([^>]*?)\\bsrc\\s*=\\s*[\"']?([^\"'>\\s]+)[\"']?([^>]*)>\\s*</script>").replace(page) { m ->
-        val f = find(m.groupValues[2])?.takeIf { it.ending == "js" } ?: return@replace m.value
-        used += f; "<script${m.groupValues[1]}${m.groupValues[3]}>${text(f).replace(Regex("(?i)</script"), "<\\\\/script")}</script>"
-    }
-    page = Regex("(?i)(<img\\b[^>]*?\\bsrc\\s*=\\s*[\"']?)([^\"'>\\s]+)").replace(page) { m ->
-        val f = find(m.groupValues[2])?.takeIf { isPicture(it.ending) } ?: return@replace m.value
-        used += f; m.groupValues[1] + "data:${f.mime};base64," + java.util.Base64.getEncoder().encodeToString(f.bytes)
-    }
-    return page to used
+/**
+ * Code that was added together acts as one: the files a page or script uses go into it, and whatever it doesn't name stays
+ * a file of its own. Nothing changes when there is no code, or none that dore can put together.
+ */
+internal fun joined(files: List<Picked>): List<Picked> {
+    val code = files.filter { CodeBox.isCode(it.ending) || it.name.substringAfterLast('.').lowercase() in setOf("jsx", "tsx", "mjs") }
+    if (code.isEmpty() || (files.size == 1 && code[0].ending in setOf("html", "htm", "js", "py"))) return files
+    val loose = files.associateWith { Loose(it.name, it.bytes) }
+    val words = files.filter { it in code || it.ending == "css" || it.ending == "json" }.associateWith { it.bytes.decodeToString() }
+    fun named(f: Picked) = words.any { (by, text) -> by !== f && f.name in text }
+    val together = files.filter { it in code || it.ending == "css" || (named(it) && it.ending !in setOf("pdf", "docx", "pptx", "ppsx")) }
+    val b = CodeBox.of(together.map(loose::getValue)) as? Boxed.Runs ?: return files
+    val taken = together.filter { loose.getValue(it) in b.taken }
+    if (b.ending == "py") return files
+    val lead = taken.firstOrNull { it.ending == "html" || it.ending == "htm" } ?: taken.first()
+    val made = Picked("${b.name}.html", "text/html", b.bytes, null, emptyList(), taken.joinToString(" ") { it.text }, lead.spaceId?.takeIf { taken.size == 1 })
+    return listOf(made) + (files - taken.toSet())
 }
 
 /** The post on its way out: Home shows it as one slim line at the top, which then becomes the post. */

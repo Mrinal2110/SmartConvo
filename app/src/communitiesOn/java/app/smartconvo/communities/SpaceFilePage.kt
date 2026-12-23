@@ -125,14 +125,26 @@ private fun FilePage(
     }
 }
 
+/** The code box's preview: what was made, running in the same sealed box as any opened file. */
+@Composable
+internal fun CodePreview(made: MadeCode, onProblem: (String) -> Unit, onBrought: (Supplies) -> Unit, onRefused: (String) -> Unit) {
+    val file = remember(made) { OpenedFile("preview", made.ending).also { it.onCodeError = onProblem; it.onRefused = onRefused } }
+    PreviewStage(file, made.bytes, onBrought)
+}
+
 /** What pasted text or code makes, before it is kept. Code runs in the same sealed box as any opened file. */
 @Composable
 internal fun PastePreview(ending: String, body: String, onProblem: (String) -> Unit) {
+    val file = remember(ending, body) { OpenedFile("preview", ending).also { it.onCodeError = onProblem } }
+    PreviewStage(file, remember(file) { body.toByteArray() })
+}
+
+@Composable
+private fun PreviewStage(file: OpenedFile, bytes: ByteArray, onBrought: (Supplies) -> Unit = {}) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(0)
-    val file = remember(ending, body) { OpenedFile("preview", ending).also { it.onCodeError = onProblem } }
-    LaunchedEffect(file) { file.open(context, measurer, density, { Suppliers.gather(context, it) }) { body.toByteArray() } }
+    LaunchedEffect(file) { file.open(context, measurer, density, { p -> Suppliers.gather(context, p).also(onBrought) }) { bytes } }
     DisposableEffect(file) { onDispose { file.close() } }
-    BoxWithConstraints(Modifier.fillMaxSize()) { FileStage(file, 0f, maxWidth, maxHeight, "Your ${if (ending == "txt") "text" else "code"}", Modifier.fillMaxSize().padding(vertical = if (file.live) 0.dp else 4.dp)) }
+    BoxWithConstraints(Modifier.fillMaxSize()) { FileStage(file, if (file.live) 1f else 0f, maxWidth, maxHeight, if (file.live) "Your code" else "Your text", Modifier.fillMaxSize().padding(vertical = if (file.live) 0.dp else 4.dp)) }
 }

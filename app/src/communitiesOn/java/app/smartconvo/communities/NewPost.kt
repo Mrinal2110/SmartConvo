@@ -159,6 +159,7 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
         if (uris.size > room) UndoNote.show("A post holds up to ${Api.MAX_FILES} files")
         scope.work({ reading = it }, { UndoNote.show(it) }) {
             for (uri in uris.take(room)) try { post.add(anyFileFrom(context, uri)) } catch (e: ApiError) { UndoNote.show(e.message.orEmpty()) }
+            post.join()
         }
     }
 
@@ -178,11 +179,6 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
             }
             AnimatedVisibility(explained, enter = if (still) EnterTransition.None else expandVertically(tween(200, easing = Settle)), exit = if (still) ExitTransition.None else shrinkVertically(tween(200, easing = Settle))) { WhatFits() }
             FilesRow(host, busy, reading, onPick = { picker.launch(arrayOf("*/*")) })
-            if (post.several && post.items.any { runsCode(it.file.ending) || it.file.ending == "css" }) Text(
-                if (post.needsMain) "This has code. Tap the main file, the one that opens first." else "${post.lead?.name} opens first.",
-                fontSize = 13.5.ds, lineHeight = 19.ds, color = if (post.needsMain) TextHi else Muted, fontWeight = if (post.needsMain) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            )
             Label("Description", Modifier.padding(top = 20.dp, bottom = 8.dp))
             Words(post.description, { post.description = it.take(600) }, asks(post.lead?.file?.ending))
             if (post.askRights) Box(Modifier.padding(top = 14.dp)) { Promise(post.rights) { post.rights = it } }
@@ -197,7 +193,6 @@ internal fun NewPostPage(host: CommunitiesHost, arg: String) {
                         if (missing == null) { UndoNote.clear(); host.vm.pendingPlace = TAB_HOME } else if (missing.isNotEmpty()) UndoNote.show(missing)
                     }
                     post.items.isEmpty() -> UndoNote.show("Add a file first")
-                    post.needsMain -> UndoNote.show("Tap the main file first")
                     else -> { UndoNote.clear(); post.upload(host.vm.getApplication()) }
                 }
             }
@@ -248,9 +243,15 @@ private val THUMB_H = 157.dp
 
 @Composable
 private fun FilesRow(host: CommunitiesHost, busy: Boolean, reading: Boolean, onPick: () -> Unit) {
+    val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
+    var coding by remember { mutableStateOf(false) }
     val post = NewPost
-    val add: @Composable () -> Unit = { AddMenu(host, menu, { menu = false }, onPick) }
+    val add: @Composable () -> Unit = { AddMenu(host, menu, { menu = false }, onPick) { coding = true } }
+    if (coding) CodeSheet(onClose = { coding = false }, onKeep = null, onPost = { m ->
+        coding = false
+        scope.work({}, { UndoNote.show(it) }) { post.add(looked("${m.name}.${m.ending}", mimeOf("x.${m.ending}"), m.bytes)) }
+    })
     if (post.items.isEmpty()) {
         val edge = TextHi.copy(alpha = 0.28f)
         Box(
@@ -274,7 +275,7 @@ private fun FilesRow(host: CommunitiesHost, busy: Boolean, reading: Boolean, onP
         post.items.forEach { item ->
             androidx.compose.runtime.key(item) {
                 LaunchedEffect(item) { item.open.open(context, measurer, density, { Suppliers.gather(context, it) }) { item.file.bytes } }
-                val main = post.several && post.main === item
+                val main = post.several && post.lead === item
                 val edge = TextHi
                 val shape = RoundedCornerShape(13.dp)
                 Box(Modifier.width(THUMB_W)) {
@@ -311,19 +312,12 @@ private fun FilesRow(host: CommunitiesHost, busy: Boolean, reading: Boolean, onP
     stillMissing(post.items)?.let { Text(it, fontSize = 13.ds, lineHeight = 18.ds, color = Muted, modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
 }
 
-/** What a page asks for that it won't have in dore, so its maker knows before posting. A file added beside it by the same name counts as there. */
-internal fun stillMissing(items: List<PostItem>): String? {
-    val here = items.map { it.file.name.lowercase() }.toSet()
-    val gone = items.flatMap { (it.open.shown as? Shown.Live)?.supplies?.missing.orEmpty() }.distinct()
-        .filter { it.substringBefore('?').trimEnd('/').substringAfterLast('/').lowercase() !in here }
-    if (gone.isEmpty()) return null
-    val names = gone.take(2).joinToString(" and ") { a -> a.substringAfter("://").substringBefore('?').let { if (it.length > 60) it.substringBefore('/') + "/\u2026/" + it.substringAfterLast('/').takeLast(40) else it } }
-    return "This page also asks for $names" + (if (gone.size > 2) " and ${gone.size - 2} more" else "") + ". dore doesn't have that, so that part won't show."
-}
+/** What code in the post asks for that it won't have in dore, so its maker knows before posting. */
+internal fun stillMissing(items: List<PostItem>): String? = items.firstNotNullOfOrNull { (it.open.shown as? Shown.Live)?.let { s -> wontWork(s.supplies) } }
 
 /** From the phone, or one of the person's own My Space files that isn't posted yet: the six newest. */
 @Composable
-private fun AddMenu(host: CommunitiesHost, open: Boolean, onClose: () -> Unit, onPick: () -> Unit) {
+private fun AddMenu(host: CommunitiesHost, open: Boolean, onClose: () -> Unit, onPick: () -> Unit, onCode: () -> Unit) {
     val scope = rememberCoroutineScope()
     val vm = host.vm
     val here = NewPost.items.mapNotNull { it.file.spaceId }.toSet()
@@ -335,6 +329,7 @@ private fun AddMenu(host: CommunitiesHost, open: Boolean, onClose: () -> Unit, o
             { onClose(); go() }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = TextHi) },
         )
         row("From this phone", R.drawable.nk_up, onPick)
+        row("Your code", R.drawable.nk_paste, onCode)
         mine.forEach { (id, name, _) -> row(name, R.drawable.nk_stack) {
             scope.work({}, { UndoNote.show(it) }) {
                 val f = vm.document(id)?.let { pickedFromSpace(vm, it) } ?: fromSpace(id)

@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Fetches what a page names ([Gatherer]) and keeps it on this phone, by the page's own fingerprint. Only for a page its
@@ -51,8 +50,12 @@ internal object Suppliers {
     suspend fun gather(context: Context, page: ByteArray): Supplies = one.withLock {
         kept(context, page)?.takeIf { it.missing.isEmpty() }?.let { return it }
         val agent = agent(context)
-        val got = withTimeoutOrNull(WAIT) { withContext(Dispatchers.IO) { Gatherer { a -> fake?.let { it(a) } ?: if (fake == null) fetch(a, agent) else null }.gather(page.decodeToString()) } }
-        (got ?: kept(context, page) ?: Supplies.NONE).also { if (!it.isEmpty) keep(context, page, it) }
+        val until = android.os.SystemClock.elapsedRealtime() + WAIT
+        withContext(Dispatchers.IO) {
+            val (words, own) = OwnFiles.split(page)
+            // Time is up: what is there already still counts, and the rest is listed as missing.
+            Gatherer({ android.os.SystemClock.elapsedRealtime() < until }) { a -> fake?.let { it(a) } ?: if (fake == null) fetch(a, agent) else null }.gather(words.decodeToString(), own)
+        }.also { if (!it.isEmpty) keep(context, page, it) }
     }
 
     /** Sites hand out the newest kind of font only to a browser they know. The phone's model stays out of it. */
@@ -66,8 +69,8 @@ internal object Suppliers {
         var at = address
         repeat(6) {
             val url = URL(at)
-            // Also after a site sends us on: never anywhere but to one of the tools.
-            if (Tool.at(at) == null || url.protocol != "https" || url.userInfo != null || (url.port != -1 && url.port != 443) || !public(url.host)) return null
+            // Also after a site sends us on: never anywhere but to a public site.
+            if (!Supplies.outside(at) || url.protocol != "https" || url.userInfo != null || (url.port != -1 && url.port != 443) || !public(url.host)) return null
             val conn = url.openConnection() as HttpURLConnection
             try {
                 conn.instanceFollowRedirects = false

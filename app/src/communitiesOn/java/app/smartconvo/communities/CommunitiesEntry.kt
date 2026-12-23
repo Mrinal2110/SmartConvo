@@ -128,26 +128,32 @@ object CommunitiesEntry {
         return documents
     }
 
-    /** Keeps pasted code as a file. */
-    fun keepCode(name: String, ending: String, body: String) {
-        scope.launch {
-            runCatching { SpaceFiles.add("$name.$ending", mimeOf("x.$ending"), body.toByteArray()) }
-                .onSuccess { app.smartconvo.ui.UndoNote.show("In My Space") }.onFailure { app.smartconvo.ui.UndoNote.show("This file couldn't be kept on this phone.") }
+    /** The one code box, opened from My Space. */
+    @Composable internal fun CodeBoxSheet(vm: AppViewModel, onClose: () -> Unit, onKept: () -> Unit, onPost: (id: String) -> Unit) {
+        fun keep(m: MadeCode, then: (String) -> Unit) {
+            onClose()
+            scope.launch {
+                runCatching { SpaceFiles.add("${m.name}.${m.ending}", mimeOf("x.${m.ending}"), m.bytes) }
+                    .onSuccess { then(it.id) }.onFailure { app.smartconvo.ui.UndoNote.show("This file couldn't be kept on this phone.") }
+            }
         }
+        CodeSheet(onClose, canPost = canPost,
+            onKeep = { m -> if (m.ending == "txt") { onClose(); vm.importText(m.name, m.bytes.decodeToString()); onKept() } else keep(m) { app.smartconvo.ui.UndoNote.show("In My Space"); onKept() } },
+            onPost = { m -> keep(m, onPost) })
     }
 
     /** What Edit opens for one of the person's kept files: its code, or its name alone. */
     internal suspend fun editing(id: String): app.smartconvo.ui.Editing? {
         val f = SpaceFiles.find(id) ?: return null
         val kind = if (f.ending == "py") app.smartconvo.ui.Paste.PYTHON else app.smartconvo.ui.Paste.WEB
-        val body = if (f.ending in setOf("html", "htm", "py", "js", "css", "json")) SpaceFiles.read(id)?.decodeToString() else null
+        val body = if (f.ending in setOf("html", "htm", "py", "js", "css", "json")) SpaceFiles.read(id)?.let { OwnFiles.split(it).first.decodeToString() } else null
         return app.smartconvo.ui.Editing(id, app.smartconvo.communities.titleOf(f.name), kind, body, wrap = f.ending == "html" || f.ending == "htm")
     }
     fun saveEdit(id: String, name: String, body: String?) {
         val f = SpaceFiles.find(id) ?: return
         val ending = f.name.substringAfterLast('.', "")
         scope.launch {
-            runCatching { SpaceFiles.change(id, if (ending.isEmpty() || ending.length > 5) name else "$name.$ending", body?.toByteArray()) }
+            runCatching { SpaceFiles.change(id, if (ending.isEmpty() || ending.length > 5) name else "$name.$ending", body?.toByteArray()?.let { new -> OwnFiles.split(SpaceFiles.read(id) ?: ByteArray(0)).second.into(new) }) }
                 .onSuccess { app.smartconvo.ui.UndoNote.show("Saved") }.onFailure { app.smartconvo.ui.UndoNote.show("This file couldn't be kept on this phone.") }
         }
     }
