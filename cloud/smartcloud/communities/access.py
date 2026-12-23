@@ -71,7 +71,8 @@ def problems(d: dict) -> dict[str, str]:
         out["last_name"] = "Enter your last name"
     if not d.get("country"):
         out["country"] = "Choose your country"
-    if not clean_mobile(d.get("mobile") or "", d.get("country") or INDIA):
+    # The number is the person's choice (round 4, 23 Dec); one they give has to be a number.
+    if d.get("mobile") and not clean_mobile(d["mobile"], d.get("country") or INDIA):
         out["mobile"] = "Enter a 10-digit Indian mobile number" if india or not d.get("country") else "Enter your mobile number"
     if not d.get("state") or (india and not _state(d["state"])):
         out["state"] = "Choose your state" if india else "Enter your state"
@@ -98,7 +99,8 @@ def register(db, c: Caller, me: dict) -> dict:
 
 def details_out(d: dict) -> dict:
     wrong = problems(d)
-    return {**{k: d.get(k) or "" for k in (*FIELDS, "email")}, "missing": [f for f in FIELDS if f in wrong],
+    # An empty number is still a box to show, though it isn't needed.
+    return {**{k: d.get(k) or "" for k in (*FIELDS, "email")}, "missing": [f for f in FIELDS if f in wrong or (f == "mobile" and not d.get(f))],
             "complete": bool(d.get("completed_at"))}
 
 
@@ -232,7 +234,7 @@ OPEN = {
 }
 # Before the details are given the person may only look at Home's first posts (Bru, 22 Dec; GET /posts keeps to the limit
 # itself) and the pictures on them. Opening a file, saving, the bulb, Repost and comments all ask for the details.
-PREVIEW = {"GET /posts", "GET /hashtags", "GET /hashtags/find"}
+PREVIEW = {"GET /posts", "GET /hashtags", "GET /hashtags/find", "GET /hashtags/numbers"}
 PREVIEW_POST = {"GET /publications/{pid}/cover"}
 HOME = {
     "GET /feed", "GET /me/activity", "GET /publications/{pid}", "GET /publications/{pid}/download", "GET /publications/{pid}/supplies",

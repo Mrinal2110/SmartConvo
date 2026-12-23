@@ -19,7 +19,8 @@ from pydantic import BaseModel, Field
 
 from ..auth import MAX_PICTURE_BODY, require_app
 from . import backend, rules
-from .api import (OFFICIAL_LIMIT, Caller, _community, _counter_ref, _fs, _is_admin, _iso, _limit_for, _now, _profile, _take, caller,
+from .api import (ART_PATTERN, COLOUR_PATTERN, OFFICIAL_LIMIT, Caller, _community, _counter_ref, _fs, _is_admin, _iso, _limit_for,
+                  _now, _profile, _take, caller,
                   community_out, alert, drain_outbox, full_account, usernames)
 from .people import _uid_for
 from .rules import image_size
@@ -147,6 +148,8 @@ def person_photo(username: str, c: Caller = Depends(caller)) -> dict:
 
 class SettingsIn(BaseModel):
     description: str | None = Field(default=None, max_length=500)
+    colour: str | None = Field(default=None, pattern=COLOUR_PATTERN)
+    art: str | None = Field(default=None, pattern=ART_PATTERN)
     allow_ask: bool | None = None
     allow_saving: bool | None = None
     rights_confirmed: bool | None = None
@@ -163,6 +166,7 @@ def settings(cid: str, body: SettingsIn, c: Caller = Depends(full_account)) -> d
         if rules.abusive(body.description):
             raise HTTPException(422, "choose different words")
         patch["description"] = " ".join(body.description.split())
+    patch.update({k: v for k, v in (("card_colour", body.colour), ("card_art", body.art)) if v})
     if body.allow_ask is not None:
         patch["allow_ask"] = body.allow_ask
     if body.allow_saving is not None:

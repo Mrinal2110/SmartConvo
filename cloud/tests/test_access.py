@@ -115,6 +115,10 @@ def test_details_start_from_what_is_known_and_ask_for_the_rest(town):
     assert bad.status_code == 422 and set(bad.json()["detail"]["fields"]) == {"mobile", "state"}
     assert r.get("/me/details").json()["city"] == ""  # nothing is half saved
 
+    # The number may stay empty.
+    other = town["helper"].put("/me/details", {"first_name": "Hari", "last_name": "Rao", "state": "Kerala", "city": "Kochi"})
+    assert other.status_code == 200 and other.json()["complete"] and other.json()["mobile"] == ""
+
     done = r.put("/me/details", {k: GIVEN[k] for k in ("mobile", "state", "city")})
     assert done.status_code == 200 and done.json()["complete"] and done.json()["missing"] == []
     assert done.json()["mobile"] == "+919845012367" and done.json()["state"] == "Karnataka"

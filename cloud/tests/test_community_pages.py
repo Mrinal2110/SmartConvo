@@ -100,6 +100,45 @@ def test_following_a_community_or_the_person(school):
     assert everything == {school["science"], school["maths"]}
 
 
+def test_a_community_has_a_card(school):
+    r = school["visitor"].post("/communities", {"name": "Card Makers Club", "colour": "sea", "art": "waves"})
+    cid = r.json()["community"]["id"]
+    assert r.json()["community"]["card"] == {"colour": "sea", "art": "waves"}
+    assert school["visitor"].post("/communities", {"name": "Odd Card Club", "colour": "red"}).status_code == 422
+    r = school["visitor"].post(f"/communities/{cid}/settings", {"colour": "lilac"})
+    assert r.json()["community"]["card"] == {"colour": "lilac", "art": "waves"}
+    assert school["fan"].post(f"/communities/{cid}/settings", {"art": "plain"}).status_code == 403
+    old = school["fan"].get(f"/communities/{school['science']}").json()["card"]  # made before there were cards
+    assert old == school["teacher"].get(f"/communities/{school['science']}").json()["card"] and old["colour"] and old["art"]
+
+
+def test_the_top_of_a_post(school):
+    of = {i["community_id"]: i for i in school["fan"].get("/posts").json()["items"]}
+    assert of[school["science"]]["card"] == school["fan"].get(f"/communities/{school['science']}").json()["card"]
+    assert "photo_at" not in of[school["science"]]
+
+
+def test_the_numbers_beside_a_hashtag(school):
+    from datetime import timedelta
+
+    from smartcloud.communities.api import _now
+    db = school["be"].db
+    kept = db.collection("summaries").document("hashtags")
+    kept.delete()
+    ref = db.collection("publications").document(school["sci"]["id"])
+    before = ref.get().to_dict()
+    ref.update({"hashtags": ["numbers test"], "file_views": {"f0": 12}, "published_at": _now() - timedelta(days=2)})
+    try:
+        got = school["fan"].get("/hashtags/numbers").json()["tags"]["numbers test"]
+        assert got["posts"] == 1 and got["people"] == 1 and got["reach"] == 12 and len(got["week"]) == 7 and sum(got["week"]) == 1
+        assert got["week"][4] == 1  # two days ago; today is the last one
+        ref.update({"file_views": {"f0": 99}})
+        assert school["fan"].get("/hashtags/numbers").json()["tags"]["numbers test"]["reach"] == 12  # kept for a while
+    finally:
+        ref.update({k: before.get(k) for k in ("hashtags", "file_views", "published_at")})
+        kept.delete()
+
+
 def test_poster(school):
     cid, t, url = school["science"], school["teacher"], "/v1/c/communities/{}/poster"
     assert t.get(f"/communities/{cid}").json()["poster_at"] is None

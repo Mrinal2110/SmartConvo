@@ -186,6 +186,20 @@ def _remember(txn, ref, response: dict) -> dict:
 
 # ---------------------------------------------------------------- shapes
 
+# A community's card: a colour and a drawn background, chosen from these (round 4, 23 Dec). The phone draws both.
+CARD_COLOURS = ("rose", "apricot", "butter", "leaf", "sea", "sky", "lilac", "stone")
+CARD_ART = ("plain", "leaves", "books", "hills", "waves", "sums", "letters", "town", "stars")
+COLOUR_PATTERN = "^(" + "|".join(CARD_COLOURS) + ")$"
+ART_PATTERN = "^(" + "|".join(CARD_ART) + ")$"
+
+
+def card_of(cid: str, d: dict) -> dict:
+    """The card its owner chose. One made before there were cards has the same card every time, by its id."""
+    n = int(hashlib.sha256(cid.encode()).hexdigest()[:8], 16)
+    return {"colour": d.get("card_colour") or CARD_COLOURS[n % len(CARD_COLOURS)],
+            "art": d.get("card_art") or CARD_ART[1 + n // 8 % (len(CARD_ART) - 1)]}
+
+
 def community_out(cid: str, d: dict, following: bool | None = None) -> dict:
     out = {"id": cid, "handle": d["handle"] or d.get("username") or "", "personal": bool(d.get("personal")),
            "name": d["name"], "description": d.get("description", ""),
@@ -196,7 +210,7 @@ def community_out(cid: str, d: dict, following: bool | None = None) -> dict:
            "poster_at": _iso(d.get("poster_at")), "poster_ratio": d.get("poster_ratio"),
            # What readers may do with new posts here, and whether the owner has promised the right to share.
            "allow_ask": d.get("allow_ask", True), "allow_saving": bool(d.get("allow_saving")),
-           "rights_confirmed": bool(d.get("rights_confirmed_at"))}
+           "rights_confirmed": bool(d.get("rights_confirmed_at")), "card": card_of(cid, d)}
     if following is not None:
         out["following"] = following
     return out
@@ -320,6 +334,8 @@ class CommunityIn(BaseModel):
     name: str = Field(min_length=2, max_length=80)
     description: str = Field(default="", max_length=500)
     kind: str = Field(default="other", pattern=KIND_PATTERN)
+    colour: str | None = Field(default=None, pattern=COLOUR_PATTERN)
+    art: str | None = Field(default=None, pattern=ART_PATTERN)
     # Asked once when the community is made (round 3, 21 Dec), so a post needs only a description and files.
     role: str = Field(default="", max_length=80)    # who this person is in the group, e.g. "teacher"
     proof: str = Field(default="", max_length=200)  # official website or email, for staff to check
@@ -381,6 +397,7 @@ def create_community(body: CommunityIn, c: Caller = Depends(full_account)) -> di
                 "search_words": rules.search_words(name, handle), "owner_uid": c.uid, "admins": [], "kind": body.kind,
                 "verified": False, "followers": 0, "publications": 0, "reports": 0, "status": "active",
                 "created_at": now, "allow_ask": body.allow_ask, "allow_saving": body.allow_saving}
+        data.update({k: v for k, v in (("card_colour", body.colour), ("card_art", body.art)) if v})
         if body.rights_confirmed:
             data.update(rights_confirmed_at=now, rights_confirmed_by=c.uid)
         txn.set(handle_ref, {"community_id": cid, "created_at": now})
@@ -609,6 +626,18 @@ def _ensure_keywords(db) -> None:
     threading.Thread(target=run, daemon=True).start()
 
 
+def _post_top(db, cid: str) -> dict | None:
+    """What the round face at the top of a post needs: the community's card, or when the person's photo changed (none: the
+    phone writes their initials). None: the page or community isn't up."""
+    d = db.collection("communities").document(cid).get().to_dict() or {}
+    if d.get("status") != "active":
+        return None
+    if not d.get("personal"):
+        return {"card": card_of(cid, d)}
+    who = db.collection("users").document(d["owner_uid"]).get().to_dict() or {}
+    return {"photo_at": None if who.get("photo_hidden") else _iso(who.get("photo_at"))}
+
+
 @router.get("/posts")
 def posts_by_keyword(keywords: str = Query(default="", max_length=900),
                      before: str | None = Query(default=None, max_length=40),
@@ -640,16 +669,16 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
     nxt = _iso(raw[limit - 1].to_dict()["published_at"]) if len(raw) > limit else None
     raw = raw[:limit]
     items = []
-    active: dict[str, bool] = {}
+    tops: dict[str, dict | None] = {}
     for s in raw:
         d = s.to_dict()
-        cid = d["community_id"]
-        if cid not in active:
-            active[cid] = (db.collection("communities").document(cid).get().to_dict() or {}).get("status") == "active"
-        if not active[cid]:
+        if d["community_id"] not in tops:
+            tops[d["community_id"]] = _post_top(db, d["community_id"])
+        top = tops[d["community_id"]]
+        if top is None:
             continue  # hidden or removed community
         have = set(d.get("keywords") or [])
-        items.append(publication_out(s.id, d) | {"matched": [k for k in wanted if k in have]})
+        items.append(publication_out(s.id, d) | {"matched": [k for k in wanted if k in have]} | top)
     if free is not None:  # "locked": there is more, and it opens with the details
         seen = access.take_preview(db, c.uid, [i["id"] for i in items], free)
         shown = [i for i in items if i["id"] in seen]
@@ -660,8 +689,9 @@ def posts_by_keyword(keywords: str = Query(default="", max_length=900),
             have = set(d.get("keywords") or [])
             if d.get("status") != "ready" or (wanted and not have & set(wanted)):
                 continue
-            if (db.collection("communities").document(d["community_id"]).get().to_dict() or {}).get("status") == "active":
-                shown.append(publication_out(pid, d) | {"matched": [k for k in wanted if k in have]})
+            top = _post_top(db, d["community_id"])
+            if top is not None:
+                shown.append(publication_out(pid, d) | {"matched": [k for k in wanted if k in have]} | top)
         shown.sort(key=lambda i: i["published_at"] or "", reverse=True)
         return {"items": shown, "next_before": None, "locked": cut}
     return {"items": items, "next_before": nxt, "locked": False}
