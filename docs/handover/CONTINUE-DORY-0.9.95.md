@@ -43,7 +43,7 @@ Nothing goes live from a push. "Deploy DoRe backend", "Deploy DoRe Console" and 
 The last one can offer the app to testers.
 
 ### Only designed: what the app doesn't have yet
-The final design is `design/app/clickable-design.html`. The app was built from the older round 2
+The newest design is `design/app/clickable-design.html` (round 4, still under review). The app was built from the older round 2
 (`design/app/earlier/04-round-2-built-in-the-app.html`). Still to build, after the owner says so:
 
 1. **New person:** sign in with Google or Facebook, one details page (mobile number optional), at least 7 hashtags, Home.

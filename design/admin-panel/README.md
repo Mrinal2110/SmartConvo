@@ -1,9 +1,13 @@
 # Admin panel redesign
 
-**23 December:** the panel is live, and `clickable-design.html` is now round 2, which adds the "List speed" slider
+**Newest, 23 December:** `clickable-design.html` is now round 3: one-line rows, tabs, use against the caps, posting as Dory, and ticks
+that people apply for. Bru approved its look. It is **not built**, and the live panel is still round 2 (`earlier-design-2.html`).
+The notes below were written for the rounds before it.
+
+**23 December:** the panel is live, and `earlier-design-2.html` is round 2, which adds the "List speed" slider
 for hashtags. The design before it is `earlier-design.html`. The notes below are from 22 December.
 
-`clickable-design.html` is the design Bru approved on 22 Dec: open it in a browser, everything in it is made up.
+`earlier-design.html` is the design Bru approved on 22 Dec: open it in a browser, everything in it is made up.
 The real panel built from it is in `console/` (how to run it is in `console/README.md`).
 
 ## Done

@@ -1,8 +1,11 @@
 # The app design
 
-**`clickable-design.html` is the final design of 23 December 2026.** Download it and open it in a browser. Everything in it is
-made up. It joins the rolling hashtag page (13) and the new person's sign-in (14). Bru approved both on 23 December. The app was
-built from 04, so the newer parts are only designed.
+**`clickable-design.html` is round 4 of 23 December 2026, the newest design.** Download it and open it in a browser. Everything in it
+is made up. Bru is still reviewing it, and it is **only designed**: the app on main was built from 04.
+
+New in round 4: round icon buttons and a new pill, a hashtag page with two tabs, Community behind the # in the pill with cards the
+owner colours, one box for code, linked folders, a sign-in page with words only, a small bookmark, profile pictures on posts, simple
+comments, and Report under the three dots of a post. Removed: voice settings, Clear chats, Doubts and Questions.
 
 `earlier/` holds every step, so the choices can be followed:
 
@@ -21,6 +24,7 @@ built from 04, so the newer parts are only designed.
 | `11-first-picks-1`, `12-first-picks-2` | First hashtags for a new person. Replaced by 14 |
 | `13-rolling-hashtag` | The round # that rolls, three tabs, numbers, no downloads |
 | `14-first-picks-3` | Sign in, one details page, 7 hashtags, Home |
+| `15-final-23-december` | Joined 13 and 14. Approved on 23 December, then replaced by round 4 |
 | `home-page-only` | Only Home from 10, without the side menus |
 
-`checks/` holds the browser checks (Playwright). Run one with `node hashtag-page.js`, and add `dark` for the dark look.
+`checks/` holds the browser checks (Playwright). They were written for 13 to 15 and are not updated for round 4. Run one with `node hashtag-page.js`, and add `dark` for the dark look.
