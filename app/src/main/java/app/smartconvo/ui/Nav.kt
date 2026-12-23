@@ -172,10 +172,11 @@ fun MainScreen(vm: AppViewModel) {
                             // A bookmark says "Added" in the bar while Home and the bar are what is on screen.
                             val homeUp = HOME_DECK && !typing && pager.settledPage == TAB_HOME && BehindPanel.open == 0 && Covered.list.isEmpty()
                             androidx.compose.runtime.DisposableEffect(homeUp) { DockFilter.onHome = homeUp; onDispose { DockFilter.onHome = false } }
+                            LaunchedEffect(pager.settledPage) { DockFilter.front = pager.settledPage == TAB_HOME }
                             if (vm.busy) LaunchHold(Modifier.align(Alignment.Center))
                             else if (vm.loadError != null) LoadFailed(vm.loadError!!, Modifier.align(Alignment.Center)) { vm.retryOpen() }
                             // Swipe left and right between the places; lists inside scroll first.
-                            else HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { places[it] }) { page ->
+                            else HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, userScrollEnabled = !DockFilter.covered, key = { places[it] }) { page ->
                                 when (page) {
                                     TAB_SPACE -> Box(Modifier.fillMaxSize().statusBarsPadding()) { SpaceScreen(vm, onOpen = { push(readDest(vm, it)) }) }
                                     TAB_COMMUNITY -> Box(Modifier.fillMaxSize().statusBarsPadding()) { app.smartconvo.communities.CommunitiesEntry.Screen(host) }

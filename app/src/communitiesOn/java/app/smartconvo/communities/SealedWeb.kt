@@ -75,6 +75,8 @@ internal class SealedWeb(
     /** Python says so in the page's title once its code has ended. */
     val finished: Boolean get() = !over && web.title == "Python done"
 
+    /** The page has every touch on it from the first one, so the list it stands in never takes a swipe away. */
+    var holds = false
     var big = false
         set(value) { if (field != value) { field = value; requestLayout() } }
     /** How tall the page wants to be, in pixels of this view. It only grows, so the preview doesn't jump. */
@@ -241,7 +243,16 @@ internal class SealedWeb(
         web.translationX = w * (1 - scale) / 2
     }
 
-    override fun onInterceptTouchEvent(e: android.view.MotionEvent) = !big
+    override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (holds && e.actionMasked == android.view.MotionEvent.ACTION_DOWN) parent?.requestDisallowInterceptTouchEvent(true)
+        return !big
+    }
+
+    /** How far down the view the field being typed in ends, 0 to 1, or null when nothing is being typed in. */
+    fun fieldEnd(tell: (Float?) -> Unit) {
+        if (over) return tell(null)
+        web.evaluateJavascript("(()=>{const e=document.activeElement,v=visualViewport;if(!e||e===document.body||!v)return null;return (e.getBoundingClientRect().bottom-v.offsetTop)/v.height})()") { tell(it.toFloatOrNull()) }
+    }
 
     fun close() {
         if (over) return

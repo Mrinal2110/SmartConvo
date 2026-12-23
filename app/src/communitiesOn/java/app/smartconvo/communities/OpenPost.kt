@@ -142,7 +142,11 @@ internal object OpenHere {
     @Composable
     fun Sheet(host: CommunitiesHost, p: Publication) {
         var reporting by remember { mutableStateOf(false) }
-        app.smartconvo.ui.Cover { OpenPost(host, p, file, open = { r, a -> host.open(r, a) }, onReport = { reporting = true }) { post = null } }
+        val code = filesOf(p).firstOrNull { it.index == file }?.let { runsCode(endingOf(it.mime)) } == true
+        app.smartconvo.ui.Cover {
+            if (code) CodeCover(host, p, file, onFile = { file = it.index }, onReport = { reporting = true }) { post = null }
+            else OpenPost(host, p, file, open = { r, a -> host.open(r, a) }, onReport = { reporting = true }, onCode = { file = it }) { post = null }
+        }
         if (reporting) ReportPost(p) { reporting = false }
     }
 }
@@ -163,7 +167,7 @@ internal fun whatItIs(kind: String, f: PostFile, open: OpenedFile?): String = wh
  * it is the same view, so nothing starts again. It opens over the whole app, on file [start].
  */
 @Composable
-internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open: (route: String, arg: String) -> Unit, onReport: (() -> Unit)? = null, onClose: () -> Unit) {
+internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open: (route: String, arg: String) -> Unit, onReport: (() -> Unit)? = null, onCode: ((Int) -> Unit)? = null, onClose: () -> Unit) {
     val p = Seen.publications[post.id] ?: post // the newest known, so a file deleted here shows as gone at once
     val files = filesOf(p)
     var at by remember(p.id) { mutableIntStateOf(start) }
@@ -251,7 +255,10 @@ internal fun OpenPost(host: CommunitiesHost, post: Publication, start: Int, open
                     }
                     Spacer(Modifier.fillMaxWidth().height(SMALL_HIGH).onPlaced { slotPx = it.positionInParent().y.toInt() })
                     if (paged) PageNumber(file, Modifier.padding(top = 4.dp))
-                    if (files.size > 1) OtherFiles(host, p, files, f) { at = it }
+                    if (files.size > 1) OtherFiles(host, p, files, f) { i ->
+                        // A code pin runs on its own full screen, never in this sheet.
+                        if (onCode != null && isCodePin(p) && files.any { it.index == i && runsCode(endingOf(it.mime)) }) onCode(i) else at = i
+                    }
                     Downloads.problems["${p.id}|${f.index}"]?.let { Text(it, fontSize = 13.ds, color = Danger, modifier = Modifier.padding(horizontal = 18.dp).padding(top = 8.dp)) }
                     if (onReport != null) About(p) // on Home the post itself says it
                     Maker(p, f, Modifier.padding(horizontal = 18.dp), { talking = true }) { r, a -> close { open(r, a) } }
@@ -400,7 +407,7 @@ private fun Maker(p: Publication, f: PostFile, modifier: Modifier, onComments: (
 }
 
 /** The person or the community behind a post: their own line, and whether I follow them (null: not known yet). */
-private class MakerOf(val p: Publication) {
+internal class MakerOf(val p: Publication) {
     var about by mutableStateOf(Seen.communities[p.communityId]?.description.orEmpty())
     var following by mutableStateOf(Seen.communities[p.communityId]?.following)
     var mine by mutableStateOf(Seen.communities[p.communityId]?.isAdmin == true)

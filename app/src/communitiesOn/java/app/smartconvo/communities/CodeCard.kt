@@ -1,0 +1,538 @@
+package app.smartconvo.communities
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.view.View
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.smartconvo.R
+import app.smartconvo.ui.Bg
+import app.smartconvo.ui.Card
+import app.smartconvo.ui.Card2
+import app.smartconvo.ui.CommunitiesHost
+import app.smartconvo.ui.DockFilter
+import app.smartconvo.ui.Line
+import app.smartconvo.ui.LocalReduceMotion
+import app.smartconvo.ui.Muted
+import app.smartconvo.ui.OnPill
+import app.smartconvo.ui.Pill
+import app.smartconvo.ui.TextHi
+import app.smartconvo.ui.ds
+import app.smartconvo.ui.pressable
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+
+/*
+ * A code pin on Home (Mrinal, 23 Dec). In the feed it is a file's row in glass. A tap opens it like a theatre curtain: the
+ * code already stands behind it at its full-screen size, and only the opening gets bigger or smaller. The code never changes
+ * size, moves inside or fades, so it never starts again. The arrows open the curtain all the way, the black cross closes it,
+ * and the last one waits as it was left.
+ */
+
+/** The row, how far the curtain opens on Home, and the strip under the code on the full screen. */
+private val ROW = 66.dp
+private val SHOW = 360.dp
+private val FOOT = 96.dp
+private const val CORNER = 16f
+
+/** Soft, without a bounce, about half a second. A new target bends the movement and never restarts it. */
+private fun <T> curtain(near: T, still: Boolean): AnimationSpec<T> = if (still) snap() else spring(1f, 225f, near)
+
+/** One code pin that runs, or waits behind its closed curtain. */
+internal class CodeRun(val p: Publication, start: PostFile, rowPx: Float) {
+    var f by mutableStateOf(start); private set
+    var file by mutableStateOf(opened(start)); private set
+    /** The curtain is open, or on its way. */
+    var on by mutableStateOf(false)
+    var full by mutableStateOf(false)
+    /** Tapped, and the code isn't there yet. */
+    var waiting by mutableStateOf(true)
+    /** The page has drawn itself. */
+    var there by mutableStateOf(false)
+    /** The row and what is open under it, in pixels; and how far it is on its way to the full screen. */
+    val high = Animatable(rowPx)
+    val grown = Animatable(0f)
+    /** Where its row stands on the screen. */
+    var at: LayoutCoordinates? = null
+    /** How far the row was from the top when it went to the full screen. */
+    var lift by mutableStateOf(0f)
+    /** How far the full screen is pushed up, so the keyboard doesn't cover what is being typed. */
+    var pan by mutableStateOf(0f)
+    var turn = 0
+    var loading: Job? = null
+
+    private fun opened(f: PostFile) = OpenedFile("${p.id}|${f.index}", endingOf(f.mime)) { kind -> Alarm.ring(p.id, f.index, kind) }
+    fun change(to: PostFile) { file.close(); f = to; there = false; file = opened(to) }
+    fun rowY(): Float? = at?.takeIf { it.isAttached }?.positionInRoot()?.y
+    fun close() { loading?.cancel(); file.close() }
+
+    /** Reads the code and waits until it is drawn, so the curtain never opens on an empty stage. */
+    suspend fun load(context: Context, measurer: TextMeasurer, density: Density, host: CommunitiesHost) {
+        val now = file
+        now.open(context, measurer, density, { FileBytes.supplies(context, p.id, f.index, it) }) { FileBytes.of(host, p, f) }
+        if (now.shown == null) return
+        withTimeoutOrNull(DRAWN_BY) { snapshotFlow { there || now.problem != null }.first { it } }
+    }
+    private companion object { const val DRAWN_BY = 1_500L }
+}
+
+/** Home's one stage: the code pin that is open, or the last one, and the one closing behind it. */
+internal class CodeStage(private val scope: CoroutineScope, private val list: LazyListState) {
+    var now by mutableStateOf<CodeRun?>(null); private set
+    private var leaving by mutableStateOf<CodeRun?>(null)
+    private var keeper: Job? = null
+
+    // Home's measures, in pixels. A code pin keeps the ones it opened with.
+    var wide by mutableStateOf(0)
+    var tall by mutableStateOf(0)
+    var top by mutableStateOf(0)
+    var foot by mutableStateOf(0)
+    var headLow = 0f
+    var still = false
+    lateinit var density: Density
+    lateinit var load: suspend (CodeRun) -> Unit
+
+    val rowPx get() = with(density) { ROW.toPx() }
+    /** The code's one size, for as long as it runs. */
+    val codeHigh get() = (tall - top - foot - with(density) { (ROW + FOOT).toPx() }).roundToInt().coerceAtLeast(1)
+
+    /** The phone was turned: only then does an open code pin get a new size. */
+    fun sized(w: Int, h: Int) {
+        val turned = wide != 0 && w != wide
+        wide = w; tall = h
+        val r = now?.takeIf { it.on } ?: return
+        if (turned) scope.launch {
+            r.high.snapTo(rowPx + showPx(r)); r.grown.snapTo(if (r.full) 1f else 0f)
+            repeat(3) { withFrameNanos {} }
+            if (r.full) r.rowY()?.let { r.lift = it - top }
+        }
+    }
+
+    /** Brings the field being typed in above the keyboard: Home scrolls a little, the full screen is pushed up. */
+    suspend fun clearKeyboard(r: CodeRun, hidden: Float) {
+        if (r.full) { r.pan += hidden; return }
+        list.animateScrollBy(hidden, tween(180))
+    }
+
+    val full get() = now?.full == true
+    val grown get() = now?.grown?.value ?: 0f
+    fun of(id: String): CodeRun? = now?.takeIf { it.p.id == id } ?: leaving?.takeIf { it.p.id == id }
+    private fun showPx(r: CodeRun) = minOf(with(density) { (if (r.file.problem != null) 150.dp else SHOW).toPx() }, codeHigh.toFloat())
+    /** How far the curtain is open on Home, 0 to 1. */
+    fun open01(r: CodeRun) = ((r.high.value - rowPx) / showPx(r)).coerceIn(0f, 1f)
+
+    /** The whole row was tapped: open it, or close it. */
+    fun tap(p: Publication, f: PostFile) {
+        val was = now
+        if (was?.p?.id == p.id) {
+            if (was.waiting) { was.close(); now = null } else if (was.on) { if (!was.full) shut() } else if (was.file.shown == null) { drop(was); begin(p, f) } else raise(was)
+            return
+        }
+        if (was != null) {
+            leaving?.close()
+            leaving = was.takeIf { it.high.value > rowPx }
+            if (leaving == null) was.close() else lower(was) { if (leaving === was) { leaving = null; was.close() } }
+        }
+        begin(p, f)
+    }
+
+    private fun begin(p: Publication, f: PostFile) {
+        val r = CodeRun(p, f, rowPx); now = r
+        r.loading = scope.launch { load(r); r.waiting = false; if (now === r) raise(r) }
+    }
+
+    /** Another code file of the same post, in the same place. */
+    fun change(f: PostFile) {
+        val r = now ?: return
+        if (r.f.index == f.index) return
+        r.loading?.cancel(); r.change(f)
+        r.loading = scope.launch { load(r) }
+    }
+
+    private fun raise(r: CodeRun) {
+        r.on = true
+        val to = rowPx + showPx(r)
+        // The row stays under the finger, and is lifted only when the open card wouldn't fit above the bar.
+        val y = r.rowY()
+        if (y != null) {
+            val over = y + to - (tall - with(density) { 96.dp.toPx() })
+            keep(r, y, if (over > 0) maxOf(minOf(headLow + with(density) { 10.dp.toPx() }, y), y - over) else y)
+        }
+        move(r, to, 0f) {}
+    }
+
+    private fun lower(r: CodeRun, end: () -> Unit) { r.on = false; r.full = false; move(r, rowPx, 0f, end) }
+
+    fun shut() {
+        val r = now?.takeIf { it.on } ?: return
+        if (!r.full && r.grown.value == 0f) r.rowY()?.let { keep(r, it, it) }
+        lower(r) {}
+    }
+
+    fun fill() {
+        val r = now?.takeIf { it.on && !it.full } ?: return
+        keeper?.cancel()
+        if (r.grown.value == 0f) r.lift = (r.rowY() ?: return) - top
+        r.full = true
+        move(r, r.high.targetValue, 1f) {}
+    }
+
+    fun back() {
+        val r = now?.takeIf { it.full } ?: return
+        r.full = false
+        move(r, r.high.targetValue, 0f) {}
+    }
+
+    private fun move(r: CodeRun, high: Float, grown: Float, end: () -> Unit) {
+        val turn = ++r.turn
+        scope.launch {
+            coroutineScope {
+                launch { r.high.animateTo(high, curtain(0.5f, still)) }
+                launch { r.grown.animateTo(grown, curtain(0.001f, still)) }
+            }
+            if (turn == r.turn) end()
+        }
+    }
+
+    /** Holds the row where it is, or brings it to [to], while the cards around it change. A finger on Home always wins. */
+    private fun keep(r: CodeRun, from: Float, to: Float) {
+        keeper?.cancel()
+        keeper = scope.launch {
+            list.scroll {
+                fun aim(y: Float) { r.rowY()?.let { if (kotlin.math.abs(it - y) > 0.5f) scrollBy(it - y) } }
+                if (from != to) animate(from, to, animationSpec = curtain(0.5f, still)) { y, _ -> aim(y) }
+                do { withFrameNanos {}; aim(to) } while (r.high.isRunning || leaving?.high?.isRunning == true)
+            }
+        }
+    }
+
+    /** Whether [at], on Home, is on the open card. */
+    fun covers(at: Offset): Boolean {
+        val r = now?.takeIf { it.on } ?: return false
+        if (r.full) return true
+        val y = r.rowY() ?: return false
+        return at.y in y..(y + r.high.value)
+    }
+
+    /** The posts on Home changed. A code pin whose post is gone goes with it. */
+    fun onHome(ids: Set<String>) { if (now?.p?.id?.let { it !in ids } == true || leaving?.p?.id?.let { it !in ids } == true) clear() }
+
+    private fun drop(r: CodeRun) { r.close(); if (now === r) now = null }
+    fun clear() { now?.close(); leaving?.close(); now = null; leaving = null }
+}
+
+/** A code pin's place in its post: the glass row, and what is open under it. */
+@Composable
+internal fun CodeCard(stage: CodeStage, p: Publication, f: PostFile, awake: Boolean, onTap: () -> Unit, foot: @Composable (CodeRun) -> Unit) {
+    val r = stage.of(p.id)
+    // Its row may scroll away; the code stays as it was left.
+    val pins = LocalPinnableContainer.current
+    DisposableEffect(pins, r != null) { val held = if (r != null) pins?.pin() else null; onDispose { held?.release() } }
+    val line = Line
+    val pan by animateFloatAsState(if (r?.full == true) r.pan else 0f, tween(180), label = "pan")
+    fun open(): Float = if (r == null) 0f else stage.open01(r)
+    Box(
+        Modifier.padding(top = 4.dp, bottom = 6.dp).fillMaxWidth().onGloballyPositioned { r?.at = it }.layout { m, c ->
+            val row = ROW.roundToPx()
+            val high = r?.high?.value?.roundToInt() ?: row
+            val g = r?.grown?.value ?: 0f
+            val side = (stage.wide - c.maxWidth) / 2f * open()
+            val card = m.measure(Constraints.fixed((c.maxWidth + 2 * side).roundToInt(), lerp(high.toFloat(), (stage.tall - stage.top).toFloat(), g).roundToInt().coerceAtLeast(row)))
+            layout(c.maxWidth, high) { card.place(-side.roundToInt(), -((r?.lift ?: 0f) * g + pan).roundToInt()) }
+        }.graphicsLayer { shape = RoundedCornerShape((CORNER * (1 - open())).dp); clip = true }.background(Card)
+            .drawWithContent {
+                drawContent()
+                val k = 1 - open()
+                if (k > 0f) drawRoundRect(line, Offset(0.5f, 0.5f), Size(size.width - 1, size.height - 1), CornerRadius(CORNER * k * density), Stroke(1.dp.toPx()))
+            },
+    ) {
+        // All of this has its own size and stands still on the screen while the card's edges move over it.
+        @Composable
+        fun Behind(y: Int, high: Int, content: @Composable () -> Unit) = Box(Modifier.layout { m, c ->
+            val b = m.measure(Constraints.fixed(stage.wide, high.coerceAtLeast(0)))
+            layout(c.maxWidth, c.maxHeight) { b.place(-((stage.wide - c.maxWidth) / 2f).roundToInt(), y) }
+        }) { content() }
+        val rowPx = with(LocalDensity.current) { ROW.roundToPx() }
+        if (r != null) {
+            // Taken once: nothing but turning the phone may change the code's size, not even the keyboard.
+            val high = remember(r, stage.wide) { stage.codeHigh }
+            Behind(rowPx, high) { Code(r, awake && (r.on || r.high.isRunning)) { stage.clearKeyboard(r, it) } }
+            if (r.full || r.grown.value > 0f) Behind(rowPx + high, stage.tall - stage.top - rowPx - high) { foot(r) }
+        }
+        GlassRow(p, r?.f ?: f, r?.on == true, r?.waiting == true, onTap) {
+            RowIcon(if (r?.full == true) R.drawable.nk_shrink else R.drawable.nk_full, if (r?.full == true) "Back to Home" else "Full screen", false) { if (stage.full) stage.back() else stage.fill() }
+            RowIcon(R.drawable.nk_close, "Close ${(r?.f ?: f).name}", true) { stage.shut() }
+        }
+    }
+}
+
+/** The running code at its one size, or the reason it can't run. */
+@Composable
+private fun Code(r: CodeRun, awake: Boolean, clearKeyboard: suspend (Float) -> Unit) {
+    val file = r.file
+    val shown = file.shown as? Shown.Live
+    Box(Modifier.fillMaxSize().background(Card2), contentAlignment = Alignment.TopCenter) {
+        if (shown == null) file.problem.let { why ->
+            if (why != null) Text(why, fontSize = 15.ds, lineHeight = 21.ds, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 34.dp, vertical = 44.dp))
+            else Box(Modifier.padding(top = 60.dp)) { Spinner() }
+        } else key(shown) {
+            var stopped by remember { mutableStateOf(false) }
+            var box by remember { mutableStateOf<SealedWeb?>(null) }
+            var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            // The page's size never follows the keyboard, so what is typed in is brought above it instead.
+            val density = LocalDensity.current
+            val keys = WindowInsets.ime
+            val typing by remember(density) { derivedStateOf { keys.getBottom(density) > 0 } }
+            LaunchedEffect(typing && awake, box) {
+                val b = box
+                if (!typing || !awake || b == null) { r.pan = 0f; return@LaunchedEffect }
+                while (true) {
+                    delay(300)
+                    val end = suspendCancellableCoroutine<Float?> { c -> b.fieldEnd { if (c.isActive) c.resume(it) } } ?: continue
+                    val c = at?.takeIf { it.isAttached } ?: continue
+                    val hidden = c.positionInRoot().y + c.size.height * end.coerceIn(0f, 1f) + with(density) { 12.dp.toPx() } - (c.findRootCoordinates().size.height - keys.getBottom(density))
+                    if (b.hasFocus() && hidden > 1f) clearKeyboard(hidden)
+                }
+            }
+            val owner = LocalLifecycleOwner.current
+            DisposableEffect(owner) {
+                val look = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) stopped = true else if (e == Lifecycle.Event.ON_START) stopped = false }
+                owner.lifecycle.addObserver(look)
+                onDispose { owner.lifecycle.removeObserver(look) }
+            }
+            AndroidView(
+                factory = { c -> SealedWeb(c, shown.page, shown.supplies, opened = { r.there = true }, stopped = file::stopped).also { it.big = true; it.holds = true; box = it } },
+                // Code nobody can see is paused, and can't be reached by a screen reader or the keyboard.
+                update = {
+                    it.sleep(r.there && (stopped || !awake))
+                    it.importantForAccessibility = if (awake) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    if (!awake && it.hasFocus()) it.clearFocus()
+                },
+                onRelease = { it.close() }, modifier = Modifier.fillMaxSize().onGloballyPositioned { at = it }.semantics { contentDescription = "${r.f.name}, running" },
+            )
+        }
+    }
+}
+
+/** A code pin's name over a soft copy of its picture. The whole row is the button. */
+@Composable
+private fun GlassRow(p: Publication, f: PostFile, on: Boolean, waiting: Boolean, onTap: () -> Unit, buttons: @Composable () -> Unit) {
+    val still = LocalReduceMotion.current
+    var soft by remember(p.id) { mutableStateOf<ImageBitmap?>(null) }
+    if (p.hasCover) LaunchedEffect(p.id) {
+        // Shrunk to a few dots and drawn big again: the same soft look on every phone, at no cost.
+        soft = runCatching { Seen.cover(p.id, 100, 130)?.asAndroidBitmap()?.let { b -> Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(b, 48, 64, true), 9, 12, true).asImageBitmap() } }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+    }
+    val glass = Card
+    val dark = glass.luminance() < 0.5f
+    val seen by animateFloatAsState(if (on) 1f else 0f, tween(if (still) 0 else 180), label = "buttons")
+    Box(Modifier.fillMaxWidth().height(ROW).clip(RoundedCornerShape(0.dp))) {
+        soft?.let { Image(it, null, Modifier.fillMaxSize(), alignment = Alignment.Center, contentScale = ContentScale.FillWidth, colorFilter = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.3f) }) }, filterQuality = FilterQuality.Medium) }
+        Row(
+            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(glass.copy(alpha = 0.8f), glass.copy(alpha = 0.68f))))
+                .drawWithContent { drawContent(); drawRect(Color.White.copy(alpha = if (dark) 0.2f else 0.45f), Offset.Zero, Size(size.width, 1.dp.toPx())) }
+                .pressable(label = if (on) "Close ${f.name}" else "Open ${f.name}", onClick = onTap).semantics { stateDescription = if (on) "Open" else if (waiting) "Opening" else "Closed" }
+                .padding(start = 9.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MiniPicture(p, f)
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
+                Text(f.name, fontFamily = app.smartconvo.ui.Headline, fontWeight = FontWeight.Bold, fontSize = 18.ds, lineHeight = 20.ds, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val files = filesOf(p).size
+                Text(if (files > 1) "Code pin, $files files" else "Code pin", fontSize = 13.ds, lineHeight = 17.ds, color = TextHi.copy(alpha = 0.82f), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+            }
+            if (waiting) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(18.dp), color = TextHi, strokeWidth = 2.dp) }
+            else if (on || seen > 0f) Row(Modifier.graphicsLayer { alpha = seen }) { buttons() }
+        }
+    }
+}
+
+@Composable
+private fun RowIcon(icon: Int, label: String, black: Boolean, onClick: () -> Unit) = Box(
+    Modifier.size(44.dp).clip(CircleShape).background(if (black) Pill else Color.Transparent).pressable(label = label, onClick = onClick).semantics { contentDescription = label },
+    contentAlignment = Alignment.Center,
+) { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (black) OnPill else TextHi) }
+
+/** Under the code on the full screen: who made it, the post's other files, Follow, and what can be done with the post. */
+@Composable
+internal fun CodeFoot(p: Publication, now: PostFile, about: Boolean, open: (String, String) -> Unit, onFile: (PostFile) -> Unit, more: @Composable () -> Unit = {}, actions: @Composable () -> Unit) {
+    val maker = remember(p.id) { MakerOf(p) }
+    LaunchedEffect(maker) { maker.load() }
+    val scope = rememberCoroutineScope()
+    val line = Line
+    Column(Modifier.fillMaxSize().background(Bg).drawWithContent { drawContent(); drawRect(line, Offset.Zero, Size(size.width, 1.dp.toPx())) }.padding(horizontal = 14.dp)) {
+        Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val others = filesOf(p).filter { !it.gone && it.index != now.index }
+            Column(Modifier.then(if (others.isEmpty()) Modifier.weight(1f) else Modifier.widthIn(max = 150.dp)).pressable(label = "Open ${p.byline}") {
+                if (p.personal && p.communityHandle.isNotBlank()) open("person", p.communityHandle) else if (!p.personal) open("community", p.communityId)
+            }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.byline, fontSize = 14.ds, lineHeight = 19.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Verified(p.verified)
+                }
+                if (about && p.description.isNotBlank()) Text(p.description, fontSize = 12.5.ds, lineHeight = 17.ds, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else maker.problem?.let { Text(it, fontSize = 12.5.ds, lineHeight = 17.ds, color = app.smartconvo.ui.Danger, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            if (others.isNotEmpty()) Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                others.forEach { x ->
+                    Box(Modifier.height(44.dp).pressable(label = "Open ${x.name}") { onFile(x) }, contentAlignment = Alignment.Center) {
+                        Text(x.name, fontSize = 13.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clip(CircleShape).background(Card2).padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 180.dp))
+                    }
+                }
+            }
+            if (!maker.mine) maker.following?.let { on ->
+                Box(Modifier.height(38.dp).widthIn(min = 76.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Card2 else Pill)
+                    .pressable(label = if (on) "Stop following ${p.byline}" else "Follow ${p.byline}") { scope.launch { maker.toggle() } }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
+                    Text(if (on) "Following" else "Follow", fontSize = 13.5.ds, fontWeight = FontWeight.Bold, color = if (on) TextHi else OnPill)
+                }
+            }
+            more()
+        }
+        actions()
+    }
+}
+
+/**
+ * A code pin opened from anywhere but Home: a profile, a community, search or an alert. The same full screen as on Home, which
+ * comes up from the bottom in one movement and goes the same way.
+ */
+@Composable
+internal fun CodeCover(host: CommunitiesHost, p: Publication, start: Int, onFile: (PostFile) -> Unit, onReport: () -> Unit, onClose: () -> Unit) {
+    val still = LocalReduceMotion.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val context = LocalContext.current
+    val measurer = rememberTextMeasurer(0)
+    val files = filesOf(p)
+    val r = remember(p.id) { CodeRun(p, files.firstOrNull { it.index == start } ?: files.first(), 0f) }
+    val down = remember { Animatable(if (still) 0f else 1f) }
+    var leaving by remember { mutableStateOf(false) }
+    var talking by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { down.animateTo(0f, curtain(0.001f, still)) }
+    LaunchedEffect(r.file) {
+        r.waiting = true; r.load(context, measurer, density, host); r.waiting = false
+        if (r.file.shown != null) runCatching { Api.view(p.id, r.f.index) }
+    }
+    DisposableEffect(r) { onDispose { r.close() } }
+    fun close(then: () -> Unit = {}) {
+        if (leaving) return
+        leaving = true; then()
+        scope.launch { down.animateTo(1f, curtain(0.01f, still)); onClose() }
+    }
+    app.smartconvo.ui.BackSwipe(onSwipe = { if (!still && !leaving) down.snapTo(it * 0.4f) }, onCancel = { down.animateTo(0f, tween(200)) }) { close() }
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val low = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { translationY = down.value * size.height }.background(Bg).semantics { paneTitle = r.f.name }) {
+        val high = remember(maxWidth) { maxHeight - top - low - ROW - FOOT }
+        val pan by animateFloatAsState(r.pan, tween(180), label = "pan")
+        Column(Modifier.fillMaxSize().padding(top = top).graphicsLayer { translationY = -pan }) {
+            GlassRow(p, r.f, true, r.waiting, {}) { RowIcon(R.drawable.nk_close, "Close ${r.f.name}", true) { close() } }
+            Box(Modifier.fillMaxWidth().height(high)) { Code(r, true) { r.pan += it } }
+            CodeFoot(p, r.f, true, { route, arg -> close { host.open(route, arg) } }, { x -> if (runsCode(endingOf(x.mime))) r.change(x) else onFile(x) }, { PostDots(p, onReport) }) {
+                Row(Modifier.offset(x = (-9).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { AwayActions(p, { talking = true }) { sharing = true } }
+            }
+        }
+    }
+    if (talking) CommentsPanel(p) { talking = false }
+    if (sharing) SharePanel(p) { sharing = false }
+}

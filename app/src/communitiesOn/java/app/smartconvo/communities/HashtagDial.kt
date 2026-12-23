@@ -319,20 +319,22 @@ private suspend fun AwaitPointerEventScope.touch(id: PointerId, from: Offset): T
 } catch (_: PointerEventTimeoutCancellationException) { Touch.HOLD }
 
 /**
- * The touches on both sides of the posts. [tap] gets where a short tap was and which side; [open] opens the list there;
+ * The touches on both sides of the posts, but not where something else is [taken] up. [tap] gets where a short tap was and which side; [open] opens the list there;
  * [pick] gets the hashtag the finger let go on.
  */
 internal fun Modifier.sideGestures(
-    dial: DialState, list: LazyListState, tap: (Offset, Boolean) -> Unit, open: (Boolean, Float) -> Unit, pick: (String) -> Unit,
+    dial: DialState, list: LazyListState, taken: (Offset) -> Boolean, tap: (Offset, Boolean) -> Unit, open: (Boolean, Float) -> Unit, pick: (String) -> Unit,
 ): Modifier = composed {
     val haptic = LocalHapticFeedback.current
     val onTap by rememberUpdatedState(tap)
+    val onTaken by rememberUpdatedState(taken)
     val onOpen by rememberUpdatedState(open)
     val onPick by rememberUpdatedState(pick)
     pointerInput(dial, list) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val left = down.position.x < SIDE.toPx()
+            if (onTaken(down.position)) return@awaitEachGesture // an open code pin reaches over the sides
             // A touch that stops a moving page is only that.
             if ((!left && down.position.x < size.width - SIDE.toPx()) || list.isScrollInProgress || dial.tags != null) return@awaitEachGesture
             when (touch(down.id, down.position)) {

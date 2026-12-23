@@ -82,6 +82,8 @@ internal object DockFilter {
     var covered by mutableStateOf(false)
     /** Home is on screen with the bar, so a bookmark can say its word there. */
     var onHome = false
+    /** Home is the place that is open, not only kept ready beside another one. */
+    var front by mutableStateOf(true)
     /** A bookmark's word: true "Added", false "Removed". The number tells two in a row apart. */
     var word by mutableStateOf<Pair<Int, Boolean>?>(null)
         private set

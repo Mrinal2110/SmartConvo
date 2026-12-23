@@ -6,6 +6,7 @@ out=app/build/outputs/apk
 if [ "$1" = opens ]; then bash .github/scripts/smoke-launch.sh "$(ls $out/release/*.apk | head -1)"; exit; fi
 adb install -r "$(ls $out/debug/*.apk | head -1)" && adb install -r "$(ls $out/androidTest/debug/*.apk | head -1)" || exit 1
 adb logcat -G 16M; adb logcat -c
+for s in window_animation transition_animation animator_duration; do adb shell settings put global ${s}_scale 1; done # movements are part of what is tried
 adb shell am instrument -w -e package app.smartconvo.communities app.smartconvo.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
 adb logcat -d -s DEVICESHOT:I -v raw
 grep -q "^OK (" result.txt
