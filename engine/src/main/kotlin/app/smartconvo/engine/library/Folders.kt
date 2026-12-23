@@ -61,8 +61,6 @@ class Folders(
 
     fun find(id: String): Folder? = synchronized(lock) { folders[id] }
 
-    fun folderOf(docId: String): Folder? = synchronized(lock) { folders.values.firstOrNull { docId in it.docIds } }
-
     /** Every stack the document is in, oldest first. */
     fun stacksOf(docId: String): List<Folder> = synchronized(lock) { folders.values.filter { docId in it.docIds } }
 

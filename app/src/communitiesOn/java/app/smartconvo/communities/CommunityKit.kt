@@ -4,7 +4,6 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -56,7 +53,6 @@ import app.smartconvo.ui.BookSerif
 import app.smartconvo.ui.Card
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.GoldText
-import app.smartconvo.ui.Line
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.Pill
 import app.smartconvo.ui.Serif
@@ -270,23 +266,6 @@ internal fun PublicationRow(p: Publication, note: String? = null, onClick: () ->
     }
 }
 
-/**
- * Bru: while a publication uploads, the same slim moving bar as My Space, with no percentage. It moves on its
- * own (indeterminate) and says what is happening.
- */
-@Composable
-internal fun PublishBar(stage: PublishStage?, modifier: Modifier = Modifier) {
-    if (stage == null) return
-    val label = if (stage == PublishStage.UPLOADING) "Uploading" else "dore is preparing it for readers"
-    Column(modifier.fillMaxWidth()) {
-        LinearProgressIndicator(
-            Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).semantics { contentDescription = label },
-            color = Pill, trackColor = Card2,
-        )
-        Text(label, fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 6.dp))
-    }
-}
-
 /** "2h", "3 d", "12 Dec": how long ago, short. */
 internal fun ago(iso: String?): String {
     val t = iso?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() } ?: return shortDate(iso)
@@ -316,5 +295,5 @@ internal fun hashtagLine(tags: List<String>): String =
 /** Fills the # list from the cloud once per run (Home, Community and its search all use it). */
 internal suspend fun loadHashtags() {
     if (app.smartconvo.ui.Keywords.cloud != null) return
-    runCatching { Api.hashtags() }.getOrNull()?.let { g -> app.smartconvo.ui.Keywords.cloud = g.map { it.kind to it.tags } }
+    runCatching { Api.hashtags() }.getOrNull()?.let { g -> app.smartconvo.ui.Keywords.cloud = g }
 }

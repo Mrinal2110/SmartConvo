@@ -102,27 +102,6 @@ class PdfBoxTextSource(private val maxPages: Int = 2000, private val maxLayoutPa
     }
 
     companion object {
-        /**
-         * The glyphs of one page ([page] from 1), for lighting a quoted sentence in Spotlight. Same positions as at
-         * import, so they line up with the blocks' boxes. Null when the PDF can't be read.
-         */
-        fun pageGlyphs(bytes: ByteArray, page: Int): List<Glyph>? = runCatching {
-            PDDocument.load(bytes).use { d ->
-                if (page !in 1..d.numberOfPages) return@use null
-                val glyphs = ArrayList<Glyph>(2048)
-                val s = object : PDFTextStripper() {
-                    override fun writeString(t: String?, positions: MutableList<TextPosition>) {
-                        for (tp in positions) glyphs += Glyph(
-                            tp.unicode?.takeIf { it.isNotEmpty() && it != "\u0000" } ?: Words.UNKNOWN,
-                            tp.xDirAdj, tp.yDirAdj, tp.widthDirAdj, tp.fontSizeInPt, tp.font?.name ?: "",
-                        )
-                    }
-                }
-                s.sortByPosition = false; s.startPage = page; s.endPage = page
-                s.getText(d)
-                glyphs
-            }
-        }.getOrNull()
     }
 
     private fun orderDiffers(a: String, b: String): Boolean {

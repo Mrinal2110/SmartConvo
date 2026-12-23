@@ -1,8 +1,6 @@
 package app.smartconvo.engine.extract
 
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertTrue

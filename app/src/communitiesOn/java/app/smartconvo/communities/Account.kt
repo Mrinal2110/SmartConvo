@@ -1,7 +1,6 @@
 package app.smartconvo.communities
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,35 +38,25 @@ import androidx.compose.ui.unit.sp
 import app.smartconvo.ui.AppViewModel
 import app.smartconvo.ui.Card2
 import app.smartconvo.ui.Danger
-import app.smartconvo.ui.Green
 import app.smartconvo.ui.GoldText
 import app.smartconvo.ui.Muted
 import app.smartconvo.ui.PillButton
 import app.smartconvo.ui.TextHi
 import app.smartconvo.ui.Type
-import app.smartconvo.ui.Wordmark
-import app.smartconvo.ui.Yellow
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Icon
 import app.smartconvo.R
-import app.smartconvo.ui.Card
 import app.smartconvo.ui.KitField
 import app.smartconvo.ui.KitTop
-import app.smartconvo.ui.LaunchBlack
-import app.smartconvo.ui.LaunchMark
 import app.smartconvo.ui.Line
 import app.smartconvo.ui.Ok
 import app.smartconvo.ui.Overline
 import app.smartconvo.ui.Pill
-import app.smartconvo.ui.Segmented
 import app.smartconvo.ui.Serif
 import app.smartconvo.ui.Tint
 import app.smartconvo.ui.pressable
@@ -193,38 +180,6 @@ private fun EmailScreen(onBack: () -> Unit) {
 }
 
 private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$")
-
-/** The password rule: 10+ characters, not a common password, not containing the email's name. */
-internal object Passwords {
-    private val COMMON = setOf(
-        "password", "password1", "password123", "1234567890", "12345678910", "qwertyuiop", "iloveyou12", "abcdefghij",
-        "qwerty1234", "1q2w3e4r5t", "0987654321", "1111111111", "welcome123", "letmein123", "india12345", "password@123",
-    )
-    fun problem(p: String, email: String): String? {
-        val name = email.trim().substringBefore('@').lowercase()
-        return when {
-            p.length < 10 -> "Use at least 10 characters."
-            p.lowercase() in COMMON || p.toSet().size <= 2 -> "That password is too common."
-            name.length >= 3 && name in p.lowercase() -> "Don't use your email in the password."
-            else -> null
-        }
-    }
-    /** The kit's checklist: each rule and whether the password meets it. */
-    fun checks(p: String, email: String): List<Pair<String, Boolean>> {
-        val name = email.trim().substringBefore('@').lowercase()
-        return listOf(
-            "At least 10 characters" to (p.length >= 10),
-            "Not a common or leaked password" to (p.isNotEmpty() && p.lowercase() !in COMMON && p.toSet().size > 2),
-            "Doesn't contain your email" to (p.isNotEmpty() && !(name.length >= 3 && name in p.lowercase())),
-        )
-    }
-    /** 0..4 for the meter. */
-    fun score(p: String, email: String): Int {
-        if (problem(p, email) != null) return 1
-        val kinds = listOf(p.any { it.isLowerCase() }, p.any { it.isUpperCase() }, p.any { it.isDigit() }, p.any { !it.isLetterOrDigit() }).count { it }
-        return when { p.length >= 14 && kinds >= 3 -> 4; p.length >= 12 || kinds >= 3 -> 3; else -> 2 }
-    }
-}
 
 
 // ------------------------------------------------------------------ setup after sign-in (kit 20)

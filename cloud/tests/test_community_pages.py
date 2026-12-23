@@ -55,7 +55,7 @@ def test_a_post_needs_only_a_description_and_a_file(school):
 
 
 def test_publishing_answers_with_the_words_it_found(school):
-    assert "photosynthesis" in " ".join(school["sci"]["hashtags"])
+    assert school["sci"]["hashtags"] == ["study notes"]  # from the shared list only
     assert school["sci"]["keywords"]
     found = school["visitor"].get("/posts", params={"keywords": "chlorophyll"}).json()["items"]
     assert school["sci"]["id"] in [i["id"] for i in found]
@@ -281,25 +281,19 @@ def test_files_are_saved_and_counted_one_by_one(school):
     assert [f["views"] for f in fan.get(f"/publications/{pid}").json()["publication"]["files"]] == [0, 1]
 
 
-def test_the_picker_shows_the_150_most_used_hashtags_in_groups(school):
-    from smartcloud.communities import tagstore
+def test_the_picker_shows_the_shared_list_in_groups(school):
+    from smartcloud.communities import hashtags, tagstore
     db, fan = school["be"].db, school["fan"]
-    batch = db.batch()
-    for i in range(170):
-        kind = "books" if i % 3 else "government"
-        batch.set(db.collection("hashtags").document(f"picker-{i:03}"), {"tag": f"picker {i:03}", "uses": 1000 - i, "kinds": {kind: 1000 - i}})
-    batch.set(db.collection("hashtags").document("picker-pin"), {"tag": "picker pin", "uses": 0, "kinds": {"school": 1}, "pinned": True})
-    batch.set(db.collection("hashtags").document("picker-hid"), {"tag": "picker hid", "uses": 9999, "kinds": {"books": 1}, "hidden": True})
-    batch.commit()
+    db.collection("hashtags").document("recipes").set({"tag": "recipes", "pinned": True}, merge=True)
+    db.collection("hashtags").document("games").set({"tag": "games", "hidden": True}, merge=True)
+    tagstore.forget_hidden()
     groups = {g["kind"]: [t["tag"] for t in g["tags"]] for g in fan.get("/hashtags").json()["groups"]}
-    shown = [t for tags in groups.values() for t in tags]
-    assert len(shown) == len(set(shown)) == tagstore.TOTAL == 150
-    assert "picker pin" in shown and "picker hid" not in shown
-    assert "picker 000" in shown and "picker 169" not in shown  # the least used are the ones left out
-    assert list(groups)[0] == "books" and groups["books"][:2] == ["picker 001", "picker 002"]  # busiest group, most used first
+    assert list(groups) == [name for name, _ in hashtags.groups()]
+    assert groups["Kinds of work"][0] == "recipes" and "games" not in groups["Kinds of work"]
     assert "uses" not in str(fan.get("/hashtags").json())  # the numbers stay in the console
-    for s in db.collection("hashtags").where("tag", ">=", "picker").where("tag", "<", "pickes").stream():
-        s.reference.delete()
+    for t in ("recipes", "games"):
+        db.collection("hashtags").document(t).delete()
+    tagstore.forget_hidden()
 
 
 def test_each_file_of_a_post_has_its_own_comments_and_length(school):

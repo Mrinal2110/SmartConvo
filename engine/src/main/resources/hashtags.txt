@@ -1,0 +1,45 @@
+# Dory's one shared list of hashtags. A post carries up to 5 of these and nothing else.
+# "hashtag: words that suggest it". Words are lowercase and singular; a line in [brackets] starts a group.
+# The app has the same file (engine/src/main/resources/hashtags.txt); cloud/tests/test_hashtags.py keeps the two equal.
+[Kinds of work]
+stories: story, short story, fiction, novel, tale, once upon a time
+poems: poem, poetry, verse, haiku, shayari
+books: book, ebook, novel
+comics: comic, manga, comic strip, graphic novel
+art: artwork, artist, illustration, sketchbook, calligraphy
+drawings: drawing, sketch, doodle, line art
+paintings: painting, watercolour, watercolor, acrylic, canvas
+articles: article, essay, opinion, blog
+guides: guide, how to, tutorial, handbook, step by step
+study notes: study note, note, lecture note, revision, class note
+templates: template, planner, tracker, checklist, resume
+printables: printable, worksheet, colouring page, coloring page
+mini tools: mini tool, calculator, converter, generator, timer
+games: game, puzzle, quiz
+animations: animation, animated
+web pages: web page, website, landing page, html
+code: programming, source code, script, algorithm
+python: python
+recipes: recipe, cooking, ingredient, baking
+designs: poster, logo, typography, layout
+[Subjects]
+science: physics, chemistry, biology, experiment
+maths: math, mathematics, algebra, geometry, statistics, calculus
+history: historical, ancient, freedom struggle
+languages: grammar, vocabulary, translation, spoken english
+health: medicine, fitness, yoga, nutrition, mental health
+money: budget, saving, tax, invoice, investment, loan
+business: startup, marketing, small business, entrepreneur
+technology: tech, software, computer, robotics
+ai: artificial intelligence, machine learning, prompt, chatbot
+farming: farm, farmer, crop, irrigation, agriculture
+travel: trip, itinerary, tourism
+nature: environment, wildlife, climate, garden, gardening
+sports: sport, cricket, football
+culture: festival, tradition, folk
+education: school, teacher, syllabus, lesson plan
+exams: exam, question paper, entrance test, board exam
+jobs: job, career, interview, internship
+[Made with]
+claude: claude, anthropic
+openai: openai, chatgpt

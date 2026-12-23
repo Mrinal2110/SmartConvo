@@ -22,15 +22,12 @@ data class HomeLook(
     val pageSize: Int = 20, val pages: Int = 3, val preload: Int = 4, val pullRefresh: Boolean = true, val pullDp: Int = 60,
     val hideHead: Boolean = true, val hideAfterDp: Int = 60, val showAgainDp: Int = 4,
     val keywordChips: Boolean = true, val edgeDots: Boolean = false, val litBy: String = "visible", val chipSp: Int = 9, val chipOpacity: Int = 42, val chipLitScale: Int = 108,
-    val sideDp: Int = 32, val gapDp: Int = 14, val cardPadDp: Int = 18, val cornerDp: Int = 22, val titleSp: Int = 17, val bodySp: Int = 13,
+    val sideDp: Int = 32, val gapDp: Int = 14, val cardPadDp: Int = 18, val cornerDp: Int = 22,
     val descLines: Int = 4, val cardMinDp: Int = 0, val focusBorder: Boolean = true,
     val showSource: Boolean = true, val showDate: Boolean = true, val showVerified: Boolean = true, val showPinned: Boolean = true,
-    val showTypeTag: Boolean = true, val showFileSize: Boolean = true, val showCardKeywords: Boolean = false, val showReason: Boolean = false,
-    val markKeywords: Boolean = false, val showFile: Boolean = false, val showBookmark: Boolean = true, val showLoved: Boolean = false,
-    val showAsk: Boolean = false, val showCounts: Boolean = true, val showCharCount: Boolean = false, val showEnd: Boolean = true,
-    val doubleTapSource: Boolean = true,
-    // 19 Dec (Bru): each lit post gets its own LED colour (admin only); the file panel's padding and icon size.
-    val ledColours: Boolean = true, val panelPadDp: Int = 12, val tileDp: Int = 46,
+    val showTypeTag: Boolean = true, val showFileSize: Boolean = true, val showReason: Boolean = false,
+    val markKeywords: Boolean = false, val showBookmark: Boolean = true,
+    val showCounts: Boolean = true, val showCharCount: Boolean = false, val showEnd: Boolean = true,
     // 19 Dec (Master): "lines" = full-width posts with a thin line between them, "boxes" = each post in a box.
     val postBox: String = "lines",
     // 20 Dec (round 1): the bulb (Useful) and Repost replace the heart; their animations (Console "Bulb and Repost").
@@ -40,8 +37,6 @@ data class HomeLook(
     val plan: Plan = Plan(),
     // A post's headline size (22 Dec design).
     val headlineSp: Int = 21,
-    // The AI ink button's settings; null = hidden (the cloud sends them only to admins and listed usernames).
-    val ink: app.smartconvo.ui.InkSettings? = null,
     val motion: app.smartconvo.ui.MotionSettings = app.smartconvo.ui.MotionSettings(),
     // What a post's file details show (Console "Files").
     val showOpened: Boolean = true, val showFileKeywords: Boolean = true,
@@ -109,7 +104,7 @@ data class Publication(
     val reactions: Map<String, Int> = emptyMap(),
     /** The words the cloud found in the post (search words; newer clouds only). */
     val keywords: List<String> = emptyList(),
-    /** The upload's hashtags, best first, folded ("central limit theorem"); shown as #CentralLimitTheorem. */
+    /** The upload's hashtags, best first, folded ("study notes"); shown as #StudyNotes. */
     val hashtags: List<String> = emptyList(),
     /** The bulb (Useful) and Repost counts (round 1). */
     val useful: Int = 0,
@@ -122,9 +117,6 @@ data class Publication(
 
 /** Which uploads I marked Useful or reposted (GET /me/marks), for the icons on a new phone. Bookmarks are in [Saves]. */
 data class Marks(val useful: Set<String>, val repost: Set<String>)
-
-/** The # picker's list from the cloud: popular hashtags of one kind of community (school, books, ...). */
-data class HashtagGroup(val kind: String, val tags: List<Pair<String, Int>>)
 
 /** A page of uploads matching the reader's hashtags, each with the hashtags it matched. */
 data class PostsPage(
@@ -140,7 +132,7 @@ data class PublishOptions(
     val allowSaving: Boolean? = false,
     val allowDiscussions: Boolean = true, val notify: Boolean = true, val pinUntil: String? = null,
     val cover: Pair<ByteArray, String>? = null,
-    /** The uploader's own hashtags, as typed ("#StreetFood"); the cloud folds them and puts them before dore's. */
+    /** The hashtags the person posting confirmed, from the shared list. */
     val hashtags: List<String> = emptyList(),
 )
 
@@ -216,11 +208,6 @@ data class Discover(
     /** People to follow (newer clouds only). */
     val people: List<Person> = emptyList(),
 )
-
-/** A publication of mine with its busiest passage, for Activity. */
-data class ShelfActivity(val publication: Publication, val busiestLabel: String?, val busiestDiscussions: Int, val busiestDoubts: Int)
-
-data class Activity(val shelf: List<ShelfActivity>, val replies: List<Discussion>, val fromCommunities: List<Publication>)
 
 /** One line of Activity: a comment or question on what I posted, or an answer to what I asked. */
 data class Notice(
@@ -469,23 +456,6 @@ object Api {
     /** A Home look saved from [lastLookRaw]. */
     fun lookOf(raw: String): HomeLook = runCatching { lookOf(JSONObject(raw)) }.getOrDefault(HomeLook())
 
-    private fun inkOf(o: JSONObject?): app.smartconvo.ui.InkSettings? {
-        if (o == null) return null
-        val d = app.smartconvo.ui.InkSettings()
-        fun i(k: String, def: Int, lo: Int, hi: Int) = if (o.has(k)) o.optInt(k, def).coerceIn(lo, hi) else def
-        val easing = o.optString("easing").split(',').mapNotNull { it.trim().toFloatOrNull() }.takeIf { it.size == 4 } ?: d.easing
-        return app.smartconvo.ui.InkSettings(
-            style = o.optString("style", d.style).takeIf { it in listOf("ink", "drops", "circle") } ?: d.style,
-            liteOnLowEnd = o.optBoolean("lite_on_low_end", d.liteOnLowEnd), openMs = i("open_ms", d.openMs, 200, 1200),
-            closeMs = i("close_ms", d.closeMs, 150, 1000), easing = easing, lobes = i("lobes", d.lobes, 2, 12),
-            ampDp = i("amp_dp", d.ampDp, 0, 40), roughDp = i("rough_dp", d.roughDp, 0, 14), swirl = i("swirl_x10", 6, 0, 25) / 10f,
-            points = i("points", d.points, 16, 64), sizeDp = i("size_dp", d.sizeDp, 40, 60), marginDp = i("margin_dp", d.marginDp, 8, 24),
-            label = o.optString("label", d.label).take(4).ifBlank { d.label }, revealAt = i("reveal_at", d.revealAt, 40, 100),
-            fadeMs = i("fade_ms", d.fadeMs, 0, 400),
-            scrambleOn = o.optBoolean("scramble_on", d.scrambleOn), scrambleMs = i("scramble_ms", d.scrambleMs, 30, 200),
-        )
-    }
-
     /** The upload drawer and My Space lines (Console App look). Defaults when an older cloud sends none. */
     private fun motionOf(o: JSONObject?): app.smartconvo.ui.MotionSettings {
         val d = app.smartconvo.ui.MotionSettings()
@@ -508,7 +478,7 @@ object Api {
     private fun lookOf(o: JSONObject): HomeLook {
         val files = o.optJSONObject("files")
         return lookFrom(o.optJSONObject("home"), o.optJSONObject("plan")).copy(
-            ink = inkOf(o.optJSONObject("ink")), motion = motionOf(o.optJSONObject("motion")),
+            motion = motionOf(o.optJSONObject("motion")),
             showOpened = files?.optBoolean("show_opened", true) ?: true, showFileKeywords = files?.optBoolean("show_keywords", true) ?: true,
         )
     }
@@ -533,15 +503,14 @@ object Api {
             keywordChips = b("keyword_chips", x.keywordChips), edgeDots = b("edge_dots", x.edgeDots), litBy = if (t("lit_by", x.litBy) == "top") "top" else "visible",
             chipSp = i("chip_sp", x.chipSp, 7, 14), chipOpacity = i("chip_opacity", x.chipOpacity, 10, 100), chipLitScale = i("chip_lit_scale", x.chipLitScale, 100, 130),
             sideDp = i("side_dp", x.sideDp, 0, 48), gapDp = i("gap_dp", x.gapDp, 0, 40), cardPadDp = i("card_pad_dp", x.cardPadDp, 6, 32),
-            cornerDp = i("corner_dp", x.cornerDp, 0, 40), titleSp = i("title_sp", x.titleSp, 11, 30), bodySp = i("body_sp", x.bodySp, 9, 20),
+            cornerDp = i("corner_dp", x.cornerDp, 0, 40),
             descLines = i("desc_lines", x.descLines, 0, 12), cardMinDp = i("card_min_dp", x.cardMinDp, 0, 600), focusBorder = b("focus_border", x.focusBorder),
             showSource = b("show_source", x.showSource), showDate = b("show_date", x.showDate), showVerified = b("show_verified", x.showVerified),
             showPinned = b("show_pinned", x.showPinned), showTypeTag = b("show_type_tag", x.showTypeTag), showFileSize = b("show_file_size", x.showFileSize),
-            showCardKeywords = b("show_card_keywords", x.showCardKeywords), showReason = b("show_reason", x.showReason),
-            markKeywords = b("mark_keywords", x.markKeywords), showFile = b("show_file", x.showFile), showBookmark = b("show_bookmark", x.showBookmark),
-            showLoved = b("show_loved", x.showLoved), showAsk = b("show_ask", x.showAsk), showCounts = b("show_counts", x.showCounts),
-            showCharCount = b("show_char_count", x.showCharCount), showEnd = b("show_end", x.showEnd), doubleTapSource = b("double_tap_source", x.doubleTapSource),
-            ledColours = b("led_colours", x.ledColours), panelPadDp = i("panel_pad_dp", x.panelPadDp, 6, 28), tileDp = i("tile_dp", x.tileDp, 32, 80),
+            showReason = b("show_reason", x.showReason),
+            markKeywords = b("mark_keywords", x.markKeywords), showBookmark = b("show_bookmark", x.showBookmark),
+            showCounts = b("show_counts", x.showCounts),
+            showCharCount = b("show_char_count", x.showCharCount), showEnd = b("show_end", x.showEnd),
             postBox = if (t("post_box", x.postBox) == "boxes") "boxes" else "lines", fileDots = b("file_dots", x.fileDots),
             showUseful = b("show_useful", x.showUseful), showRepost = b("show_repost", x.showRepost), fxOn = b("fx_on", x.fxOn),
             fxParticles = i("fx_particles", x.fxParticles, 0, 30), fxSpeed = i("fx_speed", x.fxSpeed, 50, 200),
@@ -557,12 +526,6 @@ object Api {
     }
 
     suspend fun publication(id: String) = publication(call("GET", "/publications/$id").getJSONObject("publication"))
-
-    /** Draft + signed upload (file) or direct text, then publish. Returns the published item. */
-    suspend fun publishFile(
-        communityId: String, title: String, mime: String, bytes: ByteArray, options: PublishOptions = PublishOptions(),
-        stage: (PublishStage) -> Unit = {},
-    ): Publication = publishFiles(communityId, title, listOf(PickedFile(title, mime, bytes)), options) { stage(it.stage) }
 
     /** A post of 1 to [MAX_FILES] files (Master, 20 Dec): the first file is the post's main file, the rest go with it. */
     suspend fun publishFiles(
@@ -632,7 +595,7 @@ object Api {
         .apply { allowSaving?.let { put("allow_saving", it) } }.put("allow_discussions", allowDiscussions).put("notify", notify)
         .apply { pages?.let { put("pages", it) }; pinUntil?.let { put("pin_until", it) } }
         .put("contents", JSONArray(contents.take(200).map { (t, pg) -> JSONObject().put("title", t.take(120)).apply { pg?.let { put("page", it) } } }))
-        .put("hashtags", JSONArray(hashtags.take(30)))
+        .put("hashtags", JSONArray(hashtags))
 
     // ---------------------------------------------------------------- 0.9.1: profile, discover, passages, activity
 
@@ -711,9 +674,9 @@ object Api {
     /** A page saved from [lastPostsRaw]; empty when it doesn't parse. */
     fun postsOf(raw: String): PostsPage = runCatching { postsFrom(JSONObject(raw)) }.getOrDefault(PostsPage(emptyList(), null))
 
-    /** The # picker's popular hashtags, grouped by the kind of community that uses them most. */
-    suspend fun hashtags(): List<HashtagGroup> = call("GET", "/hashtags").optJSONArray("groups").map { g ->
-        HashtagGroup(g.optString("kind", "other"), g.optJSONArray("tags").map { it.getString("tag") to it.optInt("uses") })
+    /** The shared hashtag list by group, without the ones an admin hid. */
+    suspend fun hashtags(): List<Pair<String, List<String>>> = call("GET", "/hashtags").optJSONArray("groups").map { g ->
+        g.optString("kind") to g.optJSONArray("tags").map { it.getString("tag") }
     }
 
     suspend fun discover(kind: String = "all"): Discover {
@@ -781,10 +744,6 @@ object Api {
 
     suspend fun deleteDiscussion(id: String) { call("DELETE", "/discussions/$id") }
 
-    suspend fun react(id: String, passage: String, kind: String, on: Boolean, label: String = "") {
-        call("PUT", "/publications/$id/reactions", JSONObject().put("passage", passage).put("kind", kind).put("on", on).put("label", label.take(60)))
-    }
-
     suspend fun passages(id: String): Map<String, PassageStats> {
         val o = call("GET", "/publications/$id/passages").optJSONObject("passages") ?: return emptyMap()
         return o.keys().asSequence().associateWith { k ->
@@ -793,20 +752,6 @@ object Api {
                 x.optJSONArray("mine")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet(), x.optString("label"))
         }
     }
-
-    suspend fun activity(): Activity {
-        val o = call("GET", "/me/activity")
-        return Activity(
-            o.optJSONArray("shelf").map { x ->
-                val b = x.optJSONObject("busiest")
-                ShelfActivity(publication(x), b?.str("label"), b?.optInt("discussions") ?: 0, b?.optInt("doubts") ?: 0)
-            },
-            o.optJSONArray("replies").map(::discussion),
-            o.optJSONArray("from_communities").map(::publication),
-        )
-    }
-
-
 
     /** Deletes this account's data on the server (DPDP: erasure on request). */
     suspend fun deleteMe() { call("DELETE", "/me") }

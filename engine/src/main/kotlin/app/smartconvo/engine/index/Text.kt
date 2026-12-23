@@ -7,16 +7,6 @@ object Text {
     // Vowel signs and viramas (\p{M}) stay inside a word: Indian scripts are written with them ("किराया").
     private val SPLIT = Regex("[^\\p{L}\\p{M}\\p{N}]+")
 
-    val STOPWORDS = setOf(
-        "a", "an", "the", "is", "are", "was", "were", "be", "been", "of", "for", "to", "in", "on", "at", "by",
-        "and", "or", "what", "whats", "what's", "which", "who", "whom", "when", "where", "how", "does", "do", "did",
-        "can", "could", "should", "would", "will", "doe", "i", "me", "my", "we", "our", "you", "your", "it", "its", "this",
-        "that", "these", "those", "he", "she", "his", "her", "him", "they", "their", "them", "about", "with", "from",
-        "as", "tell", "please", "there", "any", "has", "have", "had", "get", "gets", "much", "many", "s",
-        "also", "then", "than", "if", "into", "per", "use", "say", "says", "find", "give", "show", "know",
-        "mean", "meant", "asked", "ask", "said", "told", "no", "not", "yes", "ok", "okay", "hey", "hi", "assistant", "number", "value", "listed",
-    )
-
     // Accents are dropped only after Latin, Greek and Cyrillic letters ("Café" = "cafe"). In Indian scripts the marks
     // are vowels, so dropping them would make "कुल" (total) and "कल" (tomorrow) the same word.
     private val MARKS = Regex("(?<=[\\x{0000}-\\x{052F}\\x{1E00}-\\x{1FFF}])\\p{Mn}+")
@@ -51,8 +41,6 @@ object Text {
     /** Text without any of these cannot hold a short form, so the patterns are not tried (most cells of a sheet). */
     private fun mayHoldShortForm(s: String) = s.any { it in '0'..'9' } || 'w' in s && 'f' in s || "qty" in s || "approx" in s || "p." in s || "dob" in s
     private fun expandShortForms(s: String): String { if (!mayHoldShortForm(s)) return s; var t = s; for ((re, to) in SHORT_FORMS) t = re.replace(t, to); return t }
-
-    fun contentTokens(s: String): List<String> = tokens(s).filter { (it !in STOPWORDS && it.length > 1) || it.any(Char::isDigit) }
 
     fun stem(t: String): String = when {
         t.length > 4 && (t.endsWith("ies") || t.endsWith("ied")) -> t.dropLast(3) + "y"
