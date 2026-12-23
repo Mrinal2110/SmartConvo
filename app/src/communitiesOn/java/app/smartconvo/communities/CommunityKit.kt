@@ -294,6 +294,7 @@ internal fun hashtagLine(tags: List<String>): String =
 
 /** Fills the # list from the cloud once per run (Home, Community and its search all use it). */
 internal suspend fun loadHashtags() {
+    app.smartconvo.ui.Keywords.search = Api::findHashtags
     if (app.smartconvo.ui.Keywords.cloud != null) return
     runCatching { Api.hashtags() }.getOrNull()?.let { g -> app.smartconvo.ui.Keywords.cloud = g }
 }

@@ -1,0 +1,12 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();await Promise.all([[390,844,'light'],[320,568,'dark'],[1300,980,'light']].map(async([W,H,m])=>{const p=await b.newPage({viewport:{width:W,height:H}}),tag=W+m;p.setDefaultTimeout(5000);p.on('pageerror',e=>console.log('ERR',tag,e.message));await p.goto('file://'+require('path').resolve(__dirname,'../clickable-design.html'));await p.waitForTimeout(600);const w=t=>p.waitForTimeout(t),js=(c,a)=>p.evaluate(c,a),shot=n=>p.locator('#ph').screenshot({path:`n_${tag}_${n}.png`});
+await js(m=>[...document.querySelectorAll('button')].find(x=>x.innerText.trim().toLowerCase()===m)?.click(),m);
+await js(()=>document.querySelector('[data-nav=signin]').click());await w(500);await shot('1');
+await p.locator('#ph [data-do=gin]').first().click();await w(700);await shot('2');
+await p.click('#ph .fc11 .gb');await w(300);console.log(tag,'empty save stays:',await js(()=>!!document.querySelector('#f11')),await js(()=>[...document.querySelectorAll('#f11 em')].map(e=>e.textContent).filter(Boolean).join()));
+await js(()=>{const s=document.querySelector('#l8-state select,#g-state');s.value=[...s.options].find(o=>/Telangana/.test(o.text)).value;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}))});await p.fill('#g-city','Hyderabad');await p.click('#ph .fc11 .gb');await w(1500);await shot('3');
+console.log(tag,'mobile left empty, now on:',await js(()=>document.querySelector('#view h2')?.innerText));
+for(let i=0;i<7;i++){await js(i=>document.querySelectorAll('.p10 .ch button:not(.mr10)')[i].click(),i);await w(40)}
+console.log(tag,await js(()=>document.querySelector('.fp10 .foot').innerText.replace(/\n/g,' ')));await p.click('.fp10 .foot .gb');await w(900);await shot('4');
+console.log(tag,'home posts',await js(()=>document.querySelectorAll('#view .post').length),'#',await js(()=>!!document.querySelector('#view .tbar [data-s=explore]')));
+await p.click('#view .tbar [data-s=explore]');await w(900);await js(()=>document.querySelectorAll('.tb9 button')[1].click());await w(600);await shot('5');console.log(tag,await js(()=>document.querySelector('#fo9').innerText));await p.click('.ha9');await w(900);
+console.log(tag,'back home',await js(()=>document.querySelectorAll('#view .post').length+' left'+document.querySelectorAll('#ph .un9x,#ph .fy9,#ph .dk8').length),'overflow',await js(()=>document.documentElement.scrollWidth-innerWidth))}));await b.close()})().catch(e=>{console.log(String(e).slice(0,500));process.exit()})

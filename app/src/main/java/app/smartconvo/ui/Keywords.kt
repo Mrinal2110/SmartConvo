@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.smartconvo.engine.library.Hashtags
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 /**
  * Hashtags: what the person wants to see on Home, which shows posts that carry one of them. They come from one
@@ -53,12 +56,30 @@ object Keywords {
     /** The list by group: the cloud's copy, else the one in the app. */
     val groups: List<Pair<String, List<String>>> get() = cloud.orEmpty().filter { it.second.isNotEmpty() }.ifEmpty { Hashtags.groups }
 
+    /** Asks the cloud for hashtags that hold what was typed, people's own ones too (Community fills it in). */
+    var search: (suspend (String) -> List<String>)? = null
+
     /** False for a hashtag of the short list that an admin hid. (The cloud drops a hidden one of the longer list itself.) */
     fun offered(k: String): Boolean = k !in short || groups.any { k in it.second }
     private val short: Set<String> by lazy { Hashtags.groups.flatMap { it.second }.toSet() }
 
     /** "study notes" -> "#StudyNotes". */
     fun tag(k: String): String = "#" + k.split(' ', '-', '_').filter { it.isNotEmpty() }.joinToString("") { it.replaceFirstChar(Char::uppercaseChar) }
+}
+
+/** The cloud's hashtags for what is being typed, a moment after the typing stops. Empty while it is asked, or without a connection. */
+@Composable
+internal fun foundHashtags(typed: String): List<String> {
+    val want = typed.trim().removePrefix("#").trim()
+    var found by remember { mutableStateOf<Pair<String, List<String>>>("" to emptyList()) }
+    LaunchedEffect(want) {
+        if (want.replace(" ", "").length < 2) return@LaunchedEffect
+        delay(300)
+        try { found = want to Keywords.search?.invoke(want).orEmpty() }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { }
+    }
+    return if (found.first == want) found.second else emptyList()
 }
 
 /**
@@ -77,6 +98,7 @@ internal fun KeywordPicker(kept: List<String>, modifier: Modifier = Modifier, on
     var find by remember { mutableStateOf("") }
     val want = find.trim().lowercase().removePrefix("#")
     fun matches(k: String) = want.isEmpty() || k.contains(want) || k.replace(" ", "").contains(want.replace(" ", ""))
+    val cloud = foundHashtags(find)
     Column(modifier) {
         // The title, the count and the tick stay put while the hashtags scroll.
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -116,6 +138,8 @@ internal fun KeywordPicker(kept: List<String>, modifier: Modifier = Modifier, on
                 val shown = list.filter { k -> k !in picked && matches(k) }
                 if (shown.isNotEmpty()) { any = true; Overline(group); Chips(shown) }
             }
+            val others = cloud.filter { k -> k !in picked && Keywords.groups.none { k in it.second } }
+            if (others.isNotEmpty()) { any = true; Overline("From people's posts"); Chips(others) }
             if (!any && want.isNotEmpty()) Text("No hashtag like \"${find.trim()}\" yet.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
             Spacer(Modifier.height(24.dp))
         }
@@ -131,6 +155,7 @@ internal fun KeywordPicker(kept: List<String>, modifier: Modifier = Modifier, on
 internal fun PostHashtags(suggested: List<String>, picked: List<String>, onChange: (List<String>) -> Unit) {
     var all by remember { mutableStateOf(false) }
     var find by remember { mutableStateOf("") }
+    val cloud = foundHashtags(find)
     @Composable
     fun Chips(list: List<String>) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         list.forEach { k ->
@@ -147,7 +172,7 @@ internal fun PostHashtags(suggested: List<String>, picked: List<String>, onChang
         if (want.isEmpty()) Hashtags.groups.forEach { (group, list) -> Overline(group); Chips(list.filter(Keywords::offered)) }
         else {
             // The ones that start with the typed letters first.
-            val found = Hashtags.all.filter { it.replace(" ", "").contains(want) && Keywords.offered(it) }.sortedByDescending { it.replace(" ", "").startsWith(want) }.take(30)
+            val found = Hashtags.all.filter { it.replace(" ", "").contains(want) && Keywords.offered(it) }.plus(cloud).distinct().sortedByDescending { it.replace(" ", "").startsWith(want) }.take(30)
             Overline(if (found.isEmpty()) "No hashtag like that yet" else "Found")
             Chips(found)
         }

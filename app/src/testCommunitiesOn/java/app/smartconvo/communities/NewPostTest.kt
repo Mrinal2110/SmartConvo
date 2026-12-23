@@ -44,7 +44,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
-/** New post: its files, the upload, the eight hashtags dore picks, and the post appearing on Home. */
+/** New post: its files, the upload, the hashtags dore picks, and the post appearing on Home. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi", application = Application::class)
@@ -69,6 +69,7 @@ class NewPostTest {
 
     @Before fun setUp() {
         FakeAndroidKeyStore.install()
+        app.smartconvo.ui.Keywords.cloud = null  // another test may have left its own list
         Dore.verified.value = true
         val app = ApplicationProvider.getApplicationContext<Application>()
         HomeCache.clear(app); SpaceFiles.init(app); SpaceFiles.use("me"); Posted.init(app); Posted.use("me"); NewPost.use("me"); NewPost.clear(); Posting.forget()
@@ -143,7 +144,7 @@ class NewPostTest {
         hold = java.util.concurrent.CountDownLatch(1)
         tap("Upload"); shot("uploading"); rule.onNodeWithText("Cancel").assertExists()
         hold!!.countDown(); hold = null; wait(20); shot("uploaded"); later(800)
-        assertEquals(8, NewPost.tags.size); shot("ready")
+        val found = NewPost.tags.size; assertTrue("${NewPost.tags}", found in 2..8 && "web pages" in NewPost.tags); shot("ready")
         // The styles and scripts are inside the page now, so two files go up: the page and the notes.
         assertEquals(2, sent.size)
         val page = sent[0].decodeToString()
@@ -153,11 +154,11 @@ class NewPostTest {
         NewPost.description = "An invite you can open and change."; wait(2)
         val first = NewPost.tags.first()
         rule.onNode(hasLabel("Take out ${app.smartconvo.ui.Keywords.tag(first)}")).performScrollTo().performClick(); wait(3)
-        assertEquals(7, NewPost.tags.size)
+        assertEquals(found - 1, NewPost.tags.size)
         rule.onNodeWithContentDescription("Add your own hashtag").performScrollTo().performTextInput("TaraTurnsFive"); wait(2)
         rule.onNodeWithContentDescription("Add your own hashtag").performImeAction(); wait(3)
         rule.onNodeWithContentDescription("Add your own hashtag").performTextInput("Garden party"); rule.onNodeWithContentDescription("Add your own hashtag").performImeAction(); wait(3)
-        assertEquals("more than eight is fine", 9, NewPost.tags.size); shot("own-hashtags")
+        assertEquals("their own come on top", found + 1, NewPost.tags.size); shot("own-hashtags")
         tap("Post"); wait(8); shot("posting")
         rule.onNodeWithText("Posting").assertExists()
         later(1600); later(700); shot("posted")
@@ -172,7 +173,7 @@ class NewPostTest {
     @Test fun darkAndOneFile() {
         show(dark = true); page()
         NewPost.add(file("Shop opening notes.txt", notes)); wait(15); upload(); shot("dark")
-        assertEquals(8, NewPost.tags.size); assertTrue("${NewPost.tags}", "shutter" in NewPost.tags)
+        assertTrue("${NewPost.tags}", NewPost.tags.size in 1..8 && "shop" in NewPost.tags)
     }
 
     @Test fun cancelTakesItDownAndChangedFilesGoUpAgain() {
@@ -199,6 +200,9 @@ class NewPostTest {
     @Test fun aPostThatDidntGoOutComesBack() {
         refuse = ApiError(503, "dore is busy reading other files, try again in a minute")
         show(); page(); NewPost.add(file("a.txt", notes)); wait(5); upload(); NewPost.description = "Notes"; wait(2)
+        assertTrue("nothing in the file says what it is about", NewPost.tags.isEmpty())
+        tap("Post"); rule.onNodeWithText("Keep at least one hashtag").assertExists()
+        NewPost.addTag("ShopNotes"); wait(2)
         tap("Post"); wait(10); shot("failed"); rule.onNodeWithText("Couldn't post").assertExists()
         tap("Open it again")
         assertEquals("Notes", NewPost.description); assertEquals(PostStep.READY, NewPost.step)

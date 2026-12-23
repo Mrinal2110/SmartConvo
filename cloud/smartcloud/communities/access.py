@@ -232,7 +232,7 @@ OPEN = {
 }
 # Before the details are given the person may only look at Home's first posts (Bru, 22 Dec; GET /posts keeps to the limit
 # itself) and the pictures on them. Opening a file, saving, the bulb, Repost and comments all ask for the details.
-PREVIEW = {"GET /posts", "GET /hashtags"}
+PREVIEW = {"GET /posts", "GET /hashtags", "GET /hashtags/find"}
 PREVIEW_POST = {"GET /publications/{pid}/cover"}
 HOME = {
     "GET /feed", "GET /me/activity", "GET /publications/{pid}", "GET /publications/{pid}/download", "GET /publications/{pid}/supplies",

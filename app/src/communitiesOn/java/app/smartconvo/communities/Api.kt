@@ -743,6 +743,10 @@ object Api {
         g.optString("kind") to g.optJSONArray("tags").map { it.getString("tag") }
     }
 
+    /** Hashtags that hold [q] and that a live post carries, people's own ones too. */
+    suspend fun findHashtags(q: String): List<String> =
+        call("GET", "/hashtags/find?q=${enc(q)}").optJSONArray("tags")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
+
     suspend fun discover(kind: String = "all"): Discover {
         val o = call("GET", "/discover?kind=${enc(kind)}")
         return Discover(o.optJSONArray("popular").map(::publication), o.optJSONArray("verified_new").map(::publication),

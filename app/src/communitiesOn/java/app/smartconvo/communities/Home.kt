@@ -286,8 +286,9 @@ internal fun CommunitySearchResults(host: CommunitiesHost, query: String, withPe
         catch (_: Exception) { results = emptyList(); error = "Community search failed. Check your connection." }
     }
     val want = query.trim().lowercase().removePrefix("#").replace(" ", "")
-    val tags = if (!withPeople || want.length < 2) emptyList() else app.smartconvo.ui.Keywords.groups
-        .flatMap { it.second }.filter { t -> t.replace(" ", "").contains(want) }.distinct().take(12)
+    val typed = app.smartconvo.ui.foundHashtags(if (withPeople) query else "")
+    val tags = if (!withPeople || want.length < 2) emptyList() else (app.smartconvo.ui.Keywords.groups
+        .flatMap { it.second }.filter { t -> t.replace(" ", "").contains(want) } + typed).distinct().take(12)
     Column {
         if (results.isNotEmpty()) Overline("Communities")
         results.forEach { c -> CommunityRow(c) { Seen.keep(c); host.open("community", c.id) } }

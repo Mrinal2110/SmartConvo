@@ -5,19 +5,20 @@ import app.smartconvo.engine.index.Text
 /**
  * The one shared list of hashtags, for posting and for finding: a short part that is always shown (resources/hashtags.txt),
  * and a longer one to search when posting (hashtags-more.txt). hashtags-dark.txt is switched off ([DARK]). dore suggests a few for a post
- * and the person posting takes some out or types their own. When the list has too few, [pick] fills up with the file's own words. Hashtags are kept
+ * and the person posting takes some out or types their own. When the list has too few, [pick] adds telling words of its name and description. Hashtags are kept
  * folded ("study notes") and shown as #StudyNotes. The cloud has the same list and rules (communities/hashtags.py).
  */
 object Hashtags {
     /** A post carries at most this many: room for what dore picked and plenty of the person's own. */
     const val MAX_ON_POST = 30
-    /** How many dore picks for every post (Mrinal, 23 Dec). The person keeps them, takes some out, or adds their own. */
+    /** The most dore picks for a post (Mrinal, 23 Dec). The person keeps them, takes some out, or adds their own. */
     const val PICKED = 8
     const val SUGGESTED = 3
     /** The dark side: off until the owner decides on a light and dark feed. */
     private const val DARK = false
 
-    private class Tag(val name: String, val words: List<List<String>>)
+    /** [words]: its own name first, then the words that suggest it. [broader]: the short-list hashtag it belongs under ("cricket" -> "sports"). */
+    private class Tag(val name: String, val words: List<List<String>>, val broader: String? = null)
 
     private val sections: List<Pair<String, List<Tag>>> by lazy {
         val out = mutableListOf<Pair<String, MutableList<Tag>>>()
@@ -32,9 +33,19 @@ object Hashtags {
     }
 
     private val more: List<Tag> by lazy {
-        (lines("hashtags-more.txt") + if (DARK) lines("hashtags-dark.txt") else emptyList()).filter { !it.startsWith("[") }
-            .flatMap { it.split(',') }.map { it.trim() }.map { Tag(it, listOf(words(it))) }
+        val out = mutableListOf<Tag>()
+        var group = ""
+        (lines("hashtags-more.txt") + if (DARK) lines("hashtags-dark.txt") else emptyList()).forEach { line ->
+            if (line.startsWith("[")) group = line.trim('[', ']')
+            else line.split(',').map { it.trim() }.forEach { out += Tag(it, listOf(words(it)), BROADER[group]) }
+        }
+        out
     }
+    /** Groups of the longer list whose hashtags all belong under one of the short list. The other groups are too mixed. */
+    private val BROADER = mapOf(
+        "Art and drawing" to "art", "Science" to "science", "Maths" to "maths", "Languages" to "languages", "Business and work" to "business",
+        "Money" to "money", "Health and wellbeing" to "health", "Food" to "recipes", "Sports and games" to "sports",
+    )
     private fun lines(file: String): List<String> =
         Hashtags::class.java.getResource("/$file")!!.readText().lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
 
@@ -44,21 +55,43 @@ object Hashtags {
     val all: List<String> by lazy { groups.flatMap { it.second } + more.map { it.name } }
 
     /**
-     * Up to [limit] hashtags that fit a post, best first. A word in the file's name or the description counts most; a word
-     * in the file itself counts once it comes up three times. [extension] ("html", "py") speaks for itself.
-     * A hashtag of the longer list has to be said in the name or description; on equal terms the short list goes first.
+     * Up to [limit] hashtags that fit a post, best first. A word in the file's name or the description counts most. The file's
+     * own text counts when it keeps coming back to the subject ([about]). [extension] ("html", "py") speaks for itself.
+     * On equal terms the short list goes first. A hashtag of the longer list that the name or description says brings
+     * the broader one it belongs under.
      */
     fun suggest(name: String, description: String, text: String = "", extension: String = "", limit: Int = SUGGESTED): List<String> {
         val head = words("$name . $description")
-        val body = words(text)
+        val body = words(text.replace(LINK, " "))
+        val at = HashMap<String, MutableList<Int>>()
+        body.forEachIndexed { i, w -> at.getOrPut(w) { mutableListOf() } += i }
         val byType = when (extension.lowercase()) { "html", "htm" -> setOf("web pages"); "py" -> setOf("python", "code"); else -> emptySet() }
-        val short = sections.flatMap { it.second }.map { t ->
-            val inBody = t.words.sumOf { count(body, it) }
-            t.name to 3 * t.words.count { count(head, it) > 0 } + (if (inBody >= 8) 2 else if (inBody >= 3) 1 else 0) + (if (t.name in byType) 4 else 0)
+        val score = LinkedHashMap<String, Double>()
+        sections.flatMap { it.second }.forEach { t ->
+            score[t.name] = 3.0 * t.words.count { count(head, it) > 0 } + about(body, at, t.words) + (if (t.name in byType) 4 else 0)
         }
-        val long = more.map { t -> t.name to if (count(head, t.words.first()) > 0) 3 else 0 }
-        return (short + long).filter { it.second > 0 }.sortedByDescending { it.second }.take(limit).map { it.first }
+        more.forEach { t -> score[t.name] = (if (count(head, t.words.first()) > 0) 3.0 else 0.0) + about(body, at, t.words) }
+        more.forEach { t -> if (t.broader != null && score.getValue(t.name) >= 3) score[t.broader] = maxOf(score.getValue(t.broader), score.getValue(t.name) - 0.01) }
+        return score.entries.filter { it.value > 0 }.sortedByDescending { it.value }.take(limit).map { it.key }
     }
+
+    /**
+     * How much a file is about a hashtag, 0 to 2.9: 0 unless its words come up three times and at least once in every
+     * [SPREAD] words. One word alone has to come up [ALONE] times, and twice as
+     * often, so a passing mention doesn't count. In a very short file ([SHORT]) three times is enough.
+     */
+    private fun about(body: List<String>, at: Map<String, List<Int>>, cues: List<List<String>>): Double {
+        val found = cues.map { cue -> at[cue.first()].orEmpty().count { i -> i + cue.size <= body.size && cue.indices.all { body[i + it] == cue[it] } } }.filter { it > 0 }
+        val n = found.sum()
+        if (n < 3 || n * SPREAD < body.size || (found.size == 1 && n * (if (n < ALONE) SHORT else ALONE_SPREAD) < body.size)) return 0.0
+        return 1 + minOf(1.9, 60.0 * n / body.size)
+    }
+    private const val SPREAD = 300
+    private const val ALONE = 5
+    private const val ALONE_SPREAD = 150
+    private const val SHORT = 30
+    /** The addresses written in a file say nothing about it ("page.html"). */
+    private val LINK = Regex("(?i)https?://\\S+|www\\.\\S+|\\S+\\.html?\\b")
 
     /**
      * A hashtag somebody typed, as it is kept: the list's own spelling when it has one, else their words ("#RaviComics" ->
@@ -81,38 +114,30 @@ object Hashtags {
     }
 
     /**
-     * Always [PICKED] hashtags for a post, best first: the list's that fit it, then the words its name, description and file
-     * use most, then what its kind of file is. [endings]: its files' endings ("html", "py"), the one that opens first in front.
+     * Up to [PICKED] hashtags for a post, best first: the list's that fit it, then the telling words of its name and description,
+     * then what its kind of file is. Fewer when fewer fit: one that fits any file (#Sharing) connects nothing.
+     * [endings]: its files' endings ("html", "py"), the one that opens first in front.
      * One that isn't [offered] (an admin hid it) is passed over and the next one takes its place.
      */
     fun pick(name: String, description: String, text: String, endings: List<String>, offered: (String) -> Boolean = { true }): List<String> {
         val out = LinkedHashSet<String>()
         val seen = HashSet<String>()
         fun add(raw: String) { if (out.size < PICKED) typed(raw)?.takeIf(offered)?.let { t -> if (seen.add(words(t).joinToString(" "))) out += t } }
-        suggest(name, description, text, endings.firstOrNull().orEmpty(), PICKED - 1).forEach(::add)
-        fun telling(s: String, least: Int) = WORD.findAll(Text.normalize(s)).map { it.value }.filter { it.length >= least && it !in PLAIN && !it.any(Char::isDigit) }.toList()
-        // Said in the name or description, then used at least twice in the file, the most used first.
-        val said = telling("$name $description", 4)
-        val used = telling(text, 5).groupBy(::singular).filter { it.value.size > 1 }.entries.sortedByDescending { it.value.size }
-            .map { (_, all) -> all.groupingBy { it }.eachCount().maxBy { it.value }.key }
-        (said.take(4) + used).forEach { if (out.size < PICKED - 1) add(it) }
-        endings.map(::kindOf).distinct().forEach { k -> KINDS.getValue(k).forEach(::add) }
-        KINDS.getValue("other").forEach(::add)
+        suggest(name, description, text, endings.firstOrNull().orEmpty(), PICKED).forEach(::add)
+        // A word already inside a hashtag ("pitch" beside #PitchDecks) adds nothing.
+        val inside = out.flatMap { words(it) }.toSet()
+        WORD.findAll(Text.normalize("$name $description")).map { it.value }.filter { it.length >= 4 && it !in PLAIN && !it.any(Char::isDigit) && singular(it) !in inside }
+            .take(OWN_WORDS).forEach(::add)
+        endings.forEach { KINDS[it.lowercase()].orEmpty().forEach(::add) }
         return out.toList()
     }
+    private const val OWN_WORDS = 3
 
-    private fun kindOf(ending: String) = when (ending.lowercase()) {
-        "py" -> "python"; "html", "htm", "css", "js" -> "web"; "jpg", "jpeg", "png", "webp", "gif" -> "picture"
-        "pdf", "docx", "doc", "txt", "md" -> "writing"; "json", "csv", "xlsx" -> "data"; else -> "other"
-    }
-    /** What can be said of any file of a kind. */
+    /** What is true of any file with this ending. A document's ending says nothing about it. */
     private val KINDS = mapOf(
-        "python" to listOf("python", "code", "mini tools", "programming", "scripts", "learning to code", "small projects", "made by me"),
-        "web" to listOf("web pages", "code", "mini tools", "html", "interactive", "websites", "small projects", "made by me"),
-        "picture" to listOf("pictures", "art", "creative", "gallery", "visual", "made by me", "colour", "images"),
-        "writing" to listOf("reading", "writing", "documents", "notes", "ideas", "learning", "to read", "sharing"),
-        "data" to listOf("data", "code", "numbers", "tables", "lists", "projects", "information", "sharing"),
-        "other" to listOf("files", "sharing", "projects", "made by me", "ideas", "resources", "useful", "new"),
+        "py" to listOf("python", "code"), "html" to listOf("web pages"), "htm" to listOf("web pages"), "css" to listOf("web pages"), "js" to listOf("code"),
+        "jpg" to listOf("pictures"), "jpeg" to listOf("pictures"), "png" to listOf("pictures"), "webp" to listOf("pictures"), "gif" to listOf("pictures"),
+        "json" to listOf("data"), "csv" to listOf("data"), "xlsx" to listOf("spreadsheets"), "pptx" to listOf("presentations"),
     )
     /** Words that say nothing about what a file is about. */
     private val PLAIN = """about above after again against almost along already also although always among another anything around asked
@@ -125,7 +150,8 @@ object Hashtags {
         tell than that their theirs them themselves then there these they thing things think this those though thought through time times
         together told took toward tried turn turned under until upon used using very want wanted wants well went were what whatever when where
         whether which while whole whom whose will with within without work would write year years your yours yourself untitled document
-        download final copy draft scan image picture chapter figure table""".split(Regex("\\s+")).toSet()
+        download final copy draft scan image picture chapter figure table
+        screenshot photo unit index main test early late report slide deck first second third three four five six seven eight nine""".split(Regex("\\s+")).toSet()
     private val byWords: Map<String, String> by lazy { all.associateBy { words(it).joinToString(" ") } }
 
     private val WORD = Regex("[a-z0-9]+")

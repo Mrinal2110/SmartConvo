@@ -102,6 +102,7 @@ class CommunityShotTest {
                 .put(comm("c4", "NCERT Notes", "books", 880)).put(comm("c5", "Stats Club", "society", 520, following = true)).put(comm("c6", "Apex Coaching", "coaching", 4800))
                 .put(comm("c7", "Spoken English Hub", "coaching", 730)))
             .put("people", JSONArray().put(person("greenreader", "Gita Rao", 210)).put(person("arjunk", "Arjun K", 95)).put(person("meera", "Meera S", 88)))
+        path.startsWith("/hashtags/find") -> JSONObject().put("tags", JSONArray(listOf("tara comics", "neet").filter { app.smartconvo.ui.Keywords.tag(it).lowercase().contains(path.substringAfter("q=").lowercase()) }))
         path.startsWith("/hashtags") -> JSONObject().put("groups", JSONArray()
             .put(JSONObject().put("kind", "school").put("tags", JSONArray().put(JSONObject().put("tag", "admissions").put("uses", 842)).put(JSONObject().put("tag", "exam timetable").put("uses", 611))))
             .put(JSONObject().put("kind", "books").put("tags", JSONArray().put(JSONObject().put("tag", "ncert").put("uses", 512)).put(JSONObject().put("tag", "central limit theorem").put("uses", 77))))
@@ -386,6 +387,17 @@ class CommunityShotTest {
         tap("#Neet"); org.junit.Assert.assertNull(kept)
         rule.onNodeWithContentDescription("Save hashtags").performClick()
         org.junit.Assert.assertEquals(listOf("admissions", "neet"), kept)
+    }
+    @Test fun f07FindAHashtagSomebodyTyped() {
+        var kept: List<String>? = null
+        app.smartconvo.ui.Keywords.cloud = listOf("school" to listOf("admissions"), "coaching" to listOf("jee mains", "neet"))
+        app.smartconvo.ui.Keywords.search = Api::findHashtags
+        shot("f07-find-a-hashtag", dark = false) { app.smartconvo.ui.KeywordPicker(listOf("admissions"), androidx.compose.ui.Modifier.padding(20.dp), onDone = { kept = it }) }
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("tara"); settle()
+        rule.onRoot().captureRoboImage("build/screens/f07-find-a-hashtag.png")
+        tap("#TaraComics")
+        rule.onNodeWithContentDescription("Save hashtags").performClick()
+        org.junit.Assert.assertEquals(listOf("admissions", "tara comics"), kept)
     }
     @Test fun r21Saved() { Saves.use("a"); shot("r21-saved", dark = false) { SavedPage(host) } }
     @Test fun r22Inbox() = shot("r22-inbox", dark = false) { ActivityPage(host) }

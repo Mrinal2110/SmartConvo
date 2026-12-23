@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import time
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from ..auth import require_app
 from . import backend, hashtags
@@ -56,11 +56,16 @@ _hidden: dict[str, object] = {"at": None, "tags": frozenset()}   # at None: not 
 _used: dict[str, object] = {"at": None, "tags": frozenset()}
 
 
+def _most_used(q, field: str):
+    """Past the limit, the hashtags with the fewest posts are the ones left out."""
+    return q.order_by("uses", direction=_fs().Query.DESCENDING) if field == "uses" else q
+
+
 def _cached(db, cache: dict[str, object], field: str, op: str, value: object) -> frozenset[str]:
     if cache["at"] is None or time.monotonic() - float(cache["at"]) > HIDDEN_TTL:  # type: ignore[arg-type]
         fs = _fs()
         tags = {(s.to_dict() or {}).get("tag", "") for s in
-                db.collection("hashtags").where(filter=fs.FieldFilter(field, op, value)).limit(2000).stream()}
+                _most_used(db.collection("hashtags").where(filter=fs.FieldFilter(field, op, value)), field).limit(2000).stream()}
         cache.update(at=time.monotonic(), tags=frozenset(t for t in tags if t))
     return cache["tags"]  # type: ignore[return-value]
 
@@ -98,3 +103,27 @@ def list_hashtags(c: Caller = Depends(caller)) -> dict:
         if shown:
             out.append({"kind": name, "tags": [{"tag": t, "pinned": t in first} for t in shown]})
     return {"groups": out}
+
+
+FOUND = 30
+
+
+@router.get("/hashtags/find")
+def find_hashtags(q: str = Query(max_length=60), c: Caller = Depends(caller)) -> dict:
+    """Hashtags that hold what was typed, people's own ones too, once a live post carries them: the ones that start
+    with it first. Never one an admin hid or one that can't be used. The picker (GET /hashtags) has only the shared list."""
+    want = hashtags.fold(q)
+    run = want.replace(" ", "")
+    if len(run) < 2:
+        return {"tags": []}
+    db = backend.get().db
+    fs = _fs()
+    # Read now as well, so a hashtag posted a minute ago is found before the cached list has it.
+    fresh = (db.collection("hashtags").where(filter=fs.FieldFilter("tag", ">=", want))
+             .where(filter=fs.FieldFilter("tag", "<", want + "\uf8ff")).limit(FOUND).stream())
+    docs = [s.to_dict() or {} for s in fresh]
+    tags = {d.get("tag", "") for d in docs if d.get("uses", 0) > 0} | {t for t in used(db) if run in t.replace(" ", "")}
+    gone = hidden(db) | {d.get("tag", "") for d in docs if d.get("hidden")}
+    shown = [t for t in tags if t not in gone and not hashtags.problem(t)]
+    shown.sort(key=lambda t: (not t.replace(" ", "").startswith(run), len(t), t))
+    return {"tags": shown[:FOUND]}

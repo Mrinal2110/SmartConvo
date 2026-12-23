@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import rules
 
-MAX_ON_POST = 30  # what the phone picked (always 8) and plenty of the person's own
+MAX_ON_POST = 30  # what the phone picked (up to 8) and plenty of the person's own
 SUGGESTED = 3
 DARK = False   # the dark side (hashtags-dark.txt): off until the owner decides on a light and dark feed
 
@@ -89,6 +89,12 @@ def _deep_dark() -> frozenset[str]:
     return frozenset(w for name, tags in dark() if name.startswith("[deep dark]") for t in tags for w in _run_together(t))
 
 
+# Groups of the longer list whose hashtags all belong under one of the short list ("cricket" -> "sports"). The other
+# groups are too mixed.
+BROADER = {"Art and drawing": "art", "Science": "science", "Maths": "maths", "Languages": "languages", "Business and work": "business",
+           "Money": "money", "Health and wellbeing": "health", "Food": "recipes", "Sports and games": "sports"}
+
+
 def off_limits(tag: str) -> bool:
     """A deep dark hashtag while the dark side is off: nobody can make one of their own either. "truecrime" is
     "true crime"."""
@@ -144,25 +150,44 @@ def _count(words: list[str], want: list[str]) -> int:
     return sum(words[i:i + n] == want for i in range(len(words) - n + 1)) if n else 0
 
 
+SPREAD, ALONE, ALONE_SPREAD, SHORT = 300, 5, 150, 30
+_LINK = re.compile(r"https?://\S+|www\.\S+|\S+\.html?\b", re.IGNORECASE)
+
+
+def _about(body: list[str], at: dict[str, list[int]], cues: list[list[str]]) -> float:
+    """How much a file is about a hashtag, 0 to 2.9: 0 unless its words come up three times and at least once in every
+    SPREAD words. One word alone has to come up ALONE times, and twice as often, so a passing mention doesn't count.
+    In a very short file (SHORT) three times is enough."""
+    found = [n for n in (sum(body[i:i + len(c)] == c for i in at.get(c[0], [])) for c in cues) if n]
+    n = sum(found)
+    if n < 3 or n * SPREAD < len(body) or (len(found) == 1 and n * (SHORT if n < ALONE else ALONE_SPREAD) < len(body)):
+        return 0.0
+    return 1 + min(1.9, 60.0 * n / len(body))
+
+
 def pick(title: str, description: str, blocks: list[dict], hidden: frozenset[str] | set[str] = frozenset(),
          limit: int = SUGGESTED) -> list[str]:
     """Up to [limit] hashtags from the list that fit, best first: for a post that came without any, and for one file
-    of a post. A word in the title or description counts most; one in the file counts from three uses. A hashtag of the
-    longer list has to be said in the title or description; on equal terms the short list goes first."""
+    of a post. A word in the title or description counts most; the file's own text counts when it keeps coming back to the
+    subject. On equal terms the short list goes first. A hashtag of the longer list that the title or description says
+    brings the broader one it belongs under."""
     head = _words(f"{title} . {description}")
-    body = _words("\n".join(str(b.get("text", "")) for b in blocks))
-    scored = []
+    body = _words(_LINK.sub(" ", "\n".join(str(b.get("text", "")) for b in blocks)))
+    at: dict[str, list[int]] = {}
+    for i, w in enumerate(body):
+        at.setdefault(w, []).append(i)
+    score: dict[str, float] = {}
     for _, tags in _list():
         for tag, hints in tags.items():
-            uses = sum(_count(body, h) for h in {tuple(h): h for h in hints}.values())
-            score = 3 * sum(_count(head, h) > 0 for h in {tuple(h): h for h in hints}.values()) + (2 if uses >= 8 else 1 if uses >= 3 else 0)
-            if score and tag not in hidden:
-                scored.append((-score, len(scored), tag))
-    for _, tags in more():
+            cues = list({tuple(h): h for h in hints if h}.values())
+            score[tag] = 3 * sum(_count(head, h) > 0 for h in cues) + _about(body, at, cues)
+    for group, tags in more():
         for tag in tags:
-            if tag not in hidden and _count(head, _words(tag)):
-                scored.append((-3, len(scored), tag))
-    return [t for _, _, t in sorted(scored)[:limit]]
+            cue = _words(tag)
+            score[tag] = (3 if _count(head, cue) else 0) + _about(body, at, [cue])
+            if group in BROADER and score[tag] >= 3:
+                score[BROADER[group]] = max(score[BROADER[group]], score[tag] - 0.01)
+    return [t for t in sorted(score, key=lambda t: -score[t]) if score[t] > 0 and t not in hidden][:limit]
 
 
 def of_post(p: dict, blocks: list[dict], hidden: frozenset[str] | set[str] = frozenset()) -> list[str]:
