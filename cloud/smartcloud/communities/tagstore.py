@@ -21,7 +21,7 @@ from .api import KINDS, Caller, _fs, _now, caller
 
 router = APIRouter(prefix="/v1/c", dependencies=[Depends(require_app)])
 
-HIDDEN_TTL = 600         # seconds the hidden list is cached
+HIDDEN_TTL = 600         # seconds the hidden and the used lists are cached
 
 
 def doc_id(tag: str) -> str:
@@ -52,22 +52,31 @@ def count(db, tags: list[str], kind: str, delta: int, batch=None) -> None:
         w.commit()
 
 
-_hidden: dict[str, object] = {"at": None, "tags": frozenset()}  # at: when last read; None = never
+_hidden: dict[str, object] = {"at": None, "tags": frozenset()}   # at None: not read yet
+_used: dict[str, object] = {"at": None, "tags": frozenset()}
+
+
+def _cached(db, cache: dict[str, object], field: str, op: str, value: object) -> frozenset[str]:
+    if cache["at"] is None or time.monotonic() - float(cache["at"]) > HIDDEN_TTL:  # type: ignore[arg-type]
+        fs = _fs()
+        tags = {(s.to_dict() or {}).get("tag", "") for s in
+                db.collection("hashtags").where(filter=fs.FieldFilter(field, op, value)).limit(2000).stream()}
+        cache.update(at=time.monotonic(), tags=frozenset(t for t in tags if t))
+    return cache["tags"]  # type: ignore[return-value]
 
 
 def hidden(db) -> frozenset[str]:
     """Hashtags an admin hid in Console (cached for a few minutes)."""
-    # The clock counts from the machine's start, so "never read" can't be 0: a new server would skip the list.
-    if _hidden["at"] is None or time.monotonic() - float(_hidden["at"]) > HIDDEN_TTL:
-        fs = _fs()
-        tags = {(s.to_dict() or {}).get("tag", "") for s in
-                db.collection("hashtags").where(filter=fs.FieldFilter("hidden", "==", True)).limit(2000).stream()}
-        _hidden.update(at=time.monotonic(), tags=frozenset(t for t in tags if t))
-    return _hidden["tags"]  # type: ignore[return-value]
+    return _cached(db, _hidden, "hidden", "==", True)
+
+
+def used(db) -> frozenset[str]:
+    """Hashtags at least one live post carries (cached for a few minutes)."""
+    return _cached(db, _used, "uses", ">", 0)
 
 
 def forget_hidden() -> None:
-    _hidden["at"] = None
+    _hidden["at"] = _used["at"] = None
 
 
 def _pinned(db) -> set[str]:
@@ -78,12 +87,13 @@ def _pinned(db) -> set[str]:
 
 @router.get("/hashtags")
 def list_hashtags(c: Caller = Depends(caller)) -> dict:
-    """The # picker: the shared list by group, pinned ones first, without the ones an admin hid. "kind" is the group's
-    name (older apps group by it too)."""
+    """The # picker: the short list by group, then the longer list's hashtags that a post carries or an admin pinned;
+    pinned ones first, without the ones an admin hid. "kind" is the group's name (older apps group by it too)."""
     db = backend.get().db
     gone, first = hidden(db), _pinned(db)
     out = []
-    for name, tags in hashtags.groups():
+    there = used(db) | first
+    for name, tags in hashtags.groups() + [(name, [t for t in tags if t in there]) for name, tags in hashtags.more()]:
         shown = sorted((t for t in tags if t not in gone), key=lambda t: t not in first)
         if shown:
             out.append({"kind": name, "tags": [{"tag": t, "pinned": t in first} for t in shown]})
