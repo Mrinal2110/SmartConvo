@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -31,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +64,7 @@ import app.smartconvo.R
 import app.smartconvo.ui.Bg
 import app.smartconvo.ui.Card
 import app.smartconvo.ui.Card2
+import app.smartconvo.ui.CircleButton
 import app.smartconvo.ui.Danger
 import app.smartconvo.ui.KitIconButton
 import app.smartconvo.ui.Line
@@ -76,12 +80,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** What was made in the box: a file that runs, or a note when only words were pasted. */
-internal class MadeCode(val name: String, val ending: String, val bytes: ByteArray)
+internal data class MadeCode(val name: String, val ending: String, val bytes: ByteArray)
 
 /**
  * The one code box. Code is pasted into it, or a file, several files, a folder or a zip is added; all of it acts as one.
- * Preview runs it right there, as everybody will see it, and says in one sentence what can't work. Then [onPost], or
- * [onKeep] for My Space (null where the box was opened from a post).
+ * Preview runs it in the same box, as everybody will see it, and says in one sentence what can't work. The × goes back one
+ * step: from the preview to what was put in, then to an empty box. Post is [onPost]; [onKeep] keeps it in My Space for
+ * someone who can't post yet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,6 +103,8 @@ internal fun CodeSheet(onClose: () -> Unit, onKeep: ((MadeCode) -> Unit)?, onPos
     val refused = remember { mutableStateListOf<String>() }
     var busy by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(made) { made?.let { name = it.name.take(60) } }
 
     fun changed() { made = null; why = null; problem = null; brought = Supplies.NONE; refused.clear() }
     fun preview() {
@@ -120,56 +127,65 @@ internal fun CodeSheet(onClose: () -> Unit, onKeep: ((MadeCode) -> Unit)?, onPos
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) take { looseIn(context, uri) } }
 
     Panel(onDismissRequest = onClose, grip = false) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 26.dp)) {
-            PanelTitle("Your code")
-            val edge = RoundedCornerShape(16.dp)
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 16.dp)) {
+            Row(Modifier.height(app.smartconvo.ui.BAR_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+                app.smartconvo.ui.BackButton(onClose)
+                PanelTitle("Add code", Modifier.padding(start = app.smartconvo.ui.BAR_GAP))
+            }
+            val edge = RoundedCornerShape(20.dp)
             val shown = made
-            Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(300.dp).clip(edge).background(if (shown == null) Bg else Card2).border(1.dp, Line, edge)) {
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp).weight(1f).clip(edge).background(if (shown == null) Bg else Card2).border(1.dp, Line, edge)) {
                 when {
                     shown != null -> CodePreview(shown, onProblem = { problem = it }, onBrought = { brought = it }, onRefused = { if (it !in refused) refused += it })
                     busy -> Text("Reading your code", Modifier.align(Alignment.Center), fontSize = 15.ds, color = Muted)
-                    added.isNotEmpty() -> Row(Modifier.align(Alignment.Center).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (added.size == 1) added[0].name else "${added.size} files, working as one", Modifier.weight(1f, fill = false), fontSize = 16.ds, fontWeight = FontWeight.SemiBold, color = TextHi, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        KitIconButton(R.drawable.nk_close, "Take out", size = 16) { added = emptyList(); changed() }
+                    added.isNotEmpty() -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 68.dp, top = 16.dp, bottom = 16.dp)) {
+                        added.take(12).forEach { Text(it.path, fontSize = 15.ds, lineHeight = 25.ds, fontWeight = FontWeight.Medium, color = TextHi, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        if (added.size > 12) Text("and ${added.size - 12} more", fontSize = 15.ds, lineHeight = 25.ds, color = Muted)
                     }
                     else -> BasicTextField(
                         body, { body = it; changed() }, Modifier.fillMaxSize().semantics { contentDescription = "Your code" },
-                        textStyle = TextStyle(color = TextHi, fontSize = 14.ds, lineHeight = 20.ds, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(TextHi),
+                        textStyle = TextStyle(color = TextHi, fontSize = 13.5.ds, lineHeight = 21.ds, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(TextHi),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-                        decorationBox = { field -> Box(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 60.dp)) {
-                            if (body.isEmpty()) Text("Paste your code here, or add your files or folder", fontSize = 15.ds, lineHeight = 21.ds, color = Muted)
+                        decorationBox = { field -> Box(Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 70.dp)) {
+                            if (body.isEmpty()) Text("Paste your code here, or add your files or folder", fontSize = 13.5.ds, lineHeight = 21.ds, fontFamily = FontFamily.Monospace, color = Muted)
                             field()
                         } },
                     )
                 }
-                if (shown == null && !busy && added.isEmpty()) Box(Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(Card2).pressable(label = "Add files or a folder") { focus.clearFocus(); menu = true }.semantics { contentDescription = "Add files or a folder"; role = Role.Button },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(painterResource(R.drawable.nk_plus), null, Modifier.size(20.dp), tint = TextHi) }
+                if (shown != null || added.isNotEmpty() && !busy) CircleButton(R.drawable.nk_close, "Take it out", Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                    if (shown == null) added = emptyList()
+                    changed()
+                }
+                if (shown == null && !busy && added.isEmpty()) Box(Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
+                    CircleButton(R.drawable.nk_plus, "Choose from this phone") { focus.clearFocus(); menu = true }
                     // Android has one screen for choosing files and another for choosing a folder.
                     DropdownMenu(menu, { menu = false }, containerColor = Card, shape = RoundedCornerShape(18.dp)) {
                         @Composable fun row(text: String, icon: Int, go: () -> Unit) = DropdownMenuItem(
                             { Text(text, fontSize = 15.ds, fontWeight = FontWeight.Medium, color = TextHi) }, { menu = false; go() }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(20.dp), tint = TextHi) })
-                        row("Files or a zip", R.drawable.nk_file) { files.launch(arrayOf("*/*")) }
+                        row("Files", R.drawable.nk_file) { files.launch(arrayOf("*/*")) }
                         row("Folder", R.drawable.nk_folder) { folder.launch(null) }
                     }
                 }
             }
+            if (shown != null) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicTextField(
+                    name, { name = it.take(60) }, Modifier.weight(1f).semantics { contentDescription = "Name" }, singleLine = true,
+                    textStyle = TextStyle(color = TextHi, fontSize = 17.ds, fontWeight = FontWeight.SemiBold, fontFamily = app.smartconvo.ui.Sans), cursorBrush = SolidColor(TextHi),
+                    decorationBox = { field -> Box { if (name.isEmpty()) Text("Name", fontSize = 17.ds, color = Muted); field() } },
+                )
+                Text(if (added.size > 1) "${added.size} files, one piece" else if (shown.ending == "txt") "Text" else "Running", fontSize = 13.ds, color = Muted, modifier = Modifier.padding(start = 12.dp))
+            }
             @Composable fun say(text: String, bad: Boolean) =
-                Text(text, fontSize = 13.5.ds, lineHeight = 19.ds, color = if (bad) Danger else Muted, modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                Text(text, fontSize = 13.ds, lineHeight = 18.ds, color = if (bad) Danger else Muted, modifier = Modifier.padding(top = if (shown == null) 10.dp else 0.dp).semantics { liveRegion = LiveRegionMode.Polite })
             why?.let { say(it, true) }
             if (shown != null) {
                 val gap = wontWork(brought, refused)
                 if (gap != null) say(gap, false) else problem?.let { say("The code has a problem: ${it.take(160)}", true) }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (shown == null) PanelButton("Preview", main = true, Modifier.weight(1f), enabled = !busy) { preview() }
-                else {
-                    PanelButton("Change", main = false, Modifier.weight(1f)) { changed() }
-                    if (onKeep != null) PanelButton("Keep", main = !canPost, Modifier.weight(1f)) { onKeep(shown) }
-                    if (canPost) PanelButton("Post", main = true, Modifier.weight(1f)) { onPost(shown) }
-                }
+            if (shown == null) PanelButton("Preview", main = true, Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 52.dp), enabled = !busy && (body.isNotBlank() || added.isNotEmpty())) { preview() }
+            else PanelButton(if (canPost || onKeep == null) "Post" else "Keep in My Space", main = true, Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 52.dp)) {
+                val named = shown.copy(name = name.trim())
+                if (named.name.isEmpty()) UndoNote.show("Give it a name first") else if (canPost || onKeep == null) onPost(named) else onKeep(named)
             }
         }
     }

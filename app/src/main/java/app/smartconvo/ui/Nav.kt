@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 
 /**
@@ -72,7 +73,8 @@ internal fun readDest(vm: AppViewModel, docId: String): Dest =
 val HOME_DECK: Boolean get() = app.smartconvo.communities.CommunitiesEntry.ENABLED
 
 const val TAB_SPACE = 0
-private val PASTE get() = if (HOME_DECK) "Your code" else "Paste text"
+private val PASTE get() = if (HOME_DECK) "Add code" else "Paste text"
+private val PASTE_ICON get() = if (HOME_DECK) app.smartconvo.R.drawable.nk_code else app.smartconvo.R.drawable.nk_paste
 const val TAB_HOME = 1
 const val TAB_COMMUNITY = 2
 
@@ -118,9 +120,12 @@ fun MainScreen(vm: AppViewModel) {
         if (top is Dest.FileView || top is Dest.WhatDoreRead) app.smartconvo.communities.CommunitiesEntry.event(app.smartconvo.communities.Event.READING_OPEN)
     }
 
-    // Brought up by Share or Open with: show My Space, where the new files appear. On start: check followed folders.
+    // Brought up by Share or Open with: show My Space, where the new files appear. The linked folders are looked through whenever dore comes on screen, and every minute while it is there.
     LaunchedEffect(vm.pendingPlace) { vm.pendingPlace?.let { backStack.retainAll { it == Dest.Tabs }; go(it); vm.pendingPlace = null } }
-    LaunchedEffect(Unit) { vm.scanFolders() }
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(life, vm.busy) {
+        if (!vm.busy) life.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { vm.scanFolders(); kotlinx.coroutines.delay(60_000) } }
+    }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) { vm.watchFolder(uri); go(TAB_SPACE) } }
     val nav = Navigator(::push, ::pop, ::go)
     val host = CommunitiesHost(
@@ -198,8 +203,8 @@ fun MainScreen(vm: AppViewModel) {
                                     AddAction(app.smartconvo.R.drawable.nk_people, "New community") { host.open("create", "") },
                                 ) else listOf(
                                     AddAction(app.smartconvo.R.drawable.nk_file, "Add file") { picker.launch(ADD_MIMES) },
-                                    AddAction(app.smartconvo.R.drawable.nk_paste, PASTE) { pasting = true },
-                                    AddAction(app.smartconvo.R.drawable.nk_folder, "Follow folder") { folderPicker.launch(null) },
+                                    AddAction(PASTE_ICON, PASTE) { pasting = true },
+                                    AddAction(app.smartconvo.R.drawable.nk_folder, "Link folder") { folderPicker.launch(null) },
                                 ),
                             )
                         }
@@ -236,8 +241,8 @@ fun MainScreen(vm: AppViewModel) {
                 }
                 Spacer(Modifier.height(6.dp))
                 AddChoice(app.smartconvo.R.drawable.nk_file, "Add file", if (HOME_DECK) "Documents, pictures, web pages, code" else "PDF, Word, Excel, CSV, slides or EPUB") { adding = false; picker.launch(ADD_MIMES) }
-                AddChoice(app.smartconvo.R.drawable.nk_paste, PASTE, if (HOME_DECK) "Paste it, or add your files or folder" else "Turn what you copied into a file") { adding = false; pasting = true }
-                AddChoice(app.smartconvo.R.drawable.nk_folder, "Follow folder", "Downloads, Documents or WhatsApp: new files come in by themselves") { adding = false; folderPicker.launch(null) }
+                AddChoice(PASTE_ICON, PASTE, if (HOME_DECK) "Paste it, or add your files or folder" else "Turn what you copied into a file") { adding = false; pasting = true }
+                AddChoice(app.smartconvo.R.drawable.nk_folder, "Link folder", "Files you save in it show up here by themselves") { adding = false; folderPicker.launch(null) }
             }
         }
     }

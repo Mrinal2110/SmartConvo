@@ -223,6 +223,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         displayName = prefs.getString(key("display_name"), "") ?: ""
         watchedFolders = prefs.getStringSet(key("watched_folders"), emptySet()).orEmpty().toList()
         seenFiles.clear(); seenFiles.addAll(prefs.getStringSet(key("seen_files"), emptySet()).orEmpty())
+        linked.clear(); linked.putAll(loadLinked())
+        linkedFiles = linked.mapValues { (_, m) -> m.items.values.map { it.second }.filter { it.isNotEmpty() } }
         open(Mode.PERSONAL)
     }
 
@@ -237,7 +239,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { folderBook?.all?.forEach { folderBook?.delete(it.id) } }
             runCatching { store.savePronunciations(libId, emptyMap()) }
             watchedFolders.forEach { runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(android.net.Uri.parse(it), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
-            prefs.edit().apply { listOf("keep_files", "display_name", "watched_folders", "seen_files").forEach { remove(key(it)) } }.apply()
+            prefs.edit().apply { listOf("keep_files", "display_name", "watched_folders", "seen_files", "linked").forEach { remove(key(it)) } }.apply()
             if (libId == "personal") prefs.edit().remove("personal_owner").apply()
             withContext(Dispatchers.Main) { useAccount(null) }
         }
@@ -366,7 +368,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var watchedFolders by mutableStateOf(prefs.getStringSet(key("watched_folders"), emptySet()).orEmpty().toList()); private set
     private val seenFiles: MutableSet<String> = prefs.getStringSet(key("seen_files"), emptySet()).orEmpty().toMutableSet()
 
-    /** Adds a folder picked with the system folder picker and imports the files in it that dore can read. */
+    /** Links a folder picked on the phone's own screen and brings in what is in it. */
     fun watchFolder(tree: Uri) {
         val resolver = getApplication<Application>().contentResolver
         runCatching { resolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -375,47 +377,123 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         scanFolders()
     }
 
-    /** Stops following a folder and gives its access back. Files already imported stay. */
+    /** Stops following a folder, with Undo. Files already in My Space stay. */
     fun unwatchFolder(tree: String) {
-        runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(Uri.parse(tree), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        val was = linked[tree]
         watchedFolders = watchedFolders - tree
-        prefs.edit().putStringSet(key("watched_folders"), watchedFolders.toSet()).apply()
+        linked.remove(tree)
+        keepFolders()
+        UndoNote.show("Unlinked. The files stay here") {
+            watchedFolders = watchedFolders + tree
+            if (was != null) linked[tree] = was
+            keepFolders()
+        }
+        // The phone's permission is given back once Undo is over.
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(UNDO_MS + 1_000)
+            if (tree !in watchedFolders) runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(Uri.parse(tree), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
+    }
+
+    private fun keepFolders() {
+        prefs.edit().putStringSet(key("watched_folders"), watchedFolders.toSet())
+            .putString(key("linked"), org.json.JSONObject().also { o -> linked.forEach { (t, m) -> o.put(t, m.json()) } }.toString()).apply()
+        linkedFiles = linked.mapValues { (_, m) -> m.items.values.map { it.second }.filter { it.isNotEmpty() } }
     }
 
     fun folderLabel(tree: String): String =
         Uri.decode(tree).substringAfterLast(':').substringAfterLast('/').ifEmpty { "Folder" }
 
-    /** Looks through the followed folders (two levels deep) for readable files not seen before, and imports them. */
+    /** What is known of each linked folder, and which files of My Space came from it (for its section there). */
+    private val linked = loadLinked()
+    internal var linkedFiles by mutableStateOf(linked.mapValues { (_, m) -> m.items.values.map { it.second }.filter { it.isNotEmpty() } }); private set
+    private var looking = false
+
+    private fun loadLinked(): LinkedHashMap<String, LinkedMemory> = LinkedHashMap<String, LinkedMemory>().also { m ->
+        runCatching { val o = org.json.JSONObject(prefs.getString(key("linked"), "{}") ?: "{}"); o.keys().forEach { m[it] = LinkedMemory.of(o.getJSONObject(it)) } }
+    }
+
+    /**
+     * Looks through the linked folders and brings in what is new or changed: whenever dore comes on screen, and every
+     * minute while it stays there. A changed file changes its own row. One the person deleted in dore stays deleted.
+     */
     fun scanFolders() {
-        if (watchedFolders.isEmpty()) return
+        if (watchedFolders.isEmpty() || looking || library == null) return
+        looking = true
+        val account = libraryId
+        viewModelScope.launch {
+            try { for (t in watchedFolders) if (libraryId == account) lookIn(t, account) } finally { looking = false }
+        }
+    }
+
+    private suspend fun lookIn(tree: String, account: String) {
+        val root = Uri.parse(tree)
+        val memory = linked.getOrPut(tree) { LinkedMemory() }
+        val files = withContext(Dispatchers.IO) { runCatching { filesIn(root) }.getOrNull() } ?: return // unplugged, or its access was taken back
+        val seen = files.map { it.path + "@" + it.stamp }.sorted().joinToString("\n").hashCode().toString() + "/" + files.size
+        if (seen == memory.seen) return
         val resolver = getApplication<Application>().contentResolver
-        viewModelScope.launch(Dispatchers.IO) {
-            val found = mutableListOf<Uri>()
-            fun walk(tree: Uri, docId: String, depth: Int) {
-                val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
-                runCatching {
-                    resolver.query(children, arrayOf(
-                        android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                        android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
-                        android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-                    ), null, null, null)?.use { c ->
-                        while (c.moveToNext()) {
-                            val id = c.getString(0); val mime = c.getString(1).orEmpty()
-                            if (mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) { if (depth < 2) walk(tree, id, depth + 1); continue }
-                            if (mime !in MIMES) continue
-                            val key = id + "@" + c.getLong(2)
-                            if (seenFiles.add(key)) found += android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id)
-                        }
-                    }
+        fun at(f: FolderFile) = android.provider.DocumentsContract.buildDocumentUriUsingTree(root, f.id)
+        val pieces = withContext(Dispatchers.IO) {
+            LinkedFolder.pieces(files) { f -> runCatching { resolver.openInputStream(at(f))?.use { String(it.readNBytesUpTo(2 shl 20)) } }.getOrNull() }
+        }
+        var brought = 0
+        var all = true
+        for (p in pieces.sortedByDescending { it.main.stamp.substringBefore('/').toLongOrNull() ?: 0 }) {
+            if (libraryId != account || tree !in watchedFolders) return
+            val old = memory.items[p.main.id]
+            if (old?.first == p.stamp) continue
+            val local = old?.second.orEmpty()
+            // Followed before linked folders existed: it is in My Space already.
+            if (old == null && p.main.id + "@" + p.main.stamp.substringBefore('/') in seenFiles) { memory.items[p.main.id] = p.stamp to ""; continue }
+            if (local.isNotEmpty() && document(local) == null && app.smartconvo.communities.CommunitiesEntry.spaceFiles().none { it.id == local }) { memory.items[p.main.id] = p.stamp to local; continue }
+            if (brought >= LinkedFolder.MOST_NEW) { all = false; break }
+            brought++
+            val now = when {
+                p.main.ending in LinkedFolder.DOCUMENTS -> kotlinx.coroutines.suspendCancellableCoroutine<String?> { c ->
+                    importOne(p.main.name, { fileSize(at(p.main)) }, { resolver.openInputStream(at(p.main)) }, local.ifEmpty { null }, { id -> if (c.isActive) c.resumeWith(Result.success(id)) }, auto = true)
+                }
+                else -> app.smartconvo.communities.CommunitiesEntry.keepLinked(p.parts.map { it.path to at(it) }, p.main.path, local.ifEmpty { null })
+            }
+            // A part that had come in by itself before its page did now belongs to the page.
+            if (p.together) p.parts.filter { it !== p.main }.forEach { part -> memory.items.remove(part.id)?.second?.takeIf { it.isNotEmpty() }?.let(app.smartconvo.communities.CommunitiesEntry::dropLinked) }
+            memory.items[p.main.id] = p.stamp to (now ?: local)
+            keepFolders()
+        }
+        if (all) memory.seen = seen
+        keepFolders()
+    }
+
+    private fun java.io.InputStream.readNBytesUpTo(most: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        while (out.size() < most) { val n = read(buf, 0, minOf(buf.size, most - out.size())); if (n < 0) break; out.write(buf, 0, n) }
+        return out.toByteArray()
+    }
+
+    private fun filesIn(tree: Uri): List<FolderFile> {
+        val out = ArrayList<FolderFile>()
+        val resolver = getApplication<Application>().contentResolver
+        val doc = android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID
+        fun walk(id: String, at: String, depth: Int) {
+            val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+            val inside = ArrayList<Pair<String, String>>()
+            val cursor = resolver.query(children, arrayOf(
+                doc, android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME, android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+                android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED, android.provider.DocumentsContract.Document.COLUMN_SIZE,
+            ), null, null, null) ?: if (depth == 0) error("no answer") else return
+            cursor.use { c ->
+                while (c.moveToNext()) {
+                    val path = at + c.getString(1).orEmpty()
+                    if (LinkedFolder.skipped(path)) continue
+                    if (c.getString(2) == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) inside += c.getString(0) to "$path/"
+                    else if (out.size < LinkedFolder.MOST_FILES) out += FolderFile(c.getString(0), path, "${c.getLong(3)}/${c.getLong(4)}")
                 }
             }
-            for (t in watchedFolders) runCatching {
-                val tree = Uri.parse(t)
-                walk(tree, android.provider.DocumentsContract.getTreeDocumentId(tree), 0)
-            }
-            prefs.edit().putStringSet(key("seen_files"), seenFiles.toSet()).apply()
-            if (found.isNotEmpty()) withContext(Dispatchers.Main) { import(found.take(50), auto = true) }
+            if (depth < LinkedFolder.DEEPEST) inside.forEach { (kid, path) -> walk(kid, path, depth + 1) }
         }
+        walk(android.provider.DocumentsContract.getTreeDocumentId(tree), "", 0)
+        return out
     }
 
     fun import(uris: List<Uri>, replaceDocId: String? = null, auto: Boolean = false) {

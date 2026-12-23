@@ -25,6 +25,8 @@ object CommunitiesEntry {
     fun deleteSpaceFile(id: String) {}
     fun canDownload(id: String): Boolean = false
     fun download(vm: AppViewModel, id: String) {}
+    suspend fun keepLinked(parts: List<Pair<String, android.net.Uri>>, main: String, local: String?): String? = null
+    fun dropLinked(id: String) {}
     fun keepAnyFile(uris: List<android.net.Uri>): List<android.net.Uri> = uris
     @Composable internal fun CodeBoxSheet(vm: AppViewModel, onClose: () -> Unit, onKept: () -> Unit, onPost: (id: String) -> Unit) {}
     internal suspend fun editing(id: String): app.smartconvo.ui.Editing? = null

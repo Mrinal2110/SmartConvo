@@ -104,9 +104,6 @@ object CommunitiesEntry {
     }
 
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
-    /** What the library reads. Everything else a person adds is kept just as it is. */
-    private val DOCUMENTS = setOf("pdf", "docx", "txt", "xlsx", "xlsm", "pptx", "ppsx", "odt", "ods", "odp", "epub", "rtf", "doc", "xls", "ppt", "csv", "tsv", "md")
-
     /** Keeps the pictures, web pages, code and other files among [uris], and returns the documents for the library to read. */
     fun keepAnyFile(uris: List<android.net.Uri>): List<android.net.Uri> {
         val phone = context ?: return uris
@@ -114,7 +111,7 @@ object CommunitiesEntry {
         fun nameOf(uri: android.net.Uri) = runCatching { cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }.getOrNull().orEmpty()
         val (documents, others) = uris.partition { uri ->
             val ending = nameOf(uri).substringAfterLast('.', "").lowercase()
-            ending in DOCUMENTS || (ending.isEmpty() && cr.getType(uri).orEmpty() in app.smartconvo.ui.PICK_MIMES)
+            ending in app.smartconvo.ui.LinkedFolder.DOCUMENTS || (ending.isEmpty() && cr.getType(uri).orEmpty() in app.smartconvo.ui.PICK_MIMES)
         }
         if (others.isNotEmpty()) scope.launch {
             var added = 0
@@ -127,6 +124,31 @@ object CommunitiesEntry {
         }
         return documents
     }
+
+    /**
+     * Keeps something from a linked folder: one file, or a web page with the files it uses, which become one piece the way
+     * the code box joins them. [local] is what it was kept as before, and then only its contents change. Returns its id in
+     * My Space, or null when it can't be kept.
+     */
+    suspend fun keepLinked(parts: List<Pair<String, android.net.Uri>>, main: String, local: String?): String? {
+        val phone = context ?: return null
+        return try {
+            val (name, bytes) = if (parts.size == 1) anyFileFrom(phone, parts[0].second).let { it.name to it.bytes } else {
+                var room = OwnFiles.MOST_BYTES
+                val loose = parts.sortedByDescending { it.first == main }.map { (path, uri) ->
+                    val b = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { phone.contentResolver.openInputStream(uri)?.use { it.upTo(room) } } ?: return null
+                    room -= b.size
+                    Loose(path, b)
+                }
+                val made = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { CodeBox.of(loose) } as? Boxed.Runs ?: return null
+                "${made.name}.${made.ending}" to made.bytes
+            }
+            if (local != null) { SpaceFiles.find(local)?.let { SpaceFiles.change(local, it.name, bytes) }; local } else SpaceFiles.add(name, mimeOf(name), bytes).id
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+    }
+
+    /** Takes out a file that came in by itself from a linked folder and is now part of a web page there. A posted one stays. */
+    fun dropLinked(id: String) { if (!isPosted(id)) SpaceFiles.hide(id) }
 
     /** The one code box, opened from My Space. */
     @Composable internal fun CodeBoxSheet(vm: AppViewModel, onClose: () -> Unit, onKept: () -> Unit, onPost: (id: String) -> Unit) {

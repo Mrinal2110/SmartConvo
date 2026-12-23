@@ -91,6 +91,9 @@ data class Community(
     val isAdmin get() = role == "owner" || role == "admin"
 }
 
+/** Downloads are off everywhere for now (round 4, 23 Dec). This is the one switch that brings them back. */
+internal const val DOWNLOADS = false
+
 data class Publication(
     val id: String, val communityId: String, val communityHandle: String, val communityName: String,
     val verified: Boolean, val title: String, val kind: String, val mime: String?, val size: Long,
@@ -365,7 +368,7 @@ object Api {
         o.getString("id"), o.getString("community_id"), o.str("community_handle").orEmpty(), o.str("community_name").orEmpty(),
         o.optBoolean("verified"), o.getString("title"), o.getString("kind"), o.str("mime"),
         o.optLong("size"), o.str("sha256").orEmpty(), o.str("status").orEmpty(), o.str("published_at"),
-        o.optBoolean("allow_saving"), o.optString("category", "other"), o.str("description").orEmpty(),
+        DOWNLOADS && o.optBoolean("allow_saving"), o.optString("category", "other"), o.str("description").orEmpty(),
         if (o.has("pages") && !o.isNull("pages")) o.optInt("pages") else null,
         o.optJSONArray("contents").map { it.getString("title") to (if (it.isNull("page")) null else it.optInt("page")) },
         o.optBoolean("has_cover"), o.optBoolean("allow_discussions", true), o.str("pinned_until"),

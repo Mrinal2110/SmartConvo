@@ -65,7 +65,7 @@ internal fun standing(posted: Boolean) = if (posted) "Posted. Anyone can open it
 internal fun SpaceRow(name: String, type: String, line: String, bookmark: Boolean, modifier: Modifier = Modifier, leaving: Boolean = false, onClick: () -> Unit, menu: @Composable (open: Boolean, onClose: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(
-        modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(18.dp)).pressable(label = "Open $name", onClick = onClick).padding(end = 3.dp),
+        modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(18.dp)).pressable(label = "Open $name", onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TypeSquare(type, Modifier.alpha(if (leaving) 0.55f else 1f))
@@ -76,7 +76,7 @@ internal fun SpaceRow(name: String, type: String, line: String, bookmark: Boolea
                 Text(line, fontSize = 12.ds, lineHeight = 16.ds, fontWeight = if (leaving) FontWeight.Medium else FontWeight.Normal, color = if (leaving) Leaving else Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Box { KitIconButton(R.drawable.nk_more, "Options for $name", size = 20) { open = true }; menu(open) { open = false } }
+        Box { CircleButton(R.drawable.nk_more, "Options for $name", fill = Card2, ink = TextHi) { open = true }; menu(open) { open = false } }
     }
 }
 

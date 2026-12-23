@@ -173,7 +173,9 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
         items.filter { q.isEmpty() || it.name.contains(q, true) || it.what.contains(q, true) }.map { Own(it.id, it.at, item = it) }).sortedByDescending { it.at }
     val savedFound = if (q.isEmpty()) saved else saved.filter { it.name.contains(q, true) || it.community.contains(q, true) }
     // From 9 files on, the list is split into This week, Last week and months.
-    val split = found.size >= 9
+    val inFolders = if (stack == null && q.isEmpty()) vm.watchedFolders.flatMap { vm.linkedFiles[it].orEmpty() }.toSet() else emptySet()
+    val rest = found.filter { it.id !in inFolders }
+    val split = rest.size >= 9
     val haptics = LocalHapticFeedback.current
 
     Box(Modifier.fillMaxSize()) {
@@ -183,8 +185,8 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 // Round 1 (20 Dec): the dock has icons only, so the place's name is the title at the top left.
                 SpaceBar(searching, query, { query = it.take(60) }, onOpen = { searching = true }, onClose = { searching = false; query = "" })
             }
-            if (vm.imports.any { it.ok == false }) item { ImportList(vm) }
-            if (vm.documents.isEmpty() && saved.isEmpty() && items.isEmpty()) item { EmptyLibrary { shell.onAdd() } } else {
+            if (vm.imports.any { it.ok == false && !it.auto }) item { ImportList(vm) }
+            if (vm.documents.isEmpty() && saved.isEmpty() && items.isEmpty() && vm.watchedFolders.isEmpty()) item { EmptyLibrary { shell.onAdd() } } else {
                 // Tags are blocks in one row that swipes sideways; with no tags the row isn't there. Tap one to see only its
                 // files, tap it again for all of them; long-press for Rename and Untag. New tags are made from a file (Add tag).
                 if (vm.folders.isNotEmpty() && q.isEmpty()) item(key = "tags") {
@@ -196,32 +198,9 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         }
                     }
                 }
-                item(key = "head") {
-                    Row(rowMotion().fillMaxWidth().padding(top = 28.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val head = when { stack != null -> "#" + stack.name; q.isNotEmpty() -> "Files"; split -> sayGroup(found.first().at); else -> "Your files" }
-                        SpaceHead(head, Modifier.weight(1f))
-                        // A tag shows only its own files; Show all goes back (Back does too).
-                        if (stack != null) TextButton(onClick = { vm.openTag = null }) { Text("Show all", color = GoldText, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-                    }
-                }
-                if (docs.isEmpty() && stack != null) item {
-                    Column(Modifier.padding(vertical = 28.dp)) {
-                        Text("No files with this tag yet.", color = Muted, fontSize = 15.sp)
-                        Spacer(Modifier.height(14.dp))
-                        PillButton("Add a file", kit(R.drawable.nk_plus), onClick = shell.onAdd)
-                    }
-                }
-                if (q.isNotEmpty() && found.isEmpty() && savedFound.isEmpty()) item(key = "nothing") {
-                    Text("Nothing here matches \u201C$q\u201D.", color = Muted, fontSize = 15.sp, modifier = rowMotion().padding(vertical = 14.dp))
-                }
-                if (q.isEmpty() && found.isEmpty() && stack == null) item(key = "none") {
-                    Text("Tap + to add any file. Only you can see it until you post it.", color = Muted, fontSize = 15.sp, lineHeight = 21.sp, modifier = rowMotion().padding(vertical = 10.dp))
-                }
-                found.forEachIndexed { i, own ->
-                    val group = if (split) sayGroup(own.at) else ""
-                    if (split && i > 0 && group != sayGroup(found[i - 1].at)) item(key = "g:$group") { SpaceHead(group, rowMotion().padding(top = 28.dp, bottom = 8.dp)) }
+                fun androidx.compose.foundation.lazy.LazyListScope.row(i: Int, own: Own) {
                     val posted = CommunitiesEntry.isPosted(own.id)
-                    fun post(key: String) = if (posted || !CommunitiesEntry.canPost) null else RowAction(R.drawable.nk_up, "Post") { nav.push(Dest.Extra("publish", "|$key=${own.id}")) }
+                    fun post(key: String) = if (posted || !CommunitiesEntry.canPost) null else RowAction(R.drawable.nk_up, "Post it") { nav.push(Dest.Extra("publish", "|$key=${own.id}")) }
                     own.item?.let { f ->
                         item(key = f.id, contentType = "item") {
                             val open = { nav.push(Dest.Extra("space-file", f.id)) }
@@ -251,6 +230,40 @@ fun SpaceScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                             modifier = rowMotion().riseIn(3 + i.coerceAtMost(8)),
                         )
                     }
+                }
+                // A linked folder keeps its files together under its own name (round 4). Searching looks through everything at once.
+                if (stack == null && q.isEmpty()) vm.watchedFolders.forEach { tree ->
+                    val ids = vm.linkedFiles[tree].orEmpty().toSet()
+                    val here = found.filter { it.id in ids }
+                    item(key = "folder:$tree") { FolderHead(vm.folderLabel(tree), rowMotion().padding(top = 14.dp)) { vm.unwatchFolder(tree) } }
+                    if (here.isEmpty()) item(key = "folder0:$tree") { Text("Empty. Files show up here as you save them.", color = Muted, fontSize = 14.ds, modifier = rowMotion().padding(vertical = 8.dp)) }
+                    here.forEachIndexed { i, own -> row(i, own) }
+                }
+                item(key = "head") {
+                    Row(rowMotion().fillMaxWidth().padding(top = 28.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val head = when { stack != null -> "#" + stack.name; q.isNotEmpty() -> "Files"; split -> sayGroup(rest.first().at); else -> "Your files" }
+                        SpaceHead(head, Modifier.weight(1f))
+                        // A tag shows only its own files; Show all goes back (Back does too).
+                        if (stack != null) TextButton(onClick = { vm.openTag = null }) { Text("Show all", color = GoldText, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                    }
+                }
+                if (docs.isEmpty() && stack != null) item {
+                    Column(Modifier.padding(vertical = 28.dp)) {
+                        Text("No files with this tag yet.", color = Muted, fontSize = 15.sp)
+                        Spacer(Modifier.height(14.dp))
+                        PillButton("Add a file", kit(R.drawable.nk_plus), onClick = shell.onAdd)
+                    }
+                }
+                if (q.isNotEmpty() && found.isEmpty() && savedFound.isEmpty()) item(key = "nothing") {
+                    Text("Nothing here matches \u201C$q\u201D.", color = Muted, fontSize = 15.sp, modifier = rowMotion().padding(vertical = 14.dp))
+                }
+                if (q.isEmpty() && rest.isEmpty() && stack == null) item(key = "none") {
+                    Text("Tap + to add any file. Only you can see it until you post it.", color = Muted, fontSize = 15.sp, lineHeight = 21.sp, modifier = rowMotion().padding(vertical = 10.dp))
+                }
+                rest.forEachIndexed { i, own ->
+                    val group = if (split) sayGroup(own.at) else ""
+                    if (split && i > 0 && group != sayGroup(rest[i - 1].at)) item(key = "g:$group") { SpaceHead(group, rowMotion().padding(top = 28.dp, bottom = 8.dp)) }
+                    row(i, own)
                 }
                 if (savedFound.isNotEmpty()) {
                     item(key = "saved") { SpaceHead("Bookmarked", rowMotion().padding(top = 28.dp, bottom = 8.dp)) }
@@ -380,6 +393,20 @@ internal fun goneIn(maker: String, left: Long): String {
 @Composable
 private fun SpaceHead(text: String, modifier: Modifier = Modifier) {
     Text(text, fontWeight = FontWeight.SemiBold, fontSize = 14.ds, lineHeight = 20.ds, color = TextHi, modifier = modifier.semantics { heading() })
+}
+
+/** The name of a linked folder over its files, with Unlink behind its three dots. */
+@Composable
+private fun FolderHead(name: String, modifier: Modifier = Modifier, onUnlink: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.nk_folder), null, Modifier.size(18.dp), tint = TextHi)
+        SpaceHead(name, Modifier.weight(1f).padding(start = 8.dp))
+        Box {
+            CircleButton(R.drawable.nk_more, "Options for the folder $name", fill = Card2, ink = TextHi) { open = true }
+            RowMenu(open, { open = false }, name, "Linked. New files come in by themselves.", null, listOf(RowAction(R.drawable.nk_close, "Unlink folder", onUnlink)))
+        }
+    }
 }
 
 /** My Space's bar: the title, Search and Profile. Tapping Search unrolls the box from its button, which pushes the title aside. */
@@ -524,7 +551,7 @@ private fun TimelineEntry(
                     if (selected) "Selected" else "Not selected", Modifier.size(20.dp), tint = if (selected) Pill else Muted,
                 ) else {
                 var options by remember { mutableStateOf(false) }
-                if (grown < 0.5f) Box(Modifier.graphicsLayer { alpha = 1f - 2f * grown }) { KitIconButton(R.drawable.nk_more, "Options for $name", size = 20) { options = true }; menu(options) { options = false } }
+                if (grown < 0.5f) Box(Modifier.graphicsLayer { alpha = 1f - 2f * grown }) { CircleButton(R.drawable.nk_more, "Options for $name", fill = Card2, ink = TextHi) { options = true }; menu(options) { options = false } }
                 // Opened from More > Details; the arrow closes them.
                 else Box(
                     Modifier.testTag("details-" + d.docId).size(40.dp).clip(CircleShape).clickable(onClickLabel = "Close details", onClick = onToggle),
